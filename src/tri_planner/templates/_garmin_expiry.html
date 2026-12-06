@@ -1,0 +1,23 @@
+{# The Garmin key is about to expire, or has (docs/design/screens/states.html, key-expiring). #}
+{% set expiry = garmin_expiry() %}
+{% if expiry %}
+{% set on = expiry.expires_on.strftime("%B") ~ " " ~ expiry.expires_on.day %}
+<div class="oa oa-banner">
+  <div class="banner {{ 'banner-bad' if expiry.expired else 'banner-warn' }}" role="status">
+    <i class="i i-alert" aria-hidden="true"></i>
+    <div class="banner-body">
+      {% if expiry.expired %}
+        <strong>Your Garmin key expired on {{ on }}</strong>
+        <span>Garmin sync has stopped. Create a new Personal API key in Garmin Connect and paste it in Settings.</span>
+      {% else %}
+        <strong>Your Garmin key expires {% if expiry.days_left == 0 %}today, {{ on }}{% else %}in {{ expiry.days_left }} day{{ "s" if expiry.days_left != 1 }}, on {{ on }}{% endif %}</strong>
+        <span>Create a new Personal API key in Garmin Connect and paste it in Settings. Until then, syncing works as usual.</span>
+      {% endif %}
+      <div class="banner-actions">
+        <a class="btn btn-sm" href="/settings#sources">Open data sources</a>
+        {% if not expiry.expired %}<form method="post" action="/garmin/remind-later"><button class="btn btn-sm btn-quiet">Remind me in 3 days</button></form>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}

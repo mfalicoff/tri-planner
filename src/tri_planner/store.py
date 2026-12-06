@@ -1,4 +1,5 @@
-"""SQLite storage: settings, per-week edits, solved weeks, background job runs and the password hash."""
+"""SQLite storage: settings, per-week edits, solved weeks, background job runs, the password hash, encrypted
+secrets and synced data (activities and daily health)."""
 
 from __future__ import annotations
 
@@ -29,7 +30,54 @@ create table if not exists jobs (
     error text
 );
 create table if not exists auth (id integer primary key check (id = 1), password_hash text not null);
+create table if not exists secrets (
+    name text primary key,
+    ciphertext text not null,
+    last4 text not null,
+    expires_on text,
+    saved_at text not null
+);
+create table if not exists state (name text primary key, value text not null);
+create table if not exists activities (
+    source text not null,
+    source_id text not null,
+    sport text not null,
+    type_key text not null,
+    name text,
+    start text not null,
+    duration_s real not null,
+    distance_m real,
+    avg_hr real,
+    max_hr real,
+    avg_power real,
+    max_power real,
+    calories real,
+    fit blob,
+    synced_at text not null,
+    primary key (source, source_id)
+);
+create index if not exists activities_start on activities (start);
+create table if not exists health_days (
+    source text not null,
+    day text not null,
+    hrv_ms real,
+    sleep_seconds integer,
+    sleep_score integer,
+    resting_hr integer,
+    body_battery_high integer,
+    body_battery_low integer,
+    primary key (source, day)
+);
 """
+
+# Columns added after a table was first created: (table, column, definition).
+MIGRATIONS = [
+    ("jobs", "last_ok_at", "text"),
+    ("jobs", "failing_since", "text"),
+    ("jobs", "failures", "integer not null default 0"),
+]
+
+HEALTH_FIELDS = ("hrv_ms", "sleep_seconds", "sleep_score", "resting_hr", "body_battery_high", "body_battery_low")
 
 
 @dataclass(frozen=True)
@@ -41,6 +89,11 @@ class JobRun:
     finished_at: datetime
     ok: bool
     error: str | None
+    # Kept across runs by the store: the start of the last good run, the start of the first failure in the
+    # current run of failures, and how many runs in a row have failed.
+    last_ok_at: datetime | None = None
+    failing_since: datetime | None = None
+    failures: int = 0
 
     def as_dict(self) -> dict:
         return {
@@ -51,6 +104,49 @@ class JobRun:
         }
 
 
+@dataclass(frozen=True)
+class SavedSecret:
+    """What may be shown about a saved secret: never the secret itself."""
+
+    name: str
+    last4: str
+    expires_on: date | None
+    saved_at: datetime
+
+
+@dataclass(frozen=True)
+class Activity:
+    """One synced activity. ``sport`` is swim, bike, run, strength or other; ``type_key`` is the source's own type."""
+
+    source: str
+    source_id: str
+    sport: str
+    type_key: str
+    name: str | None
+    start: datetime
+    duration_s: float
+    distance_m: float | None = None
+    avg_hr: float | None = None
+    max_hr: float | None = None
+    avg_power: float | None = None
+    max_power: float | None = None
+    calories: float | None = None
+
+
+@dataclass(frozen=True)
+class HealthDay:
+    """One day of recovery data from one source. Fields a source didn't send are None."""
+
+    source: str
+    day: date
+    hrv_ms: float | None = None
+    sleep_seconds: int | None = None
+    sleep_score: int | None = None
+    resting_hr: int | None = None
+    body_battery_high: int | None = None
+    body_battery_low: int | None = None
+
+
 class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
@@ -58,6 +154,14 @@ class Store:
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.path, check_same_thread=False)
         self.db.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        with self.db:
+            for table, column, definition in MIGRATIONS:
+                columns = {row[1] for row in self.db.execute(f"pragma table_info({table})")}
+                if column not in columns:
+                    self.db.execute(f"alter table {table} add column {column} {definition}")
 
     def close(self) -> None:
         self.db.close()
@@ -125,20 +229,173 @@ class Store:
 
     def job_run(self, name: str) -> JobRun | None:
         row = self.db.execute(
-            "select name, started_at, finished_at, ok, error from jobs where name = ?", (name,)
+            "select name, started_at, finished_at, ok, error, last_ok_at, failing_since, failures "
+            "from jobs where name = ?",
+            (name,),
         ).fetchone()
         if row is None:
             return None
-        return JobRun(row[0], datetime.fromisoformat(row[1]), datetime.fromisoformat(row[2]), bool(row[3]), row[4])
+        return JobRun(
+            row[0],
+            datetime.fromisoformat(row[1]),
+            datetime.fromisoformat(row[2]),
+            bool(row[3]),
+            row[4],
+            last_ok_at=_dt(row[5]),
+            failing_since=_dt(row[6]),
+            failures=row[7] or 0,
+        )
 
     def save_job_run(self, run: JobRun) -> None:
+        """Record a run, keeping the last good run and the current run of failures across runs."""
+        started = run.started_at.isoformat()
         with self.db:
             self.db.execute(
-                "insert into jobs (name, started_at, finished_at, ok, error) values (?, ?, ?, ?, ?) "
+                "insert into jobs (name, started_at, finished_at, ok, error, last_ok_at, failing_since, failures) "
+                "values (?, ?, ?, ?, ?, ?, ?, ?) "
                 "on conflict(name) do update set started_at = excluded.started_at, "
-                "finished_at = excluded.finished_at, ok = excluded.ok, error = excluded.error",
-                (run.name, run.started_at.isoformat(), run.finished_at.isoformat(), int(run.ok), run.error),
+                "finished_at = excluded.finished_at, ok = excluded.ok, error = excluded.error, "
+                "last_ok_at = case when excluded.ok then excluded.started_at else jobs.last_ok_at end, "
+                "failing_since = case when excluded.ok then null when jobs.ok then excluded.started_at "
+                "else coalesce(jobs.failing_since, excluded.started_at) end, "
+                "failures = case when excluded.ok then 0 else jobs.failures + 1 end",
+                (
+                    run.name,
+                    started,
+                    run.finished_at.isoformat(),
+                    int(run.ok),
+                    run.error,
+                    started if run.ok else None,
+                    None if run.ok else started,
+                    0 if run.ok else 1,
+                ),
             )
+
+    # Small named values: sync progress, a dismissed banner
+
+    def state(self, name: str) -> str | None:
+        row = self.db.execute("select value from state where name = ?", (name,)).fetchone()
+        return row[0] if row else None
+
+    def set_state(self, name: str, value: str | None) -> None:
+        with self.db:
+            if value is None:
+                self.db.execute("delete from state where name = ?", (name,))
+            else:
+                self.db.execute(
+                    "insert into state (name, value) values (?, ?) "
+                    "on conflict(name) do update set value = excluded.value",
+                    (name, value),
+                )
+
+    # Secrets, encrypted before they get here (see secret_box.py)
+
+    def save_secret(self, name: str, ciphertext: str, last4: str, expires_on: date | None) -> None:
+        with self.db:
+            self.db.execute(
+                "insert into secrets (name, ciphertext, last4, expires_on, saved_at) values (?, ?, ?, ?, ?) "
+                "on conflict(name) do update set ciphertext = excluded.ciphertext, last4 = excluded.last4, "
+                "expires_on = excluded.expires_on, saved_at = excluded.saved_at",
+                (name, ciphertext, last4, expires_on.isoformat() if expires_on else None, datetime.now().isoformat()),
+            )
+
+    def secret_ciphertext(self, name: str) -> str | None:
+        row = self.db.execute("select ciphertext from secrets where name = ?", (name,)).fetchone()
+        return row[0] if row else None
+
+    def saved_secret(self, name: str) -> SavedSecret | None:
+        row = self.db.execute(
+            "select name, last4, expires_on, saved_at from secrets where name = ?", (name,)
+        ).fetchone()
+        if row is None:
+            return None
+        expires = date.fromisoformat(row[2]) if row[2] else None
+        return SavedSecret(row[0], row[1], expires, datetime.fromisoformat(row[3]))
+
+    # Synced activities: each stored once per source, however often it is synced
+
+    def has_activity(self, source: str, source_id: str) -> bool:
+        row = self.db.execute(
+            "select 1 from activities where source = ? and source_id = ?", (source, source_id)
+        ).fetchone()
+        return row is not None
+
+    def save_activity(self, activity: Activity, fit: bytes | None = None) -> None:
+        """Insert an activity, or update its summary if it is already stored (keeping a stored FIT file)."""
+        a = activity
+        with self.db:
+            self.db.execute(
+                "insert into activities (source, source_id, sport, type_key, name, start, duration_s, distance_m, "
+                "avg_hr, max_hr, avg_power, max_power, calories, fit, synced_at) "
+                "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "on conflict(source, source_id) do update set sport = excluded.sport, type_key = excluded.type_key, "
+                "name = excluded.name, start = excluded.start, duration_s = excluded.duration_s, "
+                "distance_m = excluded.distance_m, avg_hr = excluded.avg_hr, max_hr = excluded.max_hr, "
+                "avg_power = excluded.avg_power, max_power = excluded.max_power, calories = excluded.calories, "
+                "fit = coalesce(excluded.fit, activities.fit), synced_at = excluded.synced_at",
+                (
+                    a.source,
+                    a.source_id,
+                    a.sport,
+                    a.type_key,
+                    a.name,
+                    a.start.isoformat(),
+                    a.duration_s,
+                    a.distance_m,
+                    a.avg_hr,
+                    a.max_hr,
+                    a.avg_power,
+                    a.max_power,
+                    a.calories,
+                    fit,
+                    datetime.now().isoformat(),
+                ),
+            )
+
+    def activities(self, source: str | None = None) -> list[Activity]:
+        sql = (
+            "select source, source_id, sport, type_key, name, start, duration_s, distance_m, avg_hr, max_hr, "
+            "avg_power, max_power, calories from activities"
+        )
+        where, args = (" where source = ?", (source,)) if source else ("", ())
+        rows = self.db.execute(sql + where + " order by start", args)
+        return [Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows]
+
+    def activity_fit(self, source: str, source_id: str) -> bytes | None:
+        row = self.db.execute(
+            "select fit from activities where source = ? and source_id = ?", (source, source_id)
+        ).fetchone()
+        return row[0] if row else None
+
+    # Daily health: each endpoint fills its own fields of the day
+
+    def save_health(self, day: HealthDay) -> None:
+        values = [getattr(day, f) for f in HEALTH_FIELDS]
+        updates = ", ".join(f"{f} = coalesce(excluded.{f}, health_days.{f})" for f in HEALTH_FIELDS)
+        with self.db:
+            self.db.execute(
+                f"insert into health_days (source, day, {', '.join(HEALTH_FIELDS)}) values (?, ?, ?, ?, ?, ?, ?, ?) "
+                f"on conflict(source, day) do update set {updates}",
+                (day.source, day.day.isoformat(), *values),
+            )
+
+    def health(self, source: str | None = None) -> list[HealthDay]:
+        sql = f"select source, day, {', '.join(HEALTH_FIELDS)} from health_days"
+        where, args = (" where source = ?", (source,)) if source else ("", ())
+        rows = self.db.execute(sql + where + " order by day", args)
+        return [HealthDay(r[0], date.fromisoformat(r[1]), *r[2:]) for r in rows]
+
+    def earliest_synced_day(self, source: str) -> date | None:
+        row = self.db.execute(
+            "select min(d) from (select min(day) as d from health_days where source = ? "
+            "union all select min(substr(start, 1, 10)) from activities where source = ?)",
+            (source, source),
+        ).fetchone()
+        return date.fromisoformat(row[0]) if row and row[0] else None
+
+
+def _dt(value: str | None) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
 
 
 def _schedule_to_json(schedule: Schedule) -> str:

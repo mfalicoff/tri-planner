@@ -1,0 +1,81 @@
+"""What the Settings "Sync status" panel and the Garmin source show: each job's last run and next run, in words."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, tzinfo
+
+from .jobs import JobRunner
+from .store import JobRun
+
+JOB_LABELS = {
+    "garmin": "Garmin sync",
+    "send-workouts": "Send workouts",
+    "forecast": "Forecast",
+    "replan": "Evening re-plan",
+}
+
+# Exceptions whose message is already written for the athlete: shown without the exception's name.
+WORDED_ERRORS = ("GarminSyncError: ", "SecretError: ")
+
+
+def when(t: datetime, now: datetime, tz: tzinfo) -> str:
+    """A time near now, as Settings shows it: "7:00", "yesterday 21:00", "Mon 18:00", "8:00 tomorrow"."""
+    local, today = t.astimezone(tz), now.astimezone(tz).date()
+    clock = f"{local.hour}:{local.minute:02d}"
+    days = (local.date() - today).days
+    if days == 0:
+        return clock
+    if days == -1:
+        return f"yesterday {clock}"
+    if days == 1:
+        return f"{clock} tomorrow"
+    if -7 < days < 7:
+        return f"{local:%a} {clock}"
+    return f"{local:%b} {local.day} {clock}"
+
+
+def error_text(error: str | None) -> str | None:
+    if error is None:
+        return None
+    for prefix in WORDED_ERRORS:
+        if error.startswith(prefix):
+            return error[len(prefix) :]
+    return error
+
+
+@dataclass(frozen=True)
+class JobRow:
+    name: str
+    label: str
+    running: bool
+    last: JobRun | None
+    last_at: str | None
+    last_ok_at: str | None
+    failing_since: str | None
+    next_at: str | None
+    error: str | None
+
+    @property
+    def failing(self) -> bool:
+        return self.last is not None and not self.last.ok
+
+
+def job_rows(runner: JobRunner, now: datetime, tz: tzinfo) -> list[JobRow]:
+    rows = []
+    for name in runner.jobs:
+        last = runner.store.job_run(name)
+        rows.append(
+            JobRow(
+                name=name,
+                label=JOB_LABELS.get(name, name.replace("-", " ").capitalize()),
+                running=name in runner.running,
+                last=last,
+                last_at=when(last.started_at, now, tz) if last else None,
+                last_ok_at=when(last.last_ok_at, now, tz) if last and last.last_ok_at else None,
+                failing_since=when(last.failing_since, now, tz) if last and last.failing_since else None,
+                next_at=when(runner.next_run(name), now, tz) if runner.started else None,
+                error=error_text(last.error) if last else None,
+            )
+        )
+    return rows

@@ -42,6 +42,20 @@ another site are refused. Until the password is set, nobody can sign in.
   when the app can be reached through that proxy alone, and the proxy removes the header
   from incoming requests.
 
+## Garmin
+
+Garmin sync is optional. Create a Personal API key in Garmin Connect and paste it under
+**Settings → Data sources**. The key is encrypted before it is stored, and only its last 4
+characters are shown again. Every hour the app pulls new activities (with their FIT files)
+and daily HRV, sleep, resting heart rate and body battery; the first sync goes back 8 weeks.
+**Settings → Sync status** shows each job's last and next run, with **Run now**.
+
+- `TRI_PLANNER_SECRET_KEY`, or `TRI_PLANNER_SECRET_KEY_FILE` naming a file that holds it: the
+  server secret that encrypts keys entered in Settings (at least 32 characters, for example
+  `openssl rand -base64 48`). Without it, Settings refuses to save a key. Keep it out of the
+  database and its backups: a stolen database without it doesn't reveal the key. Changing it
+  means pasting the key again.
+
 Everything else is set in the app under **Settings**: race, weekly hours, sport split,
 time slots and what is open in each, the default hockey week, strength style, outdoor
 riding months, rule penalties and weather thresholds. Saving re-solves every week that
@@ -55,6 +69,7 @@ a copy of `compose.yaml`:
 
 ```bash
 mkdir -p secrets              # secret files, mounted read-only at /run/secrets/tri-planner
+openssl rand -base64 48 > secrets/secret.key   # encrypts the Garmin key entered in Settings
 docker compose up -d          # http://<server>:8000
 ```
 

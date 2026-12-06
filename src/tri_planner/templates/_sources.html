@@ -1,0 +1,98 @@
+{# Data sources and Sync status (docs/design/screens/settings.html; states.html, sync-failing). #}
+{% set gj = garmin_job %}
+{% set failing = garmin_key and gj and gj.failing %}
+{% macro long_date(d) %}{{ d.strftime("%B") }} {{ d.day }}, {{ d.year }}{% endmacro %}
+
+{% if failing %}
+<div class="oa oa-banner">
+  <div class="banner banner-bad" role="status">
+    <i class="i i-alert" aria-hidden="true"></i>
+    <div class="banner-body">
+      <strong>Garmin sync has failed since {{ gj.failing_since or gj.last_at }}</strong>
+      <span>{% if gj.last_ok_at %}Last good sync {{ gj.last_ok_at }}.{% else %}No sync has worked yet.{% endif %} Today's activities and readiness are missing until it works again. The plan itself is fine.</span>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<section class="oa oa-card set" id="sources" aria-labelledby="src-h">
+  <div class="card-head"><h2 id="src-h">Data sources</h2><span class="muted small">All optional</span></div>
+
+  <div class="source">
+    <span class="sport-icon"><i class="i i-watch" aria-hidden="true"></i></span>
+    <div class="source-body">
+      <div class="source-title">Garmin
+        {% if failing %}<span class="badge badge-bad"><i class="i i-alert" aria-hidden="true"></i>Failing</span>
+        {% elif garmin_key and garmin_key.expired %}<span class="badge badge-bad"><i class="i i-alert" aria-hidden="true"></i>Key expired</span>
+        {% elif garmin_key and garmin_key.expiring %}<span class="badge badge-warn"><i class="i i-alert" aria-hidden="true"></i>Key expires soon</span>
+        {% elif garmin_key %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Connected</span>{% endif %}
+      </div>
+      {% if failing %}
+        <div class="error-detail">{{ gj.error }}</div>
+      {% else %}
+        <p class="small muted">Activities, HRV, sleep, resting heart rate and body battery, every hour.</p>
+      {% endif %}
+      {% if garmin_saved and garmin_key %}<p class="notice good">Key saved. Only its last 4 characters, {{ garmin_key.last4 }}, show from now on.</p>{% endif %}
+      <form method="post" action="/settings/garmin/key" class="source-body">
+        <div class="field">
+          <label for="garmin-key">Personal API key</label>
+          <div class="input-group">
+            <input class="input mono" id="garmin-key" name="key" type="password" value="" autocomplete="off" spellcheck="false"
+              placeholder="{{ 'Paste a new key to replace it' if garmin_key else 'Paste your key' }}"{% if not secret_ready %} disabled{% endif %}>
+            <button class="btn btn-sm"{% if not secret_ready %} disabled{% endif %}>Save key</button>
+          </div>
+          {% if not secret_ready %}
+            <span class="error"><i class="i i-alert" aria-hidden="true"></i>{{ secret_error or "Set TRI_PLANNER_SECRET_KEY on the server to save a key: it encrypts the key before it is stored." }}</span>
+          {% elif garmin_error %}
+            <span class="error"><i class="i i-alert" aria-hidden="true"></i>Not saved: {{ garmin_error }}</span>
+          {% endif %}
+          <span class="hint">{% if failing %}Create a new key in Garmin Connect, under Personal API, and paste it here.{% else %}Create it in Garmin Connect, under Personal API. Once saved, only its last 4 characters show.{% endif %}</span>
+        </div>
+        <div class="field">
+          <label for="garmin-expires">Key expires on <span class="muted">(optional)</span></label>
+          <input class="input date" id="garmin-expires" name="expires_on" type="date"{% if not secret_ready %} disabled{% endif %}>
+          <span class="hint">As Garmin Connect shows it next to the key. You're warned two weeks before.</span>
+        </div>
+      </form>
+      {% if garmin_key %}
+        <p class="small">Saved key ends in <span class="code">{{ garmin_key.last4 }}</span>
+          {%- if garmin_key.expires_on %} · {{ "expired" if garmin_key.expired else "expires" }} {% if failing %}{{ long_date(garmin_key.expires_on) }}{% else %}<strong>{{ long_date(garmin_key.expires_on) }}</strong>{% endif %}{% endif %}
+          {%- if failing %}
+            · {{ gj.last.failures }} failed tr{{ "ies" if gj.last.failures != 1 else "y" }} since {{ gj.failing_since or gj.last_at }}
+            {%- if gj.next_at %} · next try {{ gj.next_at }}{% endif %}
+          {%- else %}
+            {%- if gj and gj.last_ok_at %} · last sync {{ gj.last_ok_at }}{% endif %}
+            {%- if garmin_weeks %} · {{ garmin_weeks }} week{{ "s" if garmin_weeks != 1 }} of history loaded{% endif %}
+          {%- endif %}</p>
+      {% endif %}
+      {% if failing %}
+        <form method="post" action="/settings/jobs/{{ gj.name }}/run" class="cluster"><button class="btn btn-sm btn-primary"><i class="i i-refresh" aria-hidden="true"></i>Try now</button></form>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="oa oa-card set flush" id="sync" aria-labelledby="sync-h">
+  <div class="card-head"><h2 id="sync-h">Sync status</h2></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Job</th><th>Last run</th><th></th></tr></thead>
+      <tbody>
+      {% for r in job_rows %}
+        <tr>
+          <td class="strong">{{ r.label }}</td>
+          <td>
+            {% if r.running %}<span class="status status-next"><i class="i i-refresh" aria-hidden="true"></i>Running</span>
+            {% elif not r.last %}<span class="status status-planned">Not run yet</span>
+            {% elif r.failing %}<span class="status status-missed"><i class="i i-x" aria-hidden="true"></i>{{ r.last_at }} failed</span>
+              <div class="xsmall muted">Last good: {{ r.last_ok_at or "none yet" }}</div>
+            {% else %}<span class="status status-done"><i class="i i-check" aria-hidden="true"></i>{{ r.last_at }}</span>{% endif %}
+            {% if r.next_at %}<div class="xsmall muted">Next {{ r.next_at }}</div>{% endif %}
+          </td>
+          <td class="num"><form method="post" action="/settings/jobs/{{ r.name }}/run"><button class="btn btn-sm"{% if r.running %} disabled{% endif %}>Run now</button></form></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>

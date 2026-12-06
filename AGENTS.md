@@ -9,6 +9,9 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/service.py` | Keeps stored weeks solved after edits and settings changes |
 | `src/tri_planner/store.py` | SQLite storage |
 | `src/tri_planner/auth.py` | Sign-in: the password hash, the signed session cookie, cross-site checks, the trusted proxy header and `tri-planner set-password` |
+| `src/tri_planner/garmin.py` | Garmin sync (Personal API): the encrypted key, the hourly job, activities with FIT files and daily HRV, sleep, resting heart rate and body battery |
+| `src/tri_planner/secret_box.py` | Encryption for secrets entered in Settings, with the server secret `TRI_PLANNER_SECRET_KEY` |
+| `src/tri_planner/sync_status.py` | Settings' Sync status panel: each job's last and next run in words |
 | `src/tri_planner/jobs.py` | Background jobs run inside the app (syncs, the evening re-solve) and their JSON status at `/api/jobs` |
 | `src/tri_planner/app.py`, `templates/`, `static/` | Web pages; `static/tokens.css` and `static/fonts/` are copies of the design system in `docs/design/` (a test keeps them the same) |
 | `tests/` | pytest; `tests/rules.py` checks every hard rule on a solved week |
