@@ -101,3 +101,8 @@ def test_a_bad_split_is_refused(client):
     r = client.post("/settings", data=form)
     assert "Not saved" in r.text and "100%" in r.text
     assert client.app.state.store.settings().race_name == "Half Ironman"
+
+
+def test_healthz(client):
+    r = client.get("/healthz")
+    assert r.status_code == 200 and r.json() == {"status": "ok"}

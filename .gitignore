@@ -7,3 +7,6 @@ __pycache__/
 # Local database
 data/
 *.db
+
+# Local secrets for compose.yaml
+secrets/

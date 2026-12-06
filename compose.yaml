@@ -1,0 +1,17 @@
+# Tri Planner on a home server: `docker compose up -d`, then open http://<host>:8000.
+services:
+  tri-planner:
+    image: ghcr.io/mfalicoff/tri-planner:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${TRI_PLANNER_PUBLISH:-8000}:8000"
+    volumes:
+      # The SQLite database: settings, edits and solved weeks.
+      - tri-planner-data:/data
+      # Secrets (for example the Garmin key, once Garmin sync exists) are files in ./secrets
+      # on the host, mounted read-only. Never put them in the database or in this file.
+      - ./secrets:/run/secrets/tri-planner:ro
+
+volumes:
+  tri-planner-data:
