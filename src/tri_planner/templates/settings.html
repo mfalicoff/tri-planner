@@ -16,10 +16,10 @@
 
   <fieldset>
     <legend>Triathlon hours per week</legend>
-    <p class="muted">Not counting strength and hockey. Prep weeks start a little lower; recovery weeks are about 70% of the week before.</p>
+    <p class="muted">Not counting strength and other activities. Prep weeks start a little lower; recovery weeks are about 70% of the week before.</p>
     <label>Least <input type="number" step="0.5" name="min_hours" value="{{ s.min_hours }}"></label>
     <label>Most <input type="number" step="0.5" name="max_hours" value="{{ s.max_hours }}"></label>
-    <label>Most sessions in a day, hockey included <input type="number" min="1" max="4" name="max_sessions_per_day" value="{{ s.max_sessions_per_day }}"></label>
+    <label>Most sessions in a day, other activities included <input type="number" min="1" max="4" name="max_sessions_per_day" value="{{ s.max_sessions_per_day }}"></label>
   </fieldset>
 
   <fieldset>
@@ -62,26 +62,71 @@
     </div>
   </fieldset>
 
-  <fieldset>
-    <legend>Default hockey week</legend>
-    <p class="muted">Used for every week unless you change hockey on that week's page.</p>
-    {% for h in s.hockey %}
+  <section class="oa oa-card" id="other" aria-labelledby="oth-h">
+    <div class="card-head"><h2 id="oth-h">Other activities</h2></div>
+    <p class="small muted oa-lead">Sports and commitments the week is planned around. Hard ones count as hard days.</p>
+    {% set day_full = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] %}
+    {% for a in s.activities %}
       {% set i = loop.index0 %}
-      <div class="row">
-        <select name="hockey_{{ i }}_weekday">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}"{% if loop.index0 == h.weekday %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
-        <select name="hockey_{{ i }}_slot">{% for sl in SLOTS %}<option value="{{ sl.value }}"{% if sl == h.slot %} selected{% endif %}>{{ SLOT_LABELS[sl] }}</option>{% endfor %}</select>
-        <select name="hockey_{{ i }}_kind"><option value="game"{% if h.kind.value == "game" %} selected{% endif %}>Game</option><option value="practice"{% if h.kind.value == "practice" %} selected{% endif %}>Practice</option></select>
-        <input type="number" min="15" max="240" name="hockey_{{ i }}_minutes" value="{{ h.minutes }}" aria-label="Minutes">
-        <label class="check"><input type="checkbox" name="hockey_{{ i }}_remove"> remove</label>
+      {% set p = "act_" ~ i %}
+      <div class="activity">
+        <input type="hidden" name="{{ p }}_id" value="{{ a.id }}">
+        <details class="oa-edit">
+          <summary class="spread"><span class="strong">{{ a.name }}</span><span class="btn btn-sm btn-quiet"><i class="i i-edit" aria-hidden="true"></i>Edit</span></summary>
+          <div class="oa-fields">
+            <label>Name <input name="{{ p }}_name" value="{{ a.name }}" maxlength="60" required></label>
+            <label>Intensity <select name="{{ p }}_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v == a.intensity %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
+            <label>Usual length (min) <input type="number" min="15" max="600" step="5" name="{{ p }}_minutes" value="{{ a.minutes }}"></label>
+            <label class="check"><input type="checkbox" name="{{ p }}_legs"{% if a.legs %} checked{% endif %}> Loads legs (never the day before a long session)</label>
+            <div class="oa-times">
+              <span class="small muted">Usual times</span>
+              {% for t in a.times %}
+                {% set q = p ~ "_time_" ~ loop.index0 %}
+                <div class="row">
+                  <select name="{{ q }}_weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}"{% if loop.index0 == t.weekday %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+                  <select name="{{ q }}_slot" aria-label="Time">{% for sl in SLOTS %}<option value="{{ sl.value }}"{% if sl == t.slot %} selected{% endif %}>{{ SLOT_LABELS[sl] }}</option>{% endfor %}</select>
+                  <label class="check"><input type="checkbox" name="{{ q }}_remove"> remove</label>
+                </div>
+              {% endfor %}
+              <div class="row">
+                <select name="{{ p }}_newtime_weekday" aria-label="Add a usual day"><option value="">Add a time…</option>{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
+                <select name="{{ p }}_newtime_slot" aria-label="Time">{% for sl in SLOTS %}<option value="{{ sl.value }}"{% if sl.value == "pm" %} selected{% endif %}>{{ SLOT_LABELS[sl] }}</option>{% endfor %}</select>
+              </div>
+            </div>
+            <label class="check"><input type="checkbox" name="{{ p }}_delete"> Delete this activity</label>
+          </div>
+        </details>
+        <div class="cluster">
+          {% if a.intensity.value == "hard" %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>
+          {% elif a.intensity.value == "moderate" %}<span class="badge badge-moderate">Moderate</span>
+          {% else %}<span class="badge">Easy</span>{% endif %}
+          {% if a.legs %}<span class="badge">Loads legs</span>{% endif %}
+          <span class="badge">{{ a.minutes }} min</span>
+          {% if a.times %}
+            <span class="muted small">{% for t in a.times %}{{ day_full[t.weekday] }} {{ SLOT_LABELS[t.slot]|lower }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+          {% else %}
+            <span class="muted small">No usual time: add it on the weeks you go</span>
+          {% endif %}
+        </div>
       </div>
+    {% else %}
+      <p class="small muted">None yet. Add hockey, climbing, coaching or a fixed family evening, and the plan works around it.</p>
     {% endfor %}
-    <div class="row">
-      <select name="hockey_new_weekday"><option value="">Add…</option>{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
-      <select name="hockey_new_slot">{% for sl in SLOTS %}<option value="{{ sl.value }}"{% if sl.value == "pm" %} selected{% endif %}>{{ SLOT_LABELS[sl] }}</option>{% endfor %}</select>
-      <select name="hockey_new_kind"><option value="game">Game</option><option value="practice">Practice</option></select>
-      <input type="number" min="15" max="240" name="hockey_new_minutes" value="75" aria-label="Minutes">
-    </div>
-  </fieldset>
+    <details id="oa-new">
+      <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add</summary>
+      <div class="oa-fields">
+        <span class="strong">New activity</span>
+        <label>Name <input name="act_new_name" maxlength="60" placeholder="Climbing"></label>
+        <label>Intensity <select name="act_new_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v.value == "moderate" %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
+        <label>Usual length (min) <input type="number" min="15" max="600" step="5" name="act_new_minutes" value="60"></label>
+        <label class="check"><input type="checkbox" name="act_new_legs"> Loads legs (never the day before a long session)</label>
+        <div class="row">
+          <select name="act_new_newtime_weekday" aria-label="Usual day"><option value="">No usual time</option>{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
+          <select name="act_new_newtime_slot" aria-label="Time">{% for sl in SLOTS %}<option value="{{ sl.value }}"{% if sl.value == "pm" %} selected{% endif %}>{{ SLOT_LABELS[sl] }}</option>{% endfor %}</select>
+        </div>
+      </div>
+    </details>
+  </section>
 
   <fieldset>
     <legend>Strength and riding</legend>

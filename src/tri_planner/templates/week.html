@@ -39,9 +39,9 @@
             </span>
           </div>
         {% elif item and is_fixed(item) %}
-          <div class="card fixed fixed-{{ item.kind.value }}">
+          <div class="card fixed fixed-{{ item.kind.value }}{% if item.kind.value == "activity" and item.hard %} hard{% endif %}">
             <strong>{{ item.label }}</strong>
-            {% if item.minutes %}<span>{{ item.minutes }} min</span>{% endif %}
+            {% if item.minutes %}<span>{{ item.minutes }} min{% if item.intensity and item.intensity.value != "easy" %} · {{ item.intensity.value }}{% endif %}</span>{% endif %}
           </div>
         {% endif %}
         </td>
@@ -63,47 +63,47 @@
     <form method="post" action="/week/{{ week.start.isoformat() }}/resolve"><button>Re-solve this week</button></form>
   </div>
 
-  <div class="panel">
-    <h2>Hockey this week</h2>
-    <p class="muted">{% if hockey_is_default %}Using the default hockey week from settings.{% else %}Changed for this week only.{% endif %}</p>
-    <ul class="plain">
-    {% for h in hockey %}
-      <li>
-        {{ DAY_NAMES[h.weekday] }} {{ SLOT_LABELS[h.slot]|lower }}: {{ h.kind.value }}, {{ h.minutes }} min
-        <form class="inline" method="post" action="/week/{{ week.start.isoformat() }}/hockey/{{ loop.index0 }}/remove"><button class="link">Remove</button></form>
-      </li>
+  <section class="oa oa-card" id="other-activities" aria-labelledby="other-h">
+    <div class="card-head"><h3 id="other-h">Other activities this week</h3></div>
+    {% set base = "/week/" ~ week.start.isoformat() %}
+    {% for r in activity_rows %}
+      <div class="activity-row{% if r.kind == 'removed' %} removed{% endif %}">
+        <div><div class="name strong">{{ r.name }}</div><div class="muted">{{ r.meta }}</div></div>
+        {% if r.kind == "activity" %}
+          <form method="post" action="{{ base }}/activities/{{ r.index }}/remove"><button class="btn btn-sm">Remove</button></form>
+        {% elif r.kind == "removed" %}
+          <form method="post" action="{{ base }}/activities/restore">
+            <input type="hidden" name="activity" value="{{ r.o.activity }}"><input type="hidden" name="weekday" value="{{ r.o.weekday }}"><input type="hidden" name="slot" value="{{ r.o.slot.value }}">
+            <button class="btn btn-sm">Restore</button>
+          </form>
+        {% else %}
+          <form method="post" action="{{ base }}/blocked/{{ r.index }}/remove"><button class="btn btn-sm">Remove</button></form>
+        {% endif %}
+      </div>
     {% else %}
-      <li class="muted">No hockey this week.</li>
+      <p class="small muted">Nothing else this week.</p>
     {% endfor %}
-    </ul>
-    <form class="row" method="post" action="/week/{{ week.start.isoformat() }}/hockey/add">
-      <select name="weekday">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
-      <select name="slot">{% for s in SLOTS %}<option value="{{ s.value }}"{% if s.value == "pm" %} selected{% endif %}>{{ SLOT_LABELS[s] }}</option>{% endfor %}</select>
-      <select name="kind"><option value="game">Game</option><option value="practice">Practice</option></select>
-      <input name="minutes" type="number" min="15" max="240" value="75" aria-label="Minutes">
-      <button>Add hockey</button>
-    </form>
-    {% if not hockey_is_default %}
-    <form method="post" action="/week/{{ week.start.isoformat() }}/hockey/reset"><button class="link">Go back to the default hockey week</button></form>
+    <details class="oa-add">
+      <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add for this week</summary>
+      {% if activities %}
+      <form class="oa-form" method="post" action="{{ base }}/activities/add">
+        <select name="activity" aria-label="Activity">{% for a in activities %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select>
+        <select name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
+        <select name="slot" aria-label="Time">{% for s in SLOTS %}<option value="{{ s.value }}"{% if s.value == "pm" %} selected{% endif %}>{{ SLOT_LABELS[s] }}</option>{% endfor %}</select>
+        <input name="minutes" type="number" min="15" max="600" step="5" placeholder="Usual" aria-label="Minutes (empty for the usual length)">
+        <button class="btn btn-sm btn-primary">Add activity</button>
+      </form>
+      {% endif %}
+      <form class="oa-form" method="post" action="{{ base }}/blocked/add">
+        <select name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
+        <select name="slot" aria-label="Time">{% for s in SLOTS %}<option value="{{ s.value }}">{{ SLOT_LABELS[s] }}</option>{% endfor %}</select>
+        <button class="btn btn-sm">Block time</button>
+      </form>
+    </details>
+    <p class="xsmall muted oa-note">Changes here apply to this week only. Your usual week is in <a href="/settings#other">Settings</a>.</p>
+    {% if activities_changed %}
+    <form method="post" action="{{ base }}/activities/reset"><button class="btn btn-sm btn-quiet">Go back to your usual week</button></form>
     {% endif %}
-  </div>
-
-  <div class="panel">
-    <h2>Blocked times</h2>
-    <ul class="plain">
-    {% for b in blocked %}
-      <li>{{ DAY_NAMES[b.weekday] }} {{ SLOT_LABELS[b.slot]|lower }}
-        <form class="inline" method="post" action="/week/{{ week.start.isoformat() }}/blocked/{{ loop.index0 }}/remove"><button class="link">Remove</button></form>
-      </li>
-    {% else %}
-      <li class="muted">Nothing blocked.</li>
-    {% endfor %}
-    </ul>
-    <form class="row" method="post" action="/week/{{ week.start.isoformat() }}/blocked/add">
-      <select name="weekday">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
-      <select name="slot">{% for s in SLOTS %}<option value="{{ s.value }}">{{ SLOT_LABELS[s] }}</option>{% endfor %}</select>
-      <button>Block</button>
-    </form>
-  </div>
+  </section>
 </section>
 {% endblock %}

@@ -1,7 +1,7 @@
 """Checks every hard rule on a solved week. Shared by the tests."""
 
 from tri_planner.plan import Sport
-from tri_planner.scheduler import DayBefore, Schedule
+from tri_planner.scheduler import DayBefore, FixedKind, Schedule
 from tri_planner.settings import Settings
 
 
@@ -39,7 +39,11 @@ def assert_hard_rules(settings: Settings, schedule: Schedule, before: DayBefore 
         assert b - a > 1, f"strength on consecutive days {a} and {b}"
     if before is not None and before.strength:
         assert 0 not in strength_days, "strength on Monday after strength on Sunday"
+    # Leg strength and leg-loading other activities never come the day before a long session.
     legs_days = {p.day for p in schedule.placements if p.session.sport is Sport.STRENGTH and p.session.legs}
+    legs_days |= {f.day for f in schedule.fixed if f.kind is FixedKind.ACTIVITY and f.legs}
     long_days = {p.day for p in schedule.placements if p.session.long}
     for d in legs_days:
-        assert d + 1 not in long_days, f"leg strength on day {d}, the day before a long session"
+        assert d + 1 not in long_days, f"legs loaded on day {d}, the day before a long session"
+    if before is not None and before.legs:
+        assert 0 not in long_days, "long session on Monday after loading the legs on Sunday"

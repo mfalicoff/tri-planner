@@ -29,14 +29,31 @@ def test_unknown_week_is_404(client):
     assert client.get("/week/2030-01-07").status_code == 404
 
 
-def test_adding_and_removing_hockey(client):
-    r = client.post("/week/2027-01-11/hockey/add", data={"weekday": "5", "slot": "pm", "kind": "game", "minutes": "60"})
-    assert r.status_code == 200 and "Sat evening: game, 60 min" in r.text
-    assert "Changed for this week only" in r.text
-    r = client.post("/week/2027-01-11/hockey/2/remove")
-    assert "Sat evening: game" not in r.text
-    r = client.post("/week/2027-01-11/hockey/reset")
-    assert "Using the default hockey week" in r.text
+def test_adding_removing_and_restoring_other_activities(client):
+    r = client.get("/week/2027-01-11")
+    assert "Other activities this week" in r.text and "Tue evening · 75 min · moderate" in r.text
+    assert "Go back to your usual week" not in r.text
+    data = {"activity": "hockey-game", "weekday": "5", "slot": "pm", "minutes": "60"}
+    r = client.post("/week/2027-01-11/activities/add", data=data)
+    assert r.status_code == 200 and "Sat evening · 60 min · hard · added this week" in r.text
+    assert "Go back to your usual week" in r.text
+    # Occurrences are listed by day: Tuesday's practice is first.
+    r = client.post("/week/2027-01-11/activities/0/remove")
+    assert "Tue evening · removed this week" in r.text and "Restore" in r.text
+    schedule = client.app.state.store.schedule(date(2027, 1, 11))
+    assert not [f for f in schedule.fixed if (f.day, f.slot) == (1, "pm")]
+    r = client.post(
+        "/week/2027-01-11/activities/restore", data={"activity": "hockey-practice", "weekday": "1", "slot": "pm"}
+    )
+    assert "removed this week" not in r.text
+    assert client.app.state.store.schedule(date(2027, 1, 11)).at(1, "pm").label == "Hockey practice"
+    r = client.post("/week/2027-01-11/activities/reset")
+    assert "added this week" not in r.text and "Go back to your usual week" not in r.text
+
+
+def test_an_unknown_activity_is_refused(client):
+    r = client.post("/week/2027-01-11/activities/add", data={"activity": "nope", "weekday": "5", "slot": "pm"})
+    assert r.status_code == 400
 
 
 def test_blocking_a_slot(client):
@@ -70,11 +87,15 @@ def _settings_form(client) -> dict:
             for flag in ("pool", "gym", "track"):
                 if getattr(cfg, flag):
                     form[f"{p}_{flag}"] = "on"
-    for i, h in enumerate(s.hockey):
+    for i, a in enumerate(s.activities):
         form.update({
-            f"hockey_{i}_weekday": str(h.weekday), f"hockey_{i}_slot": h.slot.value,
-            f"hockey_{i}_kind": h.kind.value, f"hockey_{i}_minutes": str(h.minutes),
+            f"act_{i}_id": a.id, f"act_{i}_name": a.name, f"act_{i}_intensity": a.intensity.value,
+            f"act_{i}_minutes": str(a.minutes),
         })  # fmt: skip
+        if a.legs:
+            form[f"act_{i}_legs"] = "on"
+        for j, t in enumerate(a.times):
+            form.update({f"act_{i}_time_{j}_weekday": str(t.weekday), f"act_{i}_time_{j}_slot": t.slot.value})
     form.update({f"pen_{k}": str(v) for k, v in s.penalties.model_dump().items()})
     form.update({f"wx_{k}": str(v) for k, v in s.weather.model_dump().items()})
     return form
@@ -82,17 +103,45 @@ def _settings_form(client) -> dict:
 
 def test_saving_settings_re_solves_the_season(client):
     form = _settings_form(client)
-    form["hockey_0_remove"] = "on"
-    form.update(
-        {"hockey_new_weekday": "2", "hockey_new_slot": "pm", "hockey_new_kind": "game", "hockey_new_minutes": "60"}
-    )
+    form["act_0_time_0_remove"] = "on"  # the game's Thursday
+    form.update({"act_0_newtime_weekday": "2", "act_0_newtime_slot": "pm"})
     r = client.post("/settings", data=form)
     assert r.status_code == 200 and "Saved." in r.text
     s = client.app.state.store.settings()
     assert s.race_name == "Test 70.3" and s.max_hours == 14
-    assert [(h.weekday, h.kind.value) for h in s.hockey] == [(3, "game"), (2, "game")]
+    assert [(t.weekday, t.slot.value) for t in s.activities[0].times] == [(2, "pm")]
     schedule = client.app.state.store.schedule(date(2027, 1, 11))
-    assert schedule.at(2, "pm").kind.value == "game"
+    assert schedule.at(2, "pm").label == "Hockey game"
+
+
+def test_adding_editing_and_deleting_activities_in_settings(client):
+    r = client.get("/settings")
+    assert "Other activities" in r.text and "Hockey game" in r.text and "Loads legs" in r.text
+    form = _settings_form(client)
+    form.update({"act_1_name": "Soccer", "act_1_intensity": "hard"})
+    form.update({
+        "act_new_name": "Climbing", "act_new_intensity": "easy", "act_new_minutes": "90",
+        "act_new_newtime_weekday": "", "act_new_newtime_slot": "pm",
+    })  # fmt: skip
+    form["act_0_delete"] = "on"
+    r = client.post("/settings", data=form)
+    assert "Saved." in r.text and "No usual time: add it on the weeks you go" in r.text
+    s = client.app.state.store.settings()
+    assert [(a.name, a.intensity.value, a.legs, a.minutes) for a in s.activities] == [
+        ("Soccer", "hard", True, 75),
+        ("Climbing", "easy", False, 90),
+    ]
+    assert s.activities[0].id == "hockey-practice"  # renaming keeps week edits pointing at it
+    climbing = s.activities[1].id
+    r = client.post("/week/2027-01-11/activities/add", data={"activity": climbing, "weekday": "2", "slot": "pm"})
+    assert "Climbing" in r.text and "Wed evening · 90 min · easy · added this week" in r.text
+
+
+def test_an_activity_needs_a_name(client):
+    form = _settings_form(client)
+    form["act_0_name"] = "  "
+    r = client.post("/settings", data=form)
+    assert "Not saved" in r.text
 
 
 def test_a_bad_split_is_refused(client):

@@ -15,41 +15,78 @@ from enum import StrEnum
 from ortools.sat.python import cp_model
 
 from .plan import Session, Sport
-from .settings import DAY_NAMES, SLOT_LABELS, Settings, SlotName
+from .settings import DAY_NAMES, SLOT_LABELS, ActivityIntensity, Settings, SlotName
 
 SLOTS = [SlotName.AM, SlotName.MID, SlotName.PM]
 SHORT_FACTOR = 0.8
 
 
 class FixedKind(StrEnum):
-    GAME = "game"
-    PRACTICE = "practice"
+    ACTIVITY = "activity"
     RACE = "race"
     BLOCKED = "blocked"
 
 
 @dataclass(frozen=True)
 class FixedEvent:
+    """Something already in a slot: an other activity, the race, or blocked time."""
+
     day: int
     slot: SlotName
     kind: FixedKind
     label: str
     minutes: int = 0
+    intensity: ActivityIntensity | None = None
+    legs: bool = False
 
     @property
     def hard(self) -> bool:
-        return self.kind in (FixedKind.GAME, FixedKind.RACE)
+        return self.kind is FixedKind.RACE or (
+            self.kind is FixedKind.ACTIVITY and self.intensity is ActivityIntensity.HARD
+        )
+
+    @property
+    def hard_activity(self) -> bool:
+        return self.kind is FixedKind.ACTIVITY and self.hard
 
     @property
     def counts_as_session(self) -> bool:
         return self.kind is not FixedKind.BLOCKED
 
+    @classmethod
+    def from_dict(cls, d: dict) -> FixedEvent:
+        """Read a stored event, including ones saved as hockey games and practices."""
+        d = dict(d)
+        kind = d.pop("kind")
+        intensity = d.pop("intensity", None)
+        if kind in ("game", "practice"):
+            kind = FixedKind.ACTIVITY
+            intensity = ActivityIntensity.HARD if d.get("label", "").endswith("game") else ActivityIntensity.MODERATE
+            d["legs"] = True
+        return cls(
+            **{**d, "slot": SlotName(d["slot"])},
+            kind=FixedKind(kind),
+            intensity=ActivityIntensity(intensity) if intensity else None,
+        )
+
 
 @dataclass(frozen=True)
 class DayBefore:
+    """The last day of the previous week, for the rules that cross into Monday."""
+
     hard: bool = False
     strength: bool = False
-    game: bool = False
+    # A hard other activity: a key session on Monday costs a penalty.
+    hard_activity: bool = False
+    # Leg strength or a leg-loading activity: no long session on Monday.
+    legs: bool = False
+
+    @classmethod
+    def from_dict(cls, d: dict) -> DayBefore:
+        d = dict(d)
+        if "game" in d:  # saved before other activities
+            d["hard_activity"] = d.pop("game")
+        return cls(**d)
 
 
 @dataclass(frozen=True)
@@ -260,8 +297,15 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         model.add(strength[0] == 0)
     if before.hard:
         objective.append(pen.hard_back_to_back * hard_day[0])
-    if before.game:
+    if before.hard_activity:
         objective.append(pen.key_after_game * on_day(0, lambda o: o.session.key))
+
+    # Sessions already done stay where they happened, even where a rule would not put them now.
+    def open_long(day: int) -> cp_model.LinearExpr:
+        return on_day(day, lambda o: o.session.long and o.session.id not in req.locked)
+
+    if before.legs:
+        model.add(open_long(0) == 0)
 
     for day in range(6):
         model.add(strength[day] + strength[day + 1] <= 1)
@@ -273,7 +317,11 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         model.add(both >= hard_day[day] + hard_day[day + 1] - 1)
         objective.append(pen.hard_back_to_back * both)
 
-        if any(f.kind is FixedKind.GAME for f in fixed_by_day[day]):
+        # A leg-loading activity follows the leg-strength rule.
+        if any(f.legs for f in fixed_by_day[day]):
+            model.add(open_long(day + 1) == 0)
+
+        if any(f.hard_activity for f in fixed_by_day[day]):
             objective.append(pen.key_after_game * on_day(day + 1, lambda o: o.session.key))
 
     objective.extend(o.cost * x[i] for i, o in enumerate(options) if o.cost)
@@ -312,11 +360,12 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
     """Plain-language list of every soft rule the week breaks."""
     notes: list[str] = []
     hard = [False] * 7
-    games = [False] * 7
+    hard_activity: list[str | None] = [None] * 7
     count = [0] * 7
     for f in schedule.fixed:
         hard[f.day] |= f.hard
-        games[f.day] |= f.kind is FixedKind.GAME
+        if f.hard_activity:
+            hard_activity[f.day] = f.label
         count[f.day] += f.counts_as_session
     for p in schedule.placements:
         hard[p.day] |= p.session.endurance and p.session.hard
@@ -339,14 +388,14 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
         long_day = any(q.session.long for q in schedule.placements if q.day == p.day)
         if p.session.sport is Sport.STRENGTH and not hard[p.day] and not long_day:
             notes.append(f"Strength on {day} falls on an easy day.")
-        if p.day > 0 and games[p.day - 1] and p.session.key:
-            notes.append(f"{p.session.name} on {day} comes the day after a hockey game.")
+        if p.day > 0 and hard_activity[p.day - 1] and p.session.key:
+            notes.append(f"{p.session.name} on {day} comes the day after {hard_activity[p.day - 1]}, a hard activity.")
     before = schedule.before or DayBefore()
     if before.hard and hard[0]:
         notes.append("Hard days back to back: last Sunday and Monday.")
     for p in schedule.placements:
-        if p.day == 0 and before.game and p.session.key:
-            notes.append(f"{p.session.name} on Mon comes the day after a hockey game.")
+        if p.day == 0 and before.hard_activity and p.session.key:
+            notes.append(f"{p.session.name} on Mon comes the day after a hard activity.")
     for day in range(7):
         todays = [p.session for p in schedule.placements if p.day == day]
         if any(s.long for s in todays) and any(s.endurance and s.hard for s in todays):
