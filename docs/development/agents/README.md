@@ -44,6 +44,10 @@ Dev sessions start in the machine's existing Remote Control environment, the one
 
 Two issues that change the same area never run at once: the same page or template, the scheduler's rules (`scheduler.py`), the season plan (`plan.py`), the settings model (`settings.py`), or the database schema (`store.py`).
 
+## Designs
+
+Every screen is designed before it is built. The designs live in `docs/design/` (static HTML per screen, rendered at phone and desktop width in light and dark), and the owner approves them by merging their pull request. Dev workers build screens to match, and never invent a screen no design covers: they hand the issue over instead. Issues that add or change screens are blocked by the design issue until it merges.
+
 ## Follow-ups
 
 A dev worker does related work in its own pull request instead of leaving it for later. It posts a `Follow-up:` comment on its issue ([format](dev-worker.md#follow-ups)) only for what it can't do there. On its next pass the orchestrator adds each follow-up to an open Tri Planner issue that covers the same area, or skips it with a reason. It never creates an issue on its own: when nothing fits, it replies that the follow-up needs the owner, who decides whether to file one. Either way it replies under the follow-up (`Orchestrator: …`), so each one is handled once.
