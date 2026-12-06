@@ -1,6 +1,6 @@
 # Orchestrator
 
-The orchestrator is one long-lived Claude Code session, **Tri Planner orchestrator**, running on **worker** (Linux). A scheduled task bound to that session wakes it every hour with "Run one Tri Planner orchestrator pass". Dev sessions wake it with a message after each merge or hand-over ([dev-worker.md](dev-worker.md#waking-the-orchestrator)).
+The orchestrator is one long-lived Claude Code session, **Tri Planner orchestrator** (`session_01R9cA4QwWPHmtUHm6Mio6jJ`), running on **worker** (Linux). A scheduled task bound to that session wakes it every hour with "Run one Tri Planner orchestrator pass". Dev sessions wake it with a message after each merge or hand-over ([dev-worker.md](dev-worker.md#waking-the-orchestrator)).
 
 It is separate from Penny's orchestrator, which runs on the same machine and starts sessions on the same machines. Neither sees the other's sessions directly, so this one reads every machine's load from Linear before starting work ([README.md](README.md#machines-shared-with-penny)).
 
