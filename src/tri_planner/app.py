@@ -9,7 +9,7 @@ from pathlib import Path
 from zoneinfo import available_timezones
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
@@ -18,7 +18,20 @@ from . import auth as signin
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .jobs import Job, JobRunner, default_jobs
 from .jobs import add_routes as add_job_routes
-from .plan import Phase, Sport, monday_of, season, week_for
+from .plan import (
+    MAX_WEEKS,
+    MIN_WEEKS,
+    Sport,
+    Week,
+    check_length,
+    is_past,
+    keep_finished_weeks,
+    monday_of,
+    next_monday,
+    phase_lengths,
+    season,
+    week_for,
+)
 from .planner import BlockedSlot, Occurrence, WeekEdits, occurrences_for, usual_occurrences
 from .races import CUSTOM, all_types, format_goal, format_km, parse_goal, race_type
 from .scheduler import SLOTS, FixedEvent, Placement
@@ -116,15 +129,12 @@ def create_app(
                     "planned": s.planned_minutes / 60 if s else None,
                     "dropped": len(s.dropped) if s else 0,
                     "current": w.start <= today() < w.start + timedelta(days=7),
+                    "past": is_past(w, today()),
                 }
             )
-        phases = []
-        for phase in Phase:
-            ws = [w for w in weeks if w.phase is phase]
-            if ws:
-                phases.append(
-                    {"phase": phase, "first": ws[0].start, "last": ws[-1].start + timedelta(days=6), "count": len(ws)}
-                )
+        phases = phase_rows(weeks, today())
+        now = today()
+        in_plan = weeks[0].start <= now < weeks[-1].start + timedelta(days=7)
         return templates.TemplateResponse(
             request,
             "season.html",
@@ -132,6 +142,9 @@ def create_app(
                 "settings": settings,
                 "rows": rows,
                 "phases": phases,
+                # Where Today and Race sit under the timeline: the middle of their week, in %.
+                "today_at": tick((now - weeks[0].start).days // 7, len(weeks)) if in_plan else None,
+                "race_at": tick(len(weeks) - 1, len(weeks)),
                 "max_hours": settings.max_hours,
                 "today": today(),
                 "race": race_type(settings),
@@ -158,6 +171,7 @@ def create_app(
             {
                 "week": week,
                 "schedule": schedule,
+                "unplanned": is_past(week, today()) and store.schedule(monday) is None,
                 "grid": grid,
                 "dates": [monday + timedelta(days=d) for d in range(7)],
                 "activity_rows": activity_rows(settings, edits),
@@ -270,7 +284,9 @@ def create_app(
                 "s": settings,
                 "race": race_type(settings),
                 "race_types": all_types(settings),
-                "weeks": len(season(settings)),
+                "weeks": len(weeks := season(settings)),
+                "phases": phase_rows(weeks, today()),
+                "limits": (MIN_WEEKS, MAX_WEEKS),
                 "format_goal": format_goal,
                 "saved": saved,
                 "error": error,
@@ -287,15 +303,63 @@ def create_app(
     @app.post("/settings")
     async def save_settings(request: Request):
         form = await request.form()
+        current = store.settings()
         try:
-            settings = settings_from_form(store.settings(), form, geocode)
+            settings = settings_from_form(current, form, geocode, today())
+            # Finished weeks stay as they were; the plan changes from the current week on.
+            settings = keep_finished_weeks(current, settings, today(), store.schedules().keys())
+            season(settings)
         except (ValueError, ValidationError, KeyError, GeocodingError) as e:
             return RedirectResponse(f"/settings?error={_short(e)}", status_code=303)
         store.save_settings(settings)
         after_settings_change(store, today())
         return RedirectResponse("/settings?saved=true", status_code=303)
 
+    @app.get("/api/phases")
+    def phases_preview(request: Request) -> JSONResponse:
+        """The phases the Settings page would give, before saving: start and race date, distance."""
+        current = store.settings()
+        try:
+            draft = settings_with_dates(current, request.query_params, today())
+            draft = keep_finished_weeks(current, draft, today(), store.schedules().keys())
+            weeks = season(draft)
+        except (ValueError, ValidationError) as e:
+            return JSONResponse({"error": _message(e)}, status_code=422)
+        return JSONResponse(
+            {
+                "weeks": len(weeks),
+                "phases": [{"phase": p["phase"].value, "weeks": p["count"]} for p in phase_rows(weeks, today())],
+            }
+        )
+
     return app
+
+
+def date_span(first: date, last: date) -> str:
+    """Dec 21 – Mar 21, or May 17 – 30 within one month."""
+    if (first.year, first.month) == (last.year, last.month):
+        return f"{first:%b} {first.day} – {last.day}"
+    return f"{first:%b} {first.day} – {last:%b} {last.day}"
+
+
+def phase_rows(weeks: list[Week], today: date) -> list[dict]:
+    """Each phase of the season, for the Season timeline and the Settings preview."""
+    return [
+        {
+            "phase": phase,
+            "count": count,
+            "first": first,
+            "last": last,
+            "span": date_span(first, last),
+            "current": first <= today <= last,
+        }
+        for phase, count, first, last in phase_lengths(weeks)
+    ]
+
+
+def tick(index: int, total: int) -> float:
+    """The middle of week `index` along a `total`-week timeline, in %."""
+    return round((index + 0.5) / total * 100, 1)
 
 
 def duration(minutes: int) -> str:
@@ -479,13 +543,46 @@ MONTHS = [
 ]
 
 
+def _message(e: Exception) -> str:
+    """One line for the athlete: a validation error's own message, not Pydantic's heading."""
+    if isinstance(e, ValidationError) and e.errors():
+        return e.errors()[0]["msg"].removeprefix("Value error, ")
+    return str(e).splitlines()[0]
+
+
 def _short(e: Exception) -> str:
     from urllib.parse import quote
 
-    return quote(str(e).splitlines()[0][:200])
+    return quote(_message(e)[:200])
 
 
-def settings_from_form(current: Settings, form, geocode: Geocoder = open_meteo_geocode) -> Settings:
+def settings_with_dates(current: Settings, form, today: date) -> Settings:
+    """`current` with the form's distance, race date and training start (empty: the next Monday)."""
+    kind = form.get("race_type") or current.race_type
+    custom_legs = dict(current.custom_legs_km)
+    if kind == CUSTOM:
+        custom_legs = {leg: float(form.get(f"custom_{leg}_km") or custom_legs[leg]) for leg in ("swim", "bike", "run")}
+    race_day = (form.get("race_date") or "").strip()
+    start = (form.get("plan_start") or "").strip()
+    draft = current.model_copy(
+        update={
+            "race_type": kind,
+            "custom_legs_km": custom_legs,
+            "race_date": date.fromisoformat(race_day) if race_day else current.race_date,
+            "plan_start": date.fromisoformat(start) if start else next_monday(today),
+        }
+    )
+    draft = Settings.model_validate(draft.model_dump())
+    if draft.race_date <= draft.plan_start:
+        raise ValueError("The race must be after the training start.")
+    return draft
+
+
+def settings_from_form(
+    current: Settings, form, geocode: Geocoder = open_meteo_geocode, today: date | None = None
+) -> Settings:
+    today = today or date.today()
+
     def pct(name: str) -> float:
         return float(form[name]) / 100
 
@@ -514,10 +611,8 @@ def settings_from_form(current: Settings, form, geocode: Geocoder = open_meteo_g
     penalties = Penalties(**{k: int(form[f"pen_{k}"]) for k in PENALTY_LABELS})
     weather = weather_from_form(current, form)
 
-    kind = form.get("race_type") or current.race_type
-    custom_legs = dict(current.custom_legs_km)
-    if kind == CUSTOM:
-        custom_legs = {leg: float(form.get(f"custom_{leg}_km") or custom_legs[leg]) for leg in ("swim", "bike", "run")}
+    dated = settings_with_dates(current, form, today)
+    kind, custom_legs = dated.race_type, dated.custom_legs_km
     min_hours, max_hours = float(form["min_hours"]), float(form["max_hours"])
     if kind != current.race_type:
         # Hours the athlete left at the old distance's suggestion follow the new distance.
@@ -532,8 +627,8 @@ def settings_from_form(current: Settings, form, geocode: Geocoder = open_meteo_g
             "race_type": kind,
             "custom_legs_km": custom_legs,
             "goal_seconds": parse_goal(form.get("goal_time", "")),
-            "race_date": date.fromisoformat(form["race_date"]),
-            "plan_start": date.fromisoformat(form["plan_start"]),
+            "race_date": dated.race_date,
+            "plan_start": dated.plan_start,
             "min_hours": min_hours,
             "max_hours": max_hours,
             "strength_style": StrengthStyle(form["strength_style"]),
@@ -551,9 +646,7 @@ def settings_from_form(current: Settings, form, geocode: Geocoder = open_meteo_g
     settings = Settings.model_validate(settings.model_dump())
     if settings.min_hours > settings.max_hours:
         raise ValueError("Minimum hours must not be above maximum hours.")
-    if settings.race_date <= settings.plan_start:
-        raise ValueError("The race must be after the plan start.")
-    season(settings)  # raises if the plan is too short
+    check_length(settings)
     return settings
 
 

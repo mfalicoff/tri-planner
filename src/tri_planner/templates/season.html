@@ -16,23 +16,35 @@
 <p class="muted">{{ rows|length }} weeks from {{ settings.plan_start.strftime("%B %-d, %Y") }}.
   Weekly triathlon hours, not counting strength and other activities.</p>
 
-<div class="phases">
-{% for p in phases %}
-  <div class="phase" style="flex: {{ p.count }}"><strong>{{ p.phase.value }}</strong><span>{{ p.count }} wk</span></div>
-{% endfor %}
-</div>
+<section class="oa oa-card season-phases" aria-labelledby="phases-h">
+  <div class="card-head"><h3 id="phases-h">Phases</h3><span class="muted small">Recovery every 4th week</span></div>
+  <div class="timeline desktop-only">
+  {% for p in phases %}
+    <div class="ph{% if p.current %} current{% endif %}" style="flex: {{ p.count }}"><strong>{{ p.phase.value }}</strong><span>{{ p.count }} wk{% if p.count >= 6 %} · {{ p.span }}{% elif loop.first %} · from {{ p.first.strftime("%b") }} {{ p.first.day }}{% endif %}</span></div>
+  {% endfor %}
+  </div>
+  <div class="timeline-weeks desktop-only" aria-hidden="true">
+    {% if today_at is not none %}<span class="tick today" style="left: {{ today_at }}%">Today</span>{% endif %}
+    <span class="tick" style="left: {{ race_at }}%">Race</span>
+  </div>
+  <ul class="rows phone-only phase-list">
+  {% for p in phases %}
+    <li{% if p.current %} class="current"{% endif %}><span><strong>{{ p.phase.value }}</strong> <span class="muted">· {{ p.count }} {{ "week" if p.count == 1 else "weeks" }}{% if p.current %} · now{% endif %}</span></span><span class="muted small">{{ p.span }}</span></li>
+  {% endfor %}
+  </ul>
+</section>
 
 <table class="season">
   <thead><tr><th>Week</th><th>Starts</th><th>Phase</th><th class="num">Target</th><th class="num">Planned</th><th class="bar-col"></th></tr></thead>
   <tbody>
   {% for r in rows %}
     {% set w = r.week %}
-    <tr class="{% if r.current %}current{% endif %}">
+    <tr class="{% if r.current %}current{% endif %}{% if r.past %} past{% endif %}">
       <td><a href="/week/{{ w.start.isoformat() }}">{{ w.number }}</a></td>
       <td>{{ w.start.strftime("%b %-d") }}</td>
       <td>{{ w.phase.value }}{% if w.recovery %} <em class="tag">recovery</em>{% endif %}{% if w.race_week %} <em class="tag race">race</em>{% endif %}</td>
       <td class="num">{{ "%g"|format(w.hours) }} h</td>
-      <td class="num">{% if r.planned is not none %}{{ "%.1f"|format(r.planned) }} h{% if r.dropped %} <em class="tag warn">{{ r.dropped }} dropped</em>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
+      <td class="num">{% if r.planned is not none %}{{ "%.1f"|format(r.planned) }} h{% if r.dropped %} <em class="tag warn">{{ r.dropped }} dropped</em>{% endif %}{% elif r.past %}<span class="muted">Past, not planned</span>{% else %}<span class="muted">–</span>{% endif %}</td>
       <td class="bar-col"><div class="bar{% if w.recovery %} light{% endif %}{% if w.race_week %} race{% endif %}" style="width: {{ (w.hours / max_hours * 100)|round(1) }}%"></div></td>
     </tr>
   {% endfor %}

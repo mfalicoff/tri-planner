@@ -11,12 +11,13 @@ sessions, and the sessions each phase holds) comes from its race type in `races.
 from __future__ import annotations
 
 import math
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from .settings import Settings, StrengthStyle
+from .settings import FinishedWeek, Settings, StrengthStyle
 
 if TYPE_CHECKING:
     from .races import RaceType
@@ -87,25 +88,80 @@ def _round_half(x: float) -> float:
     return round(x * 2) / 2
 
 
-def season(settings: Settings) -> list[Week]:
-    """Weeks from the plan start to race week, with phase, hours and recovery flags."""
-    first = monday_of(settings.plan_start)
-    race_monday = monday_of(settings.race_date)
-    total = (race_monday - first).days // 7 + 1
-    if total < 6:
-        raise ValueError("The plan needs at least 6 weeks before race day.")
+def next_monday(today: date) -> date:
+    """The default plan start: the Monday after today (today, if it is a Monday)."""
+    return today + timedelta(days=-today.weekday() % 7)
 
-    race = race_type(settings)
-    taper = race.taper(total)
-    peak = race.peak(total)
-    rest = total - taper - peak
-    most = race.max_build_weeks
-    build = min(most, rest // 2 if rest < 2 * most else most)
+
+# A plan runs from 6 to 52 weeks, race week included.
+MIN_WEEKS = 6
+MAX_WEEKS = 52
+# Prep grows to this before Base repeats a 4-week block.
+MAX_PREP_WEEKS = 6
+BLOCK_WEEKS = 4
+
+_ORDER = list(Phase)
+
+
+def plan_weeks(settings: Settings) -> int:
+    """Weeks from the plan start to race week, race week included."""
+    return (monday_of(settings.race_date) - monday_of(settings.plan_start)).days // 7 + 1
+
+
+def check_length(settings: Settings) -> int:
+    total = plan_weeks(settings)
+    if not MIN_WEEKS <= total <= MAX_WEEKS:
+        raise ValueError(
+            f"Training must start {MIN_WEEKS} to {MAX_WEEKS} weeks before the race. This plan would be {total} weeks."
+        )
+    return total
+
+
+def _phases(race: RaceType, total: int, count: int, after: Phase | None = None) -> list[Phase]:
+    """Phases for the last `count` weeks of a `total`-week plan.
+
+    Taper and Peak come from the race type. A short lead time trims Prep, then Base, and keeps
+    Build; Build gets shorter only when there is no Base left. A long lead time adds Prep weeks
+    and repeats 4-week Base blocks. `after` is the phase of the week before these: none of them
+    goes back to an earlier phase.
+    """
+    taper = min(race.taper(total), count)
+    peak = min(race.peak(total), count - taper)
+    rest = count - taper - peak
+    build = min(race.max_build_weeks, rest)
     rest -= build
     base = min(race.max_base_weeks, rest)
     prep = rest - base
+    if prep > MAX_PREP_WEEKS:
+        blocks = -(-(prep - MAX_PREP_WEEKS) // BLOCK_WEEKS)
+        base += blocks * BLOCK_WEEKS
+        prep -= blocks * BLOCK_WEEKS
     phases = [Phase.PREP] * prep + [Phase.BASE] * base + [Phase.BUILD] * build
     phases += [Phase.PEAK] * peak + [Phase.TAPER] * taper
+    if after is not None:
+        phases = [max(p, after, key=_ORDER.index) for p in phases]
+    return phases
+
+
+def season(settings: Settings) -> list[Week]:
+    """Weeks from the plan start to race week, with phase, hours and recovery flags.
+
+    Weeks in `settings.finished_weeks` keep their phase, hours and recovery flag; the weeks after
+    the last of them are planned from there to race day.
+    """
+    total = check_length(settings)
+    first = monday_of(settings.plan_start)
+    race_monday = monday_of(settings.race_date)
+    race = race_type(settings)
+    kept = {f.start: f for f in settings.finished_weeks if first <= f.start < race_monday}
+    mondays = [first + timedelta(weeks=i) for i in range(total)]
+    done = max((i + 1 for i, m in enumerate(mondays) if m in kept), default=0)
+    if done:
+        whole = _phases(race, total, total)
+        head = [Phase(kept[m].phase) if m in kept else whole[i] for i, m in enumerate(mondays[:done])]
+        phases = head + _phases(race, total, total - done, after=head[-1])
+    else:
+        phases = _phases(race, total, total)
 
     lo, hi = settings.min_hours, settings.max_hours
     weeks: list[Week] = []
@@ -114,8 +170,12 @@ def season(settings: Settings) -> list[Week]:
     for i, phase in enumerate(phases):
         k = position[phase]
         position[phase] += 1
-        recovery = phase in (Phase.PREP, Phase.BASE, Phase.BUILD) and k % 4 == 3
         race_week = i == total - 1
+        if (f := kept.get(mondays[i])) is not None:
+            previous = f.hours
+            weeks.append(Week(i, mondays[i], phase, f.hours, f.recovery, race_week))
+            continue
+        recovery = phase in (Phase.PREP, Phase.BASE, Phase.BUILD) and k % 4 == 3
         if recovery:
             hours = lo - 3 if phase is Phase.PREP else _round_half(previous * 0.7)
         elif phase is Phase.PREP:
@@ -134,17 +194,38 @@ def season(settings: Settings) -> list[Week]:
             hours = round(hi * (0.67 if i == total - 2 else 0.8))
         hours = max(hours, 3.0)
         previous = hours
-        weeks.append(
-            Week(
-                index=i,
-                start=first + timedelta(weeks=i),
-                phase=phase,
-                hours=hours,
-                recovery=recovery,
-                race_week=race_week,
-            )
-        )
+        weeks.append(Week(index=i, start=mondays[i], phase=phase, hours=hours, recovery=recovery, race_week=race_week))
     return weeks
+
+
+def phase_lengths(weeks: list[Week]) -> list[tuple[Phase, int, date, date]]:
+    """(phase, weeks, first day, last day) for each phase in the season, in order."""
+    lengths: list[tuple[Phase, int, date, date]] = []
+    for phase in Phase:
+        mine = [w for w in weeks if w.phase is phase]
+        if mine:
+            lengths.append((phase, len(mine), mine[0].start, mine[-1].start + timedelta(days=6)))
+    return lengths
+
+
+def is_past(week: Week, today: date) -> bool:
+    """The whole week is before today."""
+    return week.start + timedelta(days=7) <= today
+
+
+def keep_finished_weeks(old: Settings, new: Settings, today: date, planned: Collection[date]) -> Settings:
+    """`new`, keeping every finished week of `old`'s plan as it was.
+
+    A finished week is over and was planned (its Monday is in `planned`). Past weeks that were
+    never planned, from a start date in the past, follow the new settings.
+    """
+    kept = {f.start: f for f in old.finished_weeks}
+    for week in season(old):
+        if is_past(week, today) and week.start in planned:
+            kept[week.start] = FinishedWeek(
+                start=week.start, phase=week.phase.value, hours=week.hours, recovery=week.recovery
+            )
+    return new.model_copy(update={"finished_weeks": [kept[m] for m in sorted(kept)]})
 
 
 def week_for(settings: Settings, monday: date) -> Week | None:
