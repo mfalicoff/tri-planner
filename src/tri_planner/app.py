@@ -337,6 +337,7 @@ def create_app(
                 "intensities": list(ActivityIntensity),
                 "months": MONTHS,
                 **sources_context(garmin_saved, garmin_error),
+                "facilities": facility_rows(settings),
             },
         )
 
@@ -486,6 +487,33 @@ def moved_indoors(settings: Settings, schedule, placement: Placement) -> bool:
     if placement.session.sport is Sport.RUN:
         return True
     return settings.ride_outdoors((schedule.week_start + timedelta(days=placement.day)).month)
+
+
+FACILITIES = [("pool", "Pool", "i-pool"), ("gym", "Gym", "i-indoor"), ("track", "Indoor track", "i-run")]
+
+
+def facility_hours(settings: Settings, flag: str, days: range) -> str:
+    """When a place is open on these days, by slot: "Morning, evening", "Midday on some days" or "Closed"."""
+    parts = []
+    for slot in SlotName:
+        open_days = [d for d in days if getattr(settings.slots[d][slot], flag) and settings.slots[d][slot].minutes]
+        if open_days:
+            label = SLOT_LABELS[slot] if not parts else SLOT_LABELS[slot].lower()
+            parts.append(label if len(open_days) == len(days) else f"{label} on some days")
+    return ", ".join(parts) or "Closed"
+
+
+def facility_rows(settings: Settings) -> list[dict]:
+    """The Facilities table: each place with when it is open on weekdays and at weekends."""
+    return [
+        {
+            "name": name,
+            "icon": icon,
+            "weekdays": facility_hours(settings, flag, range(5)),
+            "weekends": facility_hours(settings, flag, range(5, 7)),
+        }
+        for flag, name, icon in FACILITIES
+    ]
 
 
 PENALTY_LABELS = {
@@ -714,6 +742,7 @@ def settings_from_form(
             "max_hours": max_hours,
             "strength_style": StrengthStyle(form["strength_style"]),
             "outdoor_ride_months": (int(form["outdoor_from"]), int(form["outdoor_to"])),
+            **equipment_from_form(current, form),
             "max_sessions_per_day": int(form["max_sessions_per_day"]),
             "slots": slots,
             "activities": activities,
@@ -729,6 +758,13 @@ def settings_from_form(
         raise ValueError("Minimum hours must not be above maximum hours.")
     check_length(settings)
     return settings
+
+
+def equipment_from_form(current: Settings, form) -> dict:
+    """The "At home" switches. A form without the Facilities section keeps the current equipment."""
+    if "equipment" not in form:
+        return {"home_trainer": current.home_trainer, "home_treadmill": current.home_treadmill}
+    return {"home_trainer": "home_trainer" in form, "home_treadmill": "home_treadmill" in form}
 
 
 def activities_from_form(current: Settings, form) -> list[OtherActivity]:

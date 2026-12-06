@@ -373,3 +373,28 @@ def test_changing_the_race_date_keeps_finished_weeks(tmp_path):
         assert client.get("/week/2027-08-23").status_code == 200
         page = client.get("/season").text
         assert "38 weeks from December 7, 2026" in page
+
+
+def test_facilities_section_shows_places_and_home_equipment(client):
+    r = client.get("/settings")
+    assert r.status_code == 200
+    section = r.text.split('id="facilities"')[1].split("</section>")[0]
+    assert "Facilities and equipment" in section and "At home" in section
+    # The default week: the pool is open mornings and middays on weekdays; the track weekday evenings.
+    assert "Morning, midday</td>" in section and "Evening</td>" in section
+    assert 'name="home_trainer" checked' in section and 'name="home_treadmill">' in section
+    assert 'name="outdoor_from"' in section and "Outside these months, rides default to the trainer." in section
+
+
+def test_saving_home_equipment(client):
+    form = _settings_form(client)
+    form.update({"equipment": "1", "home_treadmill": "on"})  # trainer off, treadmill on
+    r = client.post("/settings", data=form)
+    assert r.status_code == 200 and "Saved." in r.text
+    s = client.app.state.store.settings()
+    assert not s.home_trainer and s.home_treadmill
+    # A form without the section keeps the equipment as it was.
+    form = _settings_form(client)
+    assert client.post("/settings", data=form).status_code == 200
+    s = client.app.state.store.settings()
+    assert not s.home_trainer and s.home_treadmill

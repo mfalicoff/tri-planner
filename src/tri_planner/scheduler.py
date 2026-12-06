@@ -160,6 +160,17 @@ def _uses(session: Session) -> set[Sport]:
     return {session.sport}
 
 
+def indoor_run_ok(settings: Settings, day: int, slot: SlotName) -> bool:
+    """A run can go indoors: a treadmill at home, or a track or gym open in the slot."""
+    cfg = settings.slots[day][slot]
+    return settings.home_treadmill or cfg.track or cfg.gym
+
+
+def indoor_ride_ok(settings: Settings, day: int, slot: SlotName) -> bool:
+    """A ride can go indoors: a trainer at home, or a gym (spin bike) open in the slot."""
+    return settings.home_trainer or settings.slots[day][slot].gym
+
+
 def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
     p = settings.penalties
     taken = {(f.day, f.slot) for f in req.fixed}
@@ -188,14 +199,18 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                         places.append((True, 0))
                 elif s.sport is Sport.RUN:
                     places.append((False, weather))
-                    if cfg.track or cfg.gym:
+                    if indoor_run_ok(settings, day, slot):
                         places.append((True, p.long_run_indoor if s.long else p.indoor))
-                else:  # bike and brick: the trainer is at home
+                else:  # bike and brick: the home trainer, or a spin bike at the gym
+                    indoor = indoor_ride_ok(settings, day, slot)
                     if settings.ride_outdoors(month):
                         places.append((False, weather))
-                        places.append((True, p.indoor))
-                    else:
+                        if indoor:
+                            places.append((True, p.indoor))
+                    elif indoor:
                         places.append((True, 0))
+                    else:  # no trainer and no gym: outdoors, under the weather rules
+                        places.append((False, weather))
                 for minutes, shortened in lengths:
                     if minutes > cfg.minutes and s.id not in req.locked:
                         continue
