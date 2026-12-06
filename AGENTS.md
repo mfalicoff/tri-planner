@@ -1,0 +1,34 @@
+Tri Planner is a self-hosted triathlon planner. It builds a season plan counted back from race day and solves each week as a constraint problem, fitting swim, bike and run sessions around the athlete's other activities, strength training, facility hours and the weather. One Python app: FastAPI with server-rendered pages, SQLite, and OR-Tools CP-SAT.
+
+| Path | What |
+| --- | --- |
+| `src/tri_planner/settings.py` | Every setting the plan and the solver use (Pydantic), with defaults |
+| `src/tri_planner/plan.py` | Phases, weekly hours and each week's sessions |
+| `src/tri_planner/scheduler.py` | The weekly CP-SAT model: hard rules, soft-rule penalties, `explain` |
+| `src/tri_planner/planner.py` | Builds a week's solver request from settings, the week's edits and the previous Sunday |
+| `src/tri_planner/service.py` | Keeps stored weeks solved after edits and settings changes |
+| `src/tri_planner/store.py` | SQLite storage |
+| `src/tri_planner/app.py`, `templates/`, `static/` | Web pages |
+| `tests/` | pytest; `tests/rules.py` checks every hard rule on a solved week |
+| `docs/development/agents/` | The agent pipeline ([README](docs/development/agents/README.md)) |
+
+The design (goals, rules, data sources, adaptation) is in the Tri Planner design doc linked from the Linear project "Tri Planner".
+
+## Commands
+
+```bash
+uv sync                                  # install
+uv run tri-planner                       # run at http://127.0.0.1:8000 (TRI_PLANNER_DB, _HOST, _PORT)
+uv run pytest                            # tests
+uv run ruff check . && uv run ruff format --check .
+```
+
+Run the tests, lint and format check before declaring a change done. Several sessions may share a machine: run the app on a free port (`TRI_PLANNER_PORT`) and a database under your own worktree.
+
+## Rules
+
+- **Any athlete, any race.** Nothing about one person, one race, one weekly routine or one place is hard-coded. Race distance and date, start date, hours, other activities (hockey is only one example), facilities, units and location are settings. One athlete per instance.
+- **Hard rules stay hard.** A change to the scheduler keeps every check in `tests/rules.py` passing on every week of the default season. New rules get a check there.
+- **Every data source is optional.** The app works as a planner with no Garmin key, no Apple Health and no imports.
+- **No real personal data** in code, fixtures, tests, logs, screenshots or pull requests: no activities, heart rate, sleep, weight, nutrition, locations or keys. Tests build synthetic data.
+- **Secrets** (the Garmin key, tokens) live in files or environment variables, never in the database, forms, logs or the repository.
