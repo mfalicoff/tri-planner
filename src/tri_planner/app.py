@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
+from . import auth as signin
 from .jobs import Job, JobRunner, default_jobs
 from .jobs import add_routes as add_job_routes
 from .plan import Phase, Sport, monday_of, season, week_for
@@ -42,9 +43,15 @@ def create_app(
     today: Callable[[], date] = date.today,
     jobs: Sequence[Job] | None = None,
     run_jobs: bool | None = None,
+    trusted_user_header: str | None = None,
 ) -> FastAPI:
-    """``run_jobs`` starts the background job schedule; by default it follows ``TRI_PLANNER_JOBS``."""
-    store = Store(db_path or os.environ.get("TRI_PLANNER_DB", "data/tri-planner.db"))
+    """``run_jobs`` starts the background job schedule; by default it follows ``TRI_PLANNER_JOBS``.
+
+    ``trusted_user_header`` signs in any request carrying that header (set by an identity proxy);
+    by default it follows ``TRI_PLANNER_TRUSTED_USER_HEADER``.
+    """
+    db_path = db_path or default_db_path()
+    store = Store(db_path)
     runner = JobRunner(store, default_jobs() if jobs is None else jobs, tz=lambda: store.settings().zone())
     app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))
     app.state.store = store
@@ -53,6 +60,9 @@ def create_app(
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(DAY_NAMES=DAY_NAMES, SLOT_LABELS=SLOT_LABELS, SLOTS=SLOTS)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    if trusted_user_header is None:
+        trusted_user_header = os.environ.get("TRI_PLANNER_TRUSTED_USER_HEADER")
+    signin.install(app, signin.Auth(store, signin.session_key(db_path), trusted_user_header), templates)
 
     def find_week(monday: date):
         week = week_for(store.settings(), monday)
@@ -459,7 +469,16 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
     return activities
 
 
+def default_db_path() -> str:
+    return os.environ.get("TRI_PLANNER_DB", "data/tri-planner.db")
+
+
 def main() -> None:
+    import sys
+
+    if sys.argv[1:2] == ["set-password"]:
+        raise SystemExit(signin.set_password_command(sys.argv[2:]))
+
     import uvicorn
 
     uvicorn.run(

@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from signin import sign_in
 
 from tri_planner.app import create_app
 from tri_planner.jobs import AlreadyRunning, Job, JobRunner, UnknownJob
@@ -137,6 +138,7 @@ def test_jobs_are_off_in_tests(tmp_path):
     calls = []
     app = create_app(tmp_path / "t.db", jobs=[Job("j", lambda: calls.append(1), every=timedelta(hours=1))])
     with TestClient(app) as client:
+        sign_in(client)
         body = client.get("/api/jobs").json()
     assert body["scheduled"] is False and calls == []
     assert body["jobs"] == [
@@ -146,6 +148,7 @@ def test_jobs_are_off_in_tests(tmp_path):
 
 def test_the_default_app_has_a_proving_job(tmp_path):
     with TestClient(create_app(tmp_path / "t.db")) as client:
+        sign_in(client)
         names = [j["name"] for j in client.get("/api/jobs").json()["jobs"]]
     assert names == ["heartbeat"]
 
@@ -156,6 +159,7 @@ def test_run_now(tmp_path):
 
     app = create_app(tmp_path / "t.db", jobs=[Job("ok", noop, at=time(18)), Job("broken", broken, at=time(6))])
     with TestClient(app) as client:
+        sign_in(client)
         r = client.post("/api/jobs/ok/run")
         assert r.status_code == 200 and r.json()["result"] == "ok"
         r = client.post("/api/jobs/broken/run")
@@ -176,6 +180,7 @@ def test_a_test_can_turn_the_schedule_on(tmp_path):
     ran = threading.Event()
     app = create_app(tmp_path / "t.db", jobs=[Job("j", ran.set, every=timedelta(hours=1))], run_jobs=True)
     with TestClient(app) as client:
+        sign_in(client)
         assert ran.wait(5)
         deadline = clock.monotonic() + 5
         while (status := client.get("/api/jobs").json())["jobs"][0]["last_run"] is None:

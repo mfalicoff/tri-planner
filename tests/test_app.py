@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
+from signin import sign_in
 
 from tri_planner.app import create_app
 
@@ -10,7 +11,7 @@ from tri_planner.app import create_app
 def client(tmp_path):
     app = create_app(tmp_path / "test.db", today=lambda: date(2027, 1, 6))
     with TestClient(app) as c:
-        yield c
+        yield sign_in(c)
 
 
 def test_home_opens_the_current_week(client):

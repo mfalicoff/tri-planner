@@ -8,8 +8,9 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/planner.py` | Builds a week's solver request from settings, the week's edits and the previous Sunday |
 | `src/tri_planner/service.py` | Keeps stored weeks solved after edits and settings changes |
 | `src/tri_planner/store.py` | SQLite storage |
+| `src/tri_planner/auth.py` | Sign-in: the password hash, the signed session cookie, cross-site checks, the trusted proxy header and `tri-planner set-password` |
 | `src/tri_planner/jobs.py` | Background jobs run inside the app (syncs, the evening re-solve) and their JSON status at `/api/jobs` |
-| `src/tri_planner/app.py`, `templates/`, `static/` | Web pages |
+| `src/tri_planner/app.py`, `templates/`, `static/` | Web pages; `static/tokens.css` and `static/fonts/` are copies of the design system in `docs/design/` (a test keeps them the same) |
 | `tests/` | pytest; `tests/rules.py` checks every hard rule on a solved week |
 | `.github/workflows/` | CI: `tests.yml` (lint, format check, pytest) and `pr-title.yml` (Conventional Commit titles, checked by `scripts/pr_title.py`) |
 | `docs/development/agents/` | The agent pipeline ([README](docs/development/agents/README.md)) |
