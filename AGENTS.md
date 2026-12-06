@@ -32,3 +32,4 @@ Run the tests, lint and format check before declaring a change done. Several ses
 - **Every data source is optional.** The app works as a planner with no Garmin key, no Apple Health and no imports.
 - **No real personal data** in code, fixtures, tests, logs, screenshots or pull requests: no activities, heart rate, sleep, weight, nutrition, locations or keys. Tests build synthetic data.
 - **Secrets** (the Garmin key, tokens) live in files or environment variables, never in the database, forms, logs or the repository.
+- **Screens follow the designs** in `docs/design/` (once approved). A screen, page, dialog or state that no design covers is not built: the issue is handed over until it has one. Small additions inside a designed screen in its style (a settings field, a row, a tag) are fine.

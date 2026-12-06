@@ -36,16 +36,17 @@ The orchestrator only picks up Todo issues labelled `agent-ready`. It skips issu
 | `worker:worker` | worker, Linux | always on; also runs both orchestrators |
 | `worker:fear` | fear, a larger Linux desktop | not always online; gets the heavier issue when both are free |
 
-Both machines also run Penny's dev sessions, started by Penny's own orchestrator, which doesn't see Tri Planner's. So the Tri Planner orchestrator counts every running dev session on a machine, from either project, before it starts one:
+Both machines also run Penny's dev sessions, started by Penny's own orchestrator. Tri Planner runs at most **3 dev sessions at once** across both machines. Its sessions are light (Python, tests in seconds), so Penny's sessions don't count against that limit. When fear is online it gets Tri Planner work first, so worker keeps room for Penny.
 
-- A machine runs at most **worker 2, fear 3** sessions in total (Penny's limits).
-- Tri Planner uses at most **worker 1, fear 2** of those, so Penny always keeps a slot.
-
-A session's load is read from Linear: an issue in **In Progress** or **In Review** with a `worker:*` label and without `needs-human`, in any project.
+Load is read from Linear: a Tri Planner issue in **In Progress** or **In Review** with a `worker:*` label and without `needs-human`.
 
 Dev sessions start in the machine's existing Remote Control environment, the one that serves Penny (`<machine>:penny:<id>`), and work in their own worktree of `~/source/tri-planner`, cloning it there first if the machine doesn't have it.
 
 Two issues that change the same area never run at once: the same page or template, the scheduler's rules (`scheduler.py`), the season plan (`plan.py`), the settings model (`settings.py`), or the database schema (`store.py`).
+
+## Designs
+
+Every screen is designed before it is built. The designs live in `docs/design/` (static HTML per screen, rendered at phone and desktop width in light and dark), and the owner approves them by merging their pull request. Dev workers build screens to match, and never invent a screen no design covers: they hand the issue over instead. Issues that add or change screens are blocked by the design issue until it merges.
 
 ## Follow-ups
 
