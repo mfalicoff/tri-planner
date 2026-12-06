@@ -293,7 +293,8 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         objective.append(pen.strength_on_easy_day * easy_strength)
 
     before = req.before or DayBefore()
-    if before.strength:
+    if before.strength and req.first_open_day == 0:
+        # Once Monday is past, what happened there stays, whatever last Sunday became.
         model.add(strength[0] == 0)
     if before.hard:
         objective.append(pen.hard_back_to_back * hard_day[0])

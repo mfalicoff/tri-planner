@@ -155,3 +155,40 @@ form.settings .oa-card { margin: 0 0 14px; }
 #oa-new > summary { position: absolute; top: var(--s4); right: var(--s4); list-style: none; }
 #oa-new > summary::-webkit-details-marker { display: none; }
 #oa-new[open] { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--oa-line); border-radius: 10px; }
+
+/* Settings, Race section (docs/design/screens/settings.html) */
+form.settings fieldset.set { padding: 20px; border-radius: 16px; }
+form.settings fieldset.set > legend { float: left; width: 100%; padding: 0; margin: 0 0 4px; font-size: 1.375rem; font-weight: 700; }
+form.settings fieldset.set > legend + * { clear: both; }
+.form-grid { display: grid; gap: 16px; margin: 8px 0 0; }
+@media (min-width: 900px) { .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .form-grid .full { grid-column: 1 / -1; } }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field > label, .field > .label { font-weight: 600; font-size: 0.875rem; }
+.field > label .muted { font-weight: 600; }
+.field .hint { font-size: 0.875rem; color: var(--muted); }
+.input { min-height: 44px; padding: 0 12px; border-radius: 10px; }
+.input.short { width: 7.5em; }
+.input-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.input-group .unit { color: var(--muted); font-size: 0.875rem; }
+.seg { align-self: flex-start; display: inline-flex; flex-wrap: wrap; padding: 3px; gap: 3px; background: color-mix(in srgb, var(--line) 60%, var(--bg)); border-radius: 12px; }
+.seg > label { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 12px; border-radius: 8px; font-size: 0.875rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+.seg > label input { position: absolute; opacity: 0; pointer-events: none; }
+.seg > label:has(input:checked) { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.seg > label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.race-hint, .custom-legs { display: none; }
+.set-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+#race:has(input[value="sprint"]:checked) .race-hint[data-race="sprint"] { display: block; }
+#race:has(input[value="olympic"]:checked) .race-hint[data-race="olympic"] { display: block; }
+#race:has(input[value="70.3"]:checked) .race-hint[data-race="70.3"] { display: block; }
+#race:has(input[value="ironman"]:checked) .race-hint[data-race="ironman"] { display: block; }
+#race:has(input[value="custom"]:checked) .race-hint[data-race="custom"] { display: block; }
+#race:has(input[value="custom"]:checked) .custom-legs { display: flex; }
+
+/* Season, race head (docs/design/screens/season.html) */
+.race-head { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: flex-end; margin-bottom: 16px; }
+.race-head p { margin: 0; }
+.countdown { text-align: right; }
+.countdown .value { font-size: 2.25rem; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
+.countdown .value .muted { font-size: 1rem; font-weight: 500; }
+.small { font-size: 0.875rem; }
+@media (max-width: 899px) { .countdown { text-align: left; } }

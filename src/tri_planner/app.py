@@ -17,6 +17,7 @@ from .jobs import Job, JobRunner, default_jobs
 from .jobs import add_routes as add_job_routes
 from .plan import Phase, Sport, monday_of, season, week_for
 from .planner import BlockedSlot, Occurrence, WeekEdits, occurrences_for, usual_occurrences
+from .races import CUSTOM, all_types, format_goal, format_km, parse_goal, race_type
 from .scheduler import SLOTS, FixedEvent, Placement
 from .service import after_settings_change, after_week_edit, ensure_solved, week_schedule
 from .settings import (
@@ -103,7 +104,18 @@ def create_app(
         return templates.TemplateResponse(
             request,
             "season.html",
-            {"settings": settings, "rows": rows, "phases": phases, "max_hours": settings.max_hours, "today": today()},
+            {
+                "settings": settings,
+                "rows": rows,
+                "phases": phases,
+                "max_hours": settings.max_hours,
+                "today": today(),
+                "race": race_type(settings),
+                "days_to_race": (settings.race_date - today()).days,
+                "current": next((r["week"] for r in rows if r["current"]), None),
+                "format_goal": format_goal,
+                "format_km": format_km,
+            },
         )
 
     @app.get("/week/{monday}", response_class=HTMLResponse)
@@ -230,7 +242,11 @@ def create_app(
             request,
             "settings.html",
             {
-                "s": store.settings(),
+                "s": (current := store.settings()),
+                "race": race_type(current),
+                "race_types": all_types(current),
+                "weeks": len(season(current)),
+                "format_goal": format_goal,
                 "saved": saved,
                 "error": error,
                 "penalty_fields": PENALTY_LABELS,
@@ -381,13 +397,28 @@ def settings_from_form(current: Settings, form) -> Settings:
     penalties = Penalties(**{k: int(form[f"pen_{k}"]) for k in PENALTY_LABELS})
     weather = WeatherThresholds(**{k: form[f"wx_{k}"] for k in WEATHER_LABELS})
 
+    kind = form.get("race_type") or current.race_type
+    custom_legs = dict(current.custom_legs_km)
+    if kind == CUSTOM:
+        custom_legs = {leg: float(form.get(f"custom_{leg}_km") or custom_legs[leg]) for leg in ("swim", "bike", "run")}
+    min_hours, max_hours = float(form["min_hours"]), float(form["max_hours"])
+    if kind != current.race_type:
+        # Hours the athlete left at the old distance's suggestion follow the new distance.
+        old = race_type(current).hours
+        if (min_hours, max_hours) == old:
+            draft = current.model_copy(update={"race_type": kind, "custom_legs_km": custom_legs})
+            min_hours, max_hours = race_type(Settings.model_validate(draft.model_dump())).hours
+
     settings = current.model_copy(
         update={
             "race_name": form["race_name"].strip() or current.race_name,
+            "race_type": kind,
+            "custom_legs_km": custom_legs,
+            "goal_seconds": parse_goal(form.get("goal_time", "")),
             "race_date": date.fromisoformat(form["race_date"]),
             "plan_start": date.fromisoformat(form["plan_start"]),
-            "min_hours": float(form["min_hours"]),
-            "max_hours": float(form["max_hours"]),
+            "min_hours": min_hours,
+            "max_hours": max_hours,
             "strength_style": StrengthStyle(form["strength_style"]),
             "outdoor_ride_months": (int(form["outdoor_from"]), int(form["outdoor_to"])),
             "max_sessions_per_day": int(form["max_sessions_per_day"]),
