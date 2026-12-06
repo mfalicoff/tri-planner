@@ -13,7 +13,7 @@ Read the pull request title and body, its linked Linear issue (`Fixes MAZ-…` i
    - nothing about one athlete, race, routine or place is hard-coded;
    - every data source stays optional;
    - no real personal data (activities, health, nutrition, locations) or keys in code, tests, fixtures or logs;
-   - secrets never stored in the database, forms or logs.
+   - keys pasted into Settings are stored only encrypted and shown only as their last 4 characters; no secret is logged, returned by a page or API, or committed.
 5. **Human-only paths:** any change to `docs/development/agents/`, `.github/workflows/claude-review.yml`, release workflows or repository settings is an automatic **request-changes**. Say that a human has to make it.
 6. **Tests:** new behaviour has tests; scheduler changes keep or extend `tests/rules.py`.
 7. **Design:** a changed screen matches its approved design in `docs/design/`. Request changes for a new screen, page, dialog or flow that no approved design covers (unless the issue's job is to draft designs), or for a difference from the design that the code could have closed.

@@ -48,5 +48,5 @@ Run the tests, lint and format check before declaring a change done. Several ses
 - **Hard rules stay hard.** A change to the scheduler keeps every check in `tests/rules.py` passing on every week of the default season. New rules get a check there.
 - **Every data source is optional.** The app works as a planner with no Garmin key, no Apple Health and no imports.
 - **No real personal data** in code, fixtures, tests, logs, screenshots or pull requests: no activities, heart rate, sleep, weight, nutrition, locations or keys. Tests build synthetic data.
-- **Secrets** (the Garmin key, tokens) live in files or environment variables, never in the database, forms, logs or the repository.
+- **Secrets.** Keys the athlete pastes into Settings (the Garmin and intervals.icu API keys) are stored encrypted with the server secret (`TRI_PLANNER_SECRET_KEY`), shown afterwards only as their last 4 characters, and never logged, returned by a page or API, or committed. Server-side secrets (that encryption key, tokens) live in environment variables or files, never in the database or the repository.
 - **Screens follow the designs** in `docs/design/` (once approved). A screen, page, dialog or state that no design covers is not built: the issue is handed over until it has one. Small additions inside a designed screen in its style (a settings field, a row, a tag) are fine.
