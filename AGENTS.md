@@ -8,6 +8,7 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/planner.py` | Builds a week's solver request from settings, the week's edits and the previous Sunday |
 | `src/tri_planner/service.py` | Keeps stored weeks solved after edits and settings changes |
 | `src/tri_planner/store.py` | SQLite storage |
+| `src/tri_planner/jobs.py` | Background jobs run inside the app (syncs, the evening re-solve) and their JSON status at `/api/jobs` |
 | `src/tri_planner/app.py`, `templates/`, `static/` | Web pages |
 | `tests/` | pytest; `tests/rules.py` checks every hard rule on a solved week |
 | `.github/workflows/` | CI: `tests.yml` (lint, format check, pytest) and `pr-title.yml` (Conventional Commit titles, checked by `scripts/pr_title.py`) |
@@ -19,7 +20,7 @@ The design (goals, rules, data sources, adaptation) is in the Tri Planner design
 
 ```bash
 uv sync                                  # install
-uv run tri-planner                       # run at http://127.0.0.1:8000 (TRI_PLANNER_DB, _HOST, _PORT)
+uv run tri-planner                       # run at http://127.0.0.1:8000 (TRI_PLANNER_DB, _HOST, _PORT; TRI_PLANNER_JOBS=0 turns background jobs off)
 uv run pytest                            # tests
 uv run ruff check . && uv run ruff format --check .
 ```
