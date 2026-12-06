@@ -20,6 +20,8 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 
 The design (goals, rules, data sources, adaptation) is in the Tri Planner design doc linked from the Linear project "Tri Planner".
 
+The science behind the plan, the scheduler's rules and the nutrition targets, with sources and evidence levels, is in [docs/training-science.md](docs/training-science.md). A change to a training or nutrition rule updates that file in the same pull request.
+
 ## Commands
 
 ```bash
