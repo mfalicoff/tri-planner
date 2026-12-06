@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Tri Planner design</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  .signin { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: var(--s5) var(--s4); }
+  .signin .card { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); }
+  .signin .brand { font-size: var(--text-lg); }
+  .signin .brand-mark { width: 28px; height: 28px; border-radius: 8px; }
+</style>
+</head>
+<body>
+
+<section class="state" data-state="default" data-title="Sign in">
+<div class="signin">
+  <form class="card" aria-labelledby="si-h">
+    <span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span>
+    <div><h1 id="si-h" style="font-size: var(--text-xl)">Sign in</h1><p class="small muted" style="margin-top: var(--s1)">This instance is private.</p></div>
+    <div class="field"><label for="pw">Password</label><input class="input" id="pw" type="password" value="" autofocus></div>
+    <button class="btn btn-primary btn-block">Sign in</button>
+    <p class="xsmall muted">You stay signed in on this browser for 30 days.</p>
+  </form>
+</div>
+</section>
+
+<section class="state" data-state="wrong-password" data-title="Wrong password">
+<div class="signin">
+  <form class="card" aria-labelledby="si-h2">
+    <span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span>
+    <div><h1 id="si-h2" style="font-size: var(--text-xl)">Sign in</h1><p class="small muted" style="margin-top: var(--s1)">This instance is private.</p></div>
+    <div class="field"><label for="pw2">Password</label><input class="input invalid" id="pw2" type="password" value="wrong-guess" aria-invalid="true" aria-describedby="pw2-err"><span class="error" id="pw2-err"><i class="i i-alert"></i>That password isn't right.</span></div>
+    <button class="btn btn-primary btn-block">Sign in</button>
+    <p class="xsmall muted">You stay signed in on this browser for 30 days.</p>
+  </form>
+</div>
+</section>
+
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
+</body>
+</html>

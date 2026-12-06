@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today · Tri Planner design</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  .today-layout { display: grid; gap: var(--s4); }
+  @media (min-width: 900px) {
+    .today-layout { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: var(--s5); }
+  }
+  .slot-label { display: flex; align-items: baseline; justify-content: space-between; margin: var(--s4) 0 var(--s2); font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
+  .slot-label:first-child { margin-top: 0; }
+  .detail-line { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--text-sm); color: var(--ink); margin-top: 2px; }
+  .target-box { margin-top: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--text-sm); }
+  .change { display: flex; gap: var(--s2); align-items: flex-start; margin-top: var(--s2); font-size: var(--text-sm); color: var(--accent-ink); --icon: 16px; }
+  .fuel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+  .fuel-grid .value { font-size: var(--text-lg); }
+  .tomorrow .session { min-height: 0; padding-top: var(--s2); padding-bottom: var(--s2); }
+  .tomorrow .sport-icon { width: 32px; height: 32px; --icon: 18px; border-radius: 9px; }
+  .hero-rest { text-align: center; padding: var(--s6) var(--s4); }
+  .hero-rest .light { width: 64px; height: 64px; --icon: 32px; margin-bottom: var(--s3); background: var(--accent-soft); color: var(--accent-ink); }
+</style>
+</head>
+<body>
+
+<section class="state" data-state="default" data-title="A training day: one done, one changed and next, an other activity">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html" aria-current="page"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Today</h1>
+      <p>Tuesday, February 16 · Week 12 of 28, Base</p>
+    </div>
+  </div>
+
+  <div class="banner banner-warn" style="margin-bottom: var(--s4)">
+    <i class="i i-x"></i>
+    <div class="banner-body">
+      <strong>Yesterday's technique swim was missed</strong>
+      <span>No other pool slot fits this week, so it was dropped. The rest of the week was solved again.</span>
+    </div>
+  </div>
+
+  <div class="today-layout">
+    <div>
+      <div class="slot-label"><span>Morning</span><span>6:00–9:00</span></div>
+      <a class="session s-swim is-done" href="session.html?state=done">
+        <span class="sport-icon"><i class="i i-swim"></i></span>
+        <div class="session-body">
+          <div class="session-title">Endurance swim</div>
+          <div class="session-meta"><span><i class="i i-pool"></i>Pool</span><span>60 min</span><span>2,800 m</span></div>
+        </div>
+        <div class="session-side">
+          <span class="status status-done"><i class="i i-check"></i>Done</span>
+          <span class="muted num">58 min · 2,750 m</span>
+        </div>
+      </a>
+
+      <div class="slot-label"><span>Midday</span><span>11:00–14:00</span></div>
+      <div class="session s-run is-changed">
+        <span class="sport-icon"><i class="i i-run"></i></span>
+        <div class="session-body">
+          <a class="session-title" href="session.html">Easy run with strides</a>
+          <div class="session-meta"><span class="status status-next">Next · 12:00</span><span><i class="i i-outdoor"></i>Outdoors</span><span>40 min</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div>
+          <div class="target-box">30 min easy at 5:35–6:10 /km (zone 2), then 6 × 20 s strides with 1 min walk.</div>
+          <div class="forecast" style="margin-top: var(--s2)"><i class="i i-snow"></i><span class="num">−4 °C, feels −9 · light snow 30% · wind 15 km/h</span></div>
+          <div class="change"><i class="i i-info"></i><span>Changed from a tempo run: readiness has been yellow two days running. <a href="#">Undo</a></span></div>
+        </div>
+      </div>
+
+      <div class="slot-label"><span>Evening</span><span>17:00–21:00</span></div>
+      <div class="session event">
+        <span class="sport-icon"><i class="i i-other"></i></span>
+        <div class="session-body">
+          <div class="session-title">Hockey game</div>
+          <div class="session-meta"><span><i class="i i-clock"></i>19:30–21:00</span><span>Other activity</span></div>
+          <div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge">Loads legs</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <section class="card" aria-labelledby="ready-default">
+        <div class="card-head"><h3 id="ready-default">Readiness</h3><span class="muted small">From last night</span></div>
+        <div class="readiness">
+          <span class="light light-yellow"><i class="i i-heart"></i></span>
+          <div>
+            <div class="strong">Yellow: take it a little easier</div>
+            <p class="small muted">Sleep was short. Your other signals are normal.</p>
+          </div>
+        </div>
+        <ul class="signal-list num">
+          <li><span>Sleep</span><span class="strong" style="color: var(--warn)">6 h 05 min · usual 7 h 30</span></li>
+          <li><span>HRV</span><span>61 ms · normal 55–72</span></li>
+          <li><span>Resting heart rate</span><span>51 bpm · baseline 50</span></li>
+          <li><span>Body battery</span><span>58 this morning</span></li>
+        </ul>
+      </section>
+
+      <section class="card" aria-labelledby="fuel-default">
+        <div class="card-head"><h3 id="fuel-default"><i class="i i-fuel"></i>Fuelling today</h3><span class="muted small">at 74 kg</span></div>
+        <div class="fuel-grid">
+          <div class="stat"><span class="label">Carbohydrate</span><span class="value num">370–520 <small>g</small></span><span class="muted small">5–7 g per kg</span></div>
+          <div class="stat"><span class="label">Protein</span><span class="value num">120–150 <small>g</small></span><span class="muted small">1.6–2.0 g per kg</span></div>
+        </div>
+        <p class="small muted" style="margin-top: var(--s3)">Saturday's long ride raises carbohydrate to 8–10 g per kg on Friday and Saturday.</p>
+      </section>
+
+      <section class="tomorrow" aria-labelledby="tomorrow-default">
+        <div class="section-title"><h4 id="tomorrow-default">Tomorrow</h4><a class="small" href="week.html">Week</a></div>
+        <div class="stack" style="--gap: var(--s2)">
+          <a class="session s-strength" href="session.html">
+            <span class="sport-icon"><i class="i i-strength"></i></span>
+            <div class="session-body"><div class="session-title">Strength: full body</div><div class="session-meta"><span>Morning</span><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div>
+          </a>
+          <a class="session s-bike is-hard" href="session.html">
+            <span class="sport-icon"><i class="i i-bike"></i></span>
+            <div class="session-body"><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span>Evening</span><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
+            <span class="badge badge-hard"><i class="i i-hard"></i>Hard</span>
+          </a>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="long-day" data-title="A long session: fuelling during and around it">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html" aria-current="page"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Today</h1>
+      <p>Saturday, February 20 · Week 12 of 28, Base</p>
+    </div>
+  </div>
+  <div class="today-layout">
+    <div>
+      <div class="slot-label"><span>Morning</span><span>7:00–11:00</span></div>
+      <a class="session s-bike" href="session.html?state=long">
+        <span class="sport-icon"><i class="i i-bike"></i></span>
+        <div class="session-body">
+          <div class="session-title">Long ride</div>
+          <div class="session-meta"><span class="status status-next">Next · 8:00</span><span><i class="i i-indoor"></i>Indoor trainer</span><span>3 h</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div>
+          <div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span></div>
+          <div class="target-box">Steady at 140–185 W (zone 2, 56–75% FTP). Cadence 85–95. Last 20 min may drift to the top of zone 2.</div>
+          <div class="target-box" style="display: flex; gap: var(--s2); align-items: flex-start">
+            <i class="i i-fuel" style="margin-top: 2px"></i>
+            <span><strong>Fuel during: 60–90 g carbohydrate an hour, 180–270 g in all.</strong> Start in the first 20 minutes and keep drinking, about 500–750 ml an hour indoors.</span>
+          </div>
+        </div>
+      </a>
+      <div class="slot-label"><span>Midday</span></div>
+      <p class="muted small">Nothing planned.</p>
+      <div class="slot-label"><span>Evening</span></div>
+      <p class="muted small">Nothing planned.</p>
+    </div>
+    <div class="stack">
+      <section class="card" aria-labelledby="ready-long">
+        <div class="card-head"><h3 id="ready-long">Readiness</h3><span class="muted small">From last night</span></div>
+        <div class="readiness">
+          <span class="light light-green"><i class="i i-check"></i></span>
+          <div>
+            <div class="strong">Green: ready to train</div>
+            <p class="small muted">Sleep, HRV and resting heart rate are all normal.</p>
+          </div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="fuel-long">
+        <div class="card-head"><h3 id="fuel-long"><i class="i i-fuel"></i>Fuelling today</h3><span class="badge badge-key">Long-session day</span></div>
+        <div class="fuel-grid">
+          <div class="stat"><span class="label">Carbohydrate</span><span class="value num">590–740 <small>g</small></span><span class="muted small">8–10 g per kg</span></div>
+          <div class="stat"><span class="label">Protein</span><span class="value num">120–150 <small>g</small></span><span class="muted small">1.6–2.0 g per kg</span></div>
+        </div>
+        <p class="small muted" style="margin-top: var(--s3)">Includes the 180–270 g during the ride.</p>
+      </section>
+      <section class="tomorrow" aria-labelledby="tomorrow-long">
+        <div class="section-title"><h4 id="tomorrow-long">Tomorrow</h4><a class="small" href="week.html">Week</a></div>
+        <a class="session s-run" href="session.html">
+          <span class="sport-icon"><i class="i i-run"></i></span>
+          <div class="session-body"><div class="session-title">Long run</div><div class="session-meta"><span>Morning</span><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
+          <span class="badge badge-key"><i class="i i-key"></i>Key</span>
+        </a>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="low-readiness" data-title="Red readiness: the hard session became easy">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html" aria-current="page"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Today</h1>
+      <p>Wednesday, February 17 · Week 12 of 28, Base</p>
+    </div>
+  </div>
+  <div class="today-layout">
+    <div>
+      <section class="card" style="margin-bottom: var(--s4); border-color: color-mix(in srgb, var(--bad) 40%, var(--line))" aria-labelledby="ready-red">
+        <div class="readiness">
+          <span class="light light-red"><i class="i i-alert"></i></span>
+          <div style="flex: 1">
+            <h3 id="ready-red">Red: recover today</h3>
+            <p class="small muted">Two signals are clearly off, so today's hard session is now easy.</p>
+            <ul class="signal-list num">
+              <li><span>HRV</span><span class="strong" style="color: var(--bad)">44 ms · normal 55–72</span></li>
+              <li><span>Resting heart rate</span><span class="strong" style="color: var(--bad)">58 bpm · baseline 50</span></li>
+              <li><span>Sleep</span><span>7 h 10 min · usual 7 h 30</span></li>
+              <li><span>Body battery</span><span>31 this morning</span></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <div class="slot-label"><span>Morning</span><span>6:00–9:00</span></div>
+      <a class="session s-strength" href="session.html">
+        <span class="sport-icon"><i class="i i-strength"></i></span>
+        <div class="session-body">
+          <div class="session-title">Strength: full body</div>
+          <div class="session-meta"><span class="status status-next">Next · 6:30</span><span><i class="i i-indoor"></i>Gym</span><span>60 min</span></div>
+          <div class="target-box">Keep the loads, drop the last set of each exercise if it feels heavy.</div>
+        </div>
+      </a>
+
+      <div class="slot-label"><span>Evening</span><span>17:00–21:00</span></div>
+      <div class="session s-bike is-changed">
+        <span class="sport-icon"><i class="i i-bike"></i></span>
+        <div class="session-body">
+          <a class="session-title" href="session.html">Easy spin</a>
+          <div class="session-meta"><span class="status status-planned">18:00</span><span><i class="i i-indoor"></i>Indoor trainer</span><span>60 min</span><span class="watch sent"><i class="i i-watch"></i>Updated on watch</span></div>
+          <div class="target-box">Easy at 120–160 W (zone 1–2). Stop early if your legs feel heavy.</div>
+          <div class="change"><i class="i i-info"></i><span>Was sweet-spot intervals (75 min, hard). Readiness is red. <a href="#">Undo</a></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="stack">
+      <section class="card" aria-labelledby="fuel-red">
+        <div class="card-head"><h3 id="fuel-red"><i class="i i-fuel"></i>Fuelling today</h3><span class="muted small">at 74 kg</span></div>
+        <div class="fuel-grid">
+          <div class="stat"><span class="label">Carbohydrate</span><span class="value num">370–520 <small>g</small></span><span class="muted small">5–7 g per kg</span></div>
+          <div class="stat"><span class="label">Protein</span><span class="value num">120–150 <small>g</small></span><span class="muted small">1.6–2.0 g per kg</span></div>
+        </div>
+      </section>
+      <section class="tomorrow" aria-labelledby="tomorrow-red">
+        <div class="section-title"><h4 id="tomorrow-red">Tomorrow</h4><a class="small" href="week.html">Week</a></div>
+        <a class="session s-swim is-hard" href="session.html?state=watch-failed">
+          <span class="sport-icon"><i class="i i-swim"></i></span>
+          <div class="session-body"><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span>Morning</span><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch failed"><i class="i i-watch"></i>Not on watch</span></div></div>
+          <span class="badge badge-hard"><i class="i i-hard"></i>Hard</span>
+        </a>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="rest-day" data-title="A rest day">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html" aria-current="page"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Today</h1>
+      <p>Monday, March 8 · Week 15 of 28, Base, recovery week</p>
+    </div>
+  </div>
+  <div class="today-layout">
+    <section class="card hero-rest" aria-labelledby="rest-title">
+      <span class="light"><i class="i i-rest"></i></span>
+      <h2 id="rest-title">Rest day</h2>
+      <p class="muted" style="margin-top: var(--s2)">Nothing planned. Rest is where last week's training turns into fitness.</p>
+    </section>
+    <div class="stack">
+      <section class="card" aria-labelledby="ready-rest">
+        <div class="card-head"><h3 id="ready-rest">Readiness</h3><span class="muted small">From last night</span></div>
+        <div class="readiness">
+          <span class="light light-green"><i class="i i-check"></i></span>
+          <div>
+            <div class="strong">Green: ready to train</div>
+            <p class="small muted">Sleep, HRV and resting heart rate are all normal.</p>
+          </div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="fuel-rest">
+        <div class="card-head"><h3 id="fuel-rest"><i class="i i-fuel"></i>Fuelling today</h3><span class="muted small">at 74 kg</span></div>
+        <div class="fuel-grid">
+          <div class="stat"><span class="label">Carbohydrate</span><span class="value num">370–520 <small>g</small></span><span class="muted small">5–7 g per kg</span></div>
+          <div class="stat"><span class="label">Protein</span><span class="value num">120–150 <small>g</small></span><span class="muted small">1.6–2.0 g per kg</span></div>
+        </div>
+      </section>
+      <section class="tomorrow" aria-labelledby="tomorrow-rest">
+        <div class="section-title"><h4 id="tomorrow-rest">Tomorrow</h4><a class="small" href="week.html">Week</a></div>
+        <div class="stack" style="--gap: var(--s2)">
+          <a class="session s-swim" href="session.html">
+            <span class="sport-icon"><i class="i i-swim"></i></span>
+            <div class="session-body"><div class="session-title">Technique and drills</div><div class="session-meta"><span>Morning</span><span>45 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
+          </a>
+          <a class="session s-run" href="session.html">
+            <span class="sport-icon"><i class="i i-run"></i></span>
+            <div class="session-body"><div class="session-title">Easy run</div><div class="session-meta"><span>Evening</span><span>35 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
+          </a>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
+</body>
+</html>
