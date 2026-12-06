@@ -128,7 +128,38 @@ def test_unknown_job():
 def test_job_runs_survive_a_restart(tmp_path):
     started = utc(2027, 1, 6, 12)
     Store(tmp_path / "db").save_job_run(JobRun("j", started, started, ok=False, error="Boom"))
-    assert Store(tmp_path / "db").job_run("j") == JobRun("j", started, started, ok=False, error="Boom")
+    assert Store(tmp_path / "db").job_run("j") == JobRun(
+        "j", started, started, ok=False, error="Boom", failing_since=started, failures=1
+    )
+
+
+def test_the_store_keeps_the_last_good_run_and_the_run_of_failures(tmp_path):
+    store = Store(tmp_path / "db")
+    t = [utc(2027, 1, 6, h) for h in range(9, 14)]
+    store.save_job_run(JobRun("j", t[0], t[0], ok=True, error=None))
+    store.save_job_run(JobRun("j", t[1], t[1], ok=False, error="401"))
+    store.save_job_run(JobRun("j", t[2], t[2], ok=False, error="401"))
+    run = store.job_run("j")
+    assert (run.last_ok_at, run.failing_since, run.failures) == (t[0], t[1], 2)
+    store.save_job_run(JobRun("j", t[3], t[3], ok=True, error=None))
+    run = store.job_run("j")
+    assert (run.last_ok_at, run.failing_since, run.failures) == (t[3], None, 0)
+
+
+def test_an_older_jobs_table_gets_the_new_columns(tmp_path):
+    import sqlite3
+
+    db = sqlite3.connect(tmp_path / "old.db")
+    db.execute(
+        "create table jobs (name text primary key, started_at text not null, finished_at text not null, "
+        "ok integer not null, error text)"
+    )
+    started = utc(2027, 1, 6, 12)
+    db.execute("insert into jobs values ('j', ?, ?, 1, null)", (started.isoformat(), started.isoformat()))
+    db.commit()
+    db.close()
+    run = Store(tmp_path / "old.db").job_run("j")
+    assert run.ok and run.failures == 0 and run.last_ok_at is None
 
 
 # In the app
@@ -146,11 +177,11 @@ def test_jobs_are_off_in_tests(tmp_path):
     ]
 
 
-def test_the_default_app_has_a_proving_job(tmp_path):
+def test_the_default_app_syncs_garmin(tmp_path):
     with TestClient(create_app(tmp_path / "t.db")) as client:
         sign_in(client)
-        names = [j["name"] for j in client.get("/api/jobs").json()["jobs"]]
-    assert names == ["heartbeat"]
+        jobs = client.get("/api/jobs").json()["jobs"]
+    assert [(j["name"], j["every_seconds"]) for j in jobs] == [("garmin", 3600)]
 
 
 def test_run_now(tmp_path):

@@ -115,7 +115,8 @@ class JobRunner:
         finally:
             self.running.discard(name)
         self.store.save_job_run(record)
-        return record
+        # The stored record also carries the last good run and the run of failures.
+        return self.store.job_run(name) or record
 
     def status(self) -> list[dict]:
         out = []
@@ -180,14 +181,6 @@ class JobRunner:
 def _describe(e: Exception) -> str:
     text = str(e).splitlines()[0] if str(e) else ""
     return f"{type(e).__name__}: {text}"[:300] if text else type(e).__name__
-
-
-def heartbeat() -> None:
-    """A job that does nothing, proving the runner works until the real syncs land."""
-
-
-def default_jobs() -> list[Job]:
-    return [Job("heartbeat", heartbeat, every=timedelta(hours=1))]
 
 
 def jobs_enabled_by_default() -> bool:

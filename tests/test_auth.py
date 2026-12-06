@@ -38,7 +38,7 @@ def test_pages_and_forms_need_a_session(client):
     assert r.status_code == 303 and r.headers["location"].startswith("/sign-in")
     assert client.app.state.store.edits(date(2027, 1, 11)).blocked == []
     assert client.get("/api/jobs").status_code == 401
-    assert client.post("/api/jobs/heartbeat/run").status_code == 401
+    assert client.post("/api/jobs/garmin/run").status_code == 401
 
 
 def test_healthz_and_the_sign_in_page_stay_open(client):

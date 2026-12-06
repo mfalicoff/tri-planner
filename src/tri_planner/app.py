@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import Callable, Sequence
 from datetime import date, timedelta
@@ -15,8 +16,9 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from . import auth as signin
+from . import garmin
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
-from .jobs import Job, JobRunner, default_jobs
+from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
 from .jobs import add_routes as add_job_routes
 from .plan import (
     MAX_WEEKS,
@@ -35,6 +37,7 @@ from .plan import (
 from .planner import BlockedSlot, Occurrence, WeekEdits, occurrences_for, usual_occurrences
 from .races import CUSTOM, all_types, format_goal, format_km, parse_goal, race_type
 from .scheduler import SLOTS, FixedEvent, Placement
+from .secret_box import SecretBox, SecretError, secret_box_from_env
 from .service import after_settings_change, after_week_edit, ensure_solved, week_schedule
 from .settings import (
     DAY_NAMES,
@@ -54,6 +57,7 @@ from .settings import (
     WeekStart,
 )
 from .store import Store
+from .sync_status import job_rows
 
 HERE = Path(__file__).parent
 
@@ -65,11 +69,14 @@ def create_app(
     run_jobs: bool | None = None,
     trusted_user_header: str | None = None,
     geocode: Geocoder = open_meteo_geocode,
+    secret_box: Callable[[], SecretBox | None] = secret_box_from_env,
+    garmin_connect: garmin.Connect | None = None,
 ) -> FastAPI:
     """``run_jobs`` starts the background job schedule; by default it follows ``TRI_PLANNER_JOBS``.
 
     ``trusted_user_header`` signs in any request carrying that header (set by an identity proxy);
-    by default it follows ``TRI_PLANNER_TRUSTED_USER_HEADER``.
+    by default it follows ``TRI_PLANNER_TRUSTED_USER_HEADER``. ``secret_box`` encrypts secrets entered in
+    Settings (from ``TRI_PLANNER_SECRET_KEY``); ``garmin_connect`` turns a Garmin key into a client.
 
     ``today`` is today in the athlete's time zone (``Settings.timezone``) unless a test passes its own.
     """
@@ -80,13 +87,17 @@ def create_app(
         def today() -> date:
             return store.settings().today()
 
-    runner = JobRunner(store, default_jobs() if jobs is None else jobs, tz=lambda: store.settings().zone())
+    if jobs is None:
+        jobs = [garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today)]
+    runner = JobRunner(store, jobs, tz=lambda: store.settings().zone())
     app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))
     app.state.store = store
     app.state.jobs = runner
     add_job_routes(app, runner)
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(DAY_NAMES=DAY_NAMES, SLOT_LABELS=SLOT_LABELS, SLOTS=SLOTS)
+    # The key-expiring banner, on every page with the main navigation.
+    templates.env.globals["garmin_expiry"] = lambda: garmin.show_expiry_banner(store, today())
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     if trusted_user_header is None:
         trusted_user_header = os.environ.get("TRI_PLANNER_TRUSTED_USER_HEADER")
@@ -274,8 +285,36 @@ def create_app(
     async def resolve(request: Request, monday: date):
         return await edit_week(monday, lambda edits, settings, form: None, request)
 
+    def box() -> tuple[SecretBox | None, str | None]:
+        try:
+            return secret_box(), None
+        except SecretError as e:
+            return None, str(e)
+
+    def sources_context(garmin_saved: bool, garmin_error: str | None) -> dict:
+        now = runner.now()
+        tz = store.settings().zone()
+        rows = job_rows(runner, now, tz)
+        box_now, box_error = box()
+        return {
+            "garmin_key": garmin.key_status(store, today()),
+            "garmin_job": next((r for r in rows if r.name == garmin.JOB), None),
+            "garmin_weeks": garmin.history_weeks(store, today()),
+            "garmin_saved": garmin_saved,
+            "garmin_error": garmin_error,
+            "secret_ready": box_now is not None,
+            "secret_error": box_error,
+            "job_rows": rows,
+        }
+
     @app.get("/settings", response_class=HTMLResponse)
-    def settings_page(request: Request, saved: bool = False, error: str | None = None):
+    def settings_page(
+        request: Request,
+        saved: bool = False,
+        error: str | None = None,
+        garmin_saved: bool = False,
+        garmin_error: str | None = None,
+    ):
         settings = store.settings()
         return templates.TemplateResponse(
             request,
@@ -297,8 +336,43 @@ def create_app(
                 "styles": STRENGTH_LABELS,
                 "intensities": list(ActivityIntensity),
                 "months": MONTHS,
+                **sources_context(garmin_saved, garmin_error),
             },
         )
+
+    @app.post("/settings/garmin/key")
+    async def save_garmin_key(request: Request):
+        form = await request.form()
+        try:
+            expires = str(form.get("expires_on") or "").strip()
+            garmin.save_key(
+                store, box()[0], str(form.get("key") or ""), date.fromisoformat(expires) if expires else None
+            )
+        except garmin.KeyRejected as e:
+            return RedirectResponse(f"/settings?garmin_error={_short(e)}#sources", status_code=303)
+        except ValueError:
+            return RedirectResponse(
+                f"/settings?garmin_error={_short(ValueError('Check the expiry date.'))}#sources", status_code=303
+            )
+        if runner.started:
+            # Sync straight away with the new key (the first sync loads 8 weeks of history).
+            asyncio.get_running_loop().create_task(_run_quietly(runner, garmin.JOB))
+        return RedirectResponse("/settings?garmin_saved=true#sources", status_code=303)
+
+    @app.post("/settings/jobs/{name}/run")
+    async def run_job_now(name: str):
+        try:
+            await runner.run(name)
+        except UnknownJob as e:
+            raise HTTPException(404, "No such job.") from e
+        except AlreadyRunning:
+            pass
+        return RedirectResponse("/settings#sync", status_code=303)
+
+    @app.post("/garmin/remind-later")
+    def garmin_remind_later():
+        garmin.remind_later(store, today())
+        return RedirectResponse("/", status_code=303)
 
     @app.post("/settings")
     async def save_settings(request: Request):
@@ -360,6 +434,13 @@ def phase_rows(weeks: list[Week], today: date) -> list[dict]:
 def tick(index: int, total: int) -> float:
     """The middle of week `index` along a `total`-week timeline, in %."""
     return round((index + 0.5) / total * 100, 1)
+
+
+async def _run_quietly(runner: JobRunner, name: str) -> None:
+    try:
+        await runner.run(name)
+    except AlreadyRunning:
+        pass
 
 
 def duration(minutes: int) -> str:

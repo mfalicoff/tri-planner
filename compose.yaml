@@ -9,9 +9,11 @@ services:
     volumes:
       # The SQLite database: settings, edits and solved weeks.
       - tri-planner-data:/data
-      # Secrets (for example the Garmin key, once Garmin sync exists) are files in ./secrets
-      # on the host, mounted read-only. Never put them in the database or in this file.
+      # Secret files in ./secrets on the host, mounted read-only. secret.key encrypts the keys
+      # entered in Settings (the Garmin key); never put it in the database or in this file.
       - ./secrets:/run/secrets/tri-planner:ro
+    environment:
+      TRI_PLANNER_SECRET_KEY_FILE: /run/secrets/tri-planner/secret.key
 
 volumes:
   tri-planner-data:

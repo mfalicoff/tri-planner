@@ -1,0 +1,450 @@
+"""Garmin sync through Garmin's Personal API: activities with their FIT files, and daily HRV, sleep, resting heart
+rate and body battery.
+
+The athlete pastes a Personal API key into Settings. It is stored encrypted (``secret_box``) and shown only by its
+last 4 characters. An hourly job exchanges it for a bearer token (kept in memory only, never in a file), then pulls
+everything since the last sync, or the last 8 weeks on the first one. Every activity is stored once per Garmin id.
+
+Garmin publishes no rate limits, so the sync stays modest: activities are paged 50 at a time and daily data is asked
+for two weeks at a time. Field names follow Garmin Connect's JSON; a field that is missing is stored as unknown.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import logging
+import zipfile
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta, tzinfo
+from typing import Any, Protocol
+
+import requests
+from garmin_personal_api import (
+    BearerToken,
+    GarminPersonalApiClient,
+    GarminPersonalApiError,
+    HttpError,
+    PersonalApiAuthenticator,
+)
+
+from .jobs import Job
+from .secret_box import SecretBox, SecretError, last4
+from .store import Activity, HealthDay, Store
+
+log = logging.getLogger(__name__)
+
+SOURCE = "garmin"
+JOB = "garmin"
+KEY_NAME = "garmin_api_key"
+SYNCED_THROUGH = "garmin_synced_through"
+REMIND_AFTER = "garmin_key_reminder_after"
+
+HISTORY_DAYS = 56  # the first sync goes back 8 weeks, so load has a starting point
+OVERLAP_DAYS = 2  # later syncs look back a little, for activities uploaded late
+PAGE_SIZE = 50
+MAX_PAGES = 40
+CHUNK_DAYS = 14
+WARN_DAYS = 14  # Settings and the banner warn this long before the key expires
+EVERY = timedelta(hours=1)
+
+
+class GarminApi(Protocol):
+    """The part of ``GarminPersonalApiClient`` the sync uses (tests pass a fake with synthetic data)."""
+
+    def search_activities(self, *, start: int, limit: int, start_date: date, end_date: date) -> Any: ...
+    def download_activity(self, activity_id: int | str) -> bytes: ...
+    def get_daily_hrv_summaries(self, start_date: date, end_date: date) -> Any: ...
+    def get_daily_sleep_summaries(self, start_date: date, end_date: date) -> Any: ...
+    def get_daily_body_battery(self, start_date: date, end_date: date) -> Any: ...
+    def get_daily_summaries(self, start_date: date, end_date: date) -> Any: ...
+
+
+Connect = Callable[[str], GarminApi]
+
+
+class GarminSyncError(Exception):
+    """A sync failure, worded for the Settings page. Never carries the key."""
+
+
+class KeyRejected(ValueError):
+    """A key that can't be saved, worded for the Settings page."""
+
+
+# The bearer token: in memory only
+
+
+class _MemoryAuthenticator(PersonalApiAuthenticator):
+    """Garmin's authenticator, with its token cache kept in memory instead of a plain-text file."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._tokens: dict[str, BearerToken] = {}
+
+    def _read_cached_token(self, fingerprint: str) -> BearerToken | None:
+        return self._tokens.get(fingerprint)
+
+    def _write_cached_token(self, fingerprint: str, token: BearerToken) -> None:
+        self._tokens = {fingerprint: token}
+
+
+class GarminConnector:
+    """Turns a key into a client, reusing the bearer token (valid 24 hours) between syncs."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        self._auth = _MemoryAuthenticator(**kwargs)
+
+    def __call__(self, key: str) -> GarminApi:
+        token = self._auth.obtain_token(key)
+        return GarminPersonalApiClient(token.access_token)
+
+
+# The key
+
+
+def save_key(store: Store, box: SecretBox | None, key: str, expires_on: date | None = None) -> None:
+    """Encrypt and store a pasted key. Its expiry comes from the key itself when it carries one."""
+    if box is None:
+        raise KeyRejected("Set TRI_PLANNER_SECRET_KEY on the server first: it encrypts the key.")
+    key = key.strip()
+    if not key:
+        raise KeyRejected("Paste the key first.")
+    if len(key) < 16 or any(c.isspace() for c in key):
+        raise KeyRejected("That doesn't look like a Personal API key. Copy it again from Garmin Connect.")
+    expires_on = _jwt_expiry(key) or expires_on
+    store.save_secret(KEY_NAME, box.encrypt(key), last4(key), expires_on)
+
+
+def load_key(store: Store, box: SecretBox | None) -> str | None:
+    ciphertext = store.secret_ciphertext(KEY_NAME)
+    if ciphertext is None:
+        return None
+    if box is None:
+        raise SecretError("TRI_PLANNER_SECRET_KEY is not set, so the saved Garmin key can't be read.")
+    return box.decrypt(ciphertext)
+
+
+def _jwt_expiry(key: str) -> date | None:
+    """A key that is a JWT carries its expiry; any other key doesn't."""
+    parts = key.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+        return datetime.fromtimestamp(float(payload["exp"]), UTC).date()
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+# The sync
+
+
+@dataclass(frozen=True)
+class SyncResult:
+    connected: bool
+    start: date | None = None
+    end: date | None = None
+    new_activities: int = 0
+
+
+def sync(store: Store, box: SecretBox | None, connect: Connect, today: date, tz: tzinfo) -> SyncResult:
+    """Pull everything since the last sync (or the last 8 weeks). Does nothing without a key."""
+    key = load_key(store, box)
+    if key is None:
+        return SyncResult(connected=False)
+    synced_through = store.state(SYNCED_THROUGH)
+    if synced_through:
+        start = min(date.fromisoformat(synced_through), today) - timedelta(days=OVERLAP_DAYS)
+    else:
+        start = today - timedelta(days=HISTORY_DAYS)
+    try:
+        client = connect(key)
+        try:
+            new = _sync_activities(store, client, start, today, tz)
+            _sync_health(store, client, start, today)
+        finally:
+            close = getattr(client, "close", None)
+            if callable(close):
+                close()
+    except HttpError as e:
+        raise GarminSyncError(_http_message(e.status_code)) from None
+    except requests.RequestException:
+        raise GarminSyncError("Couldn't reach Garmin. The next sync tries again.") from None
+    except GarminPersonalApiError as e:
+        raise GarminSyncError(f"Garmin sent something unexpected: {_first_line(e)}") from None
+    store.set_state(SYNCED_THROUGH, today.isoformat())
+    return SyncResult(connected=True, start=start, end=today, new_activities=new)
+
+
+def _http_message(status: int) -> str:
+    if status in (401, 403):
+        return f"Garmin refused the key ({status}). The key may have been revoked or replaced in Garmin Connect."
+    if status == 429:
+        return "Garmin asked to slow down (429). The next sync tries again."
+    if status >= 500:
+        return f"Garmin is not answering properly ({status}). The next sync tries again."
+    return f"Garmin turned the request down ({status})."
+
+
+def _first_line(e: Exception) -> str:
+    return (str(e).splitlines() or [type(e).__name__])[0][:200]
+
+
+def _sync_activities(store: Store, client: GarminApi, start: date, end: date, tz: tzinfo) -> int:
+    new = 0
+    for page in range(MAX_PAGES):
+        rows = _rows(
+            client.search_activities(start=page * PAGE_SIZE, limit=PAGE_SIZE, start_date=start, end_date=end),
+            "activities",
+            "activityList",
+        )
+        for row in rows:
+            activity = parse_activity(row, tz)
+            if activity is None:
+                continue
+            if not store.has_activity(SOURCE, activity.source_id):
+                new += 1
+            fit = None
+            if store.activity_fit(SOURCE, activity.source_id) is None:
+                fit = _download_fit(client, activity.source_id)
+            store.save_activity(activity, fit)
+        if len(rows) < PAGE_SIZE:
+            break
+    return new
+
+
+def _download_fit(client: GarminApi, activity_id: str) -> bytes | None:
+    try:
+        content = client.download_activity(activity_id)
+    except HttpError as e:
+        if e.status_code in (400, 404):  # an activity entered by hand has no file
+            return None
+        raise
+    except GarminPersonalApiError:
+        return None
+    return fit_from_download(content)
+
+
+def fit_from_download(content: bytes) -> bytes:
+    """Garmin sends the original file in a ZIP; keep the FIT file inside it."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as z:
+            for name in z.namelist():
+                if name.lower().endswith(".fit"):
+                    return z.read(name)
+    except zipfile.BadZipFile:
+        pass
+    return content
+
+
+def _sync_health(store: Store, client: GarminApi, start: date, end: date) -> None:
+    for a, b in _chunks(start, end):
+        for row in _rows(client.get_daily_hrv_summaries(a, b), "hrvSummaries"):
+            if (day := _day(row)) is not None:
+                store.save_health(HealthDay(SOURCE, day, hrv_ms=_num(row, "lastNightAvg", "lastNight5MinHigh")))
+        for row in _rows(client.get_daily_sleep_summaries(a, b), "dailySleepDTOList", "sleepSummaries", "data"):
+            row = row.get("dailySleepDTO", row)
+            if (day := _day(row)) is not None:
+                store.save_health(
+                    HealthDay(
+                        SOURCE,
+                        day,
+                        sleep_seconds=_int(row, "sleepTimeSeconds", "sleepDurationInSeconds"),
+                        sleep_score=_sleep_score(row),
+                    )
+                )
+        for row in _rows(client.get_daily_summaries(a, b), "data", "dailySummaries"):
+            if (day := _day(row)) is not None:
+                store.save_health(
+                    HealthDay(
+                        SOURCE,
+                        day,
+                        resting_hr=_int(row, "restingHeartRate", "restingHeartRateInBeatsPerMinute"),
+                        body_battery_high=_int(row, "bodyBatteryHighestValue"),
+                        body_battery_low=_int(row, "bodyBatteryLowestValue"),
+                    )
+                )
+        for row in _rows(client.get_daily_body_battery(a, b), "bodyBattery", "data"):
+            if (day := _day(row)) is not None:
+                high, low = _body_battery_range(row)
+                store.save_health(HealthDay(SOURCE, day, body_battery_high=high, body_battery_low=low))
+
+
+def _chunks(start: date, end: date) -> Iterator[tuple[date, date]]:
+    a = start
+    while a <= end:
+        b = min(a + timedelta(days=CHUNK_DAYS - 1), end)
+        yield a, b
+        a = b + timedelta(days=1)
+
+
+# Reading Garmin's JSON
+
+SPORTS = (
+    ("swim", ("swim",)),
+    ("strength", ("strength",)),
+    ("bike", ("cycling", "biking", "bike", "ride", "spinning")),
+    ("run", ("run",)),
+)
+
+
+def sport_for(type_key: str) -> str:
+    """Garmin's activity type as swim, bike, run, strength or other (hockey and everything else)."""
+    key = type_key.lower()
+    if any(w in key for w in ("multi_sport", "triathlon", "duathlon")):
+        return "other"
+    for sport, words in SPORTS:
+        if any(w in key for w in words):
+            return sport
+    return "other"
+
+
+def parse_activity(row: dict, tz: tzinfo) -> Activity | None:
+    activity_id = row.get("activityId")
+    if activity_id is None:
+        return None
+    start = _start(row, tz)
+    duration = _num(row, "duration", "elapsedDuration", "movingDuration")
+    if start is None or duration is None:
+        return None
+    activity_type = row.get("activityType")
+    type_key = (activity_type.get("typeKey") if isinstance(activity_type, dict) else activity_type) or "other"
+    return Activity(
+        source=SOURCE,
+        source_id=str(activity_id),
+        sport=sport_for(str(type_key)),
+        type_key=str(type_key),
+        name=row.get("activityName"),
+        start=start,
+        duration_s=duration,
+        distance_m=_num(row, "distance"),
+        avg_hr=_num(row, "averageHR", "averageHeartRate"),
+        max_hr=_num(row, "maxHR", "maxHeartRate"),
+        avg_power=_num(row, "avgPower", "averagePower"),
+        max_power=_num(row, "maxPower"),
+        calories=_num(row, "calories"),
+    )
+
+
+def _start(row: dict, tz: tzinfo) -> datetime | None:
+    for field, zone in (("startTimeGMT", UTC), ("startTimeLocal", tz)):
+        value = row.get(field)
+        if isinstance(value, str) and value:
+            try:
+                t = datetime.fromisoformat(value.replace(" ", "T"))
+            except ValueError:
+                continue
+            return (t if t.tzinfo else t.replace(tzinfo=zone)).astimezone(UTC)
+    return None
+
+
+def _rows(payload: Any, *keys: str) -> list[dict]:
+    if isinstance(payload, dict):
+        payload = next((payload[k] for k in keys if isinstance(payload.get(k), list)), [])
+    return [r for r in payload if isinstance(r, dict)] if isinstance(payload, list) else []
+
+
+def _day(row: dict) -> date | None:
+    value = row.get("calendarDate") or row.get("date")
+    try:
+        return date.fromisoformat(str(value)[:10]) if value else None
+    except ValueError:
+        return None
+
+
+def _num(row: dict, *names: str) -> float | None:
+    for name in names:
+        value = row.get(name)
+        if isinstance(value, int | float) and not isinstance(value, bool):
+            return float(value)
+    return None
+
+
+def _int(row: dict, *names: str) -> int | None:
+    value = _num(row, *names)
+    return round(value) if value is not None else None
+
+
+def _sleep_score(row: dict) -> int | None:
+    scores = row.get("sleepScores")
+    overall = scores.get("overall") if isinstance(scores, dict) else None
+    if isinstance(overall, dict) and (value := _int(overall, "value")) is not None:
+        return value
+    return _int(row, "sleepScore", "overallScore")
+
+
+def _body_battery_range(row: dict) -> tuple[int | None, int | None]:
+    high, low = _int(row, "highest", "bodyBatteryHighestValue"), _int(row, "lowest", "bodyBatteryLowestValue")
+    values = [
+        v[1]
+        for v in row.get("bodyBatteryValuesArray") or []
+        if isinstance(v, list) and len(v) > 1 and isinstance(v[1], int | float)
+    ]
+    if values:
+        high = high if high is not None else round(max(values))
+        low = low if low is not None else round(min(values))
+    return high, low
+
+
+# The job
+
+
+def sync_job(
+    store: Store, secret_box: Callable[[], SecretBox | None], connect: Connect, today: Callable[[], date]
+) -> Job:
+    def run() -> None:
+        if store.saved_secret(KEY_NAME) is None:
+            return  # not connected: nothing to do, and no server secret needed
+        result = sync(store, secret_box(), connect, today(), store.settings().zone())
+        if result.connected:
+            log.info("Garmin sync: %s new activities, %s to %s", result.new_activities, result.start, result.end)
+
+    return Job(JOB, run, every=EVERY)
+
+
+# What Settings and the banners show
+
+
+@dataclass(frozen=True)
+class KeyStatus:
+    last4: str
+    expires_on: date | None
+    days_left: int | None
+
+    @property
+    def expiring(self) -> bool:
+        return self.days_left is not None and 0 <= self.days_left <= WARN_DAYS
+
+    @property
+    def expired(self) -> bool:
+        return self.days_left is not None and self.days_left < 0
+
+
+def key_status(store: Store, today: date) -> KeyStatus | None:
+    saved = store.saved_secret(KEY_NAME)
+    if saved is None:
+        return None
+    days = (saved.expires_on - today).days if saved.expires_on else None
+    return KeyStatus(saved.last4, saved.expires_on, days)
+
+
+def show_expiry_banner(store: Store, today: date) -> KeyStatus | None:
+    """The key, when it expires within two weeks and the athlete hasn't asked to be reminded later."""
+    key = key_status(store, today)
+    if key is None or not (key.expiring or key.expired):
+        return None
+    after = store.state(REMIND_AFTER)
+    if after and today < date.fromisoformat(after) and not key.expired:
+        return None
+    return key
+
+
+def remind_later(store: Store, today: date, days: int = 3) -> None:
+    store.set_state(REMIND_AFTER, (today + timedelta(days=days)).isoformat())
+
+
+def history_weeks(store: Store, today: date) -> int | None:
+    first = store.earliest_synced_day(SOURCE)
+    return None if first is None else max(1, round((today - first).days / 7))
