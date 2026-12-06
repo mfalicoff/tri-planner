@@ -1,10 +1,13 @@
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
 from signin import sign_in
 
 from tri_planner.app import create_app
+from tri_planner.geocoding import GeocodingError, Place
+from tri_planner.settings import DistanceUnit, Settings, TemperatureUnit
 
 
 @pytest.fixture
@@ -186,3 +189,102 @@ def test_a_bad_goal_time_is_refused(client):
     form["goal_time"] = "5h45"
     r = client.post("/settings", data=form)
     assert "Not saved" in r.text and "h:mm:ss" in r.text
+
+
+# Location, units and time zone. Places and coordinates here are made up.
+FAKE_PLACES = {"Springfield": Place(latitude=44.6, longitude=-79.4, timezone="America/Toronto")}
+
+
+def fake_geocode(name: str) -> Place:
+    if name not in FAKE_PLACES:
+        raise GeocodingError("No place found with that name. Try adding the region or country.")
+    return FAKE_PLACES[name]
+
+
+@pytest.fixture
+def geo_client(tmp_path):
+    app = create_app(tmp_path / "test.db", today=lambda: date(2027, 1, 6), geocode=fake_geocode)
+    with TestClient(app) as c:
+        yield sign_in(c)
+
+
+def test_location_and_units_section_shows_the_defaults(geo_client):
+    r = geo_client.get("/settings")
+    assert "Location and units" in r.text and "Place, for the forecast" in r.text
+    assert 'name="distance_unit" value="km" checked' in r.text
+    assert 'name="week_start" value="monday" checked' in r.text
+    assert "<option selected>UTC</option>" in r.text
+
+
+def test_a_place_is_looked_up_once_and_sets_the_time_zone(geo_client):
+    calls = []
+    FAKE_PLACES["Elsewhere"] = Place(latitude=-33.9, longitude=151.2, timezone="Australia/Sydney")
+    form = _settings_form(geo_client)
+    form.update({"place": "Springfield", "timezone": "UTC", "distance_unit": "mi", "temperature_unit": "f"})
+    form.update({"week_start": "sunday", "body_weight": "70.5"})
+    r = geo_client.post("/settings", data=form)
+    assert "Saved." in r.text and "Found: 44.6°N, 79.4°W." in r.text
+    s = geo_client.app.state.store.settings()
+    assert (s.location.latitude, s.location.longitude, s.location.name) == (44.6, -79.4, "Springfield")
+    assert s.timezone == "America/Toronto"
+    assert (s.distance_unit.value, s.temperature_unit.value, s.week_start.value, s.body_weight_kg) == (
+        "mi",
+        "f",
+        "sunday",
+        70.5,
+    )
+
+    # Saving the same place again doesn't look it up, and a time zone the athlete picks wins.
+    def counting(name: str) -> Place:
+        calls.append(name)
+        return fake_geocode(name)
+
+    from tri_planner.app import settings_from_form
+
+    s2 = settings_from_form(
+        s, {**_settings_form(geo_client), "place": "Springfield", "timezone": "Europe/Paris"}, counting
+    )
+    assert calls == [] and s2.timezone == "Europe/Paris"
+    s3 = settings_from_form(
+        s, {**_settings_form(geo_client), "place": "Elsewhere", "timezone": "Europe/Paris"}, counting
+    )
+    assert calls == ["Elsewhere"] and s3.timezone == "Europe/Paris" and s3.location.latitude == -33.9
+    s4 = settings_from_form(s, {**_settings_form(geo_client), "place": "", "body_weight": ""}, counting)
+    assert s4.location is None and s4.body_weight_kg is None
+
+
+def test_an_unknown_place_is_not_saved(geo_client):
+    form = _settings_form(geo_client)
+    form["place"] = "Nowhere at all"
+    r = geo_client.post("/settings", data=form)
+    assert "Not saved" in r.text and "No place found" in r.text
+    assert geo_client.app.state.store.settings().location is None
+
+
+def test_weather_thresholds_show_in_the_athletes_units_and_stay_metric(geo_client):
+    store = geo_client.app.state.store
+    store.save_settings(
+        store.settings().model_copy(
+            update={"distance_unit": DistanceUnit.MILES, "temperature_unit": TemperatureUnit.FAHRENHEIT}
+        )
+    )
+    r = geo_client.get("/settings")
+    assert "Wind over (mph)" in r.text and 'value="24.85"' in r.text  # 40 km/h
+    assert "Wind chill below (°F)" in r.text and 'value="-13"' in r.text  # -25 °C
+    form = _settings_form(geo_client)
+    form.update({"wx_wind_kmh": "24.85", "wx_wind_chill_c": "14", "wx_rain_mm_per_hour": "0.1"})
+    r = geo_client.post("/settings", data=form)
+    assert "Saved." in r.text
+    w = store.settings().weather
+    assert w.wind_kmh == 40.0  # unchanged field keeps its exact value
+    assert w.wind_chill_c == pytest.approx(-10.0)
+    assert w.rain_mm_per_hour == pytest.approx(2.54)
+
+
+def test_today_follows_the_athletes_time_zone(tmp_path):
+    app = create_app(tmp_path / "test.db")
+    store = app.state.store
+    for zone in ("Pacific/Kiritimati", "Pacific/Pago_Pago"):  # UTC+14 and UTC-11: never the same date
+        store.save_settings(store.settings().model_copy(update={"timezone": zone}))
+        assert store.settings().today() == datetime.now(ZoneInfo(zone)).date()
+    assert Settings(timezone="Pacific/Kiritimati").today() != Settings(timezone="Pacific/Pago_Pago").today()

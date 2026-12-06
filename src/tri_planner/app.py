@@ -6,6 +6,7 @@ import os
 from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 from pathlib import Path
+from zoneinfo import available_timezones
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -14,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from . import auth as signin
+from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .jobs import Job, JobRunner, default_jobs
 from .jobs import add_routes as add_job_routes
 from .plan import Phase, Sport, monday_of, season, week_for
@@ -26,13 +28,17 @@ from .settings import (
     SLOT_LABELS,
     ActivityIntensity,
     ActivityTime,
+    DistanceUnit,
+    Location,
     OtherActivity,
     Penalties,
     Settings,
     SlotName,
     SlotSettings,
     StrengthStyle,
+    TemperatureUnit,
     WeatherThresholds,
+    WeekStart,
 )
 from .store import Store
 
@@ -41,18 +47,26 @@ HERE = Path(__file__).parent
 
 def create_app(
     db_path: str | Path | None = None,
-    today: Callable[[], date] = date.today,
+    today: Callable[[], date] | None = None,
     jobs: Sequence[Job] | None = None,
     run_jobs: bool | None = None,
     trusted_user_header: str | None = None,
+    geocode: Geocoder = open_meteo_geocode,
 ) -> FastAPI:
     """``run_jobs`` starts the background job schedule; by default it follows ``TRI_PLANNER_JOBS``.
 
     ``trusted_user_header`` signs in any request carrying that header (set by an identity proxy);
     by default it follows ``TRI_PLANNER_TRUSTED_USER_HEADER``.
+
+    ``today`` is today in the athlete's time zone (``Settings.timezone``) unless a test passes its own.
     """
     db_path = db_path or default_db_path()
     store = Store(db_path)
+    if today is None:
+
+        def today() -> date:
+            return store.settings().today()
+
     runner = JobRunner(store, default_jobs() if jobs is None else jobs, tz=lambda: store.settings().zone())
     app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))
     app.state.store = store
@@ -248,19 +262,22 @@ def create_app(
 
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request, saved: bool = False, error: str | None = None):
+        settings = store.settings()
         return templates.TemplateResponse(
             request,
             "settings.html",
             {
-                "s": (current := store.settings()),
-                "race": race_type(current),
-                "race_types": all_types(current),
-                "weeks": len(season(current)),
+                "s": settings,
+                "race": race_type(settings),
+                "race_types": all_types(settings),
+                "weeks": len(season(settings)),
                 "format_goal": format_goal,
                 "saved": saved,
                 "error": error,
                 "penalty_fields": PENALTY_LABELS,
-                "weather_fields": WEATHER_LABELS,
+                "weather_fields": weather_labels(settings),
+                "weather_value": lambda key: weather_display(settings, key),
+                "timezones": timezone_choices(settings.timezone),
                 "styles": STRENGTH_LABELS,
                 "intensities": list(ActivityIntensity),
                 "months": MONTHS,
@@ -271,8 +288,8 @@ def create_app(
     async def save_settings(request: Request):
         form = await request.form()
         try:
-            settings = settings_from_form(store.settings(), form)
-        except (ValueError, ValidationError, KeyError) as e:
+            settings = settings_from_form(store.settings(), form, geocode)
+        except (ValueError, ValidationError, KeyError, GeocodingError) as e:
             return RedirectResponse(f"/settings?error={_short(e)}", status_code=303)
         store.save_settings(settings)
         after_settings_change(store, today())
@@ -351,6 +368,96 @@ WEATHER_LABELS = {
     "freezing_rain_penalty": "Penalty: freezing rain",
 }
 
+# Weather thresholds are stored in metric. In miles they show in mph and inches, in °F as °F.
+IMPERIAL_WEATHER_LABELS = {
+    "rain_mm_per_hour": "Or rain over (inches per hour)",
+    "wind_kmh": "Wind over (mph)",
+    "snow_cm_per_hour": "Snowfall over (inches per hour)",
+}
+FAHRENHEIT_WEATHER_LABELS = {"wind_chill_c": "Wind chill below (°F)"}
+KM_PER_MILE = 1.609344
+MM_PER_INCH = 25.4
+
+
+def weather_labels(settings: Settings) -> dict[str, str]:
+    labels = dict(WEATHER_LABELS)
+    if settings.distance_unit is DistanceUnit.MILES:
+        labels.update(IMPERIAL_WEATHER_LABELS)
+    if settings.temperature_unit is TemperatureUnit.FAHRENHEIT:
+        labels.update(FAHRENHEIT_WEATHER_LABELS)
+    return labels
+
+
+def _weather_converters(settings: Settings, key: str) -> tuple[Callable[[float], float], Callable[[float], float]]:
+    """(metric to display, display to metric) for one threshold in the athlete's units."""
+    miles = settings.distance_unit is DistanceUnit.MILES
+    if key == "wind_kmh" and miles:
+        return (lambda v: v / KM_PER_MILE), (lambda v: v * KM_PER_MILE)
+    if key == "rain_mm_per_hour" and miles:
+        return (lambda v: v / MM_PER_INCH), (lambda v: v * MM_PER_INCH)
+    if key == "snow_cm_per_hour" and miles:
+        return (lambda v: v * 10 / MM_PER_INCH), (lambda v: v * MM_PER_INCH / 10)
+    if key == "wind_chill_c" and settings.temperature_unit is TemperatureUnit.FAHRENHEIT:
+        return (lambda v: v * 9 / 5 + 32), (lambda v: (v - 32) * 5 / 9)
+    return (lambda v: v), (lambda v: v)
+
+
+def weather_display(settings: Settings, key: str) -> str:
+    """A threshold as the Settings form shows it, in the athlete's units."""
+    value = getattr(settings.weather, key)
+    to_display, _ = _weather_converters(settings, key)
+    shown = to_display(value)
+    if shown == value:
+        return str(value)
+    return f"{round(shown, 2):g}"
+
+
+def weather_from_form(current: Settings, form) -> WeatherThresholds:
+    """The Weather section, read in the units it was shown in. An unchanged field keeps its exact stored value."""
+    values = {}
+    for key in WEATHER_LABELS:
+        name = f"wx_{key}"
+        if name not in form or form[name].strip() == weather_display(current, key):
+            values[key] = getattr(current.weather, key)
+        else:
+            _, to_metric = _weather_converters(current, key)
+            values[key] = to_metric(float(form[name]))
+    return WeatherThresholds(**values)
+
+
+def timezone_choices(current: str) -> list[str]:
+    """Every IANA zone name the server knows, with the current one included."""
+    return sorted(available_timezones() | {current, "UTC"})
+
+
+def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
+    """The Location and units section. A new place name is looked up once, and sets the time zone unless the
+    athlete also picked one. Missing fields keep their current values."""
+    update: dict = {}
+    timezone = (form.get("timezone") or current.timezone).strip()
+    if "place" in form:
+        place = form["place"].strip()
+        if not place:
+            update["location"] = None
+        elif current.location is None or place != current.location.name:
+            found = geocode(place)
+            update["location"] = Location(name=place, latitude=found.latitude, longitude=found.longitude)
+            if timezone == current.timezone and found.timezone in available_timezones():
+                timezone = found.timezone
+    update["timezone"] = timezone
+    for name, kind in (
+        ("distance_unit", DistanceUnit),
+        ("temperature_unit", TemperatureUnit),
+        ("week_start", WeekStart),
+    ):
+        if form.get(name):
+            update[name] = kind(form[name])
+    if "body_weight" in form:
+        weight = form["body_weight"].strip()
+        update["body_weight_kg"] = float(weight) if weight else None
+    return update
+
+
 STRENGTH_LABELS = {
     StrengthStyle.FULL_BODY: "All sessions full body",
     StrengthStyle.ONE_UPPER: "One session upper body and core",
@@ -378,7 +485,7 @@ def _short(e: Exception) -> str:
     return quote(str(e).splitlines()[0][:200])
 
 
-def settings_from_form(current: Settings, form) -> Settings:
+def settings_from_form(current: Settings, form, geocode: Geocoder = open_meteo_geocode) -> Settings:
     def pct(name: str) -> float:
         return float(form[name]) / 100
 
@@ -405,7 +512,7 @@ def settings_from_form(current: Settings, form) -> Settings:
     activities = activities_from_form(current, form)
 
     penalties = Penalties(**{k: int(form[f"pen_{k}"]) for k in PENALTY_LABELS})
-    weather = WeatherThresholds(**{k: form[f"wx_{k}"] for k in WEATHER_LABELS})
+    weather = weather_from_form(current, form)
 
     kind = form.get("race_type") or current.race_type
     custom_legs = dict(current.custom_legs_km)
@@ -437,6 +544,7 @@ def settings_from_form(current: Settings, form) -> Settings:
             "penalties": penalties,
             "weather": weather,
             **splits,
+            **location_from_form(current, form, geocode),
         }
     )
     # Re-validate the whole model, since model_copy does not.

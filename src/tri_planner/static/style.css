@@ -192,3 +192,30 @@ form.settings fieldset.set > legend + * { clear: both; }
 .countdown .value .muted { font-size: 1rem; font-weight: 500; }
 .small { font-size: 0.875rem; }
 @media (max-width: 899px) { .countdown { text-align: left; } }
+
+/* Location and units (Settings), drawn as in docs/design (tokens.css forms, settings.html). Scoped to .oa. */
+form.settings .oa .form-grid { display: grid; gap: var(--s4); margin: 0; }
+@media (min-width: 900px) { form.settings .oa .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+form.settings .oa .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+form.settings .oa .field > label, form.settings .oa .field > .label { font-weight: 600; font-size: 0.875rem; padding: 0; }
+form.settings .oa .field > legend.label { float: left; width: 100%; margin: 0; }
+.oa.set .card-head { min-height: 0; }
+form.settings .oa .field > legend.label + * { clear: both; }
+.oa .hint { font-size: 0.875rem; color: var(--oa-muted); }
+.oa .input, .oa .select {
+  font: inherit; font-size: 1rem; color: var(--oa-ink); width: 100%;
+  min-height: 44px; padding: 0 var(--s3);
+  background: var(--oa-surface); border: 1px solid var(--oa-line-strong); border-radius: 10px;
+}
+.oa .input.short { width: 7.5em; }
+.oa .select { appearance: none; padding-right: 36px; background-image: linear-gradient(45deg, transparent 50%, var(--oa-muted) 50%), linear-gradient(135deg, var(--oa-muted) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.oa .input-group { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s2); }
+.oa .input-group .unit { color: var(--oa-muted); font-size: 0.875rem; min-width: 0; }
+.oa .seg { align-self: flex-start; display: inline-flex; flex-wrap: wrap; padding: 3px; gap: 3px; background: var(--oa-surface-2); border-radius: 10px; }
+.oa .seg > label { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 var(--s3); border-radius: 8px; font-size: 0.875rem; font-weight: 600; color: var(--oa-muted); cursor: pointer; }
+.oa .seg > label > input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.oa .seg > label:has(:checked) { background: var(--oa-surface); color: var(--oa-ink); box-shadow: var(--oa-shadow); }
+.oa .seg > label:has(:focus-visible) { outline: 2px solid var(--oa-accent); outline-offset: 1px; }
+.oa .set-foot { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--oa-line); }
+.oa .btn-sm { min-height: 36px; padding: 0 var(--s3); }
+@media (max-width: 899px) { .oa .btn-sm { min-height: 44px; } }
