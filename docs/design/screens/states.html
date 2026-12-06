@@ -100,7 +100,7 @@
     <i class="i i-alert"></i>
     <div class="banner-body">
       <strong>Your Garmin key expires in 14 days, on November 30</strong>
-      <span>Create a new Personal API key in Garmin Connect and put it in the key file. Until then, syncing works as usual.</span>
+      <span>Create a new Personal API key in Garmin Connect and paste it in Settings. Until then, syncing works as usual.</span>
       <div class="banner-actions"><a class="btn btn-sm" href="settings.html#sources">Open data sources</a><button class="btn btn-sm btn-quiet">Remind me in 3 days</button></div>
     </div>
   </div>
@@ -149,8 +149,8 @@
         <div class="source-body">
           <div class="source-title">Garmin <span class="badge badge-bad"><i class="i i-alert"></i>Failing</span></div>
           <div class="error-detail">Garmin refused the key (401). The key may have been revoked or replaced in Garmin Connect.</div>
-          <div class="field"><label>Key file</label><span class="code">/data/secrets/garmin.key</span></div>
-          <p class="small">Key expires November 30, 2027 · 3 failed tries since 9:00 · next try 12:00</p>
+          <div class="field"><label for="garmin-key-failing">Personal API key</label><div class="input-group"><input class="input mono" id="garmin-key-failing" type="password" value="" placeholder="Paste a new key to replace it"><button class="btn btn-sm">Save key</button></div><span class="hint">Create a new key in Garmin Connect, under Personal API, and paste it here.</span></div>
+          <p class="small">Saved key ends in <span class="code">7c2e</span> · expires November 30, 2027 · 3 failed tries since 9:00 · next try 12:00</p>
           <div class="cluster"><button class="btn btn-sm btn-primary"><i class="i i-refresh"></i>Try now</button></div>
         </div>
       </div>
