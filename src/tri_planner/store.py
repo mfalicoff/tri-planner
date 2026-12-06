@@ -1,4 +1,4 @@
-"""SQLite storage: settings, per-week edits, solved weeks and background job runs."""
+"""SQLite storage: settings, per-week edits, solved weeks, background job runs and the password hash."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ create table if not exists jobs (
     ok integer not null,
     error text
 );
+create table if not exists auth (id integer primary key check (id = 1), password_hash text not null);
 """
 
 
@@ -72,6 +73,20 @@ class Store:
             self.db.execute(
                 "insert into settings (id, json) values (1, ?) on conflict(id) do update set json = excluded.json",
                 (settings.model_dump_json(),),
+            )
+
+    # Sign-in: the password's Argon2 hash, never the password itself
+
+    def password_hash(self) -> str | None:
+        row = self.db.execute("select password_hash from auth where id = 1").fetchone()
+        return row[0] if row else None
+
+    def save_password_hash(self, password_hash: str) -> None:
+        with self.db:
+            self.db.execute(
+                "insert into auth (id, password_hash) values (1, ?) "
+                "on conflict(id) do update set password_hash = excluded.password_hash",
+                (password_hash,),
             )
 
     # Week edits

@@ -18,6 +18,30 @@ uv run tri-planner            # http://127.0.0.1:8000
 - `TRI_PLANNER_DB`: SQLite file (default `data/tri-planner.db`)
 - `TRI_PLANNER_HOST`, `TRI_PLANNER_PORT`: where to listen (default `127.0.0.1:8000`)
 
+## Sign in
+
+Every page, form and API call needs you to sign in; `/healthz` stays open. Set the password
+(at least 12 characters) before the first start, and again whenever you want to change it:
+
+```bash
+uv run tri-planner set-password                 # asks twice
+echo "$PASSWORD" | uv run tri-planner set-password --stdin
+docker compose exec tri-planner tri-planner set-password   # in the container
+```
+
+It is stored as an Argon2 hash in the database. Changing it signs every browser out. A
+browser stays signed in for 30 days with a signed, HTTP-only cookie. Forms posted from
+another site are refused. Until the password is set, nobody can sign in.
+
+- `TRI_PLANNER_SESSION_KEY_FILE`: the key that signs session cookies (at least 32 bytes).
+  By default it is `session.key` next to the database, created on first start. Keep it
+  private: anyone with it can make a session cookie.
+- `TRI_PLANNER_TRUSTED_USER_HEADER`: if an identity proxy (Authelia, Authentik, oauth2-proxy
+  and the like) already signs you in, the name of the header it sets to the signed-in user,
+  for example `Remote-User`. Any request with that header set is signed in, so only use it
+  when the app can be reached through that proxy alone, and the proxy removes the header
+  from incoming requests.
+
 Everything else is set in the app under **Settings**: race, weekly hours, sport split,
 time slots and what is open in each, the default hockey week, strength style, outdoor
 riding months, rule penalties and weather thresholds. Saving re-solves every week that
