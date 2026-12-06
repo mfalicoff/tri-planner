@@ -10,6 +10,7 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/store.py` | SQLite storage |
 | `src/tri_planner/app.py`, `templates/`, `static/` | Web pages |
 | `tests/` | pytest; `tests/rules.py` checks every hard rule on a solved week |
+| `.github/workflows/` | CI: `tests.yml` (lint, format check, pytest) and `pr-title.yml` (Conventional Commit titles, checked by `scripts/pr_title.py`) |
 | `docs/development/agents/` | The agent pipeline ([README](docs/development/agents/README.md)) |
 
 The design (goals, rules, data sources, adaptation) is in the Tri Planner design doc linked from the Linear project "Tri Planner".
