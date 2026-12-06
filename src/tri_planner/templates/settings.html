@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Settings · Tri Planner{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<p class="muted">Saving re-solves every week that is not over yet. Past days keep what they had.</p>
+{% if saved %}<p class="notice good">Saved. The remaining weeks were re-solved.</p>{% endif %}
+{% if error %}<p class="notice bad">Not saved: {{ error }}</p>{% endif %}
+
+<form method="post" action="/settings" class="settings">
+  <fieldset>
+    <legend>Race</legend>
+    <label>Name <input name="race_name" value="{{ s.race_name }}"></label>
+    <label>Race date <input type="date" name="race_date" value="{{ s.race_date.isoformat() }}"></label>
+    <label>Plan starts <input type="date" name="plan_start" value="{{ s.plan_start.isoformat() }}"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Triathlon hours per week</legend>
+    <p class="muted">Not counting strength and hockey. Prep weeks start a little lower; recovery weeks are about 70% of the week before.</p>
+    <label>Least <input type="number" step="0.5" name="min_hours" value="{{ s.min_hours }}"></label>
+    <label>Most <input type="number" step="0.5" name="max_hours" value="{{ s.max_hours }}"></label>
+    <label>Most sessions in a day, hockey included <input type="number" min="1" max="4" name="max_sessions_per_day" value="{{ s.max_sessions_per_day }}"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Share of time per sport (%)</legend>
+    <table class="compact">
+      <thead><tr><th></th><th>Swim</th><th>Bike</th><th>Run</th></tr></thead>
+      <tbody>
+      {% for group, label, values in [("base", "Prep and Base", s.split_base), ("build", "Build", s.split_build), ("peak", "Peak and Taper", s.split_peak)] %}
+        <tr><th>{{ label }}</th>
+        {% for sport in ["swim", "bike", "run"] %}
+          <td><input type="number" min="0" max="100" name="split_{{ group }}_{{ sport }}" value="{{ (values[loop.index0] * 100)|round|int }}"></td>
+        {% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </fieldset>
+
+  <fieldset>
+    <legend>Time slots</legend>
+    <p class="muted">Minutes free in each slot (0 = not available), and what is open then. Swims need the pool, strength the gym, and indoor runs the track or a treadmill at the gym.</p>
+    <div class="grid-wrap">
+    <table class="compact slots">
+      <thead><tr><th></th>{% for n in DAY_NAMES %}<th>{{ n }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for slot in SLOTS %}
+        <tr><th>{{ SLOT_LABELS[slot] }}</th>
+        {% for d in range(7) %}
+          {% set c = s.slots[d][slot] %}
+          {% set p = "slot_" ~ d ~ "_" ~ slot.value %}
+          <td>
+            <input type="number" min="0" max="600" step="5" name="{{ p }}_minutes" value="{{ c.minutes }}" aria-label="{{ DAY_NAMES[d] }} {{ SLOT_LABELS[slot] }} minutes">
+            <label class="check"><input type="checkbox" name="{{ p }}_pool"{% if c.pool %} checked{% endif %}> pool</label>
+            <label class="check"><input type="checkbox" name="{{ p }}_gym"{% if c.gym %} checked{% endif %}> gym</label>
+            <label class="check"><input type="checkbox" name="{{ p }}_track"{% if c.track %} checked{% endif %}> track</label>
+          </td>
+        {% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Default hockey week</legend>
+    <p class="muted">Used for every week unless you change hockey on that week's page.</p>
+    {% for h in s.hockey %}
+      {% set i = loop.index0 %}
+      <div class="row">
+        <select name="hockey_{{ i }}_weekday">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}"{% if loop.index0 == h.weekday %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+        <select name="hockey_{{ i }}_slot">{% for sl in SLOTS %}<option value="{{ sl.value }}"{% if sl == h.slot %} selected{% endif %}>{{ SLOT_LABELS[sl] }}</option>{% endfor %}</select>
+        <select name="hockey_{{ i }}_kind"><option value="game"{% if h.kind.value == "game" %} selected{% endif %}>Game</option><option value="practice"{% if h.kind.value == "practice" %} selected{% endif %}>Practice</option></select>
+        <input type="number" min="15" max="240" name="hockey_{{ i }}_minutes" value="{{ h.minutes }}" aria-label="Minutes">
+        <label class="check"><input type="checkbox" name="hockey_{{ i }}_remove"> remove</label>
+      </div>
+    {% endfor %}
+    <div class="row">
+      <select name="hockey_new_weekday"><option value="">Add…</option>{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
+      <select name="hockey_new_slot">{% for sl in SLOTS %}<option value="{{ sl.value }}"{% if sl.value == "pm" %} selected{% endif %}>{{ SLOT_LABELS[sl] }}</option>{% endfor %}</select>
+      <select name="hockey_new_kind"><option value="game">Game</option><option value="practice">Practice</option></select>
+      <input type="number" min="15" max="240" name="hockey_new_minutes" value="75" aria-label="Minutes">
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Strength and riding</legend>
+    <label>Strength sessions
+      <select name="strength_style">{% for value, label in styles.items() %}<option value="{{ value.value }}"{% if value == s.strength_style %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    </label>
+    <p class="muted">An upper-body session may go the day before a long session; full-body sessions may not.</p>
+    <label>Ride outdoors from
+      <select name="outdoor_from">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[0] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select>
+    </label>
+    <label>until the end of
+      <select name="outdoor_to">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[1] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select>
+    </label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Rule penalties</legend>
+    <p class="muted">How much the solver avoids each trade-off. Higher means it tries harder. Dropping a session costs 15–100, so these rarely drop one.</p>
+    {% for key, label in penalty_fields.items() %}
+      <label>{{ label }} <input type="number" min="0" max="50" name="pen_{{ key }}" value="{{ s.penalties[key] }}"></label>
+    {% endfor %}
+  </fieldset>
+
+  <fieldset>
+    <legend>Weather</legend>
+    <p class="muted">Used once forecasts are connected. Penalties apply to outdoor runs and rides in those hours.</p>
+    {% for key, label in weather_fields.items() %}
+      <label>{{ label }} <input type="number" step="any" name="wx_{{ key }}" value="{{ s.weather[key] }}"></label>
+    {% endfor %}
+  </fieldset>
+
+  <button class="primary">Save and re-solve</button>
+</form>
+{% endblock %}

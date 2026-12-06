@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Week {{ week.number }} · Tri Planner{% endblock %}
+{% block content %}
+<section class="week-head">
+  <div>
+    <h1>Week {{ week.number }}: {{ week.phase.value }}{% if week.recovery %}, recovery{% endif %}{% if week.race_week %}, race week{% endif %}</h1>
+    <p class="muted">{{ dates[0].strftime("%b %-d") }} – {{ dates[6].strftime("%b %-d, %Y") }} ·
+      {{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned of {{ "%g"|format(week.hours) }} h target</p>
+  </div>
+  <div class="pager">
+    {% if prev %}<a class="button" href="/week/{{ prev.isoformat() }}">← Previous</a>{% endif %}
+    {% if next %}<a class="button" href="/week/{{ next.isoformat() }}">Next →</a>{% endif %}
+  </div>
+</section>
+
+<div class="grid-wrap">
+<table class="grid">
+  <thead>
+    <tr><th></th>
+    {% for d in dates %}<th class="{% if d == today %}today{% endif %}">{{ DAY_NAMES[loop.index0] }}<span>{{ d.strftime("%b %-d") }}</span></th>{% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for slot in SLOTS %}
+    <tr>
+      <th class="slot">{{ SLOT_LABELS[slot] }}</th>
+      {% for d in range(7) %}
+        {% set item = grid[(d, slot)] %}
+        <td>
+        {% if item and is_placement(item) %}
+          {% set s = item.session %}
+          <div class="card sport-{{ s.sport.value }}{% if s.hard %} hard{% endif %}">
+            <strong>{{ s.name }}</strong>
+            <span>{{ item.minutes }} min{% if s.hard %} · hard{% elif s.intensity.value == "moderate" %} · moderate{% endif %}</span>
+            <span class="tags">
+              {% if s.key %}<em>key</em>{% endif %}
+              {% if moved_indoors(item) %}<em>indoor</em>{% endif %}
+              {% if item.shortened %}<em>shortened</em>{% endif %}
+            </span>
+          </div>
+        {% elif item and is_fixed(item) %}
+          <div class="card fixed fixed-{{ item.kind.value }}">
+            <strong>{{ item.label }}</strong>
+            {% if item.minutes %}<span>{{ item.minutes }} min</span>{% endif %}
+          </div>
+        {% endif %}
+        </td>
+      {% endfor %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<section class="panels">
+  <div class="panel">
+    <h2>Trade-offs</h2>
+    {% if schedule.tradeoffs %}
+      <ul>{% for t in schedule.tradeoffs %}<li>{{ t }}</li>{% endfor %}</ul>
+    {% else %}
+      <p class="muted">None. Every rule holds this week.</p>
+    {% endif %}
+    <form method="post" action="/week/{{ week.start.isoformat() }}/resolve"><button>Re-solve this week</button></form>
+  </div>
+
+  <div class="panel">
+    <h2>Hockey this week</h2>
+    <p class="muted">{% if hockey_is_default %}Using the default hockey week from settings.{% else %}Changed for this week only.{% endif %}</p>
+    <ul class="plain">
+    {% for h in hockey %}
+      <li>
+        {{ DAY_NAMES[h.weekday] }} {{ SLOT_LABELS[h.slot]|lower }}: {{ h.kind.value }}, {{ h.minutes }} min
+        <form class="inline" method="post" action="/week/{{ week.start.isoformat() }}/hockey/{{ loop.index0 }}/remove"><button class="link">Remove</button></form>
+      </li>
+    {% else %}
+      <li class="muted">No hockey this week.</li>
+    {% endfor %}
+    </ul>
+    <form class="row" method="post" action="/week/{{ week.start.isoformat() }}/hockey/add">
+      <select name="weekday">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
+      <select name="slot">{% for s in SLOTS %}<option value="{{ s.value }}"{% if s.value == "pm" %} selected{% endif %}>{{ SLOT_LABELS[s] }}</option>{% endfor %}</select>
+      <select name="kind"><option value="game">Game</option><option value="practice">Practice</option></select>
+      <input name="minutes" type="number" min="15" max="240" value="75" aria-label="Minutes">
+      <button>Add hockey</button>
+    </form>
+    {% if not hockey_is_default %}
+    <form method="post" action="/week/{{ week.start.isoformat() }}/hockey/reset"><button class="link">Go back to the default hockey week</button></form>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <h2>Blocked times</h2>
+    <ul class="plain">
+    {% for b in blocked %}
+      <li>{{ DAY_NAMES[b.weekday] }} {{ SLOT_LABELS[b.slot]|lower }}
+        <form class="inline" method="post" action="/week/{{ week.start.isoformat() }}/blocked/{{ loop.index0 }}/remove"><button class="link">Remove</button></form>
+      </li>
+    {% else %}
+      <li class="muted">Nothing blocked.</li>
+    {% endfor %}
+    </ul>
+    <form class="row" method="post" action="/week/{{ week.start.isoformat() }}/blocked/add">
+      <select name="weekday">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
+      <select name="slot">{% for s in SLOTS %}<option value="{{ s.value }}">{{ SLOT_LABELS[s] }}</option>{% endfor %}</select>
+      <button>Block</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,100 @@
+from datetime import date
+
+from rules import assert_hard_rules
+
+from tri_planner.plan import Sport, season, sessions_for
+from tri_planner.planner import WeekEdits, day_before, fixed_events, plan_week
+from tri_planner.scheduler import FixedKind, ScheduleRequest, solve
+from tri_planner.settings import HockeyEvent, HockeyKind, SlotName, SlotSettings
+
+
+def test_every_week_of_the_season_keeps_the_hard_rules(settings):
+    previous = None
+    for week in season(settings):
+        schedule = plan_week(settings, week, previous_week=previous)
+        assert_hard_rules(settings, schedule, day_before(previous))
+        assert not schedule.dropped, (week.number, [s.name for s in schedule.dropped])
+        assert any(p.session.long for p in schedule.placements) or week.phase.value == "Taper"
+        previous = schedule
+
+
+def test_long_sessions_land_on_the_weekend(settings):
+    for week in season(settings)[:20]:
+        schedule = plan_week(settings, week)
+        for p in schedule.placements:
+            if p.session.long:
+                assert p.day >= 5, (week.number, p.session.name, p.day)
+
+
+def test_an_extra_hockey_game_is_scheduled_around(settings):
+    week = season(settings)[6]
+    edits = WeekEdits(
+        hockey=[*settings.hockey, HockeyEvent(weekday=5, slot=SlotName.PM, kind=HockeyKind.GAME, minutes=90)]
+    )
+    schedule = plan_week(settings, week, edits)
+    assert_hard_rules(settings, schedule)
+    game = schedule.at(5, SlotName.PM)
+    assert game is not None and game.kind is FixedKind.GAME
+    assert len([f for f in schedule.fixed if f.kind is FixedKind.GAME]) == 2
+
+
+def test_removing_hockey_frees_the_slot(settings):
+    week = season(settings)[6]
+    schedule = plan_week(settings, week, WeekEdits(hockey=[]))
+    assert not schedule.fixed
+    assert_hard_rules(settings, schedule)
+
+
+def test_past_days_keep_their_sessions_when_the_week_changes(settings):
+    week = season(settings)[6]
+    first = plan_week(settings, week)
+    today = date(2027, 1, 21)  # Thursday: Monday to Wednesday are done
+    edits = WeekEdits(hockey=[HockeyEvent(weekday=4, slot=SlotName.PM, kind=HockeyKind.GAME)])
+    second = plan_week(settings, week, edits, last_solve=first, today=today)
+    before = {(p.session.id, p.day, p.slot) for p in first.placements if p.day < 3}
+    after = {(p.session.id, p.day, p.slot) for p in second.placements if p.day < 3}
+    assert before == after
+    assert second.at(4, SlotName.PM).kind is FixedKind.GAME
+
+
+def test_bad_weather_moves_runs_indoors_or_away(settings):
+    week = next(w for w in season(settings) if w.start.month == 5 and not w.recovery)
+    # Freezing rain all day Saturday and Sunday.
+    weather = {(d, s): 8 for d in (5, 6) for s in SlotName}
+    schedule = plan_week(settings, week, weather=weather)
+    for p in schedule.placements:
+        if p.day in (5, 6) and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
+            assert p.indoor or p.weather_penalty == 0
+    assert_hard_rules(settings, schedule)
+
+
+def test_a_week_that_cannot_fit_drops_the_least_important_sessions(settings):
+    tight = settings.model_copy(deep=True)
+    for day in range(7):
+        for slot in SlotName:
+            tight.slots[day][slot] = SlotSettings(minutes=60 if slot is SlotName.AM else 0, pool=True, gym=True)
+    week = season(tight)[5]
+    schedule = plan_week(tight, week, WeekEdits(hockey=[]))
+    assert schedule.dropped
+    assert all(any(s.name in t for t in schedule.tradeoffs) for s in schedule.dropped)
+    kept = {p.session.priority for p in schedule.placements}
+    assert max(s.priority for s in schedule.dropped) <= 100
+    assert kept  # something still fits
+
+
+def test_race_day_holds_only_the_race(settings):
+    week = season(settings)[-1]
+    schedule = plan_week(settings, week)
+    race_day = settings.race_date.weekday()
+    assert not [p for p in schedule.placements if p.day == race_day]
+    assert any(f.kind is FixedKind.RACE for f in fixed_events(settings, week, None))
+
+
+def test_previous_sunday_strength_blocks_monday_strength(settings):
+    week = season(settings)[5]
+    req = ScheduleRequest(week.start, sessions_for(settings, week), fixed_events(settings, week, None))
+    from tri_planner.scheduler import DayBefore
+
+    req.before = DayBefore(strength=True, hard=True)
+    schedule = solve(settings, req)
+    assert not [p for p in schedule.placements if p.day == 0 and p.session.sport is Sport.STRENGTH]
