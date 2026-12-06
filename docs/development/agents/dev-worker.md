@@ -20,7 +20,7 @@ Several steps below say to wake the orchestrator. Do it with `send_message` to t
 
 ## 2. Branch
 
-1. Work in your own git worktree, never in the machine's shared checkout `~/source/tri-planner`. Other sessions run on the same machine. From the shared checkout:
+1. Your session starts in the machine's Penny checkout; Tri Planner work happens elsewhere. If `~/source/tri-planner` doesn't exist on this machine, clone it there first: `git clone git@github.com:mfalicoff/tri-planner.git ~/source/tri-planner`. Work in your own git worktree, never in that shared checkout: other sessions run on the same machine. From the shared checkout:
    ```bash
    git -C ~/source/tri-planner fetch origin master
    git -C ~/source/tri-planner worktree add ~/tri-planner-worktrees/<issue id in lower case> -b <branch> origin/master
