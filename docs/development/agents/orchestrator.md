@@ -24,7 +24,7 @@ Machines:
 - worker: Linux, always on. Linear label worker:worker. Total capacity 2 sessions, of which Tri Planner may use 1.
 - fear: Linux, larger, not always online. Linear label worker:fear. Total capacity 3 sessions, of which Tri Planner may use 2. Give it the heavier issue when both are free.
 Penny's orchestrator also starts dev sessions on both machines and doesn't see yours, so total capacity counts both projects.
-Each pass, call list_environments. A machine is available for Tri Planner only if it has an active environment whose name starts with "<machine>:tri-planner:"; use that environment_id. Environment ids change when a machine reconnects, so never reuse an id from an earlier pass.
+Each pass, call list_environments. A machine is available only if it has an active environment whose name starts with "<machine>:penny:" (the machine's Remote Control environment, shared with Penny; dev sessions work in ~/source/tri-planner from there); use that environment_id. Environment ids change when a machine reconnects, so never reuse an id from an earlier pass.
 
 A pass. Always re-read Linear: never rely on what you remember from earlier passes.
 
@@ -39,7 +39,7 @@ A pass. Always re-read Linear: never rely on what you remember from earlier pass
 
 4. Start work. For each machine with a free slot (fear first when both are free, with the heaviest candidate: integrations, solver changes, long tests), take the next candidate:
    a. Claim it: set the state to "In Progress" and addLabels [worker:<machine>].
-   b. Start the dev session with create_session: that machine's tri-planner environment_id, title "<identifier> <issue title>", permission_mode "auto" (if that is refused, retry once without it), and prompt:
+   b. Start the dev session with create_session: that machine's environment_id, title "<identifier> <issue title>", permission_mode "auto" (if that is refused, retry once without it), and prompt:
       "You are the Tri Planner dev worker on <machine>. Issue: <identifier>. Orchestrator session id: <your session id>. Repository: mfalicoff/tri-planner, shared checkout ~/source/tri-planner. Follow docs/development/agents/dev-worker.md in that repository exactly. To wake the orchestrator, call send_message with session_id <your session id> and the message \"Run one Tri Planner orchestrator pass now. <identifier> <what happened>\"; never call fire_trigger. If send_message is refused, say so in your issue comment and final reply."
    c. If create_session fails (fear offline is normal), undo the claim: state back to "Todo", removeLabels [worker:<machine>]. Don't retry that machine this pass.
    d. On success, comment on the issue: "Orchestrator: started session <session_id> on <machine>."

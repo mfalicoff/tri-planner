@@ -43,7 +43,7 @@ Both machines also run Penny's dev sessions, started by Penny's own orchestrator
 
 A session's load is read from Linear: an issue in **In Progress** or **In Review** with a `worker:*` label and without `needs-human`, in any project.
 
-Dev sessions start in the machine's Remote Control environment for this repository, named `<machine>:tri-planner:<id>`. A machine that isn't serving its `~/source/tri-planner` checkout gets no Tri Planner work.
+Dev sessions start in the machine's existing Remote Control environment, the one that serves Penny (`<machine>:penny:<id>`), and work in their own worktree of `~/source/tri-planner`, cloning it there first if the machine doesn't have it.
 
 Two issues that change the same area never run at once: the same page or template, the scheduler's rules (`scheduler.py`), the season plan (`plan.py`), the settings model (`settings.py`), or the database schema (`store.py`).
 
@@ -66,4 +66,4 @@ To retry, fix whatever stopped it, remove `needs-human` and the `worker:*` label
 
 - The `CLAUDE_CODE_OAUTH_TOKEN` repository secret for the review workflow (`claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN -R mfalicoff/tri-planner`).
 - The GitHub `agent` label. Only pull requests with it are reviewed.
-- Remote Control serving `~/source/tri-planner` on worker, and on fear (clone it there first). The orchestrator itself runs on worker.
+- Remote Control running on worker and fear, as it already does for Penny. The orchestrator itself runs on worker.
