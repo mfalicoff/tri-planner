@@ -1,6 +1,6 @@
 # Orchestrator
 
-The orchestrator is one long-lived Claude Code session, **Tri Planner orchestrator** (`session_01R9cA4QwWPHmtUHm6Mio6jJ`), running on **worker** (Linux). A scheduled task bound to that session wakes it every hour with "Run one Tri Planner orchestrator pass". Dev sessions wake it with a message after each merge or hand-over ([dev-worker.md](dev-worker.md#waking-the-orchestrator)).
+The orchestrator is one long-lived Claude Code session, **Tri Planner orchestrator** (`session_01R9cA4MYTigxQFh6jYFSywC`), running on **worker** (Linux). A scheduled task bound to that session (`trig_0127sztEPne39jStzxmEdyaM`, at 23 minutes past each hour) wakes it with "Run one Tri Planner orchestrator pass". Dev sessions wake it with a message after each merge or hand-over ([dev-worker.md](dev-worker.md#waking-the-orchestrator)).
 
 It is separate from Penny's orchestrator, which runs on the same machine and starts sessions on the same machines. Neither sees the other's sessions directly, so this one reads every machine's load from Linear before starting work ([README.md](README.md#machines-shared-with-penny)).
 
@@ -9,7 +9,7 @@ It is a session on a bridge machine rather than a cloud scheduled task because c
 ## Setting it up again
 
 1. Start a session on worker and paste the standing instructions below as its first message.
-2. It creates its own hourly scheduled task on its first pass. A task that wakes a session on one of your computers can only be created by that session or by you.
+2. Ask that session, in your own words, to create its hourly scheduled task. Only that session or you can create a task that wakes a session on one of your computers, and the session's auto mode refuses to do it on its own initiative (it did on 2026-12-06). The session that wrote these docs created its own task and became the orchestrator instead.
 
 ## Standing instructions
 
