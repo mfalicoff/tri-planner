@@ -149,6 +149,24 @@
     </details>
   </section>
 
+  <section class="oa oa-card set" id="location" aria-labelledby="loc-h">
+    <div class="card-head"><h2 id="loc-h">Location and units</h2></div>
+    <div class="form-grid">
+      <div class="field"><label for="place">Place, for the forecast</label><input class="input" id="place" name="place" maxlength="120" value="{{ s.location.name if s.location else '' }}" placeholder="Town or city" autocomplete="off">
+        <span class="hint">{% if s.location %}Found: {{ s.location.coordinates() }}. Only these coordinates go to the forecast service.{% else %}Looked up once when you save. Only its coordinates go to the forecast service.{% endif %}</span></div>
+      <div class="field"><label for="tz">Time zone</label><select class="select" id="tz" name="timezone">{% for z in timezones %}<option{% if z == s.timezone %} selected{% endif %}>{{ z }}</option>{% endfor %}</select><span class="hint">Decides what "today" is.</span></div>
+      {% for name, label, options, current in [
+        ("distance_unit", "Distance", [("km", "km"), ("mi", "miles")], s.distance_unit.value),
+        ("temperature_unit", "Temperature", [("c", "°C"), ("f", "°F")], s.temperature_unit.value),
+        ("week_start", "Week starts on", [("monday", "Monday"), ("sunday", "Sunday")], s.week_start.value),
+      ] %}
+      <fieldset class="field"><legend class="label">{{ label }}</legend><div class="seg">{% for value, text in options %}<label><input type="radio" name="{{ name }}" value="{{ value }}"{% if value == current %} checked{% endif %}>{{ text }}</label>{% endfor %}</div></fieldset>
+      {% endfor %}
+      <div class="field"><label for="weight">Body weight</label><div class="input-group"><input class="input short" id="weight" name="body_weight" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(s.body_weight_kg) if s.body_weight_kg is not none else "" }}"><span class="unit">kg, used when no source sends it</span></div></div>
+    </div>
+    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+  </section>
+
   <fieldset>
     <legend>Strength and riding</legend>
     <label>Strength sessions
@@ -175,7 +193,7 @@
     <legend>Weather</legend>
     <p class="muted">Used once forecasts are connected. Penalties apply to outdoor runs and rides in those hours.</p>
     {% for key, label in weather_fields.items() %}
-      <label>{{ label }} <input type="number" step="any" name="wx_{{ key }}" value="{{ s.weather[key] }}"></label>
+      <label>{{ label }} <input type="number" step="any" name="wx_{{ key }}" value="{{ weather_value(key) }}"></label>
     {% endfor %}
   </fieldset>
 

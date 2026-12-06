@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -125,6 +125,38 @@ class WeatherThresholds(BaseModel):
     freezing_rain_penalty: int = 8
 
 
+class DistanceUnit(StrEnum):
+    KM = "km"
+    MILES = "mi"
+
+
+class TemperatureUnit(StrEnum):
+    CELSIUS = "c"
+    FAHRENHEIT = "f"
+
+
+class WeekStart(StrEnum):
+    MONDAY = "monday"
+    SUNDAY = "sunday"
+
+
+class Location(BaseModel):
+    """Where the athlete trains: the place name they typed, resolved once to coordinates.
+
+    Only the coordinates are sent to the forecast service. Never log a location.
+    """
+
+    name: str = Field(min_length=1, max_length=120)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+    def coordinates(self) -> str:
+        """For example "44.6°N, 79.4°W"."""
+        lat = f"{abs(self.latitude):.1f}°{'N' if self.latitude >= 0 else 'S'}"
+        lon = f"{abs(self.longitude):.1f}°{'E' if self.longitude >= 0 else 'W'}"
+        return f"{lat}, {lon}"
+
+
 def _weekday_slots() -> dict[SlotName, SlotSettings]:
     return {
         SlotName.AM: SlotSettings(minutes=75, pool=True, gym=True),
@@ -191,6 +223,14 @@ class Settings(BaseModel):
     weather: WeatherThresholds = Field(default_factory=WeatherThresholds)
     # The athlete's time zone (IANA name). Background jobs run at times of day in this zone.
     timezone: str = "UTC"
+    # Display units. Everything is stored in metric (weather thresholds included) and converted for display.
+    distance_unit: DistanceUnit = DistanceUnit.KM
+    temperature_unit: TemperatureUnit = TemperatureUnit.CELSIUS
+    week_start: WeekStart = WeekStart.MONDAY
+    # Resolved from the place name the athlete types; None until they set one.
+    location: Location | None = None
+    # Used when no data source sends a weight.
+    body_weight_kg: float | None = Field(default=None, ge=20, le=300)
 
     @model_validator(mode="before")
     @classmethod
@@ -241,6 +281,10 @@ class Settings(BaseModel):
 
     def zone(self) -> ZoneInfo:
         return ZoneInfo(self.timezone)
+
+    def today(self) -> date:
+        """Today in the athlete's time zone, not the server's."""
+        return datetime.now(self.zone()).date()
 
     def ride_outdoors(self, month: int) -> bool:
         first, last = self.outdoor_ride_months
