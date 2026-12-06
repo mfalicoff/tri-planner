@@ -52,6 +52,7 @@ def test_healthz_and_the_sign_in_page_stay_open(client):
 def test_a_wrong_password_is_refused(client):
     r = client.post("/sign-in", data={"password": "not the password"}, follow_redirects=False)
     assert r.status_code == 401 and "That password isn&#39;t right." in r.text
+    assert "not the password" not in r.text and 'value=""' in r.text
     assert 'aria-invalid="true"' in r.text
     assert signin.COOKIE not in r.cookies
     assert client.get("/season", follow_redirects=False).status_code == 303

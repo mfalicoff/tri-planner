@@ -19,7 +19,7 @@
     <div><h1 id="si-h" style="font-size: var(--text-xl)">Sign in</h1><p class="small muted" style="margin-top: var(--s1)">This instance is private.</p></div>
     <input type="hidden" name="next" value="{{ next }}">
     {% if error %}
-    <div class="field"><label for="pw">Password</label><input class="input invalid" id="pw" name="password" type="password" value="{{ password }}" autocomplete="current-password" required aria-invalid="true" aria-describedby="pw-err"><span class="error" id="pw-err"><i class="i i-alert"></i>{{ error }}</span></div>
+    <div class="field"><label for="pw">Password</label><input class="input invalid" id="pw" name="password" type="password" value="" autocomplete="current-password" required autofocus aria-invalid="true" aria-describedby="pw-err"><span class="error" id="pw-err"><i class="i i-alert"></i>{{ error }}</span></div>
     {% else %}
     <div class="field"><label for="pw">Password</label><input class="input" id="pw" name="password" type="password" value="" autocomplete="current-password" required autofocus></div>
     {% endif %}

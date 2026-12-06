@@ -139,11 +139,11 @@ def install(app: FastAPI, auth: Auth, templates: Jinja2Templates) -> None:
         next_param = "" if target == "/" else f"?next={quote(target, safe='')}"
         return RedirectResponse(f"/sign-in{next_param}", status_code=303)
 
-    def page(request: Request, next_path: str, error: str | None = None, password: str = "", status: int = 200):
+    def page(request: Request, next_path: str, error: str | None = None, status: int = 200):
         response = templates.TemplateResponse(
             request,
             "sign_in.html",
-            {"next": next_path, "error": error, "password": password},
+            {"next": next_path, "error": error},
             status_code=status,
         )
         response.headers["Cache-Control"] = "no-store"
@@ -165,7 +165,7 @@ def install(app: FastAPI, auth: Auth, templates: Jinja2Templates) -> None:
             return page(request, target, NO_PASSWORD, status=409)
         if not auth.check_password(password):
             await asyncio.sleep(auth.failure_delay)
-            return page(request, target, WRONG_PASSWORD, password=password, status=401)
+            return page(request, target, WRONG_PASSWORD, status=401)
         response = RedirectResponse(target, status_code=303)
         response.set_cookie(
             COOKIE,
