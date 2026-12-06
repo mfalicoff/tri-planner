@@ -288,3 +288,88 @@ def test_today_follows_the_athletes_time_zone(tmp_path):
         store.save_settings(store.settings().model_copy(update={"timezone": zone}))
         assert store.settings().today() == datetime.now(ZoneInfo(zone)).date()
     assert Settings(timezone="Pacific/Kiritimati").today() != Settings(timezone="Pacific/Pago_Pago").today()
+
+
+def test_settings_show_the_start_limits_and_the_resulting_phases(client):
+    page = client.get("/settings").text
+    assert "Training starts" in page and "6 to 52 weeks before the race. This plan: 28 weeks." in page
+    assert '<span style="flex: 4"><strong>Prep</strong>4 wk</span>' in page
+    assert '<span style="flex: 2"><strong>Taper</strong>2</span>' in page
+
+
+def test_the_phase_preview_follows_the_dates_before_saving(client):
+    r = client.get("/api/phases", params={"plan_start": "2027-03-29", "race_date": "2027-06-20"})
+    assert r.status_code == 200
+    assert r.json() == {
+        "weeks": 12,
+        "phases": [{"phase": "Build", "weeks": 8}, {"phase": "Peak", "weeks": 2}, {"phase": "Taper", "weeks": 2}],
+    }
+    r = client.get("/api/phases", params={"plan_start": "2027-03-29", "race_date": "2027-06-20", "race_type": "sprint"})
+    assert r.json()["phases"][-1] == {"phase": "Taper", "weeks": 1}
+    r = client.get("/api/phases", params={"plan_start": "2027-05-24", "race_date": "2027-06-20"})
+    assert r.status_code == 422 and "6 to 52 weeks" in r.json()["error"]
+    r = client.get("/api/phases", params={"plan_start": "2026-06-01", "race_date": "2027-06-20"})
+    assert r.status_code == 422 and "This plan would be 55 weeks" in r.json()["error"]
+
+
+def test_a_start_date_outside_the_limits_is_refused(client):
+    form = _settings_form(client)
+    form["plan_start"] = "2027-05-24"
+    r = client.post("/settings", data=form)
+    assert "Not saved" in r.text and "6 to 52 weeks" in r.text
+    assert client.app.state.store.settings().plan_start == date(2026, 12, 7)
+
+
+def test_an_empty_start_date_starts_next_monday(client):
+    form = _settings_form(client)
+    form["plan_start"] = ""
+    assert "Saved." in client.post("/settings", data=form).text
+    assert client.app.state.store.settings().plan_start == date(2027, 1, 11)
+
+
+def test_weeks_before_a_past_start_show_as_past_and_are_not_solved(client):
+    # The default plan started on December 7; this instance starts on January 6, in week 5.
+    season_page = client.get("/season").text
+    store = client.app.state.store
+    assert store.schedule(date(2026, 12, 7)) is None and store.schedule(date(2027, 1, 4)) is not None
+    assert season_page.count("Past, not planned") == 4
+    week = client.get("/week/2026-12-07").text
+    assert "not planned" in week and "h planned of" not in week
+    client.post("/week/2026-12-07/resolve")
+    assert store.schedule(date(2026, 12, 7)) is None
+
+
+def test_season_phases_match_the_design(client):
+    page = client.get("/season").text
+    assert "Recovery every 4th week" in page
+    assert '<div class="ph" style="flex: 4"><strong>Prep</strong><span>4 wk · from Dec 7</span></div>' in page
+    assert '<div class="ph current" style="flex: 12"><strong>Base</strong><span>12 wk · Jan 4 – Mar 28</span>' in page
+    assert '<div class="ph" style="flex: 2"><strong>Taper</strong><span>2 wk</span></div>' in page
+    assert "· 12 weeks · now" in page and "Jun 7 – 20" in page
+    assert 'class="tick today" style="left: 16.1%"' in page and 'style="left: 98.2%">Race' in page
+
+
+def test_changing_the_race_date_keeps_finished_weeks(tmp_path):
+    now = [date(2026, 12, 7)]
+    app = create_app(tmp_path / "t.db", today=lambda: now[0])
+    with TestClient(app) as c:
+        client = sign_in(c)
+        client.get("/season")  # plans every week
+        store = client.app.state.store
+        before = store.schedules()
+        week_1 = client.get("/week/2026-12-07").text.split("<h1>")[1].split("</h1>")[0]
+
+        now[0] = date(2027, 3, 3)  # week 13
+        form = _settings_form(client)
+        form["race_date"] = "2027-08-29"
+        assert "Saved." in client.post("/settings", data=form).text
+
+        s = store.settings()
+        assert len(s.finished_weeks) == 12
+        after = store.schedules()
+        for monday in sorted(before)[:12]:
+            assert after[monday] == before[monday]
+        assert client.get("/week/2026-12-07").text.split("<h1>")[1].split("</h1>")[0] == week_1
+        assert client.get("/week/2027-08-23").status_code == 200
+        page = client.get("/season").text
+        assert "38 weeks from December 7, 2026" in page

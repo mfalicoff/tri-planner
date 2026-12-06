@@ -198,6 +198,19 @@ def default_activities() -> list[OtherActivity]:
     ]
 
 
+class FinishedWeek(BaseModel):
+    """A week that was over when the plan last changed, kept as it was planned.
+
+    Changing the start or race date re-plans from the current week; finished weeks keep their
+    phase, target hours and recovery flag (see `plan.keep_finished_weeks`).
+    """
+
+    start: date  # Monday
+    phase: str
+    hours: float
+    recovery: bool = False
+
+
 class Settings(BaseModel):
     race_name: str = "Half Ironman"
     race_date: date = date(2027, 6, 20)
@@ -206,6 +219,7 @@ class Settings(BaseModel):
     custom_legs_km: dict[str, float] = Field(default_factory=lambda: {"swim": 1.9, "bike": 90.0, "run": 21.1})
     # Optional goal finish time, in seconds.
     goal_seconds: int | None = Field(default=None, ge=60, le=24 * 3600)
+    # 6 to 52 weeks before race week; it may be in the past, to join a plan midway.
     plan_start: date = date(2026, 12, 7)
     min_hours: float = Field(default=12.0, ge=3, le=30)
     max_hours: float = Field(default=15.0, ge=3, le=30)
@@ -231,6 +245,8 @@ class Settings(BaseModel):
     location: Location | None = None
     # Used when no data source sends a weight.
     body_weight_kg: float | None = Field(default=None, ge=20, le=300)
+    # Weeks that were over when the plan last changed, kept as they were, oldest first.
+    finished_weeks: list[FinishedWeek] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod

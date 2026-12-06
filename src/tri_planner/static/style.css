@@ -219,3 +219,29 @@ form.settings .oa .field > legend.label + * { clear: both; }
 .oa .set-foot { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--oa-line); }
 .oa .btn-sm { min-height: 36px; padding: 0 var(--s3); }
 @media (max-width: 899px) { .oa .btn-sm { min-height: 44px; } }
+/* Season, phases card, and the Settings phase preview (docs/design/screens/season.html, settings.html) */
+.season-phases { margin: 0 0 16px; }
+.season-phases .timeline { position: relative; display: flex; gap: 3px; margin: var(--s2) 0 var(--s1); }
+.season-phases .ph { display: flex; flex-direction: column; gap: 2px; padding: var(--s2); min-width: 0; border-radius: 6px; background: var(--oa-surface-2); font-size: 0.875rem; overflow: hidden; }
+.season-phases .ph strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.season-phases .ph span { color: var(--oa-muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.season-phases .ph.current { background: color-mix(in srgb, var(--oa-accent) 14%, var(--oa-surface)); box-shadow: inset 0 0 0 1.5px var(--oa-accent); }
+.season-phases .ph.current strong { color: var(--oa-accent-ink); }
+.season-phases .timeline-weeks { position: relative; height: 18px; margin-top: 4px; }
+.season-phases .tick { position: absolute; top: 0; transform: translateX(-50%); font-size: 0.75rem; color: var(--oa-muted); white-space: nowrap; }
+.season-phases .tick.today { color: var(--oa-accent-ink); font-weight: 700; }
+.season-phases .rows { list-style: none; margin: 0; padding: 0; }
+.season-phases .rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; padding: var(--s2) 0; border-top: 1px solid var(--oa-line); }
+.season-phases .rows > li:first-child { border-top: 0; }
+.season-phases .phase-list li.current, .season-phases .phase-list li.current strong { color: var(--oa-accent-ink); }
+@media (min-width: 900px) { .season-phases .phone-only { display: none !important; } }
+@media (max-width: 899px) { .season-phases .desktop-only { display: none !important; } }
+table.season tr.past td { color: var(--muted); }
+.phase-preview { display: flex; gap: 3px; margin-top: 8px; }
+.phase-preview > span { padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--line) 60%, var(--bg)); color: var(--muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phase-preview > span { min-width: min-content; }
+#training .input-group { flex-wrap: nowrap; gap: 8px; }
+#training .input-group .input.short { min-width: 0; }
+#training .input-group .unit { white-space: nowrap; }
+.phase-preview > span strong { display: block; font-size: 0.875rem; color: var(--ink); }
+.field .hint.error { color: var(--warn); font-weight: 500; }

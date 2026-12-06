@@ -5,7 +5,7 @@
   <div>
     <h1>Week {{ week.number }}: {{ week.phase.value }}{% if week.recovery %}, recovery{% endif %}{% if week.race_week %}, race week{% endif %}</h1>
     <p class="muted">{{ dates[0].strftime("%b %-d") }} – {{ dates[6].strftime("%b %-d, %Y") }} ·
-      {{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned of {{ "%g"|format(week.hours) }} h target</p>
+      {% if unplanned %}past, not planned{% else %}{{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned of {{ "%g"|format(week.hours) }} h target{% endif %}</p>
   </div>
   <div class="pager">
     {% if prev %}<a class="button" href="/week/{{ prev.isoformat() }}">← Previous</a>{% endif %}
@@ -13,6 +13,7 @@
   </div>
 </section>
 
+{% if unplanned %}<p class="notice">This week was already over when training started in the app, so it was not planned.</p>{% endif %}
 <div class="grid-wrap">
 <table class="grid">
   <thead>
