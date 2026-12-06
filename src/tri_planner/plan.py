@@ -3,6 +3,9 @@
 Structure follows common long-course practice (Friel, *The Triathlete's Training Bible*):
 Prep, Base, Build, Peak and Taper, three loading weeks then a recovery week, and about
 80% of the time at easy intensity.
+
+Everything that depends on the race (its sports, phase and taper lengths, caps on long
+sessions, and the sessions each phase holds) comes from its race type in `races.py`.
 """
 
 from __future__ import annotations
@@ -11,8 +14,12 @@ import math
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from .settings import Settings, StrengthStyle
+
+if TYPE_CHECKING:
+    from .races import RaceType
 
 
 class Phase(StrEnum):
@@ -88,12 +95,14 @@ def season(settings: Settings) -> list[Week]:
     if total < 6:
         raise ValueError("The plan needs at least 6 weeks before race day.")
 
-    taper = 2
-    peak = 2 if total >= 10 else 1
+    race = race_type(settings)
+    taper = race.taper(total)
+    peak = race.peak(total)
     rest = total - taper - peak
-    build = min(8, rest // 2 if rest < 16 else 8)
+    most = race.max_build_weeks
+    build = min(most, rest // 2 if rest < 2 * most else most)
     rest -= build
-    base = min(12, rest)
+    base = min(race.max_base_weeks, rest)
     prep = rest - base
     phases = [Phase.PREP] * prep + [Phase.BASE] * base + [Phase.BUILD] * build
     phases += [Phase.PEAK] * peak + [Phase.TAPER] * taper
@@ -119,8 +128,10 @@ def season(settings: Settings) -> list[Week]:
             hours = min(lo + 2 + 0.5 * (block + w), hi)
         elif phase is Phase.PEAK:
             hours = hi if k == 0 else hi - 2
-        else:
-            hours = _round_half(hi * 0.4) if race_week else round(hi * 0.67)
+        elif race_week:
+            hours = _round_half(hi * 0.4)
+        else:  # taper: the last week before race week at two thirds, any earlier one at 80%
+            hours = round(hi * (0.67 if i == total - 2 else 0.8))
         hours = max(hours, 3.0)
         previous = hours
         weeks.append(
@@ -141,11 +152,6 @@ def week_for(settings: Settings, monday: date) -> Week | None:
         if week.start == monday:
             return week
     return None
-
-
-MAX_LONG_RIDE = 240
-MAX_BRICK_RIDE = 210
-MAX_LONG_RUN = 120
 
 
 def _m(x: float) -> int:
@@ -170,76 +176,18 @@ class _Builder:
             self.add(sport, name, minutes / count, priority=15)
 
 
-def _split(settings: Settings, phase: Phase) -> tuple[float, float, float]:
-    if phase in (Phase.PREP, Phase.BASE):
-        return settings.split_base
-    if phase is Phase.BUILD:
-        return settings.split_build
-    return settings.split_peak
-
-
 def sessions_for(settings: Settings, week: Week) -> list[Session]:
-    """The sessions the scheduler must place this week."""
-    total = week.hours * 60
-    swim_share, bike_share, run_share = _split(settings, week.phase)
-    swim, bike, run = total * swim_share, total * bike_share, total * run_share
-    hard = Intensity.EASY if week.recovery else Intensity.HARD
-    b = _Builder()
-
+    """The sessions the scheduler must place this week: the race type's, then strength."""
+    race = race_type(settings)
+    sessions = race.library(race, settings, week)
     if week.race_week:
-        b.add(Sport.SWIM, "Easy swim with race-pace efforts", 30, priority=10)
-        b.add(Sport.SWIM, "Short swim", 20, priority=5)
-        b.add(Sport.BIKE, "Ride with race-pace openers", 45, intensity=Intensity.MODERATE, priority=15)
-        b.add(Sport.RUN, "Run with strides", 25, priority=10)
-        b.add(Sport.RUN, "Short shakeout run", 15, priority=5)
-        return b.sessions
-
-    key = not week.recovery
-
-    # Swim: technique, endurance, threshold (CSS).
-    b.add(Sport.SWIM, "Technique and drills", swim * 0.27, priority=15)
-    b.add(Sport.SWIM, "Endurance swim", swim * 0.36, priority=25)
-    b.add(Sport.SWIM, "Threshold intervals (CSS)", swim * 0.37, intensity=hard, key=key, priority=50)
-
-    if week.phase in (Phase.PREP, Phase.BASE):
-        long_ride = min(bike * 0.5, MAX_LONG_RIDE)
-        intervals = min(bike * 0.25, 90)
-        b.add(Sport.BIKE, "Long ride", long_ride, key=True, long=True, priority=100)
-        b.add(Sport.BIKE, "Sweet-spot intervals", intervals, intensity=hard, key=key, priority=50)
-        b.fill(Sport.BIKE, "Endurance ride", bike - long_ride - intervals, 90)
-        long_run = min(run * 0.4, MAX_LONG_RUN)
-        tempo = min(run * 0.25, 60)
-        b.add(Sport.RUN, "Long run", long_run, key=True, long=True, priority=100)
-        b.add(Sport.RUN, "Tempo or hills", tempo, intensity=hard, key=key, priority=50)
-        b.fill(Sport.RUN, "Easy run with strides", run - long_run - tempo, 60)
-    elif week.phase is Phase.TAPER:
-        b.add(Sport.BIKE, "Race-pace ride", bike * 0.55, intensity=Intensity.MODERATE, key=True, priority=60)
-        b.fill(Sport.BIKE, "Easy ride", bike * 0.45, 90)
-        b.add(Sport.RUN, "Race-pace run", run * 0.55, intensity=Intensity.MODERATE, key=True, priority=60)
-        b.fill(Sport.RUN, "Easy run", run * 0.45, 60)
-    else:  # Build and Peak: the long ride becomes a brick.
-        brick_ride = min(bike * 0.45, MAX_BRICK_RIDE)
-        brick_run = min(run * 0.2, 40)
-        name = "Race rehearsal brick" if week.phase is Phase.PEAK else "Brick: long ride then run"
-        b.add(
-            Sport.BRICK, name, brick_ride + brick_run, intensity=Intensity.MODERATE, key=True, long=True, priority=100
-        )
-        intervals = min(bike * 0.25, 100)
-        b.add(Sport.BIKE, "Race-pace intervals", intervals, intensity=hard, key=key, priority=50)
-        b.fill(Sport.BIKE, "Endurance ride", bike - brick_ride - intervals, 90)
-        rest = run - brick_run
-        long_run = min(rest * 0.45, MAX_LONG_RUN)
-        race_pace = min(rest * 0.3, 60)
-        b.add(Sport.RUN, "Long run", long_run, key=True, long=True, priority=100)
-        b.add(Sport.RUN, "Race-pace run", race_pace, intensity=hard, key=key, priority=50)
-        b.fill(Sport.RUN, "Easy run", rest - long_run - race_pace, 60)
-
+        return sessions
     for i, (minutes, legs) in enumerate(_strength(settings, week)):
         name = "Strength, full body" if legs else "Strength, upper body and core"
-        b.sessions.append(
+        sessions.append(
             Session(id=f"strength-{i + 1}", sport=Sport.STRENGTH, name=name, minutes=minutes, legs=legs, priority=35)
         )
-    return b.sessions
+    return sessions
 
 
 def _strength(settings: Settings, week: Week) -> list[tuple[int, bool]]:
@@ -256,3 +204,10 @@ def _strength(settings: Settings, week: Week) -> list[tuple[int, bool]]:
     if settings.strength_style is StrengthStyle.ONE_UPPER and count >= 2:
         legs[-1] = False
     return [(minutes, leg) for leg in legs]
+
+
+def race_type(settings: Settings) -> RaceType:
+    """The settings' race type (see `races.py`, which builds on the types here)."""
+    from .races import race_type as lookup
+
+    return lookup(settings)

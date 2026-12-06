@@ -6,7 +6,7 @@ from datetime import date
 
 from pydantic import BaseModel, Field, model_validator
 
-from .plan import Sport, Week, sessions_for
+from .plan import Sport, Week, race_type, sessions_for
 from .scheduler import DayBefore, FixedEvent, FixedKind, Schedule, ScheduleRequest, solve
 from .settings import LEGACY_HOCKEY, Settings, SlotName
 
@@ -87,8 +87,9 @@ def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> lis
         events.append(FixedEvent(b.weekday, b.slot, FixedKind.BLOCKED, "Blocked"))
     if week.race_week:
         race_day = settings.race_date.weekday()
+        race_minutes = race_type(settings).race_minutes(settings.goal_seconds)
         events = [e for e in events if e.day != race_day]
-        events.append(FixedEvent(race_day, SlotName.AM, FixedKind.RACE, settings.race_name, 330))
+        events.append(FixedEvent(race_day, SlotName.AM, FixedKind.RACE, settings.race_name, race_minutes))
         for slot in (SlotName.MID, SlotName.PM):
             events.append(FixedEvent(race_day, slot, FixedKind.BLOCKED, "Race day"))
     # One event per slot: the last one entered wins.

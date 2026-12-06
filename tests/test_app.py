@@ -155,3 +155,33 @@ def test_a_bad_split_is_refused(client):
 def test_healthz(client):
     r = client.get("/healthz")
     assert r.status_code == 200 and r.json() == {"status": "ok"}
+
+
+def test_race_distance_and_goal_time(client):
+    form = _settings_form(client)
+    form.update({"race_type": "olympic", "goal_time": "2:30", "min_hours": "12", "max_hours": "15"})
+    r = client.post("/settings", data=form)
+    assert "Saved." in r.text
+    s = client.app.state.store.settings()
+    assert s.race_type == "olympic" and s.goal_seconds == 9000
+    # Hours left at the 70.3 suggestion follow the new distance.
+    assert (s.min_hours, s.max_hours) == (6, 10)
+    assert 'value="olympic" checked' in r.text and 'value="2:30:00"' in r.text
+
+    page = client.get("/season").text
+    assert "Sunday, June 20, 2027 · 51.5 km · goal 2:30" in page
+
+    form.update({"race_type": "custom", "custom_swim_km": "1", "custom_bike_km": "60", "custom_run_km": "15"})
+    form.update({"min_hours": "8", "max_hours": "11", "goal_time": ""})
+    client.post("/settings", data=form)
+    s = client.app.state.store.settings()
+    assert s.custom_legs_km == {"swim": 1, "bike": 60, "run": 15} and s.goal_seconds is None
+    assert (s.min_hours, s.max_hours) == (8, 11)
+    assert "76 km" in client.get("/season").text
+
+
+def test_a_bad_goal_time_is_refused(client):
+    form = _settings_form(client)
+    form["goal_time"] = "5h45"
+    r = client.post("/settings", data=form)
+    assert "Not saved" in r.text and "h:mm:ss" in r.text

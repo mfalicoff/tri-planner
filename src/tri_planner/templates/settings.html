@@ -7,16 +7,37 @@
 {% if error %}<p class="notice bad">Not saved: {{ error }}</p>{% endif %}
 
 <form method="post" action="/settings" class="settings">
-  <fieldset>
+  <fieldset class="set" id="race">
     <legend>Race</legend>
-    <label>Name <input name="race_name" value="{{ s.race_name }}"></label>
-    <label>Race date <input type="date" name="race_date" value="{{ s.race_date.isoformat() }}"></label>
-    <label>Plan starts <input type="date" name="plan_start" value="{{ s.plan_start.isoformat() }}"></label>
+    <div class="form-grid">
+      <div class="field full"><span class="label" id="race-type-label">Distance</span>
+        <div class="seg" role="radiogroup" aria-labelledby="race-type-label">
+        {% for r in race_types %}
+          <label><input type="radio" name="race_type" value="{{ r.key }}"{% if r.key == s.race_type %} checked{% endif %}>{{ r.label }}</label>
+        {% endfor %}
+        </div>
+        {% for r in race_types %}
+          <span class="hint race-hint" data-race="{{ r.key }}">{{ r.summary }} Custom lets you set each leg.</span>
+        {% endfor %}
+        <div class="input-group custom-legs">
+          {% for leg, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}
+            <label>{{ label }} <input class="input short" type="number" step="any" min="0.1" name="custom_{{ leg }}_km" value="{{ "%g"|format(s.custom_legs_km[leg]) }}"> <span class="unit">km</span></label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="field"><label for="race-name">Name</label><input class="input" id="race-name" name="race_name" value="{{ s.race_name }}"></div>
+      <div class="field"><label for="race-date">Date</label><input class="input" id="race-date" type="date" name="race_date" value="{{ s.race_date.isoformat() }}"></div>
+      <div class="field"><label for="race-goal">Goal time <span class="muted">(optional)</span></label><input class="input short" id="race-goal" name="goal_time" placeholder="h:mm:ss" value="{{ format_goal(s.goal_seconds) }}"></div>
+    </div>
+    <div class="set-foot"><button class="primary">Save</button></div>
   </fieldset>
 
   <fieldset>
     <legend>Triathlon hours per week</legend>
-    <p class="muted">Not counting strength and other activities. Prep weeks start a little lower; recovery weeks are about 70% of the week before.</p>
+    <p class="muted">Not counting strength and other activities. Prep weeks start a little lower; recovery weeks are about 70% of the week before.
+      Suggested {% if race.key == "custom" %}for these distances{% else %}for {{ "an" if race.label[0] in "AEIOU" else "a" }} {{ race.label }}{% endif %}: {{ "%g"|format(race.hours[0]) }}–{{ "%g"|format(race.hours[1]) }} hours.</p>
+    <label>Training starts <input type="date" name="plan_start" value="{{ s.plan_start.isoformat() }}"></label>
+    <p class="muted">At least 6 weeks before the race. This plan: {{ weeks }} weeks.</p>
     <label>Least <input type="number" step="0.5" name="min_hours" value="{{ s.min_hours }}"></label>
     <label>Most <input type="number" step="0.5" name="max_hours" value="{{ s.max_hours }}"></label>
     <label>Most sessions in a day, other activities included <input type="number" min="1" max="4" name="max_sessions_per_day" value="{{ s.max_sessions_per_day }}"></label>

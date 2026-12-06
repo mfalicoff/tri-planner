@@ -4,7 +4,7 @@ from rules import assert_hard_rules
 
 from tri_planner.plan import Sport, season, sessions_for
 from tri_planner.planner import Occurrence, WeekEdits, day_before, fixed_events, plan_week, usual_occurrences
-from tri_planner.scheduler import FixedKind, ScheduleRequest, solve
+from tri_planner.scheduler import DayBefore, FixedKind, ScheduleRequest, solve
 from tri_planner.settings import SlotName, SlotSettings
 
 
@@ -92,8 +92,21 @@ def test_race_day_holds_only_the_race(settings):
 def test_previous_sunday_strength_blocks_monday_strength(settings):
     week = season(settings)[5]
     req = ScheduleRequest(week.start, sessions_for(settings, week), fixed_events(settings, week, None))
-    from tri_planner.scheduler import DayBefore
-
     req.before = DayBefore(strength=True, hard=True)
     schedule = solve(settings, req)
     assert not [p for p in schedule.placements if p.day == 0 and p.session.sport is Sport.STRENGTH]
+
+
+def test_a_past_monday_keeps_its_strength_after_sunday_changes(settings):
+    week = season(settings)[5]
+    sessions = sessions_for(settings, week)
+    strength = next(s for s in sessions if s.sport is Sport.STRENGTH)
+    request = ScheduleRequest(
+        week_start=week.start,
+        sessions=sessions,
+        locked={strength.id: (0, SlotName.MID)},
+        first_open_day=2,
+        before=DayBefore(strength=True),
+    )
+    schedule = solve(settings, request)
+    assert schedule.at(0, SlotName.MID).session.id == strength.id

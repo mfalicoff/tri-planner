@@ -1,0 +1,191 @@
+from datetime import date
+
+import pytest
+from rules import assert_hard_rules
+
+from tri_planner import races
+from tri_planner.plan import Phase, Session, Sport, Week, season, sessions_for
+from tri_planner.planner import day_before, plan_week
+from tri_planner.races import (
+    FULL,
+    HALF,
+    OLYMPIC,
+    SPRINT,
+    Caps,
+    Leg,
+    RaceType,
+    custom_triathlon,
+    format_goal,
+    format_km,
+    parse_goal,
+    race_type,
+)
+from tri_planner.settings import Settings
+
+
+def _for(kind: str, **kw) -> Settings:
+    settings = Settings(race_type=kind, **kw)
+    lo, hi = race_type(settings).hours
+    return settings.model_copy(update={"min_hours": lo, "max_hours": hi})
+
+
+DISTANCES = ["sprint", "olympic", "70.3", "ironman"]
+
+
+def test_the_default_race_is_a_70_3_with_the_old_constants(settings):
+    race = race_type(settings)
+    assert race is HALF
+    assert race.caps == Caps(long_ride=240, brick_ride=210, long_run=120, brick_run=40, endurance_swim=90)
+    assert race.hours == (settings.min_hours, settings.max_hours)
+    assert race.taper(28) == 2 and race.peak(28) == 2
+
+
+@pytest.mark.parametrize("kind", [*DISTANCES, "custom"])
+def test_every_week_of_every_distance_keeps_the_hard_rules(kind):
+    settings = _for(kind, custom_legs_km={"swim": 1.0, "bike": 60.0, "run": 15.0})
+    previous = None
+    for week in season(settings):
+        schedule = plan_week(settings, week, previous_week=previous)
+        assert_hard_rules(settings, schedule, day_before(previous))
+        assert not schedule.dropped, (kind, week.number, [s.name for s in schedule.dropped])
+        previous = schedule
+
+
+@pytest.mark.parametrize(("kind", "taper"), [("sprint", 1), ("olympic", 1), ("70.3", 2), ("ironman", 3)])
+def test_taper_length_follows_the_distance(kind, taper):
+    weeks = season(_for(kind))
+    assert sum(w.phase is Phase.TAPER for w in weeks) == taper
+    assert weeks[-1].race_week and weeks[-1].phase is Phase.TAPER
+
+
+def test_a_short_ironman_plan_tapers_for_two_weeks():
+    weeks = season(_for("ironman", plan_start=date(2027, 3, 1)))
+    assert len(weeks) < 20
+    assert sum(w.phase is Phase.TAPER for w in weeks) == 2
+
+
+def test_an_ironman_taper_steps_down():
+    weeks = season(_for("ironman"))
+    taper = [w.hours for w in weeks if w.phase is Phase.TAPER]
+    assert taper[0] > taper[1] > taper[2]
+
+
+@pytest.mark.parametrize("kind", DISTANCES)
+def test_long_sessions_stay_under_the_distance_caps(kind):
+    settings = _for(kind)
+    caps = race_type(settings).caps
+    for week in season(settings):
+        for s in sessions_for(settings, week):
+            if s.sport is Sport.BIKE:
+                assert s.minutes <= caps.long_ride, (kind, week.number, s.name)
+            if s.sport is Sport.RUN:
+                assert s.minutes <= caps.long_run, (kind, week.number, s.name)
+            if s.sport is Sport.BRICK:
+                assert s.minutes <= caps.brick_ride + caps.brick_run + 5, (kind, week.number, s.name)
+
+
+def test_longer_races_get_longer_long_sessions():
+    order = [SPRINT, OLYMPIC, HALF, FULL]
+    for a, b in zip(order, order[1:], strict=False):
+        assert a.caps.long_ride < b.caps.long_ride and a.caps.long_run < b.caps.long_run
+        assert a.hours[1] < b.hours[1]
+
+
+def test_shorter_races_do_more_race_pace_work():
+    def race_pace_share(kind: str) -> float:
+        settings = _for(kind)
+        build = next(w for w in season(settings) if w.phase is Phase.BUILD and not w.recovery)
+        sessions = [s for s in sessions_for(settings, build) if s.sport in (Sport.BIKE, Sport.RUN)]
+        race_pace = sum(s.minutes for s in sessions if s.name.startswith("Race-pace"))
+        return race_pace / sum(s.minutes for s in sessions)
+
+    assert race_pace_share("sprint") > race_pace_share("70.3") > race_pace_share("ironman")
+
+
+def test_custom_is_interpolated_from_its_legs():
+    same = custom_triathlon(1.9, 90, 21.1)
+    assert same.caps == HALF.caps and same.hours == HALF.hours and same.taper(28) == 2
+
+    between = custom_triathlon(1.0, 60, 15)
+    assert OLYMPIC.caps.long_ride < between.caps.long_ride < HALF.caps.long_ride
+    assert OLYMPIC.caps.long_run < between.caps.long_run < HALF.caps.long_run
+    assert OLYMPIC.hours[1] <= between.hours[1] <= HALF.hours[1]
+
+    beyond = custom_triathlon(4, 200, 50)
+    assert beyond.caps == FULL.caps and beyond.taper(28) == 3
+
+
+def test_the_goal_time_splits_into_legs():
+    split = HALF.goal_split(5 * 3600 + 45 * 60)
+    assert [leg.name for leg, _ in split] == ["Swim", "T1", "Bike", "T2", "Run"]
+    assert sum(seconds for _, seconds in split) == 5 * 3600 + 45 * 60
+    seconds = dict((leg.name, s) for leg, s in split)
+    assert seconds["Bike"] > seconds["Run"] > seconds["Swim"] > seconds["T1"]
+
+
+def test_race_day_takes_the_goal_time_or_the_typical_time():
+    assert HALF.race_minutes(5 * 3600 + 45 * 60) == 345
+    assert 300 <= HALF.race_minutes(None) <= 360
+    assert SPRINT.race_minutes(None) < OLYMPIC.race_minutes(None) < HALF.race_minutes(None)
+
+
+def test_goal_and_distance_formats():
+    assert parse_goal("5:45:00") == parse_goal("5:45") == 20700
+    assert parse_goal(" ") is None
+    for bad in ("5h45", "5:75", "abc", "1:2:3:4"):
+        with pytest.raises(ValueError):
+            parse_goal(bad)
+    assert format_goal(20700) == "5:45:00" and format_goal(20700, short=True) == "5:45"
+    assert format_goal(20730, short=True) == "5:45:30"
+    assert format_km(HALF.km) == "113 km" and format_km(OLYMPIC.km) == "51.5 km"
+
+
+def test_an_unknown_race_type_is_refused():
+    with pytest.raises(ValueError):
+        Settings(race_type="marathon")
+    with pytest.raises(ValueError):
+        Settings(race_type="custom", custom_legs_km={"swim": 0, "bike": 40, "run": 10})
+
+
+# A race type that is not a triathlon: the plan and the scheduler must not care.
+
+
+def _run_sessions(race: RaceType, settings: Settings, week: Week) -> list[Session]:
+    total = week.hours * 60
+    if week.race_week:
+        return [Session(id="run-1", sport=Sport.RUN, name="Shakeout", minutes=20)]
+    long_run = min(total * 0.3, race.caps.long_run)
+    rest = total - long_run
+    count = max(1, round(rest / 50))
+    sessions = [Session(id="run-1", sport=Sport.RUN, name="Long run", minutes=int(long_run), long=True, key=True)]
+    sessions += [
+        Session(id=f"run-{i + 2}", sport=Sport.RUN, name="Easy run", minutes=int(rest / count)) for i in range(count)
+    ]
+    return sessions
+
+
+TEN_K = RaceType(
+    key="10k-test",
+    label="10K",
+    legs=(Leg("Run", Sport.RUN, 10),),
+    hours=(4.0, 6.0),
+    library=_run_sessions,
+    shares=lambda settings, phase: {Sport.RUN: 1.0},
+    caps=Caps(long_ride=0, brick_ride=0, long_run=90, brick_run=0),
+    taper_weeks=1,
+)
+
+
+def test_a_single_sport_race_type_plans_a_season(monkeypatch):
+    monkeypatch.setitem(races.REGISTRY, TEN_K.key, TEN_K)
+    settings = Settings(race_type=TEN_K.key, min_hours=4, max_hours=6)
+    assert race_type(settings).sports == (Sport.RUN,)
+    weeks = season(settings)
+    assert sum(w.phase is Phase.TAPER for w in weeks) == 1
+    previous = None
+    for week in weeks:
+        sessions = sessions_for(settings, week)
+        assert {s.sport for s in sessions} <= {Sport.RUN, Sport.STRENGTH}
+        schedule = plan_week(settings, week, previous_week=previous)
+        assert_hard_rules(settings, schedule, day_before(previous))
+        previous = schedule

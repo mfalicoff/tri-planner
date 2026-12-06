@@ -169,6 +169,11 @@ def default_activities() -> list[OtherActivity]:
 class Settings(BaseModel):
     race_name: str = "Half Ironman"
     race_date: date = date(2027, 6, 20)
+    # A key of `races.REGISTRY`, or "custom" with `custom_legs_km` (sport value to km).
+    race_type: str = "70.3"
+    custom_legs_km: dict[str, float] = Field(default_factory=lambda: {"swim": 1.9, "bike": 90.0, "run": 21.1})
+    # Optional goal finish time, in seconds.
+    goal_seconds: int | None = Field(default=None, ge=60, le=24 * 3600)
     plan_start: date = date(2026, 12, 7)
     min_hours: float = Field(default=12.0, ge=3, le=30)
     max_hours: float = Field(default=15.0, ge=3, le=30)
@@ -207,6 +212,23 @@ class Settings(BaseModel):
 
     def activity(self, activity_id: str) -> OtherActivity | None:
         return next((a for a in self.activities if a.id == activity_id), None)
+
+    @field_validator("race_type")
+    @classmethod
+    def _known_race_type(cls, value: str) -> str:
+        from .races import CUSTOM, REGISTRY
+
+        if value != CUSTOM and value not in REGISTRY:
+            raise ValueError(f"Unknown race distance: {value}")
+        return value
+
+    @field_validator("custom_legs_km")
+    @classmethod
+    def _positive_legs(cls, value: dict[str, float]) -> dict[str, float]:
+        for leg, km in value.items():
+            if not 0 < km <= 1000:
+                raise ValueError(f"The {leg} distance must be more than 0 km.")
+        return value
 
     @field_validator("timezone")
     @classmethod
