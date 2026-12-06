@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .plan import Sport, Week, sessions_for
 from .scheduler import DayBefore, FixedEvent, FixedKind, Schedule, ScheduleRequest, solve
-from .settings import HockeyEvent, HockeyKind, Settings, SlotName
+from .settings import LEGACY_HOCKEY, Settings, SlotName
 
 
 class BlockedSlot(BaseModel):
@@ -16,24 +16,73 @@ class BlockedSlot(BaseModel):
     slot: SlotName
 
 
-class WeekEdits(BaseModel):
-    """Changes to one week. `hockey` replaces the default hockey week when set."""
+class Occurrence(BaseModel):
+    """One time an other activity happens in a week."""
 
-    hockey: list[HockeyEvent] | None = None
+    activity: str
+    weekday: int = Field(ge=0, le=6)
+    slot: SlotName
+    # The activity's usual length when not set.
+    minutes: int | None = Field(default=None, ge=15, le=600)
+
+    def same_time(self, other: Occurrence) -> bool:
+        return (self.activity, self.weekday, self.slot) == (other.activity, other.weekday, other.slot)
+
+
+class WeekEdits(BaseModel):
+    """Changes to one week. `activities` replaces the usual week's other activities when set."""
+
+    activities: list[Occurrence] | None = None
     blocked: list[BlockedSlot] = Field(default_factory=list)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate_hockey(cls, data):
+        # Week edits saved before other activities held hockey games and practices.
+        if isinstance(data, dict) and "hockey" in data:
+            data = dict(data)
+            hockey = data.pop("hockey")
+            if "activities" not in data and hockey is not None:
+                data["activities"] = [
+                    {
+                        "activity": LEGACY_HOCKEY.get(h.get("kind"), LEGACY_HOCKEY["game"]),
+                        "weekday": h["weekday"],
+                        "slot": h["slot"],
+                        "minutes": h.get("minutes"),
+                    }
+                    for h in hockey
+                ]
+        return data
 
-def hockey_for(settings: Settings, edits: WeekEdits | None) -> list[HockeyEvent]:
-    if edits is not None and edits.hockey is not None:
-        return edits.hockey
-    return settings.hockey
+
+def usual_occurrences(settings: Settings) -> list[Occurrence]:
+    return [Occurrence(activity=a.id, weekday=t.weekday, slot=t.slot) for a in settings.activities for t in a.times]
+
+
+def occurrences_for(settings: Settings, edits: WeekEdits | None) -> list[Occurrence]:
+    """This week's other activities by day and slot. Ones whose activity was deleted in settings are left out."""
+    chosen = edits.activities if edits is not None and edits.activities is not None else usual_occurrences(settings)
+    known = {a.id for a in settings.activities}
+    order = list(SlotName)
+    return sorted((o for o in chosen if o.activity in known), key=lambda o: (o.weekday, order.index(o.slot)))
 
 
 def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> list[FixedEvent]:
     events: list[FixedEvent] = []
-    for h in hockey_for(settings, edits):
-        kind = FixedKind.GAME if h.kind is HockeyKind.GAME else FixedKind.PRACTICE
-        events.append(FixedEvent(h.weekday, h.slot, kind, f"Hockey {h.kind.value}", h.minutes))
+    for o in occurrences_for(settings, edits):
+        a = settings.activity(o.activity)
+        assert a is not None
+        events.append(
+            FixedEvent(
+                o.weekday,
+                o.slot,
+                FixedKind.ACTIVITY,
+                a.name,
+                o.minutes or a.minutes,
+                intensity=a.intensity,
+                legs=a.legs,
+            )
+        )
     for b in edits.blocked if edits else []:
         events.append(FixedEvent(b.weekday, b.slot, FixedKind.BLOCKED, "Blocked"))
     if week.race_week:
@@ -55,7 +104,8 @@ def day_before(previous_week: Schedule | None) -> DayBefore | None:
     return DayBefore(
         hard=any(p.session.endurance and p.session.hard for p in sunday) or any(f.hard for f in fixed),
         strength=any(p.session.sport is Sport.STRENGTH for p in sunday),
-        game=any(f.kind is FixedKind.GAME for f in fixed),
+        hard_activity=any(f.hard_activity for f in fixed),
+        legs=any(p.session.sport is Sport.STRENGTH and p.session.legs for p in sunday) or any(f.legs for f in fixed),
     )
 
 

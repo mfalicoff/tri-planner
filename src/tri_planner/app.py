@@ -1,4 +1,4 @@
-"""Web interface: season, week (with hockey edits) and settings."""
+"""Web interface: season, week (with its other activities and blocked time) and settings."""
 
 from __future__ import annotations
 
@@ -16,14 +16,15 @@ from pydantic import ValidationError
 from .jobs import Job, JobRunner, default_jobs
 from .jobs import add_routes as add_job_routes
 from .plan import Phase, Sport, monday_of, season, week_for
-from .planner import BlockedSlot, WeekEdits, hockey_for
+from .planner import BlockedSlot, Occurrence, WeekEdits, occurrences_for, usual_occurrences
 from .scheduler import SLOTS, FixedEvent, Placement
 from .service import after_settings_change, after_week_edit, ensure_solved, week_schedule
 from .settings import (
     DAY_NAMES,
     SLOT_LABELS,
-    HockeyEvent,
-    HockeyKind,
+    ActivityIntensity,
+    ActivityTime,
+    OtherActivity,
     Penalties,
     Settings,
     SlotName,
@@ -123,8 +124,9 @@ def create_app(
                 "schedule": schedule,
                 "grid": grid,
                 "dates": [monday + timedelta(days=d) for d in range(7)],
-                "hockey": hockey_for(settings, edits),
-                "hockey_is_default": edits.hockey is None,
+                "activity_rows": activity_rows(settings, edits),
+                "activities_changed": edits.activities is not None,
+                "activities": settings.activities,
                 "blocked": edits.blocked,
                 "prev": monday - timedelta(days=7) if monday > weeks[0].start else None,
                 "next": monday + timedelta(days=7) if monday < weeks[-1].start else None,
@@ -148,37 +150,57 @@ def create_app(
         after_week_edit(store, week, today())
         return to_week(monday)
 
-    @app.post("/week/{monday}/hockey/add")
-    async def add_hockey(request: Request, monday: date):
+    def known_activity(settings: Settings, activity_id: str) -> str:
+        if settings.activity(activity_id) is None:
+            raise ValueError("no such activity")
+        return activity_id
+
+    @app.post("/week/{monday}/activities/add")
+    async def add_activity(request: Request, monday: date):
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
-            current = list(hockey_for(settings, edits))
+            current = occurrences_for(settings, edits)
             current.append(
-                HockeyEvent(
+                Occurrence(
+                    activity=known_activity(settings, str(form["activity"])),
                     weekday=int(form["weekday"]),
                     slot=SlotName(form["slot"]),
-                    kind=HockeyKind(form["kind"]),
-                    minutes=int(form.get("minutes") or 75),
+                    minutes=int(form["minutes"]) if form.get("minutes") else None,
                 )
             )
-            edits.hockey = current
+            edits.activities = current
 
         return await edit_week(monday, change, request)
 
-    @app.post("/week/{monday}/hockey/{index}/remove")
-    async def remove_hockey(request: Request, monday: date, index: int):
+    @app.post("/week/{monday}/activities/{index}/remove")
+    async def remove_activity(request: Request, monday: date, index: int):
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
-            current = list(hockey_for(settings, edits))
+            current = occurrences_for(settings, edits)
             if not 0 <= index < len(current):
-                raise ValueError("no such hockey event")
+                raise ValueError("no such activity this week")
             del current[index]
-            edits.hockey = current
+            edits.activities = current
 
         return await edit_week(monday, change, request)
 
-    @app.post("/week/{monday}/hockey/reset")
-    async def reset_hockey(request: Request, monday: date):
+    @app.post("/week/{monday}/activities/restore")
+    async def restore_activity(request: Request, monday: date):
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
-            edits.hockey = None
+            wanted = Occurrence(
+                activity=known_activity(settings, str(form["activity"])),
+                weekday=int(form["weekday"]),
+                slot=SlotName(form["slot"]),
+            )
+            current = occurrences_for(settings, edits)
+            if not any(wanted.same_time(o) for o in current):
+                current.append(wanted)
+            edits.activities = current
+
+        return await edit_week(monday, change, request)
+
+    @app.post("/week/{monday}/activities/reset")
+    async def reset_activities(request: Request, monday: date):
+        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
+            edits.activities = None
 
         return await edit_week(monday, change, request)
 
@@ -214,6 +236,7 @@ def create_app(
                 "penalty_fields": PENALTY_LABELS,
                 "weather_fields": WEATHER_LABELS,
                 "styles": STRENGTH_LABELS,
+                "intensities": list(ActivityIntensity),
                 "months": MONTHS,
             },
         )
@@ -232,6 +255,42 @@ def create_app(
     return app
 
 
+def duration(minutes: int) -> str:
+    """90 → "90 min", 180 → "3 h", 135 → "2 h 15"."""
+    if minutes < 120:
+        return f"{minutes} min"
+    hours, rest = divmod(minutes, 60)
+    return f"{hours} h" if not rest else f"{hours} h {rest:02d}"
+
+
+def activity_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
+    """The week's other activities and blocked time, as the week page lists them."""
+    usual = usual_occurrences(settings)
+    current = occurrences_for(settings, edits)
+    rows: list[dict] = []
+    for index, o in enumerate(current):
+        a = settings.activity(o.activity)
+        assert a is not None
+        added = not any(o.same_time(u) for u in usual)
+        meta = [f"{DAY_NAMES[o.weekday]} {SLOT_LABELS[o.slot].lower()}", duration(o.minutes or a.minutes)]
+        meta.append(a.intensity.value)
+        if added:
+            meta.append("added this week")
+        rows.append({"kind": "activity", "name": a.name, "meta": " · ".join(meta), "index": index, "o": o})
+    for u in usual:
+        if not any(u.same_time(o) for o in current):
+            a = settings.activity(u.activity)
+            assert a is not None
+            meta = f"{DAY_NAMES[u.weekday]} {SLOT_LABELS[u.slot].lower()} · removed this week"
+            rows.append({"kind": "removed", "name": a.name, "meta": meta, "o": u})
+    order = list(SlotName)
+    rows.sort(key=lambda r: (r["o"].weekday, order.index(r["o"].slot)))
+    for index, b in enumerate(edits.blocked):
+        meta = f"{DAY_NAMES[b.weekday]} {SLOT_LABELS[b.slot].lower()} · blocked time"
+        rows.append({"kind": "blocked", "name": "Blocked", "meta": meta, "index": index})
+    return rows
+
+
 def moved_indoors(settings: Settings, schedule, placement: Placement) -> bool:
     """Indoors when it could have been outdoors: any indoor run, or an indoor ride in riding months."""
     if not placement.indoor or placement.session.sport not in (Sport.RUN, Sport.BIKE, Sport.BRICK):
@@ -244,7 +303,7 @@ def moved_indoors(settings: Settings, schedule, placement: Placement) -> bool:
 PENALTY_LABELS = {
     "hard_back_to_back": "Hard days back to back",
     "hard_with_long": "A hard session on the same day as a long one",
-    "key_after_game": "A key session the day after a hockey game",
+    "key_after_game": "A key session the day after a hard other activity",
     "long_on_weekday": "A long session on a weekday",
     "strength_on_easy_day": "Strength on an easy day",
     "third_session": "A third session in one day",
@@ -317,28 +376,7 @@ def settings_from_form(current: Settings, form) -> Settings:
             )
         slots.append(day)
 
-    hockey = []
-    i = 0
-    while f"hockey_{i}_weekday" in form:
-        if f"hockey_{i}_remove" not in form:
-            hockey.append(
-                HockeyEvent(
-                    weekday=int(form[f"hockey_{i}_weekday"]),
-                    slot=SlotName(form[f"hockey_{i}_slot"]),
-                    kind=HockeyKind(form[f"hockey_{i}_kind"]),
-                    minutes=int(form[f"hockey_{i}_minutes"]),
-                )
-            )
-        i += 1
-    if form.get("hockey_new_weekday"):
-        hockey.append(
-            HockeyEvent(
-                weekday=int(form["hockey_new_weekday"]),
-                slot=SlotName(form["hockey_new_slot"]),
-                kind=HockeyKind(form["hockey_new_kind"]),
-                minutes=int(form.get("hockey_new_minutes") or 75),
-            )
-        )
+    activities = activities_from_form(current, form)
 
     penalties = Penalties(**{k: int(form[f"pen_{k}"]) for k in PENALTY_LABELS})
     weather = WeatherThresholds(**{k: form[f"wx_{k}"] for k in WEATHER_LABELS})
@@ -354,7 +392,7 @@ def settings_from_form(current: Settings, form) -> Settings:
             "outdoor_ride_months": (int(form["outdoor_from"]), int(form["outdoor_to"])),
             "max_sessions_per_day": int(form["max_sessions_per_day"]),
             "slots": slots,
-            "hockey": hockey,
+            "activities": activities,
             "penalties": penalties,
             "weather": weather,
             **splits,
@@ -368,6 +406,57 @@ def settings_from_form(current: Settings, form) -> Settings:
         raise ValueError("The race must be after the plan start.")
     season(settings)  # raises if the plan is too short
     return settings
+
+
+def activities_from_form(current: Settings, form) -> list[OtherActivity]:
+    """The Other activities section: each activity with its usual times, then a new one if named."""
+
+    def times(prefix: str) -> list[ActivityTime]:
+        result = []
+        j = 0
+        while f"{prefix}_time_{j}_weekday" in form:
+            if f"{prefix}_time_{j}_remove" not in form:
+                result.append(
+                    ActivityTime(
+                        weekday=int(form[f"{prefix}_time_{j}_weekday"]), slot=SlotName(form[f"{prefix}_time_{j}_slot"])
+                    )
+                )
+            j += 1
+        if form.get(f"{prefix}_newtime_weekday"):
+            result.append(
+                ActivityTime(
+                    weekday=int(form[f"{prefix}_newtime_weekday"]), slot=SlotName(form[f"{prefix}_newtime_slot"])
+                )
+            )
+        return result
+
+    activities = []
+    i = 0
+    while f"act_{i}_id" in form:
+        prefix = f"act_{i}"
+        if f"{prefix}_delete" not in form:
+            activities.append(
+                OtherActivity(
+                    id=form[f"{prefix}_id"],
+                    name=form[f"{prefix}_name"],
+                    intensity=ActivityIntensity(form[f"{prefix}_intensity"]),
+                    legs=f"{prefix}_legs" in form,
+                    minutes=int(form[f"{prefix}_minutes"]),
+                    times=times(prefix),
+                )
+            )
+        i += 1
+    if (form.get("act_new_name") or "").strip():
+        activities.append(
+            OtherActivity(
+                name=form["act_new_name"],
+                intensity=ActivityIntensity(form.get("act_new_intensity") or "moderate"),
+                legs="act_new_legs" in form,
+                minutes=int(form.get("act_new_minutes") or 60),
+                times=times("act_new"),
+            )
+        )
+    return activities
 
 
 def main() -> None:

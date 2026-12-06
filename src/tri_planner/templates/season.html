@@ -3,7 +3,7 @@
 {% block content %}
 <h1>{{ settings.race_name }}, {{ settings.race_date.strftime("%B %-d, %Y") }}</h1>
 <p class="muted">{{ rows|length }} weeks from {{ settings.plan_start.strftime("%B %-d, %Y") }}.
-  Weekly triathlon hours, not counting strength and hockey.</p>
+  Weekly triathlon hours, not counting strength and other activities.</p>
 
 <div class="phases">
 {% for p in phases %}

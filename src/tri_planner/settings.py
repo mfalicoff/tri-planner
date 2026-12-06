@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from datetime import date
 from enum import StrEnum
+from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -29,16 +30,67 @@ class SlotSettings(BaseModel):
     track: bool = False
 
 
-class HockeyKind(StrEnum):
-    GAME = "game"
-    PRACTICE = "practice"
+class ActivityIntensity(StrEnum):
+    EASY = "easy"
+    MODERATE = "moderate"
+    HARD = "hard"
 
 
-class HockeyEvent(BaseModel):
+class ActivityTime(BaseModel):
+    """A usual time for an other activity: a weekday and a slot."""
+
     weekday: int = Field(ge=0, le=6)
     slot: SlotName
-    kind: HockeyKind
-    minutes: int = Field(default=75, ge=15, le=240)
+
+
+class OtherActivity(BaseModel):
+    """A sport or commitment the week is planned around: hockey, climbing, coaching, a family evening.
+
+    Hard ones count as hard days, and a key session the day after one costs a penalty. Ones that
+    load the legs follow the leg-strength rule: never the day before a long session.
+    """
+
+    id: str = Field(default_factory=lambda: uuid4().hex[:12], min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=60)
+    intensity: ActivityIntensity = ActivityIntensity.MODERATE
+    legs: bool = False
+    minutes: int = Field(default=60, ge=15, le=600)
+    times: list[ActivityTime] = Field(default_factory=list)
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("An activity needs a name.")
+        return value
+
+    @property
+    def hard(self) -> bool:
+        return self.intensity is ActivityIntensity.HARD
+
+
+# Settings and week edits from before other activities held hockey games and practices. They are
+# read as these two activities.
+LEGACY_HOCKEY = {"game": "hockey-game", "practice": "hockey-practice"}
+
+
+def legacy_hockey_activities(events: list[dict]) -> list[dict]:
+    """Old ``hockey`` events (weekday, slot, kind ``game`` or ``practice``, minutes) as activities."""
+    activities = []
+    for kind, intensity in (("game", ActivityIntensity.HARD), ("practice", ActivityIntensity.MODERATE)):
+        mine = [e for e in events if e.get("kind") == kind]
+        activities.append(
+            {
+                "id": LEGACY_HOCKEY[kind],
+                "name": f"Hockey {kind}",
+                "intensity": intensity,
+                "legs": True,
+                "minutes": max((int(e.get("minutes", 75)) for e in mine), default=75),
+                "times": [{"weekday": e["weekday"], "slot": e["slot"]} for e in mine],
+            }
+        )
+    return activities
 
 
 class StrengthStyle(StrEnum):
@@ -93,10 +145,24 @@ def default_slots() -> list[dict[SlotName, SlotSettings]]:
     return [_weekday_slots() for _ in range(5)] + [_weekend_slots() for _ in range(2)]
 
 
-def default_hockey() -> list[HockeyEvent]:
+def default_activities() -> list[OtherActivity]:
     return [
-        HockeyEvent(weekday=1, slot=SlotName.PM, kind=HockeyKind.PRACTICE),
-        HockeyEvent(weekday=3, slot=SlotName.PM, kind=HockeyKind.GAME),
+        OtherActivity(
+            id=LEGACY_HOCKEY["game"],
+            name="Hockey game",
+            intensity=ActivityIntensity.HARD,
+            legs=True,
+            minutes=75,
+            times=[ActivityTime(weekday=3, slot=SlotName.PM)],
+        ),
+        OtherActivity(
+            id=LEGACY_HOCKEY["practice"],
+            name="Hockey practice",
+            intensity=ActivityIntensity.MODERATE,
+            legs=True,
+            minutes=75,
+            times=[ActivityTime(weekday=1, slot=SlotName.PM)],
+        ),
     ]
 
 
@@ -111,7 +177,7 @@ class Settings(BaseModel):
     split_build: tuple[float, float, float] = (0.20, 0.52, 0.28)
     split_peak: tuple[float, float, float] = (0.18, 0.52, 0.30)
     slots: list[dict[SlotName, SlotSettings]] = Field(default_factory=default_slots)
-    hockey: list[HockeyEvent] = Field(default_factory=default_hockey)
+    activities: list[OtherActivity] = Field(default_factory=default_activities)
     strength_style: StrengthStyle = StrengthStyle.FULL_BODY
     # Rides default to the indoor trainer outside these months (1 = January).
     outdoor_ride_months: tuple[int, int] = (5, 10)
@@ -120,6 +186,27 @@ class Settings(BaseModel):
     weather: WeatherThresholds = Field(default_factory=WeatherThresholds)
     # The athlete's time zone (IANA name). Background jobs run at times of day in this zone.
     timezone: str = "UTC"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate_hockey(cls, data):
+        # Settings saved before other activities had a list of hockey games and practices.
+        if isinstance(data, dict) and "hockey" in data:
+            data = dict(data)
+            hockey = data.pop("hockey")
+            if "activities" not in data:
+                data["activities"] = legacy_hockey_activities(hockey if isinstance(hockey, list) else [])
+        return data
+
+    @field_validator("activities")
+    @classmethod
+    def _unique_ids(cls, value: list[OtherActivity]) -> list[OtherActivity]:
+        if len({a.id for a in value}) != len(value):
+            raise ValueError("Two activities share an id.")
+        return value
+
+    def activity(self, activity_id: str) -> OtherActivity | None:
+        return next((a for a in self.activities if a.id == activity_id), None)
 
     @field_validator("timezone")
     @classmethod

@@ -3,9 +3,9 @@ from datetime import date
 from rules import assert_hard_rules
 
 from tri_planner.plan import Sport, season, sessions_for
-from tri_planner.planner import WeekEdits, day_before, fixed_events, plan_week
+from tri_planner.planner import Occurrence, WeekEdits, day_before, fixed_events, plan_week, usual_occurrences
 from tri_planner.scheduler import FixedKind, ScheduleRequest, solve
-from tri_planner.settings import HockeyEvent, HockeyKind, SlotName, SlotSettings
+from tri_planner.settings import SlotName, SlotSettings
 
 
 def test_every_week_of_the_season_keeps_the_hard_rules(settings):
@@ -26,21 +26,20 @@ def test_long_sessions_land_on_the_weekend(settings):
                 assert p.day >= 5, (week.number, p.session.name, p.day)
 
 
-def test_an_extra_hockey_game_is_scheduled_around(settings):
+def test_an_extra_activity_is_scheduled_around(settings):
     week = season(settings)[6]
-    edits = WeekEdits(
-        hockey=[*settings.hockey, HockeyEvent(weekday=5, slot=SlotName.PM, kind=HockeyKind.GAME, minutes=90)]
-    )
-    schedule = plan_week(settings, week, edits)
+    extra = Occurrence(activity="hockey-game", weekday=5, slot=SlotName.PM, minutes=90)
+    schedule = plan_week(settings, week, WeekEdits(activities=[*usual_occurrences(settings), extra]))
     assert_hard_rules(settings, schedule)
     game = schedule.at(5, SlotName.PM)
-    assert game is not None and game.kind is FixedKind.GAME
-    assert len([f for f in schedule.fixed if f.kind is FixedKind.GAME]) == 2
+    assert game is not None and game.kind is FixedKind.ACTIVITY and game.hard and game.minutes == 90
+    assert game.label == "Hockey game"
+    assert len([f for f in schedule.fixed if f.hard_activity]) == 2
 
 
-def test_removing_hockey_frees_the_slot(settings):
+def test_removing_activities_frees_the_slot(settings):
     week = season(settings)[6]
-    schedule = plan_week(settings, week, WeekEdits(hockey=[]))
+    schedule = plan_week(settings, week, WeekEdits(activities=[]))
     assert not schedule.fixed
     assert_hard_rules(settings, schedule)
 
@@ -49,12 +48,12 @@ def test_past_days_keep_their_sessions_when_the_week_changes(settings):
     week = season(settings)[6]
     first = plan_week(settings, week)
     today = date(2027, 1, 21)  # Thursday: Monday to Wednesday are done
-    edits = WeekEdits(hockey=[HockeyEvent(weekday=4, slot=SlotName.PM, kind=HockeyKind.GAME)])
+    edits = WeekEdits(activities=[Occurrence(activity="hockey-game", weekday=4, slot=SlotName.PM)])
     second = plan_week(settings, week, edits, last_solve=first, today=today)
     before = {(p.session.id, p.day, p.slot) for p in first.placements if p.day < 3}
     after = {(p.session.id, p.day, p.slot) for p in second.placements if p.day < 3}
     assert before == after
-    assert second.at(4, SlotName.PM).kind is FixedKind.GAME
+    assert second.at(4, SlotName.PM).label == "Hockey game"
 
 
 def test_bad_weather_moves_runs_indoors_or_away(settings):
@@ -74,7 +73,7 @@ def test_a_week_that_cannot_fit_drops_the_least_important_sessions(settings):
         for slot in SlotName:
             tight.slots[day][slot] = SlotSettings(minutes=60 if slot is SlotName.AM else 0, pool=True, gym=True)
     week = season(tight)[5]
-    schedule = plan_week(tight, week, WeekEdits(hockey=[]))
+    schedule = plan_week(tight, week, WeekEdits(activities=[]))
     assert schedule.dropped
     assert all(any(s.name in t for t in schedule.tradeoffs) for s in schedule.dropped)
     kept = {p.session.priority for p in schedule.placements}

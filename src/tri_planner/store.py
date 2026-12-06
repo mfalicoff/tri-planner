@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .plan import Intensity, Session, Sport
 from .planner import WeekEdits
-from .scheduler import DayBefore, FixedEvent, FixedKind, Placement, Schedule
+from .scheduler import DayBefore, FixedEvent, Placement, Schedule
 from .settings import Settings, SlotName
 
 SCHEMA = """
@@ -143,10 +143,10 @@ def _schedule_from_json(text: str) -> Schedule:
         placements=[
             Placement(**{**p, "session": _session(p["session"]), "slot": SlotName(p["slot"])}) for p in d["placements"]
         ],
-        fixed=[FixedEvent(**{**f, "slot": SlotName(f["slot"]), "kind": FixedKind(f["kind"])}) for f in d["fixed"]],
+        fixed=[FixedEvent.from_dict(f) for f in d["fixed"]],
         dropped=[_session(s) for s in d["dropped"]],
         tradeoffs=d["tradeoffs"],
         cost=d["cost"],
         optimal=d["optimal"],
-        before=DayBefore(**d["before"]) if d.get("before") else None,
+        before=DayBefore.from_dict(d["before"]) if d.get("before") else None,
     )
