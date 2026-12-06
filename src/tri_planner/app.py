@@ -51,6 +51,12 @@ def create_app(db_path: str | Path | None = None, today: Callable[[], date] = da
     def to_week(monday: date) -> RedirectResponse:
         return RedirectResponse(f"/week/{monday.isoformat()}", status_code=303)
 
+    @app.get("/healthz")
+    def healthz() -> dict[str, str]:
+        # Used by the container HEALTHCHECK: the app is up and its database answers.
+        store.db.execute("SELECT 1").fetchone()
+        return {"status": "ok"}
+
     @app.get("/")
     def home() -> RedirectResponse:
         weeks = season(store.settings())
