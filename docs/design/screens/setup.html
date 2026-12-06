@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First-run setup · Tri Planner design</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  .setup { min-height: 100vh; display: flex; flex-direction: column; }
+  .setup-main { flex: 1; width: 100%; max-width: 640px; margin: 0 auto; padding: var(--s5) var(--s4) var(--s6); display: flex; flex-direction: column; gap: var(--s4); }
+  .setup-main .eyebrow { font-size: var(--text-sm); font-weight: 650; color: var(--accent-ink); margin-top: var(--s2); }
+  .setup-main h1 { font-size: var(--text-2xl); }
+  .setup-main .lead { color: var(--muted); }
+  .setup-main .card { display: flex; flex-direction: column; gap: var(--s4); }
+  .setup-foot { position: sticky; bottom: 0; display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s3) max(var(--s4), calc((100% - 640px) / 2 + var(--s4))); background: color-mix(in srgb, var(--surface) 94%, transparent); border-top: 1px solid var(--line); }
+  html.single-state .setup-foot { position: relative; }
+  .setup-foot .btn { min-width: 120px; }
+  .seg-wide { display: flex; align-self: stretch; } .seg-wide > span { flex: 1; }
+  .phase-preview { display: flex; gap: 3px; }
+  .phase-preview > span { padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phase-preview > span strong { display: block; font-size: var(--text-sm); }
+  .split-bar { display: flex; height: 28px; border-radius: var(--radius-sm); overflow: hidden; font-size: var(--text-xs); font-weight: 700; }
+  .split-bar > span { display: flex; align-items: center; justify-content: center; color: #fff; background: var(--c); white-space: nowrap; overflow: hidden; }
+  @media (prefers-color-scheme: dark) { .split-bar > span { color: var(--bg); } }
+  .slots-table .input { min-height: 40px; width: 4.5em; }
+  .facility { display: flex; flex-direction: column; gap: var(--s2); padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+  .activity { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
+  .summary-list { list-style: none; margin: 0; padding: 0; }
+  .summary-list li { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+  .summary-list li:first-child { border-top: 0; padding-top: 0; }
+  .summary-list .k { font-size: var(--text-xs); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<section class="state" data-state="step-1" data-title="Setup step 1: race">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="current"></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+  <p class="eyebrow">Step 1 of 7 · Race</p>
+  <h1>What are you training for?</h1>
+  <p class="lead">The plan counts back from race day. You can change any of this later in Settings.</p>
+  <div class="card">
+      <div class="field"><span class="label">Distance</span>
+        <div class="seg seg-wide" role="radiogroup"><span>Sprint</span><span>Olympic</span><span aria-checked="true">70.3</span><span>Ironman</span><span>Custom</span></div>
+        <span class="hint">1.9 km swim · 90 km bike · 21.1 km run</span>
+      </div>
+      <div class="field"><label for="r-name">Race name <span class="muted">(optional)</span></label><input class="input" id="r-name" value="Lakeshore 70.3"></div>
+      <div class="form-grid">
+        <div class="field"><label for="r-date">Race date</label><input class="input" id="r-date" value="Sunday, June 13, 2027"></div>
+        <div class="field"><label for="r-goal">Goal time <span class="muted">(optional)</span></label><input class="input" id="r-goal" value="5:45:00" placeholder="h:mm:ss"></div>
+      </div>
+  </div>
+</main>
+<footer class="setup-foot"><span></span><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
+</div>
+</section>
+
+<section class="state" data-state="step-2" data-title="Setup step 2: start and hours">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="done"></span><span class="current"></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+  <p class="eyebrow">Step 2 of 7 · Start and hours</p>
+  <h1>When do you start, and how much time do you have?</h1>
+  <p class="lead">Hours are swim, bike and run together. Strength comes on top.</p>
+  <div class="card">
+      <div class="field"><label for="s-start">Training starts</label><input class="input" id="s-start" value="Monday, November 30, 2026"><span class="hint">Next Monday. 28 weeks before the race (6 to 52 work).</span></div>
+      <div class="field"><span class="label">Hours a week</span>
+        <div class="input-group"><input class="input short" value="10"><span class="unit">to</span><input class="input short" value="15"><span class="unit">hours</span></div>
+        <span class="hint">Most people training for a 70.3 do 8–14. The plan ramps from the low end to the high end.</span>
+      </div>
+      <div class="field"><span class="label">Your plan</span>
+        <div class="phase-preview"><span style="flex: 3"><strong>Prep</strong>3 wk</span><span style="flex: 13"><strong>Base</strong>13 wk</span><span style="flex: 8"><strong>Build</strong>8 wk</span><span style="flex: 2"><strong>Peak</strong>2</span><span style="flex: 2"><strong>Taper</strong>2</span></div>
+      </div>
+  </div>
+</main>
+<footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
+</div>
+</section>
+
+<section class="state" data-state="step-3" data-title="Setup step 3: sports and strength">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span><span></span><span></span><span></span></div>
+  <p class="eyebrow">Step 3 of 7 · Sports and strength</p>
+  <h1>Which sports need the most work?</h1>
+  <p class="lead">Weaker sports get a bigger share of the week.</p>
+  <div class="card">
+      <div class="field"><span class="label">Weaker sports <span class="muted">(any)</span></span>
+        <div class="chips"><span class="chip" aria-checked="true"><i class="i i-swim"></i>Swim</span><span class="chip" aria-checked="true"><i class="i i-bike"></i>Bike</span><span class="chip"><i class="i i-run"></i>Run</span><span class="chip">None</span></div>
+      </div>
+      <div class="field"><span class="label">Your split in Base</span>
+        <div class="split-bar"><span class="s-swim" style="flex: 24">Swim 24%</span><span class="s-bike" style="flex: 48">Bike 48%</span><span class="s-run" style="flex: 28">Run 28%</span></div>
+      </div>
+      <hr>
+      <div class="form-grid">
+        <div class="field"><span class="label">Strength sessions a week</span><div class="stepper"><span><i class="i i-minus"></i></span><span class="value">3</span><span><i class="i i-plus"></i></span></div></div>
+        <div class="field"><span class="label">Strength split</span><div class="seg"><span aria-checked="true">Full body</span><span>Upper / lower</span><span>Push / pull / legs</span></div></div>
+      </div>
+  </div>
+</main>
+<footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
+</div>
+</section>
+
+<section class="state" data-state="step-4" data-title="Setup step 4: weekly routine">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span><span></span><span></span></div>
+  <p class="eyebrow">Step 4 of 7 · Weekly routine</p>
+  <h1>When are you free to train?</h1>
+  <p class="lead">Minutes free in each part of a usual day. Adjust single days below.</p>
+  <div class="card">
+      <div class="table-wrap">
+        <table class="table slots-table">
+          <thead><tr><th></th><th>Morning</th><th>Midday</th><th>Evening</th></tr></thead>
+          <tbody>
+            <tr><td class="strong">Weekdays</td><td><input class="input" value="90"></td><td><input class="input" value="45"></td><td><input class="input" value="90"></td></tr>
+            <tr><td class="strong">Weekends</td><td><input class="input" value="240"></td><td><input class="input" value="120"></td><td><input class="input" value="60"></td></tr>
+            <tr><td class="strong">Friday</td><td><input class="input" value="60"></td><td><input class="input" value="0"></td><td><input class="input" value="0"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="hint small muted">Minutes. Morning is 6:00–9:00, midday 11:00–14:00, evening 17:00–21:00.</p>
+      <div><button class="btn btn-sm"><i class="i i-plus"></i>Adjust a single day</button></div>
+  </div>
+</main>
+<footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
+</div>
+</section>
+
+<section class="state" data-state="step-5" data-title="Setup step 5: facilities">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span><span></span></div>
+  <p class="eyebrow">Step 5 of 7 · Facilities</p>
+  <h1>Where can you train?</h1>
+  <p class="lead">Swims only go when the pool is open. Indoor runs need a track, a gym or a treadmill.</p>
+  <div class="card">
+      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-pool"></i> Pool</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Weekdays</span><input class="input" value="6:00–8:30, 11:30–13:30"></div><div class="input-group"><span class="unit">Weekends</span><input class="input" value="8:00–12:00"></div></div>
+      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-indoor"></i> Gym</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Usual hours</span><input class="input" value="5:30–22:00"></div></div>
+      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-run"></i> Indoor track</span><span class="switch"></span></div></div>
+      <h4 style="margin-top: var(--s2)">At home</h4>
+      <div class="switch-row"><span>Indoor bike trainer</span><span class="switch" aria-checked="true"></span></div>
+      <div class="switch-row"><span>Treadmill</span><span class="switch"></span></div>
+  </div>
+</main>
+<footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
+</div>
+</section>
+
+<section class="state" data-state="step-6" data-title="Setup step 6: other activities">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span></div>
+  <p class="eyebrow">Step 6 of 7 · Other activities</p>
+  <h1>What else is in your week?</h1>
+  <p class="lead">Sports, games or fixed commitments. The plan works around them and counts hard ones as hard days.</p>
+  <div class="card">
+      <div class="activity">
+        <div class="spread"><span class="strong">Hockey game</span><button class="btn btn-sm btn-quiet"><i class="i i-trash"></i>Remove</button></div>
+        <div class="form-grid">
+          <div class="field"><span class="label">Intensity</span><div class="seg"><span>Easy</span><span>Moderate</span><span aria-checked="true">Hard</span></div></div>
+          <div class="field"><span class="label">Usual time</span><div class="input-group"><select class="select" style="width: auto"><option>Tuesday</option></select><input class="input short" value="19:30"><input class="input short" value="90"><span class="unit">min</span></div></div>
+        </div>
+        <div class="switch-row"><span>Tires the legs</span><span class="switch" aria-checked="true"></span></div>
+      </div>
+      <div class="activity">
+        <div class="spread"><span class="strong">Hockey practice</span><span class="cluster"><span class="badge badge-moderate">Moderate</span><span class="badge">Thu 20:00</span><button class="btn btn-sm btn-quiet">Edit</button></span></div>
+      </div>
+      <div><button class="btn btn-sm"><i class="i i-plus"></i>Add an activity</button></div>
+      <p class="hint small muted">None? Skip this step.</p>
+  </div>
+</main>
+<footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
+</div>
+</section>
+
+<section class="state" data-state="step-7" data-title="Setup step 7: location and units">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span><span></span></div>
+  <p class="eyebrow">Step 7 of 7 · Location and units</p>
+  <h1>Where are you?</h1>
+  <p class="lead">For the weather forecast and for what “today” means. Only coordinates go to the forecast service.</p>
+  <div class="card">
+      <div class="field"><label for="l-place">Town or city</label><input class="input" id="l-place" value="Springfield"><span class="hint"><i class="i i-pin"></i> Springfield, 44.6°N 79.4°W · America/Toronto</span></div>
+      <div class="form-grid">
+        <div class="field"><span class="label">Distance</span><div class="seg"><span aria-checked="true">km</span><span>miles</span></div></div>
+        <div class="field"><span class="label">Temperature</span><div class="seg"><span aria-checked="true">°C</span><span>°F</span></div></div>
+        <div class="field"><span class="label">Week starts on</span><div class="seg"><span aria-checked="true">Monday</span><span>Sunday</span></div></div>
+        <div class="field"><label for="l-weight">Body weight <span class="muted">(optional)</span></label><div class="input-group"><input class="input short" id="l-weight" value="74"><span class="unit">kg, for fuelling targets</span></div></div>
+      </div>
+  </div>
+</main>
+<footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
+</div>
+</section>
+
+<section class="state" data-state="summary" data-title="Setup summary and password">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span></div>
+  <p class="eyebrow">Ready</p>
+  <h1>Check your plan</h1>
+  <p class="lead">Nothing is saved until you create the plan. Edit any line to go back to its step.</p>
+  <div class="card">
+    <ul class="summary-list">
+      <li><div><div class="k">Race</div><div>70.3, Lakeshore 70.3, Sunday June 13, 2027 · goal 5:45</div></div><a class="small" href="#">Edit</a></li>
+      <li><div><div class="k">Start and hours</div><div>Monday November 30 · 10–15 h a week · 28 weeks</div></div><a class="small" href="#">Edit</a></li>
+      <li><div><div class="k">Sports and strength</div><div>Weaker: swim and bike · 3 full-body strength sessions</div></div><a class="small" href="#">Edit</a></li>
+      <li><div><div class="k">Weekly routine</div><div>Weekdays 90 / 45 / 90 min · weekends 240 / 120 / 60 · Friday short</div></div><a class="small" href="#">Edit</a></li>
+      <li><div><div class="k">Facilities</div><div>Pool, gym · trainer at home</div></div><a class="small" href="#">Edit</a></li>
+      <li><div><div class="k">Other activities</div><div>Hockey game (hard, Tue) · hockey practice (moderate, Thu)</div></div><a class="small" href="#">Edit</a></li>
+      <li><div><div class="k">Location and units</div><div>Springfield · km, °C · weeks start Monday · 74 kg</div></div><a class="small" href="#">Edit</a></li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3><i class="i i-lock"></i> Choose a password</h3>
+    <p class="small muted">This app holds health data. You'll need the password to open it from any browser.</p>
+    <div class="field"><label for="pw1">Password</label><input class="input" id="pw1" type="password" value="correct horse battery"><span class="hint">At least 12 characters.</span></div>
+    <div class="field"><label for="pw2">Again</label><input class="input" id="pw2" type="password" value="correct horse battery"></div>
+  </div>
+  <p class="small muted">Connect Garmin, Apple Health or a MacroFactor export later in Settings. The plan works without them.</p>
+</main>
+<footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Create my plan</button></footer>
+</div>
+</section>
+
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
+</body>
+</html>

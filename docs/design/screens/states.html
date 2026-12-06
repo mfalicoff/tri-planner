@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Empty and error states · Tri Planner design</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  .today-layout { display: grid; gap: var(--s4); }
+  @media (min-width: 900px) { .today-layout { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: var(--s5); } }
+  .slot-label { display: flex; align-items: baseline; justify-content: space-between; margin: var(--s4) 0 var(--s2); font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
+  .slot-label:first-child { margin-top: 0; }
+  .target-box { margin-top: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--text-sm); }
+  .hint-card { display: flex; gap: var(--s3); align-items: flex-start; }
+  .hint-card .light { width: 40px; height: 40px; --icon: 20px; background: var(--surface-2); color: var(--muted); }
+  .source { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s4) 0; border-top: 1px solid var(--line); }
+  .source:first-of-type { border-top: 0; padding-top: 0; }
+  .source .sport-icon { --c: var(--accent); --c-ink: var(--accent-ink); }
+  .source-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
+  .source-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-weight: 650; }
+  .code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: var(--text-sm); background: var(--surface-2); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+  .error-detail { font-size: var(--text-sm); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--bad-soft); color: var(--ink); }
+</style>
+</head>
+<body>
+
+<section class="state" data-state="no-sources" data-title="No data sources yet: the app is a planner only">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html" aria-current="page"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  <div class="page-head"><div><h1>Today</h1><p>Monday, November 30 · Week 1 of 28, Prep</p></div></div>
+  <div class="banner banner-info" style="margin-bottom: var(--s4)">
+    <i class="i i-info"></i>
+    <div class="banner-body">
+      <strong>Your plan is ready</strong>
+      <span>It works as it is. Connect Garmin to see what you did and how recovered you are, and to send workouts to your watch.</span>
+      <div class="banner-actions"><a class="btn btn-sm" href="settings.html#sources">Connect a source</a><button class="btn btn-sm btn-quiet">Not now</button></div>
+    </div>
+  </div>
+  <div class="today-layout">
+    <div>
+      <div class="slot-label"><span>Morning</span><span>6:00–9:00</span></div>
+      <a class="session s-swim" href="session.html">
+        <span class="sport-icon"><i class="i i-swim"></i></span>
+        <div class="session-body">
+          <div class="session-title">Technique and drills</div>
+          <div class="session-meta"><span><i class="i i-pool"></i>Pool</span><span>45 min</span></div>
+          <div class="target-box">400 m easy, 8 × 50 m drills, 6 × 100 m relaxed at RPE 4–5 (no CSS yet: test week is week 2).</div>
+        </div>
+      </a>
+      <div class="slot-label"><span>Evening</span><span>17:00–21:00</span></div>
+      <a class="session s-strength" href="session.html">
+        <span class="sport-icon"><i class="i i-strength"></i></span>
+        <div class="session-body"><div class="session-title">Strength: full body</div><div class="session-meta"><span><i class="i i-indoor"></i>Gym</span><span>60 min</span></div></div>
+      </a>
+    </div>
+    <div class="stack">
+      <section class="card hint-card" aria-labelledby="nr-h">
+        <span class="light"><i class="i i-heart"></i></span>
+        <div><h3 id="nr-h">Readiness</h3><p class="small muted">Needs Garmin: HRV, sleep and resting heart rate.</p></div>
+      </section>
+      <section class="card" aria-labelledby="nf-h">
+        <div class="card-head"><h3 id="nf-h"><i class="i i-fuel"></i>Fuelling today</h3><span class="muted small">at 74 kg</span></div>
+        <div class="stats">
+          <div class="stat"><span class="label">Carbohydrate</span><span class="value num">370–520 <small>g</small></span></div>
+          <div class="stat"><span class="label">Protein</span><span class="value num">120–150 <small>g</small></span></div>
+        </div>
+        <p class="small muted" style="margin-top: var(--s2)">From the weight in Settings.</p>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="key-expiring" data-title="The Garmin key is about to expire">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html" aria-current="page"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  <div class="page-head"><div><h1>Today</h1><p>Tuesday, November 16, 2027 · Week 3 of 30, Prep</p></div></div>
+  <div class="banner banner-warn" style="margin-bottom: var(--s4)">
+    <i class="i i-alert"></i>
+    <div class="banner-body">
+      <strong>Your Garmin key expires in 14 days, on November 30</strong>
+      <span>Create a new Personal API key in Garmin Connect and paste it in Settings. Until then, syncing works as usual.</span>
+      <div class="banner-actions"><a class="btn btn-sm" href="settings.html#sources">Open data sources</a><button class="btn btn-sm btn-quiet">Remind me in 3 days</button></div>
+    </div>
+  </div>
+  <div class="today-layout">
+    <div>
+      <div class="slot-label"><span>Evening</span><span>17:00–21:00</span></div>
+      <a class="session s-run" href="session.html">
+        <span class="sport-icon"><i class="i i-run"></i></span>
+        <div class="session-body"><div class="session-title">Easy run</div><div class="session-meta"><span><i class="i i-outdoor"></i>Outdoors</span><span>40 min</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
+      </a>
+    </div>
+    <section class="card" aria-labelledby="ke-h">
+      <div class="card-head"><h3 id="ke-h">Readiness</h3><span class="muted small">From last night</span></div>
+      <div class="readiness"><span class="light light-green"><i class="i i-check"></i></span><div><div class="strong">Green: ready to train</div><p class="small muted">Sleep, HRV and resting heart rate are all normal.</p></div></div>
+    </section>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="sync-failing" data-title="A sync is failing">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-current="page" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  <div class="banner banner-bad" style="margin-bottom: var(--s4)">
+    <i class="i i-alert"></i>
+    <div class="banner-body">
+      <strong>Garmin sync has failed since 9:00</strong>
+      <span>Last good sync yesterday 21:00. Today's activities and readiness are missing until it works again. The plan itself is fine.</span>
+    </div>
+  </div>
+  <div class="page-head"><div><h1>Data sources</h1><p>Settings</p></div></div>
+  <div class="stack">
+    <section class="card" aria-labelledby="sf-src">
+      <div class="source">
+        <span class="sport-icon"><i class="i i-watch"></i></span>
+        <div class="source-body">
+          <div class="source-title">Garmin <span class="badge badge-bad"><i class="i i-alert"></i>Failing</span></div>
+          <div class="error-detail">Garmin refused the key (401). The key may have been revoked or replaced in Garmin Connect.</div>
+          <div class="field"><label for="garmin-key-failing">Personal API key</label><div class="input-group"><input class="input mono" id="garmin-key-failing" type="password" value="" placeholder="Paste a new key to replace it"><button class="btn btn-sm">Save key</button></div><span class="hint">Create a new key in Garmin Connect, under Personal API, and paste it here.</span></div>
+          <p class="small">Saved key ends in <span class="code">7c2e</span> · expires November 30, 2027 · 3 failed tries since 9:00 · next try 12:00</p>
+          <div class="cluster"><button class="btn btn-sm btn-primary"><i class="i i-refresh"></i>Try now</button></div>
+        </div>
+      </div>
+    </section>
+    <section class="card flush" aria-labelledby="sf-sync">
+      <div class="card-head" style="padding: var(--s4) var(--s4) 0"><h2 id="sf-sync">Sync status</h2></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Job</th><th>Last run</th><th></th></tr></thead>
+          <tbody>
+            <tr><td class="strong">Garmin sync</td><td><span class="status status-missed"><i class="i i-x"></i>11:00 failed</span><div class="xsmall muted">Last good: yesterday 21:00</div><div class="xsmall muted">Next 12:00</div></td><td class="num"><button class="btn btn-sm">Run now</button></td></tr>
+            <tr><td class="strong">Send workouts</td><td><span class="status status-done"><i class="i i-check"></i>6:05</span><div class="xsmall muted">Next after a change, or 6:00 tomorrow</div></td><td class="num"><button class="btn btn-sm">Run now</button></td></tr>
+            <tr><td class="strong">Forecast</td><td><span class="status status-done"><i class="i i-check"></i>9:00</span><div class="xsmall muted">Next 12:00</div></td><td class="num"><button class="btn btn-sm">Run now</button></td></tr>
+            <tr><td class="strong">Evening re-plan</td><td><span class="status status-done"><i class="i i-check"></i>Mon 18:00</span><div class="xsmall muted">Next 18:00</div></td><td class="num"><button class="btn btn-sm">Run now</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+</div>
+</section>
+
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
+</body>
+</html>

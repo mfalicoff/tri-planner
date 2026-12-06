@@ -1,0 +1,76 @@
+"""The screen designs in docs/design: renders match their HTML, and text colours meet WCAG AA."""
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+DESIGN = Path(__file__).resolve().parent.parent / "docs" / "design"
+
+# (text, background) token pairs the designs put text on.
+TEXT_PAIRS = [
+    ("ink", "bg"),
+    ("muted", "bg"),
+    ("muted", "surface"),
+    ("muted", "surface-2"),
+    ("accent-ink", "surface"),
+    ("accent-ink", "accent-soft"),
+    ("on-accent", "accent"),
+    ("swim-ink", "surface"),
+    ("bike-ink", "surface"),
+    ("run-ink", "surface"),
+    ("strength-ink", "surface"),
+    ("other-ink", "surface"),
+    ("good", "surface"),
+    ("good", "good-soft"),
+    ("warn", "surface"),
+    ("warn", "warn-soft"),
+    ("bad", "surface"),
+    ("bad", "bad-soft"),
+    ("surface", "ink"),
+    ("ink", "warn-soft"),
+    ("ink", "bad-soft"),
+]
+
+
+def test_renders_match_the_html():
+    result = subprocess.run(
+        [sys.executable, str(DESIGN / "render.py"), "--check"], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def _tokens() -> dict[str, dict[str, str]]:
+    css = (DESIGN / "tokens.css").read_text(encoding="utf-8")
+    light, dark = css.split("@media (prefers-color-scheme: dark)", 1)
+    dark = dark.split("\n}\n", 1)[0]
+
+    def colours(block: str) -> dict[str, str]:
+        return dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-f]{6})", block))
+
+    base = colours(light)
+    return {"light": base, "dark": base | colours(dark)}
+
+
+def _luminance(hex_colour: str) -> float:
+    channels = [int(hex_colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _contrast(a: str, b: str) -> float:
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+@pytest.mark.parametrize("appearance", ["light", "dark"])
+def test_text_colours_meet_wcag_aa(appearance):
+    tokens = _tokens()[appearance]
+    low = {
+        f"{text} on {background}": round(_contrast(tokens[text], tokens[background]), 2)
+        for text, background in TEXT_PAIRS
+        if _contrast(tokens[text], tokens[background]) < 4.5
+    }
+    assert not low, low

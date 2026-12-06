@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Session details · Tri Planner design</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  .hero { display: flex; gap: var(--s3); align-items: flex-start; margin-bottom: var(--s4); }
+  .hero .sport-icon { width: 56px; height: 56px; border-radius: 16px; --icon: 30px; }
+  .hero h1 { font-size: var(--text-2xl); }
+  .hero .session-meta { font-size: var(--text-md); margin-top: var(--s1); --icon: 18px; }
+  .hero .session-tags { margin-top: var(--s2); }
+
+  /* Workout profile: block width = time, height = intensity zone */
+  .profile { display: flex; align-items: flex-end; gap: 2px; height: 96px; padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+  .profile > span { display: block; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--c) 35%, var(--surface)); }
+  .profile > span.z2 { height: 32%; } .profile > span.z1 { height: 18%; } .profile > span.z3 { height: 52%; } .profile > span.z4 { height: 78%; } .profile > span.z5 { height: 96%; }
+  .profile > span.work { background: var(--c); }
+  .profile-axis { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--muted); margin-top: 4px; }
+
+  .steps-list { list-style: none; margin: 0; padding: 0; }
+  .steps-list > li { display: grid; grid-template-columns: 88px 1fr auto; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); align-items: start; }
+  .steps-list > li:first-child { border-top: 0; }
+  .steps-list .phase { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 650; padding-top: 2px; }
+  .steps-list .what { font-weight: 600; }
+  .steps-list .target { font-size: var(--text-sm); color: var(--muted); }
+  .steps-list .zone { font-size: var(--text-xs); font-weight: 700; border-radius: var(--radius-pill); padding: 2px 8px; background: var(--surface-2); white-space: nowrap; }
+  .steps-list .zone.hot { background: var(--c); color: var(--surface); }
+  @media (prefers-color-scheme: dark) { .steps-list .zone.hot { color: var(--bg); } }
+  .steps-list .done-mark { color: var(--good); --icon: 16px; }
+  @media (max-width: 899px) { .steps-list > li { grid-template-columns: 1fr auto; } .steps-list .phase { grid-column: 1 / -1; } }
+
+  .watch-card .state-line { display: flex; gap: var(--s3); align-items: flex-start; }
+  .watch-card .state-line .light { width: 40px; height: 40px; --icon: 20px; }
+  .light-accent { background: var(--accent-soft); color: var(--accent-ink); }
+  .light-muted { background: var(--surface-2); color: var(--muted); }
+  .light-bad { background: var(--bad-soft); color: var(--bad); }
+  .compare td.better { color: var(--good); font-weight: 600; }
+  .compare td.under { color: var(--warn); font-weight: 600; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s4); font-size: var(--text-sm); }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; font-weight: 500; }
+</style>
+</head>
+<body>
+
+<section class="state" data-state="upcoming" data-title="Upcoming hard session, updated on the watch">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 12</a>
+  <div class="hero s-bike is-hard">
+    <span class="sport-icon"><i class="i i-bike"></i></span>
+    <div>
+      <h1>Sweet-spot intervals</h1>
+      <div class="session-meta"><span>Wednesday, Feb 17 · Evening</span><span>75 min</span><span><i class="i i-indoor"></i>Indoor trainer</span></div>
+      <div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge">Base · builds threshold</span></div>
+    </div>
+  </div>
+
+  <div class="grid grid-main">
+    <div class="stack">
+      <section class="card s-bike" aria-labelledby="structure-up">
+        <div class="card-head"><h3 id="structure-up">Workout</h3><span class="muted small num">FTP 245 W</span></div>
+        <div class="profile" aria-hidden="true">
+          <span class="z1" style="flex: 5"></span><span class="z2" style="flex: 10"></span>
+          <span class="z4 work" style="flex: 12"></span><span class="z1" style="flex: 4"></span>
+          <span class="z4 work" style="flex: 12"></span><span class="z1" style="flex: 4"></span>
+          <span class="z4 work" style="flex: 12"></span><span class="z2" style="flex: 8"></span><span class="z1" style="flex: 8"></span>
+        </div>
+        <div class="profile-axis num"><span>0</span><span>15</span><span>30</span><span>45</span><span>60</span><span>75 min</span></div>
+        <ol class="steps-list" style="margin-top: var(--s3)">
+          <li><span class="phase">Warm-up</span><div><div class="what">15 min building</div><div class="target num">5 min at 110–135 W, then 10 min at 140–185 W</div></div><span class="zone">Z1–Z2</span></li>
+          <li><span class="phase">Main set</span><div><div class="what">3 × 12 min sweet spot</div><div class="target num">216–228 W (88–93% FTP), cadence 85–95, with 4 min easy at under 135 W between</div></div><span class="zone hot">Z3–Z4</span></li>
+          <li><span class="phase">Cool-down</span><div><div class="what">16 min easy</div><div class="target num">8 min at 140–160 W, then 8 min spinning under 135 W</div></div><span class="zone">Z1–Z2</span></li>
+        </ol>
+      </section>
+      <section class="card" aria-labelledby="why-up">
+        <div class="card-head"><h3 id="why-up">Why it's here</h3></div>
+        <p class="small">Wednesday evening is the only free evening long enough after Tuesday's hockey game, so this key session sits the day after a hard game. It's a trade-off the solver accepted rather than dropping the session.</p>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card watch-card" aria-labelledby="watch-up">
+        <div class="card-head"><h3 id="watch-up"><i class="i i-watch"></i>Garmin watch</h3></div>
+        <div class="state-line">
+          <span class="light light-accent"><i class="i i-refresh"></i></span>
+          <div>
+            <div class="strong">Updated on your watch</div>
+            <p class="small muted">Sent Sunday 18:00, updated today 6:05 after the plan changed. Syncs the next time the watch connects.</p>
+          </div>
+        </div>
+        <div class="cluster" style="margin-top: var(--s3)">
+          <button class="btn btn-sm"><i class="i i-send"></i>Send now</button>
+          <button class="btn btn-sm"><i class="i i-download"></i>Download FIT file</button>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="where-up">
+        <div class="card-head"><h3 id="where-up">When and where</h3></div>
+        <dl class="kv">
+          <dt>Day</dt><dd>Wednesday, Feb 17</dd>
+          <dt>Slot</dt><dd>Evening, 17:00–21:00</dd>
+          <dt>Place</dt><dd>Indoor trainer at home</dd>
+          <dt>Fuelling</dt><dd>Under 90 min: water is enough</dd>
+          <dt>Planned load</dt><dd class="num">72 TSS</dd>
+        </dl>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="done" data-title="Done: planned against actual">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  <a class="back" href="today.html"><i class="i i-chevron-left"></i>Today</a>
+  <div class="hero s-swim">
+    <span class="sport-icon"><i class="i i-swim"></i></span>
+    <div>
+      <h1>Endurance swim</h1>
+      <div class="session-meta"><span>Tuesday, Feb 16 · Morning</span><span><i class="i i-pool"></i>Pool</span></div>
+      <div class="session-tags"><span class="badge badge-good"><i class="i i-check"></i>Done at 6:40</span><span class="badge">From Garmin</span></div>
+    </div>
+  </div>
+  <div class="grid grid-main">
+    <div class="stack">
+      <section class="card" aria-labelledby="cmp-done">
+        <div class="card-head"><h3 id="cmp-done">Planned and done</h3></div>
+        <div class="table-wrap">
+          <table class="table compare">
+            <thead><tr><th></th><th class="num">Planned</th><th class="num">Done</th></tr></thead>
+            <tbody>
+              <tr><td>Time</td><td class="num">60 min</td><td class="num">58 min</td></tr>
+              <tr><td>Distance</td><td class="num">2,800 m</td><td class="num">2,750 m</td></tr>
+              <tr><td>Pace</td><td class="num">2:00–2:08 /100 m</td><td class="num better">2:01 /100 m</td></tr>
+              <tr><td>Heart rate</td><td class="num">zone 2</td><td class="num">138 bpm avg</td></tr>
+              <tr><td>Load</td><td class="num">55 TSS</td><td class="num">52 TSS</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card s-swim" aria-labelledby="structure-done">
+        <div class="card-head"><h3 id="structure-done">Workout</h3><span class="muted small num">CSS 1:52 /100 m</span></div>
+        <ol class="steps-list">
+          <li><span class="phase">Warm-up</span><div><div class="what">400 m easy, 4 × 50 m drill</div><div class="target num">2:10 /100 m or easier</div></div><i class="i i-check done-mark"></i></li>
+          <li><span class="phase">Main set</span><div><div class="what">4 × 500 m steady, 30 s rest</div><div class="target num">2:00–2:08 /100 m (CSS + 8–16 s)</div></div><i class="i i-check done-mark"></i></li>
+          <li><span class="phase">Cool-down</span><div><div class="what">200 m easy choice</div><div class="target">Relaxed</div></div><span class="status status-partial small">150 m</span></li>
+        </ol>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card watch-card" aria-labelledby="watch-done">
+        <div class="card-head"><h3 id="watch-done"><i class="i i-watch"></i>Garmin watch</h3></div>
+        <div class="state-line">
+          <span class="light light-accent"><i class="i i-check"></i></span>
+          <div><div class="strong">Sent to your watch</div><p class="small muted">Sent Sunday 18:00.</p></div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="note-done">
+        <div class="card-head"><h3 id="note-done">How it went</h3></div>
+        <p class="small">Close to plan: 2 minutes short, pace on target. It counts as done (over 70% of the planned time).</p>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="long" data-title="Long outdoor session: forecast and fuelling, not sent yet">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
+  <div class="hero s-run">
+    <span class="sport-icon"><i class="i i-run"></i></span>
+    <div>
+      <h1>Long run</h1>
+      <div class="session-meta"><span>Sunday, Feb 28 · Morning</span><span>100 min</span><span><i class="i i-outdoor"></i>Outdoors</span></div>
+      <div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge">Easy</span></div>
+    </div>
+  </div>
+  <div class="grid grid-main">
+    <div class="stack">
+      <section class="card s-run" aria-labelledby="structure-long">
+        <div class="card-head"><h3 id="structure-long">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
+        <div class="profile" aria-hidden="true">
+          <span class="z1" style="flex: 10"></span><span class="z2 work" style="flex: 80"></span><span class="z1" style="flex: 10"></span>
+        </div>
+        <div class="profile-axis num"><span>0</span><span>30</span><span>60</span><span>100 min</span></div>
+        <ol class="steps-list" style="margin-top: var(--s3)">
+          <li><span class="phase">Warm-up</span><div><div class="what">10 min easy</div><div class="target num">6:10 /km or easier</div></div><span class="zone">Z1</span></li>
+          <li><span class="phase">Main set</span><div><div class="what">80 min steady</div><div class="target num">5:35–6:10 /km (zone 2). Keep it conversational; walk the steep hills.</div></div><span class="zone hot">Z2</span></li>
+          <li><span class="phase">Cool-down</span><div><div class="what">10 min easy</div><div class="target">Relaxed, then stretch</div></div><span class="zone">Z1</span></li>
+        </ol>
+      </section>
+      <section class="card" aria-labelledby="fuel-long">
+        <div class="card-head"><h3 id="fuel-long"><i class="i i-fuel"></i>Fuelling</h3><span class="badge badge-key">Over 90 min</span></div>
+        <div class="stats">
+          <div class="stat"><span class="label">During</span><span class="value num">100–150 <small>g carbs</small></span><span class="muted small">60–90 g an hour, from 20 min in</span></div>
+          <div class="stat"><span class="label">Day before and today</span><span class="value num">590–740 <small>g carbs</small></span><span class="muted small">8–10 g per kg</span></div>
+        </div>
+        <p class="small muted" style="margin-top: var(--s3)">Cold air hides thirst: drink about 400–600 ml an hour. Informational guidance, not medical advice.</p>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card" aria-labelledby="wx-long">
+        <div class="card-head"><h3 id="wx-long"><i class="i i-sun"></i>Forecast</h3><span class="muted small">8:00–10:00 · 12 days out</span></div>
+        <dl class="kv num">
+          <dt>Temperature</dt><dd>−2 °C, feels like −7 °C</dd>
+          <dt>Snow</dt><dd>20%, under 1 cm</dd>
+          <dt>Wind</dt><dd>15 km/h</dd>
+        </dl>
+        <p class="small" style="margin-top: var(--s3)"><span class="status status-done"><i class="i i-check"></i>Fine to run outside.</span> Forecasts this far out are uncertain. The app moves it to the treadmill if the forecast crosses a limit, and checks again each evening at 18:00 in the last 3 days.</p>
+      </section>
+      <section class="card watch-card" aria-labelledby="watch-long">
+        <div class="card-head"><h3 id="watch-long"><i class="i i-watch"></i>Garmin watch</h3></div>
+        <div class="state-line">
+          <span class="light light-muted"><i class="i i-clock"></i></span>
+          <div><div class="strong">Not sent yet</div><p class="small muted">Workouts go to the watch 7 days ahead. This one goes on Sunday, Feb 21.</p></div>
+        </div>
+        <div class="cluster" style="margin-top: var(--s3)">
+          <button class="btn btn-sm btn-primary"><i class="i i-send"></i>Send now</button>
+          <button class="btn btn-sm"><i class="i i-download"></i>Download FIT file</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="watch-failed" data-title="Sending to the watch failed">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 12</a>
+  <div class="hero s-swim is-hard">
+    <span class="sport-icon"><i class="i i-swim"></i></span>
+    <div>
+      <h1>Threshold swim (CSS)</h1>
+      <div class="session-meta"><span>Thursday, Feb 18 · Morning</span><span>60 min</span><span><i class="i i-pool"></i>Pool</span></div>
+      <div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div>
+    </div>
+  </div>
+  <div class="grid grid-main">
+    <div class="stack">
+      <section class="card watch-card phone-only" aria-labelledby="watch-failed-phone" style="border-color: color-mix(in srgb, var(--bad) 40%, var(--line))">
+        <div class="card-head"><h3 id="watch-failed-phone"><i class="i i-watch"></i>Garmin watch</h3></div>
+        <div class="state-line">
+          <span class="light light-bad"><i class="i i-alert"></i></span>
+          <div><div class="strong">Couldn't send to your watch</div><p class="small muted">intervals.icu refused the API key (Tue 18:00). Check the key file in Settings, or download the FIT file and copy it to the watch.</p></div>
+        </div>
+        <div class="cluster" style="margin-top: var(--s3)">
+          <button class="btn btn-sm btn-primary"><i class="i i-refresh"></i>Try again</button>
+          <button class="btn btn-sm"><i class="i i-download"></i>Download FIT file</button>
+          <a class="btn btn-sm btn-quiet" href="settings.html#sources">Settings</a>
+        </div>
+      </section>
+      <section class="card s-swim" aria-labelledby="structure-failed">
+        <div class="card-head"><h3 id="structure-failed">Workout</h3><span class="muted small num">CSS 1:52 /100 m</span></div>
+        <div class="profile" aria-hidden="true">
+          <span class="z1" style="flex: 8"></span><span class="z2" style="flex: 6"></span>
+          <span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 1"></span><span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 1"></span>
+          <span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 1"></span><span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 1"></span>
+          <span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 1"></span><span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 6"></span><span class="z2" style="flex: 6"></span>
+        </div>
+        <div class="profile-axis num"><span>0</span><span>20</span><span>40</span><span>60 min</span></div>
+        <ol class="steps-list" style="margin-top: var(--s3)">
+          <li><span class="phase">Warm-up</span><div><div class="what">400 m easy, 4 × 50 m build</div><div class="target num">2:10 /100 m or easier</div></div><span class="zone">Z1–Z2</span></li>
+          <li><span class="phase">Main set</span><div><div class="what">6 × 200 m at CSS, 20 s rest</div><div class="target num">1:50–1:54 /100 m, 3:40–3:48 per 200 m</div></div><span class="zone hot">Z4</span></li>
+          <li><span class="phase">Cool-down</span><div><div class="what">300 m easy, 200 m kick</div><div class="target">Relaxed</div></div><span class="zone">Z1</span></li>
+        </ol>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card watch-card desktop-only" aria-labelledby="watch-failed" style="border-color: color-mix(in srgb, var(--bad) 40%, var(--line))">
+        <div class="card-head"><h3 id="watch-failed"><i class="i i-watch"></i>Garmin watch</h3></div>
+        <div class="state-line">
+          <span class="light light-bad"><i class="i i-alert"></i></span>
+          <div><div class="strong">Couldn't send to your watch</div><p class="small muted">intervals.icu refused the API key (Tue 18:00). Check the key file in Settings, or download the FIT file and copy it to the watch.</p></div>
+        </div>
+        <div class="cluster" style="margin-top: var(--s3)">
+          <button class="btn btn-sm btn-primary"><i class="i i-refresh"></i>Try again</button>
+          <button class="btn btn-sm"><i class="i i-download"></i>Download FIT file</button>
+          <a class="btn btn-sm btn-quiet" href="settings.html#sources">Settings</a>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="where-failed">
+        <div class="card-head"><h3 id="where-failed">When and where</h3></div>
+        <dl class="kv">
+          <dt>Day</dt><dd>Thursday, Feb 18</dd>
+          <dt>Slot</dt><dd>Morning, pool open 6:00–8:30</dd>
+          <dt>Place</dt><dd>Pool</dd>
+          <dt>Planned load</dt><dd class="num">68 TSS</dd>
+        </dl>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
+</body>
+</html>
