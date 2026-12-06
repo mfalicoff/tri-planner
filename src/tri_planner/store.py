@@ -1,10 +1,10 @@
-"""SQLite storage: settings, per-week edits and solved weeks."""
+"""SQLite storage: settings, per-week edits, solved weeks and background job runs."""
 
 from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from pathlib import Path
 
@@ -21,7 +21,33 @@ create table if not exists schedules (
     json text not null,
     solved_at text not null
 );
+create table if not exists jobs (
+    name text primary key,
+    started_at text not null,
+    finished_at text not null,
+    ok integer not null,
+    error text
+);
 """
+
+
+@dataclass(frozen=True)
+class JobRun:
+    """A background job's last run. Times are timezone-aware."""
+
+    name: str
+    started_at: datetime
+    finished_at: datetime
+    ok: bool
+    error: str | None
+
+    def as_dict(self) -> dict:
+        return {
+            "started_at": self.started_at.isoformat(),
+            "finished_at": self.finished_at.isoformat(),
+            "result": "ok" if self.ok else "failed",
+            "error": self.error,
+        }
 
 
 class Store:
@@ -79,6 +105,25 @@ class Store:
     def schedules(self) -> dict[date, Schedule]:
         rows = self.db.execute("select week_start, json from schedules").fetchall()
         return {date.fromisoformat(w): _schedule_from_json(j) for w, j in rows}
+
+    # Background jobs
+
+    def job_run(self, name: str) -> JobRun | None:
+        row = self.db.execute(
+            "select name, started_at, finished_at, ok, error from jobs where name = ?", (name,)
+        ).fetchone()
+        if row is None:
+            return None
+        return JobRun(row[0], datetime.fromisoformat(row[1]), datetime.fromisoformat(row[2]), bool(row[3]), row[4])
+
+    def save_job_run(self, run: JobRun) -> None:
+        with self.db:
+            self.db.execute(
+                "insert into jobs (name, started_at, finished_at, ok, error) values (?, ?, ?, ?, ?) "
+                "on conflict(name) do update set started_at = excluded.started_at, "
+                "finished_at = excluded.finished_at, ok = excluded.ok, error = excluded.error",
+                (run.name, run.started_at.isoformat(), run.finished_at.isoformat(), int(run.ok), run.error),
+            )
 
 
 def _schedule_to_json(schedule: Schedule) -> str:

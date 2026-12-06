@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -13,6 +13,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
+from .jobs import Job, JobRunner, default_jobs
+from .jobs import add_routes as add_job_routes
 from .plan import Phase, Sport, monday_of, season, week_for
 from .planner import BlockedSlot, WeekEdits, hockey_for
 from .scheduler import SLOTS, FixedEvent, Placement
@@ -34,10 +36,19 @@ from .store import Store
 HERE = Path(__file__).parent
 
 
-def create_app(db_path: str | Path | None = None, today: Callable[[], date] = date.today) -> FastAPI:
+def create_app(
+    db_path: str | Path | None = None,
+    today: Callable[[], date] = date.today,
+    jobs: Sequence[Job] | None = None,
+    run_jobs: bool | None = None,
+) -> FastAPI:
+    """``run_jobs`` starts the background job schedule; by default it follows ``TRI_PLANNER_JOBS``."""
     store = Store(db_path or os.environ.get("TRI_PLANNER_DB", "data/tri-planner.db"))
-    app = FastAPI(title="Tri Planner")
+    runner = JobRunner(store, default_jobs() if jobs is None else jobs, tz=lambda: store.settings().zone())
+    app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))
     app.state.store = store
+    app.state.jobs = runner
+    add_job_routes(app, runner)
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(DAY_NAMES=DAY_NAMES, SLOT_LABELS=SLOT_LABELS, SLOTS=SLOTS)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
