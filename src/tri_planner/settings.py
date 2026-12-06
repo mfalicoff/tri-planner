@@ -93,9 +93,22 @@ def legacy_hockey_activities(events: list[dict]) -> list[dict]:
     return activities
 
 
-class StrengthStyle(StrEnum):
+class StrengthSplit(StrEnum):
+    """How the week's strength sessions divide the body. Sessions that train legs follow the leg rules."""
+
     FULL_BODY = "full_body"
-    ONE_UPPER = "one_upper"
+    UPPER_LOWER = "upper_lower"
+    PUSH_PULL_LEGS = "push_pull_legs"
+
+
+# The sports an athlete can call weaker. A weaker sport gets more of the week (see `races.suggested_split`).
+SPORTS = ("swim", "bike", "run")
+# The split every athlete had before weaker sports, set for someone weaker at swim and bike.
+_OLD_SPLITS = {
+    "split_base": (0.24, 0.48, 0.28),
+    "split_build": (0.20, 0.52, 0.28),
+    "split_peak": (0.18, 0.52, 0.30),
+}
 
 
 class Penalties(BaseModel):
@@ -223,13 +236,18 @@ class Settings(BaseModel):
     plan_start: date = date(2026, 12, 7)
     min_hours: float = Field(default=12.0, ge=3, le=30)
     max_hours: float = Field(default=15.0, ge=3, le=30)
-    # Share of triathlon time per sport, by phase group.
-    split_base: tuple[float, float, float] = (0.24, 0.48, 0.28)
-    split_build: tuple[float, float, float] = (0.20, 0.52, 0.28)
-    split_peak: tuple[float, float, float] = (0.18, 0.52, 0.30)
+    # Sports the athlete is weaker at (values of `SPORTS`); empty for none.
+    weaker_sports: list[str] = Field(default_factory=list)
+    # The athlete's own share of triathlon time per sport (swim, bike, run), by phase group.
+    # None follows the split suggested for the race distance and the weaker sports.
+    split_base: tuple[float, float, float] | None = None
+    split_build: tuple[float, float, float] | None = None
+    split_peak: tuple[float, float, float] | None = None
     slots: list[dict[SlotName, SlotSettings]] = Field(default_factory=default_slots)
     activities: list[OtherActivity] = Field(default_factory=default_activities)
-    strength_style: StrengthStyle = StrengthStyle.FULL_BODY
+    # Strength sessions in a full week; the phases lower it (see `plan._strength`).
+    strength_sessions: int = Field(default=3, ge=0, le=6)
+    strength_split: StrengthSplit = StrengthSplit.FULL_BODY
     # Rides default to indoors outside these months (1 = January).
     outdoor_ride_months: tuple[int, int] = (5, 10)
     # Home equipment. With a trainer, rides can go indoors in any slot; without one they need a gym
@@ -263,6 +281,38 @@ class Settings(BaseModel):
             if "activities" not in data:
                 data["activities"] = legacy_hockey_activities(hockey if isinstance(hockey, list) else [])
         return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate_split_and_strength(cls, data):
+        # Settings saved before weaker sports and the strength split. A saved split stays as the
+        # athlete's own; the old fixed one was set for someone weaker at swim and bike. One
+        # upper-body session among full-body ones is closest to upper/lower.
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        if "weaker_sports" not in data and any(k in data for k in _OLD_SPLITS):
+            if all(tuple(data.get(k) or ()) == v for k, v in _OLD_SPLITS.items()):
+                data["weaker_sports"] = ["swim", "bike"]
+        style = data.pop("strength_style", None)
+        if style is not None and "strength_split" not in data:
+            data["strength_split"] = StrengthSplit.UPPER_LOWER if style == "one_upper" else StrengthSplit.FULL_BODY
+        return data
+
+    @field_validator("weaker_sports")
+    @classmethod
+    def _known_sports(cls, value: list[str]) -> list[str]:
+        for sport in value:
+            if sport not in SPORTS:
+                raise ValueError(f"Unknown sport: {sport}")
+        return [s for s in SPORTS if s in value]
+
+    @field_validator("split_base", "split_build", "split_peak")
+    @classmethod
+    def _adds_up(cls, value: tuple[float, float, float] | None) -> tuple[float, float, float] | None:
+        if value is not None and (min(value) < 0 or abs(sum(value) - 1) > 0.011):
+            raise ValueError("Each row of the sport split must add up to 100%.")
+        return value
 
     @field_validator("activities")
     @classmethod

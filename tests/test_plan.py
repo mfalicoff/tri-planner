@@ -5,7 +5,7 @@ from rules import assert_hard_rules
 
 from tri_planner.plan import Phase, Sport, keep_finished_weeks, next_monday, season, sessions_for
 from tri_planner.planner import day_before, plan_week
-from tri_planner.settings import Settings, StrengthStyle
+from tri_planner.settings import Settings, StrengthSplit
 
 
 def test_season_counts_back_from_race_day(settings):
@@ -51,15 +51,25 @@ def test_recovery_weeks_have_no_hard_sessions(settings):
             assert not any(s.hard for s in sessions_for(settings, week))
 
 
-def test_strength_by_phase_and_style(settings):
+def test_strength_by_phase_and_split(settings):
     weeks = season(settings)
     base = next(w for w in weeks if w.phase is Phase.BASE and not w.recovery)
     strength = [s for s in sessions_for(settings, base) if s.sport is Sport.STRENGTH]
     assert len(strength) == 3 and all(s.legs and s.minutes == 60 for s in strength)
+    assert {s.name for s in strength} == {"Strength: full body"}
 
-    upper = settings.model_copy(update={"strength_style": StrengthStyle.ONE_UPPER})
+    upper = settings.model_copy(update={"strength_split": StrengthSplit.UPPER_LOWER})
     strength = [s for s in sessions_for(upper, base) if s.sport is Sport.STRENGTH]
-    assert [s.legs for s in strength] == [True, True, False]
+    assert [(s.name, s.legs) for s in strength] == [
+        ("Strength: lower", True),
+        ("Strength: upper", False),
+        ("Strength: lower", True),
+    ]
+
+    ppl = settings.model_copy(update={"strength_split": StrengthSplit.PUSH_PULL_LEGS, "strength_sessions": 6})
+    strength = [s for s in sessions_for(ppl, base) if s.sport is Sport.STRENGTH]
+    assert [s.name.removeprefix("Strength: ") for s in strength] == ["legs", "push", "pull"] * 2
+    assert [s.legs for s in strength] == [True, False, False] * 2
 
     race = weeks[-1]
     assert not [s for s in sessions_for(settings, race) if s.sport is Sport.STRENGTH]
@@ -170,3 +180,60 @@ def test_past_weeks_that_were_never_planned_follow_the_new_settings(settings):
     today = date(2027, 3, 3)
     later = settings.model_copy(update={"race_date": date(2027, 8, 29)})
     assert keep_finished_weeks(settings, later, today, planned=set()).finished_weeks == []
+
+
+def test_no_strength_sessions(settings):
+    none = settings.model_copy(update={"strength_sessions": 0})
+    for week in season(none):
+        assert not [s for s in sessions_for(none, week) if s.sport is Sport.STRENGTH], week.number
+
+
+@pytest.mark.parametrize(
+    ("n", "counts"),
+    [
+        # (Base, Base recovery, Build at the most hours, Peak, Taper, race week)
+        (1, (1, 1, 1, 1, 1, 0)),
+        (2, (2, 1, 1, 1, 1, 0)),
+        (3, (3, 2, 2, 2, 1, 0)),
+        (5, (5, 4, 4, 2, 1, 0)),
+        (6, (6, 5, 5, 2, 1, 0)),
+    ],
+)
+def test_phases_lower_the_strength_count(settings, n, counts):
+    weeks = season(settings)
+    picks = (
+        next(w for w in weeks if w.phase is Phase.BASE and not w.recovery),
+        next(w for w in weeks if w.phase is Phase.BASE and w.recovery),
+        next(w for w in weeks if w.phase is Phase.BUILD and w.hours >= settings.max_hours),
+        next(w for w in weeks if w.phase is Phase.PEAK),
+        next(w for w in weeks if w.phase is Phase.TAPER),
+        weeks[-1],
+    )
+    mine = settings.model_copy(update={"strength_sessions": n})
+    got = tuple(len([s for s in sessions_for(mine, w) if s.sport is Sport.STRENGTH]) for w in picks)
+    assert got == counts
+
+
+def test_push_pull_legs_never_puts_legs_before_a_long_session(settings):
+    ppl = settings.model_copy(update={"strength_split": StrengthSplit.PUSH_PULL_LEGS, "strength_sessions": 4})
+    previous = None
+    for week in season(ppl)[:12]:
+        schedule = plan_week(ppl, week, previous_week=previous)
+        assert_hard_rules(ppl, schedule, day_before(previous))
+        long_days = {p.day for p in schedule.placements if p.session.long}
+        for p in schedule.placements:
+            if p.session.name == "Strength: legs":
+                assert p.day + 1 not in long_days, (week.number, p.day)
+        previous = schedule
+
+
+def test_a_five_session_week_solves_or_says_what_it_drops(settings):
+    five = settings.model_copy(update={"strength_split": StrengthSplit.PUSH_PULL_LEGS, "strength_sessions": 5})
+    week = next(w for w in season(five) if w.phase is Phase.BASE and not w.recovery)
+    schedule = plan_week(five, week)
+    assert_hard_rules(five, schedule)
+    placed = [p.session for p in schedule.placements if p.session.sport is Sport.STRENGTH]
+    dropped = [s for s in schedule.dropped if s.sport is Sport.STRENGTH]
+    assert len(placed) + len(dropped) == 5 and placed
+    for s in schedule.dropped:
+        assert any(note.startswith(f"Dropped: {s.name}") for note in schedule.tradeoffs)

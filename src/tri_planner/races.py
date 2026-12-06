@@ -1,6 +1,7 @@
 """Race types: everything race-specific the plan reads.
 
-A race type says which sports a race has, how its time splits into legs, how long its phases
+A race type says which sports a race has, how its time splits into legs, how a balanced
+athlete's week splits between its sports (weaker sports get more), how long its phases
 and taper are, the caps on its long sessions, and which sessions each phase holds (its session
 library). `plan.season` and `plan.sessions_for` read everything race-specific from here, so a
 new kind of race (a running race, say) is a new `RaceType`, not a change to the plan.
@@ -13,8 +14,9 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_left
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Collection
+from dataclasses import dataclass, field
+from enum import StrEnum
 
 from .plan import Intensity, Phase, Session, Sport, Week, _Builder
 from .settings import Settings
@@ -53,7 +55,58 @@ class Caps:
 
 
 SessionLibrary = Callable[["RaceType", Settings, Week], list[Session]]
-SportShares = Callable[[Settings, Phase], dict[Sport, float]]
+
+
+class SplitGroup(StrEnum):
+    """Phases that share a sport split: the rows of the split in Settings."""
+
+    BASE = "base"  # Prep and Base
+    BUILD = "build"
+    PEAK = "peak"  # Peak and Taper
+
+
+SPLIT_LABELS = {SplitGroup.BASE: "Prep and Base", SplitGroup.BUILD: "Build", SplitGroup.PEAK: "Peak and Taper"}
+
+
+def split_group(phase: Phase) -> SplitGroup:
+    if phase in (Phase.PREP, Phase.BASE):
+        return SplitGroup.BASE
+    if phase is Phase.BUILD:
+        return SplitGroup.BUILD
+    return SplitGroup.PEAK
+
+
+# Whole percent of the week per sport, in the race type's sport order, by split group.
+Split = dict[SplitGroup, tuple[int, ...]]
+
+# Points of the week each weaker sport gains, taken from the other sports in proportion to their share.
+WEAKER_POINTS = 4
+
+
+def weaken(percents: tuple[int, ...], sports: tuple[Sport, ...], weaker: Collection[Sport]) -> tuple[int, ...]:
+    """`percents` with `WEAKER_POINTS` more for each weaker sport, still adding up to 100.
+
+    No weaker sport, or every sport weaker, leaves the split as it is.
+    """
+    weak = [i for i, s in enumerate(sports) if s in weaker]
+    strong = [i for i, s in enumerate(sports) if s not in weaker]
+    if not weak or not strong:
+        return percents
+    out = [float(p) for p in percents]
+    points = WEAKER_POINTS * len(weak)
+    strong_total = sum(percents[i] for i in strong)
+    for i in weak:
+        out[i] += WEAKER_POINTS
+    for i in strong:
+        out[i] -= points * percents[i] / strong_total
+    return whole_percent(out)
+
+
+def whole_percent(values: list[float]) -> tuple[int, ...]:
+    """`values` rounded to whole percent adding up to 100; the remainder goes to the largest."""
+    rounded = [round(v) for v in values]
+    rounded[max(range(len(values)), key=lambda i: values[i])] += 100 - sum(rounded)
+    return tuple(rounded)
 
 
 @dataclass(frozen=True)
@@ -64,7 +117,9 @@ class RaceType:
     # Suggested weekly training hours (the athlete can change them).
     hours: tuple[float, float]
     library: SessionLibrary
-    shares: SportShares
+    # A balanced athlete's share of the week per sport, by split group (whole percent, in
+    # `sports` order). Weaker sports move it (`suggested_split`). None: equal shares.
+    split: Split | None = field(default=None, hash=False)
     caps: Caps = Caps()
     bricks: bool = False
     taper_weeks: int = 2
@@ -116,6 +171,37 @@ class RaceType:
             split.append((leg, seconds))
         return split
 
+    def suggested_split(self, weaker: Collection[str]) -> Split:
+        """The split suggested for an athlete weaker at the sports in `weaker` (sport values)."""
+        sports = self.sports
+        even = whole_percent([100 / len(sports)] * len(sports))
+        base = self.split or {group: even for group in SplitGroup}
+        weak = {s for s in sports if s.value in weaker}
+        return {group: weaken(base[group], sports, weak) for group in SplitGroup}
+
+    def own_split(self, settings: Settings) -> Split | None:
+        """The athlete's own split from Advanced, in percent, or None when they follow the suggestion."""
+        if self.sports != TRIATHLON_SPORTS:
+            return None
+        rows = {SplitGroup.BASE: settings.split_base, SplitGroup.BUILD: settings.split_build}
+        rows[SplitGroup.PEAK] = settings.split_peak
+        if all(row is None for row in rows.values()):
+            return None
+        suggested = self.suggested_split(settings.weaker_sports)
+        return {
+            group: suggested[group] if row is None else whole_percent([v * 100 for v in row])
+            for group, row in rows.items()
+        }
+
+    def sport_split(self, settings: Settings) -> Split:
+        """The split the plan uses: the athlete's own, or the suggested one."""
+        return self.own_split(settings) or self.suggested_split(settings.weaker_sports)
+
+    def shares(self, settings: Settings, phase: Phase) -> dict[Sport, float]:
+        """Share of the week's endurance time per sport in `phase`."""
+        percents = self.sport_split(settings)[split_group(phase)]
+        return {sport: p / 100 for sport, p in zip(self.sports, percents, strict=True)}
+
     def race_minutes(self, goal_seconds: int | None) -> int:
         """How long race day's race takes: the goal time, or the typical time."""
         minutes = goal_seconds / 60 if goal_seconds else self.typical_minutes()
@@ -125,14 +211,11 @@ class RaceType:
 # --- Triathlon ---------------------------------------------------------------------------
 
 
-def triathlon_shares(settings: Settings, phase: Phase) -> dict[Sport, float]:
-    if phase in (Phase.PREP, Phase.BASE):
-        split = settings.split_base
-    elif phase is Phase.BUILD:
-        split = settings.split_build
-    else:
-        split = settings.split_peak
-    return dict(zip((Sport.SWIM, Sport.BIKE, Sport.RUN), split, strict=True))
+TRIATHLON_SPORTS = (Sport.SWIM, Sport.BIKE, Sport.RUN)
+
+
+def _split(base: tuple[int, int, int], build: tuple[int, int, int], peak: tuple[int, int, int]) -> Split:
+    return {SplitGroup.BASE: base, SplitGroup.BUILD: build, SplitGroup.PEAK: peak}
 
 
 def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[Session]:
@@ -232,7 +315,6 @@ def _triathlon(
         label=label,
         legs=legs,
         library=triathlon_sessions,
-        shares=triathlon_shares,
         bricks=True,
         summary=summary,
         **kw,
@@ -252,6 +334,7 @@ SPRINT = _triathlon(
     t1=3,
     t2=2,
     hours=(4.0, 7.0),
+    split=_split((22, 43, 35), (20, 45, 35), (20, 45, 35)),
     caps=Caps(long_ride=90, brick_ride=60, long_run=60, brick_run=15, endurance_swim=60),
     taper_weeks=1,
     race_pace={Sport.BIKE: 0.3, Sport.RUN: 0.35},
@@ -265,6 +348,7 @@ OLYMPIC = _triathlon(
     t1=3,
     t2=2,
     hours=(6.0, 10.0),
+    split=_split((22, 45, 33), (20, 47, 33), (19, 47, 34)),
     caps=Caps(long_ride=150, brick_ride=90, long_run=90, brick_run=20, endurance_swim=75),
     taper_weeks=1,
     race_pace={Sport.BIKE: 0.3, Sport.RUN: 0.35},
@@ -278,6 +362,7 @@ HALF = _triathlon(
     t1=4,
     t2=3,
     hours=(12.0, 15.0),
+    split=_split((20, 46, 34), (18, 50, 32), (16, 50, 34)),
     caps=Caps(long_ride=240, brick_ride=210, long_run=120, brick_run=40, endurance_swim=90),
     taper_weeks=2,
     race_pace={Sport.BIKE: 0.25, Sport.RUN: 0.3},
@@ -291,6 +376,7 @@ FULL = _triathlon(
     t1=6,
     t2=4,
     hours=(14.0, 20.0),
+    split=_split((18, 50, 32), (16, 54, 30), (15, 54, 31)),
     caps=Caps(long_ride=360, brick_ride=300, long_run=180, brick_run=60, endurance_swim=75),
     taper_weeks=3,
     short_plan_taper_weeks=2,
@@ -345,6 +431,10 @@ def custom_triathlon(swim: float, bike: float, run: float) -> RaceType:
         endurance_swim=_five(_by(Sport.SWIM, lambda r: r.caps.endurance_swim, swim)),
     )
     taper = 1 if total < 80 else 2 if total < 170 else 3
+    split = {
+        group: whole_percent([over_total(lambda r, g=group, i=i: (r.split or {})[g][i]) for i in range(3)])
+        for group in SplitGroup
+    }
     return _triathlon(
         CUSTOM,
         "Custom",
@@ -355,6 +445,7 @@ def custom_triathlon(swim: float, bike: float, run: float) -> RaceType:
         t2=round(over_total(lambda r: r.legs[3].minutes)),
         hours=(_half_hour(over_total(lambda r: r.hours[0])), _half_hour(over_total(lambda r: r.hours[1]))),
         caps=caps,
+        split=split,
         taper_weeks=taper,
         short_plan_taper_weeks=2 if taper == 3 else None,
         race_pace={

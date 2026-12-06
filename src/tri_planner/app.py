@@ -35,7 +35,17 @@ from .plan import (
     week_for,
 )
 from .planner import BlockedSlot, Occurrence, WeekEdits, occurrences_for, usual_occurrences
-from .races import CUSTOM, all_types, format_goal, format_km, parse_goal, race_type
+from .races import (
+    CUSTOM,
+    SPLIT_LABELS,
+    TRIATHLON_SPORTS,
+    SplitGroup,
+    all_types,
+    format_goal,
+    format_km,
+    parse_goal,
+    race_type,
+)
 from .scheduler import SLOTS, FixedEvent, Placement
 from .secret_box import SecretBox, SecretError, secret_box_from_env
 from .service import after_settings_change, after_week_edit, ensure_solved, week_schedule
@@ -51,7 +61,7 @@ from .settings import (
     Settings,
     SlotName,
     SlotSettings,
-    StrengthStyle,
+    StrengthSplit,
     TemperatureUnit,
     WeatherThresholds,
     WeekStart,
@@ -333,7 +343,10 @@ def create_app(
                 "weather_fields": weather_labels(settings),
                 "weather_value": lambda key: weather_display(settings, key),
                 "timezones": timezone_choices(settings.timezone),
-                "styles": STRENGTH_LABELS,
+                "strength_splits": STRENGTH_LABELS,
+                "split": race_type(settings).sport_split(settings),
+                "own_split": race_type(settings).own_split(settings) is not None,
+                "split_labels": SPLIT_LABELS,
                 "intensities": list(ActivityIntensity),
                 "months": MONTHS,
                 **sources_context(garmin_saved, garmin_error),
@@ -389,6 +402,18 @@ def create_app(
         store.save_settings(settings)
         after_settings_change(store, today())
         return RedirectResponse("/settings?saved=true", status_code=303)
+
+    @app.get("/api/split")
+    def split_preview(request: Request) -> JSONResponse:
+        """The split the Settings page would suggest for a distance and weaker sports, before saving."""
+        current = store.settings()
+        try:
+            draft = settings_with_dates(current, request.query_params, today())
+        except (ValueError, ValidationError) as e:
+            return JSONResponse({"error": _message(e)}, status_code=422)
+        weaker = weaker_from_form(request.query_params)
+        suggested = race_type(draft).suggested_split(weaker)
+        return JSONResponse({group.value: list(percents) for group, percents in suggested.items()})
 
     @app.get("/api/phases")
     def phases_preview(request: Request) -> JSONResponse:
@@ -632,9 +657,52 @@ def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
 
 
 STRENGTH_LABELS = {
-    StrengthStyle.FULL_BODY: "All sessions full body",
-    StrengthStyle.ONE_UPPER: "One session upper body and core",
+    StrengthSplit.FULL_BODY: "Full body",
+    StrengthSplit.UPPER_LOWER: "Upper / lower",
+    StrengthSplit.PUSH_PULL_LEGS: "Push / pull / legs",
 }
+
+
+def weaker_from_form(form) -> list[str]:
+    """The Weaker sports chips: any of swim, bike and run, or None."""
+    if hasattr(form, "getlist"):
+        chosen = form.getlist("weaker")
+    else:  # a plain dict
+        value = form.get("weaker", [])
+        chosen = [value] if isinstance(value, str) else list(value)
+    if "none" in chosen:
+        return []
+    return [sport.value for sport in TRIATHLON_SPORTS if sport.value in chosen]
+
+
+def splits_from_form(current: Settings, draft: Settings, form) -> dict:
+    """The Advanced split by phase, for `draft` (the new distance and weaker sports).
+
+    A row left as the page showed it, or showing the new suggestion (the page updates it when
+    the weaker sports change), follows the suggestion, or stays the athlete's own if it was. Any
+    other row becomes the athlete's own. Reset to suggested clears them all.
+    """
+    if "split_reset" in form:
+        return {f"split_{group.value}": None for group in SplitGroup}
+    race = race_type(draft)
+    if race.sports != TRIATHLON_SPORTS or f"split_{SplitGroup.BASE.value}_swim" not in form:
+        return {}
+    shown = race_type(current).sport_split(current)
+    suggested = race.suggested_split(draft.weaker_sports)
+    update = {}
+    for group in SplitGroup:
+        try:
+            values = tuple(int(form[f"split_{group.value}_{sport.value}"]) for sport in TRIATHLON_SPORTS)
+        except (KeyError, ValueError) as e:
+            raise ValueError("Write each sport's share as a whole percent.") from e
+        if min(values) < 0 or sum(values) != 100:
+            raise ValueError(f"The {SPLIT_LABELS[group]} split must add up to 100%.")
+        if values == suggested[group] and values != shown[group]:
+            update[f"split_{group.value}"] = None
+        elif values != shown[group]:
+            update[f"split_{group.value}"] = tuple(v / 100 for v in values)
+    return update
+
 
 MONTHS = [
     "January",
@@ -692,16 +760,6 @@ def settings_from_form(
 ) -> Settings:
     today = today or date.today()
 
-    def pct(name: str) -> float:
-        return float(form[name]) / 100
-
-    splits = {}
-    for group in ("base", "build", "peak"):
-        values = (pct(f"split_{group}_swim"), pct(f"split_{group}_bike"), pct(f"split_{group}_run"))
-        if abs(sum(values) - 1) > 0.011:
-            raise ValueError(f"The {group} split must add up to 100%.")
-        splits[f"split_{group}"] = values
-
     slots = []
     for d in range(7):
         day = {}
@@ -740,7 +798,9 @@ def settings_from_form(
             "plan_start": dated.plan_start,
             "min_hours": min_hours,
             "max_hours": max_hours,
-            "strength_style": StrengthStyle(form["strength_style"]),
+            "weaker_sports": weaker_from_form(form) if "weaker_shown" in form else current.weaker_sports,
+            "strength_sessions": int(form.get("strength_sessions") or current.strength_sessions),
+            "strength_split": StrengthSplit(form.get("strength_split") or current.strength_split),
             "outdoor_ride_months": (int(form["outdoor_from"]), int(form["outdoor_to"])),
             **equipment_from_form(current, form),
             "max_sessions_per_day": int(form["max_sessions_per_day"]),
@@ -748,12 +808,12 @@ def settings_from_form(
             "activities": activities,
             "penalties": penalties,
             "weather": weather,
-            **splits,
             **location_from_form(current, form, geocode),
         }
     )
     # Re-validate the whole model, since model_copy does not.
     settings = Settings.model_validate(settings.model_dump())
+    settings = settings.model_copy(update=splits_from_form(current, settings, form))
     if settings.min_hours > settings.max_hours:
         raise ValueError("Minimum hours must not be above maximum hours.")
     check_length(settings)
