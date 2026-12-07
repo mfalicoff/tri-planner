@@ -7,15 +7,21 @@ start or race date moved, are left alone and ignored.
 
 from __future__ import annotations
 
+import logging
+from collections import defaultdict
 from datetime import date, timedelta
 
+from . import adaptation
 from .macrofactor import without_duplicates
-from .matching import WeekActuals, match_week, tri_minutes_by_week
-from .plan import Week, is_past, season, week_for
-from .planner import plan_week
+from .matching import WeekActuals, match_week, tracked_by_sport, tri_minutes_by_week
+from .plan import Week, is_past, monday_of, season, week_for
+from .planner import ChangeKind, Keep, plan_week
 from .scheduler import Schedule
+from .settings import SlotName
 from .store import Store
 from .weather import current_forecast, penalties, reasons, slot_weather
+
+log = logging.getLogger(__name__)
 
 
 def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
@@ -24,7 +30,7 @@ def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
     # A day either side, so every activity that started in the week in local time is read.
     activities = store.activities_between(start - timedelta(days=1), start + timedelta(days=8))
     tz = store.settings().zone()
-    return match_week(schedule, without_duplicates(activities, tz), tz, today, store.tracked_from())
+    return match_week(schedule, without_duplicates(activities, tz), tz, today, tracked_by_sport(store.first_days()))
 
 
 def done_minutes_by_week(store: Store) -> dict[date, int]:
@@ -94,3 +100,82 @@ def after_settings_change(store: Store, today: date) -> None:
     for week in season(store.settings()):
         if not is_past(week, today):
             solve_week(store, week, today)
+
+
+# Rules that change the plan (`adaptation.py`)
+
+
+def adapt(store: Store, today: date) -> list[date]:
+    """Run the rules on this week and the next, and re-plan the weeks they change. Returns those Mondays.
+
+    Runs after every sync and import. Each rule acts at most once per week and session.
+    """
+    settings = store.settings()
+    week = week_for(settings, monday_of(today))
+    schedule = store.schedule(week.start) if week is not None else None
+    if week is None or schedule is None:
+        return []
+    edits = store.edits(week.start)
+    following = week_for(settings, week.start + timedelta(days=7))
+    next_edits = store.edits(following.start) if following is not None else None
+    actions = adaptation.evaluate(
+        settings,
+        week,
+        schedule,
+        actuals_for(store, schedule, today),
+        edits,
+        following,
+        next_edits,
+        adaptation.signals(store, today),
+    )
+    if not actions:
+        return []
+    by_week = defaultdict(list)
+    for a in actions:
+        by_week[a.week_start].append(a.change)
+    for monday, changes in by_week.items():
+        changed = edits if monday == week.start else next_edits
+        assert changed is not None
+        changed.changes.extend(changes)
+        store.save_edits(monday, changed)
+        log.info("Plan adapted for the week of %s: %s", monday, ", ".join(c.key for c in changes))
+    if week.start in by_week:
+        after_week_edit(store, week, today)
+    elif following is not None and store.schedule(following.start) is not None:
+        solve_week(store, following, today)
+    return sorted(by_week)
+
+
+def adapt_after_sync(store: Store, today: date) -> None:
+    """`adapt`, logging instead of failing the sync or import that ran it."""
+    try:
+        adapt(store, today)
+    except Exception:
+        log.exception("The rules that adapt the plan failed")
+
+
+def undo(store: Store, week: Week, key: str, today: date) -> Schedule:
+    """Undo one change the app made to the week (a row of "Changes the app made"), then re-plan.
+
+    A weather move or a missed session moved elsewhere goes back where it was, and stays there through later
+    re-solves. A rule's change is marked undone, so the rule doesn't act again on that week.
+    """
+    edits = store.edits(week.start)
+    schedule = store.schedule(week.start)
+    if key.startswith("weather-") and schedule is not None:
+        session = key.removeprefix("weather-")
+        p = next((p for p in schedule.placements if p.session.id == session and p.weather_change), None)
+        if p is None or p.was_day is None or p.was_slot is None or p.was_indoor is None:
+            raise ValueError("no such change")
+        edits.keep_session(Keep(session=session, weekday=p.was_day, slot=SlotName(p.was_slot), indoor=p.was_indoor))
+    else:
+        change = edits.change(key)
+        if change is None or change.undone:
+            raise ValueError("no such change")
+        change.undone = True
+        if change.kind is ChangeKind.RETRY and change.session and change.weekday is not None and change.slot:
+            edits.keep_session(
+                Keep(session=change.session, weekday=change.weekday, slot=change.slot, indoor=bool(change.indoor))
+            )
+    store.save_edits(week.start, edits)
+    return after_week_edit(store, week, today)

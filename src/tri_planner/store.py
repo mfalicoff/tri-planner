@@ -406,6 +406,11 @@ class Store:
         row = self.db.execute("select min(substr(start, 1, 10)) from activities").fetchone()
         return date.fromisoformat(row[0]) if row and row[0] else None
 
+    def first_days(self) -> dict[tuple[str, str], date]:
+        """The first day each source synced each sport for: ``(source, sport)`` to its earliest UTC start date."""
+        rows = self.db.execute("select source, sport, min(substr(start, 1, 10)) from activities group by source, sport")
+        return {(r[0], r[1]): date.fromisoformat(r[2]) for r in rows}
+
     def activity_fit(self, source: str, source_id: str) -> bytes | None:
         row = self.db.execute(
             "select fit from activities where source = ? and source_id = ?", (source, source_id)

@@ -69,7 +69,8 @@
         <span class="light light-red"><i class="i i-alert" aria-hidden="true"></i></span>
         <div style="flex: 1">
           <h3 id="ready-red">{{ readiness.title }}</h3>
-          <p class="small muted">{{ readiness.reason }}</p>
+          {%- set off = readiness.off|length %}
+          <p class="small muted">{% if made_easy %}{{ {1: "One signal is", 2: "Two signals are", 3: "Three signals are", 4: "Four signals are"}.get(off, off ~ " signals are") }} clearly off, so today's hard session is now easy.{% else %}{{ readiness.reason }}{% endif %}</p>
           {{ parts.readiness_signals(readiness) }}
         </div>
       </div>
@@ -80,17 +81,19 @@
     {% if not slot.cards and not slot.events %}<p class="muted small">Nothing planned.</p>{% endif %}
     <div class="stack" style="--gap: var(--s2)">
     {% for c in slot.cards %}
-      <a class="session s-{{ c.sport }}{% if c.hard %} is-hard{% endif %}{% if c.result.done %} is-done{% elif c.status == 'missed' %} is-missed{% endif %}{% if c.change and not c.status %} is-changed{% endif %}" href="{{ c.href }}">
+      {#- A card with an Undo is not one link: its title is (as in the design's low-readiness state). #}
+      {%- set tag = "div" if c.undo and not c.status else "a" %}
+      <{{ tag }} class="session s-{{ c.sport }}{% if c.hard %} is-hard{% endif %}{% if c.result.done %} is-done{% elif c.status == 'missed' %} is-missed{% endif %}{% if c.change and not c.status %} is-changed{% endif %}"{% if tag == "a" %} href="{{ c.href }}"{% endif %}>
         <span class="sport-icon"><i class="i i-{{ c.icon }}" aria-hidden="true"></i></span>
         <div class="session-body">
-          <div class="session-title">{{ c.name }}</div>
+          {% if tag == "div" %}<a class="session-title" href="{{ c.href }}">{{ c.name }}</a>{% else %}<div class="session-title">{{ c.name }}</div>{% endif %}
           <div class="session-meta">{% if c.is_next %}<span class="status status-next">Next</span>{% endif %}<span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span><span>{{ c.duration }}</span></div>
           {% set tags = parts.badges(c) %}{% if tags|trim %}<div class="session-tags">{{ tags }}</div>{% endif %}
           {% if not c.status %}
           <div class="target-box">{{ c.workout.summary }}</div>
           {% if c.fuel and c.fuel.card %}<div class="target-box fuel-box"><i class="i i-fuel" aria-hidden="true"></i><span><strong>Fuel during:</strong> {{ c.fuel.detail }}</span></div>{% endif %}
           {% if c.forecast %}<div class="forecast{% if c.forecast.condition %} bad{% endif %}" style="margin-top: var(--s2)"><i class="i i-{{ c.forecast.icon }}" aria-hidden="true"></i><span class="num">{{ c.forecast.line }}</span></div>{% endif %}
-          {% if c.change %}<div class="change"><i class="i i-info" aria-hidden="true"></i><span>{{ c.change }}</span></div>{% endif %}
+          {% if c.change %}<div class="change"><i class="i i-info" aria-hidden="true"></i><span>{{ c.change }}{% if tag == "div" %} <form class="undo-inline" method="post" action="{{ c.undo }}"><input type="hidden" name="back" value="today"><button class="link-button">Undo</button></form>{% endif %}</span></div>{% endif %}
           {% endif %}
         </div>
         {% if c.status %}
@@ -99,7 +102,7 @@
           {% if c.result.done %}<span class="muted num">{{ duration(c.result.minutes) }}</span>{% endif %}
         </div>
         {% endif %}
-      </a>
+      </{{ tag }}>
     {% endfor %}
     {% for e in slot.events %}{{ parts.event_card(e) }}{% endfor %}
     </div>

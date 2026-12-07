@@ -102,6 +102,10 @@ class Placement:
     # what changed ("Friday: Hill repeats moved indoors") and why ("Freezing rain forecast 6:00–9:00.").
     weather_change: str | None = None
     weather_reason: str | None = None
+    # Where the session was before the weather moved it, so Undo can put it back.
+    was_day: int | None = None
+    was_slot: str | None = None
+    was_indoor: bool | None = None
 
 
 @dataclass
@@ -154,6 +158,12 @@ class ScheduleRequest:
     locked: dict[str, tuple[int, SlotName]] = field(default_factory=dict)
     # Whether a locked session was indoors, so it stays where it was (missing: either).
     locked_indoor: dict[str, bool] = field(default_factory=dict)
+    # Sessions the athlete kept where they were by undoing a change the app made: (day, slot, indoor). A kept
+    # session goes only there, with no weather or move penalty, even on a day that is over (a missed session put
+    # back). A place now taken by a fixed event is ignored.
+    kept: dict[str, tuple[int, SlotName, bool]] = field(default_factory=dict)
+    # Days that take no hard session (low readiness), unless one is already done there.
+    easy_days: set[int] = field(default_factory=set)
     # Days before this one are in the past: nothing new is placed there.
     first_open_day: int = 0
     # The last day of the previous week, so rules hold across the boundary.
@@ -200,6 +210,10 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
     taken = {(f.day, f.slot) for f in req.fixed}
     options: list[_Option] = []
     for s in req.sessions:
+        kept = req.kept.get(s.id) if s.id not in req.locked else None
+        if kept is not None and (kept[0], kept[1]) in taken:
+            kept = None
+        first = len(options)
         lengths = [(s.minutes, False)]
         if s.long:
             lengths.append((int(round(s.minutes * SHORT_FACTOR / 5) * 5), True))
@@ -209,7 +223,11 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 if s.id in req.locked:
                     if req.locked[s.id] != (day, slot):
                         continue
+                elif kept is not None and (day, slot) == kept[:2]:
+                    pass
                 elif day < req.first_open_day or (day, slot) in taken:
+                    continue
+                elif day in req.easy_days and s.endurance and s.hard:
                     continue
                 cfg = settings.slots[day][slot]
                 weather = req.weather.get((day, slot), 0)
@@ -259,6 +277,14 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                         options.append(
                             _Option(s, day, slot, minutes, indoor, shortened, 0 if indoor else weather, cost)
                         )
+        if kept is not None:
+            # Only the kept place, as it was, at no cost. If it can't hold the session any more (a closed
+            # facility, a shorter slot) the session is placed as usual; on a day that is over it stays regardless.
+            day, slot, indoor = kept
+            there = [o for o in options[first:] if (o.day, o.slot, o.indoor) == kept and not o.shortened]
+            if there or day < req.first_open_day:
+                del options[first:]
+                options.append(_Option(s, day, slot, s.minutes, indoor, False, 0, 0))
     return options
 
 

@@ -285,6 +285,14 @@
     {% endfor %}
   </fieldset>
 
+  <fieldset>
+    <legend>When the plan adapts</legend>
+    <p class="muted">After each sync the plan adapts to missed sessions, readiness, fatigue, a fast ramp and under-fuelling. Every change shows on the week page with its reason and Undo.</p>
+    {% for key, label in adapt_fields.items() %}
+      <label>{{ label }} <input type="number" step="any" name="ad_{{ key }}" value="{{ "%g"|format(s.adaptation[key]) }}"></label>
+    {% endfor %}
+  </fieldset>
+
   <button class="primary">Save and re-solve</button>
 </form>
 

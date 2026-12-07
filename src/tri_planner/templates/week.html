@@ -97,11 +97,12 @@
 {% endif %}
 
 <section class="panels">
-  {% if weather_changes %}
+  {% if changes %}
   <section class="oa oa-card changes" aria-labelledby="changes-h">
     <div class="card-head"><h3 id="changes-h">Changes the app made</h3></div>
-    {% for p in weather_changes %}
-      <div class="change-item"><i class="i i-{{ change_icon(p.weather_reason) }}" aria-hidden="true"></i><div><div class="what">{{ p.weather_change }}</div>{% if p.weather_reason %}<div class="muted">{{ p.weather_reason }}</div>{% endif %}</div></div>
+    {% for c in changes %}
+      <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div>{% if c.why %}<div class="muted">{{ c.why }}</div>{% endif %}</div>
+        {%- if c.undo %}<form method="post" action="/week/{{ week.start.isoformat() }}/changes/{{ c.undo }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
     {% endfor %}
   </section>
   {% endif %}
