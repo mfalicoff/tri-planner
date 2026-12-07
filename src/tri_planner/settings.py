@@ -313,6 +313,26 @@ class ReadinessThresholds(BaseModel):
     body_battery_low: int = Field(default=25, ge=5, le=90)
 
 
+class AdaptationThresholds(BaseModel):
+    """When the plan adapts after a sync (see `adaptation.py` and docs/training-science.md)."""
+
+    # Readiness: red today, or yellow (or worse) this many days running, makes today's hard session easy.
+    yellow_days: int = Field(default=2, ge=1, le=7)
+    # Deep fatigue: form below this cuts next week's hours by `fatigue_cut_percent`.
+    form_floor: float = Field(default=-30.0, ge=-100, le=0)
+    fatigue_cut_percent: int = Field(default=10, ge=0, le=50)
+    # Fast ramp: fitness rising more than this in 7 days holds next week at this week's hours.
+    ramp_per_week: float = Field(default=7.0, ge=1, le=30)
+    # Under-fuelling: more than `low_balance_kcal` under expenditure on `low_days` of the last 7 days holds next
+    # week's hours and raises its carbohydrate targets to the top of each day's range.
+    low_balance_kcal: int = Field(default=500, ge=100, le=2000)
+    low_days: int = Field(default=3, ge=1, le=7)
+    # Weight dropping: the 7-day average falling more than this share of body weight a week, `fast_loss_weeks`
+    # weeks running, shows a warning.
+    fast_loss_percent: float = Field(default=1.0, ge=0.25, le=5)
+    fast_loss_weeks: int = Field(default=2, ge=1, le=8)
+
+
 class DistanceUnit(StrEnum):
     KM = "km"
     MILES = "mi"
@@ -452,6 +472,7 @@ class Settings(BaseModel):
     penalties: Penalties = Field(default_factory=Penalties)
     weather: WeatherThresholds = Field(default_factory=WeatherThresholds)
     readiness: ReadinessThresholds = Field(default_factory=ReadinessThresholds)
+    adaptation: AdaptationThresholds = Field(default_factory=AdaptationThresholds)
     # The athlete's time zone (IANA name). Background jobs run at times of day in this zone.
     timezone: str = "UTC"
     # Display units. Everything is stored in metric (weather thresholds included) and converted for display.

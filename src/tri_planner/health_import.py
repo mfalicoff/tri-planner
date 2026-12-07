@@ -379,6 +379,9 @@ def install(app: FastAPI, store: Store) -> None:
             return JSONResponse({"detail": "Send Health Metrics as JSON."}, status_code=400)
         days, fields = parse(payload)
         save_days(store, days, fields)
+        from .service import adapt_after_sync
+
+        adapt_after_sync(store, store.settings().today())
         return JSONResponse({"days": len(days)})
 
 

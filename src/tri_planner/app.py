@@ -15,8 +15,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
+from . import adaptation, garmin, health_import, macrofactor, nutrition, personal_data, readiness, weather
 from . import auth as signin
-from . import garmin, health_import, macrofactor, nutrition, personal_data, readiness, weather
 from . import setup as first_run
 from . import today as today_page
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
@@ -69,6 +69,7 @@ from .service import (
     after_week_edit,
     done_minutes_by_week,
     ensure_solved,
+    undo,
     week_schedule,
 )
 from .settings import (
@@ -76,6 +77,7 @@ from .settings import (
     SLOT_LABELS,
     ActivityIntensity,
     ActivityTime,
+    AdaptationThresholds,
     DistanceUnit,
     Location,
     OtherActivity,
@@ -298,8 +300,7 @@ def create_app(
                 # A dot under each past day and today; future days have no readiness.
                 "readiness": readiness.stored(store, monday, min(monday + timedelta(days=6), today())),
                 "forecasts": [weather.day_forecast(settings, forecast, d) if d >= today() else None for d in dates],
-                "change_icon": weather.reason_icon,
-                "weather_changes": [p for p in schedule.placements if p.weather_change],
+                "changes": adaptation.rows(monday, schedule, edits, weather.reason_icon),
                 "activity_rows": activity_rows(settings, edits),
                 "activities_changed": edits.activities is not None,
                 "activities": settings.activities,
@@ -402,6 +403,15 @@ def create_app(
 
         return await edit_week(monday, change, request)
 
+    @app.post("/week/{monday}/changes/{key}/undo")
+    async def undo_change(monday: date, key: str):
+        week = find_week(monday)
+        try:
+            undo(store, week, key, today())
+        except ValueError as e:
+            raise HTTPException(400, f"Invalid change: {e}") from e
+        return to_week(monday)
+
     @app.post("/week/{monday}/resolve")
     async def resolve(request: Request, monday: date):
         return await edit_week(monday, lambda edits, settings, form: None, request)
@@ -473,6 +483,7 @@ def create_app(
                 "saved": saved,
                 "error": error,
                 "penalty_fields": PENALTY_LABELS,
+                "adapt_fields": ADAPT_LABELS,
                 "weather_fields": weather_labels(settings),
                 "weather_value": lambda key: weather_display(settings, key),
                 "timezones": timezone_choices(settings.timezone),
@@ -704,6 +715,31 @@ def moved_indoors(settings: Settings, schedule, placement: Placement) -> bool:
     return settings.ride_outdoors((schedule.week_start + timedelta(days=placement.day)).month)
 
 
+# "When the plan adapts" (`adaptation.py`): each threshold and its label.
+ADAPT_LABELS = {
+    "yellow_days": "Yellow readiness days in a row that make today's hard session easy",
+    "form_floor": "Form under which next week's hours are cut",
+    "fatigue_cut_percent": "How much they are cut (%)",
+    "ramp_per_week": "Fitness rise in 7 days that holds next week's hours",
+    "low_balance_kcal": "Kcal under expenditure that counts as a low day",
+    "low_days": "Low days of the last 7 that hold next week's hours and raise carbohydrate",
+    "fast_loss_percent": "Weight loss a week that warns (%)",
+    "fast_loss_weeks": "Weeks of that loss in a row",
+}
+
+
+def adaptation_from_form(current: Settings, form) -> AdaptationThresholds:
+    """The "When the plan adapts" section. A form without it keeps the current thresholds."""
+    values = current.adaptation.model_dump()
+    for key in ADAPT_LABELS:
+        raw = (form.get(f"ad_{key}") or "").strip()
+        if raw:
+            values[key] = float(raw)
+    return AdaptationThresholds.model_validate(
+        {k: int(v) if isinstance(getattr(current.adaptation, k), int) else v for k, v in values.items()}
+    )
+
+
 PENALTY_LABELS = {
     "hard_back_to_back": "Hard days back to back",
     "hard_with_long": "A hard session on the same day as a long one",
@@ -929,6 +965,7 @@ def settings_from_form(
 
     penalties = Penalties(**{k: int(form[f"pen_{k}"]) for k in PENALTY_LABELS})
     weather = weather_from_form(current, form)
+    adapt = adaptation_from_form(current, form)
 
     dated = settings_with_dates(current, form, today)
     kind, custom_legs = dated.race_type, dated.custom_legs_km
@@ -962,6 +999,7 @@ def settings_from_form(
             "activities": activities,
             "penalties": penalties,
             "weather": weather,
+            "adaptation": adapt,
             **location_from_form(current, form, geocode),
             **nutrition.settings_from_form(form),
             **thresholds_from_form(current, form, today),

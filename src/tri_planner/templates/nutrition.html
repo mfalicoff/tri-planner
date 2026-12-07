@@ -147,7 +147,7 @@
           <span><span class="dt weighed"></span>Daily weigh-in</span>
           <span><span class="ln"></span>7-day average</span>
         </div>
-        <p class="small muted note">A warning shows when it drops more than 1% a week for two weeks.</p>
+        <p class="small muted note">A warning shows when it drops {{ p.weight_rule }}.</p>
         {% else %}
         <p class="small muted">No weigh-ins in the last 4 weeks.</p>
         {% endif %}

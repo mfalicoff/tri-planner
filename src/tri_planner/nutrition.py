@@ -33,9 +33,10 @@ from fastapi.templating import Jinja2Templates
 
 from . import health_import
 from .health_import import NutritionDay
-from .plan import Intensity, Sport
+from .plan import Intensity, Sport, monday_of
+from .planner import ChangeKind, Rule
 from .scheduler import FixedKind, Schedule
-from .settings import Settings, SweatTest
+from .settings import AdaptationThresholds, Settings, SweatTest
 from .store import Activity, Store
 
 # --- The table: every figure in one place (docs/training-science.md, Nutrition) -------------------------------
@@ -84,7 +85,8 @@ MAX_LOSS_SHARE = 0.02
 CUNNINGHAM = (500, 22)
 RESTING_KCAL_PER_KG = 24
 DAILY_LIVING = 1.3
-# A day this far under expenditure is "well under"; this many of the last 7 days shows the warning.
+# A day this far under expenditure is "well under"; this many of the last 7 days shows the warning. Defaults: the
+# athlete's own are `Settings.adaptation` (the under-fuelling rule acts on the same days).
 LOW_BALANCE_KCAL = -500
 LOW_DAYS_IN_WEEK = 3
 # Weeks in a row with the warning before it suggests a sports dietitian more firmly.
@@ -129,9 +131,13 @@ class DayTargets:
     long_day: bool  # the day before or the day of a long session or brick
     reason: str  # why the band is what it is, for a note under the targets
     during_g: tuple[int, int] | None  # carbohydrate during today's sessions, part of carbs_g
+    # The under-fuelling rule moved the day's carbohydrate to the top of its range.
+    raised: bool = False
 
     @property
     def carbs_per_kg(self) -> str:
+        if self.raised:
+            return f"{self.band.high:g} g per kg"
         return f"{self.band.low:g}–{self.band.high:g} g per kg"
 
     @property
@@ -185,8 +191,13 @@ def _long_name(t: Training) -> str:
 
 
 def day_targets(
-    training: Mapping[date, list[Training]], day: date, weight_kg: float, settings: Settings | None = None
+    training: Mapping[date, list[Training]],
+    day: date,
+    weight_kg: float,
+    settings: Settings | None = None,
+    raised: bool = False,
 ) -> DayTargets:
+    """The day's targets. ``raised`` (the under-fuelling rule) moves carbohydrate to the top of the day's range."""
     today, tomorrow = training.get(day, []), training.get(day + timedelta(days=1), [])
     band = carb_band(today, tomorrow)
     long_day = any(t.long for t in today) or any(t.long for t in tomorrow)
@@ -201,18 +212,31 @@ def day_targets(
         )
     else:
         reason = ""
+    if raised:
+        note = "Raised to the top of the range this week, since intake was well under what you burned."
+        reason = f"{reason} {note}" if reason else note
     during = [session_fuelling(t.minutes, weight_kg, settings) for t in today if t.sport != "other"]
     during_g = [f.carbs_total_g for f in during if f.carbs_total_g]
     return DayTargets(
         day=day,
         band=band,
         weight_kg=weight_kg,
-        carbs_g=grams((band.low, band.high), weight_kg),
+        carbs_g=grams((band.high if raised else band.low, band.high), weight_kg),
         protein_g=grams(PROTEIN_G_PER_KG, weight_kg),
         long_day=long_day,
         reason=reason,
         during_g=(sum(g[0] for g in during_g), sum(g[1] for g in during_g)) if during_g else None,
+        raised=raised,
     )
+
+
+def raised_weeks(store: Store) -> set[date]:
+    """Mondays of the weeks whose carbohydrate targets the under-fuelling rule raised (and that wasn't undone)."""
+    return {
+        monday
+        for monday in store.schedules()
+        if any(c.carbs for c in store.edits(monday).active(ChangeKind.HOURS) if c.rule is Rule.FUELLING)
+    }
 
 
 def next_long_note(training: Mapping[date, list[Training]], day: date, days_ahead: int = 7) -> str:
@@ -343,17 +367,22 @@ def current_weight(trend: Mapping[date, float], settings: Settings, today: date)
     return settings.body_weight_kg
 
 
-def fast_loss(trend: Mapping[date, float], today: date) -> tuple[float, float] | None:
-    """(from, to) kg when the trend fell more than 1% a week in each of the last two weeks, else None."""
+def fast_loss(
+    trend: Mapping[date, float],
+    today: date,
+    share: float = FAST_LOSS_SHARE_PER_WEEK,
+    weeks: int = FAST_LOSS_WEEKS,
+) -> tuple[float, float] | None:
+    """(from, to) kg when the trend fell more than ``share`` a week in each of the last ``weeks`` weeks, else None."""
     known = sorted(d for d in trend if d <= today)
     if not known:
         return None
     end = known[-1]
-    points = [end - timedelta(days=7 * i) for i in range(FAST_LOSS_WEEKS, -1, -1)]
+    points = [end - timedelta(days=7 * i) for i in range(weeks, -1, -1)]
     if any(p not in trend for p in points):
         return None
     for a, b in zip(points, points[1:], strict=False):
-        if trend[b] > trend[a] * (1 - FAST_LOSS_SHARE_PER_WEEK):
+        if trend[b] > trend[a] * (1 - share):
             return None
     return trend[points[0]], trend[points[-1]]
 
@@ -387,6 +416,7 @@ class EnergyDay:
     expenditure: float
     from_source: bool  # MacroFactor's expenditure, not the estimate
     training: float  # calories of synced activities
+    limit: float = LOW_BALANCE_KCAL  # a balance under this is "well under"
 
     @property
     def balance(self) -> float:
@@ -394,7 +424,7 @@ class EnergyDay:
 
     @property
     def low(self) -> bool:
-        return self.balance < LOW_BALANCE_KCAL
+        return self.balance < self.limit
 
 
 def energy_days(
@@ -404,19 +434,44 @@ def energy_days(
     settings: Settings,
 ) -> dict[date, EnergyDay]:
     out: dict[date, EnergyDay] = {}
+    limit = -settings.adaptation.low_balance_kcal
     for d in days:
         if d.calories_kcal is None:
             continue
         training = training_kcal.get(d.day, 0.0)
         if d.expenditure_kcal is not None:
-            out[d.day] = EnergyDay(d.day, d.calories_kcal, d.expenditure_kcal, True, training)
+            out[d.day] = EnergyDay(d.day, d.calories_kcal, d.expenditure_kcal, True, training, limit)
             continue
         weight = trend.get(d.day) or current_weight(trend, settings, d.day)
         if weight is None:
             continue
         estimate = resting_estimate(weight, settings.body_fat_percent) + training
-        out[d.day] = EnergyDay(d.day, d.calories_kcal, estimate, False, training)
+        out[d.day] = EnergyDay(d.day, d.calories_kcal, estimate, False, training, limit)
     return out
+
+
+def low_days(energy: Mapping[date, EnergyDay], last: date) -> list[date]:
+    """The days of the 7 ending ``last`` when intake was well under expenditure."""
+    week = [last - timedelta(days=i) for i in range(6, -1, -1)]
+    return [d for d in week if d in energy and energy[d].low]
+
+
+def under_fuelled(store: Store, today: date) -> list[date]:
+    """The low days of the last 7 (up to yesterday) when there are enough of them for the warning, else []."""
+    settings = store.settings()
+    health_import.ensure_tables(store)
+    rows = health_import.daily(store)
+    if not rows:
+        return []
+    last = today - timedelta(days=1)
+    first = last - timedelta(days=6)
+    trend = weight_trend(rows)
+    window = [r for r in rows if first <= r.day <= last]
+    energy = energy_days(
+        window, training_kcal_by_day(store.activities_between(first, today), settings), trend, settings
+    )
+    low = low_days(energy, last)
+    return low if len(low) >= settings.adaptation.low_days else []
 
 
 def energy_availability(
@@ -491,12 +546,14 @@ def _day_labels(f: Frame, days: list[date], centre: Callable[[int], float]) -> l
     return out
 
 
-def balance_chart(days: list[date], energy: Mapping[date, EnergyDay], f: Frame) -> dict:
+def balance_chart(
+    days: list[date], energy: Mapping[date, EnergyDay], f: Frame, limit: float = LOW_BALANCE_KCAL
+) -> dict:
     slot = (f.right - f.left) / len(days)
     zero = (f.top + f.bottom) / 2
     scale = (f.bottom - f.top) / 2 / BALANCE_LIMIT
     grid = [
-        {"y": _r(zero - v * scale), "label": f"{v:+d}".replace("-", "−") if v else "0", "limit": v == LOW_BALANCE_KCAL}
+        {"y": _r(zero - v * scale), "label": f"{v:+d}".replace("-", "−") if v else "0", "limit": v == limit}
         for v in (-1000, -500, 0, 500, 1000)
     ]
     bars = []
@@ -585,6 +642,7 @@ class Page:
     updated: str = ""
     warning: dict | None = None
     weight_warning: dict | None = None
+    weight_rule: str = ""  # when the weight warning shows
     stats: list[dict] = field(default_factory=list)
     balance_note: str = ""
     carbs_note: str = ""
@@ -625,7 +683,8 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
     trend = weight_trend(rows)
     weight = current_weight(trend, settings, today)
     training = training_by_day(store.schedules().values())
-    targets_today = day_targets(training, today, weight, settings) if weight else None
+    raised = raised_weeks(store)
+    targets_today = day_targets(training, today, weight, settings, monday_of(today) in raised) if weight else None
     window = [r for r in rows if first <= r.day <= last]
     if not rows:
         return Page(True, first, last, weight, targets_today)
@@ -641,27 +700,28 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
     for d in days:
         w = trend.get(d) or weight
         if w and d in planned:
-            targets[d] = day_targets(training, d, w, settings)
+            targets[d] = day_targets(training, d, w, settings, monday_of(d) in raised)
 
+    rules = settings.adaptation
     p = Page(False, first, last, weight, targets_today)
+    p.weight_rule = _weight_rule(rules)
     p.sources = f"From {sources}"
     p.updated = _updated(store, now, settings)
 
     # Under-fuelling: well under expenditure on 3 or more of the last 7 days.
-    week = [last - timedelta(days=i) for i in range(6, -1, -1)]
-    low_days = [d for d in week if d in energy and energy[d].low]
-    if len(low_days) >= LOW_DAYS_IN_WEEK:
+    low = low_days(energy, last)
+    if len(low) >= rules.low_days:
         low_weeks = 0
         for k in range(1, 4):
-            span = [last - timedelta(days=7 * k + i) for i in range(7)]
-            if sum(1 for d in span if d in energy and energy[d].low) >= LOW_DAYS_IN_WEEK:
+            if len(low_days(energy, last - timedelta(days=7 * k))) >= rules.low_days:
                 low_weeks += 1
             else:
                 break
         weeks_low = low_weeks + 1 >= LOW_WEEKS_FOR_PROFESSIONAL
         p.warning = {
-            "title": f"You ate well under what you burned on {len(low_days)} of the last 7 days",
-            "body": f"More than {-LOW_BALANCE_KCAL} kcal under on {_join_days(low_days)}. "
+            "title": f"You ate well under what you burned on {len(low)} of the last 7 days",
+            "body": f"More than {rules.low_balance_kcal} kcal under on {_join_days(low)}. "
+            + fuelling_plan_change(store, today)
             + (
                 f"It has been like this for {low_weeks + 1} weeks: a sports dietitian or your doctor can help "
                 "you fuel the training."
@@ -729,16 +789,16 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
             )
     for size in ("desktop", "phone"):
         if energy:
-            p.charts[f"balance_{size}"] = balance_chart(days, energy, BALANCE[size])
+            p.charts[f"balance_{size}"] = balance_chart(days, energy, BALANCE[size], -rules.low_balance_kcal)
         if carbs:
             p.charts[f"carbs_{size}"] = carbs_chart(days, carbs, targets, CARBS[size])
         if weighed or in_window:
             p.charts[f"weight_{size}"] = weight_chart(days, weighed, in_window, WEIGHT[size])
 
-    loss = fast_loss(trend, last)
+    loss = fast_loss(trend, last, rules.fast_loss_percent / 100, rules.fast_loss_weeks)
     if loss:
         p.weight_warning = {
-            "title": "Your weight dropped more than 1% a week for two weeks",
+            "title": f"Your weight dropped {p.weight_rule}",
             "body": f"The 7-day average went from {_kg(loss[0])} to {_kg(loss[1])} kg. Losing weight fast during "
             "heavy training can cost recovery. If it isn't intended, eat more around training; a sports dietitian "
             "can help.",
@@ -776,6 +836,25 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
     return p
 
 
+def _weight_rule(rules: AdaptationThresholds) -> str:
+    """When the weight warning shows: "more than 1% a week for two weeks"."""
+    share = f"more than {rules.fast_loss_percent:g}%"
+    if rules.fast_loss_weeks == 1:
+        return f"{share} in a week"
+    count = {2: "two", 3: "three", 4: "four"}.get(rules.fast_loss_weeks, str(rules.fast_loss_weeks))
+    return f"{share} a week for {count} weeks"
+
+
+def fuelling_plan_change(store: Store, today: date) -> str:
+    """The banner's sentence on what the plan did about under-fuelling, when the rule's change stands."""
+    monday = monday_of(today)
+    for week in (monday + timedelta(days=7), monday):
+        change = store.edits(week).change(Rule.FUELLING.value)
+        if change is not None and not change.undone:
+            return "Carbohydrate targets are raised a little, and next week's hours won't go up. "
+    return ""
+
+
 def signed_kg(x: float) -> str:
     return ("+" if round(x, 1) > 0 else "") + _kg(x)
 
@@ -786,7 +865,8 @@ def fuelling_today(store: Store, today: date) -> DayTargets | None:
     weight = current_weight(weight_trend(health_import.daily(store)), settings, today)
     if weight is None:
         return None
-    return day_targets(training_by_day(store.schedules().values()), today, weight, settings)
+    raised = monday_of(today) in raised_weeks(store)
+    return day_targets(training_by_day(store.schedules().values()), today, weight, settings, raised)
 
 
 def install(app: FastAPI, store: Store, templates: Jinja2Templates, today: Callable[[], date]) -> None:

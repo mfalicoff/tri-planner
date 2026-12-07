@@ -11,7 +11,7 @@ Sources were checked against PubMed or the publisher on 2026-12-06.
 | About 80% of training easy | Elite endurance athletes do about 80% of sessions at low intensity [2]; runners who added easy volume raced faster [3]. Polarised training beat threshold training in small trials [4, 5], but across studies polarised and pyramidal splits come out about equal [6, 7]. The plan's split is pyramidal. | Good |
 | Phases from general to race-specific; 3 loading weeks and 1 recovery week | Periodisation is long-standing coaching practice. The fitness–fatigue model [8] explains why recovery weeks let fitness show. The 3:1 rhythm itself is convention. | Moderate for phases; weak for 3:1 |
 | Two-week taper, volume cut 40–60%, intensity and frequency kept | Meta-analysis of tapering [1]. | Good |
-| Ramp and fatigue limits (fitness +7 a week, form below −30) | Built on the fitness–fatigue model [8]. The thresholds are rules of thumb; a related load ratio is unreliable for injury prediction [9]. | Weak: settings |
+| Ramp and fatigue limits (fitness +7 a week, form below −30) | Built on the fitness–fatigue model [8]. The thresholds are rules of thumb; a related load ratio is unreliable for injury prediction [9]. How the plan reacts is in [Adapting the plan](#adapting-the-plan). | Weak: settings |
 | Swim threshold sets at CSS | Critical swim speed tracks the lactate threshold (r = 0.95) and 400 m speed [10, 11]. | Good |
 | Bricks in Build and Peak | Running after cycling costs 1.6–11.6% more energy and changes stride in many triathletes [12, 13]. Direct evidence that bricks improve race results is missing. | Moderate |
 | Long-session caps (run about 2 h, ride about 4 h for a 70.3) | Coaching convention, to limit injury risk and recovery cost. | Weak: settings |
@@ -110,9 +110,22 @@ Nutrition supports the training; it never sets volume or prescribes a diet. Word
 | Fluids 0.4–0.8 L/h, adjusted by sweat rate | Individual plans that keep losses under 2% of body weight [20, 24]; overdrinking risks low blood sodium. | Good |
 | Fluids from a sweat test: drink enough to keep a session's loss under 2% of body weight, and no more than the sweat rate | Weight before and after, plus what was drunk, estimates sweat loss [24]. | Good |
 | Energy balance from a resting estimate when no source sends expenditure: Cunningham (500 + 22 kcal/kg fat-free mass) with a body-fat percentage, otherwise about 24 kcal/kg, times 1.3 for daily living, plus the watch's training calories | Cunningham's equation suits athletes [42]; the daily-living factor and the per-kg figure are rules of thumb. MacroFactor's own expenditure estimate is used when the export has it. | Weak: an estimate |
-| Under-fuelling note: more than 500 kcal under expenditure on 3 of the last 7 days; after 3 weeks of that, it suggests a sports dietitian or doctor more firmly | Thresholds are judgment calls; low intake over weeks is what matters for REDs [26]. | Weak: rule of thumb |
+| Under-fuelling note: more than 500 kcal under expenditure on 3 of the last 7 days; after 3 weeks of that, it suggests a sports dietitian or doctor more firmly. The plan also reacts ([Adapting the plan](#adapting-the-plan)) | Thresholds are judgment calls; low intake over weeks is what matters for REDs [26]. | Weak: rule of thumb |
 | Weight warning when the 7-day average falls more than 1% a week for two weeks | A common guide for limiting lean-mass loss in athletes [43]. | Moderate |
 | Low energy availability note under about 30 kcal/kg of fat-free mass | IOC consensus on relative energy deficiency in sport [25, 26]. The figure comes from short studies in women [27]; it is a guide, not a diagnostic cut-off, and is likely lower for men [26]. Never present it as a hard limit. | Concept good; number is a guide |
+
+## Adapting the plan
+
+After each sync and import the app checks these rules (`src/tri_planner/adaptation.py`) and re-plans the rest of the week, or next week, when one fires. Every change shows under "Changes the app made" on the week page with its reason, and the athlete can undo it; an undone change stays undone. Rules never change a day that is over. Every threshold is a setting (`Settings.adaptation`, "When the plan adapts" in Settings).
+
+| Rule | When | What the plan does | Backing | Evidence |
+| --- | --- | --- | --- | --- |
+| Missed session | A key session has no matching activity by the end of its day. Each sport counts as tracked only from the first day a data source covers it (a watch covers every sport, a workout log only strength), so missing data is never a miss | Moves it to the first open slot of the week that fits under the scheduler's rules; if none fits, it stays missed. Other missed sessions are not made up | Coaching practice: make up the sessions that carry the week's purpose, skip easy volume rather than cram it. Hard days still don't go back to back. | Weak: convention |
+| Low readiness | Red today, or yellow or red 2 days running | Today's hard sessions become easy sessions of the same length | HRV-guided training lowered intensity on low-HRV days and did at least as well as fixed plans in small trials [17, 18, 19]. The readiness score behind it is the app's own heuristic ([Readiness](#readiness)). | Moderate for the idea; the trigger is judgment |
+| Deep fatigue | Form under −30 | Cuts next week's hours by 10% | Fitness–fatigue model [8]; the floor and the 10% are rules of thumb, and load ratios predict injury poorly [9]. Fitness and fatigue are judged only after 42 days of synced training, since both start from zero. | Weak: settings |
+| Fast ramp | Fitness up more than 7 in 7 days | Holds next week at this week's hours | Same model and caveats [8, 9]. | Weak: settings |
+| Under-fuelling | More than 500 kcal under expenditure on 3 of the last 7 days | Holds next week at this week's hours and moves its carbohydrate targets to the top of each day's range (5–7 g/kg becomes 7), which stays inside the published ranges [20] | Low energy availability over time harms health and performance (REDs) [25, 26]; more carbohydrate around training is the first step the position stands give [20]. Holding volume avoids raising the energy need while intake is low. The thresholds are judgment. | Concept good; thresholds weak |
+| Weight dropping | 7-day average down more than 1% a week for two weeks | Warns on the Nutrition page; the plan doesn't change | [43] | Moderate |
 
 ## Sources
 

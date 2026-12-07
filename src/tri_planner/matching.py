@@ -13,7 +13,9 @@ local day it started on, so a ride that crosses midnight counts on the day it be
 - Anything else is unplanned, shown in the slot it started in.
 
 A session whose day is over with nothing matched is missed; one matched with under 70% of its planned time
-is partly done. Days before ``tracked_from`` (before any activity was synced) have no done or missed state.
+is partly done. Each sport is tracked from the first day a data source covers it (``tracked_by_sport``): before
+it, a session of that sport has no done or missed state. A source that synced anything but strength (a watch)
+covers every sport from its first activity; one that only synced strength (a workout log) covers strength only.
 """
 
 from __future__ import annotations
@@ -113,14 +115,51 @@ def tri_minutes_by_week(activities: list[Activity], tz: tzinfo) -> dict[date, in
     return {monday: _minutes(seconds) for monday, seconds in weeks.items()}
 
 
+# What each kind of planned item needs tracked before it can be missed. Other activities need a watch.
+OTHER = "other"
+ALL_SPORTS = (*TRI_SPORTS, "strength", OTHER)
+
+
+def tracked_by_sport(first_days: dict[tuple[str, str], date]) -> dict[str, date]:
+    """The first day each sport is tracked, from each source's first day per sport (`Store.first_days`).
+
+    A source that synced anything but strength (a watch) covers every sport from its first activity; a source
+    with only strength (a workout log) covers strength only.
+    """
+    tracked: dict[str, date] = {}
+    sources = {source for source, _ in first_days}
+    for source in sources:
+        mine = {sport: day for (s, sport), day in first_days.items() if s == source}
+        if any(sport != "strength" for sport in mine):
+            covered = dict.fromkeys(ALL_SPORTS, min(mine.values()))
+        else:
+            covered = mine
+        for sport, day in covered.items():
+            if sport not in tracked or day < tracked[sport]:
+                tracked[sport] = day
+    return tracked
+
+
+def _tracked(tracked_from: date | dict[str, date] | None, sport: str) -> date | None:
+    if not isinstance(tracked_from, dict):
+        return tracked_from
+    if sport == Sport.BRICK.value:
+        days = [tracked_from[s] for s in ("bike", "run") if s in tracked_from]
+        return min(days) if days else None
+    return tracked_from.get(sport)
+
+
 def match_week(
     schedule: Schedule,
     activities: list[Activity],
     tz: tzinfo,
     today: date,
-    tracked_from: date | None = None,
+    tracked_from: date | dict[str, date] | None = None,
 ) -> WeekActuals:
-    """Match the week's activities to its sessions and other activities. Activities outside the week are ignored."""
+    """Match the week's activities to its sessions and other activities. Activities outside the week are ignored.
+
+    ``tracked_from`` is one first tracked day for everything, or one per sport (`tracked_by_sport`).
+    """
     by_day: dict[int, list[Activity]] = defaultdict(list)
     for a in sorted(activities, key=lambda a: a.start):
         offset = (local_day(a, tz) - schedule.week_start).days
@@ -150,11 +189,15 @@ def match_week(
     )
     for p in schedule.placements:
         actuals.sessions[p.session.id] = _result(
-            p.minutes, matched.get(p.session.id, []), schedule.week_start + timedelta(days=p.day), today, tracked_from
+            p.minutes,
+            matched.get(p.session.id, []),
+            schedule.week_start + timedelta(days=p.day),
+            today,
+            _tracked(tracked_from, p.session.sport.value),
         )
     for key, acts in fixed.items():
         event = next(f for f in schedule.fixed if (f.day, f.slot) == key)
-        actuals.fixed[key] = _result(event.minutes, acts, None, today, tracked_from)
+        actuals.fixed[key] = _result(event.minutes, acts, None, today, _tracked(tracked_from, OTHER))
     return actuals
 
 
