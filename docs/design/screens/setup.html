@@ -22,7 +22,18 @@
   .split-bar { display: flex; height: 28px; border-radius: var(--radius-sm); overflow: hidden; font-size: var(--text-xs); font-weight: 700; }
   .split-bar > span { display: flex; align-items: center; justify-content: center; color: #fff; background: var(--c); white-space: nowrap; overflow: hidden; }
   @media (prefers-color-scheme: dark) { .split-bar > span { color: var(--bg); } }
-  .slots-table .input { min-height: 40px; width: 4.5em; }
+  .patterns { display: grid; gap: var(--s2); }
+  @media (min-width: 600px) { .patterns { grid-template-columns: 1fr 1fr; } }
+  .pattern { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3); min-height: var(--tap); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
+  .pattern > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+  .pattern .radio { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); }
+  .pattern[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  .pattern[aria-checked="true"] .radio { border: 5px solid var(--accent); }
+  .pattern[aria-checked="true"] strong { color: var(--accent-ink); }
+  .win-list { display: grid; gap: var(--s2); }
+  .win-row { display: flex; align-items: center; gap: var(--s3); }
+  .win-name { width: 5.5em; font-weight: 600; font-size: var(--text-sm); }
+  .win-row .input.time { width: 5em; min-height: 40px; font-variant-numeric: tabular-nums; }
   .facility { display: flex; flex-direction: column; gap: var(--s2); padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
   .activity { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
   .summary-list { list-style: none; margin: 0; padding: 0; }
@@ -72,7 +83,7 @@
         <span class="hint">Most people training for a 70.3 do 8–14. The plan ramps from the low end to the high end.</span>
       </div>
       <div class="field"><span class="label">Your plan</span>
-        <div class="phase-preview"><span style="flex: 3"><strong>Prep</strong>3 wk</span><span style="flex: 13"><strong>Base</strong>13 wk</span><span style="flex: 8"><strong>Build</strong>8 wk</span><span style="flex: 2"><strong>Peak</strong>2</span><span style="flex: 2"><strong>Taper</strong>2</span></div>
+        <div class="phase-preview"><span style="flex: 4"><strong>Prep</strong>4 wk</span><span style="flex: 12"><strong>Base</strong>12 wk</span><span style="flex: 8"><strong>Build</strong>8 wk</span><span style="flex: 2"><strong>Peak</strong>2</span><span style="flex: 2"><strong>Taper</strong>2</span></div>
       </div>
   </div>
 </main>
@@ -113,20 +124,30 @@
   <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span><span></span><span></span></div>
   <p class="eyebrow">Step 4 of 7 · Weekly routine</p>
   <h1>When are you free to train?</h1>
-  <p class="lead">Minutes free in each part of a usual day. Adjust single days below.</p>
+  <p class="lead">Pick the pattern closest to your week, then set the times. The plan puts sessions inside these windows. You can change single days later in Settings.</p>
   <div class="card">
-      <div class="table-wrap">
-        <table class="table slots-table">
-          <thead><tr><th></th><th>Morning</th><th>Midday</th><th>Evening</th></tr></thead>
-          <tbody>
-            <tr><td class="strong">Weekdays</td><td><input class="input" value="90"></td><td><input class="input" value="45"></td><td><input class="input" value="90"></td></tr>
-            <tr><td class="strong">Weekends</td><td><input class="input" value="240"></td><td><input class="input" value="120"></td><td><input class="input" value="60"></td></tr>
-            <tr><td class="strong">Friday</td><td><input class="input" value="60"></td><td><input class="input" value="0"></td><td><input class="input" value="0"></td></tr>
-          </tbody>
-        </table>
+      <div class="field"><span class="label">Your usual week</span>
+        <div class="patterns" role="radiogroup">
+          <span class="pattern" aria-checked="true"><span class="radio"></span><span><strong>Before and after work</strong><span class="muted small">A morning and an evening window on weekdays</span></span></span>
+          <span class="pattern"><span class="radio"></span><span><strong>Mornings only</strong><span class="muted small">One early window every day</span></span></span>
+          <span class="pattern"><span class="radio"></span><span><strong>Lunch and evening</strong><span class="muted small">A midday break and an evening window</span></span></span>
+          <span class="pattern"><span class="radio"></span><span><strong>My own times</strong><span class="muted small">Start from an empty week</span></span></span>
+        </div>
       </div>
-      <p class="hint small muted">Minutes. Morning is 6:00–9:00, midday 11:00–14:00, evening 17:00–21:00.</p>
-      <div><button class="btn btn-sm"><i class="i i-plus"></i>Adjust a single day</button></div>
+      <div class="field"><span class="label">Weekdays</span>
+        <div class="win-list">
+          <div class="win-row"><span class="win-name">Morning</span><div class="input-group"><input class="input time" value="5:45" aria-label="Morning from"><span class="unit">to</span><input class="input time" value="8:30" aria-label="Morning to"></div></div>
+          <div class="win-row"><span class="win-name">Evening</span><div class="input-group"><input class="input time" value="17:30" aria-label="Evening from"><span class="unit">to</span><input class="input time" value="21:00" aria-label="Evening to"></div></div>
+        </div>
+      </div>
+      <div class="field"><span class="label">Weekends</span>
+        <div class="win-list">
+          <div class="win-row"><span class="win-name">Morning</span><div class="input-group"><input class="input time" value="7:00" aria-label="Morning from"><span class="unit">to</span><input class="input time" value="12:00" aria-label="Morning to"></div></div>
+          <div class="win-row"><span class="win-name">Evening</span><div class="input-group"><input class="input time" value="16:00" aria-label="Evening from"><span class="unit">to</span><input class="input time" value="20:00" aria-label="Evening to"></div></div>
+        </div>
+      </div>
+      <div><button class="btn btn-sm btn-quiet"><i class="i i-plus"></i>Add a window</button></div>
+      <div class="field"><span class="label">Most sessions in a day</span><div class="stepper"><span><i class="i i-minus"></i></span><span class="value">3</span><span><i class="i i-plus"></i></span></div><span class="hint">1 to 4. Other activities, like a hockey game, count.</span></div>
   </div>
 </main>
 <footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
