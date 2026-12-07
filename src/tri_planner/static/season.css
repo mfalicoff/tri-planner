@@ -77,3 +77,11 @@
 .split td:first-child { font-weight: 600; }
 .split tfoot td { font-weight: 700; border-top: 2px solid var(--line-strong); border-bottom: 0; }
 @media (max-width: 899px) { .split .dist { display: none; } }
+/* Phone: the week, its phase and the hours planned and done fit the screen. */
+@media (max-width: 899px) {
+  .table.season .wide, .table.season .bar-col { display: none; }
+  .table.season td, .table.season th { padding-left: var(--s2); padding-right: var(--s2); }
+  .table.season td:nth-child(3) { white-space: normal; }
+  .table.season td:nth-child(3) .badge { height: 20px; padding: 0 6px; font-size: 11px; }
+  .table.season td:nth-last-child(2), .table.season th:nth-last-child(2) { padding-right: var(--s4); }
+}

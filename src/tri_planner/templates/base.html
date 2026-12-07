@@ -1,6 +1,7 @@
 {# The app chrome drawn in docs/design (tokens.css): the header with the brand and Settings, and the main tabs, at
    the bottom on phone and in the top bar on desktop. Pages set `tab` to the current tab ("settings" marks the
-   Settings button) and add their own stylesheet in the `styles` block. #}
+   Settings button), add their own stylesheet in the `styles` block, and put their title in the `head` block: the
+   Garmin key banner goes under it, as docs/design/screens/states.html draws it. #}
 <!doctype html>
 <html lang="en">
 <head>
@@ -23,6 +24,7 @@
   {% endfor %}
 </nav>
 <main class="page">
+  {% block head %}{% endblock %}
   {% include "_garmin_expiry.html" %}
   {% block content %}{% endblock %}
 </main>

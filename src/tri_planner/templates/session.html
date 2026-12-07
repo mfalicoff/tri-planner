@@ -15,12 +15,14 @@
 </section>
 {%- endmacro %}
 
-{% block content %}
+{% block head %}
 {% if back == "today" %}
 <a class="back" href="/today"><i class="i i-chevron-left" aria-hidden="true"></i>Today</a>
 {% else %}
 <a class="back" href="/week/{{ week.start.isoformat() }}"><i class="i i-chevron-left" aria-hidden="true"></i>Week {{ week.number }}</a>
 {% endif %}
+{% endblock %}
+{% block content %}
 <div class="hero s-{{ c.sport }}{% if c.hard %} is-hard{% endif %}">
   <span class="sport-icon"><i class="i i-{{ c.icon }}" aria-hidden="true"></i></span>
   <div>

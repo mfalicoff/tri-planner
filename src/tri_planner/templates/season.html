@@ -2,7 +2,7 @@
 {% set tab = "season" %}
 {% block styles %}<link rel="stylesheet" href="/static/season.css">{% endblock %}
 {% block title %}Season · Tri Planner{% endblock %}
-{% block content %}
+{% block head %}
 <div class="race-head">
   <div>
     <h1>{{ settings.race_name }}</h1>
@@ -15,6 +15,8 @@
   </div>
   {% endif %}
 </div>
+{% endblock %}
+{% block content %}
 <p class="muted season-lead">{{ rows|length }} weeks from {{ settings.plan_start.strftime("%B %-d, %Y") }}.
   Weekly triathlon hours, not counting strength and other activities.</p>
 
@@ -47,15 +49,15 @@
 {% endif %}
 <div class="table-wrap">
 <table class="table season">
-  <thead><tr><th>Week</th><th>Starts</th><th>Phase</th><th class="num">Target</th><th class="num">Planned</th>{% if tracked %}<th class="num">Done</th>{% endif %}<th class="bar-col"></th></tr></thead>
+  <thead><tr><th>Week</th><th class="wide">Starts</th><th>Phase</th><th class="num wide">Target</th><th class="num">Planned</th>{% if tracked %}<th class="num">Done</th>{% endif %}<th class="bar-col"></th></tr></thead>
   <tbody>
   {% for r in rows %}
     {% set w = r.week %}
     <tr class="{% if r.current %}current{% endif %}{% if r.past %} past{% endif %}">
       <td><a href="/week/{{ w.start.isoformat() }}">{{ w.number }}</a></td>
-      <td>{{ w.start.strftime("%b %-d") }}</td>
+      <td class="wide">{{ w.start.strftime("%b %-d") }}</td>
       <td>{{ w.phase.value }}{% if w.recovery %} <span class="badge">Recovery</span>{% endif %}{% if w.test %} <span class="badge badge-outline">Test</span>{% endif %}{% if w.race_week %} <span class="badge badge-key">Race</span>{% endif %}</td>
-      <td class="num">{{ "%g"|format(w.hours) }} h</td>
+      <td class="num wide">{{ "%g"|format(w.hours) }} h</td>
       <td class="num">{% if r.planned is not none %}{{ "%.1f"|format(r.planned) }} h{% if r.dropped %} <span class="badge badge-warn">{{ r.dropped }} dropped</span>{% endif %}{% elif r.past %}<span class="muted">Past, not planned</span>{% else %}<span class="muted">–</span>{% endif %}</td>
       {% if tracked %}<td class="num">{% if r.done is not none %}{{ "%.1f"|format(r.done) }} h{% else %}<span class="muted">–</span>{% endif %}</td>{% endif %}
       <td class="bar-col"><div class="bar{% if w.recovery %} light{% endif %}{% if w.race_week %} race{% endif %}" style="width: {{ (w.hours / max_hours * 100)|round(1) }}%"></div>

@@ -33,14 +33,15 @@
 </section>
 {%- endmacro %}
 
-{% block content %}
+{% block head %}
 <div class="page-head">
   <div>
     <h1>Today</h1>
     <p>{{ date }}{% if week %} · Week {{ week.number }} of {{ total_weeks }}, {{ week.phase.value }}{% if week.race_week %}, race week{% elif week.recovery %}, recovery week{% endif %}{% endif %}</p>
   </div>
 </div>
-
+{% endblock %}
+{% block content %}
 {% for name in missed %}
 <div class="banner banner-warn" style="margin-bottom: var(--s4)">
   <i class="i i-x" aria-hidden="true"></i>

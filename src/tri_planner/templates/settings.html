@@ -2,7 +2,7 @@
 {% set tab = "settings" %}
 {% block styles %}<link rel="stylesheet" href="/static/settings.css"><script src="/static/settings-nav.js" defer></script>{% endblock %}
 {% block title %}Settings · Tri Planner{% endblock %}
-{% block content %}
+{% block head %}
 <div class="page-head">
   <div>
     <h1>Settings</h1>
@@ -13,7 +13,8 @@
     <form method="post" action="/sign-out"><button class="btn btn-sm btn-quiet">Sign out</button></form>
   </div>
 </div>
-
+{% endblock %}
+{% block content %}
 <div class="settings-layout">
   <nav class="side-nav" aria-label="Settings sections">
     <ul>

@@ -3,7 +3,7 @@
 {% set tab = "nutrition" %}
 {% block title %}Nutrition · Tri Planner{% endblock %}
 {% block styles %}<link rel="stylesheet" href="/static/nutrition.css">{% endblock %}
-{% block content %}
+{% block head %}
 {% if p.empty %}
   <div class="page-head">
     <div>
@@ -11,6 +11,18 @@
       <p>Last 4 weeks</p>
     </div>
   </div>
+{% else %}
+  <div class="page-head">
+    <div>
+      <h1>Nutrition</h1>
+      <p>Last 4 weeks · {{ p.first.strftime("%B") }} {{ p.first.day }} – {{ p.last.strftime("%B") }} {{ p.last.day }}</p>
+    </div>
+    <span class="muted small">{{ p.sources }}{% if p.updated %} · {{ p.updated }}{% endif %}</span>
+  </div>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% if p.empty %}
   <div class="grid grid-main">
     <section class="card empty" aria-labelledby="empty-h">
       <span class="light"><i class="i i-nutrition"></i></span>
@@ -43,13 +55,6 @@
     </section>
   </div>
 {% else %}
-  <div class="page-head">
-    <div>
-      <h1>Nutrition</h1>
-      <p>Last 4 weeks · {{ p.first.strftime("%B") }} {{ p.first.day }} – {{ p.last.strftime("%B") }} {{ p.last.day }}</p>
-    </div>
-    <span class="muted small">{{ p.sources }}{% if p.updated %} · {{ p.updated }}{% endif %}</span>
-  </div>
 
   {% for w in [p.warning, p.weight_warning] if w %}
   <div class="banner banner-warn" role="status">
