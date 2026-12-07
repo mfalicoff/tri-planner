@@ -12,6 +12,12 @@
   <div class="card-head"><h3 id="workout-h">Workout</h3>{% if c.workout.basis %}<span class="muted small num">{{ c.workout.basis }}</span>{% endif %}</div>
   {% if not c.result.status %}{{ parts.profile(c.workout, c.sport) }}{% endif %}
   {{ parts.steps(c.workout, not c.result.status, marks) }}
+  {% if versions %}
+  <form class="cluster version-row" method="post" action="/session/{{ week.start.isoformat() }}/{{ c.placement.session.id }}/version{% if back == 'today' %}?from=today{% endif %}">
+    <button class="btn btn-sm btn-quiet"><i class="i i-refresh" aria-hidden="true"></i>Try another version</button>
+    <span class="muted small">Version {{ versions[0] }} of {{ versions[1] }}, same load</span>
+  </form>
+  {% endif %}
 </section>
 {%- endmacro %}
 

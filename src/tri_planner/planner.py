@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import zlib
 from dataclasses import replace
 from datetime import date
 from enum import StrEnum
@@ -9,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field, model_validator
 
-from .plan import Intensity, Session, Sport, Week, race_type, sessions_for
+from .plan import Intensity, Phase, Session, Sport, Week, race_type, season, sessions_for
 from .scheduler import (
     SLOTS,
     DayBefore,
@@ -22,6 +23,7 @@ from .scheduler import (
     solve,
 )
 from .settings import LEGACY_HOCKEY, Settings, SlotName
+from .workouts import variant_count
 
 if TYPE_CHECKING:
     from .matching import WeekActuals
@@ -104,6 +106,8 @@ class WeekEdits(BaseModel):
     blocked: list[BlockedSlot] = Field(default_factory=list)
     changes: list[Change] = Field(default_factory=list)
     keep: list[Keep] = Field(default_factory=list)
+    # "Try another version": the workout version the athlete picked for a session, by session id.
+    variants: dict[str, int] = Field(default_factory=dict)
 
     def active(self, kind: ChangeKind | None = None) -> list[Change]:
         return [c for c in self.changes if not c.undone and (kind is None or c.kind is kind)]
@@ -200,10 +204,49 @@ def adjusted_week(week: Week, edits: WeekEdits | None) -> Week:
 
 
 def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> list[Session]:
-    """The week's sessions after the rules' changes: hours capped, hard sessions made easy."""
+    """The week's sessions after the rules' changes: hours capped, hard sessions made easy, each with the version of
+    its workout this week."""
     sessions = sessions_for(settings, adjusted_week(week, edits))
+    weeks = season(settings)
+    sessions = [replace(s, variant=variant_of(weeks, week, s, edits)) for s in sessions]
     easier = {c.session for c in edits.active(ChangeKind.EASIER)} if edits else set()
     return [easy_version(s) if s.id in easier and s.hard else s for s in sessions]
+
+
+def fixed_week(week: Week) -> bool:
+    """A week whose sessions keep their base version: recovery, test, race and taper weeks stay simple."""
+    return week.recovery or week.test or week.race_week or week.phase is Phase.TAPER
+
+
+def variant_of(weeks: list[Week], week: Week, s: Session, edits: WeekEdits | None = None) -> int:
+    """The version of a session's workout in ``week``: the athlete's pick, else the season's rotation."""
+    n = variant_count(s.name, s.sport)
+    if n < 2:
+        return 0
+    if edits is not None and s.id in edits.variants:
+        return edits.variants[s.id] % n
+    return rotation(weeks, f"{s.name}/{s.id}", n).get(week.index, 0)
+
+
+def rotation(weeks: list[Week], key: str, n: int) -> dict[int, int]:
+    """Week index → version, for ``n`` versions over the season. Deterministic (a re-solve never reshuffles it):
+    fixed weeks take the base version 0, and other weeks step through the versions from a start set by ``key``,
+    never repeating the previous week's and leaving the base for a week next to a fixed one."""
+    out: dict[int, int] = {}
+    turn = zlib.crc32(key.encode()) % n
+    previous = None
+    for i, w in enumerate(weeks):
+        if fixed_week(w):
+            out[w.index] = previous = 0
+            continue
+        next_fixed = i + 1 < len(weeks) and fixed_week(weeks[i + 1])
+        for step in range(n):
+            choice = (turn + step) % n
+            if choice != previous and not (choice == 0 and next_fixed):
+                break
+        out[w.index] = previous = choice
+        turn = choice + 1
+    return out
 
 
 def day_before(previous_week: Schedule | None) -> DayBefore | None:

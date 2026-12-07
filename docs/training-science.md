@@ -72,6 +72,18 @@ Each session's structure (`src/tri_planner/workouts.py`): a warm-up, a main set 
 | Tests: the protocols in the table above, between a warm-up and a cool-down | As above. | As above |
 | A recovery week's hard session, made easy by the plan, is held steady in zone 2 | Recovery weeks drop intensity. | Convention |
 
+
+### Variety
+
+Interval sessions, swims and easy runs with strides come in versions with the same purpose and about the same load, so training isn't the same sessions every week (`variants` in `workouts.py`; the choice in `planner.variant_of`). Sweet spot as 3 × 12, 4 × 9 or 2 × 18 minutes; race-pace intervals in 15-, 10- or 20-minute repeats; tempo as 8-, 12- or 6-minute repeats; CSS sets as 200, 100 or 400 m repeats; endurance swims as 500, 300 or 1,000 m repeats; easy runs with strides, hill strides or a progression finish. A version keeps the base version's work time or metres (its repeats adjusted to the minute), so the stimulus stays the same.
+
+| Part | Backing | Evidence |
+| --- | --- | --- |
+| Varying the sessions | Supporting variety in exercise increased adherence in a randomised experiment, through the variety people perceived [45], and more variety went with more physical activity in a cross-sectional study [46]. Both are in non-athletes. | Weak to moderate for athletes |
+| The stimulus held constant: each version within 10% of the base's stress and its minutes in zones 3 to 5 (or 5 TSS and 4 minutes on short sessions) | Training load and intensity drive adaptation (see "Training load"); keeping them equal means the versions change the session's shape, not the plan. The tolerance is the app's, checked by the tests. | Judgment |
+| Progression first: versions follow the session's planned minutes, which grow through each block | As the plan's phases above. | As above |
+| The version is chosen from the season, not at random: never the same as the week before, the base version in recovery, test, race and taper weeks, and tests and race rehearsals never vary. "Try another version" picks the next one for that session only | Keeps re-solves (weather, adaptation rules) from reshuffling a planned session, and keeps the simpler weeks simple. | Judgment |
+
 Session details show why each session is in the plan, after the week's phase ("Base · builds threshold"). The purposes live with the workout library (`purpose` in `workouts.py`):
 
 | Purpose | Sessions | Backing | Evidence |
@@ -214,3 +226,5 @@ After each sync and import the app checks these rules (`src/tri_planner/adaptati
 42. Cunningham JJ (1980). A reanalysis of the factors influencing basal metabolic rate in normal adults. Am J Clin Nutr 33(11):2372–4. https://doi.org/10.1093/ajcn/33.11.2372
 43. Garthe I, Raastad T, Refsnes PE, Koivisto A, Sundgot-Borgen J (2011). Effect of two different weight-loss rates on body composition and strength and power-related performance in elite athletes. Int J Sport Nutr Exerc Metab 21(2):97–104. https://doi.org/10.1123/ijsnem.21.2.97
 44. Bishop D (2003). Warm up II: performance changes following active warm up and how to structure the warm up. Sports Med 33(7):483–98. https://doi.org/10.2165/00007256-200333070-00002
+45. Sylvester BD, Standage M, McEwan D, et al. (2016). Variety support and exercise adherence behavior: experimental and mediating effects. J Behav Med 39(2):214–24. https://doi.org/10.1007/s10865-015-9688-4
+46. Juvancic-Heltzel JA, Glickman EL, Barkley JE (2013). The effect of variety on physical activity: a cross-sectional study. J Strength Cond Res 27(1):244–51. https://doi.org/10.1519/JSC.0b013e3182518010

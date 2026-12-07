@@ -250,7 +250,7 @@ def for_session(
     """A planned session's watch workouts at its placed length; none for strength."""
     if not is_sent(session):
         return []
-    w = workout(session.name, session.sport, session.intensity, minutes, settings.swim_css_s_per_100m)
+    w = workout(session.name, session.sport, session.intensity, minutes, settings.swim_css_s_per_100m, session.variant)
     return from_workout(session.name, w, settings, effort, fuelling)
 
 

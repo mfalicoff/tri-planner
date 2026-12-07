@@ -169,11 +169,23 @@ def _intervals(
     note: str = "",
     least: int = 2,
     most: int = 12,
+    work: int | None = None,
 ) -> Workout:
-    """Warm up for ``warm`` minutes, as many ``rep``-minute repeats as fit, and cool down for the rest."""
+    """Warm up for ``warm`` minutes, as many ``rep``-minute repeats as fit, and cool down for the rest. With
+    ``work`` (seconds), as many repeats as make up that much work instead: another version of a session."""
     rep_s, rest_s = round(rep * 60), round(rest * 60)
     available = (minutes - warm - cool_least) * 60
-    count, rep_s = _reps(available, rep_s, rest_s, least, most)
+    if work is not None:
+        # About ``rep`` minutes each, adjusted to the minute so the repeats add up to the work; fewer, longer ones
+        # when they don't fit.
+        for count in range(max(1, round(work / rep_s)), 0, -1):
+            rep_s = max(60, round(work / count / 60) * 60)
+            if count * rep_s + (count - 1) * rest_s <= available:
+                break
+        else:
+            return Workout(())
+    else:
+        count, rep_s = _reps(available, rep_s, rest_s, least, most)
     main = Step(Part.MAIN, sport, rep_s, target, label, count, rest_s, rest_target, note)
     cool = minutes * 60 - warm * 60 - main.total_seconds
     steps = [*_warm_up(sport, warm * 60), main]
@@ -273,10 +285,13 @@ def technique(minutes: int, css: int | None = None) -> Workout:
     )
 
 
-def endurance_swim(minutes: int, css: int | None = None) -> Workout:
+def endurance_swim(
+    minutes: int, css: int | None = None, rep: int | None = None, rest: int = 30, metres: int | None = None
+) -> Workout:
     css = css or REFERENCE_CSS_S
-    rep = 500 if minutes >= 50 else 400 if minutes >= 35 else 200
-    one = _piece(Part.MAIN, css, rep, STEADY, "steady", 1, 30)
+    rep = rep or (500 if minutes >= 50 else 400 if minutes >= 35 else 200)
+    one = _piece(Part.MAIN, css, rep, STEADY, "steady", 1, rest)
+    count = max(1, round(metres / rep)) if metres else _count(minutes, 0.7, one)
     return _swim(
         minutes,
         css,
@@ -284,19 +299,23 @@ def endurance_swim(minutes: int, css: int | None = None) -> Workout:
             _piece(Part.WARM_UP, css, 400, EASY_2, "easy"),
             _piece(Part.WARM_UP, css, 50, EASY_2, "drill", 4, 15, plus=DRILL_PLUS_S),
         ],
-        [_repeated(one, _count(minutes, 0.7, one))],
+        [_repeated(one, count)],
         [_piece(Part.COOL_DOWN, css, 200, EASY, "easy choice", cue=RELAXED)],
     )
 
 
-def css_intervals(minutes: int, css: int | None = None) -> Workout:
+def css_intervals(
+    minutes: int, css: int | None = None, rep: int = 200, rest: int = 20, metres: int | None = None
+) -> Workout:
+    """CSS repeats, about 40% of the session; with ``metres``, as many ``rep`` repeats as make up that distance."""
     css = css or REFERENCE_CSS_S
-    one = _piece(Part.MAIN, css, 200, THRESHOLD, "at CSS", 1, 20)
+    one = _piece(Part.MAIN, css, rep, THRESHOLD, "at CSS", 1, rest)
+    count = max(1, round(metres / rep)) if metres else _count(minutes, 0.4, one, 3, 12)
     return _swim(
         minutes,
         css,
         [_piece(Part.WARM_UP, css, 400, EASY_2, "easy"), _piece(Part.WARM_UP, css, 50, TEMPO, "build", 4, 15)],
-        [_repeated(one, _count(minutes, 0.4, one, 3, 12))],
+        [_repeated(one, count)],
         [
             _piece(Part.COOL_DOWN, css, 300, EASY, "easy", cue=RELAXED),
             _piece(Part.COOL_DOWN, css, 200, EASY, "kick", plus=KICK_PLUS_S),
@@ -361,24 +380,34 @@ def swim_test(minutes: int) -> Workout:
 # Bike
 
 
-def sweet_spot(minutes: int) -> Workout:
+def sweet_spot(minutes: int, rep: float = 12, rest: float = 4, work: int | None = None) -> Workout:
     return _intervals(
         Sport.BIKE,
         minutes,
         warm=_clamp(minutes * 0.2, 10, 15),
-        rep=12,
-        rest=4,
+        rep=rep,
+        rest=rest,
         target=SWEET_SPOT,
         label="sweet spot",
         cool_least=8,
         note="Cadence 85–95.",
         most=5,
+        work=work,
     )
 
 
-def race_pace_intervals(minutes: int) -> Workout:
+def race_pace_intervals(minutes: int, rep: float = 15, rest: float = 5, work: int | None = None) -> Workout:
     return _intervals(
-        Sport.BIKE, minutes, warm=15, rep=15, rest=5, target=RACE, label="at race pace", cool_least=10, most=5
+        Sport.BIKE,
+        minutes,
+        warm=15,
+        rep=rep,
+        rest=rest,
+        target=RACE,
+        label="at race pace",
+        cool_least=10,
+        most=5,
+        work=work,
     )
 
 
@@ -434,43 +463,39 @@ def bike_test(minutes: int) -> Workout:
 # Run
 
 
-def strides(minutes: int) -> Workout:
-    """An easy run, then 6 × 20 s strides with a minute's walk, then a short jog."""
-    strides = Step(
-        Part.MAIN,
-        Sport.RUN,
-        20,
-        SPRINT,
-        "strides",
-        6,
-        60,
-        EASY,
-        cue="Fast and relaxed, not a sprint",
-        rest_label="walk",
-    )
+STRIDES_CUE = {"strides": "Fast and relaxed, not a sprint", "hill strides": "Up a gentle hill, quick and tall"}
+
+
+def strides(minutes: int, kind: str = "strides") -> Workout:
+    """An easy run, then 6 × 20 s strides (or hill strides) with a minute's walk, then a short jog. The
+    progression version finishes the easy part with 5 minutes in zone 3 instead of the strides."""
     cool = 3 if minutes < 50 else 5
-    easy = minutes * 60 - cool * 60 - strides.total_seconds
-    return Workout(
-        (
-            Step(Part.MAIN, Sport.RUN, easy, STEADY, "easy"),
-            strides,
-            Step(Part.COOL_DOWN, Sport.RUN, cool * 60, EASY, "easy", cue=RELAXED),
-        )
-    )
+    if kind == "progression":
+        easy = minutes * 60 - cool * 60 - 5 * 60
+        finish = Step(Part.MAIN, Sport.RUN, 5 * 60, TEMPO, "progressing to steady", cue="Build to zone 3, smooth")
+        main: tuple[Step, ...] = (Step(Part.MAIN, Sport.RUN, easy, STEADY, "easy"), finish)
+    else:
+        rep = Step(
+            Part.MAIN, Sport.RUN, 20, SPRINT, kind, 6, 60, EASY, cue=STRIDES_CUE[kind], rest_label="walk"
+        )  # fmt: skip
+        easy = minutes * 60 - cool * 60 - rep.total_seconds
+        main = (Step(Part.MAIN, Sport.RUN, easy, STEADY, "easy"), rep)
+    return Workout((*main, Step(Part.COOL_DOWN, Sport.RUN, cool * 60, EASY, "easy", cue=RELAXED)))
 
 
-def tempo(minutes: int) -> Workout:
+def tempo(minutes: int, rep: float = 8, rest: float = 2, work: int | None = None) -> Workout:
     return _intervals(
         Sport.RUN,
         minutes,
         warm=15,
-        rep=8,
-        rest=2,
+        rep=rep,
+        rest=rest,
         target=TEMPO,
         label="tempo",
         cool_least=10,
         note="Or the same efforts up a steady hill, jogging down.",
         most=5,
+        work=work,
     )
 
 
@@ -571,6 +596,9 @@ class Entry:
     swim: bool = False
     # Why it is in the plan, after the phase on session details: "Base · builds threshold".
     purpose: str = ""
+    # Other versions of the same session, built like ``build``, with the same purpose and about the same load
+    # (stress and time in zones 3 to 5 within `VARIANT_TOLERANCE` of the base, checked by the tests).
+    variants: tuple[Callable[..., Workout], ...] = ()
 
 
 def _easy(sport: Sport, note: str = "") -> Callable[[int], Workout]:
@@ -583,16 +611,49 @@ def _endurance(sport: Sport, note: str = "") -> Callable[[int], Workout]:
 
 LEGS_HEAVY = "Stop early if your legs feel heavy."
 
+
+def _work(w: Workout) -> tuple[int, int]:
+    """The base version's repeated set: its work in seconds and in metres."""
+    main = max((s for s in w.steps if s.part is Part.MAIN), key=lambda s: s.repeats, default=None)
+    return (main.repeats * main.seconds, main.repeats * (main.distance_m or 0)) if main else (0, 0)
+
+
+def _same_work(build: Callable[..., Workout], rep: float, rest: float) -> Callable[[int], Workout]:
+    """Another version of an interval session: ``rep``-minute repeats making up the base version's work."""
+
+    def version(m: int) -> Workout:
+        work = _work(build(m))[0]
+        return build(m, rep, rest, work=work) if work else Workout(())
+
+    return version
+
+
+def _same_metres(build: Callable[..., Workout], rep: int, rest: int) -> Callable[..., Workout]:
+    """Another version of a swim: ``rep``-metre repeats making up the base version's metres."""
+
+    def version(m: int, css: int | None = None) -> Workout:
+        metres = _work(build(m, css))[1]
+        return build(m, css, rep, rest, metres=metres) if metres else Workout(())
+
+    return version
+
+
+# Versions shared by two names.
+CSS_SETS = (_same_metres(css_intervals, 100, 15), _same_metres(css_intervals, 400, 30))
+ENDURANCE_SWIMS = (_same_metres(endurance_swim, 300, 20), _same_metres(endurance_swim, 1000, 45))
+STRIDES = (lambda m: strides(m, "hill strides"), lambda m: strides(m, "progression"))
+
 # Session name → its structure. Names are the ones `races.py` gives sessions, and the easy versions the rules swap
 # in (`planner.EASY_NAMES`); tests check every name has an entry.
 LIBRARY: dict[str, Entry] = {
     # Swim
     "Technique and drills": Entry(technique, swim=True, purpose="technique"),
-    "Endurance swim": Entry(endurance_swim, swim=True, purpose="builds endurance"),
-    "Threshold intervals (CSS)": Entry(css_intervals, hard=True, swim=True, purpose="builds threshold"),
-    "Threshold swim (CSS)": Entry(
-        css_intervals, hard=True, swim=True, purpose="builds threshold"
-    ),  # the designs' name for the same session
+    "Endurance swim": Entry(endurance_swim, swim=True, purpose="builds endurance", variants=ENDURANCE_SWIMS),
+    "Threshold intervals (CSS)": Entry(
+        css_intervals, hard=True, swim=True, purpose="builds threshold", variants=CSS_SETS
+    ),
+    # The designs' name for the same session.
+    "Threshold swim (CSS)": Entry(css_intervals, hard=True, swim=True, purpose="builds threshold", variants=CSS_SETS),
     "Swim test: 400 m and 200 m time trials (CSS)": Entry(swim_test, hard=True, purpose="sets your zones"),
     "Easy swim with race-pace efforts": Entry(race_pace_swim, swim=True, purpose="race pace"),
     "Short swim": Entry(easy_swim, swim=True, purpose="easy volume"),
@@ -604,8 +665,18 @@ LIBRARY: dict[str, Entry] = {
     "Endurance ride": Entry(_endurance(Sport.BIKE, "Cadence 85–95."), purpose="builds endurance"),
     "Easy ride": Entry(_easy(Sport.BIKE), purpose="easy volume"),
     "Easy spin": Entry(_easy(Sport.BIKE, LEGS_HEAVY), purpose="recovery"),
-    "Sweet-spot intervals": Entry(sweet_spot, hard=True, purpose="builds threshold"),
-    "Race-pace intervals": Entry(race_pace_intervals, hard=True, purpose="race pace"),
+    "Sweet-spot intervals": Entry(
+        sweet_spot,
+        hard=True,
+        purpose="builds threshold",
+        variants=(_same_work(sweet_spot, 9, 3), _same_work(sweet_spot, 18, 6)),
+    ),
+    "Race-pace intervals": Entry(
+        race_pace_intervals,
+        hard=True,
+        purpose="race pace",
+        variants=(_same_work(race_pace_intervals, 10, 3), _same_work(race_pace_intervals, 20, 6)),
+    ),
     "Race-pace ride": Entry(race_pace_ride, purpose="race pace"),
     "Ride with race-pace openers": Entry(openers, purpose="race sharpening"),
     "Long ride with race-pace efforts": Entry(long_ride_with_efforts, purpose="race-specific endurance"),
@@ -616,9 +687,14 @@ LIBRARY: dict[str, Entry] = {
     ),
     "Easy run": Entry(_easy(Sport.RUN), purpose="easy volume"),
     "Short shakeout run": Entry(_easy(Sport.RUN), purpose="race sharpening"),
-    "Easy run with strides": Entry(strides, purpose="easy volume and leg speed"),
-    "Run with strides": Entry(strides, purpose="easy volume and leg speed"),
-    "Tempo or hills": Entry(tempo, hard=True, purpose="builds threshold"),
+    "Easy run with strides": Entry(strides, purpose="easy volume and leg speed", variants=STRIDES),
+    "Run with strides": Entry(strides, purpose="easy volume and leg speed", variants=STRIDES),
+    "Tempo or hills": Entry(
+        tempo,
+        hard=True,
+        purpose="builds threshold",
+        variants=(_same_work(tempo, 12, 3), _same_work(tempo, 6, 1.5)),
+    ),
     "Race-pace run": Entry(race_pace_run, hard=True, purpose="race pace"),
     "Run test: 30-minute time trial (threshold pace)": Entry(run_test, hard=True, purpose="sets your zones"),
     # Brick
@@ -643,9 +719,20 @@ def _fits(w: Workout, minutes: int) -> bool:
     )
 
 
-def workout(name: str, sport: Sport, intensity: Intensity, minutes: int, css: int | None = None) -> Workout:
+def variant_count(name: str, sport: Sport, intensity: Intensity | None = None) -> int:
+    """How many versions a session's workout has (1: it doesn't vary, as tests and race rehearsals, or a hard
+    session made easy, which is held steady)."""
+    entry = LIBRARY.get(name) if sport is not Sport.STRENGTH else None
+    if entry is None or (entry.hard and intensity is Intensity.EASY):
+        return 1
+    return 1 + len(entry.variants)
+
+
+def workout(
+    name: str, sport: Sport, intensity: Intensity, minutes: int, css: int | None = None, variant: int = 0
+) -> Workout:
     """The structure of a session called ``name``, ``minutes`` long. ``css`` (seconds per 100 m) sets a swim's
-    metres; without it they come from a reference CSS.
+    metres; without it they come from a reference CSS. ``variant`` picks one of its versions (0: the base).
 
     A hard session made easy (a recovery week keeps the name but not the intensity) becomes a steady one. A name
     the library doesn't know is held at its intensity between a warm-up and a cool-down.
@@ -660,10 +747,13 @@ def workout(name: str, sport: Sport, intensity: Intensity, minutes: int, css: in
             easy = _steady(main, minutes, STEADY, "steady")
         return Workout(easy.steps, RECOVERY_NOTE)
     if entry is not None:
-        built = entry.build(minutes, css) if entry.swim else entry.build(minutes)
-        # Far shorter than the plan ever makes it, a structure may not fit: hold the intensity instead.
-        if _fits(built, minutes):
-            return built
+        builds = (entry.build, *entry.variants)
+        # A version that doesn't fit falls back to the base; far shorter than the plan ever makes it, a structure
+        # may not fit at all: hold the intensity instead.
+        for build in dict.fromkeys((builds[variant % len(builds)], entry.build)):
+            built = build(minutes, css) if entry.swim else build(minutes)
+            if _fits(built, minutes):
+                return built
     return _steady(main, minutes, _BY_INTENSITY[intensity], "steady" if intensity is Intensity.EASY else "")
 
 
@@ -681,7 +771,32 @@ def purpose(name: str, sport: Sport, intensity: Intensity) -> str:
 
 def for_session(session: Session, minutes: int | None = None, css: int | None = None) -> Workout:
     """The structure of a planned session, at its placed length (a shortened session is scaled down)."""
-    return workout(session.name, session.sport, session.intensity, minutes or session.minutes, css)
+    return workout(session.name, session.sport, session.intensity, minutes or session.minutes, css, session.variant)
+
+
+# How far a version may stray from the base: its stress and its minutes in zones 3 to 5, as a share, or by these
+# few points or minutes on short sessions, where one repeat's rest is a large share.
+VARIANT_TOLERANCE = 0.10
+VARIANT_TOLERANCE_TSS = 5
+VARIANT_TOLERANCE_MINUTES = 4
+# Intensity factor by zone, for comparing versions (the middle of each zone as a share of threshold).
+ZONE_IF = {1: 0.5, 2: 0.65, 3: 0.83, 4: 0.97, 5: 1.1}
+
+
+def stress(w: Workout) -> tuple[float, float]:
+    """A workout's stress (hours × IF² × 100, from each step's zone) and its minutes in zones 3 to 5. Rough, but
+    the same for every version of a session, which is what comparing them needs."""
+    tss = hard = 0.0
+    for s in w.steps:
+        if s.target is None:
+            continue
+        work = s.repeats * s.seconds
+        rest = (s.repeats - 1) * s.rest_seconds
+        factor = sum(s.target.ftp) / 2 if s.target.ftp else ZONE_IF[s.target.high]
+        tss += work / 3600 * factor**2 * 100 + rest / 3600 * ZONE_IF[s.rest.high if s.rest else 1] ** 2 * 100
+        if s.target.high >= 3 and s.part is not Part.WARM_UP:
+            hard += work / 60
+    return tss, hard
 
 
 # In words
