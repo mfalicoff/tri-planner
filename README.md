@@ -20,7 +20,8 @@ uv run tri-planner            # http://127.0.0.1:8000
 
 ## Sign in
 
-Every page, form and API call needs you to sign in; `/healthz` stays open. Set the password
+Every page, form and API call needs you to sign in; `/healthz` and the Health Auto Export
+endpoint (which checks its own token) stay open. Set the password
 (at least 12 characters) before the first start, and again whenever you want to change it:
 
 ```bash
@@ -55,6 +56,25 @@ and daily HRV, sleep, resting heart rate and body battery; the first sync goes b
   `openssl rand -base64 48`). Without it, Settings refuses to save a key. Keep it out of the
   database and its backups: a stolen database without it doesn't reveal the key. Changing it
   means pasting the key again.
+
+## Apple Health (Health Auto Export)
+
+Nutrition (from MacroFactor or any app that writes to Apple Health) and body weight arrive
+through [Health Auto Export](https://help.healthyapps.dev/en/health-auto-export/automations/rest-api), an iPhone app that posts Apple
+Health data to a URL. It is optional. Under **Settings → Data sources**, copy the URL and
+create a token, then add a REST API automation in Health Auto Export:
+
+- URL: the one Settings shows (`https://<your host>/api/health`); format JSON, data type
+  Health Metrics;
+- metrics: Dietary Energy, Carbohydrates, Protein, Total Fat and Weight & Body Mass (others
+  are ignored);
+- header: `Authorization` with the value `Bearer <token>`;
+- Summarize Data on, Time Grouping by day, so each request carries whole days.
+
+Posting a day again replaces that day's values for the metrics in the request. The token is
+shown once; only its SHA-256 hash and last 4 characters are stored, and a new token stops the
+old one. The endpoint checks the token itself, so it is open without a session. Kilojoules,
+pounds and milligrams are converted.
 
 Everything else is set in the app under **Settings**: race, weekly hours, sport split,
 time slots and what is open in each, the default hockey week, strength style, outdoor

@@ -70,6 +70,32 @@
       {% endif %}
     </div>
   </div>
+
+  <div class="source" id="health">
+    <span class="sport-icon"><i class="i i-heart" aria-hidden="true"></i></span>
+    <div class="source-body">
+      <div class="source-title">Apple Health, through Health Auto Export
+        {% if health.token and health.receiving %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Receiving</span>{% endif %}
+      </div>
+      <p class="small muted">Calories, carbohydrate, protein, fat and body weight. Set this URL and token in the Health Auto Export app.</p>
+      <div class="field"><span class="label">URL</span>
+        <div class="cluster"><span class="code" id="health-url">{{ health_url }}</span><button type="button" class="btn btn-sm btn-quiet" data-copy="health-url"><i class="i i-copy" aria-hidden="true"></i>Copy</button></div>
+      </div>
+      <div class="field"><span class="label">Token</span>
+        {% if health.new_token %}
+          <div class="cluster"><span class="code" id="health-token">{{ health.new_token }}</span><button type="button" class="btn btn-sm btn-quiet" data-copy="health-token"><i class="i i-copy" aria-hidden="true"></i>Copy</button></div>
+          <p class="notice good">Token created. Copy it now: from now on only its last 4 characters, {{ health.token.last4 }}, show. In Health Auto Export, add the header Authorization with the value Bearer, a space and the token.</p>
+        {% endif %}
+        <form method="post" action="/settings/health/token" class="cluster">
+          {%- if health.token and not health.new_token %}<span class="code">••••••••••••{{ health.token.last4 }}</span>{% endif %}
+          <button class="btn btn-sm">{{ "New token" if health.token else "Create token" }}</button>
+        </form>
+        <span class="hint">Shown once when created. A new token stops the old one.</span>
+      </div>
+      {% if health_last %}<p class="small">Last data {{ health_last }}</p>{% elif health.token %}<p class="small muted">No data yet</p>{% endif %}
+    </div>
+  </div>
+  <script src="/static/copy.js" defer></script>
 </section>
 
 <section class="oa oa-card set flush" id="sync" aria-labelledby="sync-h">
