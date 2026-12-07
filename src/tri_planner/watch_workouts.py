@@ -198,12 +198,18 @@ def _ending_rest_folded(steps: tuple[WatchStep | Repeat, ...]) -> tuple[WatchSte
     is shortened by the rest, which keeps the workout its planned length (the last rest is easy, like what follows).
     """
     out = list(steps)
-    for i, s in enumerate(out[:-1]):
-        nxt = out[i + 1]
-        if isinstance(s, Repeat) and len(s.steps) > 1 and isinstance(nxt, WatchStep) and nxt.metres is None:
-            rest = s.steps[-1].seconds
-            if nxt.seconds > rest:
-                out[i + 1] = WatchStep(nxt.kind, nxt.seconds - rest, nxt.goal, nxt.label, nxt.metres, nxt.note)
+    i = 0
+    while i < len(out):
+        s = out[i]
+        left = s.steps[-1].seconds if isinstance(s, Repeat) and len(s.steps) > 1 else 0
+        # A step shorter than the rest goes (a two-part cool-down's first part), and the rest comes off the next.
+        while left and i + 1 < len(out) and isinstance(nxt := out[i + 1], WatchStep) and nxt.metres is None:
+            if nxt.seconds > left:
+                out[i + 1] = WatchStep(nxt.kind, nxt.seconds - left, nxt.goal, nxt.label, nxt.metres, nxt.note)
+                break
+            left -= nxt.seconds
+            del out[i + 1]
+        i += 1
     return tuple(out)
 
 
@@ -244,7 +250,7 @@ def for_session(
     """A planned session's watch workouts at its placed length; none for strength."""
     if not is_sent(session):
         return []
-    w = workout(session.name, session.sport, session.intensity, minutes)
+    w = workout(session.name, session.sport, session.intensity, minutes, settings.swim_css_s_per_100m)
     return from_workout(session.name, w, settings, effort, fuelling)
 
 

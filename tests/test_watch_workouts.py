@@ -105,20 +105,24 @@ def test_run_and_swim_targets_are_paces_slow_to_fast():
 
 def test_the_last_rest_of_a_repeat_comes_off_the_step_after_it():
     (w,) = from_workout("Sweet-spot intervals", workout("Sweet-spot intervals", Sport.BIKE, Intensity.HARD, 75), ALL)
-    warm, block, cool = w.steps
+    easy, building, block, cool, spin = w.steps
     assert isinstance(block, Repeat) and block.count == 3
     work, rest = block.steps
     assert (work.seconds, rest.seconds, rest.kind) == (720, 240, StepKind.REST)
-    assert cool.seconds == 75 * 60 - warm.seconds - 3 * 960
+    # The cool-down's first 8 minutes in zone 2 lose the last 4-minute rest; its last 8 minutes stay.
+    assert (cool.seconds, spin.seconds) == (4 * 60, 8 * 60)
     assert w.seconds == 75 * 60
+    # A part shorter than the rest goes, and the rest comes off the part after it.
+    (short,) = from_workout("Race-pace intervals", workout("Race-pace intervals", Sport.BIKE, Intensity.HARD, 45), ALL)
+    assert short.seconds == 45 * 60
 
 
 def test_intervals_text_in_its_workout_builder_format():
     (w,) = from_workout("Sweet-spot intervals", workout("Sweet-spot intervals", Sport.BIKE, Intensity.HARD, 75), ALL)
     assert intervals_text(w, ALL) == (
-        "Warmup\n- 15m 100-187w building\n\n"
+        "Warmup\n- 5m 100-137w easy\n- 10m 138-187w building\n\n"
         "3x\n- 12m 220-232w sweet spot. Cadence 85–95.\n- 4m 100-137w easy\n\n"
-        "Cooldown\n- 12m 100-137w easy\n"
+        "Cooldown\n- 4m 138-187w easy\n- 8m 100-137w spinning\n"
     )
 
 
@@ -163,14 +167,14 @@ def test_a_fit_workout_file_holds_the_steps_with_repeats_and_power_targets():
     assert names[:2] == ["file_id", "workout"]
     file_id, wk = messages[0][1], messages[1][1]
     assert file_id["type"] == "workout" and file_id["time_created"] == CREATED
-    assert (wk["wkt_name"], wk["sport"], wk["num_valid_steps"]) == ("Sweet-spot intervals", "cycling", 5)
+    assert (wk["wkt_name"], wk["sport"], wk["num_valid_steps"]) == ("Sweet-spot intervals", "cycling", 7)
     steps = [m for n, m in messages if n == "workout_step"]
-    assert [s.get("intensity") for s in steps] == ["warmup", "active", "rest", None, "cooldown"]
-    assert steps[1]["duration_time"] == 720 and steps[1]["target_type"] == "power"
-    assert (steps[1]["custom_target_power_low"], steps[1]["custom_target_power_high"]) == (1220, 1232)
-    assert steps[1]["notes"] == "Cadence 85–95."
-    assert steps[3]["duration_type"] == "repeat_until_steps_cmplt"
-    assert (steps[3]["duration_step"], steps[3]["repeat_steps"]) == (1, 3)
+    assert [s.get("intensity") for s in steps] == ["warmup", "warmup", "active", "rest", None, "cooldown", "cooldown"]
+    assert steps[2]["duration_time"] == 720 and steps[2]["target_type"] == "power"
+    assert (steps[2]["custom_target_power_low"], steps[2]["custom_target_power_high"]) == (1220, 1232)
+    assert steps[2]["notes"] == "Cadence 85–95."
+    assert steps[4]["duration_type"] == "repeat_until_steps_cmplt"
+    assert (steps[4]["duration_step"], steps[4]["repeat_steps"]) == (2, 3)
 
 
 def test_fit_files_for_runs_hold_speed_and_for_swims_metres_with_the_pace_in_the_notes():
@@ -204,3 +208,13 @@ def test_the_same_workout_gives_the_same_file_and_a_safe_name():
     (w,) = from_workout("Long run", workout("Long run", Sport.RUN, Intensity.EASY, 100), ALL)
     assert fit_file(w, ALL, CREATED) == fit_file(w, ALL, CREATED)
     assert file_name(w, "2027-02-28") == "2027-02-28-long-run.fit"
+
+
+def test_a_swim_carries_the_same_metres_on_the_watch_as_in_the_details():
+    settings = Settings(swim_css_s_per_100m=112)
+    w = workout("Threshold swim (CSS)", Sport.SWIM, Intensity.HARD, 60, 112)
+    (watch,) = for_session(Session("s", Sport.SWIM, "Threshold swim (CSS)", 60, Intensity.HARD), 60, settings)
+    planned = [(s.repeats, s.distance_m) for s in w.steps]
+    sent = [(s.count, s.steps[0].metres) if isinstance(s, Repeat) else (1, s.metres) for s in watch.steps]
+    assert sent == planned
+    assert [s.distance_m for s in w.steps] == [700, 50, 200, 500, 200]
