@@ -497,7 +497,9 @@ def plan_week(
         schedule.placements = [
             p
             if p.session.id in kept or p.session.id in drags
-            else _weather_move(week, p, before.get(p.session.id), weather, weather_reasons or {})
+            else _weather_move(
+                week, p, before.get(p.session.id), weather, weather_reasons or {}, _place_words(settings, p)
+            )
             for p in schedule.placements
         ]
     if last_solve is not None:
@@ -550,20 +552,24 @@ def _where(was: Placement, now: Placement) -> str:
     return format_clock(was.start) if was.day == now.day else f"{DAY_NAMES[was.day]} {format_clock(was.start)}"
 
 
-def _off_commute(week: Week, p: Placement, last: Placement, weather: dict, reasons) -> Placement:
-    """The placement, saying so when bad weather on the commute legs took the session off them ("Tuesday: Easy run
-    off the commute"), with where it was for Undo."""
+def _off_commute(week: Week, p: Placement, last: Placement, weather: dict, reasons, place: str) -> Placement:
+    """The placement, saying so when bad weather on the commute legs took the session off them ("Thursday: commute
+    run moved to the treadmill at 7:10"), with where it was for Undo."""
     from .weather import describe_commute_off
 
     before = leg_penalty(weather, last.day, last.legs)
     if before <= 0 or leg_penalty(weather, p.day, p.legs) >= before:
         return p
-    leg = max(last.legs, key=lambda leg: span_penalty(weather, last.day, minute_of(leg.start), minute_of(leg.end)))
-    start, end = minute_of(leg.start), minute_of(leg.start) + leg.minutes
+    bad = [leg for leg in last.legs if leg_penalty(weather, last.day, (leg,)) > 0]
+    start, end = minute_of(bad[0].start), minute_of(bad[-1].start) + bad[-1].minutes
     reason = reasons(last.day, start, end) if callable(reasons) else reasons.get((last.day, start // 60))
+    if reason and len(bad) > 1:
+        reason = reason.replace(" forecast ", " forecast for both legs, ", 1)
     return replace(
         p,
-        weather_change=describe_commute_off(week.start, p.session.name, last.day, (p.day, p.window), bool(p.legs)),
+        weather_change=describe_commute_off(
+            week.start, p.session.sport.value, last.day, (p.day, p.window), bool(p.legs), place, p.start
+        ),
         weather_reason=reason,
         was_day=last.day,
         was_window=last.window,
@@ -571,6 +577,15 @@ def _off_commute(week: Week, p: Placement, last: Placement, weather: dict, reaso
         was_indoor=last.indoor,
         was_legs=last.legs,
     )
+
+
+def _place_words(settings: Settings, p: Placement) -> str:
+    """Where a session moved, in a sentence: "the treadmill", "the trainer", "the evening"."""
+    if not p.indoor:
+        return f"the {p.window.lower()}"
+    if p.session.sport is Sport.RUN:
+        return "the treadmill" if settings.home_treadmill else "an indoor run"
+    return "the trainer" if settings.home_trainer else "the gym"
 
 
 def describe_windows(settings: Settings, day: int, windows: list[Window]) -> str:
@@ -588,7 +603,9 @@ def describe_windows(settings: Settings, day: int, windows: list[Window]) -> str
     return ", ".join(parts) or "the usual windows"
 
 
-def _weather_move(week: Week, p: Placement, last: Placement | None, weather: dict, reasons) -> Placement:
+def _weather_move(
+    week: Week, p: Placement, last: Placement | None, weather: dict, reasons, place: str = "a window"
+) -> Placement:
     """The placement, saying so if bad weather moved it from where the last solve put it or took it indoors.
 
     ``weather`` is the outdoor penalty per (day, hour); ``reasons(day, start, end)`` says what the forecast is
@@ -599,7 +616,7 @@ def _weather_move(week: Week, p: Placement, last: Placement | None, weather: dic
     if last is None:
         return p
     if last.legs and last.legs != p.legs:
-        return _off_commute(week, p, last, weather, reasons)
+        return _off_commute(week, p, last, weather, reasons, place)
     was, now = (last.day, last.window), (p.day, p.window)
     if was == now and last.indoor == p.indoor and last.legs == p.legs:
         # Unchanged: a move the weather made earlier still shows.

@@ -465,19 +465,22 @@ def describe_move(week_start: date, name: str, before: tuple[int, str], after: t
     return f"{day_name}: {name} moved to {where}{', indoors' if indoor else ''}"
 
 
-def describe_commute_off(week_start: date, name: str, day: int, after: tuple[int, str], legs: bool) -> str:
-    """ "Tuesday: Easy run off the commute", "… off the commute, to the evening" when it went whole into a window, or
-    "… moved to Wednesday's commute"."""
+def describe_commute_off(
+    week_start: date, sport: str, day: int, after: tuple[int, str], legs: bool, place: str, start
+) -> str:
+    """ "Thursday: commute run moved to the treadmill at 7:10", or "… moved to Wednesday's commute"."""
     day_name = (week_start + timedelta(days=day)).strftime("%A")
+    what = f"commute {'ride' if sport == 'bike' else sport}"
     if legs and after[0] != day:
         to_day = (week_start + timedelta(days=after[0])).strftime("%A")
-        return f"{day_name}: {name} moved to {to_day}'s commute"
-    if legs or not after[1]:
-        return f"{day_name}: {name} off the commute"
+        return f"{day_name}: {what} moved to {to_day}'s commute"
+    if legs:
+        return f"{day_name}: {what} moved to other legs"
+    at = f"{start.hour}:{start.minute:02d}"
     if after[0] == day:
-        return f"{day_name}: {name} off the commute, to the {after[1].lower()}"
+        return f"{day_name}: {what} moved to {place} at {at}"
     to_day = (week_start + timedelta(days=after[0])).strftime("%A")
-    return f"{day_name}: {name} off the commute, to {to_day} {after[1].lower()}"
+    return f"{day_name}: {what} moved to {place}, {to_day} {at}"
 
 
 # Jobs

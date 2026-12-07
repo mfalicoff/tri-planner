@@ -165,7 +165,15 @@ The Week page follows its design: the heading with Week N, This week and the nex
 - After a day's windows changed, the legend explains the change marks (`windows-changed`); otherwise it lists the pills, icons and done states (`default`).
 - "Re-solve this week" is gone from Trade-offs: no design has it, and the week re-solves after every change anyway.
 
-### Per screen
+### Commutes
+
+Week, Today and Session details draw the commute as designed (`commute`, `commute-off`, `commute-whole`): the legs' own rows on the Week grid between the windows that hold them on commute days, "Transit", "Transit home", "Skipped by you" and the weather where a leg isn't run, a session in parts with "Part 1 of 2" and its whole, linked cells, and on phone the thread between parts; Today's legs as slots of their own with what to do on them, their forecast and Skip commute today; Session details' parts, the legs as workout steps, why it's in parts and Skip commute. The scenario's `commute`, `commute-whole` and `commute-off` variants store week 13 with the commute as drawn. What still differs:
+
+- The week's hours and Tuesday's missed-swim banner on Today, as in `default`.
+- The commute-off Thursday forecast: the scenario's forecast for Thursday is sunny, so its head says −5° where the design draws freezing rain.
+- Today's targets for the part in a window come from the workout library ("15 min easy … then 6 × 20 s strides"); the design adds the cool-down and why the strides are there.
+- Session details: the workout profile shows the part in a window only (the legs are steps above it); `commute-whole` also has the watch card, which its design leaves out.
+
 
 | Screen | States | What still differs | Closed by |
 | --- | --- | --- | --- |

@@ -53,8 +53,10 @@
 {%- endmacro %}
 
 {# ``marks``: on a done session, one per line from the laps (a tick, or what was done); None shows the zones. #}
-{% macro steps(w, with_profile=True, marks=None) -%}
+{% macro steps(w, with_profile=True, marks=None, legs=()) -%}
 <ol class="steps-list"{% if w.profile and with_profile %} style="margin-top: var(--s3)"{% endif %}>
+  {#- A session on the commute: its legs first, easy, then the part in a window. #}
+  {% for leg in legs %}<li><span class="phase">{{ leg.part }}</span><div><div class="what">{{ leg.what }}</div><div class="target num">{{ leg.target }}</div></div><span class="zone">Z2</span></li>{% endfor %}
   {% for s in w.steps %}
   {% set m = marks[loop.index0] if marks else None %}
   <li class="s-{{ s.sport.value }}"><span class="phase">{{ s.part }}</span><div><div class="what">{{ s.what }}</div>{% if s.target %}<div class="target num">{{ s.target }}</div>{% endif %}</div>

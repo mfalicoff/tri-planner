@@ -214,7 +214,12 @@ def undo(store: Store, week: Week, key: str, today: date) -> Schedule:
     """
     edits = store.edits(week.start)
     schedule = store.schedule(week.start)
-    if key.startswith("weather-") and schedule is not None:
+    if key.startswith("commute-"):
+        day = key.removeprefix("commute-")
+        if not day.isdigit() or int(day) not in edits.commute_off:
+            raise ValueError("no such change")
+        edits.commute_off = [d for d in edits.commute_off if d != int(day)]
+    elif key.startswith("weather-") and schedule is not None:
         session = key.removeprefix("weather-")
         p = next((p for p in schedule.placements if p.session.id == session and p.weather_change), None)
         if p is None or p.was_day is None or p.was_window is None or p.was_start is None or p.was_indoor is None:

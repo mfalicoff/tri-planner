@@ -33,11 +33,12 @@ from tri_planner import setup as first_run
 from tri_planner.health_import import NutritionDay
 from tri_planner.plan import Intensity, Session, Sport, season
 from tri_planner.planner import BlockedTime, Change, ChangeKind, Occurrence, Rule, WeekEdits, easy_version, plan_week
-from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
+from tri_planner.scheduler import FixedEvent, FixedKind, Leg, Placement, Schedule
 from tri_planner.settings import (
     ActivityIntensity,
     ActivityTime,
     Commute,
+    Direction,
     Facility,
     FacilityHours,
     Location,
@@ -96,8 +97,14 @@ SCENARIOS: dict[str, Scenario] = {
     "rest-day": Scenario(_at(date(2027, 3, 15), 7, 30)),
     # No nutrition source connected.
     "no-nutrition": Scenario(_at(date(2027, 2, 23), 7, 30)),
-    # The design date with a commute in Settings: running or riding to the office (Settings, commute).
+    # The design date with a commute: running or riding to the office (Settings, Week, Today and Session details,
+    # commute); Tuesday's run is 15 to work and 25 in the evening, Thursday's is the commute both ways.
     "commute": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # Thursday the 25th, 7:45, the threshold swim done: the commute is the day's whole run (Today, commute-whole).
+    "commute-whole": Scenario(_at(date(2027, 2, 25), 7, 45)),
+    # The design date with commutes that can't happen: Tuesday's skipped, Thursday's in freezing rain (Week,
+    # commute-off).
+    "commute-off": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Health with partial data: nothing from last night, a week without the watch, no stress or SpO2.
     "partial": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Monday, November 30, 2026: the plan's first day, with no data sources at all.
@@ -303,6 +310,67 @@ def thursday_windows(schedule: Schedule, edits: WeekEdits) -> None:
         "Sweet-spot intervals are the day after the hockey game: no other evening is free.",
         "Long ride on the trainer: rides stay indoors until April.",
     ]
+
+
+TO_WORK = Leg(Direction.TO_WORK, time(8, 30), 15)
+HOME = Leg(Direction.HOME, time(17), 15)
+
+
+def commute_week(schedule: Schedule, edits: WeekEdits, variant: str) -> None:
+    """Week 13 with the commute (Week, Today and Session details, commute): Tuesday's easy run with strides is 15 to
+    work and 25 on the treadmill at 17:30, and Thursday gets a 30-minute easy run on the commute both ways, its cadence
+    ride down to 30 minutes to keep the week at 11 h. In commute-off, Tuesday's commute is skipped (the run whole at
+    17:30) and freezing rain moves Thursday's to the treadmill at 7:10."""
+    run4 = Session("run-4", RUN, "Easy run", 30, commute=True)
+    out = []
+    for p in schedule.placements:
+        if p.session.id == "run-3":
+            s = replace(p.session, commute=True)
+            if variant == "commute-off":
+                p = replace(p, session=s, window="Evening", start=time(17, 30), indoor=True)
+            else:
+                p = replace(
+                    p, session=s, window="Evening", start=time(17, 30), minutes=25, indoor=True, legs=(TO_WORK,)
+                )
+        elif p.session.id == "bike-3":
+            p = replace(p, minutes=30)
+        out.append(p)
+    if variant == "commute-off":
+        out.append(
+            Placement(
+                run4,
+                3,
+                "Morning",
+                time(7, 10),
+                30,
+                True,
+                False,
+                weather_change="Thursday: commute run moved to the treadmill at 7:10",
+                weather_reason="Freezing rain forecast for both legs, 8:00–18:00.",
+                was_day=3,
+                was_window=scheduler.COMMUTE,
+                was_start=time(8, 30),
+                was_indoor=False,
+                was_legs=(TO_WORK, HOME),
+            )
+        )
+        edits.commute_off = [1]
+        schedule.tradeoffs = [
+            "Sweet-spot intervals are the day after the hockey game: no other evening is free.",
+            "Thursday's cadence ride is 30 minutes: the easy run is the day's third session, and the week stays at "
+            "11 h.",
+            "Long ride on the trainer: rides stay indoors until April, and so do bike commutes.",
+        ]
+    else:
+        out.append(Placement(run4, 3, scheduler.COMMUTE, time(8, 30), 0, False, False, legs=(TO_WORK, HOME)))
+        schedule.tradeoffs = [
+            "Sweet-spot intervals are the day after the hockey game: no other evening is free.",
+            "Tuesday's run takes the leg to work only: a leg home would leave 10 minutes, too short on its own.",
+            "Thursday's cadence ride is 30 minutes: the commute run is the day's third session, and the week stays at "
+            "11 h.",
+            "Long ride on the trainer: rides stay indoors until April, and so do bike commutes.",
+        ]
+    schedule.placements = sorted(out, key=lambda p: (p.day, p.start))
 
 
 def red_wednesday(schedule: Schedule, edits: WeekEdits) -> None:
@@ -964,6 +1032,9 @@ COMMUTE = Commute(
 )
 
 
+COMMUTE_VARIANTS = ("commute", "commute-whole", "commute-off")
+
+
 def seed(path: str | Path, variant: str = "base") -> Scenario:
     """A new database at ``path`` for ``variant``. Run it with the clock frozen at the scenario's ``now``."""
     from argon2 import PasswordHasher
@@ -1041,11 +1112,18 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         (red_wednesday if variant == "low-readiness" else thursday_windows)(w13, e13)
         store.save_schedule(w13)
         store.save_edits(WEEK_13, e13)
+    if variant in COMMUTE_VARIANTS:
+        commute_week(w13, e13, variant)
+        store.save_schedule(w13)
+        store.save_edits(WEEK_13, e13)
 
     for a in _history_activities(store, today):
         store.save_activity(a)
         if a.source_id == "w13-swim-2":
             store.save_fit_summary(a.source, a.source_id, _swim_laps())
+    if variant == "commute-whole":  # Thursday's threshold swim, done this morning
+        swim = _activity(SWIM, "w13-swim-3", "Pool swim", WEEK_13 + timedelta(days=3), time(6, 0), 61)
+        store.save_activity(replace(swim, distance_m=2600, avg_hr=146))
     for h in _health(today, variant):
         store.save_health(h)
     readiness.refresh(store, HEALTH_START, today)
@@ -1102,8 +1180,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.set_state(macrofactor.STATE_KEY, json.dumps({**last_import, "days": 45}))
     if variant in ("draft", "not-kept"):
         _draft(store, today, variant)
-    if variant == "commute":
-        # Only Settings draws it: the weeks and their history stay as the other mockups draw them.
+    if variant in COMMUTE_VARIANTS:
+        # Set last, so the weeks before 13 and their history stay as the other mockups draw them.
         store.save_settings(store.settings().model_copy(update={"commute": COMMUTE}))
     store.close()
     return scenario
