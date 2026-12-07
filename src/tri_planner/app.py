@@ -31,8 +31,10 @@ from .plan import (
     check_length,
     is_past,
     keep_finished_weeks,
+    last_test_week,
     monday_of,
     next_monday,
+    next_test_week,
     phase_lengths,
     season,
     week_for,
@@ -42,8 +44,10 @@ from .races import (
     CUSTOM,
     SPLIT_LABELS,
     TRIATHLON_SPORTS,
+    RaceType,
     SplitGroup,
     all_types,
+    estimate,
     format_goal,
     format_km,
     parse_goal,
@@ -86,6 +90,7 @@ from .settings import (
 )
 from .store import Store
 from .sync_status import job_rows
+from .zones import format_pace, parse_pace, run_pace_shown, run_pace_stored, run_pace_unit, zones
 
 HERE = Path(__file__).parent
 
@@ -220,6 +225,9 @@ def create_app(
                 "load_desktop": chart(load.days, now, DESKTOP),
                 "load_phone": chart(load.days, now, PHONE),
                 "signed": signed,
+                "tests": [tick(w.index, len(weeks)) for w in weeks if w.test],
+                "next_test": next_test_week(weeks, now),
+                "estimate": race_estimate(settings, race_type(settings), weeks),
             },
         )
 
@@ -434,6 +442,9 @@ def create_app(
                 "editing_facility": edit,
                 "routine": routine_rows(settings),
                 "format_clock": format_clock,
+                "thresholds": threshold_fields(settings),
+                "thresholds_note": thresholds_note(settings, weeks),
+                "zones": zones(settings),
             },
         )
 
@@ -893,6 +904,7 @@ def settings_from_form(
             "penalties": penalties,
             "weather": weather,
             **location_from_form(current, form, geocode),
+            **thresholds_from_form(current, form, today),
         }
     )
     # Re-validate the whole model, since model_copy does not.
@@ -902,6 +914,147 @@ def settings_from_form(
         raise ValueError("Minimum hours must not be above maximum hours.")
     check_length(settings)
     return settings
+
+
+THRESHOLD_FIELDS = ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m")
+
+
+def threshold_fields(settings: Settings) -> dict[str, str]:
+    """The Thresholds section's values as shown: watts, beats per minute, and paces as m:ss."""
+    run = settings.run_threshold_s_per_km
+    return {
+        "ftp": str(settings.ftp_w or ""),
+        "threshold_hr": str(settings.threshold_hr or ""),
+        "run_pace": format_pace(run_pace_shown(settings, run)) if run else "",
+        "run_unit": run_pace_unit(settings),
+        "css": format_pace(settings.swim_css_s_per_100m) if settings.swim_css_s_per_100m else "",
+    }
+
+
+def thresholds_from_form(current: Settings, form, today: date) -> dict:
+    """The Thresholds section. A form without it keeps the current thresholds; a changed threshold dates them today.
+
+    A pace left as it was shown keeps its exact stored value (the run pace may be shown in miles).
+    """
+    if "thresholds_shown" not in form:
+        return {}
+    shown = threshold_fields(current)
+
+    def number(name: str) -> int | None:
+        text = str(form.get(name) or "").strip()
+        if not text:
+            return None
+        if not text.isdigit():
+            raise ValueError("Write FTP and threshold heart rate as whole numbers.")
+        return int(text)
+
+    run_text = str(form.get("run_pace") or "").strip()
+    if run_text == shown["run_pace"]:
+        run = current.run_threshold_s_per_km
+    else:
+        run = parse_pace(run_text)
+        run = run_pace_stored(current, run) if run else None
+    css_text = str(form.get("css") or "").strip()
+    values = {
+        "ftp_w": number("ftp"),
+        "threshold_hr": number("threshold_hr"),
+        "run_threshold_s_per_km": run,
+        "swim_css_s_per_100m": current.swim_css_s_per_100m if css_text == shown["css"] else parse_pace(css_text),
+    }
+    if any(values[k] != getattr(current, k) for k in THRESHOLD_FIELDS):
+        values["thresholds_updated"] = today
+    return values
+
+
+def thresholds_test(settings: Settings, weeks: list[Week]) -> Week | None:
+    """The test week the thresholds were last set in, if they were set in one."""
+    updated = settings.thresholds_updated
+    if updated is None:
+        return None
+    week = last_test_week(weeks, updated)
+    return week if week is not None and updated < week.start + timedelta(days=7) else None
+
+
+def thresholds_note(settings: Settings, weeks: list[Week]) -> str:
+    """Where the thresholds came from: "From week 11's tests", or the day they were set outside a test week."""
+    updated = settings.thresholds_updated
+    if updated is None or not any(getattr(settings, k) for k in THRESHOLD_FIELDS):
+        return ""
+    week = thresholds_test(settings, weeks)
+    return f"From week {week.number}'s tests" if week else f"Set {updated:%b} {updated.day}"
+
+
+def race_estimate(settings: Settings, race: RaceType, weeks: list[Week]) -> dict:
+    """The Season page's race estimate: a row per leg, the total against the goal, and what it assumes."""
+    result = estimate(race, settings)
+    miles = settings.distance_unit is DistanceUnit.MILES
+    rows = []
+    for leg in result.legs:
+        if leg.swim_pace_s_per_100m is not None:
+            pace = f"{format_pace(leg.swim_pace_s_per_100m)} /100 m"
+        elif leg.watts is not None and leg.speed_kmh is not None:
+            speed = f"{leg.speed_kmh / 1.609344:.1f} mph" if miles else f"{leg.speed_kmh:.1f} km/h"
+            pace = f"{round(leg.watts / 5) * 5} W · {speed}"
+        elif leg.run_pace_s_per_km is not None:
+            pace = f"{format_pace(run_pace_shown(settings, leg.run_pace_s_per_km))} {run_pace_unit(settings)}"
+        else:
+            pace = "Typical" if leg.leg.sport is not None else ""
+        rows.append(
+            {
+                "name": leg.leg.name,
+                "sport": leg.leg.sport.value if leg.leg.sport else None,
+                "distance": format_km(leg.leg.km) if leg.leg.sport else "",
+                "pace": pace,
+                "time": format_goal(leg.seconds),
+            }
+        )
+    total = result.seconds
+    badge = None
+    if settings.goal_seconds:
+        minutes = round((total - settings.goal_seconds) / 60)
+        if minutes == 0:
+            badge = ("good", "On goal")
+        elif minutes < 0:
+            badge = ("good", f"{-minutes} min under goal")
+        else:
+            badge = ("warn", f"{minutes} min over goal")
+    known = []
+    if settings.swim_css_s_per_100m:
+        known.append(f"swim CSS {format_pace(settings.swim_css_s_per_100m)} /100 m")
+    if settings.ftp_w:
+        known.append(f"bike FTP {settings.ftp_w} W")
+    if settings.run_threshold_s_per_km:
+        run = run_pace_shown(settings, settings.run_threshold_s_per_km)
+        known.append(f"run threshold {format_pace(run)} {run_pace_unit(settings)}")
+    effort = race.effort
+    assumes = []
+    if settings.swim_css_s_per_100m:
+        assumes.append(f"the swim at CSS + {effort.swim_css_plus_s:g} s")
+    if settings.ftp_w:
+        assumes.append(f"the bike at {round(effort.bike_ftp * 100)}% of FTP on a flat course")
+    if settings.run_threshold_s_per_km:
+        assumes.append(f"the run at {round(effort.run_threshold * 100)}% of threshold pace")
+    missing = [sport.value for sport in result.missing()]
+    tested = thresholds_test(settings, weeks)
+    return {
+        "rows": rows,
+        "total": format_goal(total),
+        "km": format_km(race.km),
+        "goal": format_goal(settings.goal_seconds, short=True) if settings.goal_seconds else "",
+        "badge": badge,
+        "known": ", ".join(known),
+        "source": f" after week {tested.number}'s tests" if tested else "",
+        "assumes": _join(assumes),
+        "missing": _join(missing),
+        "missing_count": len(missing),
+    }
+
+
+def _join(parts: list[str]) -> str:
+    """a; a and b; a, b, and c."""
+    if len(parts) <= 2:
+        return " and ".join(parts)
+    return ", ".join(parts[:-1]) + ", and " + parts[-1]
 
 
 def equipment_from_form(current: Settings, form) -> dict:

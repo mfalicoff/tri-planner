@@ -87,6 +87,33 @@
   </section>
   <script src="/static/phases.js" defer></script>
 
+  <section class="oa oa-card set" id="thresholds" aria-labelledby="thr-h">
+    <input type="hidden" name="thresholds_shown" value="1">
+    <div class="card-head"><h2 id="thr-h">Thresholds and zones</h2>{% if thresholds_note %}<span class="muted small">{{ thresholds_note }}</span>{% endif %}</div>
+    <div class="form-grid">
+      <div class="field"><label for="ftp">Bike FTP</label><div class="input-group"><input class="input short" id="ftp" name="ftp" inputmode="numeric" value="{{ thresholds.ftp }}" aria-describedby="ftp-hint"><span class="unit">W</span></div><span class="hint" id="ftp-hint">Or threshold heart rate if you have no power meter.</span></div>
+      <div class="field"><label for="run-pace">Run threshold pace</label><div class="input-group"><input class="input short" id="run-pace" name="run_pace" placeholder="m:ss" value="{{ thresholds.run_pace }}"><span class="unit">{{ thresholds.run_unit }}</span></div></div>
+      <div class="field"><label for="css">Swim CSS</label><div class="input-group"><input class="input short" id="css" name="css" placeholder="m:ss" value="{{ thresholds.css }}"><span class="unit">/100 m</span></div></div>
+      <div class="field"><label for="threshold-hr">Threshold heart rate <span class="muted">(optional)</span></label><div class="input-group"><input class="input short" id="threshold-hr" name="threshold_hr" inputmode="numeric" value="{{ thresholds.threshold_hr }}"><span class="unit">bpm</span></div></div>
+    </div>
+    {% if zones %}
+    <div class="sub table-wrap">
+      <h4>Zones</h4>
+      <table class="table zones">
+        <thead><tr><th>Zone</th><th class="num">Bike</th><th class="num">Run</th><th class="num">Swim</th></tr></thead>
+        <tbody>
+        {% for z in zones %}
+          <tr><td>{{ z.number }} {{ z.name }}</td><td class="num">{{ z.bike }}</td><td class="num">{{ z.run }}</td><td class="num">{{ z.swim }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="hint sub">Enter your test results to see your zones. The plan's test weeks hold a CSS swim test, a 20-minute bike test and a 30-minute run test.</p>
+    {% endif %}
+    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+  </section>
+
   <section class="oa oa-card set" id="strength" aria-labelledby="str-h">
     <div class="card-head"><h2 id="str-h">Strength</h2></div>
     <div class="form-grid">

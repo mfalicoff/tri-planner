@@ -19,21 +19,56 @@ Sources were checked against PubMed or the publisher on 2026-12-06.
 | No leg strength the day before a long session; strength on hard days | Strength and endurance training interfere, mainly with running and frequent, long endurance work [15]; the effect on muscle growth alone is smaller than once thought [16]. The exact rules are design choices. | Moderate; rules are judgment |
 | Hard days not back to back; one hard session a day | "Hard days hard, easy days easy" from the intensity-distribution literature [2]. | Moderate |
 | Readiness from overnight HRV | HRV-guided training helped in small trials [17, 18] and shows a small benefit for VO2max in a meta-analysis [19]. The app's scoring is its own heuristic. | Moderate; scoring weak |
+| Test weeks: one in Prep (its second week), then the recovery week that closes each Base and Build block | Thresholds change with training, so zones and load need retesting; testing when rested gives a truer result. The timing is coaching practice. | Weak: convention |
 | Weather and other-activity rules | Safety and the athlete's routine. | Not science |
 
 ## Training load
+
+Thresholds (FTP, threshold heart rate, run threshold pace, swim CSS) are the athlete's own, entered in Settings after each test week. Without them, heart rate comes from Garmin's zones.
 
 Training load (`src/tri_planner/load.py`) puts every session on one scale, the training stress score (TSS): hours × IF² × 100, where the intensity factor IF is the session's fraction of threshold, so an hour at threshold is 100 [28]. Each activity is scored with the best data it has, in this order.
 
 | Part of the load model | Backing | Evidence |
 | --- | --- | --- |
 | Rides with a power meter and a known FTP: IF = normalised power / FTP. Normalised power is the 4th-power mean of the 30-second rolling average. | Coggan's power-based model [28]. Widely used in coaching; its scaling was not validated in controlled trials. | Moderate |
-| Runs with a known threshold pace: IF = speed / threshold speed, squared like power | The same model applied to pace (coaching software convention). Flat-ground speed; hills are not adjusted yet. | Weak |
+| Runs with a known threshold pace: IF = grade-adjusted speed / threshold speed, squared like power | The same model applied to pace (coaching software convention). With altitude in the FIT file, each stretch of at least 20 m counts as the flat distance that costs as much, from Minetti's energy cost of running at a gradient (held within the measured ±45%) [34]. The cost curve was measured in a lab at slow speeds; it rewards steep descents more than runners feel. | Weak for the TSS model; moderate for the cost curve |
 | Swims with a known CSS: IF = speed / CSS speed, **cubed**, because drag grows steeply with speed | Coaching software convention; CSS itself tracks threshold well [10, 11]. | Weak |
 | Otherwise heart rate: IF = (average − resting) / (threshold − resting), the share of the heart rate reserve [29] up to threshold, capped at 1.5 | Threshold from Garmin's zones: its lactate threshold heart rate, else the floor of zone 5, else 90% of the maximum. Resting from Garmin's zones or the median of the last 14 days. Average heart rate understates intervals. | Weak: a heuristic |
 | Strength, other activities, and anything without power, pace or heart rate: duration × perceived effort | Session RPE (duration × perceived effort) tracks heart-rate-based load across many kinds of exercise [30]. Effort comes from the other activity's intensity in Settings when its name matches, else moderate (strength, other) or easy (swim, bike, run). | Moderate for the method; defaults are judgment |
 | Planned sessions: duration × IF² × 100 with easy 0.65, moderate 0.8, hard 0.9 (42, 64 and 81 per hour); a race at 0.95 up to 1.5 h, 0.88 up to 3 h, 0.8 up to 6 h, then 0.7 | Rules of thumb for projecting, not measurements. | Weak |
 | Fitness = 42-day and fatigue = 7-day exponentially weighted average of daily TSS (each day moves 1/42 and 1/7 of the way); form = fitness − fatigue; both start at zero on the first synced activity | The fitness–fatigue model [8]; the 42 and 7 days are the common convention (the original model fitted constants per athlete). Today counts what was done, or what is planned if nothing is done yet. Race-day form is the form going into race day. | Moderate for the model; constants are convention |
+
+## Zones and tests
+
+Zones (`src/tri_planner/zones.py`) and the tests that set them. Five zones per sport, shown in Settings.
+
+| Part | Backing | Evidence |
+| --- | --- | --- |
+| Bike test: 20-minute all-out time trial, FTP = 95% of its average power | Allen and Coggan's protocol [28]. FTP20 correlates highly with 60-minute power and the maximal lactate steady state, but individual differences are wide [31, 32], and it can overestimate the steady state [33]. | Moderate as an estimate; weak for one athlete |
+| Bike power zones at 55, 75, 90 and 105% of FTP (recovery, endurance, tempo, threshold, VO2 max) | Coggan's training levels [28, 35]; levels 6 and 7 are folded into zone 5. | Convention |
+| Bike heart rate zones at 68, 83, 94 and 105% of threshold heart rate, when there is no FTP | Coggan's heart rate levels [35]. | Convention |
+| Run test: 30-minute solo time trial; threshold pace is the average pace of the whole 30 minutes (threshold heart rate is the average of the last 20) | Friel's field test [36]. | Weak: field convention |
+| Run pace zones at 129, 114, 106 and 99% of threshold pace (time per km) | Friel's pace zones, with his 5a–5c folded into zone 5 [36]. | Convention |
+| Swim test: 400 m and 200 m time trials, CSS pace per 100 m = (400 m time − 200 m time) / 2 | Critical swim speed is the slope of distance against time over maximal swims [10, 11]; the two-distance version is the common coaching shortcut. CSS tracks the lactate threshold [10, 11]. | Good for CSS; the two-distance shortcut is convention |
+| Swim zones at CSS + 18, + 7, + 3 and − 2 s per 100 m | CSS-based pace bands are coaching convention; the offsets are the app's. | Weak: judgment |
+
+## Race estimate
+
+The Season page's race-split estimate (`races.estimate`) holds each leg at a share of threshold that falls with race length, and adds the transitions at their typical length. Legs without a threshold use the typical pace.
+
+| Distance | Swim | Bike | Run |
+| --- | --- | --- | --- |
+| Sprint | CSS + 2 s /100 m | 92% of FTP | 100% of threshold speed |
+| Olympic | CSS + 5 s | 85% of FTP | 95% |
+| 70.3 | CSS + 9 s | 77% of FTP | 90% |
+| Ironman | CSS + 12 s | 68% of FTP | 80% |
+| Custom | interpolated by each leg's distance | | |
+
+| Part | Backing | Evidence |
+| --- | --- | --- |
+| Bike shares of FTP by distance | Coaching guidance puts a 70.3 at 72–85% and an Ironman at 60–75% of FTP [37]; Ironman age-groupers ride at an intensity factor near 0.7. Sprint and Olympic figures are common coaching guidance without a primary source. | Weak: guidance |
+| Run and swim shares | Coaching guidance gives long-course run targets by heart rate, not pace [37]; the pace shares and swim offsets are the app's judgment. | Weak: judgment |
+| Bike speed from power on a flat, windless course: wheel power = rolling resistance + air drag, with CdA 0.32 m², Crr 0.005, 97.6% drivetrain, the rider's weight (75 kg if unknown) plus 10 kg | The road cycling power model [38]. Measured CdA runs about 0.26–0.46 m² and Crr 0.004–0.009 in amateur riders [39]; the figures here suit an age-grouper on aero bars. Hills, wind and heat are left out, as the page says. | Good for the model; parameters are assumptions |
 
 ## Nutrition
 
@@ -80,3 +115,12 @@ Nutrition supports the training; it never sets volume or prescribes a diet. Word
 28. Allen H, Coggan AR, McGregor S (2019). Training and Racing with a Power Meter, 3rd ed. VeloPress. (Training stress score, intensity factor and normalised power.)
 29. Karvonen MJ, Kentala E, Mustala O (1957). The effects of training on heart rate; a longitudinal study. Ann Med Exp Biol Fenn 35(3):307–15. https://pubmed.ncbi.nlm.nih.gov/13470504/
 30. Foster C, Florhaug JA, Franklin J, et al. (2001). A new approach to monitoring exercise training. J Strength Cond Res 15(1):109–15. https://pubmed.ncbi.nlm.nih.gov/11708692/
+31. Borszcz FK, Tramontin AF, Bossi AH, Carminatti LJ, Costa VP (2018). Functional threshold power in cyclists: validity of the concept and physiological responses. Int J Sports Med 39(10):737–42. https://doi.org/10.1055/s-0044-101546
+32. Borszcz FK, Tramontin AF, Costa VP (2019). Is the functional threshold power interchangeable with the maximal lactate steady state in trained cyclists? Int J Sports Physiol Perform 14(8):1029–35. https://doi.org/10.1123/ijspp.2018-0572
+33. Inglis EC, Iannetta D, Passfield L, Murias JM (2020). Maximal lactate steady state versus the 20-minute functional threshold power test in well-trained individuals: "watts" the big deal? Int J Sports Physiol Perform 15(4):541–7. https://doi.org/10.1123/ijspp.2019-0214
+34. Minetti AE, Moia C, Roi GS, Susta D, Ferretti G (2002). Energy cost of walking and running at extreme uphill and downhill slopes. J Appl Physiol 93(3):1039–46. https://doi.org/10.1152/japplphysiol.01177.2001
+35. Coggan AR. Power training levels. TrainingPeaks. https://www.trainingpeaks.com/learn/articles/power-training-levels/
+36. Friel J (2012). Joe Friel's quick guide to setting zones. TrainingPeaks. https://www.trainingpeaks.com/learn/articles/joe-friel-s-quick-guide-to-setting-zones/
+37. Simone M (2021). How to pace a long course triathlon: tactics for swim, bike, and run. TrainingPeaks. https://www.trainingpeaks.com/blog/how-to-pace-a-long-course-triathlon-tactics-for-swim-bike-and-run/
+38. Martin JC, Milliken DL, Cobb JE, McFadden KL, Coggan AR (1998). Validation of a mathematical model for road cycling power. J Appl Biomech 14(3):276–91. https://doi.org/10.1123/jab.14.3.276
+39. Peterman JE, Lim AC, Ignatz RI, Edwards AG, Byrnes WC (2015). Field-measured drag area is a key correlate of level cycling time trial performance. PeerJ 3:e1144. https://doi.org/10.7717/peerj.1144

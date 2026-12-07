@@ -54,6 +54,19 @@ class Caps:
     endurance_swim: int = 90
 
 
+@dataclass(frozen=True)
+class RaceEffort:
+    """How hard a race's legs are held, from the athlete's thresholds (see `estimate`).
+
+    Longer races are held further below threshold. The figures are coaching guidance, not measurements
+    (docs/training-science.md, "Race estimate").
+    """
+
+    swim_css_plus_s: float = 9.0  # seconds per 100 m slower than CSS
+    bike_ftp: float = 0.77  # share of FTP
+    run_threshold: float = 0.90  # share of threshold speed
+
+
 SessionLibrary = Callable[["RaceType", Settings, Week], list[Session]]
 
 
@@ -133,6 +146,7 @@ class RaceType:
     race_pace: dict[Sport, float] | None = None
     # Shown under the distance picker.
     summary: str = ""
+    effort: RaceEffort = RaceEffort()
 
     @property
     def sports(self) -> tuple[Sport, ...]:
@@ -237,6 +251,7 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
         return b.sessions
 
     key = not week.recovery
+    test = week.test
 
     # Swim: technique, endurance, threshold (CSS).
     b.add(Sport.SWIM, "Technique and drills", swim * 0.27, priority=15)
@@ -244,18 +259,21 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     count = math.ceil(endurance / caps.endurance_swim)
     for _ in range(count):
         b.add(Sport.SWIM, "Endurance swim", endurance / count, priority=25)
-    b.add(Sport.SWIM, "Threshold intervals (CSS)", swim * 0.37, intensity=hard, key=key, priority=50)
+    if test:
+        b.add(Sport.SWIM, SWIM_TEST, max(swim * 0.37, TEST_MINUTES[Sport.SWIM]), **_TEST)
+    else:
+        b.add(Sport.SWIM, "Threshold intervals (CSS)", swim * 0.37, intensity=hard, key=key, priority=50)
 
     if week.phase in (Phase.PREP, Phase.BASE):
         long_ride = min(bike * 0.5, caps.long_ride)
         intervals = min(bike * 0.25, 90)
         b.add(Sport.BIKE, "Long ride", long_ride, key=True, long=True, priority=100)
-        b.add(Sport.BIKE, "Sweet-spot intervals", intervals, intensity=hard, key=key, priority=50)
+        intervals = _hard_or_test(b, week, Sport.BIKE, "Sweet-spot intervals", intervals, hard, key)
         b.fill(Sport.BIKE, "Endurance ride", bike - long_ride - intervals, 90)
         long_run = min(run * 0.4, caps.long_run)
         tempo = min(run * 0.25, 60)
         b.add(Sport.RUN, "Long run", long_run, key=True, long=True, priority=100)
-        b.add(Sport.RUN, "Tempo or hills", tempo, intensity=hard, key=key, priority=50)
+        tempo = _hard_or_test(b, week, Sport.RUN, "Tempo or hills", tempo, hard, key)
         b.fill(Sport.RUN, "Easy run with strides", run - long_run - tempo, 60)
     elif week.phase is Phase.TAPER:
         b.add(Sport.BIKE, "Race-pace ride", bike * 0.55, intensity=Intensity.MODERATE, key=True, priority=60)
@@ -281,15 +299,37 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
             brick_run = 0.0
             b.add(Sport.BIKE, "Long ride with race-pace efforts", brick_ride, key=True, long=True, priority=100)
         intervals = min(bike * pace.get(Sport.BIKE, 0.25), 100)
-        b.add(Sport.BIKE, "Race-pace intervals", intervals, intensity=hard, key=key, priority=50)
+        intervals = _hard_or_test(b, week, Sport.BIKE, "Race-pace intervals", intervals, hard, key)
         b.fill(Sport.BIKE, "Endurance ride", bike - brick_ride - intervals, 90)
         rest = run - brick_run
         long_run = min(rest * 0.45, caps.long_run)
         race_pace = min(rest * pace.get(Sport.RUN, 0.3), 60)
         b.add(Sport.RUN, "Long run", long_run, key=True, long=True, priority=100)
-        b.add(Sport.RUN, "Race-pace run", race_pace, intensity=hard, key=key, priority=50)
+        race_pace = _hard_or_test(b, week, Sport.RUN, "Race-pace run", race_pace, hard, key)
         b.fill(Sport.RUN, "Easy run", rest - long_run - race_pace, 60)
     return b.sessions
+
+
+# A test week's threshold sessions become tests (see `plan.tested_weeks`): hard and key even in a recovery week,
+# and at least long enough for a warm-up, the test and a cool-down.
+SWIM_TEST = "Swim test: 400 m and 200 m time trials (CSS)"
+BIKE_TEST = "Bike test: 20-minute time trial (FTP)"
+RUN_TEST = "Run test: 30-minute time trial (threshold pace)"
+TESTS = {Sport.SWIM: SWIM_TEST, Sport.BIKE: BIKE_TEST, Sport.RUN: RUN_TEST}
+TEST_MINUTES = {Sport.SWIM: 45, Sport.BIKE: 60, Sport.RUN: 50}
+_TEST = {"intensity": Intensity.HARD, "key": True, "priority": 60}
+
+
+def _hard_or_test(
+    b: _Builder, week: Week, sport: Sport, name: str, minutes: float, hard: Intensity, key: bool
+) -> float:
+    """Add the week's hard session for `sport`, or its test in a test week. Returns the minutes used."""
+    if week.test:
+        minutes = max(minutes, TEST_MINUTES[sport])
+        b.add(sport, TESTS[sport], minutes, **_TEST)
+    else:
+        b.add(sport, name, minutes, intensity=hard, key=key, priority=50)
+    return minutes
 
 
 def _triathlon(
@@ -338,6 +378,7 @@ SPRINT = _triathlon(
     caps=Caps(long_ride=90, brick_ride=60, long_run=60, brick_run=15, endurance_swim=60),
     taper_weeks=1,
     race_pace={Sport.BIKE: 0.3, Sport.RUN: 0.35},
+    effort=RaceEffort(swim_css_plus_s=2, bike_ftp=0.92, run_threshold=1.0),
 )
 OLYMPIC = _triathlon(
     "olympic",
@@ -352,6 +393,7 @@ OLYMPIC = _triathlon(
     caps=Caps(long_ride=150, brick_ride=90, long_run=90, brick_run=20, endurance_swim=75),
     taper_weeks=1,
     race_pace={Sport.BIKE: 0.3, Sport.RUN: 0.35},
+    effort=RaceEffort(swim_css_plus_s=5, bike_ftp=0.85, run_threshold=0.95),
 )
 HALF = _triathlon(
     "70.3",
@@ -366,6 +408,7 @@ HALF = _triathlon(
     caps=Caps(long_ride=240, brick_ride=210, long_run=120, brick_run=40, endurance_swim=90),
     taper_weeks=2,
     race_pace={Sport.BIKE: 0.25, Sport.RUN: 0.3},
+    effort=RaceEffort(swim_css_plus_s=9, bike_ftp=0.77, run_threshold=0.90),
 )
 FULL = _triathlon(
     "ironman",
@@ -381,6 +424,7 @@ FULL = _triathlon(
     taper_weeks=3,
     short_plan_taper_weeks=2,
     race_pace={Sport.BIKE: 0.2, Sport.RUN: 0.25},
+    effort=RaceEffort(swim_css_plus_s=12, bike_ftp=0.68, run_threshold=0.80),
 )
 
 TRIATHLONS = (SPRINT, OLYMPIC, HALF, FULL)
@@ -452,6 +496,11 @@ def custom_triathlon(swim: float, bike: float, run: float) -> RaceType:
             Sport.BIKE: round(_by(Sport.BIKE, lambda r: (r.race_pace or {})[Sport.BIKE], bike), 3),
             Sport.RUN: round(_by(Sport.RUN, lambda r: (r.race_pace or {})[Sport.RUN], run), 3),
         },
+        effort=RaceEffort(
+            swim_css_plus_s=round(_by(Sport.SWIM, lambda r: r.effort.swim_css_plus_s, swim)),
+            bike_ftp=round(_by(Sport.BIKE, lambda r: r.effort.bike_ftp, bike), 2),
+            run_threshold=round(_by(Sport.RUN, lambda r: r.effort.run_threshold, run), 2),
+        ),
     )
 
 
@@ -500,3 +549,87 @@ def parse_goal(text: str) -> int | None:
     if m >= 60 or s >= 60:
         raise ValueError("Write the goal time as h:mm:ss, for example 5:45:00.")
     return h * 3600 + m * 60 + s
+
+
+# --- Race estimate -----------------------------------------------------------------------
+
+# The bike leg's speed from power on a flat, windless course: power at the wheel = rolling resistance + air drag
+# (Martin et al. 1998). Figures for an age-group triathlete on aero bars; see docs/training-science.md.
+CDA_M2 = 0.32
+CRR = 0.005
+AIR_DENSITY = 1.2  # kg/m³, about 20 °C near sea level
+DRIVETRAIN = 0.976
+BIKE_KG = 10.0  # bike, bottles and kit
+RIDER_KG = 75.0  # when Settings has no body weight
+GRAVITY = 9.81
+
+
+def flat_speed_mps(watts: float, total_kg: float) -> float:
+    """Steady speed on flat ground with no wind that `watts` at the pedals hold."""
+    wheel = watts * DRIVETRAIN
+    lo, hi = 0.0, 30.0
+    for _ in range(60):
+        v = (lo + hi) / 2
+        need = CRR * total_kg * GRAVITY * v + 0.5 * AIR_DENSITY * CDA_M2 * v**3
+        lo, hi = (v, hi) if need < wheel else (lo, v)
+    return (lo + hi) / 2
+
+
+@dataclass(frozen=True)
+class LegEstimate:
+    leg: Leg
+    seconds: int
+    # Set for the legs estimated from a threshold; a leg without one uses the typical pace (`REFERENCE_PACE`).
+    swim_pace_s_per_100m: float | None = None
+    watts: float | None = None
+    speed_kmh: float | None = None
+    run_pace_s_per_km: float | None = None
+
+    @property
+    def from_threshold(self) -> bool:
+        return any(x is not None for x in (self.swim_pace_s_per_100m, self.watts, self.run_pace_s_per_km))
+
+
+@dataclass(frozen=True)
+class RaceEstimate:
+    legs: list[LegEstimate]
+
+    @property
+    def seconds(self) -> int:
+        return sum(leg.seconds for leg in self.legs)
+
+    @property
+    def from_thresholds(self) -> bool:
+        return any(leg.from_threshold for leg in self.legs)
+
+    def missing(self) -> list[Sport]:
+        """Sports estimated at the typical pace, for want of a threshold."""
+        return [leg.leg.sport for leg in self.legs if leg.leg.sport is not None and not leg.from_threshold]
+
+
+def _ten(seconds: float) -> int:
+    return int(round(seconds / 10) * 10)
+
+
+def estimate(race: RaceType, settings: Settings) -> RaceEstimate:
+    """Each leg's time from the athlete's thresholds and the race's `RaceEffort`; transitions at their typical length.
+
+    Swim at CSS plus a few seconds per 100 m, bike at a share of FTP turned into speed on a flat course, run at a
+    share of threshold speed. A leg whose threshold is unknown uses the typical pace. Legs round to 10 seconds.
+    """
+    effort = race.effort
+    legs: list[LegEstimate] = []
+    for leg in race.legs:
+        if leg.sport is Sport.SWIM and settings.swim_css_s_per_100m:
+            pace = settings.swim_css_s_per_100m + effort.swim_css_plus_s
+            legs.append(LegEstimate(leg, _ten(leg.km * 10 * pace), swim_pace_s_per_100m=pace))
+        elif leg.sport is Sport.BIKE and settings.ftp_w:
+            watts = settings.ftp_w * effort.bike_ftp
+            speed = flat_speed_mps(watts, (settings.body_weight_kg or RIDER_KG) + BIKE_KG)
+            legs.append(LegEstimate(leg, _ten(leg.km * 1000 / speed), watts=watts, speed_kmh=speed * 3.6))
+        elif leg.sport is Sport.RUN and settings.run_threshold_s_per_km:
+            pace = settings.run_threshold_s_per_km / effort.run_threshold
+            legs.append(LegEstimate(leg, _ten(leg.km * pace), run_pace_s_per_km=pace))
+        else:
+            legs.append(LegEstimate(leg, _ten(leg.typical_minutes * 60)))
+    return RaceEstimate(legs)

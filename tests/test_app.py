@@ -472,3 +472,31 @@ def test_split_preview(client):
     body = r.json()
     assert set(body) == {"base", "build", "peak"} and all(sum(v) == 100 for v in body.values())
     assert body["base"] == list(race_type(Settings(race_type="ironman")).suggested_split(["swim"])[SplitGroup.BASE])
+
+
+def test_thresholds_in_settings_set_the_zones_and_the_race_estimate(client):
+    r = client.get("/settings")
+    assert "Thresholds and zones" in r.text and "Enter your test results to see your zones" in r.text
+    page = client.get("/season").text
+    assert "Race estimate" in page and "No thresholds yet" in page and page.count('class="tick test"') == 6
+    form = _settings_form(client)
+    form.update({"thresholds_shown": "1", "ftp": "245", "run_pace": "4:45", "css": "1:52", "threshold_hr": ""})
+    form["goal_time"] = "5:45:00"
+    r = client.post("/settings", data=form)
+    assert "Saved." in r.text and "From week 5" not in r.text
+    s = client.app.state.store.settings()
+    assert (s.ftp_w, s.run_threshold_s_per_km, s.swim_css_s_per_100m) == (245, 285, 112)
+    assert s.thresholds_updated == date(2027, 1, 6) and "Set Jan 6" in r.text
+    assert "220–257 W" in r.text and "1:50–1:55" in r.text and "4:42–5:02" in r.text
+    page = client.get("/season").text
+    assert "From your thresholds" in page and "2:01 /100 m" in page and "5:17 /km" in page
+    assert "min under goal" in page or "min over goal" in page
+    assert "Next: week 8." in page and "Next test week: week 8" in page
+
+
+def test_a_bad_threshold_is_not_saved(client):
+    form = _settings_form(client)
+    form.update({"thresholds_shown": "1", "ftp": "", "run_pace": "445", "css": "", "threshold_hr": ""})
+    r = client.post("/settings", data=form)
+    assert "Not saved: Write paces as m:ss" in r.text
+    assert client.app.state.store.settings().run_threshold_s_per_km is None

@@ -477,3 +477,23 @@ table.season td.bar-col { position: relative; }
 .oa .slot-times .hint { font-size: 0.875rem; color: var(--oa-muted); }
 .setup-again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 14px; }
 #facilities .table td, #facilities .table th { white-space: nowrap; }
+/* Test weeks on the Season timeline, and the Race estimate card (docs/design/screens/season.html) */
+.season-phases .tick.test { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; color: var(--oa-ink); }
+.season-phases .tick.test::before { content: ""; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid var(--oa-ink); }
+.season-phases .timeline-weeks:has(.test) { height: 30px; }
+.season-phases .next-test { margin: var(--s2) 0 0; }
+.race-estimate { margin: 16px 0; }
+.race-estimate .estimate-grid { display: grid; gap: 20px; }
+@media (min-width: 900px) { .race-estimate .estimate-grid { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; } }
+.race-estimate .estimate-notes { display: flex; flex-direction: column; gap: var(--s2); }
+.race-estimate .estimate-notes p { margin: 0; }
+.race-estimate .estimate-notes strong { color: var(--oa-ink); }
+.race-estimate .table td.num, .race-estimate .table th.num { white-space: nowrap; }
+.race-estimate .split td:first-child { font-weight: 600; }
+.race-estimate .split tfoot td { font-weight: 700; border-top: 2px solid var(--oa-line-strong); border-bottom: 0; }
+@media (max-width: 899px) { .race-estimate .split .dist { display: none; } }
+.oa .sport { display: inline-flex; align-items: center; gap: 6px; color: var(--c-ink, var(--oa-ink)); font-weight: 600; font-size: 0.875rem; }
+.oa .sport-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+.oa .zones { font-size: 0.875rem; }
+.oa .zones td:first-child { font-weight: 650; }
+.race-estimate .s-swim { --c-ink: var(--swim-ink); } .race-estimate .s-bike { --c-ink: var(--bike-ink); } .race-estimate .s-run { --c-ink: var(--run-ink); }

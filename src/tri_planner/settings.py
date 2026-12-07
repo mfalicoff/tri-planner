@@ -433,6 +433,14 @@ class Settings(BaseModel):
     body_weight_kg: float | None = Field(default=None, ge=20, le=300)
     # Weeks that were over when the plan last changed, kept as they were, oldest first.
     finished_weeks: list[FinishedWeek] = Field(default_factory=list)
+    # Thresholds from the athlete's tests, all optional (see `zones.py` and `load.py`). Paces are stored in
+    # seconds per km and per 100 m whatever the display units.
+    ftp_w: int | None = Field(default=None, ge=50, le=700)
+    threshold_hr: int | None = Field(default=None, ge=80, le=230)
+    run_threshold_s_per_km: int | None = Field(default=None, ge=120, le=720)
+    swim_css_s_per_100m: int | None = Field(default=None, ge=50, le=300)
+    # The day the thresholds last changed; None until they are first set.
+    thresholds_updated: date | None = None
 
     @model_validator(mode="before")
     @classmethod
