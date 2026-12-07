@@ -21,7 +21,7 @@ import json
 import logging
 import zipfile
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import Any, Protocol
 from urllib.parse import urlencode
@@ -79,6 +79,10 @@ create table if not exists watch_workouts (
 
 class SendError(Exception):
     """A send failure, worded for the athlete. Never carries the key."""
+
+
+class StopSending(SendError):
+    """A failure every later call would hit too (the key refused, intervals.icu unreachable): the send stops."""
 
 
 class KeyRejected(ValueError):
@@ -159,9 +163,11 @@ class IntervalsIcu:
         try:
             response = self._http.request(verb, url, timeout=TIMEOUT_S, **kwargs)
         except requests.RequestException:
-            raise SendError("Couldn't reach intervals.icu. The next send tries again.") from None
+            raise StopSending("Couldn't reach intervals.icu. The next send tries again.") from None
         if response.status_code == 404:
             raise NotFound
+        if response.status_code in (401, 403):
+            raise StopSending(_http_message(response.status_code))
         if response.status_code >= 400:
             raise SendError(_http_message(response.status_code))
         return response
@@ -428,7 +434,7 @@ def send(
             except SendError as e:
                 failure = failure or e
                 _save(store, _failed(row, p, str(e), now))
-                if str(e).startswith(("intervals.icu refused the API key", "Couldn't reach")):
+                if isinstance(e, StopSending):
                     for later in (x for x in wanted.values() if x.day >= p.day and x.key != k):
                         _save(store, _failed(before.get(later.key), later, str(e), now))
                     break
@@ -474,8 +480,6 @@ def send(
 
 
 def _replace(row: Sent, **changes: Any) -> Sent:
-    from dataclasses import replace
-
     return replace(row, **changes)
 
 

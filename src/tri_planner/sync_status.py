@@ -19,7 +19,7 @@ JOB_LABELS = {
 RUNS_AFTER_A_CHANGE = ("send-workouts",)
 
 # Exceptions whose message is already written for the athlete: shown without the exception's name.
-WORDED_ERRORS = ("GarminSyncError: ", "SecretError: ", "SendError: ")
+WORDED_ERRORS = ("GarminSyncError: ", "SecretError: ", "SendError: ", "StopSending: ")
 
 
 def when(t: datetime, now: datetime, tz: tzinfo) -> str:

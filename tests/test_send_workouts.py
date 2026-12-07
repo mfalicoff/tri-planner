@@ -225,7 +225,7 @@ def test_a_workout_deleted_on_intervals_is_sent_again(tmp_path, fake):
 
 def test_a_refused_key_fails_the_send_and_marks_the_sessions(tmp_path, fake):
     store = connected_store(tmp_path, key="aWrongMadeUpKey9999")
-    with pytest.raises(sw.SendError, match="refused the API key"):
+    with pytest.raises(sw.StopSending, match="refused the API key"):
         send(store, fake)
     rows = sw.sent(store)
     assert rows and all(r.error and r.event_id is None for r in rows.values())
@@ -254,7 +254,7 @@ def test_other_failures_are_worded_for_the_athlete(tmp_path, fake, status, words
 def test_an_unreachable_server_is_worded_too(tmp_path, fake):
     store = connected_store(tmp_path)
     fake.close()
-    with pytest.raises(sw.SendError, match="Couldn't reach intervals.icu"):
+    with pytest.raises(sw.StopSending, match="Couldn't reach intervals.icu"):
         send(store, fake)
 
 
@@ -344,6 +344,17 @@ def test_settings_connects_intervals_and_shows_the_last_send(tmp_path, fake):
         html = c.get("/settings").text
         assert KEY not in html and f'<span class="code">{KEY[-4:]}</span>' in html
         assert 'value="intervals" checked' in html and "Working" in html
+        fake.key = "anotherMadeUpKey0000"  # the key was revoked on intervals.icu
+        store = c.app.state.store
+        row = next(iter(sw.sent(store).values()))
+        sw._save(store, sw._replace(row, fingerprint="changed"))
+        c.post("/settings/jobs/send-workouts/run")
+        html = c.get("/settings").text
+        assert "Failing" in html and '<div class="error-detail">intervals.icu refused the API key.' in html
+        assert "StopSending" not in html
+        fake.key = KEY
+        c.post("/settings/jobs/send-workouts/run")
+        html = c.get("/settings").text
         n = len(fake.events)
         assert n and f": {n} workout" in html and "Last send" in html
         # Back to FIT files only: the key stays saved, nothing more is sent.
