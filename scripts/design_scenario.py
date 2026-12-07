@@ -2,12 +2,12 @@
 
 The mockups in docs/design/screens/ follow one generic athlete training for "Lakeshore 70.3" on June 13, 2027,
 living in "Springfield": 74 kg, FTP 245 W, run threshold 4:45 /km, swim CSS 1:52 /100 m, threshold heart rate
-168. The design date is Tuesday, February 16, 2027 (week 12 of 28, Base). Everything here is read from the
+168. The design date is Tuesday, February 23, 2027 (week 13 of 28, Base). Everything here is read from the
 mockups and invented: no real person's data.
 
 ``seed(path, variant)`` fills a new SQLite database through the app's own store and importers. A variant is a
 state some mockup shows that the base data doesn't (no data sources yet, red readiness, a key about to expire...).
-The weeks the mockups draw (12, 14 and 15) are stored exactly as drawn; the other weeks are solved by the app's
+The weeks the mockups draw (13, 15 and 16) are stored exactly as drawn; the other weeks are solved by the app's
 scheduler, with one solver worker so the result is the same on every run.
 
 ``SCENARIOS`` says, for each variant, the day and time the app is shown at (``design_parity.py`` freezes the
@@ -52,9 +52,9 @@ from tri_planner.store import Activity, HealthDay, JobRun, Store
 
 TZ = ZoneInfo("America/Toronto")
 PASSWORD = "design-parity-only"  # signs the capture browser in; the instance is thrown away
-WEEK_12 = date(2027, 2, 15)
-WEEK_14 = date(2027, 3, 1)
+WEEK_13 = date(2027, 2, 22)
 WEEK_15 = date(2027, 3, 8)
+WEEK_16 = date(2027, 3, 15)
 AM, MID, PM = SlotName.AM, SlotName.MID, SlotName.PM
 
 
@@ -75,26 +75,26 @@ def _at(day: date, hour: int, minute: int = 0) -> datetime:
 
 
 SCENARIOS: dict[str, Scenario] = {
-    # Tuesday, February 16, 2027, 7:30: the design date. Most screens.
-    "base": Scenario(_at(date(2027, 2, 16), 7, 30)),
-    # Wednesday the 17th after a bad night: red readiness.
-    "low-readiness": Scenario(_at(date(2027, 2, 17), 6, 0)),
-    # Saturday the 20th, the long ride.
-    "long-day": Scenario(_at(date(2027, 2, 20), 7, 0)),
-    # Monday, March 1: week 14, two hockey tournaments and an away weekend.
-    "overfull": Scenario(_at(date(2027, 3, 1), 7, 30)),
-    # Monday, March 8: week 15, a recovery week starting with a rest day.
-    "rest-day": Scenario(_at(date(2027, 3, 8), 7, 30)),
+    # Tuesday, February 23, 2027, 7:30: the design date. Most screens.
+    "base": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # Wednesday the 24th after a bad night: red readiness.
+    "low-readiness": Scenario(_at(date(2027, 2, 24), 6, 0)),
+    # Saturday the 27th, the long ride.
+    "long-day": Scenario(_at(date(2027, 2, 27), 7, 0)),
+    # Monday, March 8: week 15, two hockey tournaments and an away weekend.
+    "overfull": Scenario(_at(date(2027, 3, 8), 7, 30)),
+    # Monday, March 15: week 16, a recovery and test week starting with a rest day.
+    "rest-day": Scenario(_at(date(2027, 3, 15), 7, 30)),
     # No nutrition source connected.
-    "no-nutrition": Scenario(_at(date(2027, 2, 16), 7, 30)),
+    "no-nutrition": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Health with partial data: nothing from last night, a week without the watch, no stress or SpO2.
-    "partial": Scenario(_at(date(2027, 2, 16), 7, 30)),
+    "partial": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Monday, November 30, 2026: the plan's first day, with no data sources at all.
     "no-sources": Scenario(_at(date(2026, 11, 30), 7, 30)),
     # The Garmin key expires in 14 days: Tuesday, November 16, 2027, week 3 of the next season (KEY_SEASON).
     "key-expiring": Scenario(_at(date(2027, 11, 16), 7, 30)),
     # Garmin sync failing since 9:00.
-    "sync-failing": Scenario(_at(date(2027, 2, 16), 11, 30)),
+    "sync-failing": Scenario(_at(date(2027, 2, 23), 11, 30)),
     # A new instance: first-run setup, nothing saved yet.
     "setup": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
 }
@@ -170,7 +170,7 @@ def settings() -> Settings:
         threshold_hr=168,
         run_threshold_s_per_km=4 * 60 + 45,
         swim_css_s_per_100m=60 + 52,
-        thresholds_updated=date(2027, 2, 14),
+        thresholds_updated=date(2027, 2, 21),
         readiness=READINESS,
     )
 
@@ -190,8 +190,8 @@ HARD = Intensity.HARD
 SWIM, BIKE, RUN, STRENGTH = Sport.SWIM, Sport.BIKE, Sport.RUN, Sport.STRENGTH
 
 
-def week_12() -> tuple[Schedule, WeekEdits]:
-    """Week 12 as the Week, Today and Session details mockups draw it."""
+def week_13() -> tuple[Schedule, WeekEdits]:
+    """Week 13 as the Week, Today and Session details mockups draw it."""
     game = FixedEvent(1, PM, FixedKind.ACTIVITY, "Hockey game", 90, ActivityIntensity.HARD, legs=True)
     busy = FixedEvent(4, MID, FixedKind.BLOCKED, "Busy")
     placements = [
@@ -216,7 +216,7 @@ def week_12() -> tuple[Schedule, WeekEdits]:
         _p(_s("strength-3", STRENGTH, "Strength: full body", 45, legs=True), 6, PM, True),
     ]
     schedule = Schedule(
-        week_start=WEEK_12,
+        week_start=WEEK_13,
         placements=placements,
         fixed=[game, busy],
         dropped=[],
@@ -266,8 +266,8 @@ def red_wednesday(schedule: Schedule, edits: WeekEdits) -> None:
     )
 
 
-def week_14() -> tuple[Schedule, WeekEdits]:
-    """Week 14, the Week mockup's overfull state."""
+def week_15() -> tuple[Schedule, WeekEdits]:
+    """Week 15, the Week mockup's overfull state."""
     tournament = [
         FixedEvent(d, PM, FixedKind.ACTIVITY, "Hockey tournament", 180, ActivityIntensity.HARD, legs=True)
         for d in (1, 3)
@@ -277,7 +277,7 @@ def week_14() -> tuple[Schedule, WeekEdits]:
     ]
     long_ride = _s("bike-1", BIKE, "Long ride", 195, key=True, long=True)
     schedule = Schedule(
-        week_start=WEEK_14,
+        week_start=WEEK_15,
         placements=[
             _p(_s("swim-2", SWIM, "Endurance swim", 60), 0, AM, True),
             _p(_s("strength-1", STRENGTH, "Strength: full body", 60, legs=True), 0, PM, True),
@@ -310,10 +310,10 @@ def week_14() -> tuple[Schedule, WeekEdits]:
     return schedule, edits
 
 
-def week_15() -> Schedule:
-    """Week 15 as far as Today's rest-day state shows it: Monday free, Tuesday's swim and run."""
+def week_16() -> Schedule:
+    """Week 16 as far as Today's rest-day state shows it: Monday free, Tuesday's swim and run."""
     return Schedule(
-        week_start=WEEK_15,
+        week_start=WEEK_16,
         placements=[
             _p(_s("swim-1", SWIM, "Technique and drills", 45), 1, AM, True),
             _p(_s("run-3", RUN, "Easy run", 35), 1, PM, False),
@@ -434,16 +434,16 @@ SPORT_TYPE = {SWIM: "lap_swimming", BIKE: "indoor_cycling", RUN: "running", STRE
 
 
 # The Season mockup's load chart and weekly hours, read from the render: training stress per day from the plan's
-# first day to the day before week 12, the hours of swim, bike and run done in each of weeks 1 to 11, and the
-# weeks before the plan, whose easy rides carry fitness 38 and fatigue 39 into its first day. Sunday, February 14
-# carries more than the chart draws (126, not 68, and January 9 a little less), standing in for the load the chart
-# gives week 12's Monday and Tuesday that the Today and Week mockups' activities don't: so today reads 65, 72, −6.
+# first day to the day before week 13, the hours of swim, bike and run done in each of weeks 1 to 12, and the
+# weeks before the plan, whose easy rides carry fitness 38 and fatigue 39 into its first day (January 9 carries a
+# little less than the chart draws). Week 12 is the planner's recovery and test week.
 DESIGN_TSS = (
     50, 55, 58, 51, 29, 76, 58, 44, 66, 71, 62, 35, 92, 71, 42, 64, 68, 59, 34, 89, 68, 36, 54, 57, 50, 29,
     75, 57, 50, 76, 81, 71, 41, 106, 81, 56, 84, 90, 78, 45, 112, 90, 38, 57, 61, 53, 30, 80, 61, 51, 77, 82,
-    71, 41, 107, 82, 58, 87, 92, 81, 46, 122, 92, 58, 88, 93, 82, 47, 122, 93, 43, 63, 68, 59, 34, 89, 126,
+    71, 41, 107, 82, 58, 87, 92, 81, 46, 122, 92, 58, 88, 93, 82, 47, 122, 93, 43, 63, 68, 59, 34, 89, 68,
+    43, 65, 70, 60, 35, 91, 70,
 )  # fmt: skip
-DESIGN_DONE_HOURS = (6.6, 8.0, 7.7, 6.5, 9.2, 10.2, 6.9, 9.3, 10.5, 10.6, 7.7)
+DESIGN_DONE_HOURS = (6.6, 8.0, 7.7, 6.5, 9.2, 10.2, 6.9, 9.3, 10.5, 10.6, 7.7, 7.9)
 PRE_PLAN = ((105, 41.3), (7, 35.8))  # (days, daily stress), oldest first
 # Training calories: with the resting estimate, the 3,030 kcal a day the Nutrition mockup burns.
 KCAL_PER_MINUTE = 7.11
@@ -465,7 +465,7 @@ def _scored(a: Activity, tss: float) -> Activity:
 
 def _history_activities(store: Store, today: date) -> list[Activity]:
     """Easy rides before the plan, weeks 1 to 11 done as the Season mockup draws them (93 h, its fitness, fatigue
-    and form), and the drawn week 12 as its mockups say."""
+    and form), and the drawn week 13 as its mockups say."""
     plan_start = settings().plan_start
     out = []
     day = plan_start - timedelta(days=sum(n for n, _ in PRE_PLAN))
@@ -474,7 +474,7 @@ def _history_activities(store: Store, today: date) -> list[Activity]:
             out.append(_scored(_activity(BIKE, f"pre-{day.isoformat()}", "Easy ride", day, AM, 60), tss))
             day += timedelta(days=1)
     for monday, schedule in sorted(store.schedules().items()):
-        if monday >= WEEK_12 or monday >= today:
+        if monday >= WEEK_13 or monday >= today:
             continue
         week = (monday - plan_start).days // 7
         tri = [p for p in schedule.placements if p.session.sport is not STRENGTH]
@@ -502,17 +502,17 @@ def _history_activities(store: Store, today: date) -> list[Activity]:
             total = sum(a.duration_s for a in done)
             out += [_scored(a, left * a.duration_s / total) for a in done]
     out = [replace(a, calories=round(a.duration_s / 60 * KCAL_PER_MINUTE)) for a in out]
-    if today > WEEK_12:
-        out.append(_activity(STRENGTH, "w12-strength-1", "Strength", WEEK_12, PM, 35))
-        swim = _activity(SWIM, "w12-swim-2", "Pool swim", WEEK_12 + timedelta(days=1), AM, 58, start=(6, 40))
+    if today > WEEK_13:
+        out.append(_activity(STRENGTH, "w13-strength-1", "Strength", WEEK_13, PM, 35))
+        swim = _activity(SWIM, "w13-swim-2", "Pool swim", WEEK_13 + timedelta(days=1), AM, 58, start=(6, 40))
         out.append(replace(swim, distance_m=2750, avg_hr=138))
     # Scenarios after the design date (low-readiness, long-day, rest-day): those days done as planned.
     for monday, schedule in sorted(store.schedules().items()):
         for p in schedule.placements:
             day = monday + timedelta(days=p.day)
-            if not WEEK_12 + timedelta(days=1) <= day < today or p.session.sport not in SPORT_TYPE:
+            if not WEEK_13 + timedelta(days=1) <= day < today or p.session.sport not in SPORT_TYPE:
                 continue
-            if day == WEEK_12 + timedelta(days=1) and p.session.id == "swim-2":
+            if day == WEEK_13 + timedelta(days=1) and p.session.id == "swim-2":
                 continue  # done above
             out.append(
                 _activity(
@@ -548,11 +548,11 @@ def _activity(sport: Sport, sid: str, name: str, day: date, slot: SlotName, minu
     )
 
 
-# The Health mockup's four weeks, January 20 to February 16, read from its charts and its day-by-day list: overnight
+# The Health mockup's four weeks, January 27 to February 23, read from its charts and its day-by-day list: overnight
 # HRV (ms), resting heart rate (bpm), sleep (minutes), body battery's morning high and the day's low, and SpO2 (%);
-# stress and steps run to February 15 ("yesterday"). Body battery on February 1 is 24, not the 36 drawn: the
+# stress and steps run to February 22 ("yesterday"). Body battery on February 8 is 24, not the 36 drawn: the
 # mockup marks it low, and readiness's limit is 25.
-HEALTH_FIRST = date(2027, 1, 20)
+HEALTH_FIRST = date(2027, 1, 27)
 DESIGN_HRV = (
     61, 67, 67, 68, 66, 60, 58, 68, 59, 67, 64, 58, 65, 62, 63, 58, 65, 68, 50, 69, 59, 64, 64, 67, 64, 53, 61, 61,
 )  # fmt: skip
@@ -579,11 +579,11 @@ DESIGN_STEPS = (
     13110, 12630, 8210, 9930, 12850, 13170, 11170, 12920, 8750, 10090, 12310, 10750, 13140, 12540, 11330, 9610,
     11840, 9040, 8300, 12790, 12250, 11260, 10910, 12440, 12790, 11840, 9840,
 )  # fmt: skip
-# HRV on January 13 to 19: the 7-day baseline the metric mockup draws from January 20, and 63 on January 19.
+# HRV on January 20 to 26: the 7-day baseline the metric mockup draws from January 27, and 63 on January 26.
 DESIGN_HRV_BEFORE = (61, 60, 61, 67, 63, 64, 65)
 # Last night's sleep stages (deep, light, REM, awake, in minutes) and score.
 DESIGN_STAGES, DESIGN_SLEEP_SCORE = (58, 204, 79, 24), 64
-# The athlete's range on February 16 the mockup draws, from the 60 days before it, (low, high), and the lowest and
+# The athlete's range on February 23 the mockup draws, from the 60 days before it, (low, high), and the lowest and
 # highest of those days, which set the scale of the overview's sparklines.
 DESIGN_RANGES = {
     "hrv_ms": ((55.0, 72.0), (47, 73)),
@@ -593,11 +593,11 @@ DESIGN_RANGES = {
     "spo2_avg": ((95.0, 97.0), (94, 97)),
 }
 # Readiness as the Health mockup reads it: its range from the 60 days before (the design's "your range"), and
-# resting heart rate up from 4 bpm over its baseline, so February 7 (55) and 10 (54) count, as drawn.
+# resting heart rate up from 4 bpm over its baseline, so February 14 (55) and 17 (54) count, as drawn.
 READINESS = ReadinessThresholds(baseline_days=60, resting_hr_up_bpm=4)
-# The "partial" variant: the watch wasn't worn January 22 to 27 or last night, and doesn't record stress or SpO2.
-PARTIAL_GAP = (date(2027, 1, 22), date(2027, 1, 27))
-HEALTH_START = date(2026, 11, 18)  # three months before the design date
+# The "partial" variant: the watch wasn't worn January 29 to February 3 or last night, and records no stress or SpO2.
+PARTIAL_GAP = (date(2027, 1, 29), date(2027, 2, 3))
+HEALTH_START = date(2026, 11, 25)  # three months before the design date
 
 
 def _crafted(known: list[float], low: float, high: float, n: int, extremes: tuple[float, float] | None) -> list[float]:
@@ -671,20 +671,20 @@ def _health(today: date, variant: str) -> list[HealthDay]:
     last |= {**stages, "sleep_score": DESIGN_SLEEP_SCORE}
     if partial:
         for d in list(days):
-            if PARTIAL_GAP[0] <= d <= PARTIAL_GAP[1] or d == WEEK_12 + timedelta(days=1):
+            if PARTIAL_GAP[0] <= d <= PARTIAL_GAP[1] or d == WEEK_13 + timedelta(days=1):
                 del days[d]
     # Before the four weeks: the usual night, and over the 33 nights before them (in the 60-day window of February
-    # 16) a spread that gives the drawn ranges.
-    window = [WEEK_12 + timedelta(days=1) - timedelta(days=i) for i in range(1, 61)]
+    # 23) a spread that gives the drawn ranges.
+    window = [WEEK_13 + timedelta(days=1) - timedelta(days=i) for i in range(1, 61)]
     before = [d for d in window if d < HEALTH_FIRST]
     middle = {"hrv_ms": 63, "resting_hr": 50, "body_battery_high": 81, "stress_avg": 29, "spo2_avg": 96}
     day = HEALTH_START
     while day < HEALTH_FIRST:
         days[day] = {**middle, "sleep_seconds": 450 * 60, "sleep_score": 82, "body_battery_low": 25, "steps": 11000}
-        if date(2026, 12, 12) <= day < before[-1]:
-            days[day]["resting_hr"] = 47  # keeps February 10's baseline under 50, so its 54 counts as up
+        if date(2026, 12, 19) <= day < before[-1]:
+            days[day]["resting_hr"] = 47  # keeps February 17's baseline under 50, so its 54 counts as up
         day += timedelta(days=1)
-    # The seven nights before the four weeks give the 7-day HRV baseline the metric mockup draws from January 20.
+    # The seven nights before the four weeks give the 7-day HRV baseline the metric mockup draws from January 27.
     for i, v in enumerate(DESIGN_HRV_BEFORE):
         days[HEALTH_FIRST - timedelta(days=len(DESIGN_HRV_BEFORE) - i)]["hrv_ms"] = v
     for name, ((low, high), extremes) in DESIGN_RANGES.items():
@@ -705,23 +705,23 @@ def _health(today: date, variant: str) -> list[HealthDay]:
     # After the design date, the nights the earlier scenario drew (the same random draws), so the Today and Week
     # mockups of later days keep their readiness.
     rng = random.Random(7)
-    day = date(2027, 1, 4)
+    day = date(2027, 1, 11)
     while day <= today:
         hrv = 63.5 + rng.uniform(-14.5, 14.5)
         sleep = 7 * 3600 + 30 * 60 + rng.randint(-20, 20) * 60
-        if day.toordinal() % 3:
+        if (day.toordinal() - 7) % 3:  # the earlier scenario's pattern, a week later
             sleep = 7 * 3600 + 30 * 60
         rhr = 50 + rng.choice((-1, 0, 0, 1))
         battery = rng.randint(70, 90)
-        if variant == "low-readiness" and day == WEEK_12 + timedelta(days=2):
+        if variant == "low-readiness" and day == WEEK_13 + timedelta(days=2):
             hrv, sleep, rhr, battery = 44, 7 * 3600 + 10 * 60, 58, 31
-        if variant == "long-day" and day == WEEK_12 + timedelta(days=5):
+        if variant == "long-day" and day == WEEK_13 + timedelta(days=5):
             hrv, sleep, rhr, battery = 66, 7 * 3600 + 40 * 60, 49, 84
         if variant == "key-expiring" and day == today:
             hrv, sleep, rhr, battery = 64, 7 * 3600 + 30 * 60, 50, 80
-        if variant == "overfull" and day == WEEK_14:
+        if variant == "overfull" and day == WEEK_15:
             hrv = 62  # green, as the Week mockup draws Monday: 55 is under the 60-day range
-        if day > WEEK_12 + timedelta(days=1):
+        if day > WEEK_13 + timedelta(days=1):
             days[day] = {
                 "hrv_ms": round(hrv), "sleep_seconds": sleep, "resting_hr": rhr, "body_battery_high": battery,
             }  # fmt: skip
@@ -730,9 +730,9 @@ def _health(today: date, variant: str) -> list[HealthDay]:
 
 
 def _red_sunday(store: Store) -> None:
-    """Readiness was red on Sunday, February 7: that day's hard session became easy (Health's readiness history
+    """Readiness was red on Sunday, February 14: that day's hard session became easy (Health's readiness history
     counts it)."""
-    monday = date(2027, 2, 1)
+    monday = date(2027, 2, 8)
     schedule = store.schedule(monday)
     hard = [p for p in schedule.placements if p.day == 6 and p.session.intensity is HARD] if schedule else []
     if not hard:
@@ -754,7 +754,7 @@ def _red_sunday(store: Store) -> None:
     store.save_edits(monday, edits)
 
 
-# The Nutrition mockup's four weeks, January 19 to February 15, read from its charts: the energy balance (kcal, intake
+# The Nutrition mockup's four weeks, January 26 to February 22, read from its charts: the energy balance (kcal, intake
 # minus the resting estimate and training), carbohydrate eaten (g) and the morning weigh-in (kg) per day.
 DESIGN_BALANCE = (
     183, -172, 0, 99, 0, 43, -156, 77, -250, -41, 127, -18, 67, 14, 177, -109, -111, -128, -130, 0, 162, -140,
@@ -768,15 +768,15 @@ DESIGN_WEIGHT = (
     74.5, 74.6, 74.7, 74.6, 74.5, 74.4, 74.7, 74.5, 74.4, 74.1, 74.4, 74.0, 74.0, 74.0, 74.4, 74.1, 73.9, 73.7,
     74.2, 74.3, 74.3, 73.8, 73.7, 73.9, 73.9, 73.9, 73.9, 73.5,
 )  # fmt: skip
-NUTRITION_FIRST = date(2027, 1, 19)
-MACROFACTOR_IMPORT = (date(2027, 2, 14), 21)  # the export the weigh-ins up to February 14 came from
+NUTRITION_FIRST = date(2027, 1, 26)
+MACROFACTOR_IMPORT = (date(2027, 2, 21), 21)  # the export the weigh-ins up to February 21 came from
 
 
 def _nutrition(today: date, store: Store) -> list[NutritionDay]:
     """The Nutrition mockup's four weeks: what Health Auto Export sent (food every day, the weigh-in on the 15th) and
-    the MacroFactor export (weigh-ins to February 14). Intake is the drawn balance plus what the app counts as
+    the MacroFactor export (weigh-ins to February 21). Intake is the drawn balance plus what the app counts as
     burned (the resting estimate at the trend weight and the training calories), so it comes to about 2,960 kcal
-    and 450 g carbohydrate a day, more than 500 kcal under on February 10, 12 and 14."""
+    and 450 g carbohydrate a day, more than 500 kcal under on February 17, 19 and 21."""
     s = settings()
     rng = random.Random(19)
     days = [NUTRITION_FIRST + timedelta(days=i) for i in range(28)]
@@ -809,7 +809,7 @@ def _nutrition(today: date, store: Store) -> list[NutritionDay]:
 
 
 def _forecast(today: date, now: datetime) -> weather.Forecast:
-    """Week 12's forecast: snow on Tuesday midday, cloud, sun, freezing rain on Friday morning, snow, sun."""
+    """Week 13's forecast: snow on Tuesday midday, cloud, sun, freezing rain on Friday morning, snow, sun."""
     by_day = {
         1: (-4, -9, 30, 0.0, 0.2, 15, 71),
         2: (-2, -6, 10, 0.0, 0.0, 12, 3),
@@ -817,14 +817,14 @@ def _forecast(today: date, now: datetime) -> weather.Forecast:
         4: (0, -4, 80, 1.5, 0.0, 18, 67),
         5: (-3, -7, 40, 0.0, 0.4, 14, 71),
         6: (-6, -10, 0, 0.0, 0.0, 8, 0),
-        13: (-2, -7, 20, 0.0, 0.1, 15, 1),  # week 13's Sunday, the session mockup's long run
+        13: (-2, -7, 20, 0.0, 0.1, 15, 1),  # week 14's Sunday, the session mockup's long run
     }
     hours = []
     start = datetime.combine(today, time(0), TZ).astimezone(UTC)
     for h in range(24 * 14):
         at = start + timedelta(hours=h)
         local = at.astimezone(TZ)
-        day = (local.date() - WEEK_12).days
+        day = (local.date() - WEEK_13).days
         temp, feels, pop, rain, snow, wind, code = by_day.get(day, (-1, -5, 10, 0.0, 0.0, 12, 2))
         if day == 4 and not 6 <= local.hour < 9:
             pop, rain, code = 30, 0.0, 3
@@ -834,23 +834,23 @@ def _forecast(today: date, now: datetime) -> weather.Forecast:
 
 
 def _watch(store: Store, today: date) -> None:
-    """Workouts on the watch as the mockups draw them: week 12 sent on Sunday at 18:00 through intervals.icu, the
+    """Workouts on the watch as the mockups draw them: week 13 sent on Sunday at 18:00 through intervals.icu, the
     sweet-spot intervals and the hill repeats updated this morning after the plan changed, the threshold swim
-    failed, and week 13 not sent yet."""
+    failed, and week 14 not sent yet."""
     send_workouts.ensure_tables(store)
     store.save_secret(send_workouts.KEY_NAME, "design-scenario-not-a-key", "9d41", None)
     store.set_state(send_workouts.METHOD_STATE, send_workouts.INTERVALS)
-    sunday, update = _at(WEEK_12 - timedelta(days=1), 18), _at(today, 6, 5)
-    week, _ = week_12()
+    sunday, update = _at(WEEK_13 - timedelta(days=1), 18), _at(today, 6, 5)
+    week, _ = week_13()
     for n, p in enumerate(p for p in week.placements if send_workouts.is_sent(p.session)):
         sid = p.session.id
         failed = sid == "swim-3"
         store_row = send_workouts.Sent(
-            send_workouts.key_of(WEEK_12, sid),
-            WEEK_12,
+            send_workouts.key_of(WEEK_13, sid),
+            WEEK_13,
             sid,
             "",
-            WEEK_12 + timedelta(days=p.day),
+            WEEK_13 + timedelta(days=p.day),
             None if failed else str(1000 + n),
             None if failed else "design-scenario",
             None if failed else sunday,
@@ -859,8 +859,8 @@ def _watch(store: Store, today: date) -> None:
             update if failed else None,
         )
         send_workouts.save_sent(store, store_row)
-    if today >= WEEK_15:  # Today's rest-day state: week 15 sent on its Sunday
-        _on_watch(store, week_15())
+    if today >= WEEK_16:  # Today's rest-day state: week 16 sent on its Sunday
+        _on_watch(store, week_16())
     last = {
         "at": update.isoformat(),
         "workouts": 8,
@@ -940,10 +940,10 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
     store.mark_set_up()
     today, now = scenario.today, scenario.now
 
-    w12, e12 = week_12()
-    w14, e14 = week_14()
-    store.save_edits(WEEK_12, e12)
-    store.save_edits(WEEK_14, e14)
+    w13, e13 = week_13()
+    w15, e15 = week_15()
+    store.save_edits(WEEK_13, e13)
+    store.save_edits(WEEK_15, e15)
     if variant == "no-sources":
         _solve_season(store, {WEEK_1: week_1()})
         return scenario
@@ -963,15 +963,15 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         _on_watch(store, key_week_3())
         store.close()
         return scenario
-    _solve_season(store, {WEEK_12: w12, WEEK_14: w14, WEEK_15: week_15()})
+    _solve_season(store, {WEEK_13: w13, WEEK_15: w15, WEEK_16: week_16()})
     if variant == "low-readiness":
-        red_wednesday(w12, e12)
-        store.save_schedule(w12)
-        store.save_edits(WEEK_12, e12)
+        red_wednesday(w13, e13)
+        store.save_schedule(w13)
+        store.save_edits(WEEK_13, e13)
 
     for a in _history_activities(store, today):
         store.save_activity(a)
-        if a.source_id == "w12-swim-2":
+        if a.source_id == "w13-swim-2":
             store.save_fit_summary(a.source, a.source_id, _swim_laps())
     for h in _health(today, variant):
         store.save_health(h)
@@ -998,17 +998,17 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         days = _nutrition(today, store)
         health_import.save_days(store, days, {d.day: set(health_import.FIELDS) for d in days})
         if variant == "base":
-            # The under-fuelling rule acted on Monday for the 10th, 12th and 14th: week 13's hours hold (they are
-            # no more than week 12's) and its carbohydrate targets go up.
-            week_13 = WEEK_12 + timedelta(days=7)
-            hours = next(w.hours for w in season(s) if w.start == week_13)
-            edits = store.edits(week_13)
+            # The under-fuelling rule acted on Monday for the 17th, 19th and 21st: week 14's hours hold (they are
+            # no more than week 13's) and its carbohydrate targets go up.
+            week_14 = WEEK_13 + timedelta(days=7)
+            hours = next(w.hours for w in season(s) if w.start == week_14)
+            edits = store.edits(week_14)
             reason = "You ate well under what you burned on 3 of the last 7 days."
             edits.changes.append(
                 Change(rule=Rule.FUELLING, kind=ChangeKind.HOURS, reason=reason, hours=hours, carbs=True)
             )
-            store.save_edits(week_13, edits)
-        # Health Auto Export last sent at 7:10; the MacroFactor export was imported on February 14.
+            store.save_edits(week_14, edits)
+        # Health Auto Export last sent at 7:10; the MacroFactor export was imported on February 21.
         sent, imported = _at(today, 7, 10), _at(*MACROFACTOR_IMPORT)
         with store.db:
             store.db.execute(
@@ -1020,12 +1020,12 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         with store.db:
             store.db.execute(
                 "insert into import_tokens (name, token_hash, last4, created_at) values (?, ?, ?, ?)",
-                (health_import.TOKEN_NAME, "0" * 64, "3f9a", _at(date(2027, 1, 18), 20).isoformat()),
+                (health_import.TOKEN_NAME, "0" * 64, "3f9a", _at(date(2027, 1, 25), 20).isoformat()),
             )
         store.set_state(health_import._last_received_key(), _at(today, 7, 10).isoformat())
-        # Settings' MacroFactor line: "Last import Feb 14: Jan 1 – Feb 14, 31 workouts" (the record only)
-        at = _at(date(2027, 2, 14), 20).isoformat()
-        last_import = {"at": at, "source": "macrofactor", "first": "2027-01-01", "last": "2027-02-14", "workouts": 31}
+        # Settings' MacroFactor line: "Last import Feb 21: Jan 1 – Feb 21, 31 workouts" (the record only)
+        at = _at(date(2027, 2, 21), 20).isoformat()
+        last_import = {"at": at, "source": "macrofactor", "first": "2027-01-01", "last": "2027-02-21", "workouts": 31}
         store.set_state(macrofactor.STATE_KEY, json.dumps({**last_import, "days": 45}))
     store.close()
     return scenario

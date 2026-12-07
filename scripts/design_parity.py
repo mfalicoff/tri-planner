@@ -88,19 +88,19 @@ def _passwords(page) -> None:
         page.fill(f"input[name={name}]", "correct horse battery")
 
 
-W12 = "/week/2027-02-15"
-W13 = "2027-02-22"
+W13 = "/week/2027-02-22"
+W14 = "2027-03-01"
 STATES = [
     State("today", "default", "base", "/today"),
     State("today", "long-day", "long-day", "/today"),
     State("today", "low-readiness", "low-readiness", "/today"),
     State("today", "rest-day", "rest-day", "/today"),
-    State("week", "default", "base", W12),
-    State("week", "overfull", "overfull", "/week/2027-03-01"),
-    State("session", "upcoming", "base", "/session/2027-02-15/bike-2?from=week"),
-    State("session", "done", "base", "/session/2027-02-15/swim-2?from=today"),
-    State("session", "long", "base", f"/session/{W13}/run-1?from=week"),
-    State("session", "watch-failed", "base", "/session/2027-02-15/swim-3?from=week"),
+    State("week", "default", "base", W13),
+    State("week", "overfull", "overfull", "/week/2027-03-08"),
+    State("session", "upcoming", "base", "/session/2027-02-22/bike-2?from=week"),
+    State("session", "done", "base", "/session/2027-02-22/swim-2?from=today"),
+    State("session", "long", "base", f"/session/{W14}/run-1?from=week"),
+    State("session", "watch-failed", "base", "/session/2027-02-22/swim-3?from=week"),
     State("season", "default", "base", "/season"),
     State("nutrition", "default", "base", "/nutrition"),
     State("nutrition", "empty", "no-nutrition", "/nutrition"),

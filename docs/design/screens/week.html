@@ -177,6 +177,28 @@
   .seg.full > span { flex: 1; }
   .phone-draft .card { margin-bottom: var(--s4); }
   .phone-draft .draft-days { border-top: 2px dashed var(--line-strong); padding-top: var(--s4); }
+  /* Commutes. Icons local to this screen until the build moves them into tokens.css. */
+  .i-commute { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='18' height='13' rx='2'/%3E%3Cpath d='M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18'/%3E%3C/svg%3E"); }
+  .i-home { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5'/%3E%3C/svg%3E"); }
+  .leg-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); font-size: var(--text-xs); font-weight: 650; color: var(--ink); white-space: nowrap; --icon: 13px; }
+  .slothead.leg { display: flex; flex-direction: column; gap: 2px; --icon: 14px; }
+  .slothead.leg .i { margin-right: 3px; }
+  .cell.leg { min-height: 0; }
+  .cell.leg.none { padding: var(--s1) var(--s2); }
+  .cell .transit { margin: auto 0; padding: 2px 4px; font-size: var(--text-xs); color: var(--muted); text-align: center; }
+  /* A session in parts: each part carries the whole and its place in it; the day's cells that hold its parts are tinted in its sport */
+  .cell.linked { border: 1.5px dashed color-mix(in srgb, var(--c) 70%, transparent); background: color-mix(in srgb, var(--c) 6%, transparent); }
+  .mini .part, .session .part { display: flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 650; color: var(--c-ink); --icon: 13px; }
+  .mini .whole { font-size: var(--text-xs); color: var(--muted); line-height: 1.3; }
+  .session.is-leg .session-title .leg-tag { margin-left: var(--s1); vertical-align: 2px; }
+  .session .whole-line { font-size: var(--text-sm); color: var(--ink); }
+  /* Phone: a thread between the parts of one session */
+  .thread { position: relative; margin: calc(-1 * var(--s2) + 2px) 0; padding: var(--s1) 0 var(--s1) 46px; font-size: var(--text-xs); color: var(--muted); min-height: 22px; }
+  .thread::before { content: ""; position: absolute; left: 34px; top: 0; bottom: 0; border-left: 2px dashed var(--c); }
+  .leg-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border: 1px dashed var(--line); border-radius: var(--radius); font-size: var(--text-sm); color: var(--muted); --icon: 16px; }
+  .leg-row > span { display: inline-flex; align-items: center; gap: 6px; }
+  .slot-tag .i { --icon: 13px; margin-right: 3px; }
+  .session .change { display: flex; gap: var(--s2); align-items: flex-start; font-size: var(--text-sm); color: var(--accent-ink); --icon: 16px; }
 </style>
 </head>
 <body>
@@ -197,13 +219,13 @@
 <main class="page">
   <div class="week-head">
     <div>
-      <h1>Week 12 · Base</h1>
-      <p class="muted">February 15–21 · 10.9 h planned of 11 h</p>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 10.9 h planned of 11 h</p>
     </div>
     <div class="pager">
-      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 11</span></a>
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
       <a class="btn btn-sm" href="#">This week</a>
-      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 13</span><i class="i i-chevron-right"></i></a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
     </div>
   </div>
 
@@ -216,15 +238,15 @@
   </div>
 
   <!-- Desktop: the grid -->
-  <div class="wgrid desktop-only" role="grid" aria-label="Week 12">
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 13">
     <div></div>
-    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 15</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 16</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 17</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 18</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 19</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 20</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 21</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell past"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
@@ -257,14 +279,14 @@
   <!-- Phone: day by day -->
   <div class="phone-only">
     <div class="day">
-      <div class="day-head"><h3>Monday, Feb 15</h3><span class="cluster small muted" style="--gap: 4px"><span class="dot dot-yellow"></span>Yellow</span></div>
+      <div class="day-head"><h3>Monday, Feb 22</h3><span class="cluster small muted" style="--gap: 4px"><span class="dot dot-yellow"></span>Yellow</span></div>
       <div class="stack">
         <a class="session s-swim is-missed" href="session.html"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Technique and drills</div><div class="session-meta"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></div></div><span class="status status-missed"><i class="i i-x"></i>Missed</span></a>
         <a class="session s-strength" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">17:45</span> · Evening</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div><div class="session-side"><span class="status status-partial"><i class="i i-partial"></i>Partly done</span><span class="muted num">35 of 60 min</span></div></a>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Tuesday, Feb 16 <span class="today-tag">Today</span></h3><span class="cluster small muted" style="--gap: 4px"><span class="dot dot-yellow"></span>Yellow</span></div>
+      <div class="day-head"><h3>Tuesday, Feb 23 <span class="today-tag">Today</span></h3><span class="cluster small muted" style="--gap: 4px"><span class="dot dot-yellow"></span>Yellow</span></div>
       <div class="stack">
         <a class="session s-swim is-done" href="session.html?state=done"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Endurance swim</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span></div></div><div class="session-side"><span class="status status-done"><i class="i i-check"></i>Done</span><span class="muted num">58 min</span></div></a>
         <a class="session s-run is-changed" href="session.html"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">7:15</span> · Morning</span><div class="session-title">Easy run with strides</div><div class="session-meta"><span>40 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="forecast"><i class="i i-snow"></i>−6 °C · light snow 30%</div></div><span class="status status-next">Next</span></a>
@@ -272,14 +294,14 @@
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Wednesday, Feb 17</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
+      <div class="day-head"><h3>Wednesday, Feb 24</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
       <div class="stack">
         <a class="session s-strength" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div></a>
         <a class="session s-bike is-hard" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">18:00</span> · Evening</span><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Thursday, Feb 18</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
+      <div class="day-head"><h3>Thursday, Feb 25</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
       <div class="stack">
         <a class="session s-swim is-hard" href="session.html?state=watch-failed"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch failed"><i class="i i-watch"></i>Not sent: failed</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
         <div class="blocked"><i class="i i-blocked"></i><span><strong>17:30–19:00:</strong> Busy</span></div>
@@ -287,21 +309,21 @@
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Friday, Feb 19</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
+      <div class="day-head"><h3>Friday, Feb 26</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
       <div class="stack">
         <a class="session s-run is-hard is-changed" href="session.html"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Hill repeats</div><div class="session-meta"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i>Updated</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></div></div></a>
         <p class="no-window">No evening window on Fridays.</p>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Saturday, Feb 20</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
+      <div class="day-head"><h3>Saturday, Feb 27</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
       <div class="stack">
         <a class="session s-bike" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long ride</div><div class="session-meta"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
         <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Sunday, Feb 21</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
+      <div class="day-head"><h3>Sunday, Feb 28</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
       <div class="stack">
         <a class="session s-run" href="session.html?state=long"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long run</div><div class="session-meta"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
         <a class="session s-strength" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">10:00</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></div></div></a>
@@ -354,13 +376,13 @@
 <main class="page">
   <div class="week-head">
     <div>
-      <h1>Week 14 · Base</h1>
-      <p class="muted">March 1–7 · 10.3 h planned of 12 h</p>
+      <h1>Week 15 · Base</h1>
+      <p class="muted">March 8–14 · 10.3 h planned of 12 h</p>
     </div>
     <div class="pager">
-      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 13</span></a>
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 14</span></a>
       <a class="btn btn-sm" href="#">This week</a>
-      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 15</span><i class="i i-chevron-right"></i></a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 16</span><i class="i i-chevron-right"></i></a>
     </div>
   </div>
 
@@ -381,15 +403,15 @@
     </div>
   </div>
 
-  <div class="wgrid desktop-only" role="grid" aria-label="Week 14">
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 15">
     <div></div>
-    <div class="dayhead today"><div class="d">Mon · Today</div><div class="date">Mar 1</div><div class="readiness-row"><span class="dot dot-green"></span>Green</div></div>
-    <div class="dayhead"><div class="d">Tue</div><div class="date">Mar 2</div><div class="wx"><i class="i i-sun"></i>2°</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Mar 3</div><div class="wx"><i class="i i-cloud"></i>1°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Mar 4</div><div class="wx"><i class="i i-wind bad"></i>45 km/h</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Mar 5</div><div class="wx"><i class="i i-sun"></i>3°</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Mar 6</div><div class="wx"><i class="i i-cloud"></i>0°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Mar 7</div><div class="wx"><i class="i i-snow"></i>−2°</div></div>
+    <div class="dayhead today"><div class="d">Mon · Today</div><div class="date">Mar 8</div><div class="readiness-row"><span class="dot dot-green"></span>Green</div></div>
+    <div class="dayhead"><div class="d">Tue</div><div class="date">Mar 9</div><div class="wx"><i class="i i-sun"></i>2°</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Mar 10</div><div class="wx"><i class="i i-cloud"></i>1°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Mar 11</div><div class="wx"><i class="i i-wind bad"></i>45 km/h</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Mar 12</div><div class="wx"><i class="i i-sun"></i>3°</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Mar 13</div><div class="wx"><i class="i i-cloud"></i>0°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Mar 14</div><div class="wx"><i class="i i-snow"></i>−2°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-swim" href="session.html"><span class="when">6:00</span><span class="t">Endurance swim</span><span class="m"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch sent"><i class="i i-watch"></i></span></span></a></div>
@@ -412,14 +434,14 @@
 
   <div class="phone-only">
     <div class="day">
-      <div class="day-head"><h3>Monday, Mar 1 <span class="today-tag">Today</span></h3><span class="cluster small muted" style="--gap: 4px"><span class="dot dot-green"></span>Green</span></div>
+      <div class="day-head"><h3>Monday, Mar 8 <span class="today-tag">Today</span></h3><span class="cluster small muted" style="--gap: 4px"><span class="dot dot-green"></span>Green</span></div>
       <div class="stack">
         <a class="session s-swim" href="session.html"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Endurance swim</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div></a>
         <a class="session s-strength" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">17:45</span> · Evening</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div></a>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Saturday, Mar 6</h3><span class="forecast"><i class="i i-cloud"></i>0 °C</span></div>
+      <div class="day-head"><h3>Saturday, Mar 13</h3><span class="forecast"><i class="i i-cloud"></i>0 °C</span></div>
       <div class="stack">
         <a class="session s-bike" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">7:00</span> · Morning</span><div class="session-title">Long ride</div><div class="session-meta"><span>2 h 36 of 3 h 15</span><span><i class="i i-indoor"></i>Trainer</span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge badge-warn">Shortened</span></div></div></a>
         <div class="blocked"><i class="i i-blocked"></i><span><strong>From 9:45:</strong> Away</span></div>
@@ -468,13 +490,13 @@
 <main class="page">
   <div class="week-head">
     <div>
-      <h1>Week 12 · Base</h1>
-      <p class="muted">February 15–21 · 10.9 h planned of 11 h</p>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 10.9 h planned of 11 h</p>
     </div>
     <div class="pager">
-      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 11</span></a>
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
       <a class="btn btn-sm" href="#">This week</a>
-      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 13</span><i class="i i-chevron-right"></i></a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
     </div>
   </div>
   <div class="summary card desktop-only" style="padding: var(--s3) var(--s4)">
@@ -491,15 +513,15 @@
       <span>Drop it in a window, before or after what is there. The app re-plans the rest of the week around it in a draft under this week; this week stays as it is. Esc cancels.</span>
     </div>
   </div>
-  <div class="wgrid desktop-only" role="grid" aria-label="Week 12, moving Strength: full body">
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 13, moving Strength: full body">
     <div></div>
-    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 15</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 16</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 17</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 18</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 19</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 20</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 21</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell past drop-no"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a><span class="why"><i class="i i-blocked"></i>Past</span></div>
@@ -527,7 +549,7 @@
   <div class="phone-only">
     <p class="small muted" style="margin-bottom: var(--s4)">To change the week, open a session's menu and choose Move…; the move goes into a draft, and this week stays as it is until you apply it.</p>
     <div class="day">
-      <div class="day-head"><h3>Wednesday, Feb 17</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
+      <div class="day-head"><h3>Wednesday, Feb 24</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
       <div class="stack">
         <a class="session s-strength" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div><span class="more" aria-label="Session menu"><i class="i i-more"></i></span></a>
         <div class="menu" role="menu"><span role="menuitem"><i class="i i-chevron-right"></i>Open session</span><span role="menuitem" class="focus"><i class="i i-move"></i>Move…</span></div>
@@ -535,7 +557,7 @@
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Thursday, Feb 18</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
+      <div class="day-head"><h3>Thursday, Feb 25</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
       <div class="stack">
         <a class="session s-swim is-hard" href="session.html?state=watch-failed"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div><span class="more" aria-label="Session menu"><i class="i i-more"></i></span></a>
         <div class="blocked"><i class="i i-blocked"></i><span><strong>17:30–19:00:</strong> Busy</span></div>
@@ -564,13 +586,13 @@
 <main class="page">
   <div class="week-head">
     <div>
-      <h1>Week 12 · Base</h1>
-      <p class="muted">February 15–21 · 10.9 h planned of 11 h</p>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 10.9 h planned of 11 h</p>
     </div>
     <div class="pager">
-      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 11</span></a>
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
       <a class="btn btn-sm" href="#">This week</a>
-      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 13</span><i class="i i-chevron-right"></i></a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
     </div>
   </div>
   <section class="card move-panel" role="dialog" aria-labelledby="move-h">
@@ -602,15 +624,15 @@
     <div class="panel-actions"><button class="btn btn-primary"><i class="i i-move"></i>Move into draft</button><button class="btn">Cancel</button></div>
   </section>
   <div class="desktop-only">
-  <div class="wgrid desktop-only" role="grid" aria-label="Week 12">
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 13">
     <div></div>
-    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 15</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 16</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 17</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 18</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 19</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 20</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 21</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell past"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
@@ -651,13 +673,13 @@
 <main class="page">
   <div class="week-head">
     <div>
-      <h1>Week 12 · Base</h1>
-      <p class="muted">February 15–21 · 10.9 h planned of 11 h</p>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 10.9 h planned of 11 h</p>
     </div>
     <div class="pager">
-      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 11</span></a>
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
       <a class="btn btn-sm" href="#">This week</a>
-      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 13</span><i class="i i-chevron-right"></i></a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
     </div>
   </div>
   <div class="summary card desktop-only" style="padding: var(--s3) var(--s4)">
@@ -668,15 +690,15 @@
     <span class="s-strength sport"><span class="sport-dot"></span>Strength 2 h 45, not counted</span>
   </div>
   <h2 class="grid-title desktop-only">This week</h2>
-  <div class="wgrid desktop-only" role="grid" aria-label="Week 12">
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 13">
     <div></div>
-    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 15</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 16</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 17</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 18</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 19</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 20</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 21</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell past"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
@@ -696,10 +718,10 @@
     <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
     <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
   </div>
-  <section class="draft desktop-only" aria-label="Draft of week 12">
+  <section class="draft desktop-only" aria-label="Draft of week 13">
     <div class="draft-head">
       <div>
-        <h2><span class="badge badge-outline">Draft</span>Week 12, re-planned around your moves</h2>
+        <h2><span class="badge badge-outline">Draft</span>Week 13, re-planned around your moves</h2>
         <p class="muted small">This week doesn't change until you apply the draft. Monday and the sessions you have done stay as they are.</p>
       </div>
       <div class="draft-actions"><button class="btn btn-primary"><i class="i i-check"></i>Apply draft</button><button class="btn">Discard</button></div>
@@ -711,15 +733,15 @@
       <span><strong>Nothing dropped or shortened</strong></span>
       <span class="muted">4 sessions change: 2 you moved, 2 the app moved to make room</span>
     </div>
-  <div class="wgrid desktop-only" role="grid" aria-label="Draft of week 12">
+  <div class="wgrid desktop-only" role="grid" aria-label="Draft of week 13">
     <div></div>
-    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 15</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 16</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 17</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 18</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 19</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 20</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 21</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell past locked"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
@@ -803,14 +825,14 @@
     </section>
     <div class="draft-days">
     <div class="day">
-      <div class="day-head"><h3>Wednesday, Feb 17</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
+      <div class="day-head"><h3>Wednesday, Feb 24</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
       <div class="stack">
         <div class="free-row"><span>Morning · free</span><span class="num">5:45–8:30</span></div>
         <a class="session s-bike is-hard" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">18:00</span> · Evening</span><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Thursday, Feb 18</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
+      <div class="day-head"><h3>Thursday, Feb 25</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
       <div class="stack">
         <a class="session s-swim is-hard" href="session.html?state=watch-failed"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
         <a class="session s-strength is-placed" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">7:10</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div><div><span class="mark placed"><i class="i i-grip"></i>You placed <span class="from">· was Wed 6:00</span></span></div></div></a>
@@ -819,20 +841,20 @@
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Friday, Feb 19</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
+      <div class="day-head"><h3>Friday, Feb 26</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
       <div class="stack">
         <a class="session s-run is-hard" href="session.html"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Hill repeats</div><div class="session-meta"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></div></div></a>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Saturday, Feb 20</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
+      <div class="day-head"><h3>Saturday, Feb 27</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
       <div class="stack">
         <a class="session s-run is-placed" href="session.html?state=long"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long run</div><div class="session-meta"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div><span class="mark placed"><i class="i i-grip"></i>You placed <span class="from">· was Sun 8:00</span></span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
         <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Sunday, Feb 21</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
+      <div class="day-head"><h3>Sunday, Feb 28</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
       <div class="stack">
         <a class="session s-bike is-moved" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long ride</div><div class="session-meta"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div><span class="mark moved"><i class="i i-move"></i>Moved <span class="from">· was Sat 8:00</span></span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
         <a class="session s-strength is-moved" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">11:10</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></div><div><span class="mark moved"><i class="i i-move"></i>Moved <span class="from">· was 10:00</span></span></div></div></a>
@@ -870,13 +892,13 @@
 <main class="page">
   <div class="week-head">
     <div>
-      <h1>Week 12 · Base</h1>
-      <p class="muted">February 15–21 · 10.9 h planned of 11 h</p>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 10.9 h planned of 11 h</p>
     </div>
     <div class="pager">
-      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 11</span></a>
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
       <a class="btn btn-sm" href="#">This week</a>
-      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 13</span><i class="i i-chevron-right"></i></a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
     </div>
   </div>
   <div class="summary card desktop-only" style="padding: var(--s3) var(--s4)">
@@ -887,15 +909,15 @@
     <span class="s-strength sport"><span class="sport-dot"></span>Strength 2 h 45, not counted</span>
   </div>
   <h2 class="grid-title desktop-only">This week</h2>
-  <div class="wgrid desktop-only" role="grid" aria-label="Week 12">
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 13">
     <div></div>
-    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 15</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 16</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 17</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 18</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 19</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 20</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 21</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell past"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
@@ -915,10 +937,10 @@
     <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
     <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
   </div>
-  <section class="draft desktop-only" aria-label="Draft of week 12">
+  <section class="draft desktop-only" aria-label="Draft of week 13">
     <div class="draft-head">
       <div>
-        <h2><span class="badge badge-outline">Draft</span>Week 12, re-planned around your moves</h2>
+        <h2><span class="badge badge-outline">Draft</span>Week 13, re-planned around your moves</h2>
         <p class="muted small">This week doesn't change until you apply the draft. Monday and the sessions you have done stay as they are.</p>
       </div>
       <div class="draft-actions"><button class="btn btn-primary"><i class="i i-check"></i>Apply draft</button><button class="btn">Discard</button></div>
@@ -937,15 +959,15 @@
       <span><strong>Nothing dropped or shortened</strong></span>
       <span class="muted">4 sessions change: 2 you moved, 2 the app moved to make room</span>
     </div>
-  <div class="wgrid desktop-only" role="grid" aria-label="Draft of week 12">
+  <div class="wgrid desktop-only" role="grid" aria-label="Draft of week 13">
     <div></div>
-    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 15</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 16</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 17</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 18</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 19</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 20</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 21</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell past locked"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
@@ -1038,14 +1060,14 @@
     </section>
     <div class="draft-days">
     <div class="day">
-      <div class="day-head"><h3>Wednesday, Feb 17</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
+      <div class="day-head"><h3>Wednesday, Feb 24</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
       <div class="stack">
         <div class="free-row"><span>Morning · free</span><span class="num">5:45–8:30</span></div>
         <a class="session s-bike is-hard is-not-kept" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">18:00</span> · Evening</span><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div><span class="mark not-kept"><i class="i i-alert"></i>Not kept <span class="from">· stays here</span></span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Thursday, Feb 18</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
+      <div class="day-head"><h3>Thursday, Feb 25</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
       <div class="stack">
         <a class="session s-swim is-hard" href="session.html?state=watch-failed"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
         <a class="session s-strength is-placed" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">7:10</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div><div><span class="mark placed"><i class="i i-grip"></i>You placed <span class="from">· was Wed 6:00</span></span></div></div></a>
@@ -1054,20 +1076,20 @@
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Friday, Feb 19</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
+      <div class="day-head"><h3>Friday, Feb 26</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
       <div class="stack">
         <a class="session s-run is-hard" href="session.html"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Hill repeats</div><div class="session-meta"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></div></div></a>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Saturday, Feb 20</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
+      <div class="day-head"><h3>Saturday, Feb 27</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
       <div class="stack">
         <a class="session s-run is-placed" href="session.html?state=long"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long run</div><div class="session-meta"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div><span class="mark placed"><i class="i i-grip"></i>You placed <span class="from">· was Sun 8:00</span></span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
         <div class="mini dropped-here" style="padding: var(--s2) var(--s3)"><span class="t">Sweet-spot intervals</span><span>You moved it here, 16:00: the long ride is on Sunday</span></div>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Sunday, Feb 21</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
+      <div class="day-head"><h3>Sunday, Feb 28</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
       <div class="stack">
         <a class="session s-bike is-moved" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long ride</div><div class="session-meta"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div><span class="mark moved"><i class="i i-move"></i>Moved <span class="from">· was Sat 8:00</span></span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
         <a class="session s-strength is-moved" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">11:10</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></div><div><span class="mark moved"><i class="i i-move"></i>Moved <span class="from">· was 10:00</span></span></div></div></a>
@@ -1105,13 +1127,13 @@
 <main class="page">
   <div class="week-head">
     <div>
-      <h1>Week 12 · Base</h1>
-      <p class="muted">February 15–21 · 10.9 h planned of 11 h</p>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 10.9 h planned of 11 h</p>
     </div>
     <div class="pager">
-      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 11</span></a>
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
       <a class="btn btn-sm" href="#">This week</a>
-      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 13</span><i class="i i-chevron-right"></i></a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
     </div>
   </div>
   <div class="summary card desktop-only" style="padding: var(--s3) var(--s4)">
@@ -1122,15 +1144,15 @@
     <span class="s-strength sport"><span class="sport-dot"></span>Strength 2 h 45, not counted</span>
   </div>
   <h2 class="grid-title desktop-only">This week</h2>
-  <div class="wgrid desktop-only" role="grid" aria-label="Week 12">
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 13">
     <div></div>
-    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 15</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 16</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 17</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 18</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 19</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 20</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 21</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell past"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
@@ -1150,16 +1172,16 @@
     <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
     <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
   </div>
-  <section class="draft desktop-only" aria-label="Draft of week 12">
+  <section class="draft desktop-only" aria-label="Draft of week 13">
     <div class="draft-head">
       <div>
-        <h2><span class="badge badge-outline">Draft</span>Week 12, re-planned around your moves</h2>
+        <h2><span class="badge badge-outline">Draft</span>Week 13, re-planned around your moves</h2>
         <p class="muted small">This week doesn't change until you apply the draft. Monday and the sessions you have done stay as they are.</p>
       </div>
       
     </div>
     <section class="card confirm" role="alertdialog" aria-labelledby="apply-h-d" style="border-color: var(--accent)">
-      <h3 id="apply-h-d">Apply the draft to week 12?</h3>
+      <h3 id="apply-h-d">Apply the draft to week 13?</h3>
       <p class="small" style="margin-top: var(--s1)">The draft replaces the rest of this week. Monday and the sessions you have done stay as they are.</p>
         <ul>
           <li><strong>Strength: full body</strong> <span class="route">Wed 6:00<i class="i i-arrow"></i>Thu 7:10</span></li>
@@ -1176,15 +1198,15 @@
       <span><strong>Nothing dropped or shortened</strong></span>
       <span class="muted">4 sessions change: 2 you moved, 2 the app moved to make room</span>
     </div>
-  <div class="wgrid desktop-only" role="grid" aria-label="Draft of week 12">
+  <div class="wgrid desktop-only" role="grid" aria-label="Draft of week 13">
     <div></div>
-    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 15</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 16</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 17</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 18</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 19</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 20</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 21</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell past locked"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
@@ -1248,7 +1270,7 @@
   <div class="phone-only phone-draft">
     <div class="seg full" role="radiogroup" aria-label="Show"><span role="radio" aria-checked="false">This week</span><span role="radio" aria-checked="true">Draft · 2 moves</span></div>
     <section class="card confirm" role="alertdialog" aria-labelledby="apply-h-p" style="border-color: var(--accent)">
-      <h3 id="apply-h-p">Apply the draft to week 12?</h3>
+      <h3 id="apply-h-p">Apply the draft to week 13?</h3>
       <p class="small" style="margin-top: var(--s1)">The draft replaces the rest of this week. Monday and the sessions you have done stay as they are.</p>
         <ul>
           <li><strong>Strength: full body</strong> <span class="route">Wed 6:00<i class="i i-arrow"></i>Thu 7:10</span></li>
@@ -1279,14 +1301,14 @@
     </section>
     <div class="draft-days">
     <div class="day">
-      <div class="day-head"><h3>Wednesday, Feb 17</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
+      <div class="day-head"><h3>Wednesday, Feb 24</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
       <div class="stack">
         <div class="free-row"><span>Morning · free</span><span class="num">5:45–8:30</span></div>
         <a class="session s-bike is-hard" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">18:00</span> · Evening</span><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Thursday, Feb 18</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
+      <div class="day-head"><h3>Thursday, Feb 25</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
       <div class="stack">
         <a class="session s-swim is-hard" href="session.html?state=watch-failed"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
         <a class="session s-strength is-placed" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">7:10</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div><div><span class="mark placed"><i class="i i-grip"></i>You placed <span class="from">· was Wed 6:00</span></span></div></div></a>
@@ -1295,20 +1317,20 @@
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Friday, Feb 19</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
+      <div class="day-head"><h3>Friday, Feb 26</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
       <div class="stack">
         <a class="session s-run is-hard" href="session.html"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Hill repeats</div><div class="session-meta"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></div></div></a>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Saturday, Feb 20</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
+      <div class="day-head"><h3>Saturday, Feb 27</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
       <div class="stack">
         <a class="session s-run is-placed" href="session.html?state=long"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long run</div><div class="session-meta"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div><span class="mark placed"><i class="i i-grip"></i>You placed <span class="from">· was Sun 8:00</span></span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
         <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Sunday, Feb 21</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
+      <div class="day-head"><h3>Sunday, Feb 28</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
       <div class="stack">
         <a class="session s-bike is-moved" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long ride</div><div class="session-meta"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div><span class="mark moved"><i class="i i-move"></i>Moved <span class="from">· was Sat 8:00</span></span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
         <a class="session s-strength is-moved" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">11:10</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></div><div><span class="mark moved"><i class="i i-move"></i>Moved <span class="from">· was 10:00</span></span></div></div></a>
@@ -1346,13 +1368,13 @@
 <main class="page">
   <div class="week-head">
     <div>
-      <h1>Week 12 · Base</h1>
-      <p class="muted">February 15–21 · 10.9 h planned of 11 h</p>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 10.9 h planned of 11 h</p>
     </div>
     <div class="pager">
-      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 11</span></a>
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
       <a class="btn btn-sm" href="#">This week</a>
-      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 13</span><i class="i i-chevron-right"></i></a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
     </div>
   </div>
   <div class="summary card desktop-only" style="padding: var(--s3) var(--s4)">
@@ -1363,15 +1385,15 @@
     <span class="s-strength sport"><span class="sport-dot"></span>Strength 2 h 45, not counted</span>
   </div>
   <h2 class="grid-title desktop-only">This week</h2>
-  <div class="wgrid desktop-only" role="grid" aria-label="Week 12">
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 13">
     <div></div>
-    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 15</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 16</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 17</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 18</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 19</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 20</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 21</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell past"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
@@ -1391,17 +1413,17 @@
     <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
     <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
   </div>
-  <section class="draft desktop-only" aria-label="Draft of week 12">
+  <section class="draft desktop-only" aria-label="Draft of week 13">
     <div class="draft-head">
       <div>
-        <h2><span class="badge badge-outline">Draft</span>Week 12, re-planned around your moves</h2>
+        <h2><span class="badge badge-outline">Draft</span>Week 13, re-planned around your moves</h2>
         <p class="muted small">This week doesn't change until you apply the draft. Monday and the sessions you have done stay as they are.</p>
       </div>
       
     </div>
     <section class="card confirm" role="alertdialog" aria-labelledby="discard-h-d" style="border-color: color-mix(in srgb, var(--bad) 40%, var(--line))">
       <h3 id="discard-h-d">Discard the draft?</h3>
-      <p class="small" style="margin-top: var(--s1)">Your 2 moves and the re-plan around them are thrown away. Week 12 stays exactly as it is now, and nothing is sent to your watch.</p>
+      <p class="small" style="margin-top: var(--s1)">Your 2 moves and the re-plan around them are thrown away. Week 13 stays exactly as it is now, and nothing is sent to your watch.</p>
       <div class="panel-actions" style="margin-top: var(--s3)"><button class="btn btn-danger solid"><i class="i i-trash"></i>Discard draft</button><button class="btn">Keep editing</button></div>
     </section>
 
@@ -1410,15 +1432,15 @@
       <span><strong>Nothing dropped or shortened</strong></span>
       <span class="muted">4 sessions change: 2 you moved, 2 the app moved to make room</span>
     </div>
-  <div class="wgrid desktop-only" role="grid" aria-label="Draft of week 12">
+  <div class="wgrid desktop-only" role="grid" aria-label="Draft of week 13">
     <div></div>
-    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 15</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 16</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
-    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 17</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
-    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 18</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
-    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 19</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
-    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 20</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
-    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 21</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
 
     <div class="slothead">Morning</div>
     <div class="cell past locked"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
@@ -1483,7 +1505,7 @@
     <div class="seg full" role="radiogroup" aria-label="Show"><span role="radio" aria-checked="false">This week</span><span role="radio" aria-checked="true">Draft · 2 moves</span></div>
     <section class="card confirm" role="alertdialog" aria-labelledby="discard-h-p" style="border-color: color-mix(in srgb, var(--bad) 40%, var(--line))">
       <h3 id="discard-h-p">Discard the draft?</h3>
-      <p class="small" style="margin-top: var(--s1)">Your 2 moves and the re-plan around them are thrown away. Week 12 stays exactly as it is now, and nothing is sent to your watch.</p>
+      <p class="small" style="margin-top: var(--s1)">Your 2 moves and the re-plan around them are thrown away. Week 13 stays exactly as it is now, and nothing is sent to your watch.</p>
       <div class="panel-actions" style="margin-top: var(--s3)"><button class="btn btn-danger solid"><i class="i i-trash"></i>Discard draft</button><button class="btn">Keep editing</button></div>
     </section>
 
@@ -1506,14 +1528,14 @@
     </section>
     <div class="draft-days">
     <div class="day">
-      <div class="day-head"><h3>Wednesday, Feb 17</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
+      <div class="day-head"><h3>Wednesday, Feb 24</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
       <div class="stack">
         <div class="free-row"><span>Morning · free</span><span class="num">5:45–8:30</span></div>
         <a class="session s-bike is-hard" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">18:00</span> · Evening</span><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Thursday, Feb 18</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
+      <div class="day-head"><h3>Thursday, Feb 25</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
       <div class="stack">
         <a class="session s-swim is-hard" href="session.html?state=watch-failed"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
         <a class="session s-strength is-placed" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">7:10</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div><div><span class="mark placed"><i class="i i-grip"></i>You placed <span class="from">· was Wed 6:00</span></span></div></div></a>
@@ -1522,20 +1544,20 @@
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Friday, Feb 19</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
+      <div class="day-head"><h3>Friday, Feb 26</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
       <div class="stack">
         <a class="session s-run is-hard" href="session.html"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Hill repeats</div><div class="session-meta"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></div></div></a>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Saturday, Feb 20</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
+      <div class="day-head"><h3>Saturday, Feb 27</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
       <div class="stack">
         <a class="session s-run is-placed" href="session.html?state=long"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long run</div><div class="session-meta"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div><span class="mark placed"><i class="i i-grip"></i>You placed <span class="from">· was Sun 8:00</span></span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
         <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
       </div>
     </div>
     <div class="day">
-      <div class="day-head"><h3>Sunday, Feb 21</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
+      <div class="day-head"><h3>Sunday, Feb 28</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
       <div class="stack">
         <a class="session s-bike is-moved" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long ride</div><div class="session-meta"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div><span class="mark moved"><i class="i i-move"></i>Moved <span class="from">· was Sat 8:00</span></span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
         <a class="session s-strength is-moved" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">11:10</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></div><div><span class="mark moved"><i class="i i-move"></i>Moved <span class="from">· was 10:00</span></span></div></div></a>
@@ -1551,6 +1573,369 @@
         <li><strong>New:</strong> Thursday morning holds the threshold swim and strength, 6:00 to 8:10.</li>
         <li><strong>Gone:</strong> Wednesday morning is free now.</li>
       </ul>
+    </section>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="commute" data-title="Commutes: legs to work and home, and a session in parts">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="week-head">
+    <div>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 10.9 h planned of 11 h</p>
+    </div>
+    <div class="pager">
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
+      <a class="btn btn-sm" href="#">This week</a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
+    </div>
+  </div>
+
+  <div class="summary card" style="padding: var(--s3) var(--s4)">
+    <span><span class="hours num">2.2</span> <span class="muted">of 10.9 h done</span></span>
+    <span class="s-swim sport"><span class="sport-dot"></span>Swim 2 h 45</span>
+    <span class="s-bike sport"><span class="sport-dot"></span>Bike 4 h 45</span>
+    <span class="s-run sport"><span class="sport-dot"></span>Run 3 h 35</span>
+    <span class="s-strength sport"><span class="sport-dot"></span>Strength 2 h 45, not counted</span>
+  </div>
+
+  <!-- Desktop: the grid, with the commute's own rows between the windows -->
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 13 with commutes">
+    <div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+
+    <div class="slothead">Morning</div>
+    <div class="cell past"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-done" href="session.html?state=done"><span class="when">6:00</span><span class="t">Endurance swim</span><span class="m"><span>60 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-done"><i class="i i-check"></i>Done · 58 min</span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-strength" href="session.html"><span class="when">6:00</span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-hard" href="session.html?state=watch-failed"><span class="when">6:00</span><span class="t">Threshold swim (CSS)</span><span class="m"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch failed"><i class="i i-watch"></i>Failed</span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></span></a></div>
+    <div class="cell"><span class="win-time">5:45–7:00</span><a class="mini s-run is-hard is-changed" href="session.html"><span class="when">6:00</span><span class="t">Hill repeats</span><span class="m"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span></a></div>
+    <div class="cell"><span class="win-time">7:00–12:00</span><a class="mini s-bike" href="session.html"><span class="when">8:00</span><span class="t">Long ride</span><span class="m"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></span></a></div>
+    <div class="cell"><span class="win-time">7:00–12:00</span><a class="mini s-run" href="session.html?state=long"><span class="when">8:00</span><span class="t">Long run</span><span class="m"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></span></a><a class="mini s-strength" href="session.html"><span class="when">10:00</span><span class="t">Strength: full body</span><span class="m"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></span></a></div>
+
+    <div class="slothead leg"><span><i class="i i-commute"></i>To work</span><span>8:30–8:45</span></div>
+    <div class="cell leg past"><span class="transit">Transit</span></div>
+    <div class="cell leg linked s-run"><a class="mini s-run is-changed" href="session.html?state=commute"><span class="when">8:30</span><span class="t">Easy run with strides</span><span class="part"><i class="i i-link"></i>Part 1 of 2</span><span class="whole">40 min: 15 to work · 25 at 17:30</span><span class="m"><span class="leg-tag"><i class="i i-commute"></i>To work</span><span>15 min</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="status status-next">Next</span></a></div>
+    <div class="cell leg"><span class="transit">Transit</span></div>
+    <div class="cell leg linked s-run"><a class="mini s-run" href="session.html?state=commute"><span class="when">8:30</span><span class="t">Easy run</span><span class="part"><i class="i i-link"></i>Part 1 of 2</span><span class="whole">30 min: 15 to work · 15 home</span><span class="m"><span class="leg-tag"><i class="i i-commute"></i>To work</span><span>15 min</span><span class="watch sent"><i class="i i-watch"></i></span></span></a></div>
+    <div class="cell leg none">No commute on Fridays</div>
+    <div class="cell leg none"></div>
+    <div class="cell leg none"></div>
+
+    <div class="slothead leg"><span><i class="i i-home"></i>Home</span><span>17:00–17:15</span></div>
+    <div class="cell leg past"><span class="transit">Transit</span></div>
+    <div class="cell leg"><span class="transit">Transit home</span></div>
+    <div class="cell leg"><span class="transit">Transit</span></div>
+    <div class="cell leg linked s-run"><a class="mini s-run" href="session.html?state=commute"><span class="when">17:00</span><span class="t">Easy run</span><span class="part"><i class="i i-link"></i>Part 2 of 2</span><span class="m"><span class="leg-tag"><i class="i i-home"></i>Home</span><span>15 min</span><span class="watch sent"><i class="i i-watch"></i></span></span></a></div>
+    <div class="cell leg none"></div>
+    <div class="cell leg none"></div>
+    <div class="cell leg none"></div>
+
+    <div class="slothead">Evening</div>
+    <div class="cell past"><span class="win-time">17:30–21:00</span><a class="mini s-strength" href="session.html"><span class="when">17:45</span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></span><span class="status status-partial"><i class="i i-partial"></i>Partly · 35 min</span></a></div>
+    <div class="cell linked s-run"><span class="win-time">17:30–21:00</span><a class="mini s-run is-changed" href="session.html?state=commute"><span class="when">17:30</span><span class="t">Easy run with strides</span><span class="part"><i class="i i-link"></i>Part 2 of 2</span><span class="m"><span>25 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i></span></span></a><div class="mini event"><span class="when">19:30–21:00</span><span class="t">Hockey game</span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span></div></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><a class="mini s-bike is-hard" href="session.html"><span class="when">18:00</span><span class="t">Sweet-spot intervals</span><span class="m"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></span></a></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><div class="blocked part"><i class="i i-blocked"></i>Busy until 19:00</div><a class="mini s-bike" href="session.html"><span class="when">19:15</span><span class="t">Cadence and recovery</span><span class="m"><span>30 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span></a></div>
+    <div class="cell none">No evening window on Fridays</div>
+    <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
+    <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
+  </div>
+
+  <div class="legend desktop-only">
+    <span><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span>
+    <span><span class="badge badge-moderate">Moderate</span></span>
+    <span><span class="badge badge-key"><i class="i i-key"></i>Key</span> matters most</span>
+    <span class="watch sent"><i class="i i-watch"></i></span><span>on the watch</span>
+    <span><i class="i i-pool"></i> pool</span><span><i class="i i-indoor"></i> indoors</span><span><i class="i i-outdoor"></i> outdoors</span>
+    <span><i class="i i-commute"></i> commute leg</span><span><i class="i i-link"></i> part of one session</span>
+    <span class="status status-done"><i class="i i-check"></i>done</span><span class="status status-partial"><i class="i i-partial"></i>partly done</span><span class="status status-missed"><i class="i i-x"></i>missed</span>
+  </div>
+
+  <!-- Phone: day by day -->
+  <div class="phone-only">
+    <div class="day">
+      <div class="day-head"><h3>Monday, Feb 22</h3><span class="cluster small muted" style="--gap: 4px"><span class="dot dot-yellow"></span>Yellow</span></div>
+      <div class="stack">
+        <a class="session s-swim is-missed" href="session.html"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Technique and drills</div><div class="session-meta"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></div></div><span class="status status-missed"><i class="i i-x"></i>Missed</span></a>
+        <a class="session s-strength" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">17:45</span> · Evening</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div><div class="session-side"><span class="status status-partial"><i class="i i-partial"></i>Partly done</span><span class="muted num">35 of 60 min</span></div></a>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Tuesday, Feb 23 <span class="today-tag">Today</span></h3><span class="cluster small muted" style="--gap: 4px"><span class="dot dot-yellow"></span>Yellow</span></div>
+      <div class="stack">
+        <a class="session s-swim is-done" href="session.html?state=done"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Endurance swim</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span></div></div><div class="session-side"><span class="status status-done"><i class="i i-check"></i>Done</span><span class="muted num">58 min</span></div></a>
+        <a class="session s-run is-leg is-changed" href="session.html?state=commute"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:30</span> · <i class="i i-commute"></i>To work</span><div class="session-title">Easy run with strides</div><span class="part"><i class="i i-link"></i>Part 1 of 2</span><div class="whole-line">40 min: 15 to work · 25 at 17:30</div><div class="session-meta"><span>15 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div><span class="status status-next">Next</span></a>
+        <div class="thread s-run">17:00 · Transit home: a leg home would leave 10 min, too short on its own</div>
+        <a class="session s-run is-leg is-changed" href="session.html?state=commute"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">17:30</span> · Evening</span><div class="session-title">Easy run with strides</div><span class="part"><i class="i i-link"></i>Part 2 of 2</span><div class="session-meta"><span>25 min</span><span><i class="i i-indoor"></i>Treadmill</span><span>Strides here</span></div></div></a>
+        <div class="session event"><span class="sport-icon"><i class="i i-other"></i></span><div class="session-body"><span class="slot-tag"><span class="time">19:30</span> · Evening</span><div class="session-title">Hockey game</div><div class="session-meta"><span>Until 21:00</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></div></div></div>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Wednesday, Feb 24</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
+      <div class="stack">
+        <a class="session s-strength" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div></a>
+        <a class="session s-bike is-hard" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">18:00</span> · Evening</span><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Thursday, Feb 25</h3><span class="forecast"><i class="i i-sun"></i>−5 °C</span></div>
+      <div class="stack">
+        <a class="session s-swim is-hard" href="session.html?state=watch-failed"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch failed"><i class="i i-watch"></i>Not sent: failed</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
+        <a class="session s-run is-leg " href="session.html?state=commute"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:30</span> · <i class="i i-commute"></i>To work</span><div class="session-title">Easy run</div><span class="part"><i class="i i-link"></i>Part 1 of 2</span><div class="whole-line">30 min: 15 to work · 15 home. The commute is the whole run.</div><div class="session-meta"><span>15 min</span><span><i class="i i-outdoor"></i>Outdoors</span></div></div></a>
+        <div class="thread s-run">At work</div>
+        <a class="session s-run is-leg " href="session.html?state=commute"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">17:00</span> · <i class="i i-home"></i>Home</span><div class="session-title">Easy run</div><span class="part"><i class="i i-link"></i>Part 2 of 2</span><div class="session-meta"><span>15 min</span><span><i class="i i-outdoor"></i>Outdoors</span></div></div></a>
+        <div class="blocked"><i class="i i-blocked"></i><span><strong>17:30–19:00:</strong> Busy</span></div>
+        <a class="session s-bike" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">19:15</span> · Evening</span><div class="session-title">Cadence and recovery</div><div class="session-meta"><span>30 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div></a>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Friday, Feb 26</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
+      <div class="stack">
+        <a class="session s-run is-hard is-changed" href="session.html"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Hill repeats</div><div class="session-meta"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i>Updated</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></div></div></a>
+        <p class="no-window">No commute and no evening window on Fridays.</p>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Saturday, Feb 27</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
+      <div class="stack">
+        <a class="session s-bike" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long ride</div><div class="session-meta"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
+        <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Sunday, Feb 28</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
+      <div class="stack">
+        <a class="session s-run" href="session.html?state=long"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long run</div><div class="session-meta"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
+        <a class="session s-strength" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">10:00</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></div></div></a>
+        <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panels">
+    <section class="card" aria-labelledby="changes-commute">
+      <div class="card-head"><h3 id="changes-commute">Changes the app made</h3></div>
+      <div class="change-item"><i class="i i-heart"></i><div style="flex: 1"><div class="what">Tuesday: tempo run became an easy run with strides</div><div class="muted">Readiness was yellow two days running.</div></div><button class="btn btn-sm"><i class="i i-undo"></i>Undo</button></div>
+      <div class="change-item"><i class="i i-rain"></i><div style="flex: 1"><div class="what">Friday: hill repeats moved to the treadmill</div><div class="muted">Freezing rain forecast 6–9 am.</div></div><button class="btn btn-sm"><i class="i i-undo"></i>Undo</button></div>
+      <div class="change-item"><i class="i i-x"></i><div style="flex: 1"><div class="what">Monday: technique swim dropped</div><div class="muted">It was missed and no other window this week has the pool open.</div></div></div>
+    </section>
+    <section class="card" aria-labelledby="trade-commute">
+      <div class="card-head"><h3 id="trade-commute">Trade-offs</h3></div>
+      <ul class="tradeoffs">
+        <li>Sweet-spot intervals are the day after the hockey game: no other evening is free.</li>
+        <li>Tuesday's run takes the leg to work only: a leg home would leave 10 minutes, too short on its own.</li>
+        <li>Thursday's cadence ride is 30 minutes: the commute run is the day's third session, and the week stays at 11 h.</li>
+        <li>Long ride on the trainer: rides stay indoors until April, and so do bike commutes.</li>
+      </ul>
+    </section>
+    <section class="card" aria-labelledby="other-commute">
+      <div class="card-head"><h3 id="other-commute">Other activities this week</h3></div>
+      <div class="activity-row"><div><div class="name strong">Hockey game</div><div class="muted">Tue 19:30 · 90 min · hard</div></div><button class="btn btn-sm">Remove</button></div>
+      <div class="activity-row removed"><div><div class="name strong">Hockey practice</div><div class="muted">Thu 20:00 · removed this week</div></div><button class="btn btn-sm">Restore</button></div>
+      <div class="activity-row"><div><div class="name strong">Busy</div><div class="muted">Thu 17:30–19:00 · blocked time</div></div><button class="btn btn-sm">Remove</button></div>
+      <div class="cluster" style="margin-top: var(--s3)"><button class="btn btn-sm"><i class="i i-plus"></i>Add for this week</button></div>
+      <p class="xsmall muted" style="margin-top: var(--s2)">Changes here apply to this week only. Your usual week is in Settings.</p>
+    </section>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="commute-off" data-title="Commutes that can't happen: skipped by you, and freezing rain">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="week-head">
+    <div>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 10.9 h planned of 11 h</p>
+    </div>
+    <div class="pager">
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
+      <a class="btn btn-sm" href="#">This week</a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
+    </div>
+  </div>
+
+  <div class="summary card" style="padding: var(--s3) var(--s4)">
+    <span><span class="hours num">2.2</span> <span class="muted">of 10.9 h done</span></span>
+    <span class="s-swim sport"><span class="sport-dot"></span>Swim 2 h 45</span>
+    <span class="s-bike sport"><span class="sport-dot"></span>Bike 4 h 45</span>
+    <span class="s-run sport"><span class="sport-dot"></span>Run 3 h 35</span>
+    <span class="s-strength sport"><span class="sport-dot"></span>Strength 2 h 45, not counted</span>
+  </div>
+
+  <!-- Desktop: the grid, with the commute's own rows between the windows -->
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 13: commutes that can't happen">
+    <div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-rain bad"></i>−1° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+
+    <div class="slothead">Morning</div>
+    <div class="cell past"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-done" href="session.html?state=done"><span class="when">6:00</span><span class="t">Endurance swim</span><span class="m"><span>60 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-done"><i class="i i-check"></i>Done · 58 min</span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-strength" href="session.html"><span class="when">6:00</span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-hard" href="session.html?state=watch-failed"><span class="when">6:00</span><span class="t">Threshold swim (CSS)</span><span class="m"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch failed"><i class="i i-watch"></i>Failed</span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></span></a><a class="mini s-run is-changed" href="session.html"><span class="when">7:10</span><span class="t">Easy run</span><span class="m"><span>30 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i></span></span></a></div>
+    <div class="cell"><span class="win-time">5:45–7:00</span><a class="mini s-run is-hard is-changed" href="session.html"><span class="when">6:00</span><span class="t">Hill repeats</span><span class="m"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span></a></div>
+    <div class="cell"><span class="win-time">7:00–12:00</span><a class="mini s-bike" href="session.html"><span class="when">8:00</span><span class="t">Long ride</span><span class="m"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></span></a></div>
+    <div class="cell"><span class="win-time">7:00–12:00</span><a class="mini s-run" href="session.html?state=long"><span class="when">8:00</span><span class="t">Long run</span><span class="m"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></span></a><a class="mini s-strength" href="session.html"><span class="when">10:00</span><span class="t">Strength: full body</span><span class="m"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></span></a></div>
+
+    <div class="slothead leg"><span><i class="i i-commute"></i>To work</span><span>8:30–8:45</span></div>
+    <div class="cell leg past"><span class="transit">Transit</span></div>
+    <div class="cell leg "><span class="transit">Skipped<br>by you</span></div>
+    <div class="cell leg"><span class="transit">Transit</span></div>
+    <div class="cell leg "><span class="transit"><i class="i i-rain"></i> Freezing rain</span></div>
+    <div class="cell leg none">No commute on Fridays</div>
+    <div class="cell leg none"></div>
+    <div class="cell leg none"></div>
+
+    <div class="slothead leg"><span><i class="i i-home"></i>Home</span><span>17:00–17:15</span></div>
+    <div class="cell leg past"><span class="transit">Transit</span></div>
+    <div class="cell leg"><span class="transit">Transit home</span></div>
+    <div class="cell leg"><span class="transit">Transit</span></div>
+    <div class="cell leg "><span class="transit"><i class="i i-rain"></i> Freezing rain</span></div>
+    <div class="cell leg none"></div>
+    <div class="cell leg none"></div>
+    <div class="cell leg none"></div>
+
+    <div class="slothead">Evening</div>
+    <div class="cell past"><span class="win-time">17:30–21:00</span><a class="mini s-strength" href="session.html"><span class="when">17:45</span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></span><span class="status status-partial"><i class="i i-partial"></i>Partly · 35 min</span></a></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><a class="mini s-run is-changed" href="session.html"><span class="when">17:30</span><span class="t">Easy run with strides</span><span class="m"><span>40 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i></span></span></a><div class="mini event"><span class="when">19:30–21:00</span><span class="t">Hockey game</span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span></div></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><a class="mini s-bike is-hard" href="session.html"><span class="when">18:00</span><span class="t">Sweet-spot intervals</span><span class="m"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></span></a></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><div class="blocked part"><i class="i i-blocked"></i>Busy until 19:00</div><a class="mini s-bike" href="session.html"><span class="when">19:15</span><span class="t">Cadence and recovery</span><span class="m"><span>30 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span></a></div>
+    <div class="cell none">No evening window on Fridays</div>
+    <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
+    <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
+  </div>
+
+  <div class="legend desktop-only">
+    <span><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span>
+    <span><span class="badge badge-moderate">Moderate</span></span>
+    <span><span class="badge badge-key"><i class="i i-key"></i>Key</span> matters most</span>
+    <span class="watch sent"><i class="i i-watch"></i></span><span>on the watch</span>
+    <span><i class="i i-pool"></i> pool</span><span><i class="i i-indoor"></i> indoors</span><span><i class="i i-outdoor"></i> outdoors</span>
+    <span><i class="i i-commute"></i> commute leg</span><span><i class="i i-link"></i> part of one session</span>
+    <span class="status status-done"><i class="i i-check"></i>done</span><span class="status status-partial"><i class="i i-partial"></i>partly done</span><span class="status status-missed"><i class="i i-x"></i>missed</span>
+  </div>
+
+  <!-- Phone: day by day -->
+  <div class="phone-only">
+    <div class="day">
+      <div class="day-head"><h3>Monday, Feb 22</h3><span class="cluster small muted" style="--gap: 4px"><span class="dot dot-yellow"></span>Yellow</span></div>
+      <div class="stack">
+        <a class="session s-swim is-missed" href="session.html"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Technique and drills</div><div class="session-meta"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></div></div><span class="status status-missed"><i class="i i-x"></i>Missed</span></a>
+        <a class="session s-strength" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">17:45</span> · Evening</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div><div class="session-side"><span class="status status-partial"><i class="i i-partial"></i>Partly done</span><span class="muted num">35 of 60 min</span></div></a>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Tuesday, Feb 23 <span class="today-tag">Today</span></h3><span class="cluster small muted" style="--gap: 4px"><span class="dot dot-yellow"></span>Yellow</span></div>
+      <div class="stack">
+        <a class="session s-swim is-done" href="session.html?state=done"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Endurance swim</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span></div></div><div class="session-side"><span class="status status-done"><i class="i i-check"></i>Done</span><span class="muted num">58 min</span></div></a>
+        <div class="leg-row"><span><i class="i i-commute"></i>8:30 · Commute skipped</span><button class="btn btn-sm"><i class="i i-undo"></i>Undo</button></div>
+        <a class="session s-run is-changed" href="session.html"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">17:30</span> · Evening</span><div class="session-title">Easy run with strides</div><div class="session-meta"><span>40 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i>Updated</span></div><div class="change"><i class="i i-info"></i><span>You skipped the commute, so the run is whole here.</span></div></div><span class="status status-next">Next</span></a>
+        <div class="session event"><span class="sport-icon"><i class="i i-other"></i></span><div class="session-body"><span class="slot-tag"><span class="time">19:30</span> · Evening</span><div class="session-title">Hockey game</div><div class="session-meta"><span>Until 21:00</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></div></div></div>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Wednesday, Feb 24</h3><span class="forecast"><i class="i i-cloud"></i>−2 °C</span></div>
+      <div class="stack">
+        <a class="session s-strength" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div></a>
+        <a class="session s-bike is-hard" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">18:00</span> · Evening</span><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Thursday, Feb 25</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
+      <div class="stack">
+        <a class="session s-swim is-hard" href="session.html?state=watch-failed"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch failed"><i class="i i-watch"></i>Not sent: failed</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a>
+        <div class="session s-run is-changed"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">7:10</span> · Morning</span><a class="session-title" href="session.html">Easy run</a><div class="session-meta"><span>30 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i>Updated</span></div><div class="change"><i class="i i-info"></i><span>Was the commute: freezing rain forecast for both legs. <a href="#">Undo</a></span></div></div></div>
+        <div class="leg-row"><span><i class="i i-commute"></i>Commute · transit both ways</span><span class="num">8:30, 17:00</span></div>
+        <div class="blocked"><i class="i i-blocked"></i><span><strong>17:30–19:00:</strong> Busy</span></div>
+        <a class="session s-bike" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">19:15</span> · Evening</span><div class="session-title">Cadence and recovery</div><div class="session-meta"><span>30 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div></a>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Friday, Feb 26</h3><span class="forecast bad"><i class="i i-rain"></i>Freezing rain</span></div>
+      <div class="stack">
+        <a class="session s-run is-hard is-changed" href="session.html"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Hill repeats</div><div class="session-meta"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i>Updated</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></div></div></a>
+        <p class="no-window">No commute and no evening window on Fridays.</p>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Saturday, Feb 27</h3><span class="forecast"><i class="i i-snow"></i>−3 °C</span></div>
+      <div class="stack">
+        <a class="session s-bike" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long ride</div><div class="session-meta"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
+        <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
+      </div>
+    </div>
+    <div class="day">
+      <div class="day-head"><h3>Sunday, Feb 28</h3><span class="forecast"><i class="i i-sun"></i>−6 °C</span></div>
+      <div class="stack">
+        <a class="session s-run" href="session.html?state=long"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long run</div><div class="session-meta"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel 60–90 g/h</span></div></div></a>
+        <a class="session s-strength" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">10:00</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></div></div></a>
+        <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panels">
+    <section class="card" aria-labelledby="changes-commute-off">
+      <div class="card-head"><h3 id="changes-commute-off">Changes the app made</h3></div>
+      <div class="change-item"><i class="i i-commute"></i><div style="flex: 1"><div class="what">Tuesday: you skipped the commute</div><div class="muted">The easy run with strides is whole at 17:30, on the treadmill.</div></div><button class="btn btn-sm"><i class="i i-undo"></i>Undo</button></div>
+      <div class="change-item"><i class="i i-rain"></i><div style="flex: 1"><div class="what">Thursday: commute run moved to the treadmill at 7:10</div><div class="muted">Freezing rain forecast for both legs, 8:00–18:00.</div></div><button class="btn btn-sm"><i class="i i-undo"></i>Undo</button></div>
+      <div class="change-item"><i class="i i-heart"></i><div style="flex: 1"><div class="what">Tuesday: tempo run became an easy run with strides</div><div class="muted">Readiness was yellow two days running.</div></div><button class="btn btn-sm"><i class="i i-undo"></i>Undo</button></div>
+      <div class="change-item"><i class="i i-rain"></i><div style="flex: 1"><div class="what">Friday: hill repeats moved to the treadmill</div><div class="muted">Freezing rain forecast 6–9 am.</div></div><button class="btn btn-sm"><i class="i i-undo"></i>Undo</button></div>
+      <div class="change-item"><i class="i i-x"></i><div style="flex: 1"><div class="what">Monday: technique swim dropped</div><div class="muted">It was missed and no other window this week has the pool open.</div></div></div>
+    </section>
+    <section class="card" aria-labelledby="trade-commute-off">
+      <div class="card-head"><h3 id="trade-commute-off">Trade-offs</h3></div>
+      <ul class="tradeoffs">
+        <li>Sweet-spot intervals are the day after the hockey game: no other evening is free.</li>
+        <li>Thursday's cadence ride is 30 minutes: the easy run is the day's third session, and the week stays at 11 h.</li>
+        <li>Long ride on the trainer: rides stay indoors until April, and so do bike commutes.</li>
+      </ul>
+    </section>
+    <section class="card" aria-labelledby="other-commute-off">
+      <div class="card-head"><h3 id="other-commute-off">Other activities this week</h3></div>
+      <div class="activity-row"><div><div class="name strong">Hockey game</div><div class="muted">Tue 19:30 · 90 min · hard</div></div><button class="btn btn-sm">Remove</button></div>
+      <div class="activity-row removed"><div><div class="name strong">Hockey practice</div><div class="muted">Thu 20:00 · removed this week</div></div><button class="btn btn-sm">Restore</button></div>
+      <div class="activity-row"><div><div class="name strong">Busy</div><div class="muted">Thu 17:30–19:00 · blocked time</div></div><button class="btn btn-sm">Remove</button></div>
+      <div class="cluster" style="margin-top: var(--s3)"><button class="btn btn-sm"><i class="i i-plus"></i>Add for this week</button></div>
+      <p class="xsmall muted" style="margin-top: var(--s2)">Changes here apply to this week only. Your usual week is in Settings.</p>
     </section>
   </div>
 </main>

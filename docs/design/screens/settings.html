@@ -64,6 +64,28 @@
   .activity + .activity { margin-top: var(--s3); }
   .danger-zone { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
   .rule-table .input { width: 4.5em; min-height: 36px; }
+  /* Commutes. Icons local to this screen until the build moves them into tokens.css. */
+  .i-commute { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='18' height='13' rx='2'/%3E%3Cpath d='M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18'/%3E%3C/svg%3E"); }
+  .i-home { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5'/%3E%3C/svg%3E"); }
+  .leg-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); font-size: var(--text-xs); font-weight: 650; color: var(--ink); white-space: nowrap; --icon: 13px; }
+  .ws-com { position: absolute; top: 2px; bottom: 2px; left: calc((var(--at) - 5) / 17 * 100%); width: 5px; transform: translateX(-50%); border-radius: 2px; background: var(--ink); }
+  .ws-key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin-top: var(--s2); font-size: var(--text-xs); color: var(--muted); }
+  .ws-key > span { display: inline-flex; align-items: center; gap: 6px; }
+  .ws-key .sw-win { width: 16px; height: 10px; border-radius: 3px; background: var(--accent-soft); border: 1px solid var(--accent); }
+  .ws-key .sw-com { width: 5px; height: 14px; border-radius: 2px; background: var(--ink); }
+  .commute-box { display: grid; gap: var(--s4); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--radius); }
+  .commute-box .head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+  .commute-box .head .strong { display: inline-flex; align-items: center; gap: var(--s2); }
+  .leg-times { display: grid; gap: var(--s2); }
+  .leg-times .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+  .leg-times .row > .lab { display: inline-flex; align-items: center; gap: 6px; min-width: 6.5em; font-weight: 600; font-size: var(--text-sm); --icon: 18px; }
+  .leg-times .input.time { width: 4.8em; min-height: 40px; font-variant-numeric: tabular-nums; }
+  .sport-time { display: grid; gap: var(--s2); }
+  .sport-time .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-height: var(--tap); }
+  .sport-time .tick { display: inline-flex; align-items: center; gap: var(--s2); min-width: 6.5em; font-weight: 600; font-size: var(--text-sm); }
+  .box { width: 22px; height: 22px; flex: none; border-radius: 6px; border: 2px solid var(--line-strong); display: inline-flex; align-items: center; justify-content: center; color: var(--on-accent); --icon: 16px; }
+  .box[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+  .sport-time .input.short { width: 4em; }
 </style>
 </head>
 <body>
@@ -168,7 +190,7 @@
 
       <!-- Thresholds -->
       <section class="card set" id="thresholds" aria-labelledby="thr-h">
-        <div class="card-head"><h2 id="thr-h">Thresholds and zones</h2><span class="muted small">From week 8's tests</span></div>
+        <div class="card-head"><h2 id="thr-h">Thresholds and zones</h2><span class="muted small">From week 12's tests</span></div>
         <div class="form-grid">
           <div class="field"><label>Bike FTP</label><div class="input-group"><input class="input short" value="245"><span class="unit">W</span></div><span class="hint">Or threshold heart rate if you have no power meter.</span></div>
           <div class="field"><label>Run threshold pace</label><div class="input-group"><input class="input short" value="4:45"><span class="unit">/km</span></div></div>
@@ -249,6 +271,12 @@
             <p class="xsmall muted">No evening window. A day with no windows gets no sessions.</p>
           </div>
           <button class="btn btn-sm" style="margin-top: var(--s3)"><i class="i i-plus"></i>Adjust a single day</button>
+        </div>
+
+        <div class="sub">
+          <h4>Commute <span class="muted small">Running or riding to work</span></h4>
+          <p class="small muted">None set. A commute can carry easy runs and rides on the way to work and home.</p>
+          <button class="btn btn-sm" style="margin-top: var(--s3)"><i class="i i-plus"></i>Add a commute</button>
         </div>
 
         <div class="form-grid sub">
@@ -333,7 +361,7 @@
             <p class="small muted">Swim, bike and run workouts for the next 7 days go to your watch and its calendar, and are updated or removed when the plan changes. Strength and other activities are not sent.</p>
             <div class="field"><span class="label">How</span><div class="seg"><span aria-checked="true">intervals.icu</span><span>FIT files only</span></div></div>
             <div class="field"><label>intervals.icu API key file</label><span class="code">/data/secrets/intervals.key</span></div>
-            <p class="small">Last send today 6:05: 8 workouts for Feb 16–22 · FIT files can always be downloaded from a session</p>
+            <p class="small">Last send today 6:05: 8 workouts for Feb 23 – Mar 1 · FIT files can always be downloaded from a session</p>
           </div>
         </div>
 
@@ -353,7 +381,7 @@
           <div class="source-body">
             <div class="source-title">MacroFactor export</div>
             <p class="small muted">Upload the .xlsx export: strength workouts with leg sets, expenditure, intake and weight. Importing again replaces overlapping days. A CSV of workouts works too.</p>
-            <div class="cluster"><button class="btn btn-sm"><i class="i i-upload"></i>Upload file</button><span class="small muted">Last import Feb 14: Jan 1 – Feb 14, 31 workouts</span></div>
+            <div class="cluster"><button class="btn btn-sm"><i class="i i-upload"></i>Upload file</button><span class="small muted">Last import Feb 21: Jan 1 – Feb 21, 31 workouts</span></div>
           </div>
         </div>
 
@@ -454,6 +482,155 @@
         </div>
       </div>
     </section>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="commute" data-title="Weekly routine with a commute: run or ride to work and home">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-current="page" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Settings</h1>
+      <p>Changing a setting re-plans the weeks not done yet. Finished weeks stay as they were.</p>
+    </div>
+    <div class="cluster"><a class="btn btn-sm" href="setup.html"><i class="i i-refresh"></i>Run setup again</a><a class="btn btn-sm btn-quiet" href="sign-in.html">Sign out</a></div>
+  </div>
+
+  <div class="settings-layout">
+    <nav class="side-nav" aria-label="Settings sections">
+      <ul>
+        <li class="group">Plan</li>
+        <li><a href="#race">Race</a></li>
+        <li><a href="#training">Hours and sports</a></li>
+        <li><a href="#thresholds">Thresholds and zones</a></li>
+        <li><a href="#strength">Strength</a></li>
+        <li class="group">Your week</li>
+        <li><a href="#routine" aria-current="true">Weekly routine</a></li>
+        <li><a href="#facilities">Facilities and equipment</a></li>
+        <li><a href="#other">Other activities</a></li>
+        <li><a href="#location">Location and units</a></li>
+        <li class="group">Data</li>
+        <li><a href="#sources">Data sources</a></li>
+        <li><a href="#sync">Sync status</a></li>
+        <li><a href="#rules">Rules (Advanced)</a></li>
+        <li><a href="#data">Export and delete</a></li>
+      </ul>
+    </nav>
+
+    <div class="stack">
+      <section class="card set" id="routine-commute" aria-labelledby="rtc-h">
+        <div class="card-head"><h2 id="rtc-h">Weekly routine</h2></div>
+        <p class="small muted" style="margin-bottom: var(--s3)">The times you can train in a usual week. The plan puts sessions inside these windows, one after another, each with a start time. Each week can still change on the Week page.</p>
+
+        <div class="week-strip" aria-label="Your windows and commute in a usual week">
+          <div class="ws-row ws-axis num" aria-hidden="true"><span></span><span class="ws-scale"><span style="--at: 6">6:00</span><span style="--at: 9">9:00</span><span style="--at: 12">12:00</span><span style="--at: 15">15:00</span><span style="--at: 18">18:00</span><span style="--at: 21">21:00</span></span></div>
+          <div class="ws-row"><span class="ws-day">Mon</span><span class="ws-track"><span class="ws-win" style="--from: 5.75; --to: 8.5"></span><span class="ws-com" style="--at: 8.6"></span><span class="ws-com" style="--at: 17.1"></span><span class="ws-win" style="--from: 17.5; --to: 21"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Tue</span><span class="ws-track"><span class="ws-win" style="--from: 5.75; --to: 8.5"></span><span class="ws-com" style="--at: 8.6"></span><span class="ws-com" style="--at: 17.1"></span><span class="ws-win" style="--from: 17.5; --to: 21"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Wed</span><span class="ws-track"><span class="ws-win" style="--from: 5.75; --to: 8.5"></span><span class="ws-com" style="--at: 8.6"></span><span class="ws-com" style="--at: 17.1"></span><span class="ws-win" style="--from: 17.5; --to: 21"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Thu</span><span class="ws-track"><span class="ws-win" style="--from: 5.75; --to: 8.5"></span><span class="ws-com" style="--at: 8.6"></span><span class="ws-com" style="--at: 17.1"></span><span class="ws-win" style="--from: 17.5; --to: 21"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Fri</span><span class="ws-track"><span class="ws-win" style="--from: 5.75; --to: 7"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Sat</span><span class="ws-track"><span class="ws-win" style="--from: 7; --to: 12"></span><span class="ws-win" style="--from: 16; --to: 20"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Sun</span><span class="ws-track"><span class="ws-win" style="--from: 7; --to: 12"></span><span class="ws-win" style="--from: 16; --to: 20"></span></span></div>
+        </div>
+        <div class="ws-key"><span><span class="sw-win"></span>Training window</span><span><span class="sw-com"></span>Commute: to work 8:30, home 17:00</span></div>
+
+        <div class="field" style="margin-top: var(--s4)"><span class="label">Set windows for</span>
+          <div class="seg" role="radiogroup"><span>Every day</span><span aria-checked="true">Weekdays and weekends</span><span>Each day</span></div>
+        </div>
+
+        <div class="sub">
+          <h4>Weekdays <span class="muted small">Monday to Friday</span></h4>
+          <div class="win-list">
+            <div class="win-row"><input class="input name" value="Morning" aria-label="Name"><div class="input-group"><input class="input time" value="5:45" aria-label="From"><span class="unit">to</span><input class="input time" value="8:30" aria-label="To"></div><span class="len num">2 h 45</span><button class="btn btn-sm btn-quiet" aria-label="Remove Morning"><i class="i i-trash"></i></button></div>
+            <div class="win-row"><input class="input name" value="Evening" aria-label="Name"><div class="input-group"><input class="input time" value="17:30" aria-label="From"><span class="unit">to</span><input class="input time" value="21:00" aria-label="To"></div><span class="len num">3 h 30</span><button class="btn btn-sm btn-quiet" aria-label="Remove Evening"><i class="i i-trash"></i></button></div>
+          </div>
+          <button class="btn btn-sm btn-quiet" style="margin-top: var(--s2)"><i class="i i-plus"></i>Add a window</button>
+        </div>
+
+        <div class="sub">
+          <h4>Weekends <span class="muted small">Saturday and Sunday</span></h4>
+          <div class="win-list">
+            <div class="win-row"><input class="input name" value="Morning" aria-label="Name"><div class="input-group"><input class="input time" value="7:00" aria-label="From"><span class="unit">to</span><input class="input time" value="12:00" aria-label="To"></div><span class="len num">5 h</span><button class="btn btn-sm btn-quiet" aria-label="Remove Morning"><i class="i i-trash"></i></button></div>
+            <div class="win-row"><input class="input name" value="Evening" aria-label="Name"><div class="input-group"><input class="input time" value="16:00" aria-label="From"><span class="unit">to</span><input class="input time" value="20:00" aria-label="To"></div><span class="len num">4 h</span><button class="btn btn-sm btn-quiet" aria-label="Remove Evening"><i class="i i-trash"></i></button></div>
+          </div>
+          <button class="btn btn-sm btn-quiet" style="margin-top: var(--s2)"><i class="i i-plus"></i>Add a window</button>
+        </div>
+
+        <div class="sub">
+          <h4>Days that differ</h4>
+          <div class="exception">
+            <div class="spread"><span class="strong">Friday <span class="badge" style="margin-left: 4px">adjusted</span></span><button class="btn btn-sm btn-quiet">Use weekdays</button></div>
+            <div class="win-list">
+              <div class="win-row"><input class="input name" value="Morning" aria-label="Name"><div class="input-group"><input class="input time" value="5:45" aria-label="From"><span class="unit">to</span><input class="input time" value="7:00" aria-label="To"></div><span class="len num">1 h 15</span><button class="btn btn-sm btn-quiet" aria-label="Remove Morning"><i class="i i-trash"></i></button></div>
+            </div>
+            <p class="xsmall muted">No evening window. A day with no windows gets no sessions.</p>
+          </div>
+          <button class="btn btn-sm" style="margin-top: var(--s3)"><i class="i i-plus"></i>Adjust a single day</button>
+        </div>
+
+        <div class="sub">
+          <h4>Commute <span class="muted small">Running or riding to work</span></h4>
+          <div class="commute-box">
+            <div class="head"><span class="strong"><i class="i i-commute"></i>Home to office · 3.2 km</span><button class="btn btn-sm btn-quiet" aria-label="Remove the commute"><i class="i i-trash"></i></button></div>
+
+            <div class="field"><span class="label">Usual time, door to door</span>
+              <div class="sport-time">
+                <div class="row"><span class="tick"><span class="box" aria-checked="true" role="checkbox"><i class="i i-check"></i></span><i class="i i-run" style="color: var(--run-ink)"></i>Run</span><div class="input-group"><input class="input short" value="15" aria-label="Run, minutes"><span class="unit">min each way</span></div></div>
+                <div class="row"><span class="tick"><span class="box" aria-checked="true" role="checkbox"><i class="i i-check"></i></span><i class="i i-bike" style="color: var(--bike-ink)"></i>Bike</span><div class="input-group"><input class="input short" value="10" aria-label="Bike, minutes"><span class="unit">min each way</span></div></div>
+              </div>
+              <span class="hint">Fixed: a leg always takes this long, and the plan never stretches it. Bike legs follow your outdoor months (April to October, in Facilities).</span>
+            </div>
+
+            <div class="field"><span class="label">When you leave</span>
+              <div class="leg-times">
+                <div class="row"><span class="lab"><i class="i i-commute"></i>To work</span><input class="input time" value="8:30" aria-label="Leave home at"><span class="small muted">Before the work day</span></div>
+                <div class="row"><span class="lab"><i class="i i-home"></i>Home</span><input class="input time" value="17:00" aria-label="Leave work at"><span class="small muted">After the work day</span></div>
+              </div>
+            </div>
+
+            <div class="field"><span class="label">Days it's possible</span>
+              <div class="chips" role="group"><span class="chip" aria-checked="true">Mon</span><span class="chip" aria-checked="true">Tue</span><span class="chip" aria-checked="true">Wed</span><span class="chip" aria-checked="true">Thu</span><span class="chip">Fri</span><span class="chip">Sat</span><span class="chip">Sun</span></div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field"><span class="label">Commute days a week</span><div class="stepper"><span><i class="i i-minus"></i></span><span class="value">2</span><span><i class="i i-plus"></i></span></div><span class="hint">At most. Fewer when the week has fewer easy sessions.</span></div>
+              <div class="field"><span class="label">Both legs</span>
+                <div class="seg" role="radiogroup"><span>Always both</span><span aria-checked="true">One is fine</span></div>
+                <span class="hint">One is fine: run or ride in and take transit home, or the other way.</span>
+              </div>
+            </div>
+
+            <div>
+              <div class="switch-row"><span>Shower at work</span><span class="switch" aria-checked="true" role="switch"></span></div>
+              <p class="xsmall muted">Without one, the plan only uses the leg home.</p>
+              <div class="switch-row" style="margin-top: var(--s2)"><span>Commute in bad weather</span><span class="switch" role="switch"></span></div>
+              <p class="xsmall muted">Off: no leg when rain or snow is likely (over 50%), freezing rain or ice is forecast, or wind is over 40 km/h at its time. The session moves into a window, whole.</p>
+            </div>
+
+            <p class="small muted">Only easy sessions become commutes. The legs cover them as far as they go; the rest goes in a window that day, at least 20 minutes. Strides go where it's safe: never on an icy pavement.</p>
+          </div>
+        </div>
+
+        <div class="form-grid sub">
+          <div class="field"><span class="label">Most sessions in a day</span><div class="stepper"><span><i class="i i-minus"></i></span><span class="value">3</span><span><i class="i i-plus"></i></span></div><span class="hint">1 to 4. Other activities count, like a hockey game. A session in parts counts once.</span></div>
+          <div class="field"><label for="c-changeover">Changeover</label><div class="input-group"><input class="input short" id="c-changeover" value="10"><span class="unit">min between sessions</span></div><span class="hint">Time to change and get from one place to the next when a window holds two sessions.</span></div>
+        </div>
+        <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+      </section>
+    </div>
   </div>
 </main>
 </div>
