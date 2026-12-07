@@ -35,7 +35,7 @@
   "health/metric": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "health/readiness": {"verdict": "matches", "difference": {"phone-light": 0.09, "phone-dark": 0.08, "desktop-light": 0.08, "desktop-dark": 0.07}},
   "health/partial": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
-  "health/gap": {"verdict": "deviates", "difference": {"phone-light": 8.16, "phone-dark": 7.57, "desktop-light": 0.88, "desktop-dark": 0.76}, "note": "The chart and figures match; the app writes \"night\" for a daily value and leaves out \"3 months ago 50\", which moves the cards and the chart down on phone. See docs/design/README.md, What keeps screens from matching."},
+  "health/gap": {"verdict": "matches", "difference": {"phone-light": 0.02, "phone-dark": 0.02, "desktop-light": 0.02, "desktop-dark": 0.02}},
   "health/no-garmin": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "nutrition/default": {"verdict": "deviates", "difference": {"phone-light": 1.36, "phone-dark": 0.61, "desktop-light": 1.21, "desktop-dark": 0.53}, "note": "Carbohydrate targets (6–10 and 8–12 g/kg; design 5–7 and 8–10): an open question. See docs/design/README.md, What keeps screens from matching."},
   "nutrition/empty": {"verdict": "matches", "difference": {"phone-light": 0.14, "phone-dark": 0.13, "desktop-light": 0.06, "desktop-dark": 0.06}},

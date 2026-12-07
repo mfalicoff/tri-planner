@@ -598,6 +598,8 @@ READINESS = ReadinessThresholds(baseline_days=60, resting_hr_up_bpm=4)
 # The "partial" variant: the watch wasn't worn January 29 to February 3 or last night, and records no stress or SpO2.
 PARTIAL_GAP = (date(2027, 1, 29), date(2027, 2, 3))
 HEALTH_START = date(2026, 11, 25)  # three months before the design date
+# Garmin's data goes back one baseline window further, so the 3-month view has a baseline from 3 months ago.
+HEALTH_DATA_START = HEALTH_START - timedelta(days=READINESS.baseline_days)
 
 
 def _crafted(known: list[float], low: float, high: float, n: int, extremes: tuple[float, float] | None) -> list[float]:
@@ -678,7 +680,7 @@ def _health(today: date, variant: str) -> list[HealthDay]:
     window = [WEEK_13 + timedelta(days=1) - timedelta(days=i) for i in range(1, 61)]
     before = [d for d in window if d < HEALTH_FIRST]
     middle = {"hrv_ms": 63, "resting_hr": 50, "body_battery_high": 81, "stress_avg": 29, "spo2_avg": 96}
-    day = HEALTH_START
+    day = HEALTH_DATA_START
     while day < HEALTH_FIRST:
         days[day] = {**middle, "sleep_seconds": 450 * 60, "sleep_score": 82, "body_battery_low": 25, "steps": 11000}
         if date(2026, 12, 19) <= day < before[-1]:

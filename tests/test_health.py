@@ -114,9 +114,15 @@ def test_one_metric_over_time_shows_gaps_and_nothing_filled_in(tmp_path):
     page = health.metric_page(store, "resting-hr", health.Period.THREE_MONTHS, TODAY)
     assert page.first == TODAY - timedelta(days=90)
     label, value, unit, note = page.stats[3]
-    assert (label, value, unit) == ("Nights without data", "6", "of 91")
+    # Resting heart rate is a daily value: the page counts days, not nights.
+    assert (label, value, unit) == ("Days without data", "6", "of 91")
     assert note == "Jan 22–27"
     assert "January 22–27" in page.gap_note
+    assert page.stats[2][3] == "From the last 28 days"
+    assert page.chart_title == "Each day, with the day’s training"
+    assert ('<span class="dt" style="background: var(--ink)"></span>', "Day’s resting heart rate") in page.key
+    # 3 months ago, only 8 days came before the period: too few for a baseline.
+    assert page.stats[1][3] == ""
     assert page.desktop.count('class="gap"') == 1 and "No data" in page.desktop
     # The line breaks at the gap: two runs of points, not one.
     assert page.desktop.count('class="vline"') == 2
@@ -166,3 +172,21 @@ def test_the_pages_and_the_fifth_tab(tmp_path):
     assert client.get("/health/nonsense").status_code == 404
     r = client.get("/health/readiness?range=3m&days=28")
     assert r.status_code == 200 and r.text.count('class="rday"') == 28
+
+
+def test_a_gap_across_months_and_the_baseline_3_months_ago(tmp_path):
+    store = Store(tmp_path / "t.db")
+    store.save_settings(Settings())
+    gap = {date(2027, 1, 29) + timedelta(days=d) for d in range(6)} | {TODAY}
+    for h in synthetic(days=140, skip=gap):
+        store.save_health(h)
+    page = health.metric_page(store, "resting-hr", health.Period.THREE_MONTHS, TODAY)
+    latest, baseline, _, missing = page.stats
+    assert latest[0] == "Latest · Feb 15" and latest[3] == "No data last night"
+    assert baseline[3].startswith("3 months ago ") and baseline[3] != "3 months ago —"
+    assert missing[:3] == ("Days without data", "7", "of 91")
+    assert missing[3] == "Jan 29 – Feb 3 and last night"
+    assert "January 29 – February 3 or last night" in page.gap_note
+    # HRV is measured overnight: its page keeps counting nights.
+    hrv = health.metric_page(store, "hrv", health.Period.THREE_MONTHS, TODAY)
+    assert hrv.stats[3][0] == "Nights without data" and hrv.chart_title.startswith("Each night")
