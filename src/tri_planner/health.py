@@ -115,6 +115,8 @@ class Metric:
     unit: str
     value: Callable[[Day], float | None]
     overnight: bool = True  # a value for last night (or this morning); otherwise for yesterday
+    # What one value covers, in the metric page's wording: a night (HRV, sleep) or a day (resting heart rate, steps).
+    nightly: bool = True
     # Below the range is what readiness counts as off (HRV); otherwise both sides are outside.
     low_only: bool = False
     decimals: int = 0
@@ -126,18 +128,18 @@ METRICS = {
         Metric("hrv", "Overnight HRV", "Overnight HRV", "Heart rate variability while you sleep", "heart", "ms",
                lambda d: d.hrv, low_only=True),
         Metric("resting-hr", "Resting heart rate", "Resting heart rate", "Lowest heart rate of the day, from Garmin",
-               "heart", "bpm", lambda d: d.resting_hr),
+               "heart", "bpm", lambda d: d.resting_hr, nightly=False),
         Metric("sleep", "Sleep", "Sleep", "Time asleep each night, from Garmin", "rest", "", lambda d: d.sleep),
         Metric("body-battery", "Body battery", "Body battery", "Garmin’s energy estimate, each morning", "hard", "",
                lambda d: d.battery_high),
         Metric("stress", "Stress", "Stress", "Garmin’s average stress for the day, 0–100", "today", "",
-               lambda d: d.stress, overnight=False),
+               lambda d: d.stress, overnight=False, nightly=False),
         Metric("vo2max", "VO2 max", "VO2 max", "Garmin’s estimate, per sport", "season", "", lambda d: d.vo2_run,
-               overnight=False),
+               overnight=False, nightly=False),
         Metric("spo2", "Pulse ox (SpO2)", "Pulse ox (SpO2)", "Overnight average blood oxygen, from Garmin", "heart",
                "%", lambda d: d.spo2),
         Metric("steps", "Steps", "Steps", "Steps each day, from Garmin", "run", "", lambda d: d.steps,
-               overnight=False),
+               overnight=False, nightly=False),
     )
 }  # fmt: skip
 
@@ -240,7 +242,7 @@ def span_text(first: date, last: date) -> str:
 
 
 def gap_text(missing: list[date], today: date) -> str:
-    """Jan 22–27 and last night."""
+    """Jan 22–27, Jan 29 – Feb 3 and last night."""
     runs: list[list[date]] = []
     for d in sorted(missing):
         if runs and (d - runs[-1][-1]).days == 1:
@@ -256,7 +258,7 @@ def gap_text(missing: list[date], today: date) -> str:
         elif run[0].month == run[-1].month:
             parts.append(f"{short_date(run[0])}–{run[-1].day}")
         else:
-            parts.append(f"{short_date(run[0])}–{short_date(run[-1])}")
+            parts.append(f"{short_date(run[0])} – {short_date(run[-1])}")
     return _and(parts)
 
 
@@ -522,7 +524,8 @@ def metric_page(store: Store, key: str, period: Period, today: date) -> MetricPa
     off = [d for d in shown if d in values and outside(metric, values[d], usuals[d])]
     missing = [d for d in shown if d not in values and (metric.overnight or d < today)]
     latest = max((d for d in values if d <= today), default=None)
-    night = "night" if metric.overnight else "day"
+    night = "night" if metric.nightly else "day"  # what one value covers
+    last = "night" if metric.overnight else "day"  # when the latest value was due
     stats = []
     if latest == today or (not metric.overnight and latest == today - timedelta(days=1)):
         label = "Last night" if metric.overnight else "Yesterday"
@@ -531,7 +534,7 @@ def metric_page(store: Store, key: str, period: Period, today: date) -> MetricPa
         stats.append((label, value_text(metric, values[latest]), metric.unit, note if u.known else ""))
     elif latest is not None:
         stats.append((f"Latest · {short_date(latest)}", value_text(metric, values[latest]), metric.unit,
-                      f"No data last {night}"))  # fmt: skip
+                      f"No data last {last}"))  # fmt: skip
     else:
         stats.append(("Latest", "—", "", "No data yet"))
     baseline_label = "7-day baseline" if metric.key == "hrv" else "Baseline"
@@ -543,7 +546,7 @@ def metric_page(store: Store, key: str, period: Period, today: date) -> MetricPa
                   f"From the last {t.baseline_days} {night}s"))  # fmt: skip
     total = len([d for d in shown if metric.overnight or d < today])
     if missing:
-        stats.append((f"{'Nights' if metric.overnight else 'Days'} without data", str(len(missing)), f"of {total}",
+        stats.append((f"{night.capitalize()}s without data", str(len(missing)), f"of {total}",
                       gap_text(missing, today)))  # fmt: skip
     else:
         word = "Below your range" if metric.low_only else "Outside your range"
@@ -551,8 +554,8 @@ def metric_page(store: Store, key: str, period: Period, today: date) -> MetricPa
     chart = dict(metric=metric, days=shown, values=values, usual=u, usuals=usuals, load=load_days, hard=hard,
                  today=today)  # fmt: skip
     key = [
-        ('<span class="dt" style="background: var(--ink)"></span>', f"{'Night' if metric.overnight else 'Day'}’s "
-         f"{metric.name if metric.key != 'hrv' else 'HRV'}"),
+        ('<span class="dt" style="background: var(--ink)"></span>', f"{night.capitalize()}’s "
+         f"{_in_sentence(metric.name) if metric.key != 'hrv' else 'HRV'}"),
         ('<span class="dt off"></span>', "Outside your range"),
         ('<span class="ln" style="border-color: var(--accent)"></span>', "7-day baseline"),
         ('<span class="sw" style="background: color-mix(in srgb, var(--good) 22%, transparent)"></span>', "Your range"),
@@ -588,8 +591,13 @@ def metric_page(store: Store, key: str, period: Period, today: date) -> MetricPa
     )
 
 
+def _in_sentence(name: str) -> str:
+    """Resting heart rate after "Day’s"; VO2 max keeps its capitals."""
+    return name if name[1:2].isupper() else name[:1].lower() + name[1:]
+
+
 def _long_gaps(missing: list[date], today: date) -> str:
-    """January 22–27 or last night."""
+    """January 22–27, January 29 – February 3 or last night."""
     text = gap_text(missing, today)
     for d in sorted(missing):
         text = text.replace(f"{d:%b} ", f"{d:%B} ")
