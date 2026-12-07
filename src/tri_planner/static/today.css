@@ -49,6 +49,7 @@
 .steps-list .zone { font-size: var(--text-xs); font-weight: 700; border-radius: var(--radius-pill); padding: 2px 8px; background: var(--surface-2); white-space: nowrap; }
 .steps-list .zone.hot { background: var(--c); color: var(--surface); }
 @media (prefers-color-scheme: dark) { .steps-list .zone.hot { color: var(--bg); } }
+.steps-list .done-mark { color: var(--good); --icon: 16px; }
 @media (max-width: 899px) { .steps-list > li { grid-template-columns: 1fr auto; } .steps-list .phase { grid-column: 1 / -1; } }
 
 .compare td.better { color: var(--good); font-weight: 600; }

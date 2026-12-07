@@ -522,6 +522,16 @@ def _history_activities(store: Store, today: date) -> list[Activity]:
     return out
 
 
+def _swim_laps() -> dict:
+    """Tuesday's swim as the watch recorded it, following the workout: a lap per step and rest, the cool-down
+    stopped at 150 m (session `done`: ticks, then "150 m"). 2,750 m in all."""
+    laps = [(500, 400)]
+    laps += [(68, 50), (15, 0)] * 4
+    laps += [(590, 500), (30, 0)] * 4
+    laps.append((200, 150))
+    return {"distance_m": 2750.0, "laps": [list(lap) for lap in laps]}
+
+
 def _activity(sport: Sport, sid: str, name: str, day: date, slot: SlotName, minutes: int, start=None) -> Activity:
     hour, minute = start or SLOT_START[slot]
     return Activity(
@@ -961,6 +971,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
 
     for a in _history_activities(store, today):
         store.save_activity(a)
+        if a.source_id == "w12-swim-2":
+            store.save_fit_summary(a.source, a.source_id, _swim_laps())
     for h in _health(today, variant):
         store.save_health(h)
     readiness.refresh(store, HEALTH_START, today)

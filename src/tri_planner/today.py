@@ -7,12 +7,12 @@ the day and during sessions come from `nutrition.py` (the day's targets need a b
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
 from . import garmin, health_import, load, macrofactor, nutrition, readiness, weather
 from .load import placement_tss
-from .matching import Result, Status
+from .matching import Result, Status, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind
 from .races import race_pace
@@ -21,7 +21,17 @@ from .service import actuals_for, week_schedule
 from .settings import DAY_NAMES, SLOT_LABELS, Facility, Settings, TimeRange, format_clock
 from .store import Store
 from .weather import Forecast, SlotForecast, slot_forecast
-from .workouts import Described, Part, describe, for_session, pace_range, swim_metres
+from .workouts import (
+    RED_DAY_STRENGTH,
+    Described,
+    Part,
+    describe,
+    duration_text,
+    for_session,
+    pace_range,
+    purpose,
+    swim_metres,
+)
 from .zones import format_pace, run_pace_shown, run_pace_unit
 
 SPORT_ICONS = {
@@ -334,6 +344,11 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
             c.rule_change = f"Was {change.was}. {change.reason}"
             c.undo = f"/week/{week.start.isoformat()}/changes/{change.key}/undo"
             view["made_easy"] = True
+    # On a red day the endurance sessions are made easy (`adaptation.py`); strength keeps its loads, lighter.
+    level = view["readiness"].level if view["readiness"] is not None else None
+    if level is readiness.Level.RED:
+        for c in (c for s in slots for c in s.cards if c.placement.session.sport is Sport.STRENGTH):
+            c.workout = replace(c.workout, summary=RED_DAY_STRENGTH)
     if (ahead := _first_ahead([c for s in slots for c in s.cards])) is not None:
         ahead.is_next = True
     for i, slot in enumerate(slots):
@@ -552,6 +567,42 @@ def _indoors(settings: Settings, p: Placement) -> str:
     return "indoors"
 
 
+@dataclass(frozen=True)
+class StepMark:
+    """A done session's step: complete (a tick), or what was done ("150 m", "6 min")."""
+
+    complete: bool
+    done: str = ""
+
+
+def _step_marks(store: Store, settings: Settings, c: Card) -> list[StepMark | None] | None:
+    """One mark per workout line, from the laps of the activity that followed the workout; None when there is no
+    single activity with laps that match the steps (the steps then show without marks)."""
+    s = c.placement.session
+    if not c.result.done or len(c.result.activities) != 1 or s.sport in (Sport.BRICK, Sport.STRENGTH):
+        return None
+    fit = load.fit_summary(store, c.result.activities[0])
+    if fit is None or not fit.laps:
+        return None
+    completion = step_completion(for_session(s, c.minutes, settings.swim_css_s_per_100m).steps, fit.laps)
+    if completion is None:
+        return None
+    marks: list[StepMark | None] = []
+    for line in c.workout.steps:
+        parts = [completion[i] for i in line.steps]
+        if not any(d.reached for d in parts):
+            marks.append(None)
+            continue
+        planned, done = sum(d.planned for d in parts), sum(d.done for d in parts)
+        if done >= planned * 0.9:
+            marks.append(StepMark(True))
+        elif all(d.metres for d in parts):
+            marks.append(StepMark(False, f"{round(done / 25) * 25:,} m"))
+        else:
+            marks.append(StepMark(False, duration_text(round(done))))
+    return marks
+
+
 def session_view(
     store: Store,
     today: date,
@@ -585,9 +636,12 @@ def session_view(
     compare = []
     if c.result.done:
         compare = _comparison(c, settings, pace, planned_tss, _done_tss(store, settings, c, today))
+    why = purpose(p.session.name, p.session.sport, p.session.intensity)
     return {
         "week": week,
         "card": c,
+        "purpose": f"{week.phase.value} · {why}" if why else "",
+        "marks": _step_marks(store, settings, c),
         "day": day_label(c.day),
         "slot_times": str(settings.slot_times[p.slot]),
         "slot_hours": _slot_hours(settings, p),

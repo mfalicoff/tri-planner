@@ -11,7 +11,7 @@
 <section class="card s-{{ c.sport }}" aria-labelledby="workout-h">
   <div class="card-head"><h3 id="workout-h">Workout</h3>{% if c.workout.basis %}<span class="muted small num">{{ c.workout.basis }}</span>{% endif %}</div>
   {% if not c.result.status %}{{ parts.profile(c.workout, c.sport) }}{% endif %}
-  {{ parts.steps(c.workout, not c.result.status) }}
+  {{ parts.steps(c.workout, not c.result.status, marks) }}
 </section>
 {%- endmacro %}
 
@@ -52,7 +52,7 @@
       {% if c.status == "done" %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Done{% if done_at %} at {{ done_at }}{% endif %}</span>
       {% elif c.status == "partial" %}<span class="badge badge-warn"><i class="i i-partial" aria-hidden="true"></i>Partly done</span>
       {% elif c.status == "missed" %}<span class="badge badge-bad"><i class="i i-x" aria-hidden="true"></i>Missed</span>
-      {% else %}{{ parts.badges(c) }}{% if not c.hard and not c.moderate %}<span class="badge">Easy</span>{% endif %}{% endif %}
+      {% else %}{{ parts.badges(c) }}{% if not c.hard and not c.moderate %}<span class="badge">Easy</span>{% endif %}{% if purpose %}<span class="badge">{{ purpose }}</span>{% endif %}{% endif %}
       {% for s in sources %}<span class="badge">{{ s }}</span>{% endfor %}
     </div>
   </div>
