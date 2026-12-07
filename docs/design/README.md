@@ -49,6 +49,35 @@ python docs/design/render.py --check
 
 `render.py` is a uv script: `uv run` installs Playwright for it without touching the project's dependencies. `renders/manifest.json` records a hash of each render's sources (the screen, `tokens.css`, the font and the render settings) and of the PNG, so the check fails when a screen changes without being rendered again, a PNG is edited, or a render is left over.
 
+## Design parity
+
+The **Design parity** check (`.github/workflows/design-parity.yml`, on every pull request that changes the app or the designs) shows each screen state in the app and compares it with its render:
+
+1. `scripts/design_scenario.py` seeds a throwaway instance with the mockups' invented data: the athlete, the thresholds, Lakeshore 70.3, weeks 12, 14 and 15 exactly as drawn, and synthetic activities, health, nutrition and forecast around them. Each state's scenario fixes "today" (February 16, 2027 for most) and freezes the clock there.
+2. `scripts/design_parity.py` runs the app on a free port, signs in, and captures each state at the renders' sizes (390 px at 2x and 1280 px, light and dark) with Chromium.
+3. Each capture is compared with its render: the share of pixels that clearly differ, after padding both to the same height and softening anti-aliasing.
+
+[`parity.json`](parity.json) holds one verdict per state:
+
+| Verdict | Meaning | The check |
+| --- | --- | --- |
+| `matches` | Every capture is within the tolerance (0.5% of pixels). | Fails when it no longer is. |
+| `deviates` | The page differs from its design by the recorded difference (in %). | Reports it. Fixing the page and running `update` flips it to `matches`. |
+| `accepted` | The owner accepted the deviation. Only the owner sets this: the check fails when a pull request labelled `agent` adds one. | Fails when it differs more than recorded. |
+| `not-built` | The app can't show this state yet. | Skips it. |
+
+Verdicts are read from the base branch, so a pull request can't loosen its own check. The check also fails when a design state has no verdict, or when the app serves a page that `parity.json`'s `pages` doesn't map to a designed screen: a new page needs a design first.
+
+```bash
+# In the Nix dev shell (it sets TRI_PLANNER_DESIGN_CHROME); elsewhere: uv run playwright install chromium
+uv run scripts/design_parity.py check              # as CI does; images and summary.md in build/design-parity/
+uv run scripts/design_parity.py check --only week  # one screen, or one state: week/overfull
+uv run scripts/design_parity.py update             # record the measured differences and verdicts
+uv run scripts/design_parity.py lint               # no browser: every state and page is covered
+```
+
+`build/design-parity/<screen>/<state>-<width>-<appearance>-compare.jpg` shows the design, the app and the difference side by side. After fixing a screen, run `update` and commit `parity.json` with the fix. A new design state needs a way to show it in `STATES` in `scripts/design_parity.py` (and any data it needs in the scenario), or the verdict `not-built`.
+
 ## Decisions to review
 
 Choices the issues left open, made in these drafts:

@@ -1,0 +1,89 @@
+name: Design parity
+
+# Every designed screen, shown by the app with the design scenario's data, compared with its render
+# (scripts/design_parity.py, docs/design/parity.json). Fails when a screen that matched its design on the
+# base branch no longer does, or when the app serves a page no design covers.
+
+on:
+  pull_request:
+    paths:
+      - "src/tri_planner/**"
+      - "docs/design/**"
+      - "scripts/design_*.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/design-parity.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-parity-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    name: Design parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Fetch the base branch's verdicts
+        env:
+          BASE: ${{ github.base_ref || 'master' }}
+        run: git fetch --no-tags --depth=1 "https://github.com/${GITHUB_REPOSITORY}.git" "+refs/heads/${BASE}:refs/remotes/origin/${BASE}"
+
+      # setup-uv publishes no moving major tag, so it is pinned to a release commit.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version-file: .python-version
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Install Chromium
+        run: uv run playwright install --with-deps chromium
+
+      - name: Compare screens with their designs
+        env:
+          BASE: ${{ github.base_ref || 'master' }}
+          # A pull request from the agent pipeline may not accept a deviation; only the owner does.
+          ACCEPT_FLAG: ${{ contains(github.event.pull_request.labels.*.name, 'agent') && '--no-new-accepted' || '' }}
+        run: uv run scripts/design_parity.py check --base "origin/${BASE}" $ACCEPT_FLAG
+
+      - name: Upload the side-by-side images
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: design-parity
+          path: build/design-parity/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Post the summary on the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('build/design-parity/summary.md') != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- design-parity -->'
+          { echo "$marker"; cat build/design-parity/summary.md; echo; echo "[Run and artifact]($RUN_URL)"; } > comment.md
+          existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" --paginate \
+            --jq "[.[] | select(.body | startswith(\"$marker\")) | .id] | last // empty")
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" -F body=@comment.md > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file comment.md
+          fi

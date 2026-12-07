@@ -1,0 +1,443 @@
+"""Design parity: every designed screen state, shown by the app, compared with its design render.
+
+    uv run scripts/design_parity.py check                 # capture, compare, fail on regressions (CI)
+    uv run scripts/design_parity.py check --only week     # one screen
+    uv run scripts/design_parity.py update                # capture, compare, write the measured differences
+    uv run scripts/design_parity.py lint                  # no browser: parity.json covers every state and page
+
+For each screen and state in docs/design/screens/ (the renders in docs/design/renders/), STATES says which
+scenario of scripts/design_scenario.py the app is seeded with and which page shows it. The app runs in this
+process on a free port, with a throwaway database and its clock frozen at the scenario's date, and Chromium
+captures the page at the design's widths (390 px at 2x, 1280 px) in light and dark, like docs/design/render.py.
+
+Each capture is compared with its render: both are padded to the same size, softened a little so
+anti-aliasing doesn't count, and the share of pixels that differ clearly is the difference. docs/design/parity.json
+holds one verdict per state:
+
+- ``matches``: every capture is within the tolerance. From then on the check guards it.
+- ``deviates``: the page differs from its design, by the recorded difference. Reported, not failed.
+- ``accepted``: the owner accepted the deviation; guarded at the recorded difference. Only the owner sets it.
+- ``not-built``: the app has no way to show this state yet.
+
+``check`` fails when a state whose verdict on the base branch (``--base``, by default origin/master's parity.json)
+is ``matches`` or ``accepted`` no longer is, when a design state has no verdict or a verdict has no design, and
+when the app serves a page that parity.json doesn't map to a designed screen. It writes the captures, the
+side-by-side images (design, app, difference) and summary.md to ``--out``.
+
+Chromium: TRI_PLANNER_DESIGN_CHROME (the Nix dev shell sets it), else Playwright's own (``playwright install``).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time as clock
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DESIGN = ROOT / "docs" / "design"
+PARITY = DESIGN / "parity.json"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(DESIGN))
+
+import render as design_render  # noqa: E402  docs/design/render.py: screens, widths, render paths
+
+WIDTHS = design_render.WIDTHS
+APPEARANCES = design_render.APPEARANCES
+VARIANTS = [f"{w}-{a}" for w in WIDTHS for a in APPEARANCES]
+VERDICTS = ("matches", "deviates", "accepted", "not-built")
+# A pixel differs when a channel moves more than this (of 255) after softening.
+PIXEL_THRESHOLD = 40
+
+
+@dataclass(frozen=True)
+class State:
+    """How the app shows one design state: the scenario it is seeded with, the page, and what to do there."""
+
+    screen: str
+    state: str
+    scenario: str
+    path: str
+    action: Callable | None = None
+
+    @property
+    def key(self) -> str:
+        return f"{self.screen}/{self.state}"
+
+
+def _wrong_password(page) -> None:
+    page.fill("input[name=password]", "not-the-password")
+    page.press("input[name=password]", "Enter")
+    page.wait_for_load_state("networkidle")
+    # The mockup shows what was typed, without focus.
+    page.fill("input[name=password]", "x" * 11)
+    page.locator("input[name=password]").blur()
+
+
+def _passwords(page) -> None:
+    for name in ("password", "password_again"):
+        page.fill(f"input[name={name}]", "correct horse battery")
+
+
+W12 = "/week/2027-02-15"
+W13 = "2027-02-22"
+STATES = [
+    State("today", "default", "base", "/today"),
+    State("today", "long-day", "long-day", "/today"),
+    State("today", "low-readiness", "low-readiness", "/today"),
+    State("today", "rest-day", "rest-day", "/today"),
+    State("week", "default", "base", W12),
+    State("week", "overfull", "overfull", "/week/2027-03-01"),
+    State("session", "upcoming", "base", "/session/2027-02-15/bike-2?from=week"),
+    State("session", "done", "base", "/session/2027-02-15/swim-2?from=week"),
+    State("session", "long", "base", f"/session/{W13}/run-1?from=week"),
+    State("session", "watch-failed", "base", "/session/2027-02-15/swim-3?from=week"),
+    State("season", "default", "base", "/season"),
+    State("nutrition", "default", "base", "/nutrition"),
+    State("nutrition", "empty", "no-nutrition", "/nutrition"),
+    State("settings", "default", "base", "/settings"),
+    *[State("setup", f"step-{n}", "setup", f"/setup/{n}") for n in range(1, 8)],
+    State("setup", "summary", "setup", "/setup/summary", _passwords),
+    State("sign-in", "default", "base", "/sign-in"),
+    State("sign-in", "wrong-password", "base", "/sign-in", _wrong_password),
+    State("states", "no-sources", "no-sources", "/today"),
+    State("states", "key-expiring", "key-expiring", "/today"),
+    State("states", "sync-failing", "sync-failing", "/settings"),
+]
+SIGNED_OUT = {"sign-in"}
+
+
+# parity.json
+
+
+def load(path: Path = PARITY) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def save(data: dict, path: Path = PARITY) -> None:
+    """One line per page and per state, so a change shows as a one-line diff."""
+
+    def block(items: dict) -> str:
+        lines = [f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in items.items()]
+        return "{\n" + ",\n".join(lines) + "\n }"
+
+    head = {k: v for k, v in data.items() if k not in ("pages", "states")}
+    parts = [f" {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in head.items()]
+    parts += [f' "pages": {block(data["pages"])}', f' "states": {block(data["states"])}']
+    path.write_text("{\n" + ",\n".join(parts) + "\n}\n", encoding="utf-8")
+
+
+def design_states() -> list[str]:
+    return [f"{screen}/{state}" for screen, states in design_render.screens().items() for state in states]
+
+
+def app_pages() -> list[str]:
+    """Every GET path the app serves."""
+    os.environ.setdefault("TRI_PLANNER_JOBS", "0")
+    from tri_planner.app import create_app
+
+    with tempfile.TemporaryDirectory() as tmp:
+        app = create_app(Path(tmp) / "routes.db", run_jobs=False)
+        return sorted({r.path for r in app.routes if "GET" in (getattr(r, "methods", None) or ())})
+
+
+def lint(data: dict) -> list[str]:
+    """Problems with parity.json that need no browser."""
+    problems = []
+    designed = design_states()
+    states = data.get("states", {})
+    recipes = {s.key for s in STATES}
+    for key in designed:
+        if key not in states:
+            problems.append(f"{key}: a design state with no verdict in parity.json")
+    for key, entry in states.items():
+        if key not in designed:
+            problems.append(f"{key}: a verdict for a state no design draws (add a render first)")
+        if entry.get("verdict") not in VERDICTS:
+            problems.append(f"{key}: verdict must be one of {', '.join(VERDICTS)}")
+        if entry.get("verdict") != "not-built" and key not in recipes:
+            problems.append(f"{key}: no way to show it in scripts/design_parity.py STATES (or mark it not-built)")
+    for key in recipes - set(designed):
+        problems.append(f"{key}: STATES shows a state no design draws")
+    pages = data.get("pages", {})
+    for path in app_pages():
+        if path not in pages:
+            problems.append(
+                f"{path}: the app serves a page parity.json doesn't map to a designed screen "
+                "(design it in docs/design first, or say why it is not a screen)"
+            )
+        elif pages[path] not in design_render.screens() and not pages[path].startswith("not a screen"):
+            problems.append(
+                f"{path}: maps to {pages[path]!r}, which is neither a designed screen nor 'not a screen: ...'"
+            )
+    return problems
+
+
+# Capture
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class _Server:
+    """The app on a free port in a thread of this process, so it shares the frozen clock."""
+
+    def __init__(self, db: Path) -> None:
+        import uvicorn
+
+        from tri_planner.app import create_app
+
+        app = create_app(
+            db,
+            run_jobs=False,
+            geocode=lambda name: None,
+            forecast_fetch=lambda lat, lon: (_ for _ in ()).throw(RuntimeError("no network in the parity check")),
+        )
+        self.port = _free_port()
+        self.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="warning"))
+        self.thread = threading.Thread(target=self.server.run, daemon=True)
+
+    def __enter__(self) -> str:
+        self.thread.start()
+        while not self.server.started:
+            clock.sleep(0.05)
+        return f"http://127.0.0.1:{self.port}"
+
+    def __exit__(self, *exc) -> None:
+        self.server.should_exit = True
+        self.thread.join()
+
+
+def capture(states: list[State], out: Path) -> dict[str, Path]:
+    """Screenshots of every state in every variant: {"<screen>/<state>/<variant>": path}."""
+    import design_scenario
+    import time_machine
+    from playwright.sync_api import sync_playwright
+
+    shots = {}
+    by_scenario: dict[str, list[State]] = {}
+    for s in states:
+        by_scenario.setdefault(s.scenario, []).append(s)
+    chrome = os.environ.get("TRI_PLANNER_DESIGN_CHROME") or None
+    with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
+        browser = p.chromium.launch(executable_path=chrome)
+        for name, group in by_scenario.items():
+            scenario = design_scenario.SCENARIOS[name]
+            db = Path(tmp) / f"{name}.db"
+            with time_machine.travel(scenario.now, tick=False):
+                design_scenario.seed(db, name)
+                with _Server(db) as base:
+                    for width, size in WIDTHS.items():
+                        for appearance in APPEARANCES:
+                            context = browser.new_context(
+                                viewport={"width": size["width"], "height": size["height"]},
+                                device_scale_factor=size["scale"],
+                                color_scheme=appearance,
+                                reduced_motion="reduce",
+                                locale="en-US",
+                                timezone_id=design_scenario.TZ.key,
+                            )
+                            page = context.new_page()
+                            signed_in = False
+                            for s in group:
+                                if s.screen not in SIGNED_OUT and scenario.set_up and not signed_in:
+                                    page.goto(f"{base}/sign-in")
+                                    page.fill("input[name=password]", design_scenario.PASSWORD)
+                                    page.press("input[name=password]", "Enter")
+                                    page.wait_for_load_state("networkidle")
+                                    signed_in = True
+                                if s.screen in SIGNED_OUT and signed_in:
+                                    context.clear_cookies()
+                                    signed_in = False
+                                page.goto(f"{base}{s.path}")
+                                if s.action:
+                                    s.action(page)
+                                page.evaluate("document.fonts.ready")
+                                path = out / s.screen / f"{s.state}-{width}-{appearance}-app.png"
+                                path.parent.mkdir(parents=True, exist_ok=True)
+                                page.screenshot(path=path, full_page=True, animations="disabled")
+                                shots[f"{s.key}/{width}-{appearance}"] = path
+                                print(f"captured {s.key} {width}-{appearance}", file=sys.stderr)
+                            context.close()
+        browser.close()
+    return shots
+
+
+# Compare
+
+
+def difference(design: Path, app: Path, side_by_side: Path | None = None) -> float:
+    """The share of pixels (0 to 1) that clearly differ, after padding both to the same size."""
+    from PIL import Image, ImageChops, ImageFilter
+
+    a = Image.open(design).convert("RGB")
+    b = Image.open(app).convert("RGB")
+    size = (max(a.width, b.width), max(a.height, b.height))
+
+    def padded(img):
+        canvas = Image.new("RGB", size, img.getpixel((0, img.height - 1)))
+        canvas.paste(img, (0, 0))
+        return canvas.filter(ImageFilter.BoxBlur(1))
+
+    pa, pb = padded(a), padded(b)
+    diff = ImageChops.difference(pa, pb)
+    r, g, bl = diff.split()
+    strongest = ImageChops.lighter(ImageChops.lighter(r, g), bl)
+    mask = strongest.point(lambda v: 255 if v > PIXEL_THRESHOLD else 0)
+    changed = mask.histogram()[255]
+    if side_by_side is not None:
+        _side_by_side(pa, pb, mask, side_by_side)
+    return changed / (size[0] * size[1])
+
+
+def _side_by_side(design, app, mask, path: Path) -> None:
+    from PIL import Image
+
+    tint = Image.new("RGB", design.size, (230, 30, 60))
+    faded = Image.blend(design, Image.new("RGB", design.size, (255, 255, 255)), 0.7)
+    overlay = Image.composite(tint, faded, mask)
+    gap = 16
+    sheet = Image.new("RGB", (design.width * 3 + gap * 2, design.height), (128, 128, 128))
+    for i, img in enumerate((design, app, overlay)):
+        sheet.paste(img, (i * (design.width + gap), 0))
+    if sheet.width > 1800:
+        sheet = sheet.resize((1800, round(sheet.height * 1800 / sheet.width)))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(path, quality=80, optimize=True)
+
+
+def measure(states: list[State], out: Path) -> dict[str, dict[str, float]]:
+    """{"<screen>/<state>": {"phone-light": difference in %, ...}}"""
+    shots = capture(states, out)
+    results: dict[str, dict[str, float]] = {}
+    for s in states:
+        for variant in VARIANTS:
+            width, appearance = variant.split("-")
+            app = shots[f"{s.key}/{variant}"]
+            render = design_render.render_path(s.screen, s.state, width, appearance)
+            side = out / s.screen / f"{s.state}-{variant}-compare.jpg"
+            results.setdefault(s.key, {})[variant] = round(100 * difference(render, app, side), 2)
+    return results
+
+
+def verdict(diffs: dict[str, float], tolerance: float) -> str:
+    return "matches" if max(diffs.values()) <= tolerance else "deviates"
+
+
+# Check and update
+
+
+def base_parity(ref: str) -> dict:
+    """parity.json on the base branch; this branch's when the base has none yet."""
+    if Path(ref).exists():
+        return load(Path(ref))
+    shown = subprocess.run(
+        ["git", "show", f"{ref}:docs/design/parity.json"], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    return json.loads(shown.stdout) if shown.returncode == 0 else load()
+
+
+def check(data: dict, base: dict, results: dict[str, dict[str, float]], no_new_accepted: bool) -> tuple[list[str], str]:
+    """Failures, and a markdown summary."""
+    tolerance = data["tolerance_percent"]
+    failures = []
+    rows = []
+    for key, entry in data["states"].items():
+        was = base.get("states", {}).get(key, {})
+        guarded = was.get("verdict") in ("matches", "accepted")
+        diffs = results.get(key)
+        if diffs is None:
+            rows.append((key, entry["verdict"], "not captured", ""))
+            continue
+        worst = max(diffs.values())
+        limit = tolerance
+        if was.get("verdict") == "accepted":
+            limit = max(was.get("difference", {}).values(), default=0) + tolerance
+        status = "ok"
+        if guarded and worst > limit:
+            status = "**regressed**"
+            failures.append(f"{key}: matched its design on the base branch, now {worst}% differs (limit {limit}%)")
+        elif not guarded and worst <= tolerance:
+            status = "now matches: run `update` to guard it"
+        elif not guarded and max(entry.get("difference", {}).values(), default=0) > worst + 1:
+            status = f"closer than recorded ({max(entry['difference'].values())}%)"
+        rows.append((key, was.get("verdict", "new"), f"{worst}%", status))
+        if no_new_accepted and entry["verdict"] == "accepted" and was.get("verdict") != "accepted":
+            failures.append(f"{key}: only the owner can accept a deviation")
+    guarded_count = sum(1 for _, v, _, _ in rows if v in ("matches", "accepted"))
+    notable = [r for r in rows if r[3] not in ("ok", "")]
+    table = ["| Screen and state | On the base branch | Largest difference | |", "| --- | --- | --- | --- |"]
+    lines = [
+        "### Design parity",
+        "",
+        "**Failed:**" if failures else f"Passed: the {guarded_count} screen states that match their design still do.",
+        *[f"- {f}" for f in failures],
+        "",
+        *([*table, *[f"| {k} | {v} | {d} | {s} |" for k, v, d, s in notable], ""] if notable else []),
+        "<details><summary>Every state</summary>",
+        "",
+        *table,
+        *[f"| {k} | {v} | {d} | {s} |" for k, v, d, s in rows],
+        "",
+        "</details>",
+        "",
+        f"Tolerance {tolerance}% of pixels. The side-by-side images (design, app, difference) are in the "
+        "`design-parity` artifact.",
+    ]
+    return failures, "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("check", "update", "lint"))
+    parser.add_argument("--only", nargs="*", default=[], help="screens or screen/state keys")
+    parser.add_argument("--out", type=Path, default=ROOT / "build" / "design-parity")
+    parser.add_argument("--base", default="origin/master", help="git ref or file with the base parity.json")
+    parser.add_argument("--no-new-accepted", action="store_true", help="fail when this change accepts a deviation")
+    args = parser.parse_args()
+
+    data = load()
+    problems = lint(data)
+    if args.command == "lint" or problems:
+        print("\n".join(problems) or "parity.json covers every design state and page.", file=sys.stderr)
+        return 1 if problems else 0
+
+    wanted = [
+        s
+        for s in STATES
+        if data["states"][s.key]["verdict"] != "not-built"
+        and (not args.only or s.screen in args.only or s.key in args.only)
+    ]
+    args.out.mkdir(parents=True, exist_ok=True)
+    results = measure(wanted, args.out)
+    (args.out / "results.json").write_text(json.dumps(results, indent=1) + "\n", encoding="utf-8")
+
+    if args.command == "update":
+        for key, diffs in results.items():
+            entry = data["states"][key]
+            entry["difference"] = diffs
+            if entry["verdict"] != "accepted":
+                entry["verdict"] = verdict(diffs, data["tolerance_percent"])
+        save(data)
+        print(f"Updated {PARITY.relative_to(ROOT)} for {len(results)} states.", file=sys.stderr)
+        return 0
+
+    failures, summary = check(data, base_parity(args.base), results, args.no_new_accepted)
+    (args.out / "summary.md").write_text(summary, encoding="utf-8")
+    print(summary)
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
