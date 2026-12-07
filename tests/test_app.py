@@ -336,7 +336,8 @@ def test_weeks_before_a_past_start_show_as_past_and_are_not_solved(client):
     season_page = client.get("/season").text
     store = client.app.state.store
     assert store.schedule(date(2026, 12, 7)) is None and store.schedule(date(2027, 1, 4)) is not None
-    assert season_page.count("Past, not planned") == 4
+    assert season_page.count(": past, not planned") == 8  # weeks 1 to 4, in the desktop and phone charts
+    assert '<a href="/week/2026-12-07"><title>Week 1, Dec 7: past, not planned</title>' in season_page
     week = client.get("/week/2026-12-07").text
     assert "not planned" in week and "h planned of" not in week
     client.post("/week/2026-12-07/resolve")
@@ -376,7 +377,7 @@ def test_changing_the_race_date_keeps_finished_weeks(tmp_path):
         assert client.get("/week/2026-12-07").text.split("<h1>")[1].split("</h1>")[0] == week_1
         assert client.get("/week/2027-08-23").status_code == 200
         page = client.get("/season").text
-        assert "38 weeks from December 7, 2026" in page
+        assert 'aria-label="Weekly hours: planned and done, 38 weeks"' in page and "Week 13 of 38" in page
 
 
 def test_facilities_section_shows_places_and_home_equipment(client):
