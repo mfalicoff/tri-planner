@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -21,15 +21,21 @@ from .auth import MIN_PASSWORD_LENGTH, Auth
 from .geocoding import Geocoder, GeocodingError
 from .plan import MAX_WEEKS, MIN_WEEKS, check_length, keep_finished_weeks, next_monday, season
 from .races import CUSTOM, TRIATHLON_SPORTS, SplitGroup, all_types, format_goal, format_km, parse_goal, race_type
-from .routine import DAY_FULL, facilities_from_form, facility_rows, routine_from_form, routine_rows, routine_summary
+from .routine import (
+    DAY_FULL,
+    facilities_from_form,
+    facility_rows,
+    pattern_routine,
+    routine_from_form,
+    routine_rows,
+    routine_summary,
+)
 from .service import after_settings_change
 from .settings import (
-    SLOT_LABELS,
     ActivityIntensity,
     ActivityTime,
     OtherActivity,
     Settings,
-    SlotName,
     StrengthSplit,
     format_clock,
     parse_clock,
@@ -52,7 +58,7 @@ STEP_FIELDS = {
     1: ("race_type", "custom_legs_km", "race_name", "race_date", "goal_seconds", "min_hours", "max_hours"),
     2: ("plan_start", "min_hours", "max_hours"),
     3: ("weaker_sports", "strength_sessions", "strength_split"),
-    4: ("slots",),
+    4: ("routine", "max_sessions_per_day"),
     5: ("facilities", "home_trainer", "home_treadmill"),
     6: ("activities",),
     7: ("location", "timezone", "distance_unit", "temperature_unit", "week_start", "body_weight_kg"),
@@ -72,6 +78,8 @@ def fresh_draft(today: date) -> dict:
         "min_hours": hours[0],
         "max_hours": hours[1],
         "activities": [],
+        # Step 4 starts from the first pattern, "Before and after work".
+        "routine": pattern_routine("work").model_dump(mode="json"),
     }
 
 
@@ -111,9 +119,8 @@ def _and(items: list[str]) -> str:
 
 
 def activity_time(t: ActivityTime) -> str:
-    """ "Tue 19:30", or "Tue evening" without a clock time."""
-    short = DAY_FULL[t.weekday][:3]
-    return f"{short} {format_clock(t.start)}" if t.start else f"{short} {SLOT_LABELS[t.slot].lower()}"
+    """ "Tue 19:30"."""
+    return f"{DAY_FULL[t.weekday][:3]} {format_clock(t.start)}"
 
 
 def summary_lines(s: Settings, today: date) -> list[tuple[int, str, str]]:
@@ -208,7 +215,6 @@ def install(
             "base_split": race.sport_split(s)[SplitGroup.BASE] if race.sports == TRIATHLON_SPORTS else None,
             "strength_splits": STRENGTH_LABELS,
             "routine": routine_rows(s),
-            "slot_times": {slot: str(s.slot_times[slot]) for slot in SlotName},
             "facilities": facility_rows(s),
             "intensities": list(ActivityIntensity),
             "day_full": DAY_FULL,
@@ -404,8 +410,13 @@ def read_sports(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
 
 
 def read_routine(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
-    slots = routine_from_form(s, form)
-    return s if slots is None else _valid(s, {"slots": slots})
+    routine = routine_from_form(s.routine, form)
+    if routine is None:
+        return s
+    update: dict = {"routine": routine}
+    if form.get("max_sessions_per_day"):
+        update["max_sessions_per_day"] = int(form["max_sessions_per_day"])
+    return _valid(s, update)
 
 
 def read_facilities(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
@@ -422,12 +433,13 @@ def read_activities(s: Settings, form, today: date, geocode: Geocoder) -> Settin
         if not day:
             return kept
         start_text = str(form.get(f"{prefix}_start") or "").strip()
-        start = parse_clock(start_text) if start_text else None
-        if start is None:
-            slot = kept[0].slot if kept else SlotName.PM
+        if start_text:
+            start = parse_clock(start_text)
         else:
-            slot = s.slot_at(start)
-        return [ActivityTime(weekday=int(day), slot=slot, start=start), *kept]
+            # No time given: the day's last window, else the evening.
+            windows = s.windows(int(day))
+            start = windows[-1].start if windows else time(18)
+        return [ActivityTime(weekday=int(day), start=start), *kept]
 
     removed = str(form.get("remove") or "")
     activities = []

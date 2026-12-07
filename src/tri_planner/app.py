@@ -58,7 +58,15 @@ from .plan import (
     season,
     week_for,
 )
-from .planner import BlockedSlot, Occurrence, WeekEdits, occurrences_for, usual_occurrences
+from .planner import (
+    BlockedTime,
+    Occurrence,
+    WeekEdits,
+    describe_windows,
+    occurrences_for,
+    usual_occurrences,
+    week_windows,
+)
 from .races import (
     CUSTOM,
     IMPROVEMENT,
@@ -85,9 +93,8 @@ from .routine import (
     facility_rows,
     routine_from_form,
     routine_rows,
-    slot_times_from_form,
 )
-from .scheduler import SLOTS, FixedEvent, Placement
+from .scheduler import FixedEvent, FixedKind, Placement, clock, minute_of
 from .secret_box import SecretBox, SecretError, secret_box_from_env
 from .service import (
     actuals_for,
@@ -100,7 +107,6 @@ from .service import (
 )
 from .settings import (
     DAY_NAMES,
-    SLOT_LABELS,
     ActivityIntensity,
     ActivityTime,
     AdaptationThresholds,
@@ -109,15 +115,17 @@ from .settings import (
     OtherActivity,
     Penalties,
     Settings,
-    SlotName,
     StrengthSplit,
     TemperatureUnit,
     WeatherThresholds,
     WeekStart,
+    Window,
+    check_windows,
     current_record,
     format_clock,
     parse_clock,
     threshold_records,
+    window_at,
 )
 from .store import Store
 from .sync_status import job_rows
@@ -170,7 +178,7 @@ def create_app(
     app.state.jobs = runner
     add_job_routes(app, runner)
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.globals.update(DAY_NAMES=DAY_NAMES, SLOT_LABELS=SLOT_LABELS, SLOTS=SLOTS)
+    templates.env.globals.update(DAY_NAMES=DAY_NAMES, format_clock=format_clock)
     # The key-expiring banner, on every page with the main navigation.
     templates.env.globals["garmin_expiry"] = lambda: garmin.show_expiry_banner(store, today())
     templates.env.globals["main_tabs"] = main_tabs
@@ -343,15 +351,15 @@ def create_app(
         week = find_week(monday)
         schedule = week_schedule(store, week, today())
         edits = store.edits(monday)
-        grid = {(d, slot): schedule.at(d, slot) for d in range(7) for slot in SLOTS}
         actuals = actuals_for(store, schedule, today())
-        # An unplanned activity shows in its slot when that slot is empty, otherwise in the list below the grid.
-        unplanned_list = []
-        for u in actuals.unplanned:
-            if grid[(u.day, u.slot)] is None:
-                grid[(u.day, u.slot)] = u
-            else:
-                unplanned_list.append(u)
+        windows = week_windows(settings, edits)
+        grid, unplanned_list = week_grid(windows, schedule, actuals.unplanned, today() - monday)
+        first_open = max(0, (today() - monday).days)
+        editing = request.query_params.get("edit")
+        editor = None
+        if editing is not None and editing.isdigit() and first_open <= int(editing) <= 6:
+            editor = window_editor(settings, edits, windows, int(editing))
+            editor["block"] = request.query_params.get("block") == "1"
         weeks = season(settings)
         dates = [monday + timedelta(days=d) for d in range(7)]
         forecast = weather.current_forecast(store, settings, runner.now())
@@ -366,8 +374,16 @@ def create_app(
                 "dates": dates,
                 # A dot under each past day and today; future days have no readiness.
                 "readiness": readiness.stored(store, monday, min(monday + timedelta(days=6), today())),
-                "forecasts": [weather.day_forecast(settings, forecast, d) if d >= today() else None for d in dates],
+                "forecasts": [
+                    weather.day_forecast(settings, forecast, d, windows[i]) if d >= today() else None
+                    for i, d in enumerate(dates)
+                ],
                 "changes": adaptation.rows(monday, schedule, edits, weather.reason_icon),
+                "window_changes": window_changes(settings, monday, edits, schedule),
+                "editor": editor,
+                "changed_days": set(edits.windows),
+                "day_full": DAY_FULL_NAMES,
+                "first_open": first_open,
                 "activity_rows": activity_rows(settings, edits),
                 "activities_changed": edits.activities is not None,
                 "activities": settings.activities,
@@ -413,7 +429,7 @@ def create_app(
                 Occurrence(
                     activity=known_activity(settings, str(form["activity"])),
                     weekday=int(form["weekday"]),
-                    slot=SlotName(form["slot"]),
+                    start=parse_clock(str(form["start"])),
                     minutes=int(form["minutes"]) if form.get("minutes") else None,
                 )
             )
@@ -438,7 +454,7 @@ def create_app(
             wanted = Occurrence(
                 activity=known_activity(settings, str(form["activity"])),
                 weekday=int(form["weekday"]),
-                slot=SlotName(form["slot"]),
+                start=parse_clock(str(form["start"])),
             )
             current = occurrences_for(settings, edits)
             if not any(wanted.same_time(o) for o in current):
@@ -457,7 +473,13 @@ def create_app(
     @app.post("/week/{monday}/blocked/add")
     async def add_blocked(request: Request, monday: date):
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
-            edits.blocked.append(BlockedSlot(weekday=int(form["weekday"]), slot=SlotName(form["slot"])))
+            edits.blocked.append(
+                BlockedTime(
+                    weekday=int(form["weekday"]),
+                    start=parse_clock(str(form["start"])),
+                    end=parse_clock(str(form["end"])),
+                )
+            )
 
         return await edit_week(monday, change, request)
 
@@ -465,8 +487,28 @@ def create_app(
     async def remove_blocked(request: Request, monday: date, index: int):
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
             if not 0 <= index < len(edits.blocked):
-                raise ValueError("no such blocked slot")
+                raise ValueError("no such blocked time")
             del edits.blocked[index]
+
+        return await edit_week(monday, change, request)
+
+    @app.post("/week/{monday}/windows/{day}")
+    async def change_windows(request: Request, monday: date, day: int):
+        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
+            if not 0 <= day <= 6:
+                raise ValueError("no such day")
+            set_day_windows(settings, edits, day, form)
+
+        return await edit_week(monday, change, request)
+
+    @app.post("/week/{monday}/windows/{day}/undo")
+    async def undo_windows(request: Request, monday: date, day: int):
+        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
+            if day not in edits.windows:
+                raise ValueError("no change to undo")
+            del edits.windows[day]
+            if day in edits.replaced_blocked:
+                edits.blocked = [b for b in edits.blocked if b.weekday != day] + edits.replaced_blocked.pop(day)
 
         return await edit_week(monday, change, request)
 
@@ -768,6 +810,181 @@ def duration(minutes: int) -> str:
     return f"{hours} h" if not rest else f"{hours} h {rest:02d}"
 
 
+def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict) -> None:
+    """A day's windows for one week, from the Week page's editor.
+
+    Each row ``w_{i}_name|start|end`` is a window unless ``w_{i}_removed``; ``w_{i}_block_start|end`` blocks part of
+    it. Blocking a window's start or end changes its times; a block in the middle stays blocked time. The day's
+    blocked time ``b_{j}`` stays unless ``b_{j}_remove``, or it now falls outside every window. ``new_*`` adds a
+    window. The same windows as usual drop the change; the blocked time the day had is kept for Undo.
+    """
+    where = DAY_FULL_NAMES[day]
+    windows: list[Window] = []
+    blocks: list[tuple[int, int]] = []
+    old = [b for b in edits.blocked if b.weekday == day]
+    for j, b in enumerate(old):
+        if f"b_{j}_remove" not in form:
+            blocks.append((minute_of(b.start), minute_of(b.end)))
+    i = 0
+    rows = []
+    while f"w_{i}_start" in form:
+        if f"w_{i}_removed" not in form:
+            rows.append(_editor_window(form, f"w_{i}", where))
+            bs, be = str(form.get(f"w_{i}_block_start") or "").strip(), str(form.get(f"w_{i}_block_end") or "").strip()
+            if bs and be:
+                start, end = minute_of(parse_clock(bs)), minute_of(parse_clock(be))
+                if end <= start:
+                    raise ValueError(f"{where}: blocked time ends after it starts.")
+                blocks.append((start, end))
+        i += 1
+    if str(form.get("new_start") or "").strip() and str(form.get("new_end") or "").strip():
+        rows.append(_editor_window(form, "new", where))
+    kept_blocks: list[tuple[int, int]] = []
+    for w in rows:
+        a, b = minute_of(w.start), minute_of(w.end)
+        for bs, be in blocks:
+            if bs <= a < be:
+                a = max(a, be)
+            elif bs < b <= be:
+                b = min(b, bs)
+        for bs, be in blocks:
+            if a < bs and be < b:
+                kept_blocks.append((bs, be))
+        if b > a:
+            windows.append(w.model_copy(update={"start": clock(a), "end": clock(b)}))
+    windows = check_windows(windows, where)
+    blocked = [BlockedTime(weekday=day, start=clock(a), end=clock(b)) for a, b in sorted(set(kept_blocks))]
+    if day not in edits.replaced_blocked and day not in edits.windows:
+        edits.replaced_blocked[day] = old
+    edits.blocked = [b for b in edits.blocked if b.weekday != day] + blocked
+    if windows == settings.windows(day):  # the usual windows: any block in the middle stays as blocked time
+        edits.windows.pop(day, None)
+        edits.replaced_blocked.pop(day, None)
+    else:
+        edits.windows[day] = windows
+
+
+def _editor_window(form: dict, row: str, where: str) -> Window:
+    try:
+        start, end = parse_clock(str(form.get(f"{row}_start") or "")), parse_clock(str(form.get(f"{row}_end") or ""))
+    except ValueError as e:
+        raise ValueError(f"{where}: {e}") from e
+    if end <= start:
+        raise ValueError(f"{where}: a window ends after it starts.")
+    name = str(form.get(f"{row}_name") or "").strip() or (
+        "Morning" if start.hour < 11 else "Midday" if start.hour < 15 else "Evening"
+    )
+    return Window(name=name[:30], start=start, end=end)
+
+
+def window_editor(settings: Settings, edits: WeekEdits, windows: list[list[Window]], day: int) -> dict:
+    """What the day's window editor shows: the day's windows this week, the usual ones it removed (to restore), and
+    the blocked time in each."""
+    current = windows[day]
+    usual = settings.windows(day)
+    rows = [{"window": w, "removed": False} for w in current]
+    rows += [{"window": w, "removed": True} for w in usual if w.name not in {c.name for c in current}]
+    rows.sort(key=lambda r: r["window"].start)
+    blocked = [b for b in edits.blocked if b.weekday == day]
+    for r in rows:
+        w = r["window"]
+        r["usual"] = next((u for u in usual if u.name == w.name), None)
+        r["blocked"] = [(j, b) for j, b in enumerate(blocked) if w.start <= b.start < w.end]
+    inside = {j for r in rows for j, _ in r["blocked"]}
+    return {
+        "day": day,
+        "name": DAY_FULL_NAMES[day],
+        "rows": rows,
+        "outside": [(j, b) for j, b in enumerate(blocked) if j not in inside],
+    }
+
+
+def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule) -> list[dict]:
+    """Changes the app made: one row per day whose windows changed this week, with what it moved or shortened."""
+    rows = []
+    for day, windows in sorted(edits.windows.items()):
+        name = DAY_FULL_NAMES[day]
+        moved = []
+        for p in schedule.placements:
+            if p.mark is None or not (p.day == day or (p.mark_from or "").startswith(f"was {DAY_NAMES[day]} ")):
+                continue
+            what = p.session.name[:1].lower() + p.session.name[1:]
+            if p.mark == "Shorter":
+                moved.append(f"{what} shortened to {p.minutes} min")
+            else:
+                moved.append(f"{what} moved to {'' if p.day == day else DAY_NAMES[p.day] + ' '}{format_clock(p.start)}")
+        what = f"{name}: {', '.join(moved)}" if moved else f"{name}'s windows changed"
+        why = f"You changed {name}'s windows for this week: {describe_windows(settings, day, windows)}."
+        rows.append({"icon": "edit", "what": what, "why": why, "day": day})
+    return rows
+
+
+def _busy(event: FixedEvent, window) -> str:
+    """Blocked time inside a window: "Busy until 19:00", "Busy from 19:00", "Busy 12:00–13:00" or "Blocked"."""
+    start, end = minute_of(event.start), minute_of(event.start) + event.minutes
+    if start <= minute_of(window.start) and end >= minute_of(window.end):
+        return event.label
+    if start <= minute_of(window.start):
+        return f"Busy until {format_clock(event.end)}"
+    if end >= minute_of(window.end):
+        return f"Busy from {format_clock(event.start)}"
+    return f"Busy {format_clock(event.start)}–{format_clock(event.end)}"
+
+
+def week_grid(windows: list[list], schedule, unplanned: list, today_offset: timedelta) -> tuple[list[dict], list]:
+    """The Week grid: one row per window name (in time order), a cell per day with the window's own times and what
+    is in it, in time order. A day without that window says so. Unplanned activities go in the window they started
+    in; those on a day without windows are listed under the grid."""
+    names: list[str] = []
+    first: dict[str, int] = {}
+    for day in windows:
+        for w in day:
+            first[w.name] = min(first.get(w.name, 24 * 60), minute_of(w.start))
+    for p in schedule.placements:
+        first.setdefault(p.window, minute_of(p.start))
+    names = sorted(first, key=lambda n: first[n])
+    cells: dict[tuple[str, int], list] = {(n, d): [] for n in names for d in range(7)}
+    left = []
+
+    def window_for(day: int, t) -> str | None:
+        w = window_at(windows[day], t)
+        return w.name if w is not None else None
+
+    for p in schedule.placements:
+        cells[(p.window, p.day)].append(p)
+    for f in schedule.fixed:
+        name = window_for(f.day, f.start)
+        if name is not None:
+            cells[(name, f.day)].append(f)
+    for u in unplanned:
+        name = window_for(u.day, u.start)
+        if name is None:
+            left.append(u)
+        else:
+            cells[(name, u.day)].append(u)
+    past = today_offset.days
+    rows = []
+    for name in names:
+        row = {"name": name, "cells": []}
+        for d in range(7):
+            window = next((w for w in windows[d] if w.name == name), None)
+            items = sorted(cells[(name, d)], key=lambda i: minute_of(i.start))
+            cell = {"window": window, "items": [], "past": d < past}
+            for i in items:
+                if isinstance(i, FixedEvent) and i.kind is FixedKind.BLOCKED:
+                    cell["items"].append({"kind": "blocked", "text": _busy(i, window) if window else i.label})
+                else:
+                    cell["items"].append({"kind": "item", "item": i})
+            if window is None and not items:
+                cell["none"] = f"No {name.lower()} window on {DAY_FULL_NAMES[d]}s"
+            row["cells"].append(cell)
+        rows.append(row)
+    return rows, left
+
+
+DAY_FULL_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
 def activity_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
     """The week's other activities and blocked time, as the week page lists them."""
     usual = usual_occurrences(settings)
@@ -777,7 +994,7 @@ def activity_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
         a = settings.activity(o.activity)
         assert a is not None
         added = not any(o.same_time(u) for u in usual)
-        meta = [f"{DAY_NAMES[o.weekday]} {SLOT_LABELS[o.slot].lower()}", duration(o.minutes or a.minutes)]
+        meta = [f"{DAY_NAMES[o.weekday]} {format_clock(o.start)}", duration(o.minutes or a.minutes)]
         meta.append(a.intensity.value)
         if added:
             meta.append("added this week")
@@ -786,12 +1003,21 @@ def activity_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
         if not any(u.same_time(o) for o in current):
             a = settings.activity(u.activity)
             assert a is not None
-            meta = f"{DAY_NAMES[u.weekday]} {SLOT_LABELS[u.slot].lower()} · removed this week"
+            meta = f"{DAY_NAMES[u.weekday]} {format_clock(u.start)} · removed this week"
             rows.append({"kind": "removed", "name": a.name, "meta": meta, "o": u})
-    order = list(SlotName)
-    rows.sort(key=lambda r: (r["o"].weekday, order.index(r["o"].slot)))
+    rows.sort(key=lambda r: (r["o"].weekday, r["o"].start))
+    for day, windows in sorted(edits.windows.items()):
+        meta = describe_windows(settings, day, windows)
+        rows.append(
+            {
+                "kind": "windows",
+                "name": f"{DAY_FULL_NAMES[day]}'s windows",
+                "meta": meta[:1].upper() + meta[1:],
+                "day": day,
+            }
+        )
     for index, b in enumerate(edits.blocked):
-        meta = f"{DAY_NAMES[b.weekday]} {SLOT_LABELS[b.slot].lower()} · blocked time"
+        meta = f"{DAY_NAMES[b.weekday]} {format_clock(b.start)}–{format_clock(b.end)} · blocked time"
         rows.append({"kind": "blocked", "name": "Blocked", "meta": meta, "index": index})
     return rows
 
@@ -1049,7 +1275,7 @@ def settings_from_form(
 ) -> Settings:
     today = today or date.today()
 
-    slots = routine_from_form(current, form) or current.slots
+    routine = routine_from_form(current.routine, form) or current.routine
 
     activities = activities_from_form(current, form)
 
@@ -1085,9 +1311,9 @@ def settings_from_form(
             "strength_split": StrengthSplit(form.get("strength_split") or current.strength_split),
             "outdoor_ride_months": (int(form["outdoor_from"]), int(form["outdoor_to"])),
             **equipment_from_form(current, form),
-            "max_sessions_per_day": int(form["max_sessions_per_day"]),
-            "slots": slots,
-            "slot_times": slot_times_from_form(current, form),
+            "max_sessions_per_day": int(form.get("max_sessions_per_day") or current.max_sessions_per_day),
+            "changeover_minutes": int(form.get("changeover_minutes") or current.changeover_minutes),
+            "routine": routine,
             "facilities": facilities_from_form(current, form),
             "activities": activities,
             "penalties": penalties,
@@ -1405,20 +1631,12 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
         j = 0
         while f"{prefix}_time_{j}_weekday" in form:
             if f"{prefix}_time_{j}_remove" not in form:
-                slot = SlotName(form[f"{prefix}_time_{j}_slot"])
-                # A clock time from the setup stays while the time is still in the same slot.
-                start = (form.get(f"{prefix}_time_{j}_start") or "").strip()
-                kept = parse_clock(start) if start else None
-                if kept is not None and current.slot_at(kept) != slot:
-                    kept = None
-                result.append(ActivityTime(weekday=int(form[f"{prefix}_time_{j}_weekday"]), slot=slot, start=kept))
+                start = parse_clock(str(form.get(f"{prefix}_time_{j}_start") or "18:00"))
+                result.append(ActivityTime(weekday=int(form[f"{prefix}_time_{j}_weekday"]), start=start))
             j += 1
         if form.get(f"{prefix}_newtime_weekday"):
-            result.append(
-                ActivityTime(
-                    weekday=int(form[f"{prefix}_newtime_weekday"]), slot=SlotName(form[f"{prefix}_newtime_slot"])
-                )
-            )
+            start = parse_clock(str(form.get(f"{prefix}_newtime_start") or "18:00"))
+            result.append(ActivityTime(weekday=int(form[f"{prefix}_newtime_weekday"]), start=start))
         return result
 
     activities = []

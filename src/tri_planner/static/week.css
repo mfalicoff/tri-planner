@@ -23,8 +23,17 @@ table.week-grid th .wx { display: flex; justify-content: center; align-items: ce
 table.week-grid th .wx .i { color: var(--ink); }
 table.week-grid th .wx .i.bad { color: var(--warn); }
 
+/* A window: its own times on top, then what is in it in time order, each with its start time */
+table.week-grid td.none { border-color: transparent; }
+.cell { min-height: 112px; height: 100%; display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--radius); }
+.cell.past { background: color-mix(in srgb, var(--surface-2) 50%, transparent); }
+.cell .win-time { padding: 0 4px; font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.cell .free { margin: auto 0; padding: 0 4px; font-size: var(--text-xs); color: var(--muted); text-align: center; }
+.cell.none { align-items: center; justify-content: center; text-align: center; padding: var(--s2); font-size: var(--text-xs); color: var(--muted); }
+.cell .blocked { display: flex; align-items: center; gap: 4px; padding: var(--s2); font-size: var(--text-xs); color: var(--muted); border: 1px dashed var(--line-strong); border-radius: var(--radius); background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 10%, transparent) 6px 12px); --icon: 14px; }
+.mini .when { font-size: var(--text-xs); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink); }
 .mini {
-  position: relative; height: 100%; display: flex; flex-direction: column; gap: 3px;
+  position: relative; flex: none; display: flex; flex-direction: column; gap: 3px;
   padding: 8px 8px 8px 11px; border-radius: var(--radius);
   background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: var(--text-sm);
 }
@@ -75,3 +84,57 @@ table.week-grid th .wx .i.bad { color: var(--warn); }
 .add-form .input { width: 7em; }
 .week-note { margin-top: var(--s2); }
 .change-item .change-body { flex: 1; }
+
+/* A day's windows for this week (docs/design/screens/week.html: day-menu, edit-windows, windows-changed). Icons local
+   to this page, as in the design. */
+.i-move { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'/%3E%3C/svg%3E"); }
+.i-more { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='5' cy='12' r='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Ccircle cx='19' cy='12' r='2'/%3E%3C/svg%3E"); }
+.mark { display: block; font-size: var(--text-xs); font-weight: 650; line-height: 1.35; --icon: 13px; }
+.mark .i { margin-right: 3px; vertical-align: -0.15em; }
+.mark.placed { color: var(--ink); }
+.mark.moved { color: var(--accent-ink); }
+.mark.not-kept { color: var(--warn); }
+.mark .from { font-weight: 400; color: var(--muted); }
+.menu { margin: calc(-1 * var(--s1)) 0 0 auto; width: 220px; padding: var(--s1); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 8px 24px rgb(16 24 40 / 16%); }
+.menu > span { display: flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s3); border-radius: var(--radius); font-size: var(--text-sm); font-weight: 600; --icon: 18px; }
+.win-editor { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); border: 2px solid var(--accent); border-radius: var(--radius); background: var(--surface); font-size: var(--text-sm); }
+.win-editor h3 { font-size: var(--text-md); }
+.we-win { display: grid; gap: var(--s2); padding: var(--s2) var(--s3) var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
+.we-win .spread { gap: var(--s2); }
+.we-win .name { font-weight: 650; }
+.we-win .input.time { width: 4.6em; min-height: 40px; padding: 0 var(--s2); font-variant-numeric: tabular-nums; }
+.we-win .input.time.edited { border-color: var(--accent); }
+.we-win .btn-quiet { color: var(--muted); }
+.we-win .was { font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.we-win.removed { border-style: dashed; background: var(--surface-2); color: var(--muted); }
+.we-win.removed .name { text-decoration: line-through; }
+.we-win .blocked { justify-content: space-between; padding: var(--s1) var(--s1) var(--s1) var(--s2); font-size: var(--text-xs); }
+.we-win .blocked > span { display: inline-flex; align-items: center; gap: 6px; }
+.we-win .blocked.gone { opacity: 0.7; }
+.we-win .blocked.gone s { text-decoration-color: var(--muted); }
+.we-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.we-add { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
+.we-add .btn-quiet { padding: 0 var(--s1); }
+.we-note { display: flex; gap: 6px; align-items: flex-start; font-size: var(--text-xs); color: var(--muted); --icon: 14px; }
+.we-note .i { margin-top: 1px; }
+table.week-grid thead th { position: relative; }
+table.week-grid th.editing-day { width: 270px; }
+table.week-grid td.editing { vertical-align: top; border: 0; }
+.win-editor .input-group { flex-wrap: wrap; }
+.day-more { position: absolute; top: 2px; right: 4px; }
+.day-more > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; --icon: 16px; }
+.day-more > summary::-webkit-details-marker { display: none; }
+@media (max-width: 719px) { .day-more > summary { width: var(--tap); height: var(--tap); } }
+.day-more[open] .menu { position: absolute; z-index: 2; top: calc(100% + 4px); right: 0; margin: 0; width: 250px; text-align: left; }
+.menu > a { display: flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s3); border-radius: var(--radius); font-size: var(--text-sm); font-weight: 600; color: var(--ink); text-decoration: none; --icon: 18px; }
+.menu > a:hover, .menu > a:focus-visible { background: var(--accent-soft); color: var(--accent-ink); }
+.we-win .we-restore, .we-win .we-gone { display: none; }
+.we-win:has(.we-removed:checked) { border-style: dashed; background: var(--surface-2); color: var(--muted); }
+.we-win:has(.we-removed:checked) .name { text-decoration: line-through; }
+.we-win:has(.we-removed:checked) .we-remove, .we-win:has(.we-removed:checked) .we-times { display: none; }
+.we-win:has(.we-removed:checked) .we-restore, .we-win:has(.we-removed:checked) .we-gone { display: inline-flex; }
+.we-block > summary, .we-add > summary { list-style: none; display: inline-flex; }
+.we-block > summary::-webkit-details-marker, .we-add > summary::-webkit-details-marker { display: none; }
+.we-block[open] > .input-group, .we-add[open] > .input-group { margin-top: var(--s2); flex-wrap: wrap; }
+.win-editor .blocked { display: flex; align-items: center; gap: var(--s2); }
+.win-editor .input.name { width: 7em; }

@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -8,7 +8,7 @@ from signin import sign_in
 from tri_planner.app import create_app
 from tri_planner.geocoding import GeocodingError, Place
 from tri_planner.races import SplitGroup, race_type
-from tri_planner.settings import DistanceUnit, Settings, SlotName, TemperatureUnit
+from tri_planner.settings import DistanceUnit, Settings, TemperatureUnit
 
 
 @pytest.fixture
@@ -38,37 +38,40 @@ def test_unknown_week_is_404(client):
 
 def test_adding_removing_and_restoring_other_activities(client):
     r = client.get("/week/2027-01-11")
-    assert "Other activities this week" in r.text and "Tue evening · 75 min · moderate" in r.text
+    assert "Other activities this week" in r.text and "Tue 17:00 · 75 min · moderate" in r.text
     assert "Go back to your usual week" not in r.text
-    data = {"activity": "hockey-game", "weekday": "5", "slot": "pm", "minutes": "60"}
+    data = {"activity": "hockey-game", "weekday": "5", "start": "17:00", "minutes": "60"}
     r = client.post("/week/2027-01-11/activities/add", data=data)
-    assert r.status_code == 200 and "Sat evening · 60 min · hard · added this week" in r.text
+    assert r.status_code == 200 and "Sat 17:00 · 60 min · hard · added this week" in r.text
     assert "Go back to your usual week" in r.text
     # Occurrences are listed by day: Tuesday's practice is first.
     r = client.post("/week/2027-01-11/activities/0/remove")
-    assert "Tue evening · removed this week" in r.text and "Restore" in r.text
+    assert "Tue 17:00 · removed this week" in r.text and "Restore" in r.text
     schedule = client.app.state.store.schedule(date(2027, 1, 11))
-    assert not [f for f in schedule.fixed if (f.day, f.slot) == (1, "pm")]
+    assert not [f for f in schedule.fixed if f.day == 1]
     r = client.post(
-        "/week/2027-01-11/activities/restore", data={"activity": "hockey-practice", "weekday": "1", "slot": "pm"}
+        "/week/2027-01-11/activities/restore", data={"activity": "hockey-practice", "weekday": "1", "start": "17:00"}
     )
     assert "removed this week" not in r.text
-    assert client.app.state.store.schedule(date(2027, 1, 11)).at(1, "pm").label == "Hockey practice"
+    fixed = client.app.state.store.schedule(date(2027, 1, 11)).fixed
+    assert next(f for f in fixed if f.day == 1).label == "Hockey practice"
     r = client.post("/week/2027-01-11/activities/reset")
     assert "added this week" not in r.text and "Go back to your usual week" not in r.text
 
 
 def test_an_unknown_activity_is_refused(client):
-    r = client.post("/week/2027-01-11/activities/add", data={"activity": "nope", "weekday": "5", "slot": "pm"})
+    r = client.post("/week/2027-01-11/activities/add", data={"activity": "nope", "weekday": "5", "start": "17:00"})
     assert r.status_code == 400
 
 
-def test_blocking_a_slot(client):
-    r = client.post("/week/2027-01-11/blocked/add", data={"weekday": "6", "slot": "am"})
-    assert r.status_code == 200 and "Sun morning" in r.text
+def test_blocking_time(client):
+    r = client.post("/week/2027-01-11/blocked/add", data={"weekday": "6", "start": "7:00", "end": "9:30"})
+    assert r.status_code == 200 and "Sun 7:00–9:30 · blocked time" in r.text and "Busy until 9:30" in r.text
     store = client.app.state.store
     schedule = store.schedule(date(2027, 1, 11))
-    assert schedule.at(6, "am").label == "Blocked"
+    blocked = next(f for f in schedule.fixed if f.day == 6)
+    assert blocked.label == "Blocked" and blocked.minutes == 150
+    assert all(p.start >= time(9, 40) for p in schedule.placements if p.day == 6)
 
 
 def _settings_form(client) -> dict:
@@ -90,11 +93,14 @@ def _settings_form(client) -> dict:
     for group, values in race_type(s).sport_split(s).items():
         for sport, v in zip(("swim", "bike", "run"), values, strict=True):
             form[f"split_{group.value}_{sport}"] = str(v)
-    for slot in SlotName:
-        form[f"rt_wd_{slot.value}"] = str(s.slots[0][slot].minutes)
-        form[f"rt_we_{slot.value}"] = str(s.slots[5][slot].minutes)
-        for d in range(7):
-            form[f"rt_day_{d}_{slot.value}"] = str(s.slots[d][slot].minutes)
+    form["rt"] = "1"
+    form["rt_mode"] = s.routine.mode.value
+    for key, windows in (("wd", s.routine.weekdays), ("we", s.routine.weekends)):
+        for i, w in enumerate(windows):
+            form.update(
+                {f"rt_{key}_{i}_name": w.name, f"rt_{key}_{i}_start": str(w.start), f"rt_{key}_{i}_end": str(w.end)}
+            )
+    form["changeover_minutes"] = str(s.changeover_minutes)
     for i, a in enumerate(s.activities):
         form.update({
             f"act_{i}_id": a.id, f"act_{i}_name": a.name, f"act_{i}_intensity": a.intensity.value,
@@ -103,7 +109,7 @@ def _settings_form(client) -> dict:
         if a.legs:
             form[f"act_{i}_legs"] = "on"
         for j, t in enumerate(a.times):
-            form.update({f"act_{i}_time_{j}_weekday": str(t.weekday), f"act_{i}_time_{j}_slot": t.slot.value})
+            form.update({f"act_{i}_time_{j}_weekday": str(t.weekday), f"act_{i}_time_{j}_start": str(t.start)})
     form.update({f"pen_{k}": str(v) for k, v in s.penalties.model_dump().items()})
     form.update({f"wx_{k}": str(v) for k, v in s.weather.model_dump().items()})
     return form
@@ -112,14 +118,14 @@ def _settings_form(client) -> dict:
 def test_saving_settings_re_solves_the_season(client):
     form = _settings_form(client)
     form["act_0_time_0_remove"] = "on"  # the game's Thursday
-    form.update({"act_0_newtime_weekday": "2", "act_0_newtime_slot": "pm"})
+    form.update({"act_0_newtime_weekday": "2", "act_0_newtime_start": "17:00"})
     r = client.post("/settings", data=form)
     assert r.status_code == 200 and "Saved." in r.text
     s = client.app.state.store.settings()
     assert s.race_name == "Test 70.3" and s.max_hours == 14
-    assert [(t.weekday, t.slot.value) for t in s.activities[0].times] == [(2, "pm")]
+    assert [(t.weekday, t.start) for t in s.activities[0].times] == [(2, time(17))]
     schedule = client.app.state.store.schedule(date(2027, 1, 11))
-    assert schedule.at(2, "pm").label == "Hockey game"
+    assert next(f for f in schedule.fixed if f.day == 2).label == "Hockey game"
 
 
 def test_rules_reset_to_defaults(client):
@@ -143,7 +149,7 @@ def test_adding_editing_and_deleting_activities_in_settings(client):
     form.update({"act_1_name": "Soccer", "act_1_intensity": "hard"})
     form.update({
         "act_new_name": "Climbing", "act_new_intensity": "easy", "act_new_minutes": "90",
-        "act_new_newtime_weekday": "", "act_new_newtime_slot": "pm",
+        "act_new_newtime_weekday": "", "act_new_newtime_start": "18:00",
     })  # fmt: skip
     form["act_0_delete"] = "on"
     r = client.post("/settings", data=form)
@@ -155,8 +161,8 @@ def test_adding_editing_and_deleting_activities_in_settings(client):
     ]
     assert s.activities[0].id == "hockey-practice"  # renaming keeps week edits pointing at it
     climbing = s.activities[1].id
-    r = client.post("/week/2027-01-11/activities/add", data={"activity": climbing, "weekday": "2", "slot": "pm"})
-    assert "Climbing" in r.text and "Wed evening · 90 min · easy · added this week" in r.text
+    r = client.post("/week/2027-01-11/activities/add", data={"activity": climbing, "weekday": "2", "start": "18:30"})
+    assert "Climbing" in r.text and "Wed 18:30 · 90 min · easy · added this week" in r.text
 
 
 def test_an_activity_needs_a_name(client):
@@ -517,3 +523,106 @@ def test_a_bad_threshold_is_not_saved(client):
     r = client.post("/settings", data=form)
     assert "Not saved: Write paces as m:ss" in r.text
     assert client.app.state.store.settings().run_threshold_s_per_km is None
+
+
+def _day_form(windows, **extra) -> dict:
+    form = {}
+    for i, (name, start, end) in enumerate(windows):
+        form.update({f"w_{i}_name": name, f"w_{i}_start": start, f"w_{i}_end": end})
+    form.update(extra)
+    return form
+
+
+def test_a_days_windows_change_for_one_week_with_undo(client):
+    monday = "2027-01-11"
+    r = client.get(f"/week/{monday}")
+    assert "Change this day's windows" in r.text and f"/week/{monday}?edit=3" in r.text
+    r = client.get(f"/week/{monday}?edit=3")
+    assert "Thursday's windows" in r.text and "Save for this week" in r.text and "This week only." in r.text
+    store = client.app.state.store
+    usual = store.settings().windows(3)
+    # Thursday: no morning, a shorter midday, the evening as usual.
+    form = _day_form(
+        [(w.name, str(w.start), str(w.end)) for w in usual], w_0_removed="on", w_1_start="12:30", w_1_end="13:00"
+    )
+    r = client.post(f"/week/{monday}/windows/3", data=form)
+    assert r.status_code == 200
+    assert "You changed Thursday&#39;s windows for this week: no morning window, midday 12:30–13:00." in r.text
+    assert "Thursday&#39;s windows" in r.text and "No morning window, midday 12:30–13:00" in r.text
+    assert "12:30–13:00 · this week" in r.text
+    edits = store.edits(date(2027, 1, 11))
+    assert [w.name for w in edits.windows[3]] == ["Midday", "Evening"]
+    assert store.settings().windows(3) == usual  # the usual routine stays as it is
+    schedule = store.schedule(date(2027, 1, 11))
+    thursday = [p for p in schedule.placements if p.day == 3]
+    assert not [p for p in thursday if p.window == "Morning"]
+    assert all(p.start >= time(12, 30) and p.end <= time(13) for p in thursday if p.window == "Midday")
+    # Undo puts the usual windows back.
+    r = client.post(f"/week/{monday}/windows/3/undo")
+    assert r.status_code == 200 and "You changed Thursday" not in r.text
+    assert 3 not in store.edits(date(2027, 1, 11)).windows
+
+
+def test_blocking_a_windows_start_changes_its_times_and_the_middle_stays_blocked(client):
+    monday = "2027-01-11"
+    store = client.app.state.store
+    morning = store.settings().windows(5)[0]  # Saturday 7:00–12:00
+    windows = [(w.name, str(w.start), str(w.end)) for w in store.settings().windows(5)]
+    form = _day_form(windows, w_0_block_start=str(morning.start), w_0_block_end="8:00")
+    client.post(f"/week/{monday}/windows/5", data=form)
+    edits = store.edits(date(2027, 1, 11))
+    assert (edits.windows[5][0].start, edits.windows[5][0].end) == (time(8), morning.end)
+    assert not [b for b in edits.blocked if b.weekday == 5]
+    form = _day_form(windows, w_0_block_start="9:00", w_0_block_end="10:00")
+    client.post(f"/week/{monday}/windows/5", data=form)
+    edits = store.edits(date(2027, 1, 11))
+    assert 5 not in edits.windows  # the usual windows again
+    assert [(b.start, b.end) for b in edits.blocked if b.weekday == 5] == [(time(9), time(10))]
+    schedule = store.schedule(date(2027, 1, 11))
+    for p in schedule.placements:
+        if p.day == 5:
+            assert p.end <= time(9) or p.start >= time(10)
+
+
+def test_changing_a_days_windows_replaces_its_blocked_time_until_undo(client):
+    monday = "2027-01-11"
+    store = client.app.state.store
+    client.post(f"/week/{monday}/blocked/add", data={"weekday": "2", "start": "17:00", "end": "18:00"})
+    evening = [w for w in store.settings().windows(2) if w.name == "Evening"]
+    assert evening
+    # Only the morning this Wednesday: the evening's blocked time is now outside every window and goes.
+    form = _day_form([(w.name, str(w.start), str(w.end)) for w in store.settings().windows(2)])
+    names = [w.name for w in store.settings().windows(2)]
+    for i, name in enumerate(names):
+        if name != "Morning":
+            form[f"w_{i}_removed"] = "on"
+    r = client.get(f"/week/{monday}?edit=2")
+    assert "Busy 17:00–18:00" in r.text
+    form["b_0_remove"] = "1"
+    client.post(f"/week/{monday}/windows/2", data=form)
+    edits = store.edits(date(2027, 1, 11))
+    assert [w.name for w in edits.windows[2]] == ["Morning"] and not [b for b in edits.blocked if b.weekday == 2]
+    client.post(f"/week/{monday}/windows/2/undo")
+    edits = store.edits(date(2027, 1, 11))
+    assert 2 not in edits.windows and [(b.start, b.end) for b in edits.blocked if b.weekday == 2] == [
+        (time(17), time(18))
+    ]
+
+
+def test_a_session_a_window_change_moves_is_marked(client):
+    monday = "2027-01-11"
+    store = client.app.state.store
+    client.get(f"/week/{monday}")
+    before = store.schedule(date(2027, 1, 11))
+    saturday = [p for p in before.placements if p.day == 5]
+    assert saturday
+    windows = store.settings().windows(5)
+    form = _day_form([(w.name, str(w.start), str(w.end)) for w in windows])
+    for i, w in enumerate(windows):
+        if any(p.window == w.name for p in saturday):
+            form[f"w_{i}_removed"] = "on"
+    r = client.post(f"/week/{monday}/windows/5", data=form)
+    after = store.schedule(date(2027, 1, 11))
+    marked = [p for p in after.placements if p.mark]
+    assert marked and all(p.mark in ("Moved", "Shorter") for p in marked)
+    assert "· was " in r.text

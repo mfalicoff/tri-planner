@@ -1,6 +1,6 @@
 """The Today page and session details. All data here is synthetic."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from fastapi.testclient import TestClient
 from forecasts import FREEZING_RAIN, forecast_json
@@ -9,8 +9,18 @@ from signin import sign_in
 from tri_planner import garmin, readiness, weather
 from tri_planner.app import create_app
 from tri_planner.plan import Sport, monday_of, week_for
-from tri_planner.service import week_schedule
-from tri_planner.settings import Location, SlotName
+from tri_planner.scheduler import times_of
+from tri_planner.service import after_settings_change, week_schedule
+from tri_planner.settings import (
+    Facility,
+    Location,
+    Routine,
+    Settings,
+    TimeRange,
+    Window,
+    format_clock,
+    parse_clock,
+)
 from tri_planner.store import Activity, HealthDay
 from tri_planner.today import duration, place, today_view
 from tri_planner.workouts import describe, for_session
@@ -56,15 +66,19 @@ def test_today_lists_the_days_sessions_with_their_targets(tmp_path):
             summary = describe(for_session(p.session, p.minutes), sport, settings).summary
             if p.session.sport is not Sport.STRENGTH:
                 assert summary.split(",")[0] in html
-            assert str(settings.slot_times[p.slot]) in html
+            # Each session shows its own start and end, under its window and the window's hours.
+            assert times_of(p) in html
+            window = next(w for w in settings.windows(p.day) if w.name == p.window)
+            assert f"{window.name} window" in html and str(window) in html
         assert 'class="status status-next">Next' in html
 
 
 def test_a_day_with_nothing_planned_is_a_rest_day(tmp_path):
     today = date(2027, 1, 6)  # a Wednesday
     with client_on(tmp_path, today) as c:
-        for slot in ("am", "mid", "pm"):
-            c.post("/week/2027-01-04/blocked/add", data={"weekday": "2", "slot": slot})
+        for w in c.app.state.store.settings().windows(2):
+            data = {"weekday": "2", "start": format_clock(w.start), "end": format_clock(w.end)}
+            assert c.post("/week/2027-01-04/blocked/add", data=data).status_code == 200
         assert not todays(c.app.state.store, today)[1]
         html = c.get("/today").text
     assert "Rest day" in html and "Nothing planned. Rest is where" in html
@@ -114,11 +128,9 @@ def test_your_plan_is_ready_until_a_source_is_connected_or_not_now(tmp_path):
         assert "Your plan is ready" not in c.get("/today").text
 
 
-def test_an_other_activity_shows_its_clock_time_when_it_has_one():
-    from datetime import time
-
+def test_an_other_activity_shows_its_clock_time():
     from tri_planner.scheduler import FixedEvent, FixedKind
-    from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity, Settings
+    from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity
     from tri_planner.today import Result, event
 
     game = OtherActivity(
@@ -126,17 +138,17 @@ def test_an_other_activity_shows_its_clock_time_when_it_has_one():
         name="Game",
         intensity=ActivityIntensity.HARD,
         minutes=90,
-        times=[
-            ActivityTime(weekday=1, slot=SlotName.PM, start=time(19, 30)),
-            ActivityTime(weekday=3, slot=SlotName.PM),
-        ],
+        times=[ActivityTime(weekday=1, start=time(19, 30)), ActivityTime(weekday=3, start=time(17))],
     )
     settings = Settings(activities=[game])
-    tuesday = FixedEvent(1, SlotName.PM, FixedKind.ACTIVITY, "Game", 90, ActivityIntensity.HARD)
-    thursday = FixedEvent(3, SlotName.PM, FixedKind.ACTIVITY, "Game", 90, ActivityIntensity.HARD)
+    tuesday = FixedEvent(1, time(19, 30), 90, FixedKind.ACTIVITY, "Game", ActivityIntensity.HARD)
+    thursday = FixedEvent(3, time(17), 90, FixedKind.ACTIVITY, "Game", ActivityIntensity.HARD)
     assert event(tuesday, Result(None), settings).times == "19:30–21:00"
-    assert event(thursday, Result(None), settings).times is None
-    assert event(tuesday, Result(None)).times is None
+    assert event(thursday, Result(None), settings).times == "17:00–18:30"
+    assert event(thursday, Result(None)).start == "17:00"
+    # Blocked time without a length shows no clock time.
+    blocked = FixedEvent(2, time(7), 0, FixedKind.BLOCKED, "Blocked")
+    assert event(blocked, Result(None)).times is None
 
 
 def test_session_details_show_the_workout_and_when_and_where(tmp_path):
@@ -155,7 +167,10 @@ def test_session_details_show_the_workout_and_when_and_where(tmp_path):
         for step in d.steps:
             assert step.what in html
         assert 'class="profile s-bike"' in html
-        assert str(settings.slot_times[p.slot]) in html
+        assert times_of(p) in html
+        assert f'<dt>Starts</dt><dd class="num">{format_clock(p.start)}, ends {format_clock(p.end)}</dd>' in html
+        window = next(w for w in settings.windows(p.day) if w.name == p.window)
+        assert f'<dt>Window</dt><dd class="num">{window.name}, {window}' in html
         assert place(settings, p)[0] in html
         assert "TSS" in html
         # From Today, the back link goes to Today.
@@ -208,17 +223,40 @@ def test_a_done_session_compares_planned_and_done(tmp_path):
     assert "<td>Load</td>" in html and 'class="profile' not in html and "When and where" not in html
 
 
-def test_a_swim_shows_the_pools_hours_in_its_slot(tmp_path):
+def _window(name: str, start: str, end: str) -> Window:
+    return Window(name=name, start=parse_clock(start), end=parse_clock(end))
+
+
+def test_a_swim_shows_the_pools_hours_in_its_window(tmp_path):
     today = date(2027, 1, 6)
-    with client_on(tmp_path, today) as c:
+    app = create_app(tmp_path / "s.db", today=lambda: today)
+    store = app.state.store
+    # Windows wider than the pool's hours: the pool opens and closes inside them.
+    routine = Routine(
+        weekdays=[_window("Morning", "5:30", "9:00"), _window("Midday", "11:00", "14:00")],
+        weekends=[_window("Morning", "6:00", "12:00")],
+    )
+    store.save_settings(store.settings().model_copy(update={"routine": routine}))
+    after_settings_change(store, today)
+    settings = store.settings()
+    week = week_for(settings, monday_of(today))
+    swims = [p for p in week_schedule(store, week, today).placements if p.session.sport is Sport.SWIM]
+    assert swims
+    with sign_in(TestClient(app)) as c:
+        for p in swims:
+            html = c.get(f"/session/{week.start.isoformat()}/{p.session.id}").text
+            window = next(w for w in settings.windows(p.day) if w.name == p.window)
+            pool = next(r for r in settings.facilities[Facility.POOL].on(p.day) if r.start <= p.start < r.end)
+            assert f"{window.name}, {window}, pool open {pool}." in html
+    # In the default routine the morning window sits inside the pool's hours: no opening hours to add.
+    with client_on(tmp_path / "default", today) as c:
         store = c.app.state.store
         week = week_for(store.settings(), monday_of(today))
         p = next(p for p in week_schedule(store, week, today).placements if p.session.sport is Sport.SWIM)
-        html = c.get(f"/session/{week.start.isoformat()}/{p.session.id}").text
-        assert "pool open" in html
+        assert "pool open" not in c.get(f"/session/{week.start.isoformat()}/{p.session.id}").text
 
 
-def test_outdoor_sessions_show_their_slots_forecast(tmp_path):
+def test_outdoor_sessions_show_the_forecast_for_their_own_hours(tmp_path):
     may = date(2027, 5, 10)
     app = create_app(tmp_path / "w.db", today=lambda: may, forecast_fetch=lambda lat, lon: forecast_json(may))
     store = app.state.store
@@ -239,18 +277,20 @@ def test_outdoor_sessions_show_their_slots_forecast(tmp_path):
             assert "Forecast" not in c.get(f"/session/{week.start.isoformat()}/{indoor.session.id}").text
 
 
-def test_slot_forecast_names_a_bad_condition():
+def test_session_forecast_names_a_bad_condition():
     may = date(2027, 5, 10)
-    from tri_planner.settings import Settings
-
     settings = Settings(location=PLACE)
-    data = forecast_json(may, bad={may: FREEZING_RAIN})
+    data = forecast_json(may, bad={(may, 6): FREEZING_RAIN})
     f = weather.parse_open_meteo(data, datetime.now(UTC), 10.0, 20.0)
-    s = weather.slot_forecast(settings, f, may, SlotName.AM, may)
-    assert s.condition == "Freezing rain"
+    span = TimeRange(start=time(6, 15), end=time(7, 30))
+    s = weather.session_forecast(settings, f, may, span, may)
+    assert s.condition == "Freezing rain" and s.hours == "6:15–7:30" and s.days_out == 0
     assert s.line.startswith("0 °C, feels −4")
     assert ("Wind", "10 km/h") in s.rows
-    assert weather.slot_forecast(settings, None, may, SlotName.AM, may) is None
+    # Only the session's own hours count: from 7:00 the freezing rain is over.
+    later = weather.session_forecast(settings, f, may, TimeRange(start=time(7), end=time(8)), may)
+    assert later.condition is None and later.line.startswith("12 °C")
+    assert weather.session_forecast(settings, None, may, span, may) is None
 
 
 def test_today_view_without_a_week(tmp_path):

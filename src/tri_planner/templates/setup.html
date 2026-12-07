@@ -85,12 +85,37 @@
   </div>
 
 {% elif step == 4 %}
+  {% macro setup_rows(rows) -%}
+  {% for w in rows %}<div class="win-row"><span class="win-name">{{ w.name }}</span><input type="hidden" name="{{ w.prefix }}_name" value="{{ w.name }}"><div class="input-group"><input class="input time" name="{{ w.prefix }}_start" value="{{ w.start }}" inputmode="numeric" aria-label="{{ w.name }} from"><span class="unit">to</span><input class="input time" name="{{ w.prefix }}_end" value="{{ w.end }}" inputmode="numeric" aria-label="{{ w.name }} to"></div></div>{% endfor %}
+  {%- endmacro %}
   <h1>When are you free to train?</h1>
-  <p class="lead">Minutes free in each part of a usual day. Adjust single days below.</p>
+  <p class="lead">Pick the pattern closest to your week, then set the times. The plan puts sessions inside these windows. You can change single days later in Settings.</p>
   <div class="card">
-    {% with settings_page = false, unit = "" %}{% include "_routine.html" %}{% endwith %}
-    <p class="hint small muted">Minutes. {% for slot in SLOTS %}{{ SLOT_LABELS[slot] if loop.first else SLOT_LABELS[slot]|lower }}{{ " is" if loop.first }} {{ slot_times[slot] }}{{ "." if loop.last else ", " }}{% endfor %}</p>
-    {% with settings_page = false %}{% include "_routine_actions.html" %}{% endwith %}
+    <input type="hidden" name="rt" value="1">
+    <input type="hidden" name="rt_pattern_was" value="{{ routine.pattern }}">
+    <fieldset class="field"><legend class="label">Your usual week</legend>
+      <div class="patterns">
+        {% for p in routine.patterns %}
+        <label class="pattern"><input class="sr-only" type="radio" name="rt_pattern" value="{{ p.key }}"{% if p.key == routine.pattern %} checked{% endif %}><span class="radio" aria-hidden="true"></span><span><strong>{{ p.label }}</strong><span class="muted small">{{ p.hint }}</span></span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    {% for g in routine.groups %}
+    <div class="field"><span class="label">{{ g.label }}</span>
+      <div class="win-list" id="rt-{{ g.key }}">{{ setup_rows(g.windows) }}</div>
+    </div>
+    {% endfor %}
+    {% for p in routine.patterns %}
+    <template id="pattern-{{ p.key }}-wd">{{ setup_rows(p.weekdays) }}</template>
+    <template id="pattern-{{ p.key }}-we">{{ setup_rows(p.weekends) }}</template>
+    {% endfor %}
+    <details class="add-window">
+      <summary class="btn btn-sm btn-quiet"><i class="i i-plus" aria-hidden="true"></i>Add a window</summary>
+      <div class="win-row"><select class="select" name="rt_new_group" aria-label="When"><option value="wd">Weekdays</option><option value="we">Weekends</option></select><input class="input name" name="rt_new_name" placeholder="Name" aria-label="Name of the new window"><div class="input-group"><input class="input time" name="rt_new_start" placeholder="6:00" inputmode="numeric" aria-label="New window from"><span class="unit">to</span><input class="input time" name="rt_new_end" placeholder="8:00" inputmode="numeric" aria-label="New window to"></div></div>
+    </details>
+    <div class="field"><label for="max-sessions">Most sessions in a day</label>
+      <div class="stepper"><button type="button" data-step="-1" aria-label="One fewer" tabindex="-1"><i class="i i-minus" aria-hidden="true"></i></button><input class="value" id="max-sessions" type="number" inputmode="numeric" min="1" max="4" name="max_sessions_per_day" value="{{ routine.max_sessions }}"><button type="button" data-step="1" aria-label="One more" tabindex="-1"><i class="i i-plus" aria-hidden="true"></i></button></div>
+      <span class="hint">1 to 4. Other activities, like a hockey game, count.</span></div>
   </div>
 
 {% elif step == 5 %}

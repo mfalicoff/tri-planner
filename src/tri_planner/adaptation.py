@@ -6,7 +6,7 @@ week's edits, with its reason. The planner applies the changes on every re-solve
 week page lists them under "Changes the app made" with Undo (`rows`). An undone change stays in the edits, so its
 rule doesn't act again for that week.
 
-- **Missed session**: a key session with no matching activity by the end of its day moves to the first open slot
+- **Missed session**: a key session with no matching activity by the end of its day moves to the first open window
   that fits; if none fits, it stays missed.
 - **Low readiness**: red today, or yellow or red ``yellow_days`` days running, makes today's hard sessions easy.
 - **Deep fatigue**: form under ``form_floor`` cuts next week's hours by ``fatigue_cut_percent``.
@@ -31,7 +31,7 @@ from .plan import Week
 from .planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week
 from .readiness import Level, stored
 from .scheduler import Placement, Schedule
-from .settings import SLOT_LABELS, AdaptationThresholds, Settings, SlotName
+from .settings import AdaptationThresholds, Settings, format_clock
 from .store import Store
 
 COUNT_WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven"}
@@ -76,7 +76,8 @@ def _session_change(rule: Rule, kind: ChangeKind, p: Placement, reason: str) -> 
         reason=reason,
         session=p.session.id,
         weekday=p.day,
-        slot=p.slot,
+        window=p.window,
+        start=p.start,
         indoor=p.indoor,
         was=_was(p),
     )
@@ -244,9 +245,9 @@ def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -
             name = _lower(p.session.name)
             if p.day == c.weekday:
                 what = f"{_day(week_start, c.weekday)}: {name} dropped"
-                out.append(Row("x", what, "It was missed and no other slot fits.", None))
+                out.append(Row("x", what, "It was missed and no other window fits.", None))
             else:
-                where = f"{_day(week_start, p.day)} {SLOT_LABELS[SlotName(p.slot)].lower()}"
+                where = f"{_day(week_start, p.day)} {format_clock(p.start)}"
                 out.append(Row("refresh", f"{_day(week_start, c.weekday)}: {name} moved to {where}", c.reason, c.key))
         elif c.kind is ChangeKind.HOURS and c.hours is not None:
             if c.rule is Rule.FUELLING:

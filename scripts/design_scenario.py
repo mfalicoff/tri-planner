@@ -32,7 +32,7 @@ from tri_planner import garmin, health_import, macrofactor, nutrition, readiness
 from tri_planner import setup as first_run
 from tri_planner.health_import import NutritionDay
 from tri_planner.plan import Intensity, Session, Sport, season
-from tri_planner.planner import BlockedSlot, Change, ChangeKind, Occurrence, Rule, WeekEdits, easy_version, plan_week
+from tri_planner.planner import BlockedTime, Change, ChangeKind, Occurrence, Rule, WeekEdits, easy_version, plan_week
 from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.settings import (
     ActivityIntensity,
@@ -43,9 +43,11 @@ from tri_planner.settings import (
     OtherActivity,
     Penalties,
     ReadinessThresholds,
+    Routine,
     Settings,
     SlotName,
-    SlotSettings,
+    Window,
+    parse_clock,
     parse_ranges,
 )
 from tri_planner.store import Activity, HealthDay, JobRun, Store
@@ -79,6 +81,8 @@ SCENARIOS: dict[str, Scenario] = {
     "base": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Wednesday the 24th after a bad night: red readiness.
     "low-readiness": Scenario(_at(date(2027, 2, 24), 6, 0)),
+    # The design date, after Thursday's windows changed for the week (Week, windows-changed).
+    "windows-changed": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Saturday the 27th, the long ride.
     "long-day": Scenario(_at(date(2027, 2, 27), 7, 0)),
     # Monday, March 8: week 15, two hockey tournaments and an away weekend.
@@ -103,8 +107,16 @@ SCENARIOS: dict[str, Scenario] = {
 # Settings: the Settings mockup's values
 
 
-def _slots(am: int, mid: int, pm: int) -> dict[SlotName, SlotSettings]:
-    return {AM: SlotSettings(minutes=am), MID: SlotSettings(minutes=mid), PM: SlotSettings(minutes=pm)}
+def _w(name: str, start: str, end: str) -> Window:
+    return Window(name=name, start=parse_clock(start), end=parse_clock(end))
+
+
+# The design's athlete works 9 to 5: two windows a day, a short Friday morning, longer weekend windows.
+ROUTINE = Routine(
+    weekdays=[_w("Morning", "5:45", "8:30"), _w("Evening", "17:30", "21:00")],
+    weekends=[_w("Morning", "7:00", "12:00"), _w("Evening", "16:00", "20:00")],
+    days={4: [_w("Morning", "5:45", "7:00")]},
+)
 
 
 HOCKEY_GAME = OtherActivity(
@@ -113,7 +125,7 @@ HOCKEY_GAME = OtherActivity(
     intensity=ActivityIntensity.HARD,
     legs=True,
     minutes=90,
-    times=[ActivityTime(weekday=1, slot=PM, start=time(19, 30))],
+    times=[ActivityTime(weekday=1, start=time(19, 30))],
 )
 HOCKEY_PRACTICE = OtherActivity(
     id="hockey-practice",
@@ -121,7 +133,7 @@ HOCKEY_PRACTICE = OtherActivity(
     intensity=ActivityIntensity.MODERATE,
     legs=True,
     minutes=75,
-    times=[ActivityTime(weekday=3, slot=PM, start=time(20, 0))],
+    times=[ActivityTime(weekday=3, start=time(20, 0))],
 )
 CLIMBING = OtherActivity(id="climbing", name="Climbing", intensity=ActivityIntensity.EASY, minutes=60)
 TOURNAMENT = OtherActivity(
@@ -141,7 +153,8 @@ def settings() -> Settings:
         split_base=(0.24, 0.48, 0.28),
         split_build=(0.20, 0.52, 0.28),
         split_peak=(0.18, 0.52, 0.30),
-        slots=[_slots(90, 45, 90) for _ in range(4)] + [_slots(60, 0, 0)] + [_slots(240, 120, 60) for _ in range(2)],
+        routine=ROUTINE,
+        max_sessions_per_day=3,
         facilities={
             Facility.POOL: FacilityHours(
                 weekdays=parse_ranges("6:00–8:30, 11:30–13:30"), weekends=parse_ranges("8:00–12:00")
@@ -182,8 +195,21 @@ def _s(sid: str, sport: Sport, name: str, minutes: int, intensity=Intensity.EASY
     return Session(sid, sport, name, minutes, intensity, key=key, long=long, legs=legs)
 
 
-def _p(session: Session, day: int, slot: SlotName, indoor: bool, minutes: int | None = None, **kw) -> Placement:
-    return Placement(session, day, slot, minutes or session.minutes, indoor, minutes is not None, **kw)
+# Where a session goes when a week only needs it in a part of the day: the window and the start time.
+WHERE = {
+    (False, AM): ("Morning", time(6)),
+    (False, MID): ("Morning", time(7, 15)),
+    (False, PM): ("Evening", time(18)),
+    (True, AM): ("Morning", time(8)),
+    (True, MID): ("Morning", time(11)),
+    (True, PM): ("Evening", time(16)),
+}
+
+
+def _p(session: Session, day: int, at, indoor: bool, minutes: int | None = None, **kw) -> Placement:
+    """``at`` is a part of the day (``AM``, ``MID``, ``PM``) or the window and start time ("Evening", "17:45")."""
+    window, start = WHERE[(day >= 5, at)] if isinstance(at, SlotName) else (at[0], parse_clock(at[1]))
+    return Placement(session, day, window, start, minutes or session.minutes, indoor, minutes is not None, **kw)
 
 
 HARD = Intensity.HARD
@@ -192,28 +218,28 @@ SWIM, BIKE, RUN, STRENGTH = Sport.SWIM, Sport.BIKE, Sport.RUN, Sport.STRENGTH
 
 def week_13() -> tuple[Schedule, WeekEdits]:
     """Week 13 as the Week, Today and Session details mockups draw it."""
-    game = FixedEvent(1, PM, FixedKind.ACTIVITY, "Hockey game", 90, ActivityIntensity.HARD, legs=True)
-    busy = FixedEvent(4, MID, FixedKind.BLOCKED, "Busy")
+    game = FixedEvent(1, time(19, 30), 90, FixedKind.ACTIVITY, "Hockey game", ActivityIntensity.HARD, legs=True)
+    busy = FixedEvent(3, time(17, 30), 90, FixedKind.BLOCKED, "Busy")
     placements = [
-        _p(_s("swim-1", SWIM, "Technique and drills", 45), 0, AM, True),
-        _p(_s("strength-1", STRENGTH, "Strength: full body", 60, legs=True), 0, PM, True),
-        _p(_s("swim-2", SWIM, "Endurance swim", 60), 1, AM, True),
-        _p(_s("run-3", RUN, "Easy run with strides", 40), 1, MID, False),
-        _p(_s("strength-2", STRENGTH, "Strength: full body", 60, legs=True), 2, AM, True),
-        _p(_s("bike-2", BIKE, "Sweet-spot intervals", 75, HARD, key=True), 2, PM, True),
-        _p(_s("swim-3", SWIM, "Threshold swim (CSS)", 60, HARD, key=True), 3, AM, True),
-        _p(_s("bike-3", BIKE, "Cadence and recovery", 60), 3, PM, True),
+        _p(_s("swim-1", SWIM, "Technique and drills", 45), 0, ("Morning", "6:00"), True),
+        _p(_s("strength-1", STRENGTH, "Strength: full body", 60, legs=True), 0, ("Evening", "17:45"), True),
+        _p(_s("swim-2", SWIM, "Endurance swim", 60), 1, ("Morning", "6:00"), True),
+        _p(_s("run-3", RUN, "Easy run with strides", 40), 1, ("Morning", "7:15"), False),
+        _p(_s("strength-2", STRENGTH, "Strength: full body", 60, legs=True), 2, ("Morning", "6:00"), True),
+        _p(_s("bike-2", BIKE, "Sweet-spot intervals", 75, HARD, key=True), 2, ("Evening", "18:00"), True),
+        _p(_s("swim-3", SWIM, "Threshold swim (CSS)", 60, HARD, key=True), 3, ("Morning", "6:00"), True),
+        _p(_s("bike-3", BIKE, "Cadence and recovery", 60), 3, ("Evening", "19:15"), True),
         _p(
             _s("run-2", RUN, "Hill repeats", 50, HARD),
             4,
-            AM,
+            ("Morning", "6:00"),
             True,
             weather_change="Friday: hill repeats moved to the treadmill",
             weather_reason="Freezing rain forecast 6–9 am.",
         ),
-        _p(_s("bike-1", BIKE, "Long ride", 180, key=True, long=True), 5, AM, True),
-        _p(_s("run-1", RUN, "Long run", 95, key=True, long=True), 6, AM, False),
-        _p(_s("strength-3", STRENGTH, "Strength: full body", 45, legs=True), 6, PM, True),
+        _p(_s("bike-1", BIKE, "Long ride", 180, key=True, long=True), 5, ("Morning", "8:00"), True),
+        _p(_s("run-1", RUN, "Long run", 95, key=True, long=True), 6, ("Morning", "8:00"), False),
+        _p(_s("strength-3", STRENGTH, "Strength: full body", 45, legs=True), 6, ("Morning", "10:00"), True),
     ]
     schedule = Schedule(
         week_start=WEEK_13,
@@ -229,8 +255,8 @@ def week_13() -> tuple[Schedule, WeekEdits]:
         optimal=True,
     )
     edits = WeekEdits(
-        activities=[Occurrence(activity="hockey-game", weekday=1, slot=PM)],
-        blocked=[BlockedSlot(weekday=4, slot=MID)],
+        activities=[Occurrence(activity="hockey-game", weekday=1, start=time(19, 30))],
+        blocked=[BlockedTime(weekday=3, start=time(17, 30), end=time(19))],
         changes=[
             Change(
                 rule=Rule.READINESS,
@@ -238,13 +264,38 @@ def week_13() -> tuple[Schedule, WeekEdits]:
                 reason="Readiness was yellow two days running.",
                 session="run-3",
                 weekday=1,
-                slot=MID,
+                window="Morning",
+                start=time(7, 15),
                 indoor=False,
                 was="tempo run (40 min, hard)",
             )
         ],
     )
     return schedule, edits
+
+
+def thursday_windows(schedule: Schedule, edits: WeekEdits) -> None:
+    """Week 13 after Thursday's windows changed for the week: no morning, the evening from 19:00 (the busy time
+    before it folded into the window's start). The threshold swim moved to 19:00 and the cadence ride got shorter."""
+    edits.windows[3] = [_w("Evening", "19:00", "21:00")]
+    edits.replaced_blocked[3] = [b for b in edits.blocked if b.weekday == 3]
+    edits.blocked = [b for b in edits.blocked if b.weekday != 3]
+    schedule.fixed = [f for f in schedule.fixed if not (f.day == 3 and f.kind is FixedKind.BLOCKED)]
+    for i, p in enumerate(schedule.placements):
+        if p.session.id == "swim-3":
+            schedule.placements[i] = replace(p, window="Evening", start=time(19), mark="Moved", mark_from="was 6:00")
+        elif p.session.id == "bike-3":
+            schedule.placements[i] = replace(
+                p, start=time(20, 10), minutes=50, shortened=True, mark="Shorter", mark_from="was 60 min at 19:15"
+            )
+    schedule.tradeoffs = [
+        "Thursday's cadence ride is 50 minutes instead of 60: after the threshold swim, the 19:00–21:00 evening has "
+        "room for 50.",
+        "The threshold swim is on Thursday evening, 11 hours before Friday's hill repeats: no other window this week "
+        "has the pool open and room for it.",
+        "Sweet-spot intervals are the day after the hockey game: no other evening is free.",
+        "Long ride on the trainer: rides stay indoors until April.",
+    ]
 
 
 def red_wednesday(schedule: Schedule, edits: WeekEdits) -> None:
@@ -259,7 +310,8 @@ def red_wednesday(schedule: Schedule, edits: WeekEdits) -> None:
             reason="Readiness is red.",
             session="bike-2",
             weekday=2,
-            slot=PM,
+            window="Evening",
+            start=time(18),
             indoor=True,
             was="sweet-spot intervals (75 min, hard)",
         )
@@ -269,26 +321,24 @@ def red_wednesday(schedule: Schedule, edits: WeekEdits) -> None:
 def week_15() -> tuple[Schedule, WeekEdits]:
     """Week 15, the Week mockup's overfull state."""
     tournament = [
-        FixedEvent(d, PM, FixedKind.ACTIVITY, "Hockey tournament", 180, ActivityIntensity.HARD, legs=True)
+        FixedEvent(d, time(18), 180, FixedKind.ACTIVITY, "Hockey tournament", ActivityIntensity.HARD, legs=True)
         for d in (1, 3)
     ]
-    blocked = [FixedEvent(d, MID, FixedKind.BLOCKED, "Busy") for d in (2, 3, 4)] + [
-        FixedEvent(d, s, FixedKind.BLOCKED, "Away") for d in (5, 6) for s in (MID, PM)
-    ]
+    blocked = [FixedEvent(d, time(10), 600, FixedKind.BLOCKED, "Away") for d in (5, 6)]
     long_ride = _s("bike-1", BIKE, "Long ride", 195, key=True, long=True)
     schedule = Schedule(
         week_start=WEEK_15,
         placements=[
-            _p(_s("swim-2", SWIM, "Endurance swim", 60), 0, AM, True),
-            _p(_s("strength-1", STRENGTH, "Strength: full body", 60, legs=True), 0, PM, True),
-            _p(_s("strength-2", STRENGTH, "Strength: full body", 60, legs=True), 1, AM, True),
-            _p(_s("run-3", RUN, "Easy run with strides", 40), 1, MID, False),
-            _p(_s("swim-3", SWIM, "Threshold swim (CSS)", 60, HARD, key=True), 2, AM, True),
-            _p(_s("bike-2", BIKE, "Sweet-spot intervals", 75, HARD, key=True), 2, PM, True),
-            _p(_s("run-2", RUN, "Tempo run", 50, HARD), 3, AM, True),
-            _p(_s("bike-3", BIKE, "Cadence and recovery", 60), 4, AM, True),
-            _p(long_ride, 5, AM, True, minutes=156),
-            _p(_s("run-1", RUN, "Long run", 95, key=True, long=True), 6, AM, False),
+            _p(_s("swim-2", SWIM, "Endurance swim", 60), 0, ("Morning", "6:00"), True),
+            _p(_s("strength-1", STRENGTH, "Strength: full body", 60, legs=True), 0, ("Evening", "17:45"), True),
+            _p(_s("strength-2", STRENGTH, "Strength: full body", 60, legs=True), 1, ("Morning", "6:00"), True),
+            _p(_s("run-3", RUN, "Easy run with strides", 40), 1, ("Morning", "7:15"), False),
+            _p(_s("swim-3", SWIM, "Threshold swim (CSS)", 60, HARD, key=True), 2, ("Morning", "6:00"), True),
+            _p(_s("bike-2", BIKE, "Sweet-spot intervals", 75, HARD, key=True), 2, ("Evening", "18:00"), True),
+            _p(_s("run-2", RUN, "Tempo run", 50, HARD), 3, ("Morning", "6:00"), True),
+            _p(_s("bike-3", BIKE, "Cadence and recovery", 60), 4, ("Morning", "6:00"), True),
+            _p(long_ride, 5, ("Morning", "7:00"), True, minutes=156),
+            _p(_s("run-1", RUN, "Long run", 95, key=True, long=True), 6, ("Morning", "7:15"), False),
         ],
         fixed=[*tournament, *blocked],
         dropped=[
@@ -303,9 +353,8 @@ def week_15() -> tuple[Schedule, WeekEdits]:
         optimal=True,
     )
     edits = WeekEdits(
-        activities=[Occurrence(activity="hockey-tournament", weekday=d, slot=PM, minutes=180) for d in (1, 3)],
-        blocked=[BlockedSlot(weekday=d, slot=MID) for d in (2, 3, 4)]
-        + [BlockedSlot(weekday=d, slot=s) for d in (5, 6) for s in (MID, PM)],
+        activities=[Occurrence(activity="hockey-tournament", weekday=d, start=time(18), minutes=180) for d in (1, 3)],
+        blocked=[BlockedTime(weekday=d, start=time(10), end=time(20)) for d in (5, 6)],
     )
     return schedule, edits
 
@@ -429,7 +478,6 @@ def _local(day: date, hour: int, minute: int = 0) -> datetime:
     return datetime.combine(day, time(hour, minute), TZ)
 
 
-SLOT_START = {AM: (6, 30), MID: (12, 0), PM: (18, 0)}
 SPORT_TYPE = {SWIM: "lap_swimming", BIKE: "indoor_cycling", RUN: "running", STRENGTH: "strength_training"}
 
 
@@ -471,7 +519,7 @@ def _history_activities(store: Store, today: date) -> list[Activity]:
     day = plan_start - timedelta(days=sum(n for n, _ in PRE_PLAN))
     for n, tss in PRE_PLAN:
         for _ in range(n):
-            out.append(_scored(_activity(BIKE, f"pre-{day.isoformat()}", "Easy ride", day, AM, 60), tss))
+            out.append(_scored(_activity(BIKE, f"pre-{day.isoformat()}", "Easy ride", day, time(6, 30), 60), tss))
             day += timedelta(days=1)
     for monday, schedule in sorted(store.schedules().items()):
         if monday >= WEEK_13 or monday >= today:
@@ -489,7 +537,7 @@ def _history_activities(store: Store, today: date) -> list[Activity]:
             for p in sessions:
                 minutes = round(p.minutes * scale)
                 sid = f"{monday.isoformat()}-{p.session.id}"
-                done.append(_activity(p.session.sport, sid, p.session.name, day, p.slot, minutes))
+                done.append(_activity(p.session.sport, sid, p.session.name, day, p.start, minutes))
             # Strength scores by its length alone: no longer than leaves the rest of the day's stress to the others.
             left = target
             for p in strength:
@@ -497,14 +545,14 @@ def _history_activities(store: Store, today: date) -> list[Activity]:
                 minutes = min(minutes, round(left * 0.6 / STRENGTH_TSS_PER_HOUR * 60)) if sessions else minutes
                 left -= minutes / 60 * STRENGTH_TSS_PER_HOUR
                 out.append(
-                    _activity(STRENGTH, f"{monday.isoformat()}-{p.session.id}", "Strength", day, p.slot, minutes)
+                    _activity(STRENGTH, f"{monday.isoformat()}-{p.session.id}", "Strength", day, p.start, minutes)
                 )
             total = sum(a.duration_s for a in done)
             out += [_scored(a, left * a.duration_s / total) for a in done]
     out = [replace(a, calories=round(a.duration_s / 60 * KCAL_PER_MINUTE)) for a in out]
     if today > WEEK_13:
-        out.append(_activity(STRENGTH, "w13-strength-1", "Strength", WEEK_13, PM, 35))
-        swim = _activity(SWIM, "w13-swim-2", "Pool swim", WEEK_13 + timedelta(days=1), AM, 58, start=(6, 40))
+        out.append(_activity(STRENGTH, "w13-strength-1", "Strength", WEEK_13, time(17, 45), 35))
+        swim = _activity(SWIM, "w13-swim-2", "Pool swim", WEEK_13 + timedelta(days=1), time(6, 0), 58)
         out.append(replace(swim, distance_m=2750, avg_hr=138))
     # Scenarios after the design date (low-readiness, long-day, rest-day): those days done as planned.
     for monday, schedule in sorted(store.schedules().items()):
@@ -516,7 +564,7 @@ def _history_activities(store: Store, today: date) -> list[Activity]:
                 continue  # done above
             out.append(
                 _activity(
-                    p.session.sport, f"{monday.isoformat()}-{p.session.id}", p.session.name, day, p.slot, p.minutes
+                    p.session.sport, f"{monday.isoformat()}-{p.session.id}", p.session.name, day, p.start, p.minutes
                 )
             )
     return out
@@ -532,8 +580,8 @@ def _swim_laps() -> dict:
     return {"distance_m": 2750.0, "laps": [list(lap) for lap in laps]}
 
 
-def _activity(sport: Sport, sid: str, name: str, day: date, slot: SlotName, minutes: int, start=None) -> Activity:
-    hour, minute = start or SLOT_START[slot]
+def _activity(sport: Sport, sid: str, name: str, day: date, at: time, minutes: int) -> Activity:
+    hour, minute = at.hour, at.minute
     return Activity(
         source=garmin.SOURCE,
         source_id=sid,
@@ -748,7 +796,8 @@ def _red_sunday(store: Store) -> None:
             reason="Readiness was red: HRV is below its normal range and resting heart rate is up.",
             session=p.session.id,
             weekday=6,
-            slot=p.slot,
+            window=p.window,
+            start=p.start,
             indoor=p.indoor,
             was=f"{p.session.name.lower()} ({p.minutes} min, hard)",
         )
@@ -966,8 +1015,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.close()
         return scenario
     _solve_season(store, {WEEK_13: w13, WEEK_15: w15, WEEK_16: week_16()})
-    if variant == "low-readiness":
-        red_wednesday(w13, e13)
+    if variant in ("low-readiness", "windows-changed"):
+        (red_wednesday if variant == "low-readiness" else thursday_windows)(w13, e13)
         store.save_schedule(w13)
         store.save_edits(WEEK_13, e13)
 

@@ -297,7 +297,7 @@ def test_settings_offer_the_synced_test_results_and_use_them(tmp_path):
         ensure_solved(store, today, through=test_week)
         schedule = store.schedule(test_week)
         bike = next(p for p in schedule.placements if p.session.name == TESTS[Sport.BIKE])
-        start = datetime.combine(test_week + timedelta(days=bike.day), store.settings().slot_times[bike.slot].start)
+        start = datetime.combine(test_week + timedelta(days=bike.day), bike.start)
         start = start.replace(tzinfo=store.settings().zone()).astimezone(UTC)
         ride = [
             {"timestamp": start + timedelta(seconds=i), "power": 270 if 900 <= i < 2100 else 150}

@@ -83,16 +83,32 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .zones td:first-child { font-weight: 650; }
 
 /* Weekly routine and facilities */
-.slots-table td, .slots-table th { white-space: nowrap; }
-.slots-table td.strong .badge { margin-left: 4px; }
-.slots-table .input { min-height: 38px; width: 5.5em; }
 .table .input.hours { width: 100%; min-width: 9em; }
 #facilities .table td, #facilities .table th { white-space: nowrap; }
 #facilities .select { field-sizing: content; }
 .facility-hint { margin-top: var(--s2); }
-.routine-actions { align-items: flex-start; margin-top: var(--s3); }
-.routine-more > summary { list-style: none; display: inline-flex; }
-.routine-more > summary::-webkit-details-marker { display: none; }
+.routine-more > summary, .add-window > summary { list-style: none; display: inline-flex; }
+.routine-more > summary::-webkit-details-marker, .add-window > summary::-webkit-details-marker { display: none; }
+.routine-new { margin-top: var(--s2); }
+.add-window > summary { margin-top: var(--s2); }
+.add-window[open] > .win-row { margin-top: var(--s2); }
+/* Training windows (docs/design/screens/settings.html #routine) */
+.week-strip { display: grid; gap: 4px; font-size: var(--text-xs); color: var(--muted); }
+.ws-row { display: grid; grid-template-columns: 36px 1fr; align-items: center; }
+.ws-scale { position: relative; height: 16px; }
+.ws-scale > span { position: absolute; left: calc((var(--at) - 5) / 17 * 100%); transform: translateX(-50%); white-space: nowrap; }
+.ws-day { font-weight: 600; }
+.ws-track { position: relative; height: 18px; border-radius: 4px; background: var(--surface-2); }
+.ws-win { position: absolute; top: 0; bottom: 0; left: calc((var(--from) - 5) / 17 * 100%); width: calc((var(--to) - var(--from)) / 17 * 100%); border-radius: 4px; background: var(--accent-soft); border: 1px solid var(--accent); }
+.win-list { display: grid; gap: var(--s2); }
+.win-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.win-row .input.name { width: 9em; }
+.win-row .input.time { width: 4.8em; min-height: 40px; font-variant-numeric: tabular-nums; }
+.win-row .len { color: var(--muted); font-size: var(--text-sm); min-width: 3.5em; }
+.win-row .btn-quiet { color: var(--muted); }
+.sub h4 .muted { font-weight: 400; margin-left: var(--s1); }
+.exception { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
+.exception + .exception { margin-top: var(--s3); }
 .routine-more[open] { flex-basis: 100%; }
 .routine-more[open] > summary { margin-bottom: var(--s3); }
 .routine-new { flex-wrap: wrap; }

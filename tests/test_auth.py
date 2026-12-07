@@ -34,7 +34,9 @@ def test_pages_and_forms_need_a_session(client):
         assert r.status_code == 303, path
         assert r.headers["location"].startswith("/sign-in"), path
     assert client.get("/season", follow_redirects=False).headers["location"] == "/sign-in?next=%2Fseason"
-    r = client.post("/week/2027-01-11/blocked/add", data={"weekday": "6", "slot": "am"}, follow_redirects=False)
+    r = client.post(
+        "/week/2027-01-11/blocked/add", data={"weekday": "6", "start": "7:00", "end": "9:00"}, follow_redirects=False
+    )
     assert r.status_code == 303 and r.headers["location"].startswith("/sign-in")
     assert client.app.state.store.edits(date(2027, 1, 11)).blocked == []
     assert client.get("/api/jobs").status_code == 401
@@ -116,7 +118,7 @@ def test_the_password_is_stored_as_an_argon2_hash(client):
 
 def test_cross_site_form_posts_are_refused(client):
     sign_in(client)
-    form = {"weekday": "6", "slot": "am"}
+    form = {"weekday": "6", "start": "7:00", "end": "9:00"}
     for headers in (
         {"sec-fetch-site": "cross-site"},
         {"sec-fetch-site": "same-site"},

@@ -60,11 +60,13 @@ def format_ranges(ranges: list[TimeRange]) -> str:
 
 
 def parse_clock(text: str) -> time:
-    """ "6", "6:30", "06:30" or "6h30" as a time of day."""
+    """ "6", "6:30", "06:30", "06:30:00" (a time field) or "6h30" as a time of day."""
     cleaned = text.strip().lower().replace("h", ":").replace(".", ":")
-    hours, _, minutes = cleaned.partition(":")
+    parts = cleaned.split(":")
     try:
-        return time(int(hours), int(minutes or 0))
+        if len(parts) > 3 or (len(parts) == 3 and int(parts[2])):
+            raise ValueError(text)
+        return time(int(parts[0]), int(parts[1] or 0) if len(parts) > 1 else 0)
     except ValueError as e:
         raise ValueError(f"{text.strip() or 'An empty time'} is not a time of day. Write it like 6:30.") from e
 
@@ -155,7 +157,7 @@ def _ticked(day, slot: SlotName, place: Facility) -> bool:
     cfg = day.get(slot, day.get(slot.value))
     if isinstance(cfg, dict):
         return bool(cfg.get(place.value)) and bool(cfg.get("minutes", 1))
-    return bool(cfg is not None and getattr(cfg, place.value, False) and cfg.minutes)
+    return bool(cfg is not None and getattr(cfg, place.value, False) and getattr(cfg, "minutes", 0))
 
 
 def facilities_from_slot_flags(slots: list, slot_times: dict[SlotName, TimeRange]) -> dict[str, dict]:
@@ -175,17 +177,167 @@ def facilities_from_slot_flags(slots: list, slot_times: dict[SlotName, TimeRange
     return result
 
 
-class SlotSettings(BaseModel):
-    """One time slot on one weekday: how long it is and what is open.
+class Window(TimeRange):
+    """A training window: a named stretch of a day the athlete can train in, for example Morning 5:45–8:30.
 
-    What is open follows ``Settings.facilities`` and ``Settings.slot_times``: the flags are worked out from
-    them whenever settings are validated.
+    The plan puts sessions inside it one after another, each with a start time, with a changeover between them.
     """
 
-    minutes: int = Field(ge=0, le=600)
-    pool: bool = False
-    gym: bool = False
-    track: bool = False
+    name: str = Field(min_length=1, max_length=30)
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("A window needs a name.")
+        return value
+
+    @property
+    def span(self) -> TimeRange:
+        return TimeRange(start=self.start, end=self.end)
+
+
+def _window(name: str, start: str, end: str) -> Window:
+    return Window(name=name, start=parse_clock(start), end=parse_clock(end))
+
+
+def check_windows(windows: list[Window], where: str = "A day") -> list[Window]:
+    """Sorted by start time; two windows on one day neither overlap nor share a name."""
+    ordered = sorted(windows, key=lambda w: w.start)
+    for earlier, later in zip(ordered, ordered[1:], strict=False):
+        if later.start < earlier.end:
+            raise ValueError(f"{where}: {earlier.name} and {later.name} overlap.")
+    names = [w.name.lower() for w in ordered]
+    if len(set(names)) != len(names):
+        raise ValueError(f"{where}: two windows share a name.")
+    return ordered
+
+
+class WindowMode(StrEnum):
+    """How the athlete sets windows in Settings: the same every day, weekdays and weekends, or each day."""
+
+    EVERY_DAY = "every_day"
+    GROUPS = "groups"
+    EACH_DAY = "each_day"
+
+
+class Routine(BaseModel):
+    """The training windows of a usual week.
+
+    ``weekdays`` holds Monday to Friday (every day, in ``every_day`` mode) and ``weekends`` Saturday and Sunday.
+    ``days`` holds the days that differ from their group by weekday number (every day, in ``each_day`` mode).
+    A day with no windows gets no sessions.
+    """
+
+    mode: WindowMode = WindowMode.GROUPS
+    weekdays: list[Window] = Field(default_factory=list)
+    weekends: list[Window] = Field(default_factory=list)
+    days: dict[int, list[Window]] = Field(default_factory=dict)
+
+    @field_validator("weekdays", "weekends")
+    @classmethod
+    def _ordered(cls, value: list[Window], info) -> list[Window]:
+        return check_windows(value, "Weekdays" if info.field_name == "weekdays" else "Weekends")
+
+    @field_validator("days")
+    @classmethod
+    def _ordered_days(cls, value: dict[int, list[Window]]) -> dict[int, list[Window]]:
+        out = {}
+        for day, windows in sorted(value.items()):
+            if not 0 <= day <= 6:
+                raise ValueError(f"No weekday {day}.")
+            out[day] = check_windows(windows, DAY_NAMES[day])
+        return out
+
+    def group(self, day: int) -> list[Window]:
+        """The windows of the day's group (weekdays or weekends; every day in ``every_day`` mode)."""
+        return self.weekdays if self.mode is WindowMode.EVERY_DAY or day < 5 else self.weekends
+
+    def on(self, day: int) -> list[Window]:
+        """The day's windows, in order."""
+        if day in self.days:
+            return self.days[day]
+        if self.mode is WindowMode.EACH_DAY:
+            return []
+        return self.group(day)
+
+    def week(self) -> list[list[Window]]:
+        return [self.on(d) for d in range(7)]
+
+
+def default_routine() -> Routine:
+    """Morning, midday and evening, the slots every athlete had before training windows."""
+    return Routine(
+        weekdays=[
+            _window("Morning", "6:00", "7:15"),
+            _window("Midday", "12:00", "13:00"),
+            _window("Evening", "17:00", "19:00"),
+        ],
+        weekends=[
+            _window("Morning", "7:00", "12:00"),
+            _window("Midday", "12:30", "14:00"),
+            _window("Evening", "17:00", "19:00"),
+        ],
+    )
+
+
+def routine_from_slots(slots: list, slot_times: dict[SlotName, TimeRange]) -> Routine:
+    """The routine for settings saved before training windows: each slot with free time becomes a window named
+    after it, starting at the slot's start (or where the previous one ends) and as long as its free minutes."""
+    days: list[list[Window]] = []
+    for d in range(7):
+        day = slots[d] if d < len(slots) and isinstance(slots[d], dict) else {}
+        windows: list[Window] = []
+        for slot in SlotName:
+            cfg = day.get(slot, day.get(slot.value))
+            minutes = cfg.get("minutes", 0) if isinstance(cfg, dict) else getattr(cfg, "minutes", 0)
+            if not minutes:
+                continue
+            begin = _minutes(slot_times[slot].start)
+            if windows:
+                begin = max(begin, _minutes(windows[-1].end))
+            finish = min(begin + int(minutes), 23 * 60 + 59)
+            if finish <= begin:
+                continue
+            windows.append(Window(name=SLOT_LABELS[slot], start=_clock(begin), end=_clock(finish)))
+        days.append(windows)
+    return routine_of(days)
+
+
+def routine_of(days: list[list[Window]]) -> Routine:
+    """A routine holding these windows per day: each group takes its most common day, the rest differ."""
+
+    def key(windows: list[Window]) -> str:
+        return "|".join(f"{w.name}{w.start}{w.end}" for w in windows)
+
+    groups = {}
+    for name, members in (("weekdays", range(5)), ("weekends", range(5, 7))):
+        keys = [key(days[d]) for d in members]
+        usual = max(keys, key=lambda k: (keys.count(k), -keys.index(k)))
+        groups[name] = days[members[keys.index(usual)]]
+    differ = {d: days[d] for d in range(7) if key(days[d]) != key(groups["weekdays" if d < 5 else "weekends"])}
+    return Routine(weekdays=groups["weekdays"], weekends=groups["weekends"], days=differ)
+
+
+def _clock(minutes: int) -> time:
+    return time(minutes // 60, minutes % 60)
+
+
+def window_named(windows: list[Window], name: str) -> Window | None:
+    return next((w for w in windows if w.name == name), None)
+
+
+def window_at(windows: list[Window], t: time) -> Window | None:
+    """The window a clock time falls in, or the nearest one (None on a day without windows)."""
+    if not windows:
+        return None
+    m = _minutes(t)
+
+    def distance(w: Window) -> int:
+        return max(_minutes(w.start) - m, m - _minutes(w.end) + 1, 0)
+
+    return min(windows, key=distance)
 
 
 class ActivityIntensity(StrEnum):
@@ -195,11 +347,21 @@ class ActivityIntensity(StrEnum):
 
 
 class ActivityTime(BaseModel):
-    """A usual time for an other activity: a weekday and a slot, and its clock time if the athlete gave one."""
+    """A usual time for an other activity: a weekday and its start time."""
 
     weekday: int = Field(ge=0, le=6)
-    slot: SlotName
-    start: time | None = None
+    start: time
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_slot(cls, data):
+        # Saved before start times: a slot, and a clock time only if the athlete gave one.
+        if isinstance(data, dict) and "slot" in data:
+            data = dict(data)
+            slot = data.pop("slot")
+            if not data.get("start"):
+                data["start"] = default_slot_times()[SlotName(slot)].start
+        return data
 
 
 class OtherActivity(BaseModel):
@@ -250,6 +412,25 @@ def legacy_hockey_activities(events: list[dict]) -> list[dict]:
             }
         )
     return activities
+
+
+def legacy_slot_times(saved) -> dict[SlotName, TimeRange]:
+    """The slots' clock times as saved before training windows, or the defaults."""
+    if not saved:
+        return default_slot_times()
+    times = default_slot_times()
+    for k, v in saved.items():
+        times[SlotName(k)] = v if isinstance(v, TimeRange) else TimeRange.model_validate(v)
+    return times
+
+
+def _time_from_slot(t, times: dict[SlotName, TimeRange]):
+    if isinstance(t, dict) and "slot" in t:
+        t = dict(t)
+        slot = SlotName(t.pop("slot"))
+        if not t.get("start"):
+            t["start"] = times[slot].start
+    return t
 
 
 class StrengthSplit(StrEnum):
@@ -365,26 +546,6 @@ class Location(BaseModel):
         return f"{lat}, {lon}"
 
 
-def _weekday_slots() -> dict[SlotName, SlotSettings]:
-    return {
-        SlotName.AM: SlotSettings(minutes=75, pool=True, gym=True),
-        SlotName.MID: SlotSettings(minutes=60, pool=True, gym=True),
-        SlotName.PM: SlotSettings(minutes=120, gym=True, track=True),
-    }
-
-
-def _weekend_slots() -> dict[SlotName, SlotSettings]:
-    return {
-        SlotName.AM: SlotSettings(minutes=300, pool=True, gym=True),
-        SlotName.MID: SlotSettings(minutes=90, gym=True, track=True),
-        SlotName.PM: SlotSettings(minutes=120, gym=True),
-    }
-
-
-def default_slots() -> list[dict[SlotName, SlotSettings]]:
-    return [_weekday_slots() for _ in range(5)] + [_weekend_slots() for _ in range(2)]
-
-
 def default_activities() -> list[OtherActivity]:
     return [
         OtherActivity(
@@ -393,7 +554,7 @@ def default_activities() -> list[OtherActivity]:
             intensity=ActivityIntensity.HARD,
             legs=True,
             minutes=75,
-            times=[ActivityTime(weekday=3, slot=SlotName.PM)],
+            times=[ActivityTime(weekday=3, start=time(17))],
         ),
         OtherActivity(
             id=LEGACY_HOCKEY["practice"],
@@ -401,7 +562,7 @@ def default_activities() -> list[OtherActivity]:
             intensity=ActivityIntensity.MODERATE,
             legs=True,
             minutes=75,
-            times=[ActivityTime(weekday=1, slot=SlotName.PM)],
+            times=[ActivityTime(weekday=1, start=time(17))],
         ),
     ]
 
@@ -461,10 +622,11 @@ class Settings(BaseModel):
     split_base: tuple[float, float, float] | None = None
     split_build: tuple[float, float, float] | None = None
     split_peak: tuple[float, float, float] | None = None
-    slots: list[dict[SlotName, SlotSettings]] = Field(default_factory=default_slots)
-    # When each slot is in clock time, and when each place is open. Together they set each slot's
-    # pool, gym and track flags.
-    slot_times: dict[SlotName, TimeRange] = Field(default_factory=default_slot_times)
+    # The training windows of a usual week; each week can change a day's windows (`planner.WeekEdits.windows`).
+    routine: Routine = Field(default_factory=default_routine)
+    # Minutes between two sessions, or a session and an other activity, in one window.
+    changeover_minutes: int = Field(default=10, ge=0, le=60)
+    # When each place is open. A pool, gym or track session fits inside the opening hours and its window.
     facilities: dict[Facility, FacilityHours] = Field(default_factory=default_facilities)
     activities: list[OtherActivity] = Field(default_factory=default_activities)
     # Strength sessions in a full week; the phases lower it (see `plan._strength`).
@@ -477,6 +639,7 @@ class Settings(BaseModel):
     # treadmill, runs can go indoors in any slot; without one they need a track or a gym.
     home_trainer: bool = True
     home_treadmill: bool = False
+    # Other activities count.
     max_sessions_per_day: int = Field(default=3, ge=1, le=4)
     penalties: Penalties = Field(default_factory=Penalties)
     weather: WeatherThresholds = Field(default_factory=WeatherThresholds)
@@ -539,60 +702,49 @@ class Settings(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _migrate_facility_hours(cls, data):
-        # Settings saved before opening hours ticked pool, gym and track per slot and day.
-        if isinstance(data, dict) and "facilities" not in data and "slots" in data:
-            data = dict(data)
-            saved = data.get("slot_times")
-            times = (
-                {SlotName(k): TimeRange.model_validate(v) for k, v in saved.items()} if saved else default_slot_times()
-            )
-            data["facilities"] = facilities_from_slot_flags(data["slots"], times)
+    def _migrate_slots(cls, data):
+        # Settings saved before training windows had three fixed slots per day, each with its free minutes,
+        # and the slots' clock times. Before opening hours, they also ticked pool, gym and track per slot.
+        if not isinstance(data, dict) or ("slots" not in data and "slot_times" not in data):
+            return data
+        data = dict(data)
+        times = legacy_slot_times(data.pop("slot_times", None))
+        slots = data.pop("slots", None)
+        if slots is not None and "facilities" not in data:
+            data["facilities"] = facilities_from_slot_flags(slots, times)
+        if slots is not None and "routine" not in data:
+            data["routine"] = routine_from_slots(slots, times)
+        if "hockey" in data and "activities" not in data:
+            hockey = data.pop("hockey")
+            data["activities"] = legacy_hockey_activities(hockey if isinstance(hockey, list) else [])
+        activities = []
+        for a in data.get("activities") or []:
+            if isinstance(a, dict):
+                a = {**a, "times": [_time_from_slot(t, times) for t in a.get("times", [])]}
+            activities.append(a)
+        if "activities" in data:
+            data["activities"] = activities
         return data
 
-    @model_validator(mode="after")
-    def _open_slots(self) -> Settings:
-        # Each slot's pool, gym and track flags follow the opening hours.
-        for day, slots in enumerate(self.slots):
-            for slot, cfg in slots.items():
-                window = self.slot_times[slot]
-                for place in Facility:
-                    hours = self.facilities.get(place)
-                    is_open = hours is not None and any(r.overlap(window) >= MIN_OPEN_MINUTES for r in hours.on(day))
-                    setattr(cfg, place.value, is_open)
-        return self
+    def windows(self, day: int) -> list[Window]:
+        """The day's windows in a usual week, in order."""
+        return self.routine.on(day)
 
-    @field_validator("slot_times")
-    @classmethod
-    def _slots_in_order(cls, value: dict[SlotName, TimeRange]) -> dict[SlotName, TimeRange]:
-        if set(value) != set(SlotName):
-            raise ValueError("Each slot needs its hours.")
-        ordered = [value[s] for s in SlotName]
-        for earlier, later in zip(ordered, ordered[1:], strict=False):
-            if later.start < earlier.end:
-                raise ValueError("Morning, midday and evening must follow each other without overlapping.")
-        return value
-
-    def open_minutes(self, day: int, slot: SlotName, place: Facility) -> int:
-        """The longest stretch a place is open inside a slot's hours on a weekday, in minutes (0: closed).
-
-        A session there has to fit in it, so a 75-minute swim doesn't land where the pool opens for an hour.
-        """
+    def open_ranges(self, day: int, span: TimeRange, place: Facility) -> list[TimeRange]:
+        """When a place is open inside ``span`` on a weekday: a session there fits inside one of these."""
         hours = self.facilities.get(place)
         if hours is None:
-            return 0
-        window = self.slot_times[slot]
-        return max((r.overlap(window) for r in hours.on(day)), default=0)
+            return []
+        out = []
+        for r in hours.on(day):
+            start, end = max(r.start, span.start), min(r.end, span.end)
+            if end > start:
+                out.append(TimeRange(start=start, end=end))
+        return out
 
-    def slot_at(self, t: time) -> SlotName:
-        """The slot a clock time falls in, or the nearest one."""
-        m = _minutes(t)
-
-        def distance(slot: SlotName) -> int:
-            r = self.slot_times[slot]
-            return max(_minutes(r.start) - m, m - _minutes(r.end) + 1, 0)
-
-        return min(SlotName, key=distance)
+    def open_minutes(self, day: int, span: TimeRange, place: Facility) -> int:
+        """The longest stretch a place is open inside ``span`` on a weekday, in minutes (0: closed)."""
+        return max((r.minutes for r in self.open_ranges(day, span, place)), default=0)
 
     @field_validator("weaker_sports")
     @classmethod

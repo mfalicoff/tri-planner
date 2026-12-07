@@ -1,24 +1,59 @@
-"""Weekly scheduler: places a week's sessions into day and time slots with OR-Tools CP-SAT.
+"""Weekly scheduler: places a week's sessions in the athlete's training windows with OR-Tools CP-SAT.
 
-Hard rules are constraints. Soft rules are penalties in the objective. Every session may be
-dropped at a cost equal to its priority, so the solver always returns a week, and says what
-it gave up.
+Each day has its windows (`settings.Window`). A window holds any number of sessions one after another, each with
+a start time, with the changeover between them; other activities and blocked time sit in the day at their own times.
+Hard rules are constraints. Soft rules are penalties in the objective. Every session may be dropped at a cost
+equal to its priority, so the solver always returns a week, and says what it gave up.
+
+Start times are on a 5-minute grid. Each way a session can happen (day, window, length, indoors or out, and for
+outdoor sessions a stretch of start times with the same forecast) is one option with its own start variable,
+limited to the starts where the session fits the window and, at a pool, gym or track, the opening hours. The
+solver picks options and orders them; the start times are then packed as early as each window allows.
 """
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from enum import StrEnum
 
 from ortools.sat.python import cp_model
 
 from .plan import Session, Sport
-from .settings import DAY_NAMES, SLOT_LABELS, ActivityIntensity, Facility, Settings, SlotName
+from .settings import (
+    DAY_NAMES,
+    ActivityIntensity,
+    Facility,
+    Settings,
+    SlotName,
+    TimeRange,
+    Window,
+    default_slot_times,
+    format_clock,
+    window_at,
+)
 
-SLOTS = [SlotName.AM, SlotName.MID, SlotName.PM]
 SHORT_FACTOR = 0.8
+# Start times are multiples of this many minutes.
+GRID = 5
+DAY_MINUTES = 24 * 60
+
+
+def minute_of(t: time) -> int:
+    return t.hour * 60 + t.minute
+
+
+def clock(minutes: int) -> time:
+    minutes = max(0, min(minutes, DAY_MINUTES - 1))
+    return time(minutes // 60, minutes % 60)
+
+
+def _time(value) -> time | None:
+    if value is None or isinstance(value, time):
+        return value
+    return time.fromisoformat(value)
 
 
 class FixedKind(StrEnum):
@@ -29,15 +64,23 @@ class FixedKind(StrEnum):
 
 @dataclass(frozen=True)
 class FixedEvent:
-    """Something already in a slot: an other activity, the race, or blocked time."""
+    """Something already in the day at its own time: an other activity, the race, or blocked time."""
 
     day: int
-    slot: SlotName
+    start: time
+    minutes: int
     kind: FixedKind
     label: str
-    minutes: int = 0
     intensity: ActivityIntensity | None = None
     legs: bool = False
+
+    @property
+    def end(self) -> time:
+        return clock(minute_of(self.start) + self.minutes)
+
+    @property
+    def span(self) -> TimeRange:
+        return TimeRange(start=self.start, end=max(self.end, clock(minute_of(self.start) + 1)))
 
     @property
     def hard(self) -> bool:
@@ -55,7 +98,7 @@ class FixedEvent:
 
     @classmethod
     def from_dict(cls, d: dict) -> FixedEvent:
-        """Read a stored event, including ones saved as hockey games and practices."""
+        """Read a stored event, including ones saved in a slot, and as hockey games and practices."""
         d = dict(d)
         kind = d.pop("kind")
         intensity = d.pop("intensity", None)
@@ -63,8 +106,13 @@ class FixedEvent:
             kind = FixedKind.ACTIVITY
             intensity = ActivityIntensity.HARD if d.get("label", "").endswith("game") else ActivityIntensity.MODERATE
             d["legs"] = True
+        if "slot" in d:  # saved before training windows: the slot's hours
+            hours = default_slot_times()[SlotName(d.pop("slot"))]
+            d["start"] = hours.start
+            if kind == FixedKind.BLOCKED or not d.get("minutes"):
+                d["minutes"] = hours.minutes
         return cls(
-            **{**d, "slot": SlotName(d["slot"])},
+            **{**d, "start": _time(d["start"]), "minutes": int(d.get("minutes", 0))},
             kind=FixedKind(kind),
             intensity=ActivityIntensity(intensity) if intensity else None,
         )
@@ -93,7 +141,8 @@ class DayBefore:
 class Placement:
     session: Session
     day: int
-    slot: SlotName
+    window: str
+    start: time
     minutes: int
     indoor: bool
     shortened: bool
@@ -104,8 +153,60 @@ class Placement:
     weather_reason: str | None = None
     # Where the session was before the weather moved it, so Undo can put it back.
     was_day: int | None = None
-    was_slot: str | None = None
+    was_window: str | None = None
+    was_start: time | None = None
     was_indoor: bool | None = None
+    # Set when the athlete changed a day's windows for the week and that moved or shortened the session:
+    # "Moved" or "Shorter", and from what ("was 6:00", "was 60 min at 19:15").
+    mark: str | None = None
+    mark_from: str | None = None
+
+    @property
+    def end(self) -> time:
+        return clock(minute_of(self.start) + self.minutes)
+
+    @property
+    def span(self) -> TimeRange:
+        return TimeRange(start=self.start, end=max(self.end, clock(minute_of(self.start) + 1)))
+
+    @property
+    def pin(self) -> Pin:
+        return Pin(self.day, self.window, self.start, self.minutes, self.indoor)
+
+    @classmethod
+    def from_dict(cls, d: dict, session: Session) -> Placement:
+        """Read a stored placement, including ones saved in a slot before training windows."""
+        d = {**d, "session": session}
+        if "slot" in d:
+            slot = SlotName(d.pop("slot"))
+            d["window"] = LEGACY_WINDOW_NAMES[slot]
+            d["start"] = default_slot_times()[slot].start
+        was_slot = d.pop("was_slot", None)
+        if was_slot:
+            d["was_window"] = LEGACY_WINDOW_NAMES[SlotName(was_slot)]
+            d["was_start"] = default_slot_times()[SlotName(was_slot)].start
+        d["start"] = _time(d["start"])
+        d["was_start"] = _time(d.get("was_start"))
+        return cls(**d)
+
+
+# The windows the three slots became (`settings.routine_from_slots`).
+LEGACY_WINDOW_NAMES = {SlotName.AM: "Morning", SlotName.MID: "Midday", SlotName.PM: "Evening"}
+
+
+@dataclass(frozen=True)
+class Pin:
+    """A session held at one place: its day, window, start time, length and whether indoors (None: either)."""
+
+    day: int
+    window: str
+    start: time
+    minutes: int | None = None
+    indoor: bool | None = None
+
+    @property
+    def place(self) -> tuple[int, str]:
+        return (self.day, self.window)
 
 
 @dataclass
@@ -119,14 +220,19 @@ class Schedule:
     optimal: bool
     before: DayBefore | None = None
 
-    def at(self, day: int, slot: SlotName) -> Placement | FixedEvent | None:
-        for p in self.placements:
-            if p.day == day and p.slot == slot:
-                return p
-        for f in self.fixed:
-            if f.day == day and f.slot == slot:
-                return f
-        return None
+    def on(self, day: int) -> list[Placement | FixedEvent]:
+        """Everything on a day, in time order."""
+        items: list[Placement | FixedEvent] = [p for p in self.placements if p.day == day]
+        items += [f for f in self.fixed if f.day == day]
+        return sorted(items, key=lambda i: minute_of(i.start))
+
+    def in_window(self, day: int, window: Window) -> list[Placement | FixedEvent]:
+        """The sessions placed in a window, and the events that start inside it, in time order."""
+        return [
+            i
+            for i in self.on(day)
+            if (i.window == window.name if isinstance(i, Placement) else window.start <= i.start < window.end)
+        ]
 
     @property
     def planned_minutes(self) -> int:
@@ -137,37 +243,41 @@ class Schedule:
 class _Option:
     session: Session
     day: int
-    slot: SlotName
+    window: str
     minutes: int
     indoor: bool
     shortened: bool
     weather: int
     cost: int
+    # The start times it may take, in minutes after midnight.
+    starts: tuple[int, ...]
 
 
 @dataclass
 class ScheduleRequest:
     week_start: date
     sessions: list[Session]
+    # The week's windows, Monday first (`Settings.windows`, with the week's own changes).
+    windows: list[list[Window]] = field(default_factory=list)
     fixed: list[FixedEvent] = field(default_factory=list)
-    # Penalty for being outdoors in each (day, slot), already scaled for forecast distance.
-    weather: dict[tuple[int, SlotName], int] = field(default_factory=dict)
-    # Where the last solve put each session, to keep the week stable.
-    previous: dict[str, tuple[int, SlotName]] = field(default_factory=dict)
-    # Sessions already done, pinned to where they happened.
-    locked: dict[str, tuple[int, SlotName]] = field(default_factory=dict)
-    # Whether a locked session was indoors, so it stays where it was (missing: either).
-    locked_indoor: dict[str, bool] = field(default_factory=dict)
-    # Sessions the athlete kept where they were by undoing a change the app made: (day, slot, indoor). A kept
-    # session goes only there, with no weather or move penalty, even on a day that is over (a missed session put
-    # back). A place now taken by a fixed event is ignored.
-    kept: dict[str, tuple[int, SlotName, bool]] = field(default_factory=dict)
+    # Penalty for being outdoors in each (day, hour), already scaled for forecast distance.
+    weather: dict[tuple[int, int], int] = field(default_factory=dict)
+    # Where the last solve put each session (day, window), to keep the week stable.
+    previous: dict[str, tuple[int, str]] = field(default_factory=dict)
+    # Sessions already done, pinned to where and when they happened.
+    locked: dict[str, Pin] = field(default_factory=dict)
+    # Sessions the athlete kept where they were by undoing a change the app made. A kept session goes only
+    # there, with no weather or move penalty, even on a day that is over (a missed session put back). A place now
+    # taken by a fixed event is ignored.
+    kept: dict[str, Pin] = field(default_factory=dict)
     # Days that take no hard session (low readiness), unless one is already done there.
     easy_days: set[int] = field(default_factory=set)
     # Days before this one are in the past: nothing new is placed there.
     first_open_day: int = 0
     # The last day of the previous week, so rules hold across the boundary.
     before: DayBefore | None = None
+    # Minutes between two things in a day.
+    changeover: int = 10
 
 
 def _uses(session: Session) -> set[Sport]:
@@ -176,93 +286,122 @@ def _uses(session: Session) -> set[Sport]:
     return {session.sport}
 
 
-def indoor_run_ok(settings: Settings, day: int, slot: SlotName) -> bool:
-    """A run can go indoors: a treadmill at home, or a track or gym open in the slot."""
-    cfg = settings.slots[day][slot]
-    return settings.home_treadmill or cfg.track or cfg.gym
+def _merged(ranges: list[TimeRange]) -> list[TimeRange]:
+    out: list[TimeRange] = []
+    for r in sorted(ranges, key=lambda r: r.start):
+        if out and r.start <= out[-1].end:
+            if r.end > out[-1].end:
+                out[-1] = TimeRange(start=out[-1].start, end=r.end)
+        else:
+            out.append(r)
+    return out
 
 
-def indoor_ride_ok(settings: Settings, day: int, slot: SlotName) -> bool:
-    """A ride can go indoors: a trainer at home, or a gym (spin bike) open in the slot."""
-    return settings.home_trainer or settings.slots[day][slot].gym
+def place_ranges(settings: Settings, day: int, span: TimeRange, sport: Sport, indoor: bool) -> list[TimeRange]:
+    """Where in ``span`` a session can happen: outdoors anywhere in it; at a pool, gym or track only while open;
+    at home (trainer, treadmill) anywhere. Empty: it can't happen there that way."""
+    if sport is Sport.SWIM:
+        return settings.open_ranges(day, span, Facility.POOL) if indoor else []
+    if sport is Sport.STRENGTH:
+        return settings.open_ranges(day, span, Facility.GYM) if indoor else []
+    if not indoor:
+        return [span]
+    if sport is Sport.RUN:
+        if settings.home_treadmill:
+            return [span]
+        return _merged(settings.open_ranges(day, span, Facility.TRACK) + settings.open_ranges(day, span, Facility.GYM))
+    if settings.home_trainer:  # bike and brick
+        return [span]
+    return settings.open_ranges(day, span, Facility.GYM)
 
 
-def indoor_run_minutes(settings: Settings, day: int, slot: SlotName) -> int | None:
-    """How long an indoor run can be in the slot: no limit on a home treadmill, else while a track or gym is open."""
-    if settings.home_treadmill:
-        return None
-    cfg = settings.slots[day][slot]
-    return max(
-        settings.open_minutes(day, slot, Facility.TRACK) if cfg.track else 0,
-        settings.open_minutes(day, slot, Facility.GYM) if cfg.gym else 0,
-    )
+def span_penalty(weather: dict[tuple[int, int], int], day: int, start: int, end: int) -> int:
+    """The worst outdoor penalty of the hours ``start``–``end`` (minutes after midnight) touch on a day."""
+    if not weather:
+        return 0
+    return max((weather.get((day, h), 0) for h in range(start // 60, (max(end, start + 1) - 1) // 60 + 1)), default=0)
 
 
-def indoor_ride_minutes(settings: Settings, day: int, slot: SlotName) -> int | None:
-    """How long an indoor ride can be in the slot: no limit on a home trainer, else while the gym is open."""
-    if settings.home_trainer:
-        return None
-    return settings.open_minutes(day, slot, Facility.GYM) if settings.slots[day][slot].gym else 0
+def _grid_starts(ranges: list[TimeRange], minutes: int) -> list[int]:
+    starts: list[int] = []
+    for r in ranges:
+        lo = math.ceil(minute_of(r.start) / GRID) * GRID
+        hi = (minute_of(r.end) - minutes) // GRID * GRID
+        starts.extend(range(lo, hi + 1, GRID))
+    return sorted(set(starts))
+
+
+def _union(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    out: list[tuple[int, int]] = []
+    for a, b in sorted(spans):
+        if out and a < out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def _overlaps(a: tuple[int, int], b: tuple[int, int]) -> bool:
+    return a[0] < b[1] and b[0] < a[1]
 
 
 def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
     p = settings.penalties
-    taken = {(f.day, f.slot) for f in req.fixed}
+    windows = req.windows or settings.routine.week()
+    busy: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for f in req.fixed:
+        busy[f.day].append((minute_of(f.start), minute_of(f.start) + max(f.minutes, 1)))
+    race_days = {f.day for f in req.fixed if f.kind is FixedKind.RACE}
     options: list[_Option] = []
     for s in req.sessions:
-        kept = req.kept.get(s.id) if s.id not in req.locked else None
-        if kept is not None and (kept[0], kept[1]) in taken:
-            kept = None
+        if s.id in req.locked:
+            pin = req.locked[s.id]
+            options.append(
+                _Option(
+                    s,
+                    pin.day,
+                    pin.window,
+                    pin.minutes or s.minutes,
+                    bool(pin.indoor),
+                    False,
+                    0,
+                    0,
+                    (minute_of(pin.start),),
+                )
+            )
+            continue
+        kept = req.kept.get(s.id)
+        if kept is not None:
+            here = (minute_of(kept.start), minute_of(kept.start) + s.minutes)
+            if any(_overlaps(here, b) for b in busy[kept.day]):
+                kept = None
         first = len(options)
         lengths = [(s.minutes, False)]
         if s.long:
             lengths.append((int(round(s.minutes * SHORT_FACTOR / 5) * 5), True))
         for day in range(7):
+            if kept is None or day != kept.day:
+                if day < req.first_open_day or day in race_days:
+                    continue
+                if day in req.easy_days and s.endurance and s.hard:
+                    continue
             month = (req.week_start + timedelta(days=day)).month
-            for slot in SLOTS:
-                if s.id in req.locked:
-                    if req.locked[s.id] != (day, slot):
-                        continue
-                elif kept is not None and (day, slot) == kept[:2]:
-                    pass
-                elif day < req.first_open_day or (day, slot) in taken:
-                    continue
-                elif day in req.easy_days and s.endurance and s.hard:
-                    continue
-                cfg = settings.slots[day][slot]
-                weather = req.weather.get((day, slot), 0)
-                # (indoor, extra cost, longest it can be there) for each way the session can happen in this slot.
-                # Pool, gym and track sessions fit inside the opening hours; outdoors and at home, only the slot.
-                places: list[tuple[bool, int, int | None]] = []
-                if s.sport is Sport.SWIM:
-                    if cfg.pool:
-                        places.append((True, 0, settings.open_minutes(day, slot, Facility.POOL)))
-                elif s.sport is Sport.STRENGTH:
-                    if cfg.gym:
-                        places.append((True, 0, settings.open_minutes(day, slot, Facility.GYM)))
+            for w in windows[day] if day < len(windows) else []:
+                span = w.span
+                # (indoor, extra cost) for each way the session can happen here.
+                ways: list[tuple[bool, int]] = []
+                if s.sport in (Sport.SWIM, Sport.STRENGTH):
+                    ways.append((True, 0))
                 elif s.sport is Sport.RUN:
-                    places.append((False, weather, None))
-                    if indoor_run_ok(settings, day, slot):
-                        indoor_cost = p.long_run_indoor if s.long else p.indoor
-                        places.append((True, indoor_cost, indoor_run_minutes(settings, day, slot)))
-                else:  # bike and brick: the home trainer, or a spin bike at the gym
-                    indoor = indoor_ride_ok(settings, day, slot)
-                    cap = indoor_ride_minutes(settings, day, slot)
-                    if settings.ride_outdoors(month):
-                        places.append((False, weather, None))
-                        if indoor:
-                            places.append((True, p.indoor, cap))
-                    elif indoor:
-                        places.append((True, 0, cap))
-                    else:  # no trainer and no gym: outdoors, under the weather rules
-                        places.append((False, weather, None))
+                    ways += [(False, 0), (True, p.long_run_indoor if s.long else p.indoor)]
+                elif settings.ride_outdoors(month) or not place_ranges(settings, day, span, s.sport, True):
+                    ways += [(False, 0), (True, p.indoor)]
+                else:
+                    ways.append((True, 0))
                 for minutes, shortened in lengths:
-                    if minutes > cfg.minutes and s.id not in req.locked:
-                        continue
-                    for indoor, extra, cap in places:
-                        if cap is not None and minutes > cap and s.id not in req.locked:
-                            continue
-                        if req.locked_indoor.get(s.id, indoor) != indoor:
+                    for indoor, extra in ways:
+                        starts = _grid_starts(place_ranges(settings, day, span, s.sport, indoor), minutes)
+                        if not starts:
                             continue
                         cost = extra
                         if shortened:
@@ -270,22 +409,54 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                         if s.long and day < 5:
                             cost += p.long_on_weekday
                         prev = req.previous.get(s.id)
-                        if prev is not None and prev != (day, slot):
+                        if prev is not None and prev != (day, w.name):
                             cost += p.moved
-                        if s.id in req.locked:
-                            cost = 0
-                        options.append(
-                            _Option(s, day, slot, minutes, indoor, shortened, 0 if indoor else weather, cost)
-                        )
+                        # Outdoors, one option per stretch of starts with the same forecast.
+                        groups: list[tuple[int, list[int]]] = []
+                        for st in starts:
+                            pen = 0 if indoor else span_penalty(req.weather, day, st, st + minutes)
+                            if groups and groups[-1][0] == pen and groups[-1][1][-1] == st - GRID:
+                                groups[-1][1].append(st)
+                            else:
+                                groups.append((pen, [st]))
+                        for pen, sts in groups:
+                            options.append(
+                                _Option(s, day, w.name, minutes, indoor, shortened, pen, cost + pen, tuple(sts))
+                            )
         if kept is not None:
             # Only the kept place, as it was, at no cost. If it can't hold the session any more (a closed
-            # facility, a shorter slot) the session is placed as usual; on a day that is over it stays regardless.
-            day, slot, indoor = kept
-            there = [o for o in options[first:] if (o.day, o.slot, o.indoor) == kept and not o.shortened]
-            if there or day < req.first_open_day:
+            # facility, a shorter window) the session is placed as usual; on a day that is over it stays regardless.
+            at = minute_of(kept.start)
+            there = [
+                o
+                for o in options[first:]
+                if (o.day, o.window) == kept.place
+                and o.indoor == bool(kept.indoor)
+                and not o.shortened
+                and at in o.starts
+            ]
+            if there or kept.day < req.first_open_day:
                 del options[first:]
-                options.append(_Option(s, day, slot, s.minutes, indoor, False, 0, 0))
+                options.append(_Option(s, kept.day, kept.window, s.minutes, bool(kept.indoor), False, 0, 0, (at,)))
+            else:
+                del options[first:]
+                options += [o for o in _options(settings, _without_kept(req, s)) if o.session.id == s.id]
     return options
+
+
+def _without_kept(req: ScheduleRequest, s: Session) -> ScheduleRequest:
+    return ScheduleRequest(
+        week_start=req.week_start,
+        sessions=[s],
+        windows=req.windows,
+        fixed=req.fixed,
+        weather=req.weather,
+        previous=req.previous,
+        easy_days=req.easy_days,
+        first_open_day=req.first_open_day,
+        before=req.before,
+        changeover=req.changeover,
+    )
 
 
 def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) -> Schedule:
@@ -293,13 +464,15 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
     model = cp_model.CpModel()
     options = _options(settings, req)
     x = [model.new_bool_var(f"x{i}") for i in range(len(options))]
+    start = [
+        model.new_int_var_from_domain(cp_model.Domain.from_values(list(o.starts)), f"s{i}")
+        for i, o in enumerate(options)
+    ]
 
     by_session: dict[str, list[int]] = defaultdict(list)
-    by_slot: dict[tuple[int, SlotName], list[int]] = defaultdict(list)
     by_day: dict[int, list[int]] = defaultdict(list)
     for i, o in enumerate(options):
         by_session[o.session.id].append(i)
-        by_slot[(o.day, o.slot)].append(i)
         by_day[o.day].append(i)
 
     objective: list = []
@@ -312,8 +485,29 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
             model.add(placed[s.id] == 1)
         objective.append(s.priority * (1 - placed[s.id]))
 
-    for idx in by_slot.values():
-        model.add(sum(x[i] for i in idx) <= 1)
+    # No two things at once in a day, with the changeover after each. Sessions already done stay where they
+    # happened even if that overlaps something.
+    gap = req.changeover
+    fixed_spans: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for f in req.fixed:
+        fixed_spans[f.day].append((minute_of(f.start), minute_of(f.start) + max(f.minutes, 1) + gap))
+    for day in range(7):
+        intervals = []
+        # Fixed events can overlap each other (blocked time over an activity): they count as one stretch.
+        taken = _union(fixed_spans[day])
+        for a, b in taken:
+            intervals.append(model.new_fixed_size_interval_var(a, b - a, f"f{day}_{a}"))
+        for i in by_day.get(day, []):
+            o = options[i]
+            size = o.minutes + gap
+            if o.session.id in req.locked:
+                here = (o.starts[0], o.starts[0] + size)
+                if any(_overlaps(here, t) for t in taken):
+                    continue
+                taken.append(here)
+            intervals.append(model.new_optional_fixed_size_interval_var(start[i], size, x[i], f"i{i}"))
+        if len(intervals) > 1:
+            model.add_no_overlap(intervals)
 
     fixed_by_day: dict[int, list[FixedEvent]] = defaultdict(list)
     for f in req.fixed:
@@ -333,8 +527,8 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
 
         fixed_count = sum(1 for f in fixed_by_day[day] if f.counts_as_session)
         count = on_day(day, lambda o: True) + fixed_count
-        model.add(count <= settings.max_sessions_per_day)
-        third = model.new_int_var(0, 4, f"third{day}")
+        model.add(count <= max(settings.max_sessions_per_day, fixed_count))
+        third = model.new_int_var(0, 8, f"third{day}")
         model.add(third >= count - 2)
         objective.append(pen.third_session * third)
 
@@ -407,12 +601,14 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         raise RuntimeError(f"Scheduler found no week: {solver.status_name(status)}")
 
+    chosen = [(i, solver.value(start[i])) for i, _ in enumerate(options) if solver.boolean_value(x[i])]
+    starts = _pack(req, options, chosen)
     placements = [
-        Placement(o.session, o.day, o.slot, o.minutes, o.indoor, o.shortened, o.weather)
-        for i, o in enumerate(options)
-        if solver.boolean_value(x[i])
+        Placement(o.session, o.day, o.window, clock(starts[i]), o.minutes, o.indoor, o.shortened, o.weather)
+        for i, _ in chosen
+        for o in [options[i]]
     ]
-    placements.sort(key=lambda p: (p.day, SLOTS.index(p.slot)))
+    placements.sort(key=lambda p: (p.day, minute_of(p.start)))
     done = {p.session.id for p in placements}
     dropped = [s for s in req.sessions if s.id not in done]
     schedule = Schedule(
@@ -427,6 +623,35 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
     )
     schedule.tradeoffs = explain(settings, schedule)
     return schedule
+
+
+def _pack(req: ScheduleRequest, options: list[_Option], chosen: list[tuple[int, int]]) -> dict[int, int]:
+    """Start times as early as each window allows, in the order the solver put the sessions.
+
+    Taking the earliest start that fits, session by session in the solver's order, never ends one later than the
+    solver had it, so every session still fits.
+    """
+    gap = req.changeover
+    out: dict[int, int] = {}
+    taken: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for f in req.fixed:
+        taken[f.day].append((minute_of(f.start), minute_of(f.start) + max(f.minutes, 1) + gap))
+    for i, at in chosen:
+        o = options[i]
+        if o.session.id in req.locked:
+            out[i] = at
+            taken[o.day].append((at, at + o.minutes + gap))
+    for i, at in sorted(chosen, key=lambda c: (options[c[0]].day, c[1])):
+        o = options[i]
+        if o.session.id in req.locked:
+            continue
+        size = o.minutes + gap
+        best = next(
+            (st for st in o.starts if st <= at and not any(_overlaps((st, st + size), t) for t in taken[o.day])), at
+        )
+        out[i] = best
+        taken[o.day].append((best, best + size))
+    return out
 
 
 def explain(settings: Settings, schedule: Schedule) -> list[str]:
@@ -445,11 +670,11 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
         count[p.day] += 1
 
     for s in schedule.dropped:
-        notes.append(f"Dropped: {s.name} ({s.minutes} min). No slot fit it without breaking a rule.")
+        notes.append(f"Dropped: {s.name} ({s.minutes} min). No window fit it without breaking a rule.")
     for p in schedule.placements:
         day = DAY_NAMES[p.day]
         if p.shortened:
-            notes.append(f"Shortened: {p.session.name} on {day} to {p.minutes} min to fit the slot.")
+            notes.append(f"Shortened: {p.session.name} on {day} to {p.minutes} min to fit the window.")
         if p.session.long and p.day < 5:
             notes.append(f"{p.session.name} is on a weekday ({day}).")
         if p.weather_penalty:
@@ -482,5 +707,11 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
     return notes
 
 
-def slot_label(slot: SlotName) -> str:
-    return SLOT_LABELS[slot]
+def times_of(item: Placement | FixedEvent) -> str:
+    """ "6:00–7:00"."""
+    return f"{format_clock(item.start)}–{format_clock(item.end)}"
+
+
+def window_of(windows: list[Window], t: time) -> Window | None:
+    """The window a time falls in, or the nearest one that day."""
+    return window_at(windows, t)

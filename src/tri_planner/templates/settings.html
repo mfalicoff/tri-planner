@@ -175,8 +175,8 @@
 
   <section class="card set" id="routine" aria-labelledby="rt-h">
     <div class="card-head"><h2 id="rt-h">Weekly routine</h2></div>
-    <p class="small muted card-lead">Free minutes in each slot of a usual week. Each week can still change on the Week page.</p>
-    {% with settings_page = true, unit = " min" %}{% include "_routine.html" %}{% include "_routine_actions.html" %}{% endwith %}
+    <p class="small muted card-lead">The times you can train in a usual week. The plan puts sessions inside these windows, one after another, each with a start time. Each week can still change on the Week page.</p>
+    {% include "_routine.html" %}
     <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
   </section>
 
@@ -232,14 +232,13 @@
                 {% set q = p ~ "_time_" ~ loop.index0 %}
                 <div class="row">
                   <select name="{{ q }}_weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}"{% if loop.index0 == t.weekday %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
-                  <select name="{{ q }}_slot" aria-label="Time">{% for sl in SLOTS %}<option value="{{ sl.value }}"{% if sl == t.slot %} selected{% endif %}>{{ SLOT_LABELS[sl] }}</option>{% endfor %}</select>
-                  {% if t.start %}<input type="hidden" name="{{ q }}_start" value="{{ format_clock(t.start) }}">{% endif %}
+                  <input class="input time" type="time" name="{{ q }}_start" value="{{ '%02d:%02d'|format(t.start.hour, t.start.minute) }}" aria-label="Start time">
                   <label class="check"><input type="checkbox" name="{{ q }}_remove"> remove</label>
                 </div>
               {% endfor %}
               <div class="row">
                 <select name="{{ p }}_newtime_weekday" aria-label="Add a usual day"><option value="">Add a time…</option>{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
-                <select name="{{ p }}_newtime_slot" aria-label="Time">{% for sl in SLOTS %}<option value="{{ sl.value }}"{% if sl.value == "pm" %} selected{% endif %}>{{ SLOT_LABELS[sl] }}</option>{% endfor %}</select>
+                <input class="input time" type="time" name="{{ p }}_newtime_start" value="18:00" aria-label="Start time">
               </div>
             </div>
             <label class="check"><input type="checkbox" name="{{ p }}_delete"> Delete this activity</label>
@@ -252,7 +251,7 @@
           {% if a.legs %}<span class="badge">Loads legs</span>{% endif %}
           <span class="badge">{{ a.minutes }} min</span>
           {% if a.times %}
-            <span class="muted small">{% for t in a.times %}{{ day_full[t.weekday] }} {% if t.start %}{{ format_clock(t.start) }}{% else %}{{ SLOT_LABELS[t.slot]|lower }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+            <span class="muted small">{% for t in a.times %}{{ day_full[t.weekday] }} {{ format_clock(t.start) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
           {% else %}
             <span class="muted small">No usual time: add it on the weeks you go</span>
           {% endif %}
@@ -271,7 +270,7 @@
         <label class="check"><input type="checkbox" name="act_new_legs"> Loads legs (never the day before a long session)</label>
         <div class="row">
           <select name="act_new_newtime_weekday" aria-label="Usual day"><option value="">No usual time</option>{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
-          <select name="act_new_newtime_slot" aria-label="Time">{% for sl in SLOTS %}<option value="{{ sl.value }}"{% if sl.value == "pm" %} selected{% endif %}>{{ SLOT_LABELS[sl] }}</option>{% endfor %}</select>
+          <input class="input time" type="time" name="act_new_newtime_start" value="18:00" aria-label="Start time">
         </div>
       </div>
     </details>
@@ -325,9 +324,6 @@
         <tbody>
         {% for key, label in penalty_fields.items() %}
           <tr><td><label for="pen-{{ key }}">{{ label }}</label></td><td class="num"><input class="input" form="settings-form" id="pen-{{ key }}" type="number" min="0" max="50" name="pen_{{ key }}" value="{{ s.penalties[key] }}"></td></tr>
-          {% if key == "third_session" %}
-          <tr><td><label for="max-sessions">Most sessions in a day, other activities included</label></td><td class="num"><input class="input" form="settings-form" id="max-sessions" type="number" min="1" max="4" name="max_sessions_per_day" value="{{ s.max_sessions_per_day }}"></td></tr>
-          {% endif %}
         {% endfor %}
         </tbody>
       </table>

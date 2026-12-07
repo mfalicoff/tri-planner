@@ -24,7 +24,6 @@ from tri_planner.plan import Sport, monday_of, week_for
 from tri_planner.planner import Keep
 from tri_planner.secret_box import SecretBox
 from tri_planner.service import after_week_edit, week_schedule
-from tri_planner.settings import SlotName
 from tri_planner.store import Store
 
 SERVER_SECRET = "a-made-up-server-secret-for-tests-only-0123456789"
@@ -168,10 +167,9 @@ def test_the_next_7_days_are_sent_once_and_left_alone_when_nothing_changed(tmp_p
         assert TODAY <= day <= TODAY + timedelta(days=6)
     # Strength is never sent.
     assert not any("Strength" in e["name"] for e in fake.events.values())
-    # Each event starts at its slot's start.
+    # Each event starts at its session's start time.
     for day, p in window(store):
-        start = store.settings().slot_times[p.slot].start
-        assert any(e["start_date_local"] == f"{day.isoformat()}T{start.isoformat()}" for e in fake.events.values())
+        assert any(e["start_date_local"] == f"{day.isoformat()}T{p.start.isoformat()}" for e in fake.events.values())
     calls = len(fake.calls)
     again = send(store, fake, now=NOW + timedelta(hours=1))
     assert again.created == again.updated == again.removed == 0 and again.unchanged == n
@@ -192,17 +190,17 @@ def test_a_moved_session_is_updated_and_a_dropped_one_removed(tmp_path, fake):
     ahead = [p for p in schedule.placements if p.day > TODAY.weekday() and p.session.sport in (Sport.BIKE, Sport.RUN)]
     moved = ahead[0]
     event_id = sw.sent(store)[sw.key_of(week.start, moved.session.id)].event_id
-    # Keep the session in another free slot later in the week.
+    # Keep the session in another free window later in the week.
     other = next(
-        (d, s)
+        (d, w)
         for d in range(6, TODAY.weekday(), -1)
-        for s in SlotName
-        if (d, s) != (moved.day, moved.slot)
-        and not any(p.day == d and p.slot is s for p in schedule.placements)
-        and not any(f.day == d and f.slot is s for f in schedule.fixed)
+        for w in settings.windows(d)
+        if (d, w.name) != (moved.day, moved.window) and w.minutes >= moved.minutes and not schedule.in_window(d, w)
     )
     edits = store.edits(week.start)
-    edits.keep_session(Keep(session=moved.session.id, weekday=other[0], slot=other[1], indoor=True))
+    edits.keep_session(
+        Keep(session=moved.session.id, weekday=other[0], window=other[1].name, start=other[1].start, indoor=True)
+    )
     store.save_edits(week.start, edits)
     after_week_edit(store, week, TODAY)
     result = send(store, fake, now=NOW + timedelta(hours=2))

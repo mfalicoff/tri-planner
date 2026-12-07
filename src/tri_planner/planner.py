@@ -4,34 +4,82 @@ from __future__ import annotations
 
 import zlib
 from dataclasses import replace
-from datetime import date
+from datetime import date, time
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .plan import Intensity, Phase, Session, Sport, Week, race_type, season, sessions_for
 from .scheduler import (
-    SLOTS,
+    LEGACY_WINDOW_NAMES,
     DayBefore,
     FixedEvent,
     FixedKind,
+    Pin,
     Placement,
     Schedule,
     ScheduleRequest,
     explain,
+    minute_of,
     solve,
+    span_penalty,
 )
-from .settings import LEGACY_HOCKEY, Settings, SlotName
+from .settings import (
+    DAY_NAMES,
+    LEGACY_HOCKEY,
+    Settings,
+    SlotName,
+    Window,
+    check_windows,
+    default_slot_times,
+    format_clock,
+    window_at,
+)
 from .workouts import variant_count
 
 if TYPE_CHECKING:
     from .matching import WeekActuals
 
 
-class BlockedSlot(BaseModel):
+def _from_slot(data, *, window: str | None = "window", end: str | None = None):
+    """Read a week edit saved in a slot before training windows: the slot's window name and hours."""
+    if not isinstance(data, dict) or data.get("slot") is None:
+        if isinstance(data, dict) and "slot" in data:
+            data = {k: v for k, v in data.items() if k != "slot"}
+        return data
+    data = dict(data)
+    slot = SlotName(data.pop("slot"))
+    hours = default_slot_times()[slot]
+    data.setdefault("start", hours.start)
+    if window:
+        data.setdefault(window, LEGACY_WINDOW_NAMES[slot])
+    if end:
+        data.setdefault(end, hours.end)
+    return data
+
+
+class BlockedTime(BaseModel):
+    """Time blocked on one day of one week: nothing is placed from ``start`` to ``end``."""
+
     weekday: int = Field(ge=0, le=6)
-    slot: SlotName
+    start: time
+    end: time
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy(cls, data):
+        return _from_slot(data, window=None, end="end")
+
+    @model_validator(mode="after")
+    def _ends_after_start(self) -> BlockedTime:
+        if self.end <= self.start:
+            raise ValueError("Blocked time ends after it starts.")
+        return self
+
+    @property
+    def minutes(self) -> int:
+        return minute_of(self.end) - minute_of(self.start)
 
 
 class Occurrence(BaseModel):
@@ -39,12 +87,17 @@ class Occurrence(BaseModel):
 
     activity: str
     weekday: int = Field(ge=0, le=6)
-    slot: SlotName
+    start: time
     # The activity's usual length when not set.
     minutes: int | None = Field(default=None, ge=15, le=600)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy(cls, data):
+        return _from_slot(data, window=None)
+
     def same_time(self, other: Occurrence) -> bool:
-        return (self.activity, self.weekday, self.slot) == (other.activity, other.weekday, other.slot)
+        return (self.activity, self.weekday, self.start) == (other.activity, other.weekday, other.start)
 
 
 class Rule(StrEnum):
@@ -69,10 +122,11 @@ class Change(BaseModel):
     rule: Rule
     kind: ChangeKind
     reason: str
-    # EASIER and RETRY: the session, and where it was (day, slot, indoors) when the rule acted.
+    # EASIER and RETRY: the session, and where it was (day, window, start time, indoors) when the rule acted.
     session: str | None = None
     weekday: int | None = Field(default=None, ge=0, le=6)
-    slot: SlotName | None = None
+    window: str | None = None
+    start: time | None = None
     indoor: bool | None = None
     # What the session was: "sweet-spot intervals (75 min, hard)".
     was: str | None = None
@@ -82,18 +136,40 @@ class Change(BaseModel):
     carbs: bool = False
     undone: bool = False
 
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy(cls, data):
+        return _from_slot(data)
+
+    @property
+    def pin(self) -> Pin | None:
+        if self.weekday is None or self.window is None or self.start is None:
+            return None
+        return Pin(self.weekday, self.window, self.start, None, bool(self.indoor))
+
     @property
     def key(self) -> str:
         return f"{self.rule.value}-{self.session}" if self.session else self.rule.value
 
 
 class Keep(BaseModel):
-    """Undo of a change the app made: the session stays in this slot, as it was, through every re-solve."""
+    """Undo of a change the app made: the session stays in this window at this time, as it was, through every
+    re-solve."""
 
     session: str
     weekday: int = Field(ge=0, le=6)
-    slot: SlotName
+    window: str
+    start: time
     indoor: bool
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy(cls, data):
+        return _from_slot(data)
+
+    @property
+    def pin(self) -> Pin:
+        return Pin(self.weekday, self.window, self.start, None, self.indoor)
 
 
 class WeekEdits(BaseModel):
@@ -103,11 +179,20 @@ class WeekEdits(BaseModel):
     """
 
     activities: list[Occurrence] | None = None
-    blocked: list[BlockedSlot] = Field(default_factory=list)
+    blocked: list[BlockedTime] = Field(default_factory=list)
+    # A day's windows this week only, by weekday; the usual routine in Settings stays as it is.
+    windows: dict[int, list[Window]] = Field(default_factory=dict)
+    # The blocked time a day had before its windows changed, so Undo puts it back.
+    replaced_blocked: dict[int, list[BlockedTime]] = Field(default_factory=dict)
     changes: list[Change] = Field(default_factory=list)
     keep: list[Keep] = Field(default_factory=list)
     # "Try another version": the workout version the athlete picked for a session, by session id.
     variants: dict[str, int] = Field(default_factory=dict)
+
+    @field_validator("windows")
+    @classmethod
+    def _ordered_windows(cls, value: dict[int, list[Window]]) -> dict[int, list[Window]]:
+        return {d: check_windows(w) for d, w in sorted(value.items()) if 0 <= d <= 6}
 
     def active(self, kind: ChangeKind | None = None) -> list[Change]:
         return [c for c in self.changes if not c.undone and (kind is None or c.kind is kind)]
@@ -133,7 +218,7 @@ class WeekEdits(BaseModel):
                     {
                         "activity": LEGACY_HOCKEY.get(h.get("kind"), LEGACY_HOCKEY["game"]),
                         "weekday": h["weekday"],
-                        "slot": h["slot"],
+                        "slot": h.get("slot"),
                         "minutes": h.get("minutes"),
                     }
                     for h in hockey
@@ -142,15 +227,26 @@ class WeekEdits(BaseModel):
 
 
 def usual_occurrences(settings: Settings) -> list[Occurrence]:
-    return [Occurrence(activity=a.id, weekday=t.weekday, slot=t.slot) for a in settings.activities for t in a.times]
+    return [Occurrence(activity=a.id, weekday=t.weekday, start=t.start) for a in settings.activities for t in a.times]
 
 
 def occurrences_for(settings: Settings, edits: WeekEdits | None) -> list[Occurrence]:
-    """This week's other activities by day and slot. Ones whose activity was deleted in settings are left out."""
+    """This week's other activities by day and time. Ones whose activity was deleted in settings are left out."""
     chosen = edits.activities if edits is not None and edits.activities is not None else usual_occurrences(settings)
     known = {a.id for a in settings.activities}
-    order = list(SlotName)
-    return sorted((o for o in chosen if o.activity in known), key=lambda o: (o.weekday, order.index(o.slot)))
+    return sorted((o for o in chosen if o.activity in known), key=lambda o: (o.weekday, o.start))
+
+
+def week_windows(settings: Settings, edits: WeekEdits | None) -> list[list[Window]]:
+    """The week's windows, Monday first: the usual routine, with the days this week changes."""
+    changed = edits.windows if edits is not None else {}
+    return [changed.get(d, settings.windows(d)) for d in range(7)]
+
+
+def window_name(windows: list[Window], t: time) -> str:
+    """The name of the window a time falls in, or of the nearest one ("" on a day without windows)."""
+    w = window_at(windows, t)
+    return w.name if w is not None else ""
 
 
 def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> list[FixedEvent]:
@@ -161,26 +257,27 @@ def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> lis
         events.append(
             FixedEvent(
                 o.weekday,
-                o.slot,
+                o.start,
+                o.minutes or a.minutes,
                 FixedKind.ACTIVITY,
                 a.name,
-                o.minutes or a.minutes,
                 intensity=a.intensity,
                 legs=a.legs,
             )
         )
     for b in edits.blocked if edits else []:
-        events.append(FixedEvent(b.weekday, b.slot, FixedKind.BLOCKED, "Blocked"))
+        events.append(FixedEvent(b.weekday, b.start, b.minutes, FixedKind.BLOCKED, "Blocked"))
     if week.race_week:
+        # Race day holds the race and nothing else.
         race_day = settings.race_date.weekday()
         race_minutes = race_type(settings).race_minutes(settings.goal_seconds)
+        windows = week_windows(settings, edits)[race_day]
+        start = windows[0].start if windows else time(7)
         events = [e for e in events if e.day != race_day]
-        events.append(FixedEvent(race_day, SlotName.AM, FixedKind.RACE, settings.race_name, race_minutes))
-        for slot in (SlotName.MID, SlotName.PM):
-            events.append(FixedEvent(race_day, slot, FixedKind.BLOCKED, "Race day"))
-    # One event per slot: the last one entered wins.
-    by_slot = {(e.day, e.slot): e for e in events}
-    return list(by_slot.values())
+        events.append(FixedEvent(race_day, start, race_minutes, FixedKind.RACE, settings.race_name))
+    # The same event twice at one time counts once.
+    unique = {(e.day, e.start, e.kind, e.label): e for e in events}
+    return sorted(unique.values(), key=lambda e: (e.day, e.start))
 
 
 # The easy version of a hard session, by sport.
@@ -288,9 +385,9 @@ def plan_week(
     """
     sessions = week_sessions(settings, week, edits)
     first_open = 0
-    locked: dict = {}
+    locked: dict[str, Pin] = {}
     # Missed sessions a rule sends back into the open days, while still where they were missed.
-    retry = {(c.session, c.weekday, c.slot) for c in edits.active(ChangeKind.RETRY)} if edits else set()
+    retry = {(c.session, c.weekday, c.window) for c in edits.active(ChangeKind.RETRY)} if edits else set()
     retried: dict[str, Placement] = {}
     if today is not None and last_solve is not None:
         first_open = max(0, min(7, (today - week.start).days))
@@ -299,31 +396,30 @@ def plan_week(
             if p.session.id not in ids:
                 continue
             done = actuals is not None and actuals.session(p).done
-            if p.day < first_open and not done and (p.session.id, p.day, p.slot) in retry:
+            if p.day < first_open and not done and (p.session.id, p.day, p.window) in retry:
                 retried[p.session.id] = p
             elif p.day < first_open or done or (open_through is not None and p.day > open_through):
-                locked[p.session.id] = (p.day, p.slot)
+                locked[p.session.id] = p.pin
     # A session made easy for low readiness stays where the hard one was, and its day takes no other hard session.
     easier = [c for c in edits.active(ChangeKind.EASIER) if c.weekday is not None] if edits else []
-    pinned = {c.session: (c.weekday, c.slot, bool(c.indoor)) for c in easier if c.slot is not None}
-    pinned.update({k.session: (k.weekday, k.slot, k.indoor) for k in (edits.keep if edits else [])})
-    kept = {sid: place for sid, place in pinned.items() if sid not in locked and sid not in retried}
-    previous = {p.session.id: (p.day, p.slot) for p in last_solve.placements} if last_solve else {}
+    pinned = {c.session: c.pin for c in easier if c.pin is not None}
+    pinned.update({k.session: k.pin for k in (edits.keep if edits else [])})
+    kept = {sid: pin for sid, pin in pinned.items() if sid not in locked and sid not in retried}
+    previous = {p.session.id: (p.day, p.window) for p in last_solve.placements} if last_solve else {}
     weather = weather or {}
     request = ScheduleRequest(
         week_start=week.start,
         sessions=sessions,
+        windows=week_windows(settings, edits),
         fixed=fixed_events(settings, week, edits),
         weather=weather,
         previous=previous,
         locked=locked,
-        locked_indoor={p.session.id: p.indoor for p in last_solve.placements if p.session.id in locked}
-        if last_solve
-        else {},
         first_open_day=first_open,
         before=day_before(previous_week),
         kept=kept,
         easy_days={c.weekday for c in easier if c.weekday is not None and c.weekday >= first_open},
+        changeover=settings.changeover_minutes,
     )
     schedule = solve(settings, request)
     if last_solve is not None:
@@ -334,23 +430,80 @@ def plan_week(
             else _weather_move(week, p, before.get(p.session.id), weather, weather_reasons or {})
             for p in schedule.placements
         ]
-    # A retried session that no open slot fits stays where it was missed.
+    if last_solve is not None:
+        changed = set(edits.windows) if edits else set()
+        schedule.placements = _window_marks(schedule.placements, last_solve, changed, request.windows)
+    # A retried session that no open window fits stays where it was missed.
     back = [retried[s.id] for s in schedule.dropped if s.id in retried]
     if back:
         ids = {p.session.id for p in back}
-        schedule.placements = sorted(schedule.placements + back, key=lambda p: (p.day, SLOTS.index(p.slot)))
+        schedule.placements = sorted(schedule.placements + back, key=lambda p: (p.day, minute_of(p.start)))
         schedule.dropped = [s for s in schedule.dropped if s.id not in ids]
         schedule.tradeoffs = explain(settings, schedule)
     return schedule
 
 
-def _weather_move(week: Week, p: Placement, last: Placement | None, weather: dict, reasons: dict) -> Placement:
-    """The placement, saying so if bad weather moved it from where the last solve put it or took it indoors."""
+def _window_marks(
+    placements: list[Placement], last: Schedule, changed: set[int], windows: list[list[Window]]
+) -> list[Placement]:
+    """Mark the sessions a change to a day's windows moved ("Moved · was 6:00") or shortened ("Shorter · was 60 min
+    at 19:15"): those whose last place no longer fits that day's windows. A mark stays while the session stays put
+    and the week still changes some day's windows."""
+
+    def still_fits(p: Placement) -> bool:
+        w = next((w for w in windows[p.day] if w.name == p.window), None)
+        return w is not None and w.start <= p.start and p.end <= w.end
+
+    if not changed:
+        return [replace(p, mark=None, mark_from=None) if p.mark else p for p in placements]
+    before = {p.session.id: p for p in last.placements}
+    out = []
+    for p in placements:
+        was = before.get(p.session.id)
+        if was is None:
+            out.append(p)
+        elif (was.day, was.window, was.start, was.minutes) == (p.day, p.window, p.start, p.minutes):
+            out.append(replace(p, mark=was.mark, mark_from=was.mark_from))
+        elif was.day not in changed or still_fits(was):
+            out.append(p)
+        elif p.minutes < was.minutes:
+            out.append(replace(p, mark="Shorter", mark_from=f"was {was.minutes} min at {format_clock(was.start)}"))
+        else:
+            out.append(replace(p, mark="Moved", mark_from=f"was {_where(was, p)}"))
+    return out
+
+
+def _where(was: Placement, now: Placement) -> str:
+    """ "6:00" on the same day, "Thu 6:00" from another."""
+    return format_clock(was.start) if was.day == now.day else f"{DAY_NAMES[was.day]} {format_clock(was.start)}"
+
+
+def describe_windows(settings: Settings, day: int, windows: list[Window]) -> str:
+    """How a day's windows this week differ from the usual ones: "no morning window, evening 19:00–21:00"."""
+    usual = settings.windows(day)
+    now = {w.name: w for w in windows}
+    parts = []
+    for w in usual:
+        if w.name not in now:
+            parts.append(f"no {w.name.lower()} window")
+        elif (now[w.name].start, now[w.name].end) != (w.start, w.end):
+            parts.append(f"{w.name.lower()} {now[w.name]}")
+    names = {w.name for w in usual}
+    parts += [f"{w.name.lower()} {w}" for w in windows if w.name not in names]
+    return ", ".join(parts) or "the usual windows"
+
+
+def _weather_move(week: Week, p: Placement, last: Placement | None, weather: dict, reasons) -> Placement:
+    """The placement, saying so if bad weather moved it from where the last solve put it or took it indoors.
+
+    ``weather`` is the outdoor penalty per (day, hour); ``reasons(day, start, end)`` says what the forecast is
+    for those hours of a day ("Freezing rain forecast 6:00–9:00."), or a dict of them by (day, hour).
+    """
     from .weather import describe_move
 
     if last is None:
         return p
-    was, now = (last.day, last.slot), (p.day, p.slot)
+    was, now = (last.day, last.window), (p.day, p.window)
     if was == now and last.indoor == p.indoor:
         # Unchanged: a move the weather made earlier still shows.
         return replace(
@@ -358,16 +511,24 @@ def _weather_move(week: Week, p: Placement, last: Placement | None, weather: dic
             weather_change=last.weather_change,
             weather_reason=last.weather_reason,
             was_day=last.was_day,
-            was_slot=last.was_slot,
+            was_window=last.was_window,
+            was_start=last.was_start,
             was_indoor=last.was_indoor,
         )
-    if not last.indoor and weather.get(was, 0) > 0 and (p.indoor or weather.get(now, 0) < weather[was]):
+    before = span_penalty(weather, last.day, minute_of(last.start), minute_of(last.start) + last.minutes)
+    after = 0 if p.indoor else span_penalty(weather, p.day, minute_of(p.start), minute_of(p.start) + p.minutes)
+    if not last.indoor and before > 0 and (p.indoor or after < before):
+        if callable(reasons):
+            reason = reasons(last.day, minute_of(last.start), minute_of(last.start) + last.minutes)
+        else:
+            reason = reasons.get((last.day, minute_of(last.start) // 60))
         return replace(
             p,
             weather_change=describe_move(week.start, p.session.name, was, now, p.indoor),
-            weather_reason=reasons.get(was),
+            weather_reason=reason,
             was_day=last.day,
-            was_slot=last.slot.value,
+            was_window=last.window,
+            was_start=last.start,
             was_indoor=last.indoor,
         )
     return p

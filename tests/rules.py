@@ -1,42 +1,61 @@
 """Checks every hard rule on a solved week. Shared by the tests."""
 
 from tri_planner.plan import Sport
-from tri_planner.scheduler import DayBefore, FixedKind, Schedule, indoor_ride_minutes, indoor_run_minutes
-from tri_planner.settings import Facility, Settings
+from tri_planner.scheduler import DayBefore, FixedKind, Schedule, minute_of, place_ranges
+from tri_planner.settings import Settings, Window
 
 
-def assert_hard_rules(settings: Settings, schedule: Schedule, before: DayBefore | None = None) -> None:
-    slots_used = {}
-    for f in schedule.fixed:
-        slots_used[(f.day, f.slot)] = f.label
+def assert_hard_rules(
+    settings: Settings,
+    schedule: Schedule,
+    before: DayBefore | None = None,
+    windows: list[list[Window]] | None = None,
+    locked: set[str] = frozenset(),
+) -> None:
+    """``windows`` are the week's windows (the usual routine when not given); sessions in ``locked`` were done
+    where they happened, so the placement rules don't apply to them."""
+    windows = windows or settings.routine.week()
+    gap = settings.changeover_minutes
     for p in schedule.placements:
-        key = (p.day, p.slot)
-        assert key not in slots_used, f"two things in {key}: {slots_used[key]} and {p.session.name}"
-        slots_used[key] = p.session.name
-        cfg = settings.slots[p.day][p.slot]
-        assert p.minutes <= cfg.minutes, f"{p.session.name} does not fit {key}"
-        if p.session.sport is Sport.SWIM:
-            assert cfg.pool, f"{p.session.name} placed when the pool is closed"
-        if p.session.sport is Sport.STRENGTH:
-            assert cfg.gym, f"{p.session.name} placed when the gym is closed"
-        if p.session.sport is Sport.RUN and p.indoor:
-            assert cfg.track or cfg.gym or settings.home_treadmill, (
-                f"indoor {p.session.name} with no track or treadmill"
-            )
-        if p.session.sport in (Sport.BIKE, Sport.BRICK) and p.indoor:
-            assert cfg.gym or settings.home_trainer, f"indoor {p.session.name} with no trainer or gym"
-        # Pool, gym and track sessions fit inside the place's opening hours, not just its slot.
-        open_for = None
-        if p.session.sport is Sport.SWIM:
-            open_for = settings.open_minutes(p.day, p.slot, Facility.POOL)
-        elif p.session.sport is Sport.STRENGTH:
-            open_for = settings.open_minutes(p.day, p.slot, Facility.GYM)
-        elif p.session.sport is Sport.RUN and p.indoor:
-            open_for = indoor_run_minutes(settings, p.day, p.slot)
-        elif p.session.sport in (Sport.BIKE, Sport.BRICK) and p.indoor:
-            open_for = indoor_ride_minutes(settings, p.day, p.slot)
-        if open_for is not None:
-            assert p.minutes <= open_for, f"{p.session.name} ({p.minutes} min) is longer than {key} is open"
+        if p.session.id in locked:
+            continue
+        name = f"{p.session.name} on day {p.day}"
+        window = next((w for w in windows[p.day] if w.name == p.window), None)
+        assert window is not None, f"{name} is in {p.window}, which isn't a window that day"
+        start, end = minute_of(p.start), minute_of(p.start) + p.minutes
+        # Inside its window.
+        assert minute_of(window.start) <= start and end <= minute_of(window.end), f"{name} is outside {window.name}"
+        # Pool, gym and track sessions fit inside the place's opening hours; indoors needs a trainer, treadmill,
+        # gym or track.
+        ranges = place_ranges(settings, p.day, window.span, p.session.sport, p.indoor)
+        assert ranges, f"{name} placed {'indoors' if p.indoor else 'outdoors'} where it can't happen"
+        assert any(minute_of(r.start) <= start and end <= minute_of(r.end) for r in ranges), (
+            f"{name} ({p.start}–{p.end}) is not inside the opening hours"
+        )
+        if p.session.sport in (Sport.SWIM, Sport.STRENGTH):
+            assert p.indoor
+    # No session overlaps anything else that day, and each is at least the changeover away from the next thing.
+    for day in range(7):
+        sessions = [
+            (minute_of(p.start), minute_of(p.start) + p.minutes, p.session.name, p.session.id)
+            for p in schedule.placements
+            if p.day == day
+        ]
+        events = [
+            (minute_of(f.start), minute_of(f.start) + max(f.minutes, 1), f.label, None)
+            for f in schedule.fixed
+            if f.day == day
+        ]
+        for a0, a1, a, aid in sessions:
+            if aid in locked:
+                continue
+            for b0, b1, b, bid in sessions + events:
+                if bid == aid and b == a or bid in locked:
+                    continue
+                assert b0 >= a1 + gap or a0 >= b1 + gap, f"{a} and {b} on day {day} are closer than the changeover"
+    race_days = {f.day for f in schedule.fixed if f.kind is FixedKind.RACE}
+    for p in schedule.placements:
+        assert p.day not in race_days or p.session.id in locked, f"{p.session.name} on race day"
 
     for day in range(7):
         todays = [p.session for p in schedule.placements if p.day == day]
@@ -48,7 +67,7 @@ def assert_hard_rules(settings: Settings, schedule: Schedule, before: DayBefore 
             assert len(uses) <= 1, f"{sport} twice on day {day}"
         assert sum(s.endurance and s.hard for s in todays) <= 1, f"two hard sessions on day {day}"
         assert sum(s.long for s in todays) <= 1, f"two long sessions on day {day}"
-        assert len(todays) + len(fixed) <= settings.max_sessions_per_day
+        assert len(todays) + len(fixed) <= max(settings.max_sessions_per_day, len(fixed))
 
     strength_days = sorted({p.day for p in schedule.placements if p.session.sport is Sport.STRENGTH})
     for a, b in zip(strength_days, strength_days[1:], strict=False):

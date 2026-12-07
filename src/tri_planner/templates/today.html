@@ -1,4 +1,4 @@
-{# Today (docs/design/screens/today.html): the day's sessions by slot with their targets, readiness, fuelling when
+{# Today (docs/design/screens/today.html): the day's sessions by training window, each with its start time, their targets, readiness, fuelling when
    it exists, and tomorrow. #}
 {% extends "base.html" %}
 {% import "_session_parts.html" as parts with context %}
@@ -99,8 +99,8 @@
     </section>
     {% endif %}
     {% for slot in slots if slot.shown %}
-    <div class="slot-label"><span>{{ slot.name }}</span>{% if slot.cards or slot.events %}<span>{{ slot.times }}</span>{% endif %}</div>
-    {% if not slot.cards and not slot.events %}<p class="muted small">Nothing planned.</p>{% endif %}
+    <div class="slot-label"><span>{{ slot.name }}</span><span>{{ slot.times }}</span></div>
+    {% if not slot.cards and not slot.events %}<p class="free-window">Free. Nothing planned.</p>{% endif %}
     <div class="stack" style="--gap: var(--s2)">
     {% for c in slot.cards %}
       {#- A card with an Undo is not one link: its title is (as in the design's low-readiness state). #}
@@ -109,7 +109,7 @@
         <span class="sport-icon"><i class="i i-{{ c.icon }}" aria-hidden="true"></i></span>
         <div class="session-body">
           {% if tag == "div" %}<a class="session-title" href="{{ c.href }}">{{ c.name }}</a>{% else %}<div class="session-title">{{ c.name }}</div>{% endif %}
-          <div class="session-meta">{% if c.is_next %}<span class="status status-next">Next</span>{% endif %}<span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span><span>{{ c.duration }}</span>{% if c.metres %}<span>{{ "{:,}".format(c.metres) }} m</span>{% endif %}{% set m = watch_marker(c.day, c.placement) %}{% if m and not c.status %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div>
+          <div class="session-meta">{% if c.is_next %}<span class="status status-next">Next</span>{% endif %}<span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span><span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% if c.metres %}<span>{{ "{:,}".format(c.metres) }} m</span>{% endif %}{% set m = watch_marker(c.day, c.placement) %}{% if m and not c.status %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div>
           {% set tags = parts.badges(c) %}{% if tags|trim %}<div class="session-tags">{{ tags }}</div>{% endif %}
           {% if not c.status %}
           <div class="target-box">{{ c.workout.summary }}</div>
@@ -145,7 +145,7 @@
     <section class="tomorrow" aria-labelledby="tomorrow-h">
       <div class="section-title"><h4 id="tomorrow-h">Tomorrow</h4><a class="small" href="/week/{{ tomorrow_monday.isoformat() }}">Week</a></div>
       <div class="stack" style="--gap: var(--s2)">
-        {% for c in tomorrow %}{{ parts.compact(c, c.slot) }}{% endfor %}
+        {% for c in tomorrow %}{{ parts.compact(c, c.start) }}{% endfor %}
         {% for when, e in tomorrow_events %}{{ parts.event_card(e, when) }}{% endfor %}
       </div>
     </section>

@@ -229,8 +229,8 @@ def workouts_for(settings: Settings, p: Placement, day: date, weight: float | No
 
 
 def event(settings: Settings, w: WatchWorkout, day: date, p: Placement, external_id: str) -> dict:
-    """The intervals.icu event for one workout, on its day at the start of its slot."""
-    start = settings.slot_times[p.slot].start
+    """The intervals.icu event for one workout, on its day at its start time."""
+    start = p.start
     targets = {s.goal.kind.value for s in _flat(w)}
     target = next((TARGETS[k] for k in ("power", "pace", "heart_rate") if k in targets), "AUTO")
     return {

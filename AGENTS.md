@@ -2,15 +2,15 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 
 | Path | What |
 | --- | --- |
-| `src/tri_planner/settings.py` | Every setting the plan and the solver use (Pydantic), with defaults |
+| `src/tri_planner/settings.py` | Every setting the plan and the solver use (Pydantic), with defaults, including the training windows (`Routine`) and the migration of settings saved with three fixed slots |
 | `src/tri_planner/plan.py` | Phases, weekly hours and each week's sessions |
 | `src/tri_planner/races.py` | Race types (legs, sport split, phases, session library), the race estimate from the thresholds, and the goal time: its split per leg, the race-pace effort, the leg furthest behind and the realism check |
-| `src/tri_planner/scheduler.py` | The weekly CP-SAT model: hard rules, soft-rule penalties, `explain` |
+| `src/tri_planner/scheduler.py` | The weekly CP-SAT model: sessions placed in the athlete's training windows, each with a start time (several to a window, with the changeover between them), hard rules, soft-rule penalties, `explain` |
 | `src/tri_planner/planner.py` | Builds a week's solver request from settings, the week's edits and the previous Sunday, and picks each session's workout version for the week (`variant_of`) |
 | `src/tri_planner/matching.py` | Planned against done: matches synced activities to the week's sessions and other activities (done, partly done, missed, unplanned), and a done session's FIT laps to its workout's steps (`step_completion`) |
 | `src/tri_planner/service.py` | Keeps stored weeks solved after edits and settings changes; runs the adaptation rules after each sync (`adapt`) and undoes their changes (`undo`) |
 | `src/tri_planner/adaptation.py` | Rules that change the plan (missed key sessions, low readiness, deep fatigue, fast ramp, under-fuelling) as pure functions returning week changes, the signals they read, and the week page's "Changes the app made" rows |
-| `src/tri_planner/store.py` | SQLite storage |
+| `src/tri_planner/store.py` | SQLite storage, and the one-time move of settings, week edits and solved weeks saved with slots to training windows |
 | `src/tri_planner/auth.py` | Sign-in: the password hash, the signed session cookie, cross-site checks, the trusted proxy header and `tri-planner set-password` |
 | `src/tri_planner/garmin.py` | Garmin sync (Personal API): the encrypted key, the hourly job, activities with FIT files and daily HRV, sleep (with its stages), resting heart rate, body battery, stress, steps, SpO2 and VO2 max per sport |
 | `src/tri_planner/readiness.py` | Daily readiness (green, yellow, red) from HRV, sleep, resting heart rate and body battery against the athlete's baselines, its reason, and the stored results the Week page dots and the Today card read; its baselines (`normal_range`, `seven_day_baseline`, `usual_sleep`) are the ones the Health page shows |
@@ -30,7 +30,7 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/nutrition.py` | Nutrition: daily carbohydrate and protein targets from the planned training, fuelling during sessions (with an optional sweat test), energy balance, energy availability, the weight trend and the Nutrition page. Every figure is in its table at the top |
 | `src/tri_planner/secret_box.py` | Encryption for secrets entered in Settings, with the server secret `TRI_PLANNER_SECRET_KEY` |
 | `src/tri_planner/sync_status.py` | Settings' Sync status panel: each job's last and next run in words |
-| `src/tri_planner/weather.py` | The Open-Meteo forecast (coordinates only, every 3 hours), slot penalties from the weather thresholds, the week's forecast per day, and the 6 pm re-plan of the next 3 days |
+| `src/tri_planner/weather.py` | The Open-Meteo forecast (coordinates only, every 3 hours), penalties per forecast hour from the weather thresholds (an outdoor session takes the worst of its own hours), the week's forecast per day, and the 6 pm re-plan of the next 3 days |
 | `src/tri_planner/jobs.py` | Background jobs run inside the app (syncs, the evening re-solve, sending workouts) and their JSON status at `/api/jobs`; a job can also run as soon as it is `due` |
 | `src/tri_planner/app.py`, `templates/`, `static/` | Web pages. `templates/base.html` is the app chrome every signed-in page extends (header, Settings, the main tabs). `static/tokens.css` and `static/fonts/` are copies of the design system in `docs/design/` (a test keeps them the same) and the stylesheet of every page; `static/app.css` adds the few shared extras, and each page has its own stylesheet (`week.css`, `season.css`, `settings.css`, `today.css`, `nutrition.css`, `health.css`, `setup.css`) |
 | `tests/` | pytest; `tests/rules.py` checks every hard rule on a solved week |
