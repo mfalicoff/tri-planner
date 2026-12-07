@@ -83,7 +83,7 @@ def test_a_missed_key_session_moves_into_the_open_days(settings):
     dropped = [r for r in rows if r.what.endswith(" dropped")]
     assert len(moved) + len(dropped) == len(key_missed) and moved
     assert all(r.undo and r.why == "It was missed." and r.icon == "refresh" for r in moved)
-    assert all(r.undo is None and r.why == "It was missed and no open slot fits it." for r in dropped)
+    assert all(r.undo is None and r.why == "It was missed and no other slot fits." for r in dropped)
 
 
 def test_a_session_that_no_slot_fits_stays_missed():
@@ -462,8 +462,18 @@ def test_after_a_sync_red_readiness_changes_today_and_undo_puts_it_back(client):
     assert f"/week/{week.start.isoformat()}/changes/readiness-{hard.session.id}/undo" in page
     assert "i-undo" in page
 
-    r = client.post(f"/week/{week.start.isoformat()}/changes/readiness-{hard.session.id}/undo", follow_redirects=False)
-    assert r.status_code == 303
+    # Today says what the session was, why it changed, and offers Undo (the design's low-readiness state).
+    today_page = client.get("/today").text
+    assert "Two signals are clearly off, so today's hard session is now easy." in today_page
+    assert f"Was {adaptation._lower(hard.session.name)} ({hard.minutes} min, hard). Readiness is red." in today_page
+    assert 'class="link-button">Undo</button>' in today_page and 'class="session-title" href=' in today_page
+
+    r = client.post(
+        f"/week/{week.start.isoformat()}/changes/readiness-{hard.session.id}/undo",
+        data={"back": "today"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303 and r.headers["location"] == "/today"
     back = next(p for p in store.schedule(week.start).placements if p.session.id == hard.session.id)
     assert back.session.hard and back.session.name == hard.session.name
     assert store.edits(week.start).change(f"readiness-{hard.session.id}").undone

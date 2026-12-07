@@ -10,6 +10,8 @@
 .slot-label { display: flex; align-items: baseline; justify-content: space-between; margin: var(--s4) 0 var(--s2); font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
 .today-layout > div > .slot-label:first-child { margin-top: 0; }
 .target-box { margin-top: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--text-sm); }
+.undo-inline { display: inline; }
+.link-button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .change { display: flex; gap: var(--s2); align-items: flex-start; margin-top: var(--s2); font-size: var(--text-sm); color: var(--accent-ink); --icon: 16px; }
 .fuel-box { display: flex; gap: var(--s2); align-items: flex-start; }
 .fuel-box .i { margin-top: 2px; }

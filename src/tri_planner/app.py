@@ -404,12 +404,15 @@ def create_app(
         return await edit_week(monday, change, request)
 
     @app.post("/week/{monday}/changes/{key}/undo")
-    async def undo_change(monday: date, key: str):
+    async def undo_change(request: Request, monday: date, key: str):
         week = find_week(monday)
+        form = await request.form()
         try:
             undo(store, week, key, today())
         except ValueError as e:
             raise HTTPException(400, f"Invalid change: {e}") from e
+        if form.get("back") == "today":
+            return RedirectResponse("/today", status_code=303)
         return to_week(monday)
 
     @app.post("/week/{monday}/resolve")

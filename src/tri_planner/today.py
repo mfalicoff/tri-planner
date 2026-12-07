@@ -14,6 +14,7 @@ from . import health_import, nutrition, readiness, weather
 from .load import placement_tss
 from .matching import Result, Status
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
+from .planner import ChangeKind
 from .races import race_type
 from .scheduler import SLOTS, FixedEvent, FixedKind, Placement, Schedule, explain
 from .service import actuals_for, week_schedule
@@ -94,10 +95,16 @@ class Card:
     is_next: bool = False
     forecast: SlotForecast | None = None
     fuel: nutrition.SessionFuelling | None = None
+    # A rule's change to this session ("Was sweet-spot intervals (75 min, hard). Readiness is red.") and where to
+    # post its Undo (`adaptation.py`).
+    rule_change: str | None = None
+    undo: str | None = None
 
     @property
     def change(self) -> str | None:
-        """What the weather changed, and why: "Moved indoors: freezing rain forecast 6:00–9:00."."""
+        """What the app changed, and why: "Moved indoors: freezing rain forecast 6:00–9:00."."""
+        if self.rule_change:
+            return self.rule_change
         p = self.placement
         if not p.weather_change:
             return None
@@ -225,6 +232,7 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
         "tomorrow_monday": monday_of(today + timedelta(days=1)),
         "first_day": weeks[0].start,
         "race_date": settings.race_date,
+        "made_easy": False,
     }
     if found is None:
         return view
@@ -246,6 +254,14 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
             if f.day == weekday and f.slot is slot and f.kind is not FixedKind.BLOCKED
         ]
         slots.append(Slot(SLOT_LABELS[slot], str(settings.slot_times[slot]), cards, events))
+    # Today's sessions a readiness rule made easy say what they were, with Undo.
+    easier = {c.session: c for c in store.edits(week.start).active(ChangeKind.EASIER)}
+    for c in (c for s in slots for c in s.cards):
+        change = easier.get(c.placement.session.id)
+        if change is not None and change.weekday == weekday:
+            c.rule_change = f"Was {change.was}. {change.reason}"
+            c.undo = f"/week/{week.start.isoformat()}/changes/{change.key}/undo"
+            view["made_easy"] = True
     if (ahead := _first_ahead([c for s in slots for c in s.cards])) is not None:
         ahead.is_next = True
     view["slots"] = slots

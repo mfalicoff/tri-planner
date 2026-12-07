@@ -244,7 +244,7 @@ def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -
             name = _lower(p.session.name)
             if p.day == c.weekday:
                 what = f"{_day(week_start, c.weekday)}: {name} dropped"
-                out.append(Row("x", what, "It was missed and no open slot fits it.", None))
+                out.append(Row("x", what, "It was missed and no other slot fits.", None))
             else:
                 where = f"{_day(week_start, p.day)} {SLOT_LABELS[SlotName(p.slot)].lower()}"
                 out.append(Row("refresh", f"{_day(week_start, c.weekday)}: {name} moved to {where}", c.reason, c.key))
