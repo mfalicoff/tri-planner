@@ -12,9 +12,9 @@ from datetime import date, datetime, timedelta
 
 from . import garmin, health_import, load, macrofactor, nutrition, readiness, weather
 from .load import placement_tss
-from .matching import Result, Status, step_completion
+from .matching import STEP_DONE, Result, Status, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
-from .planner import ChangeKind
+from .planner import ChangeKind, fixed_week
 from .races import race_pace
 from .scheduler import SLOTS, FixedEvent, FixedKind, Placement, Schedule, explain
 from .service import actuals_for, week_schedule
@@ -31,6 +31,7 @@ from .workouts import (
     pace_range,
     purpose,
     swim_metres,
+    variant_count,
 )
 from .zones import format_pace, run_pace_shown, run_pace_unit
 
@@ -594,7 +595,7 @@ def _step_marks(store: Store, settings: Settings, c: Card) -> list[StepMark | No
             marks.append(None)
             continue
         planned, done = sum(d.planned for d in parts), sum(d.done for d in parts)
-        if done >= planned * 0.9:
+        if done >= planned * STEP_DONE:
             marks.append(StepMark(True))
         elif all(d.metres for d in parts):
             marks.append(StepMark(False, f"{round(done / 25) * 25:,} m"))
@@ -637,7 +638,11 @@ def session_view(
     if c.result.done:
         compare = _comparison(c, settings, pace, planned_tss, _done_tss(store, settings, c, today))
     why = purpose(p.session.name, p.session.sport, p.session.intensity)
+    count = variant_count(p.session.name, p.session.sport, p.session.intensity)
+    # "Try another version": an upcoming session whose workout has other versions, in a week that varies.
+    varies = count > 1 and not fixed_week(week) and not c.result.status and c.day >= today
     return {
+        "versions": (p.session.variant % count + 1, count) if varies else None,
         "week": week,
         "card": c,
         "purpose": f"{week.phase.value} · {why}" if why else "",

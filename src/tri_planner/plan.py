@@ -56,6 +56,8 @@ class Session:
     long: bool = False
     legs: bool = False  # strength that loads the legs
     priority: int = 20  # cost of dropping it
+    # Which version of its workout this week (`workouts.LIBRARY` variants), chosen by `planner.variant_of`.
+    variant: int = 0
 
     @property
     def endurance(self) -> bool:

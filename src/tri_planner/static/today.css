@@ -66,3 +66,4 @@
 .light-accent { background: var(--accent-soft); color: var(--accent-ink); }
 .light-muted { background: var(--surface-2); color: var(--muted); }
 .light-bad { background: var(--bad-soft); color: var(--bad); }
+.version-row { margin-top: var(--s3); align-items: center; }

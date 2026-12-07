@@ -249,6 +249,21 @@ def create_app(
         )
         return templates.TemplateResponse(request, "session.html", {**view, "back": back, "watch": watch})
 
+    @app.post("/session/{monday}/{session_id}/version")
+    def another_version(monday: date, session_id: str, back: str | None = Query(None, alias="from")):
+        """Try another version: the session's next workout version, kept as a week edit; the re-solve that follows
+        updates the watch."""
+        view = today_page.session_view(store, today(), monday, session_id, runner.now())
+        if view is None or view["versions"] is None:
+            raise HTTPException(404, "That session has no other version.")
+        session = view["card"].placement.session
+        edits = store.edits(monday)
+        edits.variants[session.id] = (session.variant + 1) % view["versions"][1]
+        store.save_edits(monday, edits)
+        after_week_edit(store, view["week"], today())
+        query = "?from=today" if back == "today" else ""
+        return RedirectResponse(f"/session/{monday.isoformat()}/{session_id}{query}", status_code=303)
+
     @app.get("/season", response_class=HTMLResponse)
     def season_page(request: Request):
         if redirect := to_setup():

@@ -13,7 +13,7 @@ from tri_planner.matching import step_completion
 from tri_planner.plan import Intensity, Sport, monday_of, week_for
 from tri_planner.service import week_schedule
 from tri_planner.store import Activity, HealthDay
-from tri_planner.workouts import RECOVERY_PURPOSE, RED_DAY_STRENGTH, purpose, workout
+from tri_planner.workouts import RECOVERY_PURPOSE, RED_DAY_STRENGTH, for_session, purpose, workout
 
 START = datetime(2027, 1, 5, 7, 0, tzinfo=UTC)
 
@@ -74,52 +74,53 @@ def test_purpose_by_session_type():
     assert purpose("Something new", Sport.RUN, Intensity.EASY) == ""
 
 
-def _done_swim(tmp_path, laps):
-    today = date(2027, 1, 6)
-    app = create_app(tmp_path / "s.db", today=lambda: today)
+def _done_swim(tmp_path, laps_for):
+    """A swim done yesterday with the laps ``laps_for(planned workout)`` gives, and its session page."""
+    monday = date(2027, 1, 4)
+    clock = [monday]
+    app = create_app(tmp_path / "s.db", today=lambda: clock[0])
     store = app.state.store
     store.save_settings(store.settings().model_copy(update={"swim_css_s_per_100m": 112}))
-    week = week_for(store.settings(), monday_of(today))
-    schedule = week_schedule(store, week, today)
-    p = next(p for p in schedule.placements if p.session.sport is Sport.SWIM and p.day < today.weekday())
+    week = week_for(store.settings(), monday)
+    schedule = week_schedule(store, week, monday)
+    # The week's first swim, wherever the solver put it, done the day before "today".
+    p = min((p for p in schedule.placements if p.session.sport is Sport.SWIM), key=lambda p: p.day)
+    clock[0] = monday + timedelta(days=p.day + 1)
+    laps = laps_for(for_session(p.session, p.minutes, 112))
     day = week.start + timedelta(days=p.day)
     start = datetime(day.year, day.month, day.day, 7, 0, tzinfo=store.settings().zone()).astimezone(UTC)
     fit = fit_file([{"timestamp": start}, {"timestamp": start + timedelta(minutes=p.minutes)}], laps=laps)
-    distance = sum(lap["total_distance"] for lap in laps) if laps else 2000.0
+    distance = sum(lap["total_distance"] for lap in laps)
     store.save_activity(
         Activity("garmin", "1", "swim", "lap_swimming", None, start, p.minutes * 60 - 60, distance, 130.0), fit
     )
     with sign_in(TestClient(app)) as c:
-        return p, c.get(f"/session/{week.start.isoformat()}/{p.session.id}").text
+        return c.get(f"/session/{week.start.isoformat()}/{p.session.id}").text
 
 
-def test_a_done_swim_shows_a_tick_per_step_and_what_was_done(tmp_path):
-    today = date(2027, 1, 6)
-    app = create_app(tmp_path / "plan.db", today=lambda: today)
-    store = app.state.store
-    week = week_for(store.settings(), monday_of(today))
-    p = next(
-        p
-        for p in week_schedule(store, week, today).placements
-        if p.session.sport is Sport.SWIM and p.day < today.weekday()
-    )
-    w = workout(p.session.name, Sport.SWIM, p.session.intensity, p.minutes, 112)
+def _followed(w, short_by: int = 50) -> list[dict]:
+    """The laps of a watch that followed ``w``, the last step stopped ``short_by`` metres early."""
     laps = []
     for s in w.steps:
         for _ in range(s.repeats):
             laps.append({"total_timer_time": s.seconds, "total_distance": s.distance_m})
             if s.repeats > 1 and s.rest_seconds:
                 laps.append({"total_timer_time": s.rest_seconds, "total_distance": 0})
-    short = w.steps[-1].distance_m - 50
-    laps[-1] = {"total_timer_time": w.steps[-1].seconds * 0.7, "total_distance": short}
-    _, html = _done_swim(tmp_path, laps)
+    last = w.steps[-1]
+    laps[-1] = {"total_timer_time": last.seconds * 0.7, "total_distance": last.distance_m - short_by}
+    return laps
+
+
+def test_a_done_swim_shows_a_tick_per_step_and_what_was_done(tmp_path):
+    shorts = []
+    html = _done_swim(tmp_path, lambda w: shorts.append(w.steps[-1].distance_m - 50) or _followed(w))
     assert html.count('class="i i-check done-mark"') >= 2
-    assert f'<span class="status status-partial small num">{short:,} m</span>' in html
+    assert f'<span class="status status-partial small num">{shorts[0]:,} m</span>' in html
     assert 'class="zone' not in html
 
 
 def test_a_done_swim_without_matching_laps_shows_no_marks(tmp_path):
-    _, html = _done_swim(tmp_path, [{"total_timer_time": 3000, "total_distance": 2000}])
+    html = _done_swim(tmp_path, lambda w: [{"total_timer_time": 3000, "total_distance": 2000}])
     assert "done-mark" not in html and "status-partial small" not in html
     assert 'class="zone' in html
 
