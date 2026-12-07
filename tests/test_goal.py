@@ -196,6 +196,13 @@ def test_a_reachable_goal_has_no_warning():
     assert [r["goal"] for r in shown["rows"]][0] and all(r["goal"] for r in shown["rows"])
 
 
+def test_leg_goals_and_race_pace_notes_show_only_when_a_leg_is_behind():
+    on_track = race_estimate(Settings(**ATHLETE, goal_seconds=5 * 3600 + 45 * 60), HALF, season(Settings()), TODAY)
+    assert not any(r["behind"] for r in on_track["rows"]) and on_track["goal_detail"] is False
+    settings = Settings(**ATHLETE, goal_seconds=4 * 3600 + 30 * 60)
+    assert race_estimate(settings, HALF, season(settings), TODAY)["goal_detail"] is True
+
+
 # No goal: the plan as before
 
 
