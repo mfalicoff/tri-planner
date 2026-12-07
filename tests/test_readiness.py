@@ -34,7 +34,7 @@ def test_all_signals_normal_is_green():
     r = assess(DAY, month())
     assert r.level is Level.GREEN and not r.off
     assert r.title == "Green: ready to train"
-    assert r.reason == "HRV, sleep, resting heart rate and body battery are all normal."
+    assert r.reason == "Sleep, HRV and resting heart rate are all normal."
 
 
 def test_hrv_below_its_normal_range_alone_is_yellow():

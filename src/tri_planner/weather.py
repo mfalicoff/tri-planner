@@ -57,6 +57,8 @@ REPLAN_DAYS = 3
 # WMO weather codes.
 FREEZING_CODES = frozenset({56, 57, 66, 67})
 STORM_CODES = frozenset({95, 96, 97, 98, 99})
+# Under this much snow an hour, the forecast line says "light snow".
+LIGHT_SNOW_CM_PER_HOUR = 0.5
 SNOW_CODES = frozenset({71, 73, 75, 77, 85, 86})
 RAIN_CODES = frozenset({51, 53, 55, 61, 63, 65, 80, 81, 82})
 
@@ -524,7 +526,8 @@ def slot_forecast(settings: Settings, forecast: Forecast | None, d: date, slot: 
         rows.append(("Temperature", f"{t} {unit}" + (f", feels like {f} {unit}" if f is not None and f != t else "")))
     if chance:
         what = "snow" if snowing else "rain"
-        line.append(f"{what} {chance}%")
+        light = snowing and max(h.snowfall for h in hours) < LIGHT_SNOW_CM_PER_HOUR
+        line.append(f"{'light snow' if light else what} {chance}%")
         rows.append((what.capitalize(), f"{chance}%"))
     line.append(f"wind {wind}")
     rows.append(("Wind", wind))

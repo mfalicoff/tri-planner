@@ -61,6 +61,7 @@ TITLES = {
     Level.RED: "Red: recover today",
 }
 ORDER = tuple(SignalName)
+NORMAL_ORDER = (SignalName.SLEEP, SignalName.HRV, SignalName.RESTING_HR, SignalName.BODY_BATTERY)
 
 
 @dataclass(frozen=True)
@@ -144,7 +145,10 @@ class Readiness:
             return None
         off = self.off
         if not off:
-            names = [s.label for s in self.signals if s.judged]
+            # As the design says it: "Sleep, HRV and resting heart rate are all normal." Body battery, Garmin's
+            # estimate from the others, is named only when nothing else could be judged.
+            judged = sorted((s for s in self.signals if s.judged), key=lambda s: NORMAL_ORDER.index(s.name))
+            names = [s.label for s in judged if s.name is not SignalName.BODY_BATTERY] or [s.label for s in judged]
             names = [names[0], *(_lower(n) for n in names[1:])]
             if len(names) == 1:
                 return f"{names[0]} is normal."
