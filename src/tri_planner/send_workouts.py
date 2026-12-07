@@ -34,7 +34,7 @@ from . import nutrition
 from .fit_workout import file_name, fit_file
 from .jobs import AlreadyRunning, Job, JobRunner
 from .plan import Sport, Week, monday_of, week_for
-from .races import race_type
+from .races import race_pace
 from .scheduler import Placement, Schedule
 from .secret_box import SecretBox, SecretError, last4
 from .settings import Settings
@@ -221,10 +221,11 @@ def key_of(monday: date, session_id: str, part: str = "") -> str:
     return f"{monday.isoformat()}/{session_id}" + (f"/{part}" if part else "")
 
 
-def workouts_for(settings: Settings, p: Placement, weight: float | None = None) -> list[WatchWorkout]:
-    """A placement's watch workouts, with fuelling in the notes of long sessions."""
+def workouts_for(settings: Settings, p: Placement, day: date, weight: float | None = None) -> list[WatchWorkout]:
+    """A placement's watch workouts on `day`, with race-pace steps at the goal's pace (`races.race_pace`) and
+    fuelling in the notes of long sessions."""
     fuel = nutrition.session_fuelling(p.minutes, weight, settings) if p.session.endurance else None
-    return for_session(p.session, p.minutes, settings, race_type(settings).effort, fuel)
+    return for_session(p.session, p.minutes, settings, race_pace(settings, day), fuel)
 
 
 def event(settings: Settings, w: WatchWorkout, day: date, p: Placement, external_id: str) -> dict:
@@ -253,7 +254,7 @@ def _flat(w: WatchWorkout) -> Iterator:
 def planned(settings: Settings, week: Week, schedule: Schedule, p: Placement, weight: float | None) -> list[Planned]:
     day = week.start + timedelta(days=p.day)
     out = []
-    for w in workouts_for(settings, p, weight):
+    for w in workouts_for(settings, p, day, weight):
         key = key_of(week.start, p.session.id, w.part)
         out.append(Planned(key, week.start, p.session.id, w.part, day, event(settings, w, day, p, key)))
     return out
@@ -733,10 +734,10 @@ def install(
 
         week, p = placement(monday, session_id)
         settings = store.settings()
-        day = (week.start + timedelta(days=p.day)).isoformat()
+        day = week.start + timedelta(days=p.day)
         files = [
-            (file_name(w, day), fit_file(w, settings, runner.now()))
-            for w in workouts_for(settings, p, body_weight(store, settings, today()))
+            (file_name(w, day.isoformat()), fit_file(w, settings, runner.now()))
+            for w in workouts_for(settings, p, day, body_weight(store, settings, today()))
         ]
         if len(files) == 1:
             name, data = files[0]

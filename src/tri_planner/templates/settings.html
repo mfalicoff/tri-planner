@@ -87,7 +87,7 @@
           {% endfor %}
           <label class="chip"><input type="checkbox" name="weaker" value="none"{% if not s.weaker_sports %} checked{% endif %}>None</label>
         </div>
-        <span class="hint">Weaker sports get more of the week. The split below follows from this and the race distance.</span>
+        <span class="hint">Weaker sports get more of the week. The split below follows from this and the race distance.{% if goal_emphasis and goal_emphasis.value not in s.weaker_sports %} Your goal time adds the {{ goal_emphasis.value }}: it is furthest behind its goal.{% endif %}</span>
       </fieldset>
       <div class="field full"><span class="label" id="split-label">Sport split, Base</span>
         {% set base = split[split_labels.keys()|first] %}
@@ -128,6 +128,15 @@
       <div class="field"><label for="css">Swim CSS</label><div class="input-group"><input class="input short" id="css" name="css" placeholder="m:ss" value="{{ thresholds.css }}"><span class="unit">/100 m</span></div></div>
       <div class="field"><label for="threshold-hr">Threshold heart rate <span class="muted">(optional)</span></label><div class="input-group"><input class="input short" id="threshold-hr" name="threshold_hr" inputmode="numeric" value="{{ thresholds.threshold_hr }}"><span class="unit">bpm</span></div></div>
     </div>
+    {% if test_results %}
+    <div class="banner banner-info sub" role="status"><i class="i i-info" aria-hidden="true"></i>
+      <div class="banner-body">
+        <span><strong>Week {{ test_results.week }}'s tests</strong>, read from your synced activities: {{ test_results.words }}.</span>
+        <span class="small muted">Use them, or type what you'd rather keep above and save.</span>
+        <div class="banner-actions"><button class="btn btn-sm btn-primary" formaction="/settings/thresholds/tests" formnovalidate>Use these</button></div>
+      </div>
+    </div>
+    {% endif %}
     {% if zones %}
     <div class="sub table-wrap">
       <h4>Zones</h4>

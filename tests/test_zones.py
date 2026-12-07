@@ -82,7 +82,7 @@ def test_longer_races_are_held_further_below_threshold():
 
 def test_race_estimate_rows_badge_and_notes():
     settings = Settings(**ATHLETE, goal_seconds=6 * 3600, thresholds_updated=date(2027, 1, 30))
-    shown = race_estimate(settings, HALF, season(settings))
+    shown = race_estimate(settings, HALF, season(settings), date(2027, 1, 6))
     assert [r["name"] for r in shown["rows"]] == ["Swim", "T1", "Bike", "T2", "Run"]
     assert shown["rows"][0]["pace"] == "2:01 /100 m" and shown["rows"][4]["pace"] == "5:17 /km"
     assert shown["rows"][2]["pace"].startswith("190 W · ")
@@ -91,9 +91,9 @@ def test_race_estimate_rows_badge_and_notes():
     assert shown["assumes"] == (
         "the swim at CSS + 9 s, the bike at 77% of FTP on a flat course, and the run at 90% of threshold pace"
     )
-    slow = race_estimate(Settings(**ATHLETE, goal_seconds=4 * 3600), HALF, season(Settings()))
+    slow = race_estimate(Settings(**ATHLETE, goal_seconds=4 * 3600), HALF, season(Settings()), date(2027, 1, 6))
     assert slow["badge"][0] == "warn" and "over goal" in slow["badge"][1]
-    partial = race_estimate(Settings(ftp_w=245), HALF, season(Settings()))
+    partial = race_estimate(Settings(ftp_w=245), HALF, season(Settings()), date(2027, 1, 6))
     assert partial["missing"] == "swim and run" and partial["rows"][0]["pace"] == "Typical"
 
 

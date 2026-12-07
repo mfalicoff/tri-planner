@@ -16,6 +16,7 @@ import math
 from bisect import bisect_left
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
+from datetime import date
 from enum import StrEnum
 
 from .plan import Intensity, Phase, Session, Sport, Week, _Builder
@@ -201,7 +202,7 @@ class RaceType:
         rows[SplitGroup.PEAK] = settings.split_peak
         if all(row is None for row in rows.values()):
             return None
-        suggested = self.suggested_split(settings.weaker_sports)
+        suggested = self.suggested_split(self.weaker(settings))
         return {
             group: suggested[group] if row is None else whole_percent([v * 100 for v in row])
             for group, row in rows.items()
@@ -209,7 +210,15 @@ class RaceType:
 
     def sport_split(self, settings: Settings) -> Split:
         """The split the plan uses: the athlete's own, or the suggested one."""
-        return self.own_split(settings) or self.suggested_split(settings.weaker_sports)
+        return self.own_split(settings) or self.suggested_split(self.weaker(settings))
+
+    def weaker(self, settings: Settings) -> list[str]:
+        """The sports the split favours: the athlete's weaker sports, and the one furthest behind its goal time
+        (`goal_emphasis`), if it isn't one of them already."""
+        sport = goal_emphasis(self, settings)
+        if sport is None or sport.value in settings.weaker_sports:
+            return list(settings.weaker_sports)
+        return [*settings.weaker_sports, sport.value]
 
     def shares(self, settings: Settings, phase: Phase) -> dict[Sport, float]:
         """Share of the week's endurance time per sport in `phase`."""
@@ -633,3 +642,205 @@ def estimate(race: RaceType, settings: Settings) -> RaceEstimate:
         else:
             legs.append(LegEstimate(leg, _ten(leg.typical_minutes * 60)))
     return RaceEstimate(legs)
+
+
+# --- Goal time -----------------------------------------------------------------------------
+
+# How much each threshold can reasonably improve per week, by phase: FTP as a share of watts, CSS and run threshold as a
+# share of speed. Base builds the most; Build less; Peak and Taper hold what is there. A recovery week counts like any
+# other. These are the app's assumptions for the realism check (docs/training-science.md, "Goal time"), shown on the
+# Season page.
+IMPROVEMENT: dict[Sport, dict[Phase, float]] = {
+    Sport.SWIM: {Phase.PREP: 0.005, Phase.BASE: 0.005, Phase.BUILD: 0.0025, Phase.PEAK: 0.0, Phase.TAPER: 0.0},
+    Sport.BIKE: {Phase.PREP: 0.01, Phase.BASE: 0.01, Phase.BUILD: 0.005, Phase.PEAK: 0.0, Phase.TAPER: 0.0},
+    Sport.RUN: {Phase.PREP: 0.0075, Phase.BASE: 0.0075, Phase.BUILD: 0.004, Phase.PEAK: 0.0, Phase.TAPER: 0.0},
+}
+# A leg's gap to its goal, as a share of the goal leg, that moves the split toward it.
+EMPHASIS_GAP = 0.02
+
+
+def bike_watts(speed_mps: float, total_kg: float) -> float:
+    """The power at the pedals that holds `speed_mps` on flat ground with no wind (the inverse of `flat_speed_mps`)."""
+    return (CRR * total_kg * GRAVITY * speed_mps + 0.5 * AIR_DENSITY * CDA_M2 * speed_mps**3) / DRIVETRAIN
+
+
+def total_kg(settings: Settings) -> float:
+    return (settings.body_weight_kg or RIDER_KG) + BIKE_KG
+
+
+@dataclass(frozen=True)
+class LegGoal:
+    """One leg's goal against the estimate now and the best the weeks left can reasonably reach."""
+
+    leg: Leg
+    goal_seconds: int
+    now_seconds: int  # the estimate from today's thresholds (or the typical pace)
+    reachable_seconds: int  # the estimate from the thresholds improved over the weeks left
+    from_threshold: bool
+
+    @property
+    def gap_seconds(self) -> int:
+        """How much slower the estimate is than the goal; negative when it is faster."""
+        return self.now_seconds - self.goal_seconds
+
+    @property
+    def gap_share(self) -> float:
+        return self.gap_seconds / self.goal_seconds if self.goal_seconds else 0.0
+
+    @property
+    def reachable(self) -> bool:
+        return self.reachable_seconds <= self.goal_seconds
+
+    @property
+    def target_seconds(self) -> int:
+        """What race-pace sessions aim for: the goal when it is faster than today's estimate, the best reachable
+        time when the goal is out of reach, and today's estimate when the athlete is already ahead of the goal (race
+        pace never drops below what they can hold).
+
+        A leg without a threshold (or a transition) can't be judged, so it keeps its goal."""
+        if not self.from_threshold:
+            return self.goal_seconds
+        return max(min(self.goal_seconds, self.now_seconds), self.reachable_seconds)
+
+
+@dataclass(frozen=True)
+class GoalCheck:
+    legs: list[LegGoal]
+    weeks_left: int
+    # The settings with the thresholds `improved` over the weeks left: the best they can reasonably reach.
+    reached: Settings
+
+    @property
+    def emphasis(self) -> Sport | None:
+        return _emphasis(self.legs)
+
+    def out_of_reach(self) -> list[LegGoal]:
+        """Legs with a threshold whose goal the weeks left can't reasonably reach."""
+        return [g for g in self.legs if g.from_threshold and not g.reachable]
+
+    @property
+    def realistic_seconds(self) -> int:
+        """A goal every leg can reach: each leg's goal, or its reachable time where that is slower, to the minute."""
+        total = sum(g.target_seconds for g in self.legs)
+        return math.ceil(total / 60) * 60
+
+
+def _emphasis(legs: list[LegGoal]) -> Sport | None:
+    """The sport whose leg is furthest behind its goal, if it is clearly behind and has a threshold to tell."""
+    behind = [g for g in legs if g.leg.sport is not None and g.from_threshold and g.gap_share >= EMPHASIS_GAP]
+    if not behind:
+        return None
+    return max(behind, key=lambda g: g.gap_share).leg.sport
+
+
+def improved(settings: Settings, weeks: list[Week], today: date) -> Settings:
+    """The settings with each threshold improved by `IMPROVEMENT` over the weeks that haven't started by `today`."""
+    gains = {sport: 1.0 for sport in IMPROVEMENT}
+    for week in weeks:
+        if week.start > today and not week.race_week:
+            for sport, by_phase in IMPROVEMENT.items():
+                gains[sport] *= 1 + by_phase[week.phase]
+    update: dict[str, float | int] = {}
+    if settings.ftp_w:
+        update["ftp_w"] = round(settings.ftp_w * gains[Sport.BIKE])
+    if settings.run_threshold_s_per_km:
+        update["run_threshold_s_per_km"] = settings.run_threshold_s_per_km / gains[Sport.RUN]
+    if settings.swim_css_s_per_100m:
+        update["swim_css_s_per_100m"] = settings.swim_css_s_per_100m / gains[Sport.SWIM]
+    return settings.model_copy(update=update)
+
+
+def goal_check(race: RaceType, settings: Settings, weeks: list[Week], today: date) -> GoalCheck | None:
+    """Each leg's goal against the estimate now and at race day; None without a goal."""
+    if not settings.goal_seconds:
+        return None
+    now = estimate(race, settings)
+    reached = improved(settings, weeks, today)
+    best = estimate(race, reached)
+    legs = [
+        LegGoal(leg, goal, n.seconds, b.seconds if n.from_threshold else n.seconds, n.from_threshold)
+        for (leg, goal), n, b in zip(race.goal_split(settings.goal_seconds), now.legs, best.legs, strict=True)
+    ]
+    left = sum(1 for w in weeks if w.start > today and not w.race_week)
+    return GoalCheck(legs, left, reached)
+
+
+def goal_emphasis(race: RaceType, settings: Settings) -> Sport | None:
+    """The sport the goal moves the split toward: the leg with the biggest gap between today's estimate and its goal.
+
+    None without a goal, or when no leg with a threshold is clearly behind.
+    """
+    if not settings.goal_seconds or not any(
+        (settings.ftp_w, settings.run_threshold_s_per_km, settings.swim_css_s_per_100m)
+    ):
+        return None
+    now = estimate(race, settings)
+    legs = [
+        LegGoal(leg, goal, n.seconds, n.seconds, n.from_threshold)
+        for (leg, goal), n in zip(race.goal_split(settings.goal_seconds), now.legs, strict=True)
+    ]
+    return _emphasis(legs)
+
+
+def race_pace_effort(race: RaceType, settings: Settings, weeks: list[Week], today: date) -> RaceEffort:
+    """The effort race-pace sessions are held to, relative to today's thresholds.
+
+    With a goal, each leg with a threshold targets its share of the goal (`LegGoal.target_seconds`: the goal, the best
+    reachable time when the goal is out of reach, or today's estimate when the athlete is ahead of it). Without a
+    goal, or for a leg without a threshold, it is the race type's usual effort, the same one the estimate uses.
+    """
+    effort = race.effort
+    check = goal_check(race, settings, weeks, today)
+    if check is None:
+        return effort
+    swim, bike, run = effort.swim_css_plus_s, effort.bike_ftp, effort.run_threshold
+    for g in check.legs:
+        if not g.from_threshold or not g.leg.km:
+            continue
+        seconds = g.target_seconds
+        if g.leg.sport is Sport.SWIM and settings.swim_css_s_per_100m:
+            swim = round(seconds / (g.leg.km * 10) - settings.swim_css_s_per_100m, 1)
+        elif g.leg.sport is Sport.BIKE and settings.ftp_w:
+            watts = bike_watts(g.leg.km * 1000 / seconds, total_kg(settings))
+            bike = round(watts / settings.ftp_w, 3)
+        elif g.leg.sport is Sport.RUN and settings.run_threshold_s_per_km:
+            run = round(settings.run_threshold_s_per_km / (seconds / g.leg.km), 3)
+    return RaceEffort(swim_css_plus_s=swim, bike_ftp=bike, run_threshold=run)
+
+
+def race_pace(settings: Settings, day: date) -> RaceEffort:
+    """`race_pace_effort` for a session on `day`: the weeks left are counted from that day."""
+    from .plan import season
+
+    return race_pace_effort(race_type(settings), settings, season(settings), day)
+
+
+@dataclass(frozen=True)
+class LegTarget:
+    """A leg's race-pace target from the goal."""
+
+    leg: Leg
+    seconds: int
+    swim_pace_s_per_100m: float | None = None
+    speed_kmh: float | None = None
+    watts: float | None = None
+    run_pace_s_per_km: float | None = None
+
+
+def leg_targets(race: RaceType, settings: Settings, check: GoalCheck) -> list[LegTarget]:
+    """Each leg's target: the pace, speed (and power with an FTP) that finishes it in its share of the goal."""
+    out = []
+    for g in check.legs:
+        seconds = g.target_seconds
+        sport, km = g.leg.sport, g.leg.km
+        if sport is Sport.SWIM and km:
+            out.append(LegTarget(g.leg, seconds, swim_pace_s_per_100m=seconds / (km * 10)))
+        elif sport is Sport.BIKE and km:
+            speed = km * 1000 / seconds
+            watts = bike_watts(speed, total_kg(settings)) if settings.ftp_w else None
+            out.append(LegTarget(g.leg, seconds, speed_kmh=speed * 3.6, watts=watts))
+        elif sport is Sport.RUN and km:
+            out.append(LegTarget(g.leg, seconds, run_pace_s_per_km=seconds / km))
+        else:
+            out.append(LegTarget(g.leg, seconds))
+    return out

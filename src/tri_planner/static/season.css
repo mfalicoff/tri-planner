@@ -85,3 +85,20 @@
   .table.season td:nth-child(3) .badge { height: 20px; padding: 0 6px; font-size: 11px; }
   .table.season td:nth-last-child(2), .table.season th:nth-last-child(2) { padding-right: var(--s4); }
 }
+
+/* Goal time: each leg's goal, the realism check and the estimate at each test week */
+.split .goal-col { color: var(--muted); }
+.split .goal-col.behind { color: var(--warn); }
+.split tfoot .goal-col { color: var(--ink); }
+.split tfoot .goal-label { display: none; }
+.goal-warn { border-left: 3px solid var(--warn-dot); padding-left: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
+.goal-trend { margin-top: var(--s4); }
+.goal-trend h4 { margin: 0 0 var(--s2); color: var(--muted); font-weight: 600; }
+.goal-trend li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; }
+/* Phone: each leg's goal goes under its estimate. */
+.split .goal-sub { font-size: var(--text-xs); font-weight: 400; color: var(--muted); }
+.split .goal-sub.behind { color: var(--warn); }
+@media (max-width: 899px) {
+  .split .goal-col { display: none; }
+  .split .goal-sub { display: block; }
+}

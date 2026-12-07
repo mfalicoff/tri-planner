@@ -1,0 +1,198 @@
+"""Thresholds read from the test week's synced test activities, for the athlete to confirm in Settings.
+
+Each test in a test week (`races.TESTS`) is matched to a synced activity (`matching.py`); its FIT file gives the result
+the athlete would otherwise type in:
+
+- bike: 95% of the best 20-minute average power (FTP);
+- run: the average pace over the best 30 minutes (threshold pace);
+- swim: (400 m time − 200 m time) / 2 per 100 m (CSS), from the fastest lap of about 400 m and of about 200 m. The
+  athlete presses lap after each time trial; without such laps there is no CSS.
+
+Nothing here changes the settings: Settings shows the results and the athlete uses or corrects them.
+"""
+
+from __future__ import annotations
+
+import io
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+import fitdecode
+
+from .plan import Sport, Week
+from .races import TESTS
+from .service import actuals_for
+from .settings import Settings
+from .store import Activity, Store
+
+FTP_SHARE = 0.95
+BIKE_TEST_S = 20 * 60
+RUN_TEST_S = 30 * 60
+# How far a lap may be from 400 m or 200 m and still count as that time trial.
+LAP_TOLERANCE_M = 10
+
+
+@dataclass(frozen=True)
+class FitTest:
+    """What a test needs from a FIT file: time-stamped power and distance, and the laps (metres, seconds)."""
+
+    power: list[tuple[float, float]]
+    distance: list[tuple[float, float]]
+    laps: list[tuple[float, float]]
+
+
+def read_test(data: bytes) -> FitTest | None:
+    power: list[tuple[float, float]] = []
+    distance: list[tuple[float, float]] = []
+    laps: list[tuple[float, float]] = []
+    start = None
+    try:
+        with fitdecode.FitReader(io.BytesIO(data), check_crc=fitdecode.CrcCheck.DISABLED) as fit:
+            for frame in fit:
+                if frame.frame_type != fitdecode.FIT_FRAME_DATA:
+                    continue
+                if frame.name == "lap":
+                    metres = _number(frame.get_value("total_distance", fallback=None))
+                    seconds = _number(frame.get_value("total_timer_time", fallback=None))
+                    if metres and seconds:
+                        laps.append((metres, seconds))
+                    continue
+                if frame.name != "record":
+                    continue
+                stamp = frame.get_value("timestamp", fallback=None)
+                if stamp is None:
+                    continue
+                start = start or stamp
+                t = (stamp - start).total_seconds()
+                if (watts := _number(frame.get_value("power", fallback=None))) is not None:
+                    power.append((t, watts))
+                if (d := _number(frame.get_value("distance", fallback=None))) is not None:
+                    distance.append((t, d))
+    except (fitdecode.FitError, ValueError, TypeError, OverflowError):
+        return None
+    return FitTest(power, distance, laps)
+
+
+def _number(value: object) -> float | None:
+    return float(value) if isinstance(value, int | float) else None
+
+
+def best_average(samples: Sequence[tuple[float, float]], window_s: float) -> float | None:
+    """The highest time-weighted average of a value over any `window_s` seconds; None if the samples are shorter.
+
+    Each sample holds until the next one (gaps over 10 seconds count as zero, a pause)."""
+    if len(samples) < 2 or samples[-1][0] - samples[0][0] < window_s:
+        return None
+    # Cumulative area under the samples, at each sample time.
+    times = [t for t, _ in samples]
+    area = [0.0]
+    for (t0, v0), (t1, _) in zip(samples, samples[1:], strict=False):
+        area.append(area[-1] + (v0 if t1 - t0 <= 10 else 0.0) * (t1 - t0))
+    best = None
+    j = 0
+    for i, t in enumerate(times):
+        while j < len(times) and times[j] - t < window_s:
+            j += 1
+        if j == len(times):
+            break
+        # Area from t to t + window: up to times[j - 1], plus the part of the step that starts there.
+        end = t + window_s
+        partial = samples[j - 1][1] * (end - times[j - 1]) if times[j] - times[j - 1] <= 10 else 0.0
+        value = (area[j - 1] - area[i] + partial) / window_s
+        best = value if best is None else max(best, value)
+    return best
+
+
+def best_distance(samples: Sequence[tuple[float, float]], window_s: float) -> float | None:
+    """The most metres covered in any `window_s` seconds, from (time, cumulative distance) records."""
+    if len(samples) < 2 or samples[-1][0] - samples[0][0] < window_s:
+        return None
+    best = None
+    j = 0
+    for t, d in samples:
+        while j < len(samples) and samples[j][0] - t < window_s:
+            j += 1
+        if j == len(samples):
+            break
+        # Distance at exactly t + window_s, between samples j - 1 and j.
+        (t0, d0), (t1, d1) = samples[j - 1], samples[j]
+        at = d0 + (d1 - d0) * (t + window_s - t0) / (t1 - t0) if t1 > t0 else d0
+        best = at - d if best is None else max(best, at - d)
+    return best
+
+
+def ftp_from(test: FitTest) -> int | None:
+    watts = best_average(test.power, BIKE_TEST_S)
+    return round(watts * FTP_SHARE) if watts else None
+
+
+def run_threshold_from(test: FitTest) -> int | None:
+    metres = best_distance(test.distance, RUN_TEST_S)
+    return round(RUN_TEST_S / (metres / 1000)) if metres else None
+
+
+def css_from(test: FitTest) -> int | None:
+    def fastest(metres: float) -> float | None:
+        times = [s for m, s in test.laps if abs(m - metres) <= LAP_TOLERANCE_M]
+        return min(times) if times else None
+
+    t400, t200 = fastest(400), fastest(200)
+    if t400 is None or t200 is None or t400 <= t200:
+        return None
+    return round((t400 - t200) / 2)
+
+
+@dataclass(frozen=True)
+class ThresholdResults:
+    """The thresholds a test week's synced tests give, None where a test wasn't done or can't be read."""
+
+    week: Week
+    day: date  # the last test done
+    ftp_w: int | None = None
+    run_threshold_s_per_km: int | None = None
+    swim_css_s_per_100m: int | None = None
+
+    def values(self) -> dict[str, int]:
+        fields = ("ftp_w", "run_threshold_s_per_km", "swim_css_s_per_100m")
+        return {k: v for k in fields if (v := getattr(self, k)) is not None}
+
+    def new_for(self, settings: Settings) -> dict[str, int]:
+        """The results that differ from the settings, unless the thresholds changed since the tests."""
+        if settings.thresholds_updated is not None and settings.thresholds_updated >= self.day:
+            return {}
+        return {k: v for k, v in self.values().items() if getattr(settings, k) != v}
+
+
+READERS = {Sport.BIKE: ("ftp_w", ftp_from), Sport.RUN: ("run_threshold_s_per_km", run_threshold_from)}
+READERS[Sport.SWIM] = ("swim_css_s_per_100m", css_from)
+
+
+def latest(store: Store, weeks: list[Week], today: date) -> ThresholdResults | None:
+    """The results of the latest test week that has started and has a test read from a synced activity."""
+    for week in sorted((w for w in weeks if w.test and w.start <= today), key=lambda w: w.start, reverse=True):
+        schedule = store.schedule(week.start)
+        if schedule is None:
+            continue
+        actuals = actuals_for(store, schedule, today)
+        values: dict[str, int] = {}
+        days: list[date] = []
+        for p in schedule.placements:
+            sport = p.session.sport
+            if p.session.name != TESTS.get(sport):
+                continue
+            field, reader = READERS[sport]
+            for activity in actuals.session(p).activities:
+                if (value := _read(store, activity, reader)) is not None:
+                    values[field] = value
+                    days.append(week.start + timedelta(days=p.day))
+                    break
+        if values:
+            return ThresholdResults(week, max(days), **values)
+    return None
+
+
+def _read(store: Store, activity: Activity, reader) -> int | None:
+    data = store.activity_fit(activity.source, activity.source_id)
+    test = read_test(data) if data else None
+    return reader(test) if test is not None else None

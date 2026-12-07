@@ -419,6 +419,15 @@ class FinishedWeek(BaseModel):
     recovery: bool = False
 
 
+class ThresholdRecord(BaseModel):
+    """The swim, bike and run thresholds as they were set on one day: the Season page's goal trend reads them."""
+
+    day: date
+    ftp_w: int | None = None
+    run_threshold_s_per_km: int | None = None
+    swim_css_s_per_100m: int | None = None
+
+
 class SweatTest(BaseModel):
     """Body weight before and after one session, and what was drunk during it: a personal sweat rate."""
 
@@ -497,6 +506,8 @@ class Settings(BaseModel):
     swim_css_s_per_100m: int | None = Field(default=None, ge=50, le=300)
     # The day the thresholds last changed; None until they are first set.
     thresholds_updated: date | None = None
+    # Every day the swim, bike or run threshold changed, oldest first (see `threshold_records`).
+    threshold_history: list[ThresholdRecord] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod
@@ -646,3 +657,25 @@ class Settings(BaseModel):
         if first <= last:
             return first <= month <= last
         return month >= first or month <= last
+
+
+def threshold_records(settings: Settings) -> list[ThresholdRecord]:
+    """The thresholds' history, oldest first. Thresholds set before the history was kept count from the day they
+    were last updated."""
+    if settings.threshold_history:
+        return list(settings.threshold_history)
+    current = current_record(settings, settings.thresholds_updated)
+    return [current] if current is not None else []
+
+
+def current_record(settings: Settings, day: date | None) -> ThresholdRecord | None:
+    """Today's swim, bike and run thresholds as a record dated `day`; None without a day or any threshold."""
+    values = (settings.ftp_w, settings.run_threshold_s_per_km, settings.swim_css_s_per_100m)
+    if day is None or not any(values):
+        return None
+    return ThresholdRecord(
+        day=day,
+        ftp_w=settings.ftp_w,
+        run_threshold_s_per_km=settings.run_threshold_s_per_km,
+        swim_css_s_per_100m=settings.swim_css_s_per_100m,
+    )

@@ -51,6 +51,7 @@ Zones (`src/tri_planner/zones.py`) and the tests that set them. Five zones per s
 | Run pace zones at 129, 114, 106 and 99% of threshold pace (time per km) | Friel's pace zones, with his 5a–5c folded into zone 5 [36]. | Convention |
 | Swim test: 400 m and 200 m time trials, CSS pace per 100 m = (400 m time − 200 m time) / 2 | Critical swim speed is the slope of distance against time over maximal swims [10, 11]; the two-distance version is the common coaching shortcut. CSS tracks the lactate threshold [10, 11]. | Good for CSS; the two-distance shortcut is convention |
 | Swim zones at CSS + 18, + 7, + 3 and − 2 s per 100 m | CSS-based pace bands are coaching convention; the offsets are the app's. | Weak: judgment |
+| Results read from the synced test activities (`threshold_tests.py`), for the athlete to confirm: FTP from the best 20 minutes of power, threshold pace from the most distance in 30 minutes, CSS from the fastest laps of about 400 m and 200 m (±10 m) | The same protocols as above, read from the FIT file instead of typed in. The swim needs a lap pressed after each time trial. | As above |
 
 ## Workouts
 
@@ -62,7 +63,7 @@ Each session's structure (`src/tri_planner/workouts.py`): a warm-up, a main set 
 | Sweet spot: 12-minute repeats at 88–93% of FTP with 4 minutes easy | Coggan's "sweet spot" between tempo and threshold [28]. Repeat length and rest are the app's. | Convention |
 | CSS repeats of about 200 m at CSS (zone 4) with 20 s rest | Swimming at CSS with short rests is how CSS sets are usually given [10, 11]. | Convention |
 | Tempo: 8-minute repeats in zone 3 with 2 minutes easy, or the same efforts uphill | Coaching practice [36]. | Convention |
-| Race pace: the race type's effort (the table below), ±2% of FTP or threshold speed, ±2 s per 100 m | The same race efforts as the estimate. | Judgment |
+| Race pace: with a goal time, each leg's share of the goal (see "Goal time"); without one, the race type's effort (the table below); ±2% of FTP or threshold speed, ±2 s per 100 m | The same race efforts as the estimate. | Judgment |
 | Strides: 6 × 20 s fast and relaxed after an easy run | Common running practice. | Convention |
 | Tests: the protocols in the table above, between a warm-up and a cool-down | As above. | As above |
 | A recovery week's hard session, made easy by the plan, is held steady in zone 2 | Recovery weeks drop intensity. | Convention |
@@ -84,6 +85,27 @@ The Season page's race-split estimate (`races.estimate`) holds each leg at a sha
 | Bike shares of FTP by distance | Coaching guidance puts a 70.3 at 72–85% and an Ironman at 60–75% of FTP [37]; Ironman age-groupers ride at an intensity factor near 0.7. Sprint and Olympic figures are common coaching guidance without a primary source. | Weak: guidance |
 | Run and swim shares | Coaching guidance gives long-course run targets by heart rate, not pace [37]; the pace shares and swim offsets are the app's judgment. | Weak: judgment |
 | Bike speed from power on a flat, windless course: wheel power = rolling resistance + air drag, with CdA 0.32 m², Crr 0.005, 97.6% drivetrain, the rider's weight (75 kg if unknown) plus 10 kg | The road cycling power model [38]. Measured CdA runs about 0.26–0.46 m² and Crr 0.004–0.009 in amateur riders [39]; the figures here suit an age-grouper on aero bars. Hills, wind and heat are left out, as the page says. | Good for the model; parameters are assumptions |
+
+## Goal time
+
+A goal time (optional) sets the race-pace targets and moves the sport split; the weekly hours stay the athlete's range (`races.py`, "Goal time").
+
+- **Split per leg.** The goal splits over the legs in proportion to their typical times at the reference paces (swim 2:00 /100 m, bike 31 km/h, run 5:15 /km, transitions at their typical length).
+- **Race-pace targets.** Race-pace intervals, race-pace runs and rides, openers and race rehearsal bricks hold each leg's goal pace: the swim pace and run pace that finish the leg in its share, and the power that holds the bike leg's speed on a flat course (the estimate's model, inverted). A leg already ahead of its goal keeps today's estimate, so race pace never drops below what the athlete can hold; a leg without a threshold keeps the race type's effort.
+- **Gap to the goal.** Today's estimate per leg against its goal; the leg furthest behind, by at least 2% of its goal time, gets more of the split the same way a weaker sport does (4 points), unless it is a weaker sport already or the athlete set their own split. The thresholds change after each test week, so the emphasis does too.
+- **Realism.** Each threshold improves by at most this much per week left (race week excluded); a leg whose goal needs more is out of reach. Its race-pace target is then what it can reach, and the Season page suggests a realistic goal: each leg's goal, or its reachable time where that is slower, rounded up to the minute.
+
+| Threshold | Prep and Base | Build | Peak and Taper |
+| --- | --- | --- | --- |
+| FTP (watts) | +1% a week | +0.5% | none |
+| Run threshold (speed) | +0.75% | +0.4% | none |
+| CSS (speed) | +0.5% | +0.25% | none |
+
+| Part | Backing | Evidence |
+| --- | --- | --- |
+| Weekly improvement figures | Trained cyclists gain a few percent of FTP over 8–12-week blocks, more when less trained, less near their ceiling; the app's figures are generous for a beginner's first season and optimistic for an experienced athlete. They only decide when to call a goal out of reach. | Weak: judgment |
+| Moving the split toward the leg furthest behind | The same rule as weaker sports: more time where the gap is. | Weak: judgment |
+| Never adding hours to chase a goal | The hours range is the athlete's; more volume is the athlete's choice, not the app's. | Design rule |
 
 ## Readiness
 

@@ -30,7 +30,7 @@
  "states": {
   "nutrition/default": {"verdict": "deviates", "difference": {"phone-light": 12.44, "phone-dark": 11.11, "desktop-light": 11.79, "desktop-dark": 10.09}, "note": "Close in layout; summary tiles, carbohydrate targets (6–10 g/kg) and chart scales differ."},
   "nutrition/empty": {"verdict": "deviates", "difference": {"phone-light": 0.85, "phone-dark": 0.91, "desktop-light": 0.06, "desktop-dark": 0.06}, "note": "Carbohydrate target 440–740 g where the design shows 370–520 g; tab bar overlaps the last card on phone."},
-  "season/default": {"verdict": "deviates", "difference": {"phone-light": 9.1, "phone-dark": 8.78, "desktop-light": 7.75, "desktop-dark": 8.18}, "note": "App shell and Inter as designed; weekly hours are a table where the design has a bar chart, the phase timeline has 4 Prep weeks (design 3), and the load figures and race estimate differ."},
+  "season/default": {"verdict": "deviates", "difference": {"phone-light": 9.2, "phone-dark": 8.87, "desktop-light": 7.84, "desktop-dark": 8.4}, "note": "App shell and Inter as designed; weekly hours are a table where the design has a bar chart, the phase timeline has 4 Prep weeks (design 3), and the load figures and race estimate differ."},
   "session/upcoming": {"verdict": "deviates", "difference": {"phone-light": 8.52, "phone-dark": 8.63, "desktop-light": 1.8, "desktop-dark": 1.73}},
   "session/done": {"verdict": "deviates", "difference": {"phone-light": 7.44, "phone-dark": 7.28, "desktop-light": 4.53, "desktop-dark": 4.61}},
   "session/long": {"verdict": "deviates", "difference": {"phone-light": 8.76, "phone-dark": 8.73, "desktop-light": 3.58, "desktop-dark": 3.94}},
