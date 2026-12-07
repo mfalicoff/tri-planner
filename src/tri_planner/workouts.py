@@ -469,6 +469,7 @@ LIBRARY: dict[str, Entry] = {
     "Technique and drills": Entry(technique),
     "Endurance swim": Entry(endurance_swim),
     "Threshold intervals (CSS)": Entry(css_intervals, hard=True),
+    "Threshold swim (CSS)": Entry(css_intervals, hard=True),  # the designs' name for the same session
     "Swim test: 400 m and 200 m time trials (CSS)": Entry(swim_test, hard=True),
     "Easy swim with race-pace efforts": Entry(race_pace_swim),
     "Short swim": Entry(_easy(Sport.SWIM)),
@@ -591,6 +592,26 @@ def _pace_span(slow: float | None, fast: float | None, unit: str) -> str:
     return f"{format_pace(fast)}–{format_pace(slow)} {unit}"
 
 
+def pace_range(sport: Sport, target: Target, settings: Settings, effort: RaceEffort) -> tuple | None:
+    """A swim or run target as paces, slow edge first (seconds per 100 m, or per km or mile as the athlete reads
+    them; None: open), as `target_text` words them; None without the threshold."""
+    if sport is Sport.RUN and settings.run_threshold_s_per_km:
+        threshold = run_pace_shown(settings, settings.run_threshold_s_per_km)
+        if target.race:
+            s = effort.run_threshold
+            return threshold / (s - RACE_BAND), threshold / (s + RACE_BAND)
+        low, high = zones_of(sport, target, effort)
+        return _pace_between([round(threshold * b) for b in RUN_PACE_BOUNDS], low, high)
+    if sport is Sport.SWIM and settings.swim_css_s_per_100m:
+        css = settings.swim_css_s_per_100m
+        if target.race:
+            plus = effort.swim_css_plus_s
+            return css + plus + RACE_SWIM_BAND_S, css + plus - RACE_SWIM_BAND_S
+        low, high = zones_of(sport, target, effort)
+        return _pace_between([css + o for o in SWIM_OFFSETS_S], low, high)
+    return None
+
+
 def target_text(sport: Sport, target: Target, settings: Settings, effort: RaceEffort) -> str:
     """The target in the athlete's numbers: "216–228 W (88–93% FTP)", "5:35–6:10 /km", "RPE 3–4"."""
     low, high = zones_of(sport, target, effort)
@@ -686,6 +707,7 @@ class StepText:
     target: str  # "216–228 W (88–93% FTP), with 4 min easy (under 135 W) between"
     zone: str  # "Z3–Z4"; empty for strength
     main: bool
+    brief: str = ""  # the target without its cue or note, for the one-line summary
 
 
 @dataclass(frozen=True)
@@ -708,6 +730,9 @@ class Described:
     ticks: tuple[str, ...] = field(default=())
 
 
+CUE_LENGTH = 20
+
+
 def _step_text(step: Step, settings: Settings, effort: RaceEffort) -> StepText:
     if step.target is None:  # strength
         what = step.label[0].upper() + step.label[1:]
@@ -717,16 +742,42 @@ def _step_text(step: Step, settings: Settings, effort: RaceEffort) -> StepText:
     what = f"{step.repeats} × {one}" if step.repeats > 1 else one
     what = f"{what} {step.label}".strip()
     target = target_text(step.sport, step.target, settings, effort)
+    rest = ""
     if step.repeats > 1 and step.rest_seconds:
-        rest = duration_text(step.rest_seconds)
-        if step.rest is None:
-            target += f", {rest} rest"
+        gap = duration_text(step.rest_seconds)
+        if step.rest is None:  # at the wall: "6 × 200 m at CSS, 20 s rest"
+            what += f", {gap} rest"
         else:
-            target += f", with {rest} easy ({target_text(step.sport, step.rest, settings, effort)}) between"
-    if step.note:
-        target += f". {step.note}"
+            rest = f", with {gap} easy at {target_text(step.sport, step.rest, settings, effort)} between"
+    brief = target + rest
+    if step.part is Part.MAIN:
+        target += _basis_of(step, settings, effort)
+    if _is_cue(step.note):  # "216–228 W (88–93% FTP), cadence 85–95, with 4 min easy at under 135 W between"
+        target = f"{target}, {step.note[0].lower()}{step.note[1:-1]}{rest}"
+    else:
+        target = f"{target}{rest}. {step.note}" if step.note else target + rest
     low, high = zones_of(step.sport, step.target, effort)
-    return StepText(step.part.value, step.sport, what, target, zone_label(low, high), step.part is Part.MAIN)
+    main = step.part is Part.MAIN
+    return StepText(step.part.value, step.sport, what, target, zone_label(low, high), main, brief)
+
+
+def _basis_of(step: Step, settings: Settings, effort: RaceEffort) -> str:
+    """How a main set's swim or run pace relates to the threshold: " (CSS + 8–18 s)", " (zone 2)"."""
+    if step.target is None or step.target.race:
+        return ""
+    if step.sport is Sport.SWIM and settings.swim_css_s_per_100m:
+        slow, fast = pace_range(step.sport, step.target, settings, effort) or (None, None)
+        css = settings.swim_css_s_per_100m
+        if slow is not None and fast is not None and fast > css:
+            return f" (CSS + {round(fast - css)}–{round(slow - css)} s)"
+    if step.sport is Sport.RUN and settings.run_threshold_s_per_km and step.target.low == step.target.high:
+        return f" (zone {step.target.low})"
+    return ""
+
+
+def _is_cue(note: str) -> bool:
+    """A short cue that reads inside the target ("Cadence 85–95."), rather than as a sentence after it."""
+    return 0 < len(note) <= CUE_LENGTH and note.endswith(".") and ". " not in note and ";" not in note
 
 
 def _profile(w: Workout, effort: RaceEffort) -> tuple[Block, ...]:
@@ -756,13 +807,17 @@ def _summary(steps: tuple[StepText, ...], w: Workout) -> str:
         if s.target is None:
             continue
         if s.part is Part.MAIN:
-            target = t.target.split(". ")[0]
+            target = (t.brief or t.target).split(". ")[0]
+            what = t.what
+            if s.repeats > 1 and s.rest_seconds and s.rest is None:  # the rest at the wall after the target
+                what, rest = what.rsplit(", ", 1)
+                target = f"{target}, {rest}"
             if s.label.startswith("at "):
-                parts.append(f"{t.what}: {target}")
+                parts.append(f"{what}: {target}")
             elif target.startswith(("faster", "under", "over")):
-                parts.append(f"{t.what} {target}")
+                parts.append(f"{what} {target}")
             else:
-                parts.append(f"{t.what} at {target}")
+                parts.append(f"{what} at {target}")
         elif s.total_seconds:
             parts.append(f"{duration_text(s.total_seconds)} {s.part.value.lower()}")
     if not parts:

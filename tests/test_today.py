@@ -203,7 +203,19 @@ def test_a_done_session_compares_planned_and_done(tmp_path):
     )
     assert "135 bpm avg" in html and "From Garmin" in html
     assert "Done at 7:00" in html
-    assert "How it went" in html
+    assert "How it went" in html and "Close to plan: 2 minutes short" in html
+    # Done: planned load against the synced one, no profile, and no When and where card.
+    assert "<td>Load</td>" in html and 'class="profile' not in html and "When and where" not in html
+
+
+def test_a_swim_shows_the_pools_hours_in_its_slot(tmp_path):
+    today = date(2027, 1, 6)
+    with client_on(tmp_path, today) as c:
+        store = c.app.state.store
+        week = week_for(store.settings(), monday_of(today))
+        p = next(p for p in week_schedule(store, week, today).placements if p.session.sport is Sport.SWIM)
+        html = c.get(f"/session/{week.start.isoformat()}/{p.session.id}").text
+        assert "pool open" in html
 
 
 def test_outdoor_sessions_show_their_slots_forecast(tmp_path):

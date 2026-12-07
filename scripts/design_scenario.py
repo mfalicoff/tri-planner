@@ -547,6 +547,7 @@ def _forecast(today: date, now: datetime) -> weather.Forecast:
         4: (0, -4, 80, 1.5, 0.0, 18, 67),
         5: (-3, -7, 40, 0.0, 0.4, 14, 71),
         6: (-6, -10, 0, 0.0, 0.0, 8, 0),
+        13: (-2, -7, 20, 0.0, 0.1, 15, 1),  # week 13's Sunday, the session mockup's long run
     }
     hours = []
     start = datetime.combine(today, time(0), TZ).astimezone(UTC)

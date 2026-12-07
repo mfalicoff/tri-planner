@@ -51,6 +51,8 @@
 @media (prefers-color-scheme: dark) { .steps-list .zone.hot { color: var(--bg); } }
 @media (max-width: 899px) { .steps-list > li { grid-template-columns: 1fr auto; } .steps-list .phase { grid-column: 1 / -1; } }
 
+.compare td.better { color: var(--good); font-weight: 600; }
+.compare td.under { color: var(--warn); font-weight: 600; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s4); font-size: var(--text-sm); }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; font-weight: 500; }
