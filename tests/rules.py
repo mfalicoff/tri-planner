@@ -20,7 +20,11 @@ def assert_hard_rules(settings: Settings, schedule: Schedule, before: DayBefore 
         if p.session.sport is Sport.STRENGTH:
             assert cfg.gym, f"{p.session.name} placed when the gym is closed"
         if p.session.sport is Sport.RUN and p.indoor:
-            assert cfg.track or cfg.gym, f"indoor {p.session.name} with no track or treadmill"
+            assert cfg.track or cfg.gym or settings.home_treadmill, (
+                f"indoor {p.session.name} with no track or treadmill"
+            )
+        if p.session.sport in (Sport.BIKE, Sport.BRICK) and p.indoor:
+            assert cfg.gym or settings.home_trainer, f"indoor {p.session.name} with no trainer or gym"
 
     for day in range(7):
         todays = [p.session for p in schedule.placements if p.day == day]

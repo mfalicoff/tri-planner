@@ -67,9 +67,9 @@
     </table>
   </fieldset>
 
-  <fieldset>
+  <fieldset id="slots">
     <legend>Time slots</legend>
-    <p class="muted">Minutes free in each slot (0 = not available), and what is open then. Swims need the pool, strength the gym, and indoor runs the track or a treadmill at the gym.</p>
+    <p class="muted">Minutes free in each slot (0 = not available), and what is open then. Swims need the pool and strength the gym. Indoor runs need the track, the gym or a treadmill at home; indoor rides the gym or a trainer at home.</p>
     <div class="grid-wrap">
     <table class="compact slots">
       <thead><tr><th></th>{% for n in DAY_NAMES %}<th>{{ n }}</th>{% endfor %}</tr></thead>
@@ -91,6 +91,28 @@
     </table>
     </div>
   </fieldset>
+
+  <section class="oa oa-card set" id="facilities" aria-labelledby="fac-h">
+    <div class="card-head"><h2 id="fac-h">Facilities and equipment</h2></div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Place</th><th>Weekdays</th><th>Weekends</th><th></th></tr></thead>
+        <tbody>
+        {% for f in facilities %}
+          <tr><td class="strong"><i class="i {{ f.icon }}" aria-hidden="true"></i> {{ f.name }}</td><td class="num">{{ f.weekdays }}</td><td class="num">{{ f.weekends }}</td><td class="num"><a class="btn btn-sm btn-quiet" href="#slots">Edit</a></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="sub">
+      <h4>At home</h4>
+      <input type="hidden" name="equipment" value="1">
+      <label class="switch-row"><span>Indoor bike trainer</span><input class="switch" type="checkbox" role="switch" name="home_trainer"{% if s.home_trainer %} checked{% endif %}></label>
+      <label class="switch-row"><span>Treadmill</span><input class="switch" type="checkbox" role="switch" name="home_treadmill"{% if s.home_treadmill %} checked{% endif %}></label>
+      <div class="field" style="margin-top: var(--s3)"><span class="label" id="outdoor-label">Rides go outdoors</span><div class="input-group" role="group" aria-labelledby="outdoor-label"><select class="select" style="width: auto" name="outdoor_from" aria-label="From">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[0] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select><span class="unit">to</span><select class="select" style="width: auto" name="outdoor_to" aria-label="To">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[1] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></div><span class="hint">Outside these months, rides default to the trainer.</span></div>
+    </div>
+    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+  </section>
 
   <section class="oa oa-card" id="other" aria-labelledby="oth-h">
     <div class="card-head"><h2 id="oth-h">Other activities</h2></div>
@@ -177,17 +199,11 @@
   </section>
 
   <fieldset>
-    <legend>Strength and riding</legend>
+    <legend>Strength</legend>
     <label>Strength sessions
       <select name="strength_style">{% for value, label in styles.items() %}<option value="{{ value.value }}"{% if value == s.strength_style %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
     </label>
     <p class="muted">An upper-body session may go the day before a long session; full-body sessions may not.</p>
-    <label>Ride outdoors from
-      <select name="outdoor_from">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[0] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select>
-    </label>
-    <label>until the end of
-      <select name="outdoor_to">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[1] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select>
-    </label>
   </fieldset>
 
   <fieldset>

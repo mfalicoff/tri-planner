@@ -230,8 +230,13 @@ class Settings(BaseModel):
     slots: list[dict[SlotName, SlotSettings]] = Field(default_factory=default_slots)
     activities: list[OtherActivity] = Field(default_factory=default_activities)
     strength_style: StrengthStyle = StrengthStyle.FULL_BODY
-    # Rides default to the indoor trainer outside these months (1 = January).
+    # Rides default to indoors outside these months (1 = January).
     outdoor_ride_months: tuple[int, int] = (5, 10)
+    # Home equipment. With a trainer, rides can go indoors in any slot; without one they need a gym
+    # (spin bike), and winter rides with neither go outdoors under the weather rules. With a
+    # treadmill, runs can go indoors in any slot; without one they need a track or a gym.
+    home_trainer: bool = True
+    home_treadmill: bool = False
     max_sessions_per_day: int = Field(default=3, ge=1, le=4)
     penalties: Penalties = Field(default_factory=Penalties)
     weather: WeatherThresholds = Field(default_factory=WeatherThresholds)

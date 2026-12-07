@@ -4,7 +4,7 @@ from rules import assert_hard_rules
 
 from tri_planner.plan import Sport, season, sessions_for
 from tri_planner.planner import Occurrence, WeekEdits, day_before, fixed_events, plan_week, usual_occurrences
-from tri_planner.scheduler import DayBefore, FixedKind, ScheduleRequest, solve
+from tri_planner.scheduler import DayBefore, FixedKind, ScheduleRequest, _options, solve
 from tri_planner.settings import SlotName, SlotSettings
 
 
@@ -110,3 +110,67 @@ def test_a_past_monday_keeps_its_strength_after_sunday_changes(settings):
     )
     schedule = solve(settings, request)
     assert schedule.at(0, SlotName.MID).session.id == strength.id
+
+
+def _winter_week(settings):
+    return next(w for w in season(settings) if w.start.month == 1 and not w.recovery)
+
+
+def _ride_places(settings, week, day, slot):
+    req = ScheduleRequest(week_start=week.start, sessions=sessions_for(settings, week))
+    return {
+        o.indoor for o in _options(settings, req) if o.session.sport is Sport.BIKE and (o.day, o.slot) == (day, slot)
+    }
+
+
+def test_without_a_home_trainer_indoor_rides_need_the_gym(settings):
+    settings.home_trainer = False
+    settings.slots[2][SlotName.AM] = SlotSettings(minutes=120, pool=True)
+    settings.slots[2][SlotName.PM] = SlotSettings(minutes=120, gym=True)
+    week = _winter_week(settings)
+    # No trainer and no gym: in winter the ride falls back to outdoors.
+    assert _ride_places(settings, week, 2, SlotName.AM) == {False}
+    assert _ride_places(settings, week, 2, SlotName.PM) == {True}
+    settings.home_trainer = True
+    assert _ride_places(settings, week, 2, SlotName.AM) == {True}
+
+
+def test_winter_rides_with_no_trainer_and_no_gym_go_outdoors_under_the_weather_rules(settings):
+    settings.home_trainer = False
+    for day in settings.slots:
+        for cfg in day.values():
+            cfg.gym = False
+    week = _winter_week(settings)
+    weather = {(5, s): 6 for s in SlotName}
+    schedule = plan_week(settings, week, weather=weather)
+    rides = [p for p in schedule.placements if p.session.sport in (Sport.BIKE, Sport.BRICK)]
+    assert rides and not any(p.indoor for p in rides)
+    assert all(p.weather_penalty == weather.get((p.day, p.slot), 0) for p in rides)
+    assert_hard_rules(settings, schedule)
+
+
+def test_a_home_treadmill_allows_an_indoor_run_in_any_slot(settings):
+    for day in settings.slots:
+        for cfg in day.values():
+            cfg.track = cfg.gym = False
+    week = season(settings)[6]
+    sessions = [s for s in sessions_for(settings, week) if s.sport is Sport.RUN]
+    req = ScheduleRequest(week_start=week.start, sessions=sessions)
+    assert not any(o.indoor for o in _options(settings, req))
+    settings.home_treadmill = True
+    assert any(o.indoor for o in _options(settings, req))
+    # Freezing rain all week: every run goes on the home treadmill.
+    weather = {(d, s): 8 for d in range(7) for s in SlotName}
+    schedule = solve(settings, ScheduleRequest(week_start=week.start, sessions=sessions, weather=weather))
+    assert schedule.placements and all(p.indoor for p in schedule.placements)
+    assert_hard_rules(settings, schedule)
+
+
+def test_every_week_keeps_the_hard_rules_with_no_trainer_and_a_treadmill(settings):
+    settings.home_trainer = False
+    settings.home_treadmill = True
+    previous = None
+    for week in season(settings):
+        schedule = plan_week(settings, week, previous_week=previous)
+        assert_hard_rules(settings, schedule, day_before(previous))
+        previous = schedule
