@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from . import auth as signin
-from . import garmin, health_import, macrofactor, readiness
+from . import garmin, health_import, macrofactor, readiness, weather
 from . import setup as first_run
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
@@ -104,12 +104,14 @@ def create_app(
     geocode: Geocoder = open_meteo_geocode,
     secret_box: Callable[[], SecretBox | None] = secret_box_from_env,
     garmin_connect: garmin.Connect | None = None,
+    forecast_fetch: weather.Fetch = weather.open_meteo_fetch,
 ) -> FastAPI:
     """``run_jobs`` starts the background job schedule; by default it follows ``TRI_PLANNER_JOBS``.
 
     ``trusted_user_header`` signs in any request carrying that header (set by an identity proxy);
     by default it follows ``TRI_PLANNER_TRUSTED_USER_HEADER``. ``secret_box`` encrypts secrets entered in
-    Settings (from ``TRI_PLANNER_SECRET_KEY``); ``garmin_connect`` turns a Garmin key into a client.
+    Settings (from ``TRI_PLANNER_SECRET_KEY``); ``garmin_connect`` turns a Garmin key into a client;
+    ``forecast_fetch`` gets the hourly forecast for coordinates (Open-Meteo by default).
 
     ``today`` is today in the athlete's time zone (``Settings.timezone``) unless a test passes its own.
     """
@@ -121,7 +123,11 @@ def create_app(
             return store.settings().today()
 
     if jobs is None:
-        jobs = [garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today)]
+        jobs = [
+            garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today),
+            weather.forecast_job(store, forecast_fetch),
+            weather.replan_job(store, today),
+        ]
     runner = JobRunner(store, jobs, tz=lambda: store.settings().zone())
     app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))
     app.state.store = store
@@ -252,6 +258,8 @@ def create_app(
             else:
                 unplanned_list.append(u)
         weeks = season(settings)
+        dates = [monday + timedelta(days=d) for d in range(7)]
+        forecast = weather.current_forecast(store, settings, runner.now())
         return templates.TemplateResponse(
             request,
             "week.html",
@@ -260,9 +268,12 @@ def create_app(
                 "schedule": schedule,
                 "unplanned": is_past(week, today()) and store.schedule(monday) is None,
                 "grid": grid,
-                "dates": [monday + timedelta(days=d) for d in range(7)],
+                "dates": dates,
                 # A dot under each past day and today; future days have no readiness.
                 "readiness": readiness.stored(store, monday, min(monday + timedelta(days=6), today())),
+                "forecasts": [weather.day_forecast(settings, forecast, d) if d >= today() else None for d in dates],
+                "change_icon": weather.reason_icon,
+                "weather_changes": [p for p in schedule.placements if p.weather_change],
                 "activity_rows": activity_rows(settings, edits),
                 "activities_changed": edits.activities is not None,
                 "activities": settings.activities,
@@ -395,6 +406,8 @@ def create_app(
             "health_url": health_import.endpoint_url(request),
             "health_last": health_import.last_data_text(health_import.last_received(store), now, tz),
             "macrofactor": macrofactor.status(store, request),
+            "weather_job": next((r for r in rows if r.name == weather.FORECAST_JOB), None),
+            "weather_place": store.settings().location.name if store.settings().location else None,
         }
 
     @app.get("/settings", response_class=HTMLResponse)

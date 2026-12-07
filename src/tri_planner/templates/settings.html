@@ -264,7 +264,7 @@
 
   <fieldset>
     <legend>Weather</legend>
-    <p class="muted">Used once forecasts are connected. Penalties apply to outdoor runs and rides in those hours.</p>
+    <p class="muted">Penalties apply to outdoor runs and rides in the hours of the forecast that cross them, and count half more than 3 days ahead.</p>
     {% for key, label in weather_fields.items() %}
       <label>{{ label }} <input type="number" step="any" name="wx_{{ key }}" value="{{ weather_value(key) }}"></label>
     {% endfor %}

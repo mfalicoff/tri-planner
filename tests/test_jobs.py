@@ -177,11 +177,15 @@ def test_jobs_are_off_in_tests(tmp_path):
     ]
 
 
-def test_the_default_app_syncs_garmin(tmp_path):
+def test_the_default_app_syncs_garmin_and_the_forecast_and_replans_in_the_evening(tmp_path):
     with TestClient(create_app(tmp_path / "t.db")) as client:
         sign_in(client)
         jobs = client.get("/api/jobs").json()["jobs"]
-    assert [(j["name"], j["every_seconds"]) for j in jobs] == [("garmin", 3600)]
+    assert [(j["name"], j["every_seconds"], j["at"]) for j in jobs] == [
+        ("garmin", 3600, None),
+        ("forecast", 3 * 3600, None),
+        ("replan", None, "18:00"),
+    ]
 
 
 def test_run_now(tmp_path):

@@ -1,8 +1,8 @@
 """Checks every hard rule on a solved week. Shared by the tests."""
 
 from tri_planner.plan import Sport
-from tri_planner.scheduler import DayBefore, FixedKind, Schedule
-from tri_planner.settings import Settings
+from tri_planner.scheduler import DayBefore, FixedKind, Schedule, indoor_ride_minutes, indoor_run_minutes
+from tri_planner.settings import Facility, Settings
 
 
 def assert_hard_rules(settings: Settings, schedule: Schedule, before: DayBefore | None = None) -> None:
@@ -25,6 +25,18 @@ def assert_hard_rules(settings: Settings, schedule: Schedule, before: DayBefore 
             )
         if p.session.sport in (Sport.BIKE, Sport.BRICK) and p.indoor:
             assert cfg.gym or settings.home_trainer, f"indoor {p.session.name} with no trainer or gym"
+        # Pool, gym and track sessions fit inside the place's opening hours, not just its slot.
+        open_for = None
+        if p.session.sport is Sport.SWIM:
+            open_for = settings.open_minutes(p.day, p.slot, Facility.POOL)
+        elif p.session.sport is Sport.STRENGTH:
+            open_for = settings.open_minutes(p.day, p.slot, Facility.GYM)
+        elif p.session.sport is Sport.RUN and p.indoor:
+            open_for = indoor_run_minutes(settings, p.day, p.slot)
+        elif p.session.sport in (Sport.BIKE, Sport.BRICK) and p.indoor:
+            open_for = indoor_ride_minutes(settings, p.day, p.slot)
+        if open_for is not None:
+            assert p.minutes <= open_for, f"{p.session.name} ({p.minutes} min) is longer than {key} is open"
 
     for day in range(7):
         todays = [p.session for p in schedule.placements if p.day == day]

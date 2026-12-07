@@ -523,6 +523,17 @@ class Settings(BaseModel):
                 raise ValueError("Morning, midday and evening must follow each other without overlapping.")
         return value
 
+    def open_minutes(self, day: int, slot: SlotName, place: Facility) -> int:
+        """The longest stretch a place is open inside a slot's hours on a weekday, in minutes (0: closed).
+
+        A session there has to fit in it, so a 75-minute swim doesn't land where the pool opens for an hour.
+        """
+        hours = self.facilities.get(place)
+        if hours is None:
+            return 0
+        window = self.slot_times[slot]
+        return max((r.overlap(window) for r in hours.on(day)), default=0)
+
     def slot_at(self, t: time) -> SlotName:
         """The slot a clock time falls in, or the nearest one."""
         m = _minutes(t)

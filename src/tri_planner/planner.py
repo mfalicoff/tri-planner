@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field, model_validator
 
 from .plan import Sport, Week, race_type, sessions_for
-from .scheduler import DayBefore, FixedEvent, FixedKind, Schedule, ScheduleRequest, solve
+from .scheduler import DayBefore, FixedEvent, FixedKind, Placement, Schedule, ScheduleRequest, solve
 from .settings import LEGACY_HOCKEY, Settings, SlotName
 
 if TYPE_CHECKING:
@@ -123,13 +124,20 @@ def plan_week(
     previous_week: Schedule | None = None,
     today: date | None = None,
     weather: dict | None = None,
+    weather_reasons: dict | None = None,
     actuals: WeekActuals | None = None,
+    open_through: int | None = None,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
     `actuals` is the last solve matched against synced activities (`matching.match_week`). Days that are over
     keep their sessions where they were, done, partly done or missed, and nothing new is placed there.
     A session done today stays where it was done, so a re-solve later in the day doesn't move it.
+
+    `weather` is the penalty for being outdoors in each (day, slot) and `weather_reasons` says why
+    (`weather.slot_weather`). A session the weather moves from where the last solve put it, or takes indoors,
+    says so. With `open_through`, sessions the last solve put after that day stay where they are: the evening
+    re-plan only reconsiders the next few days.
     """
     sessions = sessions_for(settings, week)
     first_open = 0
@@ -140,17 +148,52 @@ def plan_week(
         locked = {
             p.session.id: (p.day, p.slot)
             for p in last_solve.placements
-            if p.session.id in ids and (p.day < first_open or (actuals is not None and actuals.session(p).done))
+            if p.session.id in ids
+            and (
+                p.day < first_open
+                or (actuals is not None and actuals.session(p).done)
+                or (open_through is not None and p.day > open_through)
+            )
         }
     previous = {p.session.id: (p.day, p.slot) for p in last_solve.placements} if last_solve else {}
+    weather = weather or {}
     request = ScheduleRequest(
         week_start=week.start,
         sessions=sessions,
         fixed=fixed_events(settings, week, edits),
-        weather=weather or {},
+        weather=weather,
         previous=previous,
         locked=locked,
+        locked_indoor={p.session.id: p.indoor for p in last_solve.placements if p.session.id in locked}
+        if last_solve
+        else {},
         first_open_day=first_open,
         before=day_before(previous_week),
     )
-    return solve(settings, request)
+    schedule = solve(settings, request)
+    if last_solve is not None:
+        before = {p.session.id: p for p in last_solve.placements}
+        schedule.placements = [
+            _weather_move(week, p, before.get(p.session.id), weather, weather_reasons or {})
+            for p in schedule.placements
+        ]
+    return schedule
+
+
+def _weather_move(week: Week, p: Placement, last: Placement | None, weather: dict, reasons: dict) -> Placement:
+    """The placement, saying so if bad weather moved it from where the last solve put it or took it indoors."""
+    from .weather import describe_move
+
+    if last is None:
+        return p
+    was, now = (last.day, last.slot), (p.day, p.slot)
+    if was == now and last.indoor == p.indoor:
+        # Unchanged: a move the weather made earlier still shows.
+        return replace(p, weather_change=last.weather_change, weather_reason=last.weather_reason)
+    if not last.indoor and weather.get(was, 0) > 0 and (p.indoor or weather.get(now, 0) < weather[was]):
+        return replace(
+            p,
+            weather_change=describe_move(week.start, p.session.name, was, now, p.indoor),
+            weather_reason=reasons.get(was),
+        )
+    return p

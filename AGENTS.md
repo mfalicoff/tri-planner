@@ -19,6 +19,7 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/macrofactor.py` | MacroFactor `.xlsx` export and workout CSV upload: daily values into `nutrition_days`, workouts as strength activities with their sets, leg sets per day (`strength_days`) |
 | `src/tri_planner/secret_box.py` | Encryption for secrets entered in Settings, with the server secret `TRI_PLANNER_SECRET_KEY` |
 | `src/tri_planner/sync_status.py` | Settings' Sync status panel: each job's last and next run in words |
+| `src/tri_planner/weather.py` | The Open-Meteo forecast (coordinates only, every 3 hours), slot penalties from the weather thresholds, the week's forecast per day, and the 6 pm re-plan of the next 3 days |
 | `src/tri_planner/jobs.py` | Background jobs run inside the app (syncs, the evening re-solve) and their JSON status at `/api/jobs` |
 | `src/tri_planner/app.py`, `templates/`, `static/` | Web pages; `static/tokens.css` and `static/fonts/` are copies of the design system in `docs/design/` (a test keeps them the same) |
 | `tests/` | pytest; `tests/rules.py` checks every hard rule on a solved week |
