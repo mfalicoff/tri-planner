@@ -361,6 +361,21 @@ class Store:
         rows = self.db.execute(sql + where + " order by start", args)
         return [Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows]
 
+    def activities_between(self, first: date, last: date) -> list[Activity]:
+        """Activities that started from ``first`` to ``last`` (UTC dates, both included), in start order."""
+        rows = self.db.execute(
+            "select source, source_id, sport, type_key, name, start, duration_s, distance_m, avg_hr, max_hr, "
+            "avg_power, max_power, calories from activities where substr(start, 1, 10) between ? and ? "
+            "order by start",
+            (first.isoformat(), last.isoformat()),
+        )
+        return [Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows]
+
+    def tracked_from(self) -> date | None:
+        """The first day any activity was synced for, from any source: before it, nothing can be missed."""
+        row = self.db.execute("select min(substr(start, 1, 10)) from activities").fetchone()
+        return date.fromisoformat(row[0]) if row and row[0] else None
+
     def activity_fit(self, source: str, source_id: str) -> bytes | None:
         row = self.db.execute(
             "select fit from activities where source = ? and source_id = ?", (source, source_id)

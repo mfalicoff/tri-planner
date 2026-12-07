@@ -48,7 +48,14 @@ from .races import (
 )
 from .scheduler import SLOTS, FixedEvent, Placement
 from .secret_box import SecretBox, SecretError, secret_box_from_env
-from .service import after_settings_change, after_week_edit, ensure_solved, week_schedule
+from .service import (
+    actuals_for,
+    after_settings_change,
+    after_week_edit,
+    done_minutes_by_week,
+    ensure_solved,
+    week_schedule,
+)
 from .settings import (
     DAY_NAMES,
     SLOT_LABELS,
@@ -141,6 +148,9 @@ def create_app(
         weeks = season(settings)
         ensure_solved(store, today())
         solved = store.schedules()
+        tracked_from = store.tracked_from()
+        tracked = tracked_from is not None
+        done = done_minutes_by_week(store) if tracked else {}
         rows = []
         for w in weeks:
             s = solved.get(w.start)
@@ -148,12 +158,19 @@ def create_app(
                 {
                     "week": w,
                     "planned": s.planned_minutes / 60 if s else None,
+                    # Done hours for weeks that have started and end after the first synced activity.
+                    "done": done.get(w.start, 0) / 60
+                    if tracked and w.start <= today() and w.start + timedelta(days=7) > tracked_from
+                    else None,
                     "dropped": len(s.dropped) if s else 0,
                     "current": w.start <= today() < w.start + timedelta(days=7),
                     "past": is_past(w, today()),
                 }
             )
         phases = phase_rows(weeks, today())
+        past_rows = [r for r in rows if r["past"] and r["done"] is not None]
+        done_past = sum(r["done"] for r in past_rows)
+        planned_past = sum(r["planned"] or 0 for r in past_rows)
         now = today()
         in_plan = weeks[0].start <= now < weeks[-1].start + timedelta(days=7)
         return templates.TemplateResponse(
@@ -167,6 +184,9 @@ def create_app(
                 "today_at": tick((now - weeks[0].start).days // 7, len(weeks)) if in_plan else None,
                 "race_at": tick(len(weeks) - 1, len(weeks)),
                 "max_hours": settings.max_hours,
+                "tracked": tracked,
+                "done_past": done_past,
+                "planned_past": planned_past,
                 "today": today(),
                 "race": race_type(settings),
                 "days_to_race": (settings.race_date - today()).days,
@@ -185,6 +205,14 @@ def create_app(
         schedule = week_schedule(store, week, today())
         edits = store.edits(monday)
         grid = {(d, slot): schedule.at(d, slot) for d in range(7) for slot in SLOTS}
+        actuals = actuals_for(store, schedule, today())
+        # An unplanned activity shows in its slot when that slot is empty, otherwise in the list below the grid.
+        unplanned_list = []
+        for u in actuals.unplanned:
+            if grid[(u.day, u.slot)] is None:
+                grid[(u.day, u.slot)] = u
+            else:
+                unplanned_list.append(u)
         weeks = season(settings)
         return templates.TemplateResponse(
             request,
@@ -205,6 +233,12 @@ def create_app(
                 "moved_indoors": lambda p: moved_indoors(settings, schedule, p),
                 "is_placement": lambda x: isinstance(x, Placement),
                 "is_fixed": lambda x: isinstance(x, FixedEvent),
+                "actuals": actuals,
+                "tracked": store.tracked_from() is not None,
+                "unplanned_list": unplanned_list,
+                "sport_minutes": sport_minutes(schedule),
+                "hm": hours_minutes,
+                "activity_name": activity_name,
             },
         )
 
@@ -467,6 +501,36 @@ async def _run_quietly(runner: JobRunner, name: str) -> None:
         await runner.run(name)
     except AlreadyRunning:
         pass
+
+
+SPORT_LABELS = {
+    "swim": "Swim",
+    "bike": "Bike",
+    "run": "Run",
+    "brick": "Brick",
+    "strength": "Strength",
+    "other": "Activity",
+}
+
+
+def sport_minutes(schedule) -> list[tuple[str, str, int]]:
+    """Planned minutes per sport for the week's summary. A brick is its own entry."""
+    totals = {"swim": 0, "bike": 0, "run": 0, "brick": 0, "strength": 0}
+    for p in schedule.placements:
+        totals[p.session.sport.value] += p.minutes
+    return [(sport, SPORT_LABELS[sport], m) for sport, m in totals.items() if m]
+
+
+def hours_minutes(minutes: int) -> str:
+    """As in the design: 2 h 45, 3 h, 40 min."""
+    h, m = divmod(minutes, 60)
+    if not h:
+        return f"{m} min"
+    return f"{h} h {m:02d}" if m else f"{h} h"
+
+
+def activity_name(activity) -> str:
+    return activity.name or SPORT_LABELS.get(activity.sport, "Activity")
 
 
 def duration(minutes: int) -> str:

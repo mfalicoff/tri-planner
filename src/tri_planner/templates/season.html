@@ -34,8 +34,14 @@
   </ul>
 </section>
 
+{% if tracked %}
+<div class="season-done">
+  <span class="legend muted"><span class="key">Done</span><span class="key planned">Target</span></span>
+  {% if planned_past %}<span class="muted">{{ "%.0f"|format(done_past) }} of {{ "%.0f"|format(planned_past) }} h done in past weeks</span>{% endif %}
+</div>
+{% endif %}
 <table class="season">
-  <thead><tr><th>Week</th><th>Starts</th><th>Phase</th><th class="num">Target</th><th class="num">Planned</th><th class="bar-col"></th></tr></thead>
+  <thead><tr><th>Week</th><th>Starts</th><th>Phase</th><th class="num">Target</th><th class="num">Planned</th>{% if tracked %}<th class="num">Done</th>{% endif %}<th class="bar-col"></th></tr></thead>
   <tbody>
   {% for r in rows %}
     {% set w = r.week %}
@@ -45,7 +51,9 @@
       <td>{{ w.phase.value }}{% if w.recovery %} <em class="tag">recovery</em>{% endif %}{% if w.race_week %} <em class="tag race">race</em>{% endif %}</td>
       <td class="num">{{ "%g"|format(w.hours) }} h</td>
       <td class="num">{% if r.planned is not none %}{{ "%.1f"|format(r.planned) }} h{% if r.dropped %} <em class="tag warn">{{ r.dropped }} dropped</em>{% endif %}{% elif r.past %}<span class="muted">Past, not planned</span>{% else %}<span class="muted">–</span>{% endif %}</td>
-      <td class="bar-col"><div class="bar{% if w.recovery %} light{% endif %}{% if w.race_week %} race{% endif %}" style="width: {{ (w.hours / max_hours * 100)|round(1) }}%"></div></td>
+      {% if tracked %}<td class="num">{% if r.done is not none %}{{ "%.1f"|format(r.done) }} h{% else %}<span class="muted">–</span>{% endif %}</td>{% endif %}
+      <td class="bar-col"><div class="bar{% if w.recovery %} light{% endif %}{% if w.race_week %} race{% endif %}" style="width: {{ (w.hours / max_hours * 100)|round(1) }}%"></div>
+        {%- if r.done %}<div class="bar-done" style="width: calc((100% - 20px) * {{ [r.done / max_hours, 1]|min|round(3) }})"></div>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>

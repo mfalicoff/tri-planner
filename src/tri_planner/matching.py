@@ -1,0 +1,262 @@
+"""Planned against done: matches synced activities to a week's sessions and other activities.
+
+A pure function of the solved week, the activities and the athlete's time zone. An activity belongs to the
+local day it started on, so a ride that crosses midnight counts on the day it began.
+
+- A swim, ride, run or strength session matches activities of its sport on the same day. Two sessions of a
+  sport on one day each take the activity nearest their slot; any further activities of that sport add to
+  the nearest session (a run saved in two parts).
+- A brick matches a ride followed within 30 minutes by a run, or a multisport activity.
+- Other activities (hockey, climbing) match their fixed event on the same day: by name at any time of day,
+  then any activity in the event's slot that is not swim, bike, run or strength. Everything left on race day
+  counts as the race.
+- Anything else is unplanned, shown in the slot it started in.
+
+A session whose day is over with nothing matched is missed; one matched with under 70% of its planned time
+is partly done. Days before ``tracked_from`` (before any activity was synced) have no done or missed state.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, tzinfo
+from enum import StrEnum
+from itertools import permutations
+from typing import TYPE_CHECKING
+
+from .plan import Sport
+from .scheduler import SLOTS, FixedEvent, FixedKind, Placement, Schedule
+from .settings import SlotName
+
+if TYPE_CHECKING:
+    from .store import Activity
+
+BRICK_GAP = timedelta(minutes=30)
+PARTLY_DONE = 0.7
+TRI_SPORTS = ("swim", "bike", "run")
+MULTISPORT = ("multi_sport", "triathlon", "duathlon")
+# Where an activity's local start time falls: before 11:00 is morning, before 16:00 midday, then evening.
+SLOT_STARTS = ((11, SlotName.AM), (16, SlotName.MID), (24, SlotName.PM))
+
+
+class Status(StrEnum):
+    DONE = "done"
+    PARTIAL = "partial"
+    MISSED = "missed"
+
+
+@dataclass(frozen=True)
+class Result:
+    """What happened to one planned session or other activity. ``status`` is None while it is still ahead."""
+
+    status: Status | None
+    minutes: int = 0
+    activities: tuple[Activity, ...] = ()
+
+    @property
+    def done(self) -> bool:
+        return self.status in (Status.DONE, Status.PARTIAL)
+
+
+@dataclass(frozen=True)
+class Unplanned:
+    activity: Activity
+    day: int
+    slot: SlotName
+
+    @property
+    def minutes(self) -> int:
+        return _minutes(self.activity.duration_s)
+
+
+@dataclass
+class WeekActuals:
+    sessions: dict[str, Result] = field(default_factory=dict)
+    fixed: dict[tuple[int, SlotName], Result] = field(default_factory=dict)
+    unplanned: list[Unplanned] = field(default_factory=list)
+    # Swim, bike, run and multisport minutes this week, planned or not.
+    done_minutes: int = 0
+
+    def session(self, placement: Placement) -> Result:
+        return self.sessions.get(placement.session.id, Result(None))
+
+    def event(self, event: FixedEvent) -> Result:
+        return self.fixed.get((event.day, event.slot), Result(None))
+
+
+def local_day(activity: Activity, tz: tzinfo) -> date:
+    return activity.start.astimezone(tz).date()
+
+
+def slot_at(moment: datetime, tz: tzinfo) -> SlotName:
+    hour = moment.astimezone(tz).hour
+    return next(slot for end, slot in SLOT_STARTS if hour < end)
+
+
+def is_multisport(activity: Activity) -> bool:
+    return any(w in activity.type_key.lower() for w in MULTISPORT)
+
+
+def counts_as_training(activity: Activity) -> bool:
+    """Swim, bike, run and multisport: the hours the plan counts. Strength and other activities don't."""
+    return activity.sport in TRI_SPORTS or is_multisport(activity)
+
+
+def tri_minutes_by_week(activities: list[Activity], tz: tzinfo) -> dict[date, int]:
+    """Swim, bike and run minutes done in each week, by its Monday."""
+    weeks: dict[date, float] = defaultdict(float)
+    for a in activities:
+        if counts_as_training(a):
+            day = local_day(a, tz)
+            weeks[day - timedelta(days=day.weekday())] += a.duration_s
+    return {monday: _minutes(seconds) for monday, seconds in weeks.items()}
+
+
+def match_week(
+    schedule: Schedule,
+    activities: list[Activity],
+    tz: tzinfo,
+    today: date,
+    tracked_from: date | None = None,
+) -> WeekActuals:
+    """Match the week's activities to its sessions and other activities. Activities outside the week are ignored."""
+    by_day: dict[int, list[Activity]] = defaultdict(list)
+    for a in sorted(activities, key=lambda a: a.start):
+        offset = (local_day(a, tz) - schedule.week_start).days
+        if 0 <= offset < 7:
+            by_day[offset].append(a)
+
+    matched: dict[str, list[Activity]] = defaultdict(list)
+    fixed: dict[tuple[int, SlotName], list[Activity]] = defaultdict(list)
+    unplanned: list[Unplanned] = []
+    for day in range(7):
+        left = list(by_day.get(day, []))
+        placements = [p for p in schedule.placements if p.day == day]
+        events = [f for f in schedule.fixed if f.day == day]
+        _match_bricks([p for p in placements if p.session.sport is Sport.BRICK], left, matched)
+        for sport in (Sport.SWIM, Sport.BIKE, Sport.RUN, Sport.STRENGTH):
+            _match_sport([p for p in placements if p.session.sport is sport], sport.value, left, matched, tz)
+        _match_events([f for f in events if f.kind is FixedKind.ACTIVITY], left, fixed, tz)
+        race = next((f for f in events if f.kind is FixedKind.RACE), None)
+        if race is not None and left:
+            fixed[(race.day, race.slot)].extend(left)
+            left = []
+        unplanned.extend(Unplanned(a, day, slot_at(a.start, tz)) for a in left)
+
+    actuals = WeekActuals(
+        unplanned=unplanned,
+        done_minutes=sum(_minutes(a.duration_s) for acts in by_day.values() for a in acts if counts_as_training(a)),
+    )
+    for p in schedule.placements:
+        actuals.sessions[p.session.id] = _result(
+            p.minutes, matched.get(p.session.id, []), schedule.week_start + timedelta(days=p.day), today, tracked_from
+        )
+    for key, acts in fixed.items():
+        event = next(f for f in schedule.fixed if (f.day, f.slot) == key)
+        actuals.fixed[key] = _result(event.minutes, acts, None, today, tracked_from)
+    return actuals
+
+
+def _result(planned: int, acts: list[Activity], day: date | None, today: date, tracked_from: date | None) -> Result:
+    if acts:
+        minutes = _minutes(sum(a.duration_s for a in acts))
+        status = Status.PARTIAL if planned and minutes < planned * PARTLY_DONE else Status.DONE
+        return Result(status, minutes, tuple(acts))
+    if day is not None and day < today and tracked_from is not None and day >= tracked_from:
+        return Result(Status.MISSED)
+    return Result(None)
+
+
+def _match_bricks(bricks: list[Placement], left: list[Activity], matched: dict[str, list[Activity]]) -> None:
+    for brick in bricks:
+        pair = _multisport(left) or _ride_then_run(left)
+        if pair:
+            matched[brick.session.id].extend(pair)
+            for a in pair:
+                left.remove(a)
+
+
+def _multisport(left: list[Activity]) -> list[Activity] | None:
+    found = next((a for a in left if is_multisport(a)), None)
+    return [found] if found else None
+
+
+def _ride_then_run(left: list[Activity]) -> list[Activity] | None:
+    for ride in (a for a in left if a.sport == "bike"):
+        end = ride.start + timedelta(seconds=ride.duration_s)
+        for run in (a for a in left if a.sport == "run"):
+            if end - timedelta(minutes=1) <= run.start <= end + BRICK_GAP:
+                return [ride, run]
+    return None
+
+
+def _distance(slot: SlotName, moment: datetime, tz: tzinfo) -> int:
+    return abs(SLOTS.index(slot) - SLOTS.index(slot_at(moment, tz)))
+
+
+def _match_sport(
+    placements: list[Placement], sport: str, left: list[Activity], matched: dict[str, list[Activity]], tz: tzinfo
+) -> None:
+    acts = [a for a in left if a.sport == sport]
+    if not placements or not acts:
+        return
+    # Pair sessions and activities one to one, nearest slot first; the rest join their nearest session.
+    pairs = _best_pairs(placements, acts, lambda p, a: _distance(p.slot, a.start, tz))
+    for p, a in pairs:
+        matched[p.session.id].append(a)
+    paired = {id(a) for _, a in pairs}
+    for a in acts:
+        if id(a) not in paired:
+            nearest = min(placements, key=lambda p: _distance(p.slot, a.start, tz))
+            matched[nearest.session.id].append(a)
+        left.remove(a)
+
+
+def _name_matches(event: FixedEvent, activity: Activity) -> bool:
+    words = [w for w in event.label.lower().replace("-", " ").split() if len(w) >= 3]
+    text = f"{activity.name or ''} {activity.type_key}".lower().replace("_", " ")
+    return any(w in text for w in words)
+
+
+def _match_events(
+    events: list[FixedEvent], left: list[Activity], fixed: dict[tuple[int, SlotName], list[Activity]], tz: tzinfo
+) -> None:
+    for by_name in (True, False):
+        open_events = [e for e in events if (e.day, e.slot) not in fixed]
+        if by_name:
+            candidates = [a for a in left if any(_name_matches(e, a) for e in open_events)]
+        else:
+            candidates = [a for a in left if a.sport not in (*TRI_SPORTS, "strength") and not is_multisport(a)]
+        if not open_events or not candidates:
+            continue
+
+        def cost(e: FixedEvent, a: Activity, by_name: bool = by_name) -> int:
+            distance = _distance(e.slot, a.start, tz)
+            # Without a name match, only an activity in the event's own slot is taken for it.
+            if (by_name and not _name_matches(e, a)) or (not by_name and distance):
+                return 100
+            return distance
+
+        for e, a in _best_pairs(open_events, candidates, cost):
+            if cost(e, a) < 100:
+                fixed[(e.day, e.slot)].append(a)
+                left.remove(a)
+
+
+def _best_pairs(targets: list, acts: list[Activity], cost) -> list[tuple]:
+    """The one-to-one pairing of targets and activities with the lowest total cost (a day holds only a few)."""
+    n = min(len(targets), len(acts))
+    best: list[tuple] = []
+    best_cost = None
+    for chosen in permutations(acts, n):
+        for order in permutations(targets, n):
+            pairs = list(zip(order, chosen, strict=True))
+            total = sum(cost(t, a) for t, a in pairs)
+            if best_cost is None or total < best_cost:
+                best, best_cost = pairs, total
+    return best
+
+
+def _minutes(seconds: float) -> int:
+    return int(round(seconds / 60))

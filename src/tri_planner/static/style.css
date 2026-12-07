@@ -377,3 +377,47 @@ form.settings .oa .field.full, form.settings .oa .disclosure.full { grid-column:
   .oa .disclosure .table .input.short { width: 4.25em; }
   #training .phase-preview { overflow: hidden; }
 }
+/* Planned against done: done, partly done and missed sessions, unplanned activities and done hours
+   (docs/design/screens/week.html and season.html), with the design's status colours and icons. */
+:root {
+  --done-good: #137036; --done-warn: #a35200; --done-bad: #b91c1c; --done-line: #c3cad3; --done-surface-2: #eef1f4;
+  --done-bar: #4f46e5; --done-planned: #e3e7ec;
+  --swim-ink: #0e7490; --bike-ink: #c2410c; --run-ink: #15803d; --strength-ink: #475569;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --done-good: #4ade80; --done-warn: #fbbf24; --done-bad: #f87171; --done-line: #3b434e; --done-surface-2: #20252d;
+    --done-bar: #8b8ff9; --done-planned: #2b3139;
+    --swim-ink: #67e0f5; --bike-ink: #fdb07a; --run-ink: #7fe0a2; --strength-ink: #c3ccd8;
+  }
+}
+.sport-other { --c: var(--other); }
+.done-i { display: inline-block; flex: none; width: var(--icon, 1.15em); height: var(--icon, 1.15em); vertical-align: -0.2em; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+.done-i.i-check { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12.5l5 5 10-11'/%3E%3C/svg%3E"); }
+.done-i.i-x { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); }
+.done-i.i-partial { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M12 3.5v17M12 7h4M12 11h5.5M12 15h5'/%3E%3C/svg%3E"); }
+.status { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; white-space: nowrap; --icon: 15px; }
+.card .status { margin-top: auto; font-size: 0.8rem; flex-wrap: wrap; row-gap: 0; }
+.card .status > span { white-space: nowrap; color: inherit; }
+.status.status-done, .card .status.status-done { color: var(--done-good); }
+.status.status-partial, .card .status.status-partial { color: var(--done-warn); }
+.status.status-missed, .card .status.status-missed { color: var(--done-bad); }
+.card.is-done { background: color-mix(in srgb, var(--done-good) 6%, var(--card)); }
+.card.is-missed { border-style: dashed; border-color: var(--done-line); background: var(--done-surface-2); }
+.card.is-missed strong { text-decoration: line-through; text-decoration-thickness: 1.5px; text-decoration-color: var(--muted); }
+.card.unplanned { border-style: dashed; }
+.done-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 6px 0; font-size: 0.75rem; --icon: 14px; }
+.done-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) 20px; padding: var(--s3) var(--s4) !important; margin: 0 0 12px; font-size: 0.875rem; }
+.done-summary .hours { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.done-summary .sport { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--c-ink); }
+.done-summary .sport::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.done-summary .s-swim { --c: var(--swim); --c-ink: var(--swim-ink); } .done-summary .s-bike { --c: var(--bike); --c-ink: var(--bike-ink); }
+.done-summary .s-run { --c: var(--run); --c-ink: var(--run-ink); } .done-summary .s-brick { --c: var(--brick); --c-ink: var(--bike-ink); } .done-summary .s-strength { --c: var(--strength); --c-ink: var(--strength-ink); }
+.unplanned-list { margin: 12px 0 0; }
+.unplanned-list .activity-row .status { font-size: 0.875rem; }
+table.season td.bar-col { position: relative; }
+.bar-done { position: absolute; left: 10px; top: 50%; height: 12px; margin-top: -6px; border-radius: 4px; background: var(--done-bar); }
+.season-done { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin: 0 0 8px; font-size: 0.875rem; }
+.season-done .key { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; }
+.season-done .key::before { content: ""; width: 14px; height: 10px; border-radius: 2px; background: var(--done-bar); }
+.season-done .key.planned::before { background: #9aa0a6; }

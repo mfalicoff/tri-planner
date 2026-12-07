@@ -6,6 +6,7 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/plan.py` | Phases, weekly hours and each week's sessions |
 | `src/tri_planner/scheduler.py` | The weekly CP-SAT model: hard rules, soft-rule penalties, `explain` |
 | `src/tri_planner/planner.py` | Builds a week's solver request from settings, the week's edits and the previous Sunday |
+| `src/tri_planner/matching.py` | Planned against done: matches synced activities to the week's sessions and other activities (done, partly done, missed, unplanned) |
 | `src/tri_planner/service.py` | Keeps stored weeks solved after edits and settings changes |
 | `src/tri_planner/store.py` | SQLite storage |
 | `src/tri_planner/auth.py` | Sign-in: the password hash, the signed session cookie, cross-site checks, the trusted proxy header and `tri-planner set-password` |
