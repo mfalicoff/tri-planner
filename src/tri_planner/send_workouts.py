@@ -224,8 +224,9 @@ def key_of(monday: date, session_id: str, part: str = "") -> str:
 def workouts_for(settings: Settings, p: Placement, day: date, weight: float | None = None) -> list[WatchWorkout]:
     """A placement's watch workouts on `day`, with race-pace steps at the goal's pace (`races.race_pace`) and
     fuelling in the notes of long sessions."""
-    fuel = nutrition.session_fuelling(p.minutes, weight, settings) if p.session.endurance else None
-    return for_session(p.session, p.minutes, settings, race_pace(settings, day), fuel)
+    # A session on the commute is one workout for its whole time (legs and the rest in a window).
+    fuel = nutrition.session_fuelling(p.total_minutes, weight, settings) if p.session.endurance else None
+    return for_session(p.session, p.total_minutes, settings, race_pace(settings, day), fuel)
 
 
 def event(settings: Settings, w: WatchWorkout, day: date, p: Placement, external_id: str) -> dict:

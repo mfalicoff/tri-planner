@@ -58,6 +58,9 @@ class Session:
     priority: int = 20  # cost of dropping it
     # Which version of its workout this week (`workouts.LIBRARY` variants), chosen by `planner.variant_of`.
     variant: int = 0
+    # Easy aerobic work (endurance and recovery runs and rides, strides at most) that can go on a commute. Never
+    # intervals, tempo, long sessions or bricks: traffic, stops and a backpack make paces and power unreliable.
+    commute: bool = False
 
     @property
     def endurance(self) -> bool:
@@ -342,7 +345,7 @@ class _Builder:
             return
         count = math.ceil(minutes / longest)
         for _ in range(count):
-            self.add(sport, name, minutes / count, priority=15)
+            self.add(sport, name, minutes / count, priority=15, commute=sport in (Sport.RUN, Sport.BIKE))
 
 
 def sessions_for(settings: Settings, week: Week) -> list[Session]:

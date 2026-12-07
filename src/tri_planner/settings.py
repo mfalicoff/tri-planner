@@ -341,6 +341,104 @@ def window_at(windows: list[Window], t: time) -> Window | None:
     return min(windows, key=distance)
 
 
+class CommuteLegs(StrEnum):
+    """Whether a commute day has both legs: always, or one is fine (run or ride in and take transit home, or the
+    other way)."""
+
+    BOTH = "both"
+    EITHER = "either"
+
+
+class Direction(StrEnum):
+    """A commute leg: to work in the morning, or home after work."""
+
+    TO_WORK = "to_work"
+    HOME = "home"
+
+
+DIRECTION_LABELS = {Direction.TO_WORK: "To work", Direction.HOME: "Home"}
+
+
+class Commute(BaseModel):
+    """Running or riding to work and home: easy runs and rides on the way, as two fixed-length legs.
+
+    A leg always takes the usual time door to door (``run_minutes``, ``bike_minutes``): the plan never stretches
+    one. An easy session is covered by the legs as far as they go, and the rest goes in a window that day, at
+    least ``min_remainder`` minutes (`scheduler._commute_options`).
+    """
+
+    route: str = Field(default="Home to work", min_length=1, max_length=60)
+    km: float | None = Field(default=None, gt=0, le=200)
+    run: bool = True
+    run_minutes: int = Field(default=15, ge=5, le=120)
+    bike: bool = False
+    bike_minutes: int = Field(default=10, ge=5, le=120)
+    # When the leg to work starts (leaving home), and when the leg home starts (leaving work).
+    leave_home: time = time(8, 30)
+    leave_work: time = time(17)
+    # The days a commute is possible, by weekday number.
+    days: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4])
+    # The most commute days in a week.
+    max_days: int = Field(default=2, ge=1, le=7)
+    legs: CommuteLegs = CommuteLegs.EITHER
+    # Without a shower at work, a commute day has the leg home only.
+    shower: bool = True
+    # Off: no leg when the forecast for its hours crosses a weather limit; the session goes whole into a window.
+    bad_weather: bool = False
+    # The shortest rest of a session in a window. Shorter, the plan uses fewer legs or none.
+    min_remainder: int = Field(default=20, ge=5, le=60)
+
+    @field_validator("route")
+    @classmethod
+    def _strip_route(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("A commute needs a route name.")
+        return value
+
+    @field_validator("days")
+    @classmethod
+    def _weekdays(cls, value: list[int]) -> list[int]:
+        if any(not 0 <= d <= 6 for d in value):
+            raise ValueError("A commute day is a weekday from Monday to Sunday.")
+        if not value:
+            raise ValueError("Pick at least one day a commute is possible.")
+        return sorted(set(value))
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Commute:
+        if not (self.run or self.bike):
+            raise ValueError("A commute is a run or a ride: tick at least one.")
+        if not self.shower and self.legs is CommuteLegs.BOTH:
+            raise ValueError("Without a shower at work, a commute day has the leg home only: choose One is fine.")
+        longest = max(self.run_minutes if self.run else 0, self.bike_minutes if self.bike else 0)
+        if _minutes(self.leave_home) + longest > _minutes(self.leave_work):
+            raise ValueError("You leave work after the leg to work ends.")
+        if _minutes(self.leave_work) + longest >= 24 * 60:
+            raise ValueError("The leg home ends before midnight.")
+        return self
+
+    def minutes(self, sport: str) -> int | None:
+        """A leg's length for a sport ("run", "bike"), or None when the commute isn't done that way."""
+        if sport == "run" and self.run:
+            return self.run_minutes
+        if sport == "bike" and self.bike:
+            return self.bike_minutes
+        return None
+
+    def leaves(self, direction: Direction) -> time:
+        return self.leave_home if direction is Direction.TO_WORK else self.leave_work
+
+    def leg_sets(self) -> list[tuple[Direction, ...]]:
+        """The legs a commute day can have: both, or (one is fine) either one; the leg home only without a shower."""
+        if not self.shower:
+            return [(Direction.HOME,)]
+        both = (Direction.TO_WORK, Direction.HOME)
+        if self.legs is CommuteLegs.BOTH:
+            return [both]
+        return [both, (Direction.TO_WORK,), (Direction.HOME,)]
+
+
 class ActivityIntensity(StrEnum):
     EASY = "easy"
     MODERATE = "moderate"
@@ -465,6 +563,8 @@ class Penalties(BaseModel):
     indoor: int = 1
     long_run_indoor: int = 2
     moved: int = 1
+    # Taken off for each session on a commute: it frees a window (`scheduler._commute_options`).
+    commute_bonus: int = 2
 
 
 class WeatherThresholds(BaseModel):
@@ -650,6 +750,8 @@ class Settings(BaseModel):
     # treadmill, runs can go indoors in any slot; without one they need a track or a gym.
     home_trainer: bool = True
     home_treadmill: bool = False
+    # Running or riding to work, or None (`Commute`).
+    commute: Commute | None = None
     # Other activities count.
     max_sessions_per_day: int = Field(default=3, ge=1, le=4)
     penalties: Penalties = Field(default_factory=Penalties)

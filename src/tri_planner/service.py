@@ -220,7 +220,14 @@ def undo(store: Store, week: Week, key: str, today: date) -> Schedule:
         if p is None or p.was_day is None or p.was_window is None or p.was_start is None or p.was_indoor is None:
             raise ValueError("no such change")
         edits.keep_session(
-            Keep(session=session, weekday=p.was_day, window=p.was_window, start=p.was_start, indoor=p.was_indoor)
+            Keep(
+                session=session,
+                weekday=p.was_day,
+                window=p.was_window,
+                start=p.was_start,
+                indoor=p.was_indoor,
+                legs=list(p.was_legs),
+            )
         )
     else:
         change = edits.change(key)

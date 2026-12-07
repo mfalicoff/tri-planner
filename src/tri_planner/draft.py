@@ -469,17 +469,15 @@ def apply(store: Store, week: Week, today: date) -> Schedule:
             continue
         p = next((p for p in schedule.placements if p.session.id == m.session), None)
         if p is not None:
-            edits.keep_session(
-                Keep(session=p.session.id, weekday=p.day, window=p.window, start=p.start, indoor=p.indoor)
-            )
+            edits.keep_session(Keep.of(p))
     if any(m.activity is not None for m in draft.moves):
         edits.activities = draft_edits(settings, edits, draft).activities
     moved_by_you = {m.session for m in draft.moves if m.session}
     for p in schedule.placements:
         w = was.get(p.session.id)
-        if w is None or w.day < first_open or (w.day, w.window, w.start) == (p.day, p.window, p.start):
+        if w is None or w.day < first_open or (w.day, w.window, w.start, w.legs) == (p.day, p.window, p.start, p.legs):
             continue
-        record.back.append(Keep(session=w.session.id, weekday=w.day, window=w.window, start=w.start, indoor=w.indoor))
+        record.back.append(Keep.of(w))
         if p.session.id not in moved_by_you:
             record.made_room.append(lower_first(p.session.name))
     edits.applied.append(record)
@@ -545,7 +543,7 @@ def sport_totals(schedule: Schedule) -> dict[str, int]:
             out["bike"] += p.minutes // 2
             out["run"] += p.minutes - p.minutes // 2
         else:
-            out[p.session.sport.value] += p.minutes
+            out[p.session.sport.value] += p.total_minutes
     return out
 
 

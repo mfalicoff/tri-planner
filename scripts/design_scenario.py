@@ -37,6 +37,7 @@ from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.settings import (
     ActivityIntensity,
     ActivityTime,
+    Commute,
     Facility,
     FacilityHours,
     Location,
@@ -95,6 +96,8 @@ SCENARIOS: dict[str, Scenario] = {
     "rest-day": Scenario(_at(date(2027, 3, 15), 7, 30)),
     # No nutrition source connected.
     "no-nutrition": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date with a commute in Settings: running or riding to the office (Settings, commute).
+    "commute": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Health with partial data: nothing from last night, a week without the watch, no stress or SpO2.
     "partial": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Monday, November 30, 2026: the plan's first day, with no data sources at all.
@@ -946,6 +949,21 @@ def _job(store: Store, name: str, at: datetime, ok: bool = True, error: str | No
 # The seed
 
 
+# Settings' commute: home to the office, 15 minutes running or 10 riding, Monday to Thursday, two days a week.
+COMMUTE = Commute(
+    route="Home to office",
+    km=3.2,
+    run=True,
+    run_minutes=15,
+    bike=True,
+    bike_minutes=10,
+    leave_home=time(8, 30),
+    leave_work=time(17),
+    days=[0, 1, 2, 3],
+    max_days=2,
+)
+
+
 def seed(path: str | Path, variant: str = "base") -> Scenario:
     """A new database at ``path`` for ``variant``. Run it with the clock frozen at the scenario's ``now``."""
     from argon2 import PasswordHasher
@@ -1084,6 +1102,9 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.set_state(macrofactor.STATE_KEY, json.dumps({**last_import, "days": 45}))
     if variant in ("draft", "not-kept"):
         _draft(store, today, variant)
+    if variant == "commute":
+        # Only Settings draws it: the weeks and their history stay as the other mockups draw them.
+        store.save_settings(store.settings().model_copy(update={"commute": COMMUTE}))
     store.close()
     return scenario
 

@@ -163,7 +163,7 @@ def training_by_day(schedules: Iterable[Schedule]) -> dict[date, list[Training]]
                 Training(
                     session.name,
                     session.sport.value,
-                    p.minutes,
+                    p.total_minutes,
                     session.intensity,
                     long=session.long or session.sport is Sport.BRICK,
                 )

@@ -12,6 +12,9 @@ from datetime import time
 from .settings import (
     DAY_NAMES,
     FACILITY_LABELS,
+    Commute,
+    CommuteLegs,
+    DistanceUnit,
     Facility,
     FacilityHours,
     Routine,
@@ -103,15 +106,23 @@ def _hour(t: time) -> float:
     return round(t.hour + t.minute / 60, 4)
 
 
-def week_strip(routine: Routine) -> list[dict]:
-    """Each day's windows as fractions of the strip's 5:00–22:00."""
+def week_strip(routine: Routine, commute: Commute | None = None) -> list[dict]:
+    """Each day's windows as fractions of the strip's 5:00–22:00, and the commute's legs at their times."""
     return [
         {
             "day": DAY_NAMES[d],
             "windows": [{"from": _hour(w.start), "to": _hour(w.end)} for w in routine.on(d)],
+            "legs": [_leg_mark(commute.leave_home), _leg_mark(commute.leave_work)]
+            if commute is not None and d in commute.days
+            else [],
         }
         for d in range(7)
     ]
+
+
+def _leg_mark(t: time) -> float:
+    """Where a leg's mark goes on the strip: just after it leaves, so it sits clear of a window ending then."""
+    return round(_hour(t) + 0.1, 4)
 
 
 def _missing(windows: list[Window], usual: list[Window]) -> str:
@@ -154,7 +165,8 @@ def routine_rows(settings: Settings) -> dict:
         "groups": groups,
         "adjusted": adjusted,
         "free_days": [(d, DAY_FULL[d]) for d in range(7) if d not in taken],
-        "strip": week_strip(r),
+        "strip": week_strip(r, settings.commute),
+        "commute": commute_rows(settings),
         "strip_from": STRIP_FROM,
         "strip_hours": STRIP_HOURS,
         "scale": [(h, f"{h}:00") for h in range(6, 22, 3)],
@@ -304,6 +316,116 @@ def facilities_from_form(current: Settings, form) -> dict[Facility, FacilityHour
             raise ValueError(f"Give the {name.lower()}'s hours, or switch it off.")
         facilities[place] = hours
     return facilities
+
+
+KM_PER_MILE = 1.609344
+LEG_LABELS = {CommuteLegs.BOTH: "Always both", CommuteLegs.EITHER: "One is fine"}
+
+
+def _distance(settings: Settings, km: float | None) -> str:
+    if km is None:
+        return ""
+    value = km / KM_PER_MILE if settings.distance_unit is DistanceUnit.MILES else km
+    return f"{value:.1f}".removesuffix(".0")
+
+
+def commute_rows(settings: Settings) -> dict | None:
+    """What the Weekly routine card's Commute subsection shows, or None without a commute."""
+    c = settings.commute
+    if c is None:
+        return None
+    unit = settings.distance_unit.value
+    distance = _distance(settings, c.km)
+    first, last = settings.outdoor_ride_months
+    return {
+        "title": f"{c.route} · {distance} {unit}" if distance else c.route,
+        "route": c.route,
+        "distance": distance,
+        "unit": unit,
+        "sports": [
+            ("run", "Run", c.run, c.run_minutes),
+            ("bike", "Bike", c.bike, c.bike_minutes),
+        ],
+        "outdoor": f"{MONTHS[first - 1]} to {MONTHS[last - 1]}",
+        "leave_home": format_clock(c.leave_home),
+        "leave_work": format_clock(c.leave_work),
+        "days": [(d, DAY_NAMES[d], d in c.days) for d in range(7)],
+        "max_days": c.max_days,
+        "legs": c.legs.value,
+        "leg_options": [(k.value, label) for k, label in LEG_LABELS.items()],
+        "shower": c.shower,
+        "bad_weather": c.bad_weather,
+        "min_remainder": c.min_remainder,
+        "key": f"Commute: to work {format_clock(c.leave_home)}, home {format_clock(c.leave_work)}",
+    }
+
+
+MONTHS = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+]
+
+
+def commute_from_form(current: Settings, form) -> Commute | None:
+    """The commute as submitted. ``cm_add`` adds one with the usual defaults, ``cm_remove`` removes it; a form
+    without the Commute subsection (``cm_shown``) keeps the current one."""
+    if "cm_add" in form:
+        return current.commute or Commute()
+    if "cm_remove" in form or "cm_shown" not in form:
+        return None if "cm_remove" in form else current.commute
+    if current.commute is None and "cm_route" not in form:
+        return None
+    base = current.commute or Commute()
+
+    def number(name: str, default: int) -> int:
+        text = str(form.get(name) or "").strip()
+        if not text:
+            return default
+        if not text.isdigit():
+            raise ValueError("Write a commute leg's minutes and the commute days as whole numbers.")
+        return int(text)
+
+    km_text = str(form.get("cm_km") or "").strip().replace(",", ".")
+    try:
+        km = float(km_text) if km_text else None
+    except ValueError as e:
+        raise ValueError(f"{km_text} is not a distance.") from e
+    if km is not None and current.distance_unit is DistanceUnit.MILES:
+        km = km * KM_PER_MILE
+    if km_text and km_text == _distance(current, base.km):
+        km = base.km
+    days = form.getlist("cm_days") if hasattr(form, "getlist") else form.get("cm_days", [])
+    if isinstance(days, str):
+        days = [days]
+    try:
+        return Commute(
+            route=str(form.get("cm_route") or base.route),
+            km=km,
+            run="cm_run" in form,
+            run_minutes=number("cm_run_minutes", base.run_minutes),
+            bike="cm_bike" in form,
+            bike_minutes=number("cm_bike_minutes", base.bike_minutes),
+            leave_home=parse_clock(str(form.get("cm_leave_home") or format_clock(base.leave_home))),
+            leave_work=parse_clock(str(form.get("cm_leave_work") or format_clock(base.leave_work))),
+            days=[int(d) for d in days if str(d).isdigit()],
+            max_days=number("cm_max_days", base.max_days),
+            legs=CommuteLegs(form.get("cm_legs") or base.legs),
+            shower="cm_shower" in form,
+            bad_weather="cm_bad_weather" in form,
+            min_remainder=base.min_remainder,
+        )
+    except ValueError as e:
+        raise ValueError(f"Commute: {_first_line(e)}") from e
 
 
 def _first_line(e: Exception) -> str:

@@ -461,6 +461,21 @@ def describe_move(week_start: date, name: str, before: tuple[int, str], after: t
     return f"{day_name}: {name} moved to {where}{', indoors' if indoor else ''}"
 
 
+def describe_commute_off(week_start: date, name: str, day: int, after: tuple[int, str], legs: bool) -> str:
+    """ "Tuesday: Easy run off the commute", "… off the commute, to the evening" when it went whole into a window, or
+    "… moved to Wednesday's commute"."""
+    day_name = (week_start + timedelta(days=day)).strftime("%A")
+    if legs and after[0] != day:
+        to_day = (week_start + timedelta(days=after[0])).strftime("%A")
+        return f"{day_name}: {name} moved to {to_day}'s commute"
+    if legs or not after[1]:
+        return f"{day_name}: {name} off the commute"
+    if after[0] == day:
+        return f"{day_name}: {name} off the commute, to the {after[1].lower()}"
+    to_day = (week_start + timedelta(days=after[0])).strftime("%A")
+    return f"{day_name}: {name} off the commute, to {to_day} {after[1].lower()}"
+
+
 # Jobs
 
 
@@ -474,11 +489,16 @@ def forecast_job(store, fetch: Fetch) -> Job:
 def outdoor_crossed(settings: Settings, schedule, weather: dict, first_day: int, last_day: int) -> bool:
     """Whether the forecast for a planned outdoor session in the days crossed a threshold since the last solve."""
     for p in schedule.placements:
-        if p.indoor or not first_day <= p.day <= last_day:
+        if not first_day <= p.day <= last_day:
             continue
-        start = p.start.hour * 60 + p.start.minute
-        now = span_weather(weather, p.day, start, start + p.minutes)
-        if (now is not None and now.penalty > 0) != (p.weather_penalty > 0):
+        # Commute legs are outdoors; the rest in a window only when it is.
+        parts = [part for part in p.parts if part.leg is not None or not p.indoor]
+        bad = False
+        for part in parts:
+            start = part.start.hour * 60 + part.start.minute
+            now = span_weather(weather, p.day, start, start + part.minutes)
+            bad |= now is not None and now.penalty > 0
+        if parts and bad != (p.weather_penalty > 0):
             return True
     return False
 

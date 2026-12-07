@@ -150,6 +150,7 @@ STATES = [
     State("health", "no-garmin", "no-sources", "/health"),
     State("settings", "default", "base", "/settings"),
     State("settings", "confirm-delete", "base", "/settings/data/delete"),
+    State("settings", "commute", "commute", "/settings"),
     *[State("setup", f"step-{n}", "setup", f"/setup/{n}") for n in range(1, 8)],
     State("setup", "summary", "setup", "/setup/summary", _passwords),
     State("sign-in", "default", "base", "/sign-in"),

@@ -626,3 +626,40 @@ def test_a_session_a_window_change_moves_is_marked(client):
     marked = [p for p in after.placements if p.mark]
     assert marked and all(p.mark in ("Moved", "Shorter") for p in marked)
     assert "· was " in r.text
+
+
+def test_adding_editing_and_removing_a_commute(client):
+    form = {**_settings_form(client), "cm_shown": "1"}
+    r = client.get("/settings")
+    assert "Add a commute" in r.text and "None set." in r.text
+    r = client.post("/settings", data={**form, "cm_add": "1"})
+    assert r.status_code == 200
+    store = client.app.state.store
+    assert store.settings().commute is not None
+    assert "Usual time, door to door" in client.get("/settings").text
+    edited = {
+        **form,
+        "cm_route": "Home to office",
+        "cm_km": "3.2",
+        "cm_run": "on",
+        "cm_run_minutes": "15",
+        "cm_bike": "on",
+        "cm_bike_minutes": "10",
+        "cm_leave_home": "8:30",
+        "cm_leave_work": "17:00",
+        "cm_days": ["0", "1", "2", "3"],
+        "cm_max_days": "2",
+        "cm_legs": "either",
+        "cm_shower": "on",
+    }
+    r = client.post("/settings", data=edited)
+    assert r.status_code == 200 and "Saved." in r.text
+    c = store.settings().commute
+    assert (c.route, c.km, c.days, c.bike_minutes, c.bad_weather) == ("Home to office", 3.2, [0, 1, 2, 3], 10, False)
+    page = client.get("/settings").text
+    assert "Home to office · 3.2 km" in page and "Commute: to work 8:30, home 17:00" in page
+    no_shower = {k: v for k, v in edited.items() if k != "cm_shower"}
+    r = client.post("/settings", data={**no_shower, "cm_legs": "both"})
+    assert "Without a shower at work" in r.text
+    client.post("/settings", data={**form, "cm_remove": "1"})
+    assert store.settings().commute is None

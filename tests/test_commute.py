@@ -1,0 +1,274 @@
+"""Commutes as training: easy runs and rides split into commute legs and the rest in a window (synthetic data only)."""
+
+from datetime import UTC, date, datetime, time, timedelta
+
+import pytest
+from pydantic import ValidationError
+from rules import assert_hard_rules
+
+from tri_planner.matching import Status, match_week
+from tri_planner.plan import Intensity, Session, Sport, season
+from tri_planner.planner import Keep, WeekEdits, day_before, plan_week
+from tri_planner.scheduler import (
+    COMMUTE,
+    Leg,
+    Placement,
+    Schedule,
+    ScheduleRequest,
+    commute_eligible,
+    commute_legs,
+    describe_parts,
+    minute_of,
+    solve,
+)
+from tri_planner.settings import Commute, CommuteLegs, Direction, Routine, Settings, Window, parse_clock
+from tri_planner.store import Activity, Store
+
+MONDAY = date(2027, 2, 15)  # February: rides stay indoors
+
+
+def w(name: str, start: str, end: str) -> Window:
+    return Window(name=name, start=parse_clock(start), end=parse_clock(end))
+
+
+def design_settings(**commute) -> Settings:
+    """The design's athlete: windows before and after a 9-to-5, a short Friday, a run commute Monday to Thursday."""
+    s = Settings(activities=[])
+    s.routine = Routine(
+        weekdays=[w("Morning", "5:45", "8:30"), w("Evening", "17:30", "21:00")],
+        weekends=[w("Morning", "7:00", "12:00"), w("Evening", "16:00", "20:00")],
+        days={4: [w("Morning", "5:45", "7:00")]},
+    )
+    s.commute = Commute(**{"run_minutes": 15, "bike": True, "bike_minutes": 10, "days": [0, 1, 2, 3], **commute})
+    return s
+
+
+def easy_run(minutes: int, id: str = "run-1") -> Session:
+    return Session(id, Sport.RUN, "Easy run with strides", minutes, Intensity.EASY, priority=15, commute=True)
+
+
+def solve_one(settings: Settings, *sessions: Session, **kw) -> Schedule:
+    return solve(settings, ScheduleRequest(MONDAY, list(sessions), windows=settings.routine.week(), **kw))
+
+
+def test_only_easy_runs_and_rides_can_go_on_a_commute(settings):
+    week = season(settings)[3]
+    from tri_planner.plan import sessions_for
+
+    eligible = [s for s in sessions_for(settings, week) if commute_eligible(s)]
+    assert eligible
+    assert all(s.sport in (Sport.RUN, Sport.BIKE) and not (s.hard or s.long or s.key) for s in eligible)
+    names = {s.name for s in sessions_for(settings, week) if not commute_eligible(s)}
+    assert "Long run" in names and "Long ride" in names
+
+
+def test_a_40_minute_run_uses_one_leg_and_25_minutes_in_a_window():
+    # Both legs would leave 10 minutes, under the 20-minute rest: one leg, and the other way is transit.
+    sets = commute_legs(design_settings().commute, easy_run(40), True)
+    assert [(tuple(leg.direction for leg in legs), rest) for legs, rest in sets] == [
+        ((Direction.TO_WORK,), 25),
+        ((Direction.HOME,), 25),
+    ]
+
+
+def test_a_30_minute_run_is_both_legs_and_a_15_minute_one_is_one_leg():
+    commute = design_settings().commute
+    assert [rest for _, rest in commute_legs(commute, easy_run(30), True)] == [0]
+    assert [len(legs) for legs, _ in commute_legs(commute, easy_run(15), True)] == [1, 1]
+
+
+def test_always_both_legs_never_uses_one():
+    commute = design_settings(legs=CommuteLegs.BOTH).commute
+    for minutes in (15, 30, 40, 60):
+        assert all(len(legs) == 2 for legs, _ in commute_legs(commute, easy_run(minutes), True))
+
+
+def test_without_a_shower_only_the_leg_home():
+    commute = design_settings(shower=False).commute
+    assert all(legs == (Leg(Direction.HOME, time(17), 15),) for legs, _ in commute_legs(commute, easy_run(45), True))
+    with pytest.raises(ValidationError, match="shower"):
+        Commute(shower=False, legs=CommuteLegs.BOTH)
+
+
+def test_bike_legs_follow_the_outdoor_months():
+    ride = Session("bike-1", Sport.BIKE, "Endurance ride", 60, Intensity.EASY, commute=True)
+    commute = design_settings().commute
+    assert commute_legs(commute, ride, False) == []
+    assert commute_legs(commute, ride, True)
+
+
+def test_the_solver_puts_an_easy_run_on_the_commute_with_the_rest_in_a_window():
+    settings = design_settings()
+    schedule = solve_one(settings, easy_run(60))
+    (p,) = schedule.placements
+    assert p.legs and p.day in settings.commute.days
+    assert p.total_minutes == 60
+    assert sum(leg.minutes for leg in p.legs) + p.minutes == 60
+    assert_hard_rules(settings, schedule)
+    assert any("goes on the commute" in t for t in schedule.tradeoffs)
+
+
+def test_a_session_the_legs_cover_has_no_window():
+    settings = design_settings()
+    schedule = solve_one(settings, easy_run(30))
+    (p,) = schedule.placements
+    assert (p.window, p.minutes, p.total_minutes) == (COMMUTE, 0, 30)
+    assert p.start == time(8, 30)
+    assert describe_parts(p) == "15 min to work, 15 min home"
+    assert_hard_rules(settings, schedule)
+
+
+def test_the_most_commute_days_a_week():
+    settings = design_settings(max_days=2)
+    runs = [easy_run(30, f"run-{i}") for i in range(1, 5)]
+    schedule = solve_one(settings, *runs)
+    assert sum(1 for p in schedule.placements if p.legs) == 2
+    assert_hard_rules(settings, schedule)
+
+
+def test_no_commute_on_a_skipped_day_or_without_a_commute():
+    settings = design_settings(days=[1])
+    schedule = solve_one(settings, easy_run(30), commute_off={1})
+    assert not schedule.placements[0].legs
+    settings.commute = None
+    assert not solve_one(settings, easy_run(30)).placements[0].legs
+
+
+def test_bad_weather_keeps_the_session_off_the_commute_unless_allowed():
+    settings = design_settings(days=[1])
+    drizzle = {(1, 8): 1, (1, 17): 1}
+    schedule = solve_one(settings, easy_run(30), weather=drizzle)
+    assert not schedule.placements[0].legs
+    # Allowed, the commuting bonus outweighs a small penalty, but not a storm.
+    settings = design_settings(days=[1], bad_weather=True)
+    schedule = solve_one(settings, easy_run(30), weather=drizzle)
+    assert schedule.placements[0].legs and schedule.placements[0].weather_penalty == 1
+    storm = {(1, h): 5 for h in range(24)}
+    assert not solve_one(settings, easy_run(30), weather=storm).placements[0].legs
+
+
+def test_hard_and_long_sessions_never_go_on_the_commute():
+    settings = design_settings()
+    tempo = Session("run-1", Sport.RUN, "Tempo or hills", 30, Intensity.HARD, key=True, commute=True)
+    longrun = Session("run-2", Sport.RUN, "Long run", 30, Intensity.EASY, long=True, commute=True)
+    schedule = solve_one(settings, tempo, longrun)
+    assert not any(p.legs for p in schedule.placements)
+
+
+def test_legs_never_overlap_an_other_activity():
+    from tri_planner.scheduler import FixedEvent, FixedKind
+
+    settings = design_settings(days=[1])
+    busy = FixedEvent(1, time(16, 30), 60, FixedKind.BLOCKED, "Blocked")
+    schedule = solve_one(settings, easy_run(15), fixed=[busy])
+    (p,) = schedule.placements
+    assert all(leg.direction is Direction.TO_WORK for leg in p.legs)
+
+
+def test_every_week_of_the_season_keeps_the_hard_rules_with_a_commute():
+    settings = design_settings(days=[0, 1, 2, 3, 4], max_days=3, bad_weather=True)
+    previous = None
+    commutes = 0
+    for week in season(settings):
+        schedule = plan_week(settings, week, previous_week=previous)
+        assert_hard_rules(settings, schedule, day_before(previous))
+        assert not schedule.dropped, (week.number, [s.name for s in schedule.dropped])
+        commutes += sum(1 for p in schedule.placements if p.legs)
+        previous = schedule
+    assert commutes > len(season(settings))
+
+
+def test_always_both_legs_keeps_the_hard_rules_all_season():
+    settings = design_settings(legs=CommuteLegs.BOTH, run_minutes=20, bike_minutes=25)
+    previous = None
+    for week in season(settings)[::3]:
+        schedule = plan_week(settings, week, previous_week=previous)
+        assert_hard_rules(settings, schedule, day_before(previous))
+        for p in schedule.placements:
+            assert len(p.legs) in (0, 2)
+        previous = schedule
+
+
+def test_a_commute_session_is_stored_and_read_back(tmp_path):
+    settings = design_settings()
+    store = Store(tmp_path / "t.db")
+    store.save_settings(settings)
+    week = season(settings)[0]
+    schedule = plan_week(settings, week)
+    store.save_schedule(schedule)
+    back = store.schedule(week.start)
+    assert [p.legs for p in back.placements] == [p.legs for p in schedule.placements]
+    assert any(p.legs for p in back.placements)
+    assert back.planned_minutes == schedule.planned_minutes
+
+
+def test_a_kept_commute_stays_on_its_legs():
+    settings = design_settings()
+    week = season(settings)[0]
+    first = plan_week(settings, week)
+    p = next(p for p in first.placements if p.legs)
+    edits = WeekEdits(keep=[Keep.of(p)])
+    again = plan_week(settings, week, edits, last_solve=first)
+    q = next(q for q in again.placements if q.session.id == p.session.id)
+    assert (q.day, q.legs, q.window) == (p.day, p.legs, p.window)
+
+
+def test_a_done_commute_stays_where_it_was():
+    settings = design_settings()
+    week = season(settings)[0]
+    first = plan_week(settings, week)
+    p = next(p for p in first.placements if p.legs)
+    today = week.start + timedelta(days=p.day + 1)
+    again = plan_week(settings, week, last_solve=first, today=today)
+    q = next(q for q in again.placements if q.session.id == p.session.id)
+    assert (q.day, q.legs, q.minutes) == (p.day, p.legs, p.minutes)
+
+
+def test_bad_weather_takes_a_session_off_the_commute_with_undo():
+    settings = design_settings()
+    week = season(settings)[0]
+    first = plan_week(settings, week)
+    p = next(p for p in first.placements if p.legs)
+    storm = {(d, h): 8 for d in range(7) for h in (8, 17)}
+    again = plan_week(settings, week, last_solve=first, weather=storm, weather_reasons={(p.day, 8): "Freezing rain"})
+    q = next(q for q in again.placements if q.session.id == p.session.id)
+    assert not q.legs
+    assert q.weather_change and "off the commute" in q.weather_change
+    assert q.was_legs == p.legs
+
+
+def activity(sport: str, day: int, hour: int, minute: int, minutes: float) -> Activity:
+    at = datetime(MONDAY.year, MONDAY.month, MONDAY.day, hour, minute, tzinfo=UTC) + timedelta(days=day)
+    return Activity("test", f"{sport}-{day}-{hour}-{minute}", sport, sport, None, at, minutes * 60)
+
+
+def test_runs_at_commute_time_match_the_legs():
+    run = easy_run(60)
+    legs = (Leg(Direction.TO_WORK, time(8, 30), 15), Leg(Direction.HOME, time(17), 15))
+    p = Placement(run, 1, "Evening", time(17, 30), 30, False, False, legs=legs)
+    schedule = Schedule(MONDAY, [p], [], [], [], 0, True)
+    acts = [activity("run", 1, 8, 31, 15), activity("run", 1, 17, 1, 16), activity("run", 1, 17, 35, 30)]
+    actuals = match_week(schedule, acts, UTC, MONDAY + timedelta(days=7), MONDAY)
+    result = actuals.sessions[run.id]
+    assert result.status is Status.DONE and result.minutes == 61
+    assert not actuals.unplanned
+    # Only the leg to work: partly done.
+    actuals = match_week(schedule, acts[:1], UTC, MONDAY + timedelta(days=7), MONDAY)
+    assert actuals.sessions[run.id].status is Status.PARTIAL
+
+
+def test_parts_are_in_time_order():
+    legs = (Leg(Direction.TO_WORK, time(8, 30), 15), Leg(Direction.HOME, time(17), 15))
+    p = Placement(easy_run(60), 1, "Morning", time(6), 30, False, False, legs=legs)
+    assert [part.where for part in p.parts] == ["Morning", "To work", "Home"]
+    assert minute_of(p.parts[0].end) == 6 * 60 + 30
+
+
+def test_commute_settings_are_checked():
+    with pytest.raises(ValidationError, match="tick at least one"):
+        Commute(run=False, bike=False)
+    with pytest.raises(ValidationError, match="leave work"):
+        Commute(leave_home=time(8), leave_work=time(8, 5))
+    assert Settings.model_validate(Settings().model_dump()).commute is None
+    saved = design_settings().model_dump(mode="json")
+    assert Settings.model_validate(saved).commute == design_settings().commute
