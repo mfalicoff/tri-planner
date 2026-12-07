@@ -95,6 +95,23 @@
       {% if health_last %}<p class="small">Last data {{ health_last }}</p>{% elif health.token %}<p class="small muted">No data yet</p>{% endif %}
     </div>
   </div>
+
+  <div class="source" id="macrofactor">
+    <span class="sport-icon"><i class="i i-file" aria-hidden="true"></i></span>
+    <div class="source-body">
+      <div class="source-title">MacroFactor export</div>
+      <p class="small muted">Upload the .xlsx export: strength workouts with leg sets, expenditure, intake and weight. Importing again replaces overlapping days. A CSV of workouts works too.</p>
+      {% set mf = macrofactor %}
+      {% if mf.error %}<p class="notice bad" role="status">Not imported: {{ mf.error }}</p>
+      {% elif mf.imported and mf.last %}<p class="notice good" role="status">Imported {{ mf.last.workouts }} workout{{ "s" if mf.last.workouts != 1 }} and {{ mf.last.days }} day{{ "s" if mf.last.days != 1 }} of nutrition.</p>{% endif %}
+      <form method="post" action="/settings/macrofactor/import" enctype="multipart/form-data" class="cluster" data-upload>
+        <label class="btn btn-sm"><i class="i i-upload" aria-hidden="true"></i>Upload file<input class="sr-only" type="file" name="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label>
+        <noscript><button class="btn btn-sm">Import</button></noscript>
+        {% if mf.last %}<span class="small muted">{{ mf.last.text() }}</span>{% endif %}
+      </form>
+    </div>
+  </div>
+  <script src="/static/upload.js" defer></script>
   <script src="/static/copy.js" defer></script>
 </section>
 

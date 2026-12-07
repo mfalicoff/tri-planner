@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from .macrofactor import without_duplicates
 from .matching import WeekActuals, match_week, tri_minutes_by_week
 from .plan import Week, is_past, season, week_for
 from .planner import plan_week
@@ -21,7 +22,8 @@ def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
     start = schedule.week_start
     # A day either side, so every activity that started in the week in local time is read.
     activities = store.activities_between(start - timedelta(days=1), start + timedelta(days=8))
-    return match_week(schedule, activities, store.settings().zone(), today, store.tracked_from())
+    tz = store.settings().zone()
+    return match_week(schedule, without_duplicates(activities, tz), tz, today, store.tracked_from())
 
 
 def done_minutes_by_week(store: Store) -> dict[date, int]:

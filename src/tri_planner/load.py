@@ -25,6 +25,7 @@ from statistics import median
 
 import fitdecode
 
+from .macrofactor import without_duplicates
 from .plan import Intensity, Week
 from .scheduler import FixedEvent, FixedKind, Schedule
 from .settings import ActivityIntensity, Settings
@@ -465,7 +466,7 @@ def actual_by_day(
     resting = recent_resting_hr(store, today)
     days: dict[date, float] = defaultdict(float)
     methods: dict[str, int] = defaultdict(int)
-    for a in store.activities():
+    for a in without_duplicates(store.activities(), tz):
         fit = fit_summary(store, a) if a.sport in ("bike", "run", "swim") else None
         th = thresholds_for(a.sport, zones, resting, settings)
         stress = activity_stress(a, th, fit, activity_effort(a, settings))

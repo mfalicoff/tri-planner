@@ -84,6 +84,23 @@ shown once; only its SHA-256 hash and last 4 characters are stored, and a new to
 old one. The endpoint checks the token itself, so it is open without a session. Kilojoules,
 pounds and milligrams are converted.
 
+## MacroFactor export
+
+MacroFactor's data export (an `.xlsx` file) is uploaded under **Settings → Data sources**. It
+brings strength workouts with their sets (matched to the day's planned strength session, and
+counted toward training load whether planned or not), leg sets and volume per day from the
+muscle-group sheets, and each day's expenditure estimate, trend weight, scale weight, intake
+and steps. Importing an export that overlaps an earlier one replaces the overlapping days.
+Units come from the column headers and are stored in metric. Warm-up sets don't count.
+
+When a day has values from both MacroFactor and Apple Health, MacroFactor's are used and the
+day is counted once. When a watch also recorded the workout, the watch's activity is kept for
+matching and load and the import's sets stay with it.
+
+Lifts logged in another app can be uploaded as a CSV with a header row: `date` (YYYY-MM-DD)
+and `exercise`, and optionally `sets`, `reps`, `weight (kg)` or `weight (lb)`, `workout` and
+`duration` (minutes). Without a duration a workout counts 3 minutes a set.
+
 Everything else is set in the app under **Settings**: race, weekly hours, sport split,
 time slots and what is open in each, the default hockey week, strength style, outdoor
 riding months, rule penalties and weather thresholds. Saving re-solves every week that
