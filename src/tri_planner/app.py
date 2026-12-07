@@ -20,6 +20,8 @@ from . import garmin
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
 from .jobs import add_routes as add_job_routes
+from .load import season_load
+from .load_chart import DESKTOP, PHONE, chart, signed
 from .plan import (
     MAX_WEEKS,
     MIN_WEEKS,
@@ -173,6 +175,7 @@ def create_app(
         planned_past = sum(r["planned"] or 0 for r in past_rows)
         now = today()
         in_plan = weeks[0].start <= now < weeks[-1].start + timedelta(days=7)
+        load = season_load(store, settings, weeks, now)
         return templates.TemplateResponse(
             request,
             "season.html",
@@ -193,6 +196,10 @@ def create_app(
                 "current": next((r["week"] for r in rows if r["current"]), None),
                 "format_goal": format_goal,
                 "format_km": format_km,
+                "load": load,
+                "load_desktop": chart(load.days, now, DESKTOP),
+                "load_phone": chart(load.days, now, PHONE),
+                "signed": signed,
             },
         )
 

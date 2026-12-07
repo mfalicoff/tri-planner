@@ -58,4 +58,23 @@
   {% endfor %}
   </tbody>
 </table>
+<section class="oa oa-card load-card" aria-labelledby="load-h">
+  <div class="card-head"><h3 id="load-h">Fitness, fatigue and form</h3><span class="muted small">Training stress, daily</span></div>
+  {% if load.today %}
+  <div class="load-now">
+    <div class="stat"><span class="label">Fitness</span><span class="value num fitness">{{ load.today.fitness|round|int }}</span></div>
+    <div class="stat"><span class="label">Fatigue</span><span class="value num fatigue">{{ load.today.fatigue|round|int }}</span></div>
+    <div class="stat"><span class="label">Form</span><span class="value num">{{ signed(load.today.form) }}</span></div>
+  </div>
+  {% endif %}
+  <div class="desktop-only">{% with c = load_desktop %}{% include "_load_chart.html" %}{% endwith %}</div>
+  <div class="phone-only">{% with c = load_phone %}{% include "_load_chart.html" %}{% endwith %}</div>
+  <div class="key">
+    <span><span class="ln fitness"></span>Fitness (42-day)</span>
+    <span><span class="ln fatigue"></span>Fatigue (7-day)</span>
+    <span><span class="sw"></span>Form</span>
+    <span><span class="ln dash"></span>Projected from the plan</span>
+  </div>
+  <p class="small muted load-note">Projected race-day fitness {{ load.race.fitness|round|int }} and form {{ signed(load.race.form) }}.{% if not load.has_activities %} No activities synced yet, so fitness starts at zero: <a href="/settings#sources">connect Garmin</a> to count what you've done.{% endif %}</p>
+</section>
 {% endblock %}

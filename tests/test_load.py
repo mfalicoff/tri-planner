@@ -1,0 +1,400 @@
+"""Training load: each formula, the FIT reader, fitness, fatigue and form, and the Season chart (synthetic data)."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from fitfile import fit_file
+from signin import sign_in
+
+from tri_planner import load
+from tri_planner.app import create_app
+from tri_planner.load import (
+    FitSummary,
+    HeartRateZones,
+    LoadDay,
+    Thresholds,
+    activity_effort,
+    activity_stress,
+    effort_tss,
+    heart_rate_tss,
+    load_series,
+    normalized_power,
+    parse_heart_rate_zones,
+    placement_tss,
+    power_tss,
+    race_tss,
+    read_fit,
+    run_pace_tss,
+    swim_tss,
+    thresholds_for,
+)
+from tri_planner.load_chart import DESKTOP, PHONE, chart, signed
+from tri_planner.plan import Intensity, season
+from tri_planner.scheduler import FixedEvent, FixedKind
+from tri_planner.settings import ActivityIntensity, OtherActivity, Settings, SlotName
+from tri_planner.store import Activity, HealthDay, Store
+
+T0 = datetime(2027, 1, 5, 7, 0, tzinfo=UTC)
+
+
+def activity(sport: str, minutes: float = 60, source_id: str = "1", start: datetime = T0, **extra) -> Activity:
+    return Activity("garmin", source_id, sport, extra.pop("type_key", sport), extra.pop("name", None), start,
+                    minutes * 60, **extra)  # fmt: skip
+
+
+# Formulas
+
+
+def test_an_hour_at_threshold_is_100():
+    assert load.tss(3600, 1.0) == pytest.approx(100)
+    assert power_tss(3600, 250, 250) == pytest.approx(100)
+    assert run_pace_tss(3600, 1000 / 285, 285) == pytest.approx(100)
+    assert swim_tss(3600, 100 / 112, 112) == pytest.approx(100)
+    assert heart_rate_tss(3600, 165, 165, 50) == pytest.approx(100)
+
+
+def test_power_tss_is_hours_times_if_squared():
+    # 2 h at NP 200 W with FTP 250 W: IF 0.8, so 2 × 0.64 × 100
+    assert power_tss(7200, 200, 250) == pytest.approx(128)
+
+
+def test_run_pace_tss():
+    # threshold 5:00 /km (3.33 m/s); 1 h at 6:15 /km (2.67 m/s) is IF 0.8
+    assert run_pace_tss(3600, 1000 / 375, 300) == pytest.approx(64)
+
+
+def test_swim_tss_cubes_the_intensity_factor():
+    # CSS 2:00 /100 m; 30 min at 2:30 /100 m is IF 0.8: 0.5 × 0.512 × 100
+    assert swim_tss(1800, 100 / 150, 120) == pytest.approx(25.6)
+
+
+def test_heart_rate_tss_uses_the_reserve_up_to_threshold():
+    # rest 50, threshold 170: an average of 146 is 80% of the reserve
+    assert heart_rate_tss(3600, 146, 170, 50) == pytest.approx(64)
+    assert heart_rate_tss(3600, 40, 170, 50) == 0  # below resting counts as nothing
+    assert heart_rate_tss(3600, 400, 170, 50) == pytest.approx(225)  # capped at IF 1.5
+    with pytest.raises(ValueError):
+        heart_rate_tss(3600, 140, 50, 60)
+
+
+def test_effort_and_planned_sessions_use_the_intensity_factors():
+    assert effort_tss(3600, "easy") == pytest.approx(42.25)
+    assert effort_tss(3600, "moderate") == pytest.approx(64)
+    assert effort_tss(3600, "hard") == pytest.approx(81)
+    assert placement_tss(90, Intensity.MODERATE) == pytest.approx(96)
+
+
+def test_race_tss_falls_with_duration():
+    assert race_tss(60) == pytest.approx(90.25)  # IF 0.95
+    assert race_tss(330) == pytest.approx(5.5 * 64)  # a 70.3 at IF 0.8
+    assert race_tss(660) == pytest.approx(11 * 49)  # an Ironman at IF 0.7
+    assert load.fixed_tss(FixedEvent(6, SlotName.AM, FixedKind.RACE, "Race", 330)) == pytest.approx(352)
+    assert load.fixed_tss(FixedEvent(1, SlotName.PM, FixedKind.BLOCKED, "Blocked")) == 0
+    hockey = FixedEvent(2, SlotName.PM, FixedKind.ACTIVITY, "Hockey", 60, ActivityIntensity.HARD)
+    assert load.fixed_tss(hockey) == pytest.approx(81)
+
+
+def test_normalized_power_steady_and_surging():
+    steady = [(float(t), 200.0) for t in range(600)]
+    assert normalized_power(steady) == pytest.approx(200)
+    # 30 s on, 30 s off at 400/0 W averages 200 W; the rolling average is a triangle wave, so NP is 400 × (1/5)^¼
+    surges = [(float(t), 400.0 if (t // 30) % 2 == 0 else 0.0) for t in range(1200)]
+    assert normalized_power(surges) == pytest.approx(400 * 0.2**0.25, rel=0.01)
+    assert normalized_power(steady[:20]) is None  # under 30 s
+
+
+def test_normalized_power_holds_values_across_sparse_records_and_skips_pauses():
+    smart = [(float(t), 250.0) for t in range(0, 600, 4)]  # one record every 4 s
+    assert normalized_power(smart) == pytest.approx(250)
+    paused = [(float(t), 250.0) for t in range(300)] + [(float(t), 250.0) for t in range(900, 1200)]
+    assert normalized_power(paused) == pytest.approx(250)
+
+
+# FIT files
+
+
+def samples(seconds: int, **fields) -> list[dict]:
+    return [{"timestamp": T0 + timedelta(seconds=i), **{k: f(i) for k, f in fields.items()}} for i in range(seconds)]
+
+
+def test_read_fit_power_distance_and_moving_time():
+    ride = samples(1800, power=lambda i: 220, speed=lambda i: 8.0 if i < 1200 else 0.0, distance=lambda i: 8.0 * i)
+    summary = read_fit(fit_file(ride))
+    assert summary.normalized_power == pytest.approx(220)
+    assert summary.moving_s == pytest.approx(1200, abs=2)
+    assert summary.distance_m == pytest.approx(8.0 * 1799)
+
+
+def test_read_fit_falls_back_to_the_session_summary():
+    summary = read_fit(fit_file([], {"timestamp": T0, "total_distance": 2000, "normalized_power": 230}))
+    assert summary == FitSummary(normalized_power=230, moving_s=None, distance_m=2000)
+
+
+def test_read_fit_rejects_files_that_are_not_fit():
+    assert read_fit(b"not a fit file") is None
+    assert read_fit(b"") is None
+
+
+def test_fit_summary_is_read_once_and_again_for_a_new_file(tmp_path):
+    store = Store(tmp_path / "t.db")
+    ride = activity("bike")
+    store.save_activity(ride, fit_file(samples(600, power=lambda i: 200)))
+    assert load.fit_summary(store, ride).normalized_power == pytest.approx(200)
+    assert store.fit_summary("garmin", "1") is not None
+    store.save_activity(ride, fit_file(samples(600, power=lambda i: 300)))  # a replaced file is read again
+    assert load.fit_summary(store, ride).normalized_power == pytest.approx(300)
+    store.save_activity(activity("bike", source_id="2"), b"garbage")
+    assert load.fit_summary(store, activity("bike", source_id="2")) is None
+    assert store.fit_summary("garmin", "2") == {}
+
+
+# Scoring activities
+
+HR = Thresholds(threshold_hr=170, resting_hr=50)
+
+
+def test_ride_uses_power_when_ftp_is_known():
+    ride = activity("bike", 120, avg_power=180, avg_hr=146)
+    fit = FitSummary(normalized_power=200)
+    assert activity_stress(ride, Thresholds(ftp_w=250, threshold_hr=170, resting_hr=50), fit) == load.Stress(
+        pytest.approx(128), "power"
+    )
+    # Without a FIT file the summary's average power is used
+    assert activity_stress(ride, Thresholds(ftp_w=250)).tss == pytest.approx(2 * 0.72**2 * 100)
+    # Without an FTP, heart rate
+    assert activity_stress(ride, HR, fit).method == "heart rate"
+
+
+def test_run_and_swim_use_pace_when_their_threshold_is_known():
+    run = activity("run", 60, distance_m=1000 / 375 * 3600, avg_hr=150)
+    assert activity_stress(run, Thresholds(run_pace_s_per_km=300)) == load.Stress(pytest.approx(64), "pace")
+    swim = activity("swim", 30, distance_m=1200)
+    assert activity_stress(swim, Thresholds(swim_css_s_per_100m=120)).tss == pytest.approx(25.6)
+    # Moving time from the FIT file sets the speed
+    fit = FitSummary(moving_s=1800 * 0.8)
+    assert activity_stress(swim, Thresholds(swim_css_s_per_100m=120), fit).tss == pytest.approx(0.5 * 1.0 * 100)
+
+
+def test_heart_rate_then_effort_without_thresholds():
+    run = activity("run", 60, avg_hr=146)
+    assert activity_stress(run, HR) == load.Stress(pytest.approx(64), "heart rate")
+    assert activity_stress(run, Thresholds(threshold_hr=170)).method == "effort"  # no resting HR
+    assert activity_stress(activity("run", 60), HR, effort="easy") == load.Stress(pytest.approx(42.25), "effort")
+
+
+def test_strength_and_other_activities_use_perceived_effort():
+    lift = activity("strength", 60, avg_hr=120)
+    assert activity_stress(lift, HR, effort="moderate") == load.Stress(pytest.approx(64), "effort")
+    hockey = activity("other", 90, type_key="ice_hockey", name="Synthetic game")
+    assert activity_stress(hockey, HR, effort="hard").tss == pytest.approx(121.5)
+
+
+def test_effort_comes_from_a_matching_other_activity():
+    settings = Settings(activities=[OtherActivity(name="Hockey game", intensity=ActivityIntensity.HARD)])
+    assert activity_effort(activity("other", type_key="ice_hockey"), settings) == "hard"
+    assert activity_effort(activity("other", type_key="climbing"), settings) == "moderate"
+    assert activity_effort(activity("strength"), settings) == "moderate"
+    assert activity_effort(activity("run"), settings) == "easy"
+
+
+# Heart rate zones
+
+
+def test_garmin_zones_by_sport():
+    zones = parse_heart_rate_zones(
+        [
+            {"sport": "DEFAULT", "lactateThresholdHeartRateUsed": 165, "maxHeartRateUsed": 188, "zone5Floor": 170},
+            {"sport": "CYCLING", "maxHeartRateUsed": 180, "zone5Floor": 160, "restingHeartRateUsed": 48},
+            {"sport": "RUNNING", "maxHeartRateUsed": 190},
+            {"sport": "PADDLING", "lactateThresholdHeartRateUsed": 150},
+            "junk",
+        ]
+    )
+    assert set(zones) == {"default", "bike", "run"}
+    assert zones["default"].threshold() == 165
+    assert zones["bike"].threshold() == 160  # the floor of zone 5
+    assert zones["run"].threshold() == pytest.approx(171)  # 90% of the maximum
+    assert thresholds_for("bike", zones, 55) == Thresholds(threshold_hr=160, resting_hr=48)
+    assert thresholds_for("swim", zones, 55) == Thresholds(threshold_hr=165, resting_hr=55)
+    assert thresholds_for("run", {}, None) == Thresholds()
+    assert parse_heart_rate_zones(None) == {}
+
+
+def test_zones_round_trip_through_the_store(tmp_path):
+    store = Store(tmp_path / "t.db")
+    assert load.heart_rate_zones(store) == {}
+    zones = {"default": HeartRateZones(threshold_hr=165, max_hr=188)}
+    load.save_heart_rate_zones(store, zones)
+    assert load.heart_rate_zones(store) == zones
+    store.set_state(load.HR_ZONES_STATE, "{broken")
+    assert load.heart_rate_zones(store) == {}
+
+
+def test_recent_resting_hr_is_the_two_week_median(tmp_path):
+    store = Store(tmp_path / "t.db")
+    today = date(2027, 1, 20)
+    for i, hr in enumerate([48, 50, 70, 52]):
+        store.save_health(HealthDay("garmin", today - timedelta(days=i), resting_hr=hr))
+    store.save_health(HealthDay("garmin", today - timedelta(days=30), resting_hr=90))
+    assert load.recent_resting_hr(store, today) == 51
+    assert load.recent_resting_hr(Store(tmp_path / "e.db"), today) is None
+
+
+# Fitness, fatigue and form
+
+
+def test_series_moves_1_42nd_and_1_7th_of_the_way_each_day():
+    start = date(2027, 1, 1)
+    days = load_series({start: 100}, start, start + timedelta(days=1), projected_after=start)
+    assert days[0].fitness == pytest.approx(100 / 42)
+    assert days[0].fatigue == pytest.approx(100 / 7)
+    assert days[0].form == pytest.approx(100 / 42 - 100 / 7)
+    assert days[1].fitness == pytest.approx(100 / 42 * 41 / 42)
+    assert not days[0].projected and days[1].projected
+
+
+def test_steady_load_settles_at_the_daily_tss():
+    start = date(2027, 1, 1)
+    daily = {start + timedelta(days=i): 60.0 for i in range(400)}
+    last = load_series(daily, start, start + timedelta(days=399), projected_after=start)[-1]
+    assert last.fitness == pytest.approx(60, abs=0.01)
+    assert last.fatigue == pytest.approx(60, abs=0.01)
+    assert last.form == pytest.approx(0, abs=0.01)
+
+
+def test_a_taper_raises_form():
+    start = date(2027, 1, 1)
+    daily = {start + timedelta(days=i): 70.0 for i in range(84)}
+    daily |= {start + timedelta(days=84 + i): 30.0 for i in range(14)}
+    days = load_series(daily, start, start + timedelta(days=97), projected_after=start)
+    assert days[83].form < 0 < days[97].form
+
+
+# The season
+
+
+def synthetic_store(tmp_path, today: date, with_activities: bool = True) -> tuple[Store, Settings]:
+    store = Store(tmp_path / "t.db")
+    settings = Settings(plan_start=today - timedelta(days=today.weekday()) - timedelta(weeks=4),
+                        race_date=today + timedelta(weeks=14))  # fmt: skip
+    store.save_settings(settings)
+    if with_activities:
+        load.save_heart_rate_zones(store, {"default": HeartRateZones(threshold_hr=170, resting_hr=50)})
+        for i in range(1, 60):
+            start = datetime.combine(today - timedelta(days=i), datetime.min.time(), UTC) + timedelta(hours=12)
+            store.save_activity(activity("run", 50, source_id=str(i), start=start, avg_hr=140))
+    return store, settings
+
+
+def test_season_load_actual_then_projected(tmp_path):
+    from tri_planner.service import ensure_solved
+
+    today = date(2027, 1, 20)
+    store, settings = synthetic_store(tmp_path, today)
+    ensure_solved(store, today)
+    weeks = season(settings)
+    result = load.season_load(store, settings, weeks, today)
+    assert result.days[0].day == weeks[0].start and result.days[-1].day == settings.race_date
+    assert result.has_activities and result.methods == {"heart rate": 59}
+    # The activities before the plan start already count on its first day
+    assert result.days[0].fitness > 10
+    assert result.today.day == today and not result.today.projected
+    assert all(d.projected == (d.day > today) for d in result.days)
+    # Projected days carry the planned sessions
+    assert sum(d.tss for d in result.days if d.projected) > 1000
+    # Race-day fitness and form are what the athlete starts the race with
+    assert result.race.day == settings.race_date - timedelta(days=1)
+    assert result.days[-1].tss > 100  # the race itself
+
+
+def test_today_counts_the_plan_until_something_is_done(tmp_path):
+    from tri_planner.service import ensure_solved
+
+    today = date(2027, 1, 20)
+    store, settings = synthetic_store(tmp_path, today, with_activities=False)
+    ensure_solved(store, today)
+    weeks = season(settings)
+    planned = load.planned_by_day(store.schedules().values()).get(today, 0)
+    assert load.season_load(store, settings, weeks, today).today.tss == pytest.approx(planned)
+    noon = datetime.combine(today, datetime.min.time(), UTC) + timedelta(hours=12)
+    store.save_activity(activity("strength", 30, source_id="x", start=noon))
+    result = load.season_load(store, settings, weeks, today)
+    assert result.today.tss == pytest.approx(effort_tss(1800, "moderate"))
+    assert result.has_activities
+
+
+def test_activities_count_on_their_local_day(tmp_path):
+    store = Store(tmp_path / "t.db")
+    settings = Settings(timezone="America/Toronto")
+    late = datetime(2027, 1, 6, 2, 0, tzinfo=UTC)  # 21:00 on Jan 5 in Toronto
+    store.save_activity(activity("strength", 60, start=late))
+    days, methods = load.actual_by_day(store, settings, date(2027, 1, 10), settings.zone())
+    assert set(days) == {date(2027, 1, 5)} and methods == {"effort": 1}
+
+
+# The chart
+
+
+def day(i: int, fitness: float, fatigue: float, projected: bool) -> LoadDay:
+    return LoadDay(date(2027, 3, 1) + timedelta(days=i), 0, fitness, fatigue, projected)
+
+
+def test_chart_geometry_matches_the_design_frame():
+    days = [day(i, 40 + i, 50 + i, i > 10) for i in range(31)]  # Mar 1 to Mar 31
+    c = chart(days, days[10].day, DESKTOP)
+    assert c["grid"] == [("120.8", "30"), ("65.4", "60"), ("10", "90")]  # the design's lines at 30, 60 and 90
+    assert c["fitness"].startswith("M48 ") and c["fitness_future"].endswith(f"L1092 {176.2 - 70 * 166.2 / 90:.1f}")
+    assert c["today_x"] == "396" and c["months"] == [("48", "Mar")]
+    assert c["form_floor"] == "267"
+    first = c["bars"][0]
+    assert first == {"cls": "form", "x": "47.3", "y": "234.1", "h": "11"}
+    assert c["bars"][-1]["cls"] == "form future"
+    assert len(chart(days, days[10].day, PHONE)["bars"]) == 11  # every third day on phone
+
+
+def test_chart_marks_low_form_and_clamps_bars():
+    days = [day(0, 10, 80, False), day(1, 100, 0, False)]
+    bars = chart(days, None, DESKTOP)["bars"]
+    assert bars[0]["cls"] == "form low" and float(bars[0]["h"]) == pytest.approx(278 - 234.1, abs=0.1)
+    assert float(bars[1]["y"]) == pytest.approx(176.2 + 4, abs=0.1)
+
+
+def test_chart_before_and_after_the_plan():
+    future = [day(i, 10, 10, True) for i in range(5)]
+    c = chart(future, None, DESKTOP)
+    assert c["fitness"] == "" and c["fitness_future"].startswith("M48") and c["today_x"] is None
+    past = [day(i, 10, 10, False) for i in range(5)]
+    c = chart(past, None, DESKTOP)
+    assert c["fitness"].startswith("M48") and c["fitness_future"] == ""
+
+
+def test_signed():
+    assert [signed(22.4), signed(-6.2), signed(0.3), signed(-0.4)] == ["+22", "−6", "0", "0"]
+
+
+# The Season page
+
+
+def test_season_page_shows_the_load_card(tmp_path):
+    today = date(2027, 1, 20)
+    store, _ = synthetic_store(tmp_path, today)
+    store.close()
+    client = TestClient(create_app(tmp_path / "t.db", today=lambda: today))
+    sign_in(client)
+    page = client.get("/season").text
+    assert "Fitness, fatigue and form" in page and "Training stress, daily" in page
+    assert page.count('class="fitness"') == 2 and page.count('class="fitness future"') == 2
+    assert "Projected race-day fitness" in page and "No activities synced yet" not in page
+
+
+def test_season_page_without_activities_says_how_to_count_them(tmp_path):
+    today = date(2027, 1, 20)
+    store, _ = synthetic_store(tmp_path, today, with_activities=False)
+    store.close()
+    client = TestClient(create_app(tmp_path / "t.db", today=lambda: today))
+    sign_in(client)
+    page = client.get("/season").text
+    assert "No activities synced yet" in page and 'href="/settings#sources"' in page

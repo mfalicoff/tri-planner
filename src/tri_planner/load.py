@@ -1,0 +1,439 @@
+"""Training load: a training stress score (TSS) per activity, and fitness, fatigue and form per day.
+
+TSS puts every session on one scale: 100 is one hour at threshold. Each activity is scored with the best data it
+has (see ``activity_stress``); a planned session is scored from its duration and intensity. Fitness is the
+exponentially weighted average of daily TSS over 42 days, fatigue over 7 days, and form is fitness minus fatigue
+(the fitness–fatigue model). The backing and evidence level of each formula is in docs/training-science.md; keep the
+two in step.
+
+Thresholds (FTP, run threshold pace, swim CSS) come from the athlete's test results once those exist. Until then
+endurance activities are scored from heart rate against Garmin's zones, and anything without power, pace or heart
+rate from duration times a perceived effort.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import math
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta, tzinfo
+from statistics import median
+
+import fitdecode
+
+from .plan import Intensity, Week
+from .scheduler import FixedEvent, FixedKind, Schedule
+from .settings import ActivityIntensity, Settings
+from .store import Activity, Store
+
+FITNESS_DAYS = 42
+FATIGUE_DAYS = 7
+FORM_FLOOR = -30  # the red line on the chart: form below it is a sign of too much fatigue
+
+# Intensity factor (fraction of threshold) for a planned session, and the perceived effort of an activity
+# scored without data. TSS per hour is IF² × 100: easy 42, moderate 64, hard 81.
+INTENSITY_FACTOR = {"easy": 0.65, "moderate": 0.8, "hard": 0.9}
+
+# A race is held at a lower fraction of threshold the longer it lasts: (up to this many minutes, IF).
+RACE_FACTOR = ((90, 0.95), (180, 0.88), (360, 0.8), (math.inf, 0.7))
+
+# The 30-second rolling average behind normalised power.
+NP_WINDOW_S = 30
+# A gap between FIT records longer than this is a pause, not riding or running.
+MAX_GAP_S = 10
+MOVING_SPEED = 0.5  # m/s; slower counts as stopped
+HR_THRESHOLD_OF_MAX = 0.9  # threshold heart rate when only the maximum is known
+
+
+# Thresholds
+
+
+@dataclass(frozen=True)
+class Thresholds:
+    """What an activity is scored against. Any of them may be unknown."""
+
+    ftp_w: float | None = None
+    run_pace_s_per_km: float | None = None  # threshold pace
+    swim_css_s_per_100m: float | None = None  # critical swim speed, as a pace
+    threshold_hr: float | None = None
+    resting_hr: float | None = None
+
+
+@dataclass(frozen=True)
+class HeartRateZones:
+    """Garmin's heart rate settings for one sport (or the default), as the sync saves them."""
+
+    threshold_hr: float | None = None
+    max_hr: float | None = None
+    resting_hr: float | None = None
+    zone5_floor: float | None = None
+
+    def threshold(self) -> float | None:
+        """The lactate threshold heart rate, else the floor of zone 5, else 90% of the maximum."""
+        if self.threshold_hr:
+            return self.threshold_hr
+        if self.zone5_floor:
+            return self.zone5_floor
+        return self.max_hr * HR_THRESHOLD_OF_MAX if self.max_hr else None
+
+
+HR_ZONES_STATE = "garmin_heart_rate_zones"
+ZONE_SPORTS = {"DEFAULT": "default", "RUNNING": "run", "CYCLING": "bike", "SWIMMING": "swim"}
+
+
+def parse_heart_rate_zones(payload: object) -> dict[str, HeartRateZones]:
+    """Garmin's ``get_heart_rate_zones`` answer, by sport (default, run, bike, swim). Unknown fields stay None."""
+    rows = payload if isinstance(payload, list) else [payload] if isinstance(payload, dict) else []
+    zones: dict[str, HeartRateZones] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        sport = ZONE_SPORTS.get(str(row.get("sport") or "DEFAULT").upper())
+        if sport is None:
+            continue
+        found = HeartRateZones(
+            threshold_hr=_positive(row.get("lactateThresholdHeartRateUsed")),
+            max_hr=_positive(row.get("maxHeartRateUsed")),
+            resting_hr=_positive(row.get("restingHeartRateUsed")),
+            zone5_floor=_positive(row.get("zone5Floor")),
+        )
+        if found != HeartRateZones():
+            zones[sport] = found
+    return zones
+
+
+def save_heart_rate_zones(store: Store, zones: dict[str, HeartRateZones]) -> None:
+    store.set_state(HR_ZONES_STATE, json.dumps({k: vars(v) for k, v in zones.items()}))
+
+
+def heart_rate_zones(store: Store) -> dict[str, HeartRateZones]:
+    text = store.state(HR_ZONES_STATE)
+    if not text:
+        return {}
+    try:
+        return {k: HeartRateZones(**v) for k, v in json.loads(text).items()}
+    except (ValueError, TypeError):
+        return {}
+
+
+def thresholds_for(sport: str, zones: dict[str, HeartRateZones], resting_hr: float | None) -> Thresholds:
+    """Heart rate thresholds for a sport: its own Garmin zones, else the default ones."""
+    z = zones.get(sport) or zones.get("default") or HeartRateZones()
+    default = zones.get("default") or HeartRateZones()
+    threshold = z.threshold() or default.threshold()
+    return Thresholds(threshold_hr=threshold, resting_hr=z.resting_hr or default.resting_hr or resting_hr)
+
+
+def recent_resting_hr(store: Store, today: date, days: int = 14) -> float | None:
+    """The median resting heart rate over the last two weeks, from any source."""
+    since = today - timedelta(days=days)
+    values = [h.resting_hr for h in store.health() if h.resting_hr and since <= h.day <= today]
+    return float(median(values)) if values else None
+
+
+# Formulas
+
+
+def tss(seconds: float, intensity_factor: float) -> float:
+    """Training stress: hours × IF² × 100, so an hour at threshold (IF 1) is 100."""
+    return seconds / 3600 * intensity_factor**2 * 100
+
+
+def power_tss(seconds: float, normalized_power: float, ftp_w: float) -> float:
+    """Coggan's TSS from normalised power: IF = NP / FTP."""
+    return tss(seconds, normalized_power / ftp_w)
+
+
+def run_pace_tss(seconds: float, speed_mps: float, threshold_pace_s_per_km: float) -> float:
+    """Run TSS from pace: IF = speed / threshold speed."""
+    return tss(seconds, speed_mps / (1000 / threshold_pace_s_per_km))
+
+
+def swim_tss(seconds: float, speed_mps: float, css_s_per_100m: float) -> float:
+    """Swim TSS from pace against CSS. Water resistance grows steeply with speed, so IF is cubed: hours × IF³ × 100."""
+    intensity_factor = speed_mps / (100 / css_s_per_100m)
+    return seconds / 3600 * intensity_factor**3 * 100
+
+
+def heart_rate_tss(seconds: float, avg_hr: float, threshold_hr: float, resting_hr: float) -> float:
+    """TSS from heart rate: IF is the average's share of the heart rate reserve up to threshold."""
+    if threshold_hr <= resting_hr:
+        raise ValueError("Threshold heart rate must be above resting heart rate.")
+    intensity_factor = min(max((avg_hr - resting_hr) / (threshold_hr - resting_hr), 0.0), 1.5)
+    return tss(seconds, intensity_factor)
+
+
+def effort_tss(seconds: float, intensity: str) -> float:
+    """TSS from duration times a perceived effort (easy, moderate or hard)."""
+    return tss(seconds, INTENSITY_FACTOR[str(intensity)])
+
+
+def race_tss(minutes: float) -> float:
+    factor = next(f for limit, f in RACE_FACTOR if minutes <= limit)
+    return tss(minutes * 60, factor)
+
+
+def normalized_power(samples: Sequence[tuple[float, float]]) -> float | None:
+    """Normalised power from (seconds since start, watts) samples, recorded every second or less often.
+
+    Each sample holds until the next one (pauses longer than 10 s are left out), then the 30-second rolling
+    average is raised to the 4th power, averaged, and its 4th root taken.
+    """
+    per_second: list[float] = []
+    for (t, watts), (t_next, _) in zip(samples, samples[1:], strict=False):
+        gap = round(t_next - t)
+        if 0 < gap <= MAX_GAP_S:
+            per_second.extend([max(watts, 0.0)] * gap)
+    if len(per_second) < NP_WINDOW_S:
+        return None
+    window = sum(per_second[:NP_WINDOW_S])
+    rolling = [window / NP_WINDOW_S]
+    for i in range(NP_WINDOW_S, len(per_second)):
+        window += per_second[i] - per_second[i - NP_WINDOW_S]
+        rolling.append(window / NP_WINDOW_S)
+    return (sum(r**4 for r in rolling) / len(rolling)) ** 0.25
+
+
+# FIT files
+
+
+@dataclass(frozen=True)
+class FitSummary:
+    """What load needs from an activity's FIT file. None where the file doesn't have it."""
+
+    normalized_power: float | None = None
+    moving_s: float | None = None
+    distance_m: float | None = None
+
+
+def read_fit(data: bytes) -> FitSummary | None:
+    """Normalised power, moving time and distance from a FIT file's records; None if it can't be read."""
+    power: list[tuple[float, float]] = []
+    moving = 0.0
+    distance = None
+    session_np = None
+    previous: tuple[float, float | None] | None = None  # (time, speed)
+    start = None
+    try:
+        with fitdecode.FitReader(io.BytesIO(data), check_crc=fitdecode.CrcCheck.DISABLED) as fit:
+            for frame in fit:
+                if frame.frame_type != fitdecode.FIT_FRAME_DATA:
+                    continue
+                if frame.name == "session":
+                    session_np = _positive(frame.get_value("normalized_power", fallback=None))
+                    distance = _positive(frame.get_value("total_distance", fallback=None)) or distance
+                if frame.name != "record":
+                    continue
+                stamp = frame.get_value("timestamp", fallback=None)
+                if stamp is None:
+                    continue
+                start = start or stamp
+                t = (stamp - start).total_seconds()
+                speed = _number(frame.get_value("enhanced_speed", fallback=None))
+                if speed is None:
+                    speed = _number(frame.get_value("speed", fallback=None))
+                if previous is not None and previous[1] is not None and previous[1] >= MOVING_SPEED:
+                    if 0 < t - previous[0] <= MAX_GAP_S:
+                        moving += t - previous[0]
+                previous = (t, speed)
+                watts = _number(frame.get_value("power", fallback=None))
+                if watts is not None:
+                    power.append((t, watts))
+                d = _positive(frame.get_value("distance", fallback=None))
+                if d is not None:
+                    distance = max(distance or 0.0, d)
+    except (fitdecode.FitError, ValueError, TypeError, OverflowError):
+        return None
+    if start is None and session_np is None:
+        return None
+    return FitSummary(
+        normalized_power=normalized_power(power) or session_np,
+        moving_s=moving or None,
+        distance_m=distance,
+    )
+
+
+def fit_summary(store: Store, activity: Activity) -> FitSummary | None:
+    """The activity's FIT summary, read once and kept."""
+    saved = store.fit_summary(activity.source, activity.source_id)
+    if saved is not None:
+        return FitSummary(**saved) if saved else None
+    data = store.activity_fit(activity.source, activity.source_id)
+    summary = read_fit(data) if data else None
+    store.save_fit_summary(activity.source, activity.source_id, vars(summary) if summary else {})
+    return summary
+
+
+# Scoring an activity
+
+
+@dataclass(frozen=True)
+class Stress:
+    tss: float
+    method: str  # power, pace, heart rate or effort
+
+
+def activity_stress(
+    activity: Activity,
+    thresholds: Thresholds,
+    fit: FitSummary | None = None,
+    effort: str = "moderate",
+) -> Stress:
+    """Score one activity with the best data it has.
+
+    Rides use power when there is an FTP and power data; runs and swims use pace when their threshold is known;
+    then heart rate against threshold and resting heart rate. Strength and other activities, and anything left,
+    use duration times ``effort`` (easy, moderate or hard).
+    """
+    seconds = activity.duration_s
+    if activity.sport in ("strength", "other"):
+        return Stress(effort_tss(seconds, effort), "effort")
+    th = thresholds
+    distance = (fit.distance_m if fit else None) or activity.distance_m
+    moving = (fit.moving_s if fit else None) or seconds
+    speed = distance / moving if distance and moving else None
+    if activity.sport == "bike" and th.ftp_w:
+        watts = (fit.normalized_power if fit else None) or activity.avg_power
+        if watts:
+            return Stress(power_tss(seconds, watts, th.ftp_w), "power")
+    if activity.sport == "run" and th.run_pace_s_per_km and speed:
+        return Stress(run_pace_tss(seconds, speed, th.run_pace_s_per_km), "pace")
+    if activity.sport == "swim" and th.swim_css_s_per_100m and speed:
+        return Stress(swim_tss(seconds, speed, th.swim_css_s_per_100m), "pace")
+    if activity.avg_hr and th.threshold_hr and th.resting_hr and th.threshold_hr > th.resting_hr:
+        return Stress(heart_rate_tss(seconds, activity.avg_hr, th.threshold_hr, th.resting_hr), "heart rate")
+    return Stress(effort_tss(seconds, effort), "effort")
+
+
+def activity_effort(activity: Activity, settings: Settings) -> str:
+    """The perceived effort of an activity scored without data: an other activity's intensity when its name
+    matches one in Settings, moderate for strength and other activities, easy for swim, bike and run (most
+    endurance training is easy)."""
+    if activity.sport in ("strength", "other"):
+        text = f"{activity.name or ''} {activity.type_key}".lower().replace("_", " ")
+        for other in settings.activities:
+            words = [w for w in other.name.lower().split() if len(w) > 2]
+            if words and any(w in text for w in words):
+                return other.intensity.value
+        return "moderate"
+    return "easy"
+
+
+# Planned load
+
+
+def placement_tss(minutes: int, intensity: Intensity | str) -> float:
+    """Projected TSS for a planned session: duration × IF² × 100."""
+    return effort_tss(minutes * 60, str(intensity))
+
+
+def fixed_tss(event: FixedEvent) -> float:
+    if event.kind is FixedKind.RACE:
+        return race_tss(event.minutes)
+    if event.kind is FixedKind.ACTIVITY and event.minutes:
+        return effort_tss(event.minutes * 60, (event.intensity or ActivityIntensity.MODERATE).value)
+    return 0.0
+
+
+def planned_by_day(schedules: Iterable[Schedule]) -> dict[date, float]:
+    days: dict[date, float] = defaultdict(float)
+    for s in schedules:
+        for p in s.placements:
+            days[s.week_start + timedelta(days=p.day)] += placement_tss(p.minutes, p.session.intensity)
+        for f in s.fixed:
+            days[s.week_start + timedelta(days=f.day)] += fixed_tss(f)
+    return dict(days)
+
+
+# Fitness, fatigue and form
+
+
+@dataclass(frozen=True)
+class LoadDay:
+    day: date
+    tss: float
+    fitness: float
+    fatigue: float
+    projected: bool
+
+    @property
+    def form(self) -> float:
+        return self.fitness - self.fatigue
+
+
+def load_series(daily_tss: dict[date, float], start: date, end: date, projected_after: date) -> list[LoadDay]:
+    """Fitness and fatigue for each day from ``start`` to ``end``, both starting from zero.
+
+    Each day moves fitness 1/42 and fatigue 1/7 of the way towards that day's TSS. Days after
+    ``projected_after`` are marked projected.
+    """
+    fitness = fatigue = 0.0
+    days = []
+    d = start
+    while d <= end:
+        value = daily_tss.get(d, 0.0)
+        fitness += (value - fitness) / FITNESS_DAYS
+        fatigue += (value - fatigue) / FATIGUE_DAYS
+        days.append(LoadDay(d, value, fitness, fatigue, d > projected_after))
+        d += timedelta(days=1)
+    return days
+
+
+@dataclass(frozen=True)
+class SeasonLoad:
+    days: list[LoadDay]  # the plan, first Monday to race day
+    today: LoadDay | None  # None when today is outside the plan
+    race: LoadDay  # going into race day: the end of the day before, without the race's own stress
+    has_activities: bool
+    methods: dict[str, int]  # how many activities each method scored
+
+
+def actual_by_day(
+    store: Store, settings: Settings, today: date, tz: tzinfo
+) -> tuple[dict[date, float], dict[str, int]]:
+    """TSS per local day from every synced activity, and how many activities each method scored."""
+    zones = heart_rate_zones(store)
+    resting = recent_resting_hr(store, today)
+    days: dict[date, float] = defaultdict(float)
+    methods: dict[str, int] = defaultdict(int)
+    for a in store.activities():
+        fit = fit_summary(store, a) if a.sport in ("bike", "run", "swim") else None
+        stress = activity_stress(a, thresholds_for(a.sport, zones, resting), fit, activity_effort(a, settings))
+        days[a.start.astimezone(tz).date()] += stress.tss
+        methods[stress.method] += 1
+    return dict(days), dict(methods)
+
+
+def season_load(store: Store, settings: Settings, weeks: list[Week], today: date) -> SeasonLoad:
+    """Fitness, fatigue and form over the plan: actual up to today, then projected from the solved weeks.
+
+    Today counts what was done if anything was, else what is planned. The series starts at the earliest synced
+    activity (or the plan start) so the plan's first day already carries earlier training.
+    """
+    actual, methods = actual_by_day(store, settings, today, settings.zone())
+    planned = planned_by_day(store.schedules().values())
+    plan_start, race_day = weeks[0].start, settings.race_date
+    daily = {d: v for d, v in actual.items() if d < today or (d == today and v > 0)}
+    for d, v in planned.items():
+        if d > today or (d == today and today not in daily):
+            daily[d] = v
+    start = min([plan_start, *actual])
+    series = load_series(daily, start, max(race_day, plan_start), projected_after=today)
+    shown = [d for d in series if plan_start <= d.day <= race_day]
+    now = next((d for d in shown if d.day == today), None)
+    race = next((d for d in reversed(series) if d.day < race_day), series[0])
+    return SeasonLoad(shown, now, race, bool(actual), methods)
+
+
+def _number(value: object) -> float | None:
+    if isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value):
+        return float(value)
+    return None
+
+
+def _positive(value: object) -> float | None:
+    number = _number(value)
+    return number if number is not None and number > 0 else None

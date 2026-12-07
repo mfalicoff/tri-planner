@@ -21,6 +21,20 @@ Sources were checked against PubMed or the publisher on 2026-12-06.
 | Readiness from overnight HRV | HRV-guided training helped in small trials [17, 18] and shows a small benefit for VO2max in a meta-analysis [19]. The app's scoring is its own heuristic. | Moderate; scoring weak |
 | Weather and other-activity rules | Safety and the athlete's routine. | Not science |
 
+## Training load
+
+Training load (`src/tri_planner/load.py`) puts every session on one scale, the training stress score (TSS): hours × IF² × 100, where the intensity factor IF is the session's fraction of threshold, so an hour at threshold is 100 [28]. Each activity is scored with the best data it has, in this order.
+
+| Part of the load model | Backing | Evidence |
+| --- | --- | --- |
+| Rides with a power meter and a known FTP: IF = normalised power / FTP. Normalised power is the 4th-power mean of the 30-second rolling average. | Coggan's power-based model [28]. Widely used in coaching; its scaling was not validated in controlled trials. | Moderate |
+| Runs with a known threshold pace: IF = speed / threshold speed, squared like power | The same model applied to pace (coaching software convention). Flat-ground speed; hills are not adjusted yet. | Weak |
+| Swims with a known CSS: IF = speed / CSS speed, **cubed**, because drag grows steeply with speed | Coaching software convention; CSS itself tracks threshold well [10, 11]. | Weak |
+| Otherwise heart rate: IF = (average − resting) / (threshold − resting), the share of the heart rate reserve [29] up to threshold, capped at 1.5 | Threshold from Garmin's zones: its lactate threshold heart rate, else the floor of zone 5, else 90% of the maximum. Resting from Garmin's zones or the median of the last 14 days. Average heart rate understates intervals. | Weak: a heuristic |
+| Strength, other activities, and anything without power, pace or heart rate: duration × perceived effort | Session RPE (duration × perceived effort) tracks heart-rate-based load across many kinds of exercise [30]. Effort comes from the other activity's intensity in Settings when its name matches, else moderate (strength, other) or easy (swim, bike, run). | Moderate for the method; defaults are judgment |
+| Planned sessions: duration × IF² × 100 with easy 0.65, moderate 0.8, hard 0.9 (42, 64 and 81 per hour); a race at 0.95 up to 1.5 h, 0.88 up to 3 h, 0.8 up to 6 h, then 0.7 | Rules of thumb for projecting, not measurements. | Weak |
+| Fitness = 42-day and fatigue = 7-day exponentially weighted average of daily TSS (each day moves 1/42 and 1/7 of the way); form = fitness − fatigue; both start at zero on the first synced activity | The fitness–fatigue model [8]; the 42 and 7 days are the common convention (the original model fitted constants per athlete). Today counts what was done, or what is planned if nothing is done yet. Race-day form is the form going into race day. | Moderate for the model; constants are convention |
+
 ## Nutrition
 
 Nutrition supports the training; it never sets volume or prescribes a diet. Wording stays informational, and the app suggests a sports dietitian when intake stays low for weeks.
@@ -63,3 +77,6 @@ Nutrition supports the training; it never sets volume or prescribes a diet. Word
 25. Mountjoy M, Sundgot-Borgen JK, Burke LM, et al. (2018). IOC consensus statement on relative energy deficiency in sport (RED-S): 2018 update. Br J Sports Med 52(11):687–97. https://doi.org/10.1136/bjsports-2018-099193
 26. Mountjoy M, Ackerman KE, Bailey DM, et al. (2023). 2023 IOC consensus statement on relative energy deficiency in sport (REDs). Br J Sports Med 57(17):1073–97. https://doi.org/10.1136/bjsports-2023-106994
 27. Loucks AB, Thuma JR (2003). Luteinizing hormone pulsatility is disrupted at a threshold of energy availability in regularly menstruating women. J Clin Endocrinol Metab 88(1):297–311. https://doi.org/10.1210/jc.2002-020369
+28. Allen H, Coggan AR, McGregor S (2019). Training and Racing with a Power Meter, 3rd ed. VeloPress. (Training stress score, intensity factor and normalised power.)
+29. Karvonen MJ, Kentala E, Mustala O (1957). The effects of training on heart rate; a longitudinal study. Ann Med Exp Biol Fenn 35(3):307–15. https://pubmed.ncbi.nlm.nih.gov/13470504/
+30. Foster C, Florhaug JA, Franklin J, et al. (2001). A new approach to monitoring exercise training. J Strength Cond Res 15(1):109–15. https://pubmed.ncbi.nlm.nih.gov/11708692/

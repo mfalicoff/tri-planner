@@ -1,0 +1,67 @@
+"""Writes small synthetic FIT files for tests: one record message per sample, and a session summary."""
+
+from __future__ import annotations
+
+import struct
+from datetime import UTC, datetime
+
+FIT_EPOCH = datetime(1989, 12, 31, tzinfo=UTC)
+_CRC_TABLE = [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401,
+              0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400]  # fmt: skip
+
+# (field number, size, base type, struct format, scale)
+RECORD_FIELDS = {
+    "timestamp": (253, 4, 0x86, "I", 1),
+    "heart_rate": (3, 1, 0x02, "B", 1),
+    "distance": (5, 4, 0x86, "I", 100),
+    "speed": (6, 2, 0x84, "H", 1000),
+    "power": (7, 2, 0x84, "H", 1),
+}
+SESSION_FIELDS = {
+    "timestamp": (253, 4, 0x86, "I", 1),
+    "total_distance": (9, 4, 0x86, "I", 100),
+    "normalized_power": (34, 2, 0x84, "H", 1),
+}
+
+
+def crc(data: bytes, value: int = 0) -> int:
+    for byte in data:
+        for nibble in (byte & 0xF, byte >> 4):
+            tmp = _CRC_TABLE[value & 0xF]
+            value = (value >> 4) & 0x0FFF
+            value = value ^ tmp ^ _CRC_TABLE[nibble]
+    return value
+
+
+def _definition(local: int, global_number: int, fields: dict) -> bytes:
+    out = struct.pack("<BBBHB", 0x40 | local, 0, 0, global_number, len(fields))
+    for number, size, base, _, _ in fields.values():
+        out += struct.pack("<BBB", number, size, base)
+    return out
+
+
+def _data(local: int, fields: dict, values: dict) -> bytes:
+    out = bytes([local])
+    for name, (_, _, _, fmt, scale) in fields.items():
+        value = values[name]
+        if name == "timestamp":
+            value = (value - FIT_EPOCH).total_seconds()
+        out += struct.pack("<" + fmt, round(value * scale))
+    return out
+
+
+def fit_file(samples: list[dict], session: dict | None = None) -> bytes:
+    """``samples``: dicts with timestamp (aware datetime), heart_rate, distance (m), speed (m/s) and power (W)."""
+    body = b""
+    names = [n for n in RECORD_FIELDS if all(n in s for s in samples)] if samples else ["timestamp"]
+    record = {n: RECORD_FIELDS[n] for n in names}
+    body += _definition(0, 20, record)
+    for s in samples:
+        body += _data(0, record, s)
+    if session:
+        fields = {n: SESSION_FIELDS[n] for n in SESSION_FIELDS if n in session}
+        body += _definition(1, 18, fields) + _data(1, fields, session)
+    header = struct.pack("<BBHI4s", 14, 0x20, 2100, len(body), b".FIT")
+    header += struct.pack("<H", crc(header))
+    data = header + body
+    return data + struct.pack("<H", crc(data))

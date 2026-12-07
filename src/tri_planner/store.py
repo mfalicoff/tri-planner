@@ -1,5 +1,5 @@
 """SQLite storage: settings, per-week edits, solved weeks, background job runs, the password hash, encrypted
-secrets and synced data (activities and daily health)."""
+secrets and synced data (activities, daily health and what training load reads from FIT files)."""
 
 from __future__ import annotations
 
@@ -67,6 +67,12 @@ create table if not exists health_days (
     body_battery_high integer,
     body_battery_low integer,
     primary key (source, day)
+);
+create table if not exists fit_summaries (
+    source text not null,
+    source_id text not null,
+    json text not null,
+    primary key (source, source_id)
 );
 """
 
@@ -351,6 +357,8 @@ class Store:
                     datetime.now().isoformat(),
                 ),
             )
+            if fit is not None:  # a new file: read it again for training load
+                self.db.execute("delete from fit_summaries where source = ? and source_id = ?", (a.source, a.source_id))
 
     def activities(self, source: str | None = None) -> list[Activity]:
         sql = (
@@ -381,6 +389,22 @@ class Store:
             "select fit from activities where source = ? and source_id = ?", (source, source_id)
         ).fetchone()
         return row[0] if row else None
+
+    # What training load reads from each FIT file, read once ({} when the file couldn't be read)
+
+    def fit_summary(self, source: str, source_id: str) -> dict | None:
+        row = self.db.execute(
+            "select json from fit_summaries where source = ? and source_id = ?", (source, source_id)
+        ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_fit_summary(self, source: str, source_id: str, summary: dict) -> None:
+        with self.db:
+            self.db.execute(
+                "insert into fit_summaries (source, source_id, json) values (?, ?, ?) "
+                "on conflict(source, source_id) do update set json = excluded.json",
+                (source, source_id, json.dumps(summary)),
+            )
 
     # Daily health: each endpoint fills its own fields of the day
 
