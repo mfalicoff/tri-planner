@@ -1,0 +1,10 @@
+{# Export and delete (docs/design/screens/settings.html, default state). #}
+<section class="oa oa-card set danger-zone" id="data" aria-labelledby="data-h">
+  <div class="card-head"><h2 id="data-h">Export and delete</h2></div>
+  {% if deleted %}<p class="notice good" role="status">Synced data deleted. Your plan and settings stay.</p>{% endif %}
+  <ul class="rows">
+    <li><div><div class="strong">Download everything</div><p class="small muted">One JSON file: settings, plans, activities, daily health and nutrition.</p></div><a class="btn btn-sm" href="/settings/data/export" download><i class="i i-download" aria-hidden="true"></i>Download</a></li>
+    <li><div><div class="strong">Delete synced data</div><p class="small muted">Activities, health and nutrition. Keeps your plan and settings.</p></div><a class="btn btn-sm btn-danger" href="/settings/data/delete">Delete…</a></li>
+    <li><div><div class="strong">Reset this instance</div><p class="small muted">Deletes everything and starts the setup again.</p></div><a class="btn btn-sm btn-danger" href="/settings/data/reset">Reset…</a></li>
+  </ul>
+</section>

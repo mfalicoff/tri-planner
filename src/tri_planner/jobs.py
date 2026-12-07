@@ -18,6 +18,7 @@ from datetime import UTC, datetime, time, timedelta, tzinfo
 
 from fastapi import FastAPI, HTTPException
 
+from .logs import describe_failure
 from .store import JobRun, Store
 
 log = logging.getLogger(__name__)
@@ -108,7 +109,8 @@ class JobRunner:
         try:
             await asyncio.to_thread(job.run)
         except Exception as e:  # a failed job must not stop the runner
-            log.exception("Job %s failed", name)
+            # What failed and where, never the message: it can carry the values the job was working on.
+            log.error("Job %s failed: %s", name, describe_failure(e))
             record = JobRun(name, started, self.now(), ok=False, error=_describe(e))
         else:
             record = JobRun(name, started, self.now(), ok=True, error=None)
@@ -165,8 +167,8 @@ class JobRunner:
         while True:
             try:
                 delay = (self.next_run(name) - self.now()).total_seconds()
-            except Exception:
-                log.exception("Could not work out when job %s is next due", name)
+            except Exception as e:
+                log.error("Could not work out when job %s is next due: %s", name, describe_failure(e))
                 delay = MAX_SLEEP_SECONDS
             if delay > 0:
                 await asyncio.sleep(min(delay, MAX_SLEEP_SECONDS))

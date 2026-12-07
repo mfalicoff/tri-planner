@@ -5,7 +5,11 @@
 <p class="muted">Changing a setting re-plans the weeks not done yet. Finished weeks stay as they were.</p>
 {% if saved %}<p class="notice good">Saved. The remaining weeks were re-solved.</p>{% endif %}
 {% if error %}<p class="notice bad">Not saved: {{ error }}</p>{% endif %}
-<form method="post" action="/setup/restart" class="oa setup-again"><button class="btn btn-sm">Run the setup again</button><span class="small muted">Answers you don't change stay as they are.</span></form>
+<div class="oa setup-again">
+  <form method="post" action="/setup/restart"><button class="btn btn-sm">Run the setup again</button></form>
+  <form method="post" action="/sign-out"><button class="btn btn-sm btn-quiet">Sign out</button></form>
+  <span class="small muted">Answers you don't change stay as they are.</span>
+</div>
 
 <form method="post" action="/settings" class="settings">
   <fieldset class="set" id="race">
@@ -285,4 +289,5 @@
 </form>
 
 {% include "_sources.html" %}
+{% include "_personal_data.html" %}
 {% endblock %}

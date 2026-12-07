@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from . import auth as signin
-from . import garmin, health_import, macrofactor, nutrition, readiness, weather
+from . import garmin, health_import, macrofactor, nutrition, personal_data, readiness, weather
 from . import setup as first_run
 from . import today as today_page
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
@@ -148,6 +148,7 @@ def create_app(
     health_import.install(app, store)
     macrofactor.install(app, store)
     nutrition.install(app, store, templates, today)
+    personal_data.install(app, store, templates, today)
     first_run.install(app, store, auth, templates, today, geocode)
 
     def to_setup() -> RedirectResponse | None:
@@ -443,8 +444,9 @@ def create_app(
         garmin_saved: bool = False,
         garmin_error: str | None = None,
         edit: str | None = None,
+        deleted: bool = False,
     ):
-        return render_settings(request, saved, error, garmin_saved, garmin_error, edit=edit)
+        return render_settings(request, saved, error, garmin_saved, garmin_error, edit=edit, deleted=deleted)
 
     def render_settings(
         request: Request,
@@ -454,6 +456,7 @@ def create_app(
         garmin_error: str | None = None,
         health_token: str | None = None,
         edit: str | None = None,
+        deleted: bool = False,
     ):
         settings = store.settings()
         return templates.TemplateResponse(
@@ -487,6 +490,7 @@ def create_app(
                 "thresholds": threshold_fields(settings),
                 "thresholds_note": thresholds_note(settings, weeks),
                 "zones": zones(settings),
+                "deleted": deleted,
             },
         )
 
