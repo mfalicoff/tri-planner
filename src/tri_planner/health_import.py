@@ -16,6 +16,9 @@ The parser is tolerant: unknown metrics and malformed points are ignored, metric
 may be daily summaries or individual samples (summed per day for food, averaged for weight). The day is the
 calendar date the app wrote, which is the phone's local day.
 
+``nutrition_days`` holds every source's days (MacroFactor's export too, from ``macrofactor.py``); ``daily``
+merges them into one row per day, so a day two sources sent is read once.
+
 Each request replaces, for every day it contains, the values of the metrics it contains: posting the same day
 again replaces that day's values, and a request with only weight leaves that day's food alone.
 """
@@ -61,12 +64,21 @@ create table if not exists nutrition_days (
     protein_g real,
     fat_g real,
     weight_kg real,
+    expenditure_kcal real,
+    trend_weight_kg real,
+    steps real,
     updated_at text not null,
     primary key (source, day)
 );
 """
 
 FIELDS = ("calories_kcal", "carbohydrate_g", "protein_g", "fat_g", "weight_kg")
+# Daily values only some sources send (MacroFactor's expenditure estimate and trend weight, and steps).
+EXTRA_FIELDS = ("expenditure_kcal", "trend_weight_kg", "steps")
+ALL_FIELDS = FIELDS + EXTRA_FIELDS
+# Which source wins a field when several sent the same day: the first in this list that has a value.
+# MacroFactor is where food is logged (it also writes it to Apple Health), so its own export comes first.
+SOURCE_ORDER = ("macrofactor", SOURCE)
 
 # Normalised metric name -> field. Names are Apple Health's display names in snake_case.
 METRICS = {
@@ -116,6 +128,9 @@ class NutritionDay:
     protein_g: float | None = None
     fat_g: float | None = None
     weight_kg: float | None = None
+    expenditure_kcal: float | None = None
+    trend_weight_kg: float | None = None
+    steps: float | None = None
 
 
 @dataclass(frozen=True)
@@ -139,6 +154,11 @@ class ImportStatus:
 
 def ensure_tables(store: Store) -> None:
     store.db.executescript(SCHEMA)
+    columns = {row[1] for row in store.db.execute("pragma table_info(nutrition_days)")}
+    with store.db:
+        for field in EXTRA_FIELDS:
+            if field not in columns:  # a table made before these fields
+                store.db.execute(f"alter table nutrition_days add column {field} real")
 
 
 def _hash(token: str) -> str:
@@ -189,10 +209,38 @@ def save_days(store: Store, days: Iterable[NutritionDay], fields_by_day: Mapping
 
 
 def nutrition_days(store: Store, source: str | None = None) -> list[NutritionDay]:
-    sql = f"select source, day, {', '.join(FIELDS)} from nutrition_days"
+    sql = f"select source, day, {', '.join(ALL_FIELDS)} from nutrition_days"
     where, args = (" where source = ?", (source,)) if source else ("", ())
-    rows = store.db.execute(sql + where + " order by day", args)
+    rows = store.db.execute(sql + where + " order by day, source", args)
     return [NutritionDay(r[0], date.fromisoformat(r[1]), *r[2:]) for r in rows]
+
+
+def daily(store: Store) -> list[NutritionDay]:
+    """One row per day, however many sources sent it: what the nutrition features read.
+
+    Each field comes from the first source in ``SOURCE_ORDER`` that has it, then from any other source.
+    ``source`` names the sources the day's values came from, joined with "+".
+    """
+    rank = {name: i for i, name in enumerate(SOURCE_ORDER)}
+
+    def order(source: str) -> tuple[int, str]:
+        return rank.get(source, len(rank)), source
+
+    by_day: dict[date, list[NutritionDay]] = defaultdict(list)
+    for d in nutrition_days(store):
+        by_day[d.day].append(d)
+    merged = []
+    for day, rows in sorted(by_day.items()):
+        rows.sort(key=lambda r: order(r.source))
+        values: dict[str, float] = {}
+        used: set[str] = set()
+        for field in ALL_FIELDS:
+            row = next((r for r in rows if getattr(r, field) is not None), None)
+            if row is not None:
+                values[field] = getattr(row, field)
+                used.add(row.source)
+        merged.append(NutritionDay("+".join(sorted(used, key=order)), day, **values))
+    return merged
 
 
 def _last_received_key() -> str:

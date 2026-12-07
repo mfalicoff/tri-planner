@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from . import auth as signin
-from . import garmin, health_import
+from . import garmin, health_import, macrofactor
 from . import setup as first_run
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
@@ -137,6 +137,7 @@ def create_app(
     auth = signin.Auth(store, signin.session_key(db_path), trusted_user_header)
     signin.install(app, auth, templates)
     health_import.install(app, store)
+    macrofactor.install(app, store)
     first_run.install(app, store, auth, templates, today, geocode)
 
     def to_setup() -> RedirectResponse | None:
@@ -391,6 +392,7 @@ def create_app(
             "health": health_import.status(store, now, health_token),
             "health_url": health_import.endpoint_url(request),
             "health_last": health_import.last_data_text(health_import.last_received(store), now, tz),
+            "macrofactor": macrofactor.status(store, request),
         }
 
     @app.get("/settings", response_class=HTMLResponse)
