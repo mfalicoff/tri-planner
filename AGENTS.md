@@ -36,6 +36,8 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 
 The design (goals, rules, data sources, adaptation) is in the Tri Planner design doc linked from the Linear project "Tri Planner".
 
+Running an instance (Compose, the server secret, data sources, backups, upgrades) is in [docs/self-hosting.md](docs/self-hosting.md); a change to deployment, a setting or a data source updates it.
+
 The science behind the plan, the scheduler's rules and the nutrition targets, with sources and evidence levels, is in [docs/training-science.md](docs/training-science.md). A change to a training or nutrition rule updates that file in the same pull request.
 
 ## Commands
