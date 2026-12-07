@@ -29,7 +29,7 @@ from tri_planner import garmin, health_import, readiness, scheduler, send_workou
 from tri_planner import setup as first_run
 from tri_planner.health_import import NutritionDay
 from tri_planner.plan import Intensity, Session, Sport, season
-from tri_planner.planner import BlockedSlot, Occurrence, WeekEdits, plan_week
+from tri_planner.planner import BlockedSlot, Change, ChangeKind, Occurrence, Rule, WeekEdits, easy_version, plan_week
 from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.settings import (
     ActivityIntensity,
@@ -85,8 +85,8 @@ SCENARIOS: dict[str, Scenario] = {
     "no-nutrition": Scenario(_at(date(2027, 2, 16), 7, 30)),
     # Monday, November 30, 2026: the plan's first day, with no data sources at all.
     "no-sources": Scenario(_at(date(2026, 11, 30), 7, 30)),
-    # The Garmin key expires in 14 days.
-    "key-expiring": Scenario(_at(date(2027, 2, 16), 7, 30)),
+    # The Garmin key expires in 14 days: Tuesday, November 16, 2027, week 3 of the next season (KEY_SEASON).
+    "key-expiring": Scenario(_at(date(2027, 11, 16), 7, 30)),
     # Garmin sync failing since 9:00.
     "sync-failing": Scenario(_at(date(2027, 2, 16), 11, 30)),
     # A new instance: first-run setup, nothing saved yet.
@@ -224,8 +224,39 @@ def week_12() -> tuple[Schedule, WeekEdits]:
     edits = WeekEdits(
         activities=[Occurrence(activity="hockey-game", weekday=1, slot=PM)],
         blocked=[BlockedSlot(weekday=4, slot=MID)],
+        changes=[
+            Change(
+                rule=Rule.READINESS,
+                kind=ChangeKind.EASIER,
+                reason="Readiness was yellow two days running.",
+                session="run-3",
+                weekday=1,
+                slot=MID,
+                indoor=False,
+                was="tempo run (40 min, hard)",
+            )
+        ],
     )
     return schedule, edits
+
+
+def red_wednesday(schedule: Schedule, edits: WeekEdits) -> None:
+    """Today's low-readiness state: red on Wednesday made the sweet-spot intervals an easy spin."""
+    i = next(i for i, p in enumerate(schedule.placements) if p.session.id == "bike-2")
+    p = schedule.placements[i]
+    schedule.placements[i] = replace(p, session=easy_version(p.session))
+    edits.changes.append(
+        Change(
+            rule=Rule.READINESS,
+            kind=ChangeKind.EASIER,
+            reason="Readiness is red.",
+            session="bike-2",
+            weekday=2,
+            slot=PM,
+            indoor=True,
+            was="sweet-spot intervals (75 min, hard)",
+        )
+    )
 
 
 def week_14() -> tuple[Schedule, WeekEdits]:
@@ -285,7 +316,56 @@ def week_15() -> Schedule:
             _p(_s("bike-1", BIKE, "Long ride", 150, key=True, long=True), 5, AM, True),
             _p(_s("run-2", RUN, "Run test: 30-minute time trial (threshold pace)", 50, HARD, key=True), 6, AM, False),
         ],
-        fixed=[FixedEvent(1, PM, FixedKind.ACTIVITY, "Hockey game", 90, ActivityIntensity.HARD, legs=True)],
+        fixed=[],
+        dropped=[],
+        tradeoffs=[],
+        cost=0,
+        optimal=True,
+    )
+
+
+WEEK_1 = date(2026, 11, 30)
+
+
+def week_1() -> Schedule:
+    """Week 1 as the no-sources state draws its Monday: technique swim in the morning, strength in the evening, and
+    nothing on Tuesday."""
+    return Schedule(
+        week_start=WEEK_1,
+        placements=[
+            _p(_s("swim-1", SWIM, "Technique and drills", 45), 0, AM, True),
+            _p(_s("strength-1", STRENGTH, "Strength: full body", 60, legs=True), 0, PM, True),
+            _p(_s("bike-1", BIKE, "Endurance ride", 60), 2, PM, True),
+            _p(_s("swim-2", SWIM, "Endurance swim", 45), 3, AM, True),
+            _p(_s("run-1", RUN, "Easy run", 40), 3, PM, False),
+            _p(_s("strength-2", STRENGTH, "Strength: full body", 45, legs=True), 4, AM, True),
+            _p(_s("bike-2", BIKE, "Long ride", 90, long=True), 5, AM, True),
+            _p(_s("run-2", RUN, "Long run", 55, long=True), 6, AM, False),
+        ],
+        fixed=[],
+        dropped=[],
+        tradeoffs=[],
+        cost=0,
+        optimal=True,
+    )
+
+
+# The key-expiring state: the next season, 30 weeks from Monday, November 1, 2027 to a race on May 28, 2028.
+KEY_SEASON = {"plan_start": date(2027, 11, 1), "race_date": date(2028, 5, 28), "body_weight_kg": None}
+KEY_WEEK_3 = date(2027, 11, 15)
+
+
+def key_week_3() -> Schedule:
+    """Week 3 of the next season as far as the key-expiring state shows it: Tuesday's easy run, nothing Wednesday."""
+    return Schedule(
+        week_start=KEY_WEEK_3,
+        placements=[
+            _p(_s("run-1", RUN, "Easy run", 40), 1, PM, False),
+            _p(_s("swim-1", SWIM, "Technique and drills", 45), 3, AM, True),
+            _p(_s("bike-1", BIKE, "Endurance ride", 75), 5, AM, True),
+            _p(_s("run-2", RUN, "Long run", 60, long=True), 6, AM, False),
+        ],
+        fixed=[],
         dropped=[],
         tradeoffs=[],
         cost=0,
@@ -365,6 +445,19 @@ def _history_activities(store: Store, today: date) -> list[Activity]:
         out.append(_activity(STRENGTH, "w12-strength-1", "Strength", WEEK_12, PM, 35))
         swim = _activity(SWIM, "w12-swim-2", "Pool swim", WEEK_12 + timedelta(days=1), AM, 58, start=(6, 40))
         out.append(replace(swim, distance_m=2750, avg_hr=138))
+    # Scenarios after the design date (low-readiness, long-day, rest-day): those days done as planned.
+    for monday, schedule in sorted(store.schedules().items()):
+        for p in schedule.placements:
+            day = monday + timedelta(days=p.day)
+            if not WEEK_12 + timedelta(days=1) <= day < today or p.session.sport not in SPORT_TYPE:
+                continue
+            if day == WEEK_12 + timedelta(days=1) and p.session.id == "swim-2":
+                continue  # done above
+            out.append(
+                _activity(
+                    p.session.sport, f"{monday.isoformat()}-{p.session.id}", p.session.name, day, p.slot, p.minutes
+                )
+            )
     return out
 
 
@@ -395,6 +488,8 @@ def _health(today: date, variant: str) -> list[HealthDay]:
     while day <= today:
         hrv = 63.5 + rng.uniform(-14.5, 14.5)
         sleep = 7 * 3600 + 30 * 60 + rng.randint(-20, 20) * 60
+        if day.toordinal() % 3:
+            sleep = 7 * 3600 + 30 * 60  # two nights in three: the usual 7 h 30 the Today mockups show
         rhr = 50 + rng.choice((-1, 0, 0, 1))
         battery = rng.randint(70, 90)
         if day in (WEEK_12, WEEK_12 + timedelta(days=1)):
@@ -403,6 +498,8 @@ def _health(today: date, variant: str) -> list[HealthDay]:
             hrv, sleep, rhr, battery = 44, 7 * 3600 + 10 * 60, 58, 31
         if variant == "long-day" and day == WEEK_12 + timedelta(days=5):
             hrv, sleep, rhr, battery = 66, 7 * 3600 + 40 * 60, 49, 84
+        if variant == "key-expiring" and day == today:
+            hrv, sleep, rhr, battery = 64, 7 * 3600 + 30 * 60, 50, 80
         days.append(
             HealthDay(
                 garmin.SOURCE, day, hrv_ms=round(hrv), sleep_seconds=sleep, resting_hr=rhr, body_battery_high=battery
@@ -491,6 +588,8 @@ def _watch(store: Store, today: date) -> None:
             update if failed else None,
         )
         send_workouts.save_sent(store, store_row)
+    if today >= WEEK_15:  # Today's rest-day state: week 15 sent on its Sunday
+        _on_watch(store, week_15())
     last = {
         "at": update.isoformat(),
         "workouts": 8,
@@ -499,6 +598,19 @@ def _watch(store: Store, today: date) -> None:
     }
     store.set_state(send_workouts.LAST_SEND_STATE, json.dumps(last))
     _job(store, send_workouts.JOB, update)
+
+
+def _on_watch(store: Store, schedule: Schedule) -> None:
+    """A week's workouts sent on the Sunday before it at 18:00 (Today's rest-day and key-expiring states)."""
+    monday = schedule.week_start
+    sunday = _at(monday - timedelta(days=1), 18)
+    for n, p in enumerate(p for p in schedule.placements if send_workouts.is_sent(p.session)):
+        key = send_workouts.key_of(monday, p.session.id)
+        day = monday + timedelta(days=p.day)
+        row = send_workouts.Sent(
+            key, monday, p.session.id, "", day, str(2000 + n), "design-scenario", sunday, None, None, None
+        )
+        send_workouts.save_sent(store, row)
 
 
 def _job(store: Store, name: str, at: datetime, ok: bool = True, error: str | None = None) -> None:
@@ -560,9 +672,29 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
     store.save_edits(WEEK_12, e12)
     store.save_edits(WEEK_14, e14)
     if variant == "no-sources":
-        _solve_season(store, {})
+        _solve_season(store, {WEEK_1: week_1()})
+        return scenario
+    if variant == "key-expiring":
+        # The next season: only the week shown is stored, and no forecast or nutrition source.
+        store.save_settings(s.model_copy(update=KEY_SEASON))
+        store.save_schedule(key_week_3())
+        for h in _health(today, variant):
+            store.save_health(h)
+        readiness.refresh(store, date(2027, 1, 4), today)
+        store.set_state(garmin.SYNCED_THROUGH, today.isoformat())
+        store.save_secret(garmin.KEY_NAME, "design-scenario-not-a-key", "7c2e", today + timedelta(days=14))
+        _job(store, garmin.JOB, now.replace(minute=0))
+        send_workouts.ensure_tables(store)
+        store.save_secret(send_workouts.KEY_NAME, "design-scenario-not-a-key", "9d41", None)
+        store.set_state(send_workouts.METHOD_STATE, send_workouts.INTERVALS)
+        _on_watch(store, key_week_3())
+        store.close()
         return scenario
     _solve_season(store, {WEEK_12: w12, WEEK_14: w14, WEEK_15: week_15()})
+    if variant == "low-readiness":
+        red_wednesday(w12, e12)
+        store.save_schedule(w12)
+        store.save_edits(WEEK_12, e12)
 
     for a in _history_activities(store, today):
         store.save_activity(a)
