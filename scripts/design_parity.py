@@ -104,6 +104,7 @@ STATES = [
     State("nutrition", "default", "base", "/nutrition"),
     State("nutrition", "empty", "no-nutrition", "/nutrition"),
     State("settings", "default", "base", "/settings"),
+    State("settings", "confirm-delete", "base", "/settings/data/delete"),
     *[State("setup", f"step-{n}", "setup", f"/setup/{n}") for n in range(1, 8)],
     State("setup", "summary", "setup", "/setup/summary", _passwords),
     State("sign-in", "default", "base", "/sign-in"),
