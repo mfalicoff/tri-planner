@@ -1,6 +1,9 @@
 /* What every page of the app adds to the design system (tokens.css, a copy of docs/design/tokens.css): the
    banners above a page's content and one-line notices after a save. Page layouts are in each page's stylesheet. */
 
+/* Five main tabs with Health (docs/design/screens/*.html set this in each screen's own styles). */
+.tabs { grid-template-columns: repeat(5, 1fr); }
+
 .banner-slot, .page > .banner { margin-bottom: var(--s4); }
 .banner-slot form, .banner form { margin: 0; }
 

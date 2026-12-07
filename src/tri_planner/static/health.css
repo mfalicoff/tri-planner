@@ -1,0 +1,98 @@
+/* The Health page (docs/design/screens/health.html), on tokens.css. The rules are the design's own; the period
+   links and a few margins the design writes inline are at the end. */
+.stats.top { margin-bottom: var(--s4); }
+.stats.top .card { padding: var(--s3) var(--s4); }
+.stat .label .dot { width: 8px; height: 8px; vertical-align: 0; }
+.page-head .seg { align-self: flex-end; }
+
+.ready-card { margin-bottom: var(--s4); }
+.ready-grid { display: grid; gap: var(--s4); }
+@media (min-width: 900px) { .ready-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; } }
+.ready-days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 2px; }
+.ready-days .day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--text-xs); color: var(--muted); }
+.ready-days .dot { width: 14px; height: 14px; }
+
+.metrics { display: grid; gap: var(--s3); }
+@media (min-width: 900px) { .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s4); } }
+.metric { display: flex; flex-direction: column; gap: var(--s1); color: var(--ink); text-decoration: none; }
+.metric-head { display: flex; align-items: center; justify-content: space-between; }
+.metric-name { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 600; font-size: var(--text-sm); color: var(--muted); --icon: 18px; }
+.metric .chev { color: var(--muted); --icon: 18px; }
+.metric-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin: var(--s1) 0 2px; }
+.metric-value .value { font-size: var(--text-xl); font-weight: 700; }
+.metric-value .value small { font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
+.metric-value .sport { font-size: var(--text-sm); margin-left: 2px; }
+.metric .spark { margin-top: auto; padding-top: var(--s2); }
+.metric.missing { border-style: dashed; background: var(--surface-2); box-shadow: none; }
+.foot { margin-top: var(--s4); }
+
+.spark { display: block; width: 100%; height: auto; }
+.spark .band { fill: color-mix(in srgb, var(--good) 16%, transparent); }
+.spark .gap, .chart .gap { fill: url(#hatch); }
+.spark .sline { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.spark .slast { fill: var(--ink); stroke: var(--surface); stroke-width: 1.5; }
+.spark .soff { fill: var(--surface); stroke: var(--warn); stroke-width: 2; }
+.spark .sbar { fill: color-mix(in srgb, var(--ink) 55%, transparent); }
+
+.stages { display: flex; height: 10px; border-radius: var(--radius-pill); overflow: hidden; gap: 2px; margin-top: var(--s2); }
+.st-deep { background: var(--accent); }
+.st-light { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
+.st-rem { background: var(--swim); }
+.st-awake { background: var(--line-strong); }
+.stage-key { display: flex; flex-wrap: wrap; gap: 2px var(--s3); font-size: var(--text-xs); color: var(--muted); }
+.stage-key > span { display: inline-flex; align-items: center; gap: 4px; }
+.stage-key .sw { width: 8px; height: 8px; border-radius: 2px; }
+
+.chart { display: block; width: 100%; height: auto; font-family: var(--font); }
+.chart .grid { stroke: var(--chart-grid); stroke-width: 1; }
+.chart .axis { fill: var(--muted); font-size: 11px; }
+.chart .axis.strong { fill: var(--ink); font-weight: 650; }
+.chart .gap-label { font-weight: 600; }
+.chart .band { fill: color-mix(in srgb, var(--good) 16%, transparent); }
+.chart .base { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+.chart .vline { fill: none; stroke: color-mix(in srgb, var(--ink) 35%, transparent); stroke-width: 1; }
+.chart .v { fill: var(--ink); }
+.chart .v.off { fill: var(--surface); stroke: var(--warn); stroke-width: 2.25; }
+.chart .load { fill: var(--line-strong); }
+.chart .load.hard { fill: var(--ink); }
+.chart .week { stroke: var(--chart-grid); stroke-width: 1; }
+.chart .rd.green { fill: var(--good); }
+.chart .rd.yellow { fill: var(--warn-dot); }
+.chart .rd.red { fill: var(--bad); }
+.chart .mark { fill: var(--bg); font-weight: 800; font-size: 10px; }
+.hatch-line { stroke: color-mix(in srgb, var(--muted) 30%, transparent); stroke-width: 3; }
+
+.key { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); font-size: var(--text-xs); color: var(--muted); margin-top: var(--s2); }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
+.key .sw { width: 14px; height: 10px; border-radius: 2px; }
+.key .sw.gapsw { background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--muted) 35%, transparent) 3px 5px); border: 1px solid var(--line); }
+.key .dt { width: 9px; height: 9px; border-radius: 50%; }
+.key .dt.off { border: 2px solid var(--warn); }
+.key .ln { width: 18px; border-top: 2.5px solid; }
+
+.rdays .rday { align-items: flex-start; padding: var(--s3) 0; }
+.rday > .dot { margin-top: 5px; width: 12px; height: 12px; }
+.rday-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.level-green { color: var(--good); } .level-yellow { color: var(--warn); } .level-red { color: var(--bad); }
+.sigs { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--text-xs); color: var(--muted); margin-top: 2px; }
+.sig.off { color: var(--warn); font-weight: 650; }
+
+.empty { text-align: center; padding: var(--s6) var(--s4); }
+.empty .light { width: 64px; height: 64px; --icon: 30px; background: var(--surface-2); color: var(--muted); margin-bottom: var(--s3); }
+.option { display: flex; gap: var(--s3); align-items: flex-start; text-align: left; }
+.option .sport-icon { --c: var(--accent); --c-ink: var(--accent-ink); }
+
+/* The period: links styled as the design's segmented control. */
+.seg > a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 var(--s3); border-radius: 8px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); text-decoration: none; }
+.seg > a[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+
+.light-none { background: var(--surface-2); color: var(--muted); }
+.night-banner { margin-bottom: var(--s4); }
+.ready-span { margin-top: var(--s1); }
+.empty .lead { margin: var(--s2) auto var(--s5); max-width: 480px; }
+.empty .options { max-width: 520px; margin: 0 auto; text-align: left; }
+.option .grow { flex: 1; }
+.stored { margin-top: var(--s2); }
+.gap-note { margin-top: var(--s2); }
+.about { --gap: var(--s2); }
+.btn.more { margin-top: var(--s3); }

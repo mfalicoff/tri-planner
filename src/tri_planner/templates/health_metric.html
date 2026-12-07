@@ -1,0 +1,59 @@
+{# docs/design/screens/health.html: one metric over time (metric, gap) #}
+{% extends "base.html" %}
+{% set tab = "health" %}
+{% block title %}{{ m.metric.title }} · Health · Tri Planner{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/health.css">{% endblock %}
+{% block head %}
+<a class="back" href="/health"><i class="i i-chevron-left"></i>Health</a>
+  <div class="page-head">
+    <div>
+      <h1>{{ m.metric.title }}</h1>
+      <p>{{ m.metric.about }} · {{ span(m.first, m.last) }}</p>
+    </div>
+    <nav class="seg" aria-label="Period">{% for p, label in m.periods %}<a href="?range={{ p.value }}"{% if p == m.period %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  </div>
+{% endblock %}
+{% block content %}
+{% include "_hatch.html" %}
+  <div class="stats top">
+    {% for label, value, unit, note in m.stats %}<div class="card stat"><span class="label">{{ label }}</span><span class="value num">{{ value }}{% if unit %} <small>{{ unit }}</small>{% endif %}</span>{% if note %}<span class="muted small">{{ note }}</span>{% endif %}</div>
+    {% endfor %}
+  </div>
+  {% if m.explain %}<div class="stack">{% endif %}
+    <section class="card" aria-labelledby="chart-h">
+      <div class="card-head"><h3 id="chart-h">{{ m.chart_title }}</h3><span class="muted small">Hard days: a hard session or a game</span></div>
+      <div class="desktop-only">
+{{ m.desktop }}
+</div><div class="phone-only">
+{{ m.phone }}
+</div>
+      <div class="key">
+        {% for swatch, label in m.key %}<span>{{ swatch|safe }}{{ label }}</span>
+        {% endfor %}
+      </div>
+      {% if m.gap_note %}<p class="small muted gap-note">{{ m.gap_note }}</p>{% endif %}
+    </section>
+    {% if m.explain %}
+    <div class="grid grid-2">
+      <section class="card" aria-labelledby="low-h">
+        <div class="card-head"><h3 id="low-h">Nights below your range</h3></div>
+        {% if m.below %}
+        <ul class="rows">
+          {% for day, before, value in m.below %}<li><span><strong>{{ day }}</strong><br><span class="small muted">{{ before }}</span></span><span class="num strong nowrap">{{ value }}</span></li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="small muted">None in this period.</p>
+        {% endif %}
+      </section>
+      <section class="card" aria-labelledby="about-h">
+        <div class="card-head"><h3 id="about-h">How it’s read</h3></div>
+        <div class="small muted stack about">
+          <p>Garmin measures HRV through the night and sends one average per night. Higher or lower isn’t better on its own: what matters is where a night sits against your own range.</p>
+          <p>A night below your range counts as one signal off in readiness. Missing nights don’t count either way.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+  {% endif %}
+{% endblock %}

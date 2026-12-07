@@ -1,0 +1,97 @@
+{# docs/design/screens/health.html: the overview (default, partial) and no-garmin #}
+{% extends "base.html" %}
+{% set tab = "health" %}
+{% block title %}Health · Tri Planner{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/health.css">{% endblock %}
+{% block head %}
+{% if not o.connected %}
+  <div class="page-head">
+    <div>
+      <h1>Health</h1>
+      <p>HRV, resting heart rate, sleep and more, over time</p>
+    </div>
+  </div>
+{% else %}
+  <div class="page-head">
+    <div>
+      <h1>Health</h1>
+      <p>{{ o.today.strftime("%A, %B") }} {{ o.today.day }} · {% if o.last_night %}from last night{% else %}nothing from last night yet{% endif %}</p>
+    </div>
+    <span class="muted small">{{ o.synced }}</span>
+  </div>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% include "_hatch.html" %}
+{% if not o.connected %}
+  <div class="grid grid-main">
+    <section class="card empty" aria-labelledby="empty-h">
+      <span class="light"><i class="i i-heart"></i></span>
+      <h2 id="empty-h">No health data yet</h2>
+      <p class="muted lead">Connect Garmin to see HRV, resting heart rate, sleep, body battery, stress, VO2 max, SpO2 and steps over time, against your own normal range. The plan works the same without it.</p>
+      <div class="stack options">
+        <div class="option card">
+          <span class="sport-icon"><i class="i i-watch"></i></span>
+          <div class="grow"><div class="strong">Garmin</div><p class="small muted">Paste your Personal API key in Settings. Last night’s data arrives with the next hourly sync.</p></div>
+          <a class="btn btn-sm btn-primary" href="/settings#sources">Set up</a>
+        </div>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="uses-h">
+      <div class="card-head"><h3 id="uses-h">What it adds</h3></div>
+      <ul class="rows small">
+        <li><span>Readiness each morning: green, yellow or red, with its reason</span></li>
+        <li><span>Hard sessions made easier on red days, with Undo</span></li>
+        <li><span>Each metric against your own range, with the training around it</span></li>
+      </ul>
+      <p class="xsmall muted stored">Only the numbers are stored, on your own server.</p>
+    </section>
+  </div>
+{% else %}
+  {% if not o.last_night %}
+  <div class="banner banner-info night-banner">
+    <i class="i i-info"></i>
+    <div class="banner-body">
+      <strong>No data from last night</strong>
+      <span>Garmin sent nothing overnight: the watch probably wasn’t worn. Cards show the latest night instead, marked with its date, and gaps stay empty: nothing is filled in.</span>
+    </div>
+  </div>
+  {% endif %}
+  <section class="card ready-card" aria-labelledby="ready-h">
+    <div class="card-head"><h3 id="ready-h">Readiness</h3><a class="small" href="/health/readiness">History</a></div>
+    <div class="ready-grid">
+      <div class="readiness">
+        {% if o.readiness %}
+          <span class="light light-{{ o.readiness.level.value }}"><i class="i i-heart"></i></span>
+          <div>
+            <div class="strong">{{ o.readiness.title }}</div>
+            <p class="small muted">{{ o.readiness.reason }}</p>
+          </div>
+        {% else %}
+          <span class="light light-none"><i class="i i-heart"></i></span>
+          <div>
+            <div class="strong">No readiness today</div>
+            <p class="small muted">Nothing was recorded last night, so there is nothing to judge.{% if o.yesterday %} Yesterday was {{ o.yesterday.level.value }}.{% endif %}</p>
+          </div>
+        {% endif %}
+        </div>
+      <div>
+        <div class="ready-days" aria-label="Readiness, last 14 days">{% for d in o.dots %}<span class="day" title="{{ d.title }}"><span class="dot dot-{{ d.level }}"></span><span class="num">{{ d.day.day }}</span></span>{% endfor %}</div>
+        <p class="xsmall muted ready-span">Last 14 days · {{ o.dots[0].day.strftime("%b") }} {{ o.dots[0].day.day }} – {% if o.dots[0].day.month != o.today.month %}{{ o.today.strftime("%b") }} {% endif %}{{ o.today.day }}</p>
+      </div>
+    </div>
+  </section>
+  <div class="metrics">
+    {% for c in o.cards %}<a class="card metric {% if c.missing %}missing{% endif %}" href="{{ c.href }}">
+  <div class="metric-head"><span class="metric-name"><i class="i i-{{ c.metric.icon }}"></i>{{ c.metric.name }}</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">{% if c.sports %}{% for cls, sport, v in c.sports %}{% if not loop.first %} {% endif %}<span class="{{ cls }} sport">{{ sport }}</span> {{ v }}{% endfor %}{% else %}{{ c.value }}{% if c.unit %} <small>{{ c.unit }}</small>{% endif %}{% endif %}</span>{% if c.badge %}<span class="badge {% if c.badge_warn %}badge-warn{% else %}badge-outline{% endif %}">{{ c.badge }}</span>{% endif %}</div>
+  {% for line in c.lines %}<p class="small muted num">{{ line|safe }}</p>{% endfor %}
+  {% if c.stages %}<div class="stages" aria-label="Sleep stages">
+    {% for cls, width, _ in c.stages %}<span class="st {{ cls }}" style="width: {{ width }}%"></span>{% endfor %}
+  </div>
+  <div class="stage-key num">{% for cls, _, text in c.stages %}<span><span class="sw {{ cls }}"></span>{{ text }}</span>{% endfor %}</div>{% endif %}{{ c.spark }}
+</a>{% endfor %}
+  </div>
+  <p class="xsmall muted foot">Your range is the middle of your own last {{ o.window_days }} days; a baseline is the average of the last 7. This page shows what your watch recorded. It isn’t medical advice.</p>
+{% endif %}
+{% endblock %}

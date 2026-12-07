@@ -17,8 +17,10 @@ clock there).
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
+import statistics
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -40,6 +42,7 @@ from tri_planner.settings import (
     Location,
     OtherActivity,
     Penalties,
+    ReadinessThresholds,
     Settings,
     SlotName,
     SlotSettings,
@@ -84,6 +87,8 @@ SCENARIOS: dict[str, Scenario] = {
     "rest-day": Scenario(_at(date(2027, 3, 8), 7, 30)),
     # No nutrition source connected.
     "no-nutrition": Scenario(_at(date(2027, 2, 16), 7, 30)),
+    # Health with partial data: nothing from last night, a week without the watch, no stress or SpO2.
+    "partial": Scenario(_at(date(2027, 2, 16), 7, 30)),
     # Monday, November 30, 2026: the plan's first day, with no data sources at all.
     "no-sources": Scenario(_at(date(2026, 11, 30), 7, 30)),
     # The Garmin key expires in 14 days: Tuesday, November 16, 2027, week 3 of the next season (KEY_SEASON).
@@ -166,6 +171,7 @@ def settings() -> Settings:
         run_threshold_s_per_km=4 * 60 + 45,
         swim_css_s_per_100m=60 + 52,
         thresholds_updated=date(2027, 2, 14),
+        readiness=READINESS,
     )
 
 
@@ -532,36 +538,210 @@ def _activity(sport: Sport, sid: str, name: str, day: date, slot: SlotName, minu
     )
 
 
-def _health(today: date, variant: str) -> list[HealthDay]:
-    """Nights since early January: HRV around 63 ms (normal 55–72), sleep around 7 h 30, resting heart rate 50.
+# The Health mockup's four weeks, January 20 to February 16, read from its charts and its day-by-day list: overnight
+# HRV (ms), resting heart rate (bpm), sleep (minutes), body battery's morning high and the day's low, and SpO2 (%);
+# stress and steps run to February 15 ("yesterday"). Body battery on February 1 is 24, not the 36 drawn: the
+# mockup marks it low, and readiness's limit is 25.
+HEALTH_FIRST = date(2027, 1, 20)
+DESIGN_HRV = (
+    61, 67, 67, 68, 66, 60, 58, 68, 59, 67, 64, 58, 65, 62, 63, 58, 65, 68, 50, 69, 59, 64, 64, 67, 64, 53, 61, 61,
+)  # fmt: skip
+DESIGN_RESTING = (
+    50, 50, 50, 50, 49, 51, 51, 49, 50, 50, 50, 51, 50, 51, 51, 50, 51, 50, 55, 50, 50, 54, 49, 50, 50, 50, 51, 51,
+)  # fmt: skip
+DESIGN_SLEEP = (
+    453, 429, 467, 440, 437, 442, 354, 428, 465, 439, 469, 444, 461, 471, 446, 450, 459, 433, 426, 459, 429, 452,
+    467, 445, 457, 443, 365, 365,
+)  # fmt: skip
+DESIGN_BATTERY = (
+    76, 88, 78, 82, 75, 80, 77, 75, 86, 77, 72, 77, 24, 89, 82, 82, 74, 80, 48, 87, 72, 89, 81, 90, 77, 62, 60, 58,
+)  # fmt: skip
+DESIGN_BATTERY_LOW = (
+    23, 31, 19, 28, 30, 32, 20, 28, 18, 30, 31, 23, 23, 28, 18, 30, 21, 25, 27, 21, 31, 19, 32, 31, 27, 31, 21, 58,
+)  # fmt: skip
+DESIGN_SPO2 = (
+    97, 95, 95, 97, 97, 96, 97, 95, 97, 96, 96, 96, 97, 97, 96, 96, 96, 97, 96, 97, 96, 97, 97, 97, 97, 97, 96, 96,
+)  # fmt: skip
+DESIGN_STRESS = (
+    30, 24, 34, 28, 31, 33, 24, 29, 34, 33, 34, 27, 31, 33, 26, 25, 33, 24, 33, 28, 26, 28, 27, 31, 34, 26, 31,
+)  # fmt: skip
+DESIGN_STEPS = (
+    13110, 12630, 8210, 9930, 12850, 13170, 11170, 12920, 8750, 10090, 12310, 10750, 13140, 12540, 11330, 9610,
+    11840, 9040, 8300, 12790, 12250, 11260, 10910, 12440, 12790, 11840, 9840,
+)  # fmt: skip
+# HRV on January 13 to 19: the 7-day baseline the metric mockup draws from January 20, and 63 on January 19.
+DESIGN_HRV_BEFORE = (61, 60, 61, 67, 63, 64, 65)
+# Last night's sleep stages (deep, light, REM, awake, in minutes) and score.
+DESIGN_STAGES, DESIGN_SLEEP_SCORE = (58, 204, 79, 24), 64
+# The athlete's range on February 16 the mockup draws, from the 60 days before it, (low, high), and the lowest and
+# highest of those days, which set the scale of the overview's sparklines.
+DESIGN_RANGES = {
+    "hrv_ms": ((55.0, 72.0), (47, 73)),
+    "resting_hr": ((47.75, 52.75), (48, 55)),
+    "body_battery_high": ((72.0, 90.0), None),
+    "stress_avg": ((24.0, 34.0), None),
+    "spo2_avg": ((95.0, 97.0), (94, 97)),
+}
+# Readiness as the Health mockup reads it: its range from the 60 days before (the design's "your range"), and
+# resting heart rate up from 4 bpm over its baseline, so February 7 (55) and 10 (54) count, as drawn.
+READINESS = ReadinessThresholds(baseline_days=60, resting_hr_up_bpm=4)
+# The "partial" variant: the watch wasn't worn January 22 to 27 or last night, and doesn't record stress or SpO2.
+PARTIAL_GAP = (date(2027, 1, 22), date(2027, 1, 27))
+HEALTH_START = date(2026, 11, 18)  # three months before the design date
 
-    Monday and Tuesday of week 12 slept short (yellow); the low-readiness variant's Wednesday is red.
+
+def _crafted(known: list[float], low: float, high: float, n: int, extremes: tuple[float, float] | None) -> list[float]:
+    """``n`` values that, with ``known``, have the mean and standard deviation that make ``low``–``high`` the range
+    (mean ± 1 sd), or as near as they can: the window's lowest and highest (``extremes``) once each, and the rest
+    above and below a middle, kept between them."""
+    mean, sd = (low + high) / 2, (high - low) / 2
+    lo, hi = extremes or (-math.inf, math.inf)
+    fixed = list(extremes or ())
+    rest = n - len(fixed)
+
+    def values(middle: float, spread: float, up: int) -> list[float]:
+        return fixed + [min(max(middle + (spread if i < up else -spread), lo), hi) for i in range(rest)]
+
+    def centred(spread: float, up: int) -> list[float]:
+        a, b = mean - 50, mean + 50
+        for _ in range(50):
+            m = (a + b) / 2
+            if statistics.fmean(known + values(m, spread, up)) < mean:
+                a = m
+            else:
+                b = m
+        return values((a + b) / 2, spread, up)
+
+    def fitted(up: int) -> list[float]:
+        a, b = 0.0, 50.0
+        for _ in range(50):
+            spread = (a + b) / 2
+            if statistics.stdev(known + centred(spread, up)) < sd:
+                a = spread
+            else:
+                b = spread
+        return centred((a + b) / 2, up)
+
+    # Above and below in equal numbers first, then lopsided, until the spread is reached.
+    best = []
+    for up in sorted(range(1, rest), key=lambda k: abs(2 * k - rest)):
+        out = fitted(up)
+        if abs(statistics.stdev(known + out) - sd) < 0.005:
+            return out
+        if not best or abs(statistics.stdev(known + out) - sd) < abs(statistics.stdev(known + best) - sd):
+            best = out
+    # Where the known days alone spread wider than the range (body battery), this is as close as it gets.
+    return best
+
+
+def _health(today: date, variant: str) -> list[HealthDay]:
+    """Three months of Garmin health data: the Health mockup's four weeks, and before them nights that give the
+    athlete the range the mockup draws. After the design date (the low-readiness, long-day and rest-day variants):
+    nights around the same usual, the low-readiness variant's Wednesday red.
     """
+    partial = variant == "partial"
+    days: dict[date, dict] = {}
+    for i in range(28):
+        day = HEALTH_FIRST + timedelta(days=i)
+        row = {
+            "hrv_ms": DESIGN_HRV[i],
+            "resting_hr": DESIGN_RESTING[i],
+            "sleep_seconds": DESIGN_SLEEP[i] * 60,
+            "sleep_score": 80 + (i % 5),
+            "body_battery_high": DESIGN_BATTERY[i],
+            "body_battery_low": DESIGN_BATTERY_LOW[i],
+            "spo2_avg": DESIGN_SPO2[i],
+        }
+        if i < 27:
+            row |= {"stress_avg": DESIGN_STRESS[i], "steps": DESIGN_STEPS[i]}
+        days[day] = row
+    last = days[HEALTH_FIRST + timedelta(days=27)]
+    stages = dict(zip(("sleep_deep_seconds", "sleep_light_seconds", "sleep_rem_seconds", "sleep_awake_seconds"),
+                      (m * 60 for m in DESIGN_STAGES), strict=True))  # fmt: skip
+    last |= {**stages, "sleep_score": DESIGN_SLEEP_SCORE}
+    if partial:
+        for d in list(days):
+            if PARTIAL_GAP[0] <= d <= PARTIAL_GAP[1] or d == WEEK_12 + timedelta(days=1):
+                del days[d]
+    # Before the four weeks: the usual night, and over the 33 nights before them (in the 60-day window of February
+    # 16) a spread that gives the drawn ranges.
+    window = [WEEK_12 + timedelta(days=1) - timedelta(days=i) for i in range(1, 61)]
+    before = [d for d in window if d < HEALTH_FIRST]
+    middle = {"hrv_ms": 63, "resting_hr": 50, "body_battery_high": 81, "stress_avg": 29, "spo2_avg": 96}
+    day = HEALTH_START
+    while day < HEALTH_FIRST:
+        days[day] = {**middle, "sleep_seconds": 450 * 60, "sleep_score": 82, "body_battery_low": 25, "steps": 11000}
+        if date(2026, 12, 12) <= day < before[-1]:
+            days[day]["resting_hr"] = 47  # keeps February 10's baseline under 50, so its 54 counts as up
+        day += timedelta(days=1)
+    # The seven nights before the four weeks give the 7-day HRV baseline the metric mockup draws from January 20.
+    for i, v in enumerate(DESIGN_HRV_BEFORE):
+        days[HEALTH_FIRST - timedelta(days=len(DESIGN_HRV_BEFORE) - i)]["hrv_ms"] = v
+    for name, ((low, high), extremes) in DESIGN_RANGES.items():
+        if partial and name in ("stress_avg", "spo2_avg"):
+            continue
+        drawn = HEALTH_FIRST - timedelta(days=len(DESIGN_HRV_BEFORE) if name == "hrv_ms" else 0)
+        known = [row[name] for d, row in days.items() if d in window and d >= drawn and name in row]
+        free = [d for d in before if d < drawn]
+        for d, v in zip(sorted(free), _crafted(known, low, high, len(free), extremes), strict=True):
+            days[d][name] = round(v, 1) if name in ("hrv_ms", "spo2_avg") else round(v)
+    for d, row in days.items():
+        if partial:
+            row.pop("stress_avg", None)
+            row.pop("spo2_avg", None)
+            row["vo2max_run"] = 50 if d < HEALTH_FIRST else 51
+        else:
+            row |= {"vo2max_run": 51 if d < HEALTH_FIRST else 52, "vo2max_bike": 53 if d < HEALTH_FIRST else 54}
+    # After the design date, the nights the earlier scenario drew (the same random draws), so the Today and Week
+    # mockups of later days keep their readiness.
     rng = random.Random(7)
-    days = []
     day = date(2027, 1, 4)
     while day <= today:
         hrv = 63.5 + rng.uniform(-14.5, 14.5)
         sleep = 7 * 3600 + 30 * 60 + rng.randint(-20, 20) * 60
         if day.toordinal() % 3:
-            sleep = 7 * 3600 + 30 * 60  # two nights in three: the usual 7 h 30 the Today mockups show
+            sleep = 7 * 3600 + 30 * 60
         rhr = 50 + rng.choice((-1, 0, 0, 1))
         battery = rng.randint(70, 90)
-        if day in (WEEK_12, WEEK_12 + timedelta(days=1)):
-            hrv, sleep, rhr, battery = 61, 6 * 3600 + 5 * 60, 51, 58
         if variant == "low-readiness" and day == WEEK_12 + timedelta(days=2):
             hrv, sleep, rhr, battery = 44, 7 * 3600 + 10 * 60, 58, 31
         if variant == "long-day" and day == WEEK_12 + timedelta(days=5):
             hrv, sleep, rhr, battery = 66, 7 * 3600 + 40 * 60, 49, 84
         if variant == "key-expiring" and day == today:
             hrv, sleep, rhr, battery = 64, 7 * 3600 + 30 * 60, 50, 80
-        days.append(
-            HealthDay(
-                garmin.SOURCE, day, hrv_ms=round(hrv), sleep_seconds=sleep, resting_hr=rhr, body_battery_high=battery
-            )
-        )
+        if variant == "overfull" and day == WEEK_14:
+            hrv = 62  # green, as the Week mockup draws Monday: 55 is under the 60-day range
+        if day > WEEK_12 + timedelta(days=1):
+            days[day] = {
+                "hrv_ms": round(hrv), "sleep_seconds": sleep, "resting_hr": rhr, "body_battery_high": battery,
+            }  # fmt: skip
         day += timedelta(days=1)
-    return days
+    return [HealthDay(garmin.SOURCE, d, **row) for d, row in sorted(days.items()) if d <= today]
+
+
+def _red_sunday(store: Store) -> None:
+    """Readiness was red on Sunday, February 7: that day's hard session became easy (Health's readiness history
+    counts it)."""
+    monday = date(2027, 2, 1)
+    schedule = store.schedule(monday)
+    hard = [p for p in schedule.placements if p.day == 6 and p.session.intensity is HARD] if schedule else []
+    if not hard:
+        return
+    p = hard[0]
+    edits = store.edits(monday)
+    edits.changes.append(
+        Change(
+            rule=Rule.READINESS,
+            kind=ChangeKind.EASIER,
+            reason="Readiness was red: HRV is below its normal range and resting heart rate is up.",
+            session=p.session.id,
+            weekday=6,
+            slot=p.slot,
+            indoor=p.indoor,
+            was=f"{p.session.name.lower()} ({p.minutes} min, hard)",
+        )
+    )
+    store.save_edits(monday, edits)
 
 
 # The Nutrition mockup's four weeks, January 19 to February 15, read from its charts: the energy balance (kcal, intake
@@ -763,7 +943,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_schedule(key_week_3())
         for h in _health(today, variant):
             store.save_health(h)
-        readiness.refresh(store, date(2027, 1, 4), today)
+        readiness.refresh(store, HEALTH_START, today)
         store.set_state(garmin.SYNCED_THROUGH, today.isoformat())
         store.save_secret(garmin.KEY_NAME, "design-scenario-not-a-key", "7c2e", today + timedelta(days=14))
         _job(store, garmin.JOB, now.replace(minute=0))
@@ -783,8 +963,10 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_activity(a)
     for h in _health(today, variant):
         store.save_health(h)
-    readiness.refresh(store, date(2027, 1, 4), today)
+    readiness.refresh(store, HEALTH_START, today)
     store.set_state(garmin.SYNCED_THROUGH, today.isoformat())
+    if variant in ("base", "partial"):
+        _red_sunday(store)
 
     expires = date(2027, 11, 30) if variant != "key-expiring" else today + timedelta(days=14)
     store.save_secret(garmin.KEY_NAME, "design-scenario-not-a-key", "7c2e", expires)
