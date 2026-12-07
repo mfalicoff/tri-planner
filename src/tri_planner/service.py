@@ -17,8 +17,8 @@ from .matching import WeekActuals, counts_as_training, local_day, match_week, tr
 from .plan import Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, Keep, WeekEdits, plan_week
 from .scheduler import Pin, Schedule
-from .settings import Settings, StartingVolume
-from .store import Store
+from .settings import ActivityIntensity, Settings, StartingVolume
+from .store import Activity, Store
 from .weather import current_forecast, hour_weather, penalties, reasons
 
 log = logging.getLogger(__name__)
@@ -44,13 +44,73 @@ RECENT_WEEKS = 6
 MIN_RECENT_WEEKS = 4
 
 
-def recent_volume(store: Store, before: date) -> StartingVolume | None:
-    """Average weekly swim, bike and run hours in the full weeks before the Monday ``before``, counted from the first
-    week with a synced endurance activity. None with less than MIN_RECENT_WEEKS of history."""
-    tz = store.settings().zone()
+# Other cardio counts toward recent training at a reduced weight: an hour of it builds less swim, bike and run fitness
+# than an hour of those (docs/training-science.md, "Starting volume"). Synced activities by words in the source's
+# type; anything not listed (walking, yoga, golf, climbing, strength) doesn't count.
+OTHER_CARDIO: tuple[tuple[float, tuple[str, ...]], ...] = (
+    # Continuous whole-body endurance work.
+    (0.75, ("rowing", "cross_country", "skate_ski", "nordic", "elliptical", "stair", "skierg")),
+    # Intermittent team and racket sports, and long efforts at a lower intensity.
+    (
+        0.5,
+        (
+            "hockey",
+            "soccer",
+            "football",
+            "basketball",
+            "rugby",
+            "lacrosse",
+            "handball",
+            "volleyball",
+            "tennis",
+            "squash",
+            "badminton",
+            "padel",
+            "pickleball",
+            "racquet",
+            "hiking",
+            "mountaineering",
+            "backcountry",
+            "skating",
+            "paddl",
+            "kayak",
+            "canoe",
+            "boxing",
+        ),
+    ),
+)
+# The athlete's other activities in Settings, by their intensity: a hard one (a hockey game) like a team sport, a
+# moderate one at half that, an easy one (a family evening, coaching) not at all.
+ROUTINE_WEIGHT = {ActivityIntensity.HARD: 0.5, ActivityIntensity.MODERATE: 0.25, ActivityIntensity.EASY: 0.0}
+
+
+def cardio_weight(activity: Activity) -> float:
+    """How much a synced activity that isn't swim, bike or run counts toward recent training (0: not at all)."""
+    if counts_as_training(activity) or activity.sport == "strength":
+        return 0.0
+    key = activity.type_key.lower()
+    return next((weight for weight, words in OTHER_CARDIO if any(w in key for w in words)), 0.0)
+
+
+def routine_cardio_hours(settings: Settings) -> float:
+    """A usual week of the athlete's other activities in Settings, as hours of training after their weight."""
+    return sum(len(a.times) * a.minutes / 60 * ROUTINE_WEIGHT[a.intensity] for a in settings.activities)
+
+
+def recent_volume(store: Store, before: date, settings: Settings | None = None) -> StartingVolume | None:
+    """Average weekly training in the full weeks before the Monday ``before``, counted from the first week with a synced
+    activity that counts: swim, bike and run hours, plus other cardio at its weight. Other cardio in a week is the
+    larger of the synced activities and the usual week of ``settings``' other activities, so a synced hockey game the
+    settings also hold counts once. None with less than MIN_RECENT_WEEKS of history."""
+    settings = settings or store.settings()
+    tz = settings.zone()
     first = before - timedelta(weeks=RECENT_WEEKS)
-    activities = [a for a in store.activities_between(first - timedelta(days=1), before) if counts_as_training(a)]
-    ever = [a for a in store.activities() if counts_as_training(a)]
+
+    def counts(a: Activity) -> bool:
+        return counts_as_training(a) or cardio_weight(a) > 0
+
+    activities = [a for a in store.activities_between(first - timedelta(days=1), before) if counts(a)]
+    ever = [a for a in store.activities() if counts(a)]
     if not ever:
         return None
     since = monday_of(min(local_day(a, tz) for a in ever))
@@ -58,8 +118,22 @@ def recent_volume(store: Store, before: date) -> StartingVolume | None:
     if len(weeks) < MIN_RECENT_WEEKS:
         return None
     minutes = tri_minutes_by_week(activities, tz)
-    hours = sum(minutes.get(m, 0) for m in weeks) / 60 / len(weeks)
-    return StartingVolume(hours=round(hours, 1), weeks=len(weeks), before=before)
+    runs = tri_minutes_by_week([a for a in activities if a.sport == "run"], tz)
+    synced: dict[date, float] = defaultdict(float)
+    for a in activities:
+        if (weight := cardio_weight(a)) > 0:
+            synced[monday_of(local_day(a, tz))] += a.duration_s / 3600 * weight
+    routine = routine_cardio_hours(settings)
+    tri = sum(minutes.get(m, 0) for m in weeks) / 60 / len(weeks)
+    other = sum(max(synced.get(m, 0.0), routine) for m in weeks) / len(weeks)
+    run = sum(runs.get(m, 0) for m in weeks) / 60 / len(weeks)
+    return StartingVolume(
+        hours=round(tri + other, 1),
+        weeks=len(weeks),
+        before=before,
+        other_hours=round(other, 1),
+        run_hours=round(run, 2) if run > 0 else None,
+    )
 
 
 def with_starting_volume(store: Store, old: Settings | None, new: Settings, today: date) -> Settings:
@@ -67,11 +141,12 @@ def with_starting_volume(store: Store, old: Settings | None, new: Settings, toda
     changed, or it has none yet and hasn't started. Otherwise the plan keeps the figure it was made from."""
     dates = old is None or (old.plan_start, old.race_date) != (new.plan_start, new.race_date)
     first = monday_of(new.plan_start)
-    unstarted = new.starting_volume is None and today < first + timedelta(days=7)
+    # Before the plan starts, the figure follows the latest history and other activities.
+    unstarted = today < first + timedelta(days=7)
     if not dates and not unstarted:
         return new
     before = max(first, monday_of(today))
-    return new.model_copy(update={"starting_volume": recent_volume(store, before)})
+    return new.model_copy(update={"starting_volume": recent_volume(store, before, new)})
 
 
 def solve_week(store: Store, week: Week, today: date, open_through: int | None = None) -> Schedule:
