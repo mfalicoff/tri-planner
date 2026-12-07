@@ -6,6 +6,8 @@
 <title>Session details · Tri Planner design</title>
 <link rel="stylesheet" href="../tokens.css">
 <style>
+  /* Five main tabs with Health; the build moves this into tokens.css. */
+  .tabs { grid-template-columns: repeat(5, 1fr); }
   .hero { display: flex; gap: var(--s3); align-items: flex-start; margin-bottom: var(--s4); }
   .hero .sport-icon { width: 56px; height: 56px; border-radius: 16px; --icon: 30px; }
   .hero h1 { font-size: var(--text-2xl); }
@@ -56,6 +58,7 @@
   <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 12</a>
@@ -132,6 +135,7 @@
   <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <a class="back" href="today.html"><i class="i i-chevron-left"></i>Today</a>
@@ -198,6 +202,7 @@
   <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
@@ -270,6 +275,7 @@
   <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 12</a>

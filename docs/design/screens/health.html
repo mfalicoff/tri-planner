@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health · Tri Planner design</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  /* Five main tabs with Health; the build moves this into tokens.css. */
+  .tabs { grid-template-columns: repeat(5, 1fr); }
+
+  .stats.top { margin-bottom: var(--s4); }
+  .stats.top .card { padding: var(--s3) var(--s4); }
+  .stat .label .dot { width: 8px; height: 8px; vertical-align: 0; }
+  .page-head .seg { align-self: flex-end; }
+
+  .ready-card { margin-bottom: var(--s4); }
+  .ready-grid { display: grid; gap: var(--s4); }
+  @media (min-width: 900px) { .ready-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; } }
+  .ready-days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 2px; }
+  .ready-days .day { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--text-xs); color: var(--muted); }
+  .ready-days .dot { width: 14px; height: 14px; }
+
+  .metrics { display: grid; gap: var(--s3); }
+  @media (min-width: 900px) { .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s4); } }
+  .metric { display: flex; flex-direction: column; gap: var(--s1); color: var(--ink); text-decoration: none; }
+  .metric-head { display: flex; align-items: center; justify-content: space-between; }
+  .metric-name { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 600; font-size: var(--text-sm); color: var(--muted); --icon: 18px; }
+  .metric .chev { color: var(--muted); --icon: 18px; }
+  .metric-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin: var(--s1) 0 2px; }
+  .metric-value .value { font-size: var(--text-xl); font-weight: 700; }
+  .metric-value .value small { font-size: var(--text-sm); font-weight: 500; color: var(--muted); }
+  .metric-value .sport { font-size: var(--text-sm); margin-left: 2px; }
+  .metric .spark { margin-top: auto; padding-top: var(--s2); }
+  .metric.missing { border-style: dashed; background: var(--surface-2); box-shadow: none; }
+  .foot { margin-top: var(--s4); }
+
+  .spark { display: block; width: 100%; height: auto; }
+  .spark .band { fill: color-mix(in srgb, var(--good) 16%, transparent); }
+  .spark .gap, .chart .gap { fill: url(#hatch); }
+  .spark .sline { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+  .spark .slast { fill: var(--ink); stroke: var(--surface); stroke-width: 1.5; }
+  .spark .soff { fill: var(--surface); stroke: var(--warn); stroke-width: 2; }
+  .spark .sbar { fill: color-mix(in srgb, var(--ink) 55%, transparent); }
+
+  .stages { display: flex; height: 10px; border-radius: var(--radius-pill); overflow: hidden; gap: 2px; margin-top: var(--s2); }
+  .st-deep { background: var(--accent); }
+  .st-light { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
+  .st-rem { background: var(--swim); }
+  .st-awake { background: var(--line-strong); }
+  .stage-key { display: flex; flex-wrap: wrap; gap: 2px var(--s3); font-size: var(--text-xs); color: var(--muted); }
+  .stage-key > span { display: inline-flex; align-items: center; gap: 4px; }
+  .stage-key .sw { width: 8px; height: 8px; border-radius: 2px; }
+
+  .chart { display: block; width: 100%; height: auto; font-family: var(--font); }
+  .chart .grid { stroke: var(--chart-grid); stroke-width: 1; }
+  .chart .axis { fill: var(--muted); font-size: 11px; }
+  .chart .axis.strong { fill: var(--ink); font-weight: 650; }
+  .chart .gap-label { font-weight: 600; }
+  .chart .band { fill: color-mix(in srgb, var(--good) 16%, transparent); }
+  .chart .base { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+  .chart .vline { fill: none; stroke: color-mix(in srgb, var(--ink) 35%, transparent); stroke-width: 1; }
+  .chart .v { fill: var(--ink); }
+  .chart .v.off { fill: var(--surface); stroke: var(--warn); stroke-width: 2.25; }
+  .chart .load { fill: var(--line-strong); }
+  .chart .load.hard { fill: var(--ink); }
+  .chart .week { stroke: var(--chart-grid); stroke-width: 1; }
+  .chart .rd.green { fill: var(--good); }
+  .chart .rd.yellow { fill: var(--warn-dot); }
+  .chart .rd.red { fill: var(--bad); }
+  .chart .mark { fill: var(--bg); font-weight: 800; font-size: 10px; }
+  .hatch-line { stroke: color-mix(in srgb, var(--muted) 30%, transparent); stroke-width: 3; }
+
+  .key { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); font-size: var(--text-xs); color: var(--muted); margin-top: var(--s2); }
+  .key span { display: inline-flex; align-items: center; gap: 6px; }
+  .key .sw { width: 14px; height: 10px; border-radius: 2px; }
+  .key .sw.gapsw { background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--muted) 35%, transparent) 3px 5px); border: 1px solid var(--line); }
+  .key .dt { width: 9px; height: 9px; border-radius: 50%; }
+  .key .dt.off { border: 2px solid var(--warn); }
+  .key .ln { width: 18px; border-top: 2.5px solid; }
+
+  .rdays .rday { align-items: flex-start; padding: var(--s3) 0; }
+  .rday > .dot { margin-top: 5px; width: 12px; height: 12px; }
+  .rday-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .level-green { color: var(--good); } .level-yellow { color: var(--warn); } .level-red { color: var(--bad); }
+  .sigs { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--text-xs); color: var(--muted); margin-top: 2px; }
+  .sig.off { color: var(--warn); font-weight: 650; }
+
+  .empty { text-align: center; padding: var(--s6) var(--s4); }
+  .empty .light { width: 64px; height: 64px; --icon: 30px; background: var(--surface-2); color: var(--muted); margin-bottom: var(--s3); }
+  .option { display: flex; gap: var(--s3); align-items: flex-start; text-align: left; }
+  .option .sport-icon { --c: var(--accent); --c-ink: var(--accent-ink); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch-line" x1="0" y1="0" x2="0" y2="6"/></pattern></defs></svg>
+
+<section class="state" data-state="default" data-title="Overview: last night’s values against the athlete’s own range, with 4-week trends">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html" aria-current="page"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+<div class="page-head">
+    <div>
+      <h1>Health</h1>
+      <p>Tuesday, February 16 · from last night</p>
+    </div>
+    <span class="muted small">From Garmin · synced 7:10</span>
+  </div>
+  
+  <section class="card ready-card" aria-labelledby="ready-h">
+    <div class="card-head"><h3 id="ready-h">Readiness</h3><a class="small" href="health.html?state=readiness">History</a></div>
+    <div class="ready-grid">
+      <div class="readiness">
+          <span class="light light-yellow"><i class="i i-heart"></i></span>
+          <div>
+            <div class="strong">Yellow: take it a little easier</div>
+            <p class="small muted">Sleep was short. Your other signals are normal.</p>
+          </div>
+        </div>
+      <div>
+        <div class="ready-days" aria-label="Readiness, last 14 days"><span class="day" title="Wed, Feb 3: green"><span class="dot dot-green"></span><span class="num">3</span></span><span class="day" title="Thu, Feb 4: green"><span class="dot dot-green"></span><span class="num">4</span></span><span class="day" title="Fri, Feb 5: green"><span class="dot dot-green"></span><span class="num">5</span></span><span class="day" title="Sat, Feb 6: green"><span class="dot dot-green"></span><span class="num">6</span></span><span class="day" title="Sun, Feb 7: red"><span class="dot dot-red"></span><span class="num">7</span></span><span class="day" title="Mon, Feb 8: green"><span class="dot dot-green"></span><span class="num">8</span></span><span class="day" title="Tue, Feb 9: green"><span class="dot dot-green"></span><span class="num">9</span></span><span class="day" title="Wed, Feb 10: yellow"><span class="dot dot-yellow"></span><span class="num">10</span></span><span class="day" title="Thu, Feb 11: green"><span class="dot dot-green"></span><span class="num">11</span></span><span class="day" title="Fri, Feb 12: green"><span class="dot dot-green"></span><span class="num">12</span></span><span class="day" title="Sat, Feb 13: green"><span class="dot dot-green"></span><span class="num">13</span></span><span class="day" title="Sun, Feb 14: yellow"><span class="dot dot-yellow"></span><span class="num">14</span></span><span class="day" title="Mon, Feb 15: yellow"><span class="dot dot-yellow"></span><span class="num">15</span></span><span class="day" title="Tue, Feb 16: yellow"><span class="dot dot-yellow"></span><span class="num">16</span></span></div>
+        <p class="xsmall muted" style="margin-top: var(--s1)">Last 14 days · Feb 3 – 16</p>
+      </div>
+    </div>
+  </section>
+  <div class="metrics">
+    <a class="card metric " href="health.html?state=metric">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Overnight HRV</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">61 <small>ms</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num">Your <span class="nowrap">range 55–72</span> · 7-day baseline 62</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="HRV, last 28 days"><rect class="band" x="0" y="10.4" width="244" height="24.9" rx="3"/><polyline class="sline" points="4,26.5 12.7,17.7 21.5,17.7 30.2,16.3 39,19.2 47.7,28 56.4,30.9 65.2,16.3 73.9,29.5 82.7,17.7 91.4,22.1 100.1,30.9 108.9,20.7 117.6,25.1 126.4,23.6 135.1,30.9 143.9,20.7 152.6,16.3 161.3,42.7 170.1,14.8 178.8,29.5 187.6,22.1 196.3,22.1 205,17.7 213.8,22.1 222.5,38.3 231.3,26.5 240,26.5"/><circle class="soff" cx="161.3" cy="42.7" r="3"/><circle class="soff" cx="222.5" cy="38.3" r="3"/><circle class="slast" cx="240" cy="26.5" r="3.5"/></svg>
+</a><a class="card metric " href="health.html?state=gap">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Resting heart rate</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">51 <small>bpm</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num">Your <span class="nowrap">range 48–53</span> · baseline 50</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Resting heart rate, last 28 days"><rect class="band" x="0" y="22" width="244" height="20" rx="3"/><polyline class="sline" points="4,34 12.7,34 21.5,34 30.2,34 39,38 47.7,30 56.4,30 65.2,38 73.9,34 82.7,34 91.4,34 100.1,30 108.9,34 117.6,30 126.4,30 135.1,34 143.9,30 152.6,34 161.3,14 170.1,34 178.8,34 187.6,18 196.3,38 205,34 213.8,34 222.5,34 231.3,30 240,30"/><circle class="soff" cx="161.3" cy="14" r="3"/><circle class="soff" cx="187.6" cy="18" r="3"/><circle class="slast" cx="240" cy="30" r="3.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-rest"></i>Sleep</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">6 h 05</span><span class="badge badge-warn">Shorter than usual</span></div>
+  <p class="small muted num">Usual 7 h 30 · sleep score 64</p>
+  <div class="stages" aria-label="Sleep stages">
+    <span class="st st-deep" style="width: 15.9%"></span><span class="st st-light" style="width: 55.9%"></span><span class="st st-rem" style="width: 21.6%"></span><span class="st st-awake" style="width: 6.6%"></span>
+  </div>
+  <div class="stage-key num"><span><span class="sw st-deep"></span>Deep 58 min</span><span><span class="sw st-light"></span>Light 3 h 24</span><span><span class="sw st-rem"></span>REM 1 h 19</span><span><span class="sw st-awake"></span>Awake 24 min</span></div><svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Sleep, last 28 days"><rect class="band" x="0" y="6" width="244" height="25.1" rx="3"/><rect class="sbar" x="1.4" y="17.8" width="5.2" height="32.2" rx="1"/><rect class="sbar" x="10.1" y="22.8" width="5.2" height="27.2" rx="1"/><rect class="sbar" x="18.9" y="14.8" width="5.2" height="35.2" rx="1"/><rect class="sbar" x="27.6" y="20.6" width="5.2" height="29.4" rx="1"/><rect class="sbar" x="36.4" y="21.1" width="5.2" height="28.9" rx="1"/><rect class="sbar" x="45.1" y="20.3" width="5.2" height="29.7" rx="1"/><rect class="sbar" x="53.8" y="38.7" width="5.2" height="11.3" rx="1"/><rect class="sbar" x="62.6" y="23" width="5.2" height="27" rx="1"/><rect class="sbar" x="71.3" y="15.3" width="5.2" height="34.7" rx="1"/><rect class="sbar" x="80.1" y="20.9" width="5.2" height="29.1" rx="1"/><rect class="sbar" x="88.8" y="14.4" width="5.2" height="35.6" rx="1"/><rect class="sbar" x="97.5" y="19.7" width="5.2" height="30.3" rx="1"/><rect class="sbar" x="106.3" y="16.1" width="5.2" height="33.9" rx="1"/><rect class="sbar" x="115" y="14" width="5.2" height="36" rx="1"/><rect class="sbar" x="123.8" y="19.3" width="5.2" height="30.7" rx="1"/><rect class="sbar" x="132.5" y="18.6" width="5.2" height="31.4" rx="1"/><rect class="sbar" x="141.2" y="16.8" width="5.2" height="33.2" rx="1"/><rect class="sbar" x="150" y="22.2" width="5.2" height="27.8" rx="1"/><rect class="sbar" x="158.7" y="23.6" width="5.2" height="26.4" rx="1"/><rect class="sbar" x="167.5" y="16.7" width="5.2" height="33.3" rx="1"/><rect class="sbar" x="176.2" y="23.1" width="5.2" height="26.9" rx="1"/><rect class="sbar" x="184.9" y="18.2" width="5.2" height="31.8" rx="1"/><rect class="sbar" x="193.7" y="15" width="5.2" height="35" rx="1"/><rect class="sbar" x="202.4" y="19.6" width="5.2" height="30.4" rx="1"/><rect class="sbar" x="211.2" y="17.2" width="5.2" height="32.8" rx="1"/><rect class="sbar" x="219.9" y="20.1" width="5.2" height="29.9" rx="1"/><rect class="sbar" x="228.6" y="36.4" width="5.2" height="13.6" rx="1"/><rect class="sbar" x="237.4" y="36.4" width="5.2" height="13.6" rx="1"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-hard"></i>Body battery</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">58 <small>this morning</small></span><span class="badge badge-warn">Below usual</span></div>
+  <p class="small muted num">Usual <span class="nowrap">morning 72–90</span> · lowest yesterday 21</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Body battery, high and low, last 28 days"><rect class="sbar" x="1.9" y="16.6" width="4.2" height="23.3" rx="1.5"/><rect class="sbar" x="10.6" y="11.3" width="4.2" height="25.1" rx="1.5"/><rect class="sbar" x="19.4" y="15.7" width="4.2" height="26" rx="1.5"/><rect class="sbar" x="28.1" y="13.9" width="4.2" height="23.8" rx="1.5"/><rect class="sbar" x="36.9" y="17" width="4.2" height="19.8" rx="1.5"/><rect class="sbar" x="45.6" y="14.8" width="4.2" height="21.1" rx="1.5"/><rect class="sbar" x="54.3" y="16.1" width="4.2" height="25.1" rx="1.5"/><rect class="sbar" x="63.1" y="17" width="4.2" height="20.7" rx="1.5"/><rect class="sbar" x="71.8" y="12.2" width="4.2" height="29.9" rx="1.5"/><rect class="sbar" x="80.6" y="16.1" width="4.2" height="20.7" rx="1.5"/><rect class="sbar" x="89.3" y="18.3" width="4.2" height="18" rx="1.5"/><rect class="sbar" x="98" y="16.1" width="4.2" height="23.8" rx="1.5"/><rect class="sbar" x="106.8" y="34.2" width="4.2" height="5.7" rx="1.5"/><rect class="sbar" x="115.5" y="10.8" width="4.2" height="26.8" rx="1.5"/><rect class="sbar" x="124.3" y="13.9" width="4.2" height="28.2" rx="1.5"/><rect class="sbar" x="133" y="13.9" width="4.2" height="22.9" rx="1.5"/><rect class="sbar" x="141.7" y="17.4" width="4.2" height="23.3" rx="1.5"/><rect class="sbar" x="150.5" y="14.8" width="4.2" height="24.2" rx="1.5"/><rect class="sbar" x="159.2" y="28.9" width="4.2" height="9.2" rx="1.5"/><rect class="sbar" x="168" y="11.7" width="4.2" height="29" rx="1.5"/><rect class="sbar" x="176.7" y="18.3" width="4.2" height="18" rx="1.5"/><rect class="sbar" x="185.4" y="10.8" width="4.2" height="30.8" rx="1.5"/><rect class="sbar" x="194.2" y="14.4" width="4.2" height="21.6" rx="1.5"/><rect class="sbar" x="202.9" y="10.4" width="4.2" height="26" rx="1.5"/><rect class="sbar" x="211.7" y="16.1" width="4.2" height="22" rx="1.5"/><rect class="sbar" x="220.4" y="22.7" width="4.2" height="13.6" rx="1.5"/><rect class="sbar" x="229.2" y="23.6" width="4.2" height="17.2" rx="1.5"/><rect class="sbar" x="237.9" y="24.5" width="4.2" height="0" rx="1.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-today"></i>Stress</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">31 <small>yesterday</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num"><span class="nowrap">Garmin’s 0–100</span> scale · your <span class="nowrap">range 24–34</span></p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Average stress, last 28 days"><rect class="band" x="0" y="25.1" width="244" height="7.3" rx="3"/><polyline class="sline" points="4,28 13.1,32.4 22.2,25.1 31.2,29.5 40.3,27.3 49.4,25.8 58.5,32.4 67.5,28.7 76.6,25.1 85.7,25.8 94.8,25.1 103.8,30.2 112.9,27.3 122,25.8 131.1,30.9 140.2,31.7 149.2,25.8 158.3,32.4 167.4,25.8 176.5,29.5 185.5,30.9 194.6,29.5 203.7,30.2 212.8,27.3 221.8,25.1 230.9,30.9 240,27.3"/><circle class="slast" cx="240" cy="27.3" r="3.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-season"></i>VO2 max</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num"><span class="s-bike sport">Bike</span> 54 <span class="s-run sport">Run</span> 52</span></div>
+  <p class="small muted num">Garmin’s estimate, per sport</p><p class="small muted num">Bike +1, run +1 in 4 weeks</p>
+  
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Pulse ox (SpO2)</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">96 <small>%</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num">Overnight average · your <span class="nowrap">range 95–97</span></p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Overnight SpO2, last 28 days"><rect class="band" x="0" y="18.6" width="244" height="12.6" rx="3"/><polyline class="sline" points="4,18.6 12.7,31.1 21.5,31.1 30.2,18.6 39,18.6 47.7,24.9 56.4,18.6 65.2,31.1 73.9,18.6 82.7,24.9 91.4,24.9 100.1,24.9 108.9,18.6 117.6,18.6 126.4,24.9 135.1,24.9 143.9,24.9 152.6,18.6 161.3,24.9 170.1,18.6 178.8,24.9 187.6,18.6 196.3,18.6 205,18.6 213.8,18.6 222.5,18.6 231.3,24.9 240,31.1"/><circle class="slast" cx="240" cy="31.1" r="3.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-run"></i>Steps</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">9,840</span></div>
+  <p class="small muted num">Yesterday · 7-day average 10,900</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Steps, last 28 days"><rect class="sbar" x="1.3" y="8.8" width="5.4" height="41.2" rx="1"/><rect class="sbar" x="10.4" y="10.3" width="5.4" height="39.7" rx="1"/><rect class="sbar" x="19.4" y="24.2" width="5.4" height="25.8" rx="1"/><rect class="sbar" x="28.5" y="18.8" width="5.4" height="31.2" rx="1"/><rect class="sbar" x="37.6" y="9.6" width="5.4" height="40.4" rx="1"/><rect class="sbar" x="46.7" y="8.6" width="5.4" height="41.4" rx="1"/><rect class="sbar" x="55.8" y="14.9" width="5.4" height="35.1" rx="1"/><rect class="sbar" x="64.8" y="9.4" width="5.4" height="40.6" rx="1"/><rect class="sbar" x="73.9" y="22.5" width="5.4" height="27.5" rx="1"/><rect class="sbar" x="83" y="18.3" width="5.4" height="31.7" rx="1"/><rect class="sbar" x="92.1" y="11.3" width="5.4" height="38.7" rx="1"/><rect class="sbar" x="101.1" y="16.2" width="5.4" height="33.8" rx="1"/><rect class="sbar" x="110.2" y="8.7" width="5.4" height="41.3" rx="1"/><rect class="sbar" x="119.3" y="10.6" width="5.4" height="39.4" rx="1"/><rect class="sbar" x="128.4" y="14.4" width="5.4" height="35.6" rx="1"/><rect class="sbar" x="137.4" y="19.8" width="5.4" height="30.2" rx="1"/><rect class="sbar" x="146.5" y="12.8" width="5.4" height="37.2" rx="1"/><rect class="sbar" x="155.6" y="21.6" width="5.4" height="28.4" rx="1"/><rect class="sbar" x="164.7" y="23.9" width="5.4" height="26.1" rx="1"/><rect class="sbar" x="173.8" y="9.8" width="5.4" height="40.2" rx="1"/><rect class="sbar" x="182.8" y="11.5" width="5.4" height="38.5" rx="1"/><rect class="sbar" x="191.9" y="14.6" width="5.4" height="35.4" rx="1"/><rect class="sbar" x="201" y="15.7" width="5.4" height="34.3" rx="1"/><rect class="sbar" x="210.1" y="10.9" width="5.4" height="39.1" rx="1"/><rect class="sbar" x="219.1" y="9.8" width="5.4" height="40.2" rx="1"/><rect class="sbar" x="228.2" y="12.8" width="5.4" height="37.2" rx="1"/><rect class="sbar" x="237.3" y="19.1" width="5.4" height="30.9" rx="1"/></svg>
+</a>
+  </div>
+  <p class="xsmall muted foot">Your range is the middle of your own last 60 days; a baseline is the average of the last 7. This page shows what your watch recorded. It isn’t medical advice.</p>
+</main>
+</div>
+</section>
+<section class="state" data-state="metric" data-title="One metric over time: overnight HRV for 4 weeks, with training load and hard days">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html" aria-current="page"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+<a class="back" href="health.html"><i class="i i-chevron-left"></i>Health</a>
+  <div class="page-head">
+    <div>
+      <h1>Overnight HRV</h1>
+      <p>Heart rate variability while you sleep · January 20 – February 16</p>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="Period"><span>7 days</span><span aria-checked="true">4 weeks</span><span>3 months</span><span>Season</span></div>
+  </div>
+
+  <div class="stats top">
+    <div class="card stat"><span class="label">Last night</span><span class="value num">61 <small>ms</small></span><span class="muted small">In your range</span></div>
+    <div class="card stat"><span class="label">7-day baseline</span><span class="value num">62 <small>ms</small></span><span class="muted small">4 weeks ago 63</span></div>
+    <div class="card stat"><span class="label">Your range</span><span class="value num">55–72 <small>ms</small></span><span class="muted small">From the last 60 nights</span></div>
+    <div class="card stat"><span class="label">Below your range</span><span class="value num">2 <small>of 28 nights</small></span><span class="muted small">Feb 7 and Feb 14</span></div>
+  </div>
+
+  <div class="stack">
+    <section class="card" aria-labelledby="hrv-h">
+      <div class="card-head"><h3 id="hrv-h">Each night, with the day’s training</h3><span class="muted small">Hard days: a hard session or a game</span></div>
+      <div class="desktop-only">
+<svg class="chart" viewBox="0 0 1100 330" role="img" aria-label="Overnight HRV, last 4 weeks, with training load"><line class="grid" x1="44" x2="1092" y1="192" y2="192"/><text class="axis" x="38" y="196" text-anchor="end">50</text><line class="grid" x1="44" x2="1092" y1="122" y2="122"/><text class="axis" x="38" y="126" text-anchor="end">60</text><line class="grid" x1="44" x2="1092" y1="52" y2="52"/><text class="axis" x="38" y="56" text-anchor="end">70</text><rect class="band" x="44" y="38" width="1048" height="119"/><polyline class="base" points="62.7,101 100.1,94 137.6,88 175,87 212.4,84 249.9,88 287.3,95 324.7,88 362.1,96 399.6,96 437,100 474.4,108 511.9,103 549.3,99 586.7,104 624.1,105 661.6,107 699,103 736.4,111 773.9,107 811.3,110 848.7,109 886.1,103 923.6,101 961,105 998.4,102 1035.9,110 1073.3,108"/><polyline class="vline" points="62.7,115 100.1,73 137.6,73 175,66 212.4,80 249.9,122 287.3,136 324.7,66 362.1,129 399.6,73 437,94 474.4,136 511.9,87 549.3,108 586.7,101 624.1,136 661.6,87 699,66 736.4,192 773.9,59 811.3,129 848.7,94 886.1,94 923.6,73 961,94 998.4,171 1035.9,115 1073.3,115"/><circle class="v" cx="62.7" cy="115" r="4"/><circle class="v" cx="100.1" cy="73" r="4"/><circle class="v" cx="137.6" cy="73" r="4"/><circle class="v" cx="175" cy="66" r="4"/><circle class="v" cx="212.4" cy="80" r="4"/><circle class="v" cx="249.9" cy="122" r="4"/><circle class="v" cx="287.3" cy="136" r="4"/><circle class="v" cx="324.7" cy="66" r="4"/><circle class="v" cx="362.1" cy="129" r="4"/><circle class="v" cx="399.6" cy="73" r="4"/><circle class="v" cx="437" cy="94" r="4"/><circle class="v" cx="474.4" cy="136" r="4"/><circle class="v" cx="511.9" cy="87" r="4"/><circle class="v" cx="549.3" cy="108" r="4"/><circle class="v" cx="586.7" cy="101" r="4"/><circle class="v" cx="624.1" cy="136" r="4"/><circle class="v" cx="661.6" cy="87" r="4"/><circle class="v" cx="699" cy="66" r="4"/><circle class="v off" cx="736.4" cy="192" r="4"/><circle class="v" cx="773.9" cy="59" r="4"/><circle class="v" cx="811.3" cy="129" r="4"/><circle class="v" cx="848.7" cy="94" r="4"/><circle class="v" cx="886.1" cy="94" r="4"/><circle class="v" cx="923.6" cy="73" r="4"/><circle class="v" cx="961" cy="94" r="4"/><circle class="v off" cx="998.4" cy="171" r="4"/><circle class="v" cx="1035.9" cy="115" r="4"/><circle class="v" cx="1073.3" cy="115" r="4"/><text class="axis" x="44" y="249">Training load</text><rect class="load" x="51.1" y="293.7" width="23.2" height="14.3" rx="1"/><rect class="load hard" x="88.5" y="285.6" width="23.2" height="22.4" rx="1"/><rect class="load" x="126" y="299.4" width="23.2" height="8.6" rx="1"/><rect class="load hard" x="163.4" y="268.7" width="23.2" height="39.3" rx="1"/><rect class="load" x="200.8" y="291.9" width="23.2" height="16.1" rx="1"/><rect class="load" x="238.3" y="304.4" width="23.2" height="3.6" rx="1"/><rect class="load hard" x="275.7" y="284.6" width="23.2" height="23.4" rx="1"/><rect class="load" x="313.1" y="294.7" width="23.2" height="13.3" rx="1"/><rect class="load hard" x="350.5" y="281.7" width="23.2" height="26.3" rx="1"/><rect class="load" x="388" y="298.6" width="23.2" height="9.4" rx="1"/><rect class="load hard" x="425.4" y="266.9" width="23.2" height="41.1" rx="1"/><rect class="load" x="462.8" y="286.7" width="23.2" height="21.3" rx="1"/><rect class="load" x="500.3" y="303.1" width="23.2" height="4.9" rx="1"/><rect class="load hard" x="537.7" y="280.7" width="23.2" height="27.3" rx="1"/><rect class="load" x="575.1" y="295.5" width="23.2" height="12.5" rx="1"/><rect class="load hard" x="612.5" y="284.9" width="23.2" height="23.1" rx="1"/><rect class="load" x="650" y="297.3" width="23.2" height="10.7" rx="1"/><rect class="load hard" x="687.4" y="257.3" width="23.2" height="50.7" rx="1"/><rect class="load" x="724.8" y="291.4" width="23.2" height="16.6" rx="1"/><rect class="load" x="762.3" y="299.9" width="23.2" height="8.1" rx="1"/><rect class="load hard" x="799.7" y="284.9" width="23.2" height="23.1" rx="1"/><rect class="load" x="837.1" y="293.2" width="23.2" height="14.8" rx="1"/><rect class="load hard" x="874.5" y="283.8" width="23.2" height="24.2" rx="1"/><rect class="load" x="912" y="297.1" width="23.2" height="10.9" rx="1"/><rect class="load hard" x="949.4" y="262.5" width="23.2" height="45.5" rx="1"/><rect class="load" x="986.8" y="288.2" width="23.2" height="19.8" rx="1"/><rect class="load" x="1024.3" y="304.1" width="23.2" height="3.9" rx="1"/><line class="grid" x1="44" x2="1092" y1="308" y2="308"/><text class="axis" x="249.9" y="324" text-anchor="middle">Jan 25</text><text class="axis" x="511.9" y="324" text-anchor="middle">Feb 1</text><text class="axis" x="773.9" y="324" text-anchor="middle">Feb 8</text><text class="axis" x="1035.9" y="324" text-anchor="middle">Feb 15</text></svg>
+</div><div class="phone-only">
+<svg class="chart" viewBox="0 0 358 260" role="img" aria-label="Overnight HRV, last 4 weeks, with training load"><line class="grid" x1="34" x2="350" y1="144.9" y2="144.9"/><text class="axis" x="28" y="148.9" text-anchor="end">50</text><line class="grid" x1="34" x2="350" y1="93" y2="93"/><text class="axis" x="28" y="97" text-anchor="end">60</text><line class="grid" x1="34" x2="350" y1="41.1" y2="41.1"/><text class="axis" x="28" y="45.1" text-anchor="end">70</text><rect class="band" x="34" y="30.8" width="316" height="88.2"/><polyline class="base" points="39.6,77.4 50.9,72.2 62.2,67.8 73.5,67.1 84.8,64.8 96.1,67.8 107.4,73 118.6,67.8 129.9,73.7 141.2,73.7 152.5,76.7 163.8,82.6 175.1,78.9 186.4,76 197.6,79.7 208.9,80.4 220.2,81.9 231.5,78.9 242.8,84.8 254.1,81.9 265.4,84.1 276.6,83.4 287.9,78.9 299.2,77.4 310.5,80.4 321.8,78.2 333.1,84.1 344.4,82.6"/><polyline class="vline" points="39.6,87.8 50.9,56.7 62.2,56.7 73.5,51.5 84.8,61.9 96.1,93 107.4,103.4 118.6,51.5 129.9,98.2 141.2,56.7 152.5,72.2 163.8,103.4 175.1,67.1 186.4,82.6 197.6,77.4 208.9,103.4 220.2,67.1 231.5,51.5 242.8,144.9 254.1,46.3 265.4,98.2 276.6,72.2 287.9,72.2 299.2,56.7 310.5,72.2 321.8,129.3 333.1,87.8 344.4,87.8"/><circle class="v" cx="39.6" cy="87.8" r="3.2"/><circle class="v" cx="50.9" cy="56.7" r="3.2"/><circle class="v" cx="62.2" cy="56.7" r="3.2"/><circle class="v" cx="73.5" cy="51.5" r="3.2"/><circle class="v" cx="84.8" cy="61.9" r="3.2"/><circle class="v" cx="96.1" cy="93" r="3.2"/><circle class="v" cx="107.4" cy="103.4" r="3.2"/><circle class="v" cx="118.6" cy="51.5" r="3.2"/><circle class="v" cx="129.9" cy="98.2" r="3.2"/><circle class="v" cx="141.2" cy="56.7" r="3.2"/><circle class="v" cx="152.5" cy="72.2" r="3.2"/><circle class="v" cx="163.8" cy="103.4" r="3.2"/><circle class="v" cx="175.1" cy="67.1" r="3.2"/><circle class="v" cx="186.4" cy="82.6" r="3.2"/><circle class="v" cx="197.6" cy="77.4" r="3.2"/><circle class="v" cx="208.9" cy="103.4" r="3.2"/><circle class="v" cx="220.2" cy="67.1" r="3.2"/><circle class="v" cx="231.5" cy="51.5" r="3.2"/><circle class="v off" cx="242.8" cy="144.9" r="3.2"/><circle class="v" cx="254.1" cy="46.3" r="3.2"/><circle class="v" cx="265.4" cy="98.2" r="3.2"/><circle class="v" cx="276.6" cy="72.2" r="3.2"/><circle class="v" cx="287.9" cy="72.2" r="3.2"/><circle class="v" cx="299.2" cy="56.7" r="3.2"/><circle class="v" cx="310.5" cy="72.2" r="3.2"/><circle class="v off" cx="321.8" cy="129.3" r="3.2"/><circle class="v" cx="333.1" cy="87.8" r="3.2"/><circle class="v" cx="344.4" cy="87.8" r="3.2"/><text class="axis" x="34" y="191">Training load</text><rect class="load" x="36.1" y="227" width="7" height="11" rx="1"/><rect class="load hard" x="47.4" y="220.8" width="7" height="17.2" rx="1"/><rect class="load" x="58.7" y="231.4" width="7" height="6.6" rx="1"/><rect class="load hard" x="70" y="207.8" width="7" height="30.2" rx="1"/><rect class="load" x="81.3" y="225.6" width="7" height="12.4" rx="1"/><rect class="load" x="92.6" y="235.2" width="7" height="2.8" rx="1"/><rect class="load hard" x="103.9" y="220" width="7" height="18" rx="1"/><rect class="load" x="115.1" y="227.8" width="7" height="10.2" rx="1"/><rect class="load hard" x="126.4" y="217.8" width="7" height="20.2" rx="1"/><rect class="load" x="137.7" y="230.8" width="7" height="7.2" rx="1"/><rect class="load hard" x="149" y="206.4" width="7" height="31.6" rx="1"/><rect class="load" x="160.3" y="221.6" width="7" height="16.4" rx="1"/><rect class="load" x="171.6" y="234.2" width="7" height="3.8" rx="1"/><rect class="load hard" x="182.9" y="217" width="7" height="21" rx="1"/><rect class="load" x="194.1" y="228.4" width="7" height="9.6" rx="1"/><rect class="load hard" x="205.4" y="220.2" width="7" height="17.8" rx="1"/><rect class="load" x="216.7" y="229.8" width="7" height="8.2" rx="1"/><rect class="load hard" x="228" y="199" width="7" height="39" rx="1"/><rect class="load" x="239.3" y="225.2" width="7" height="12.8" rx="1"/><rect class="load" x="250.6" y="231.8" width="7" height="6.2" rx="1"/><rect class="load hard" x="261.9" y="220.2" width="7" height="17.8" rx="1"/><rect class="load" x="273.1" y="226.6" width="7" height="11.4" rx="1"/><rect class="load hard" x="284.4" y="219.4" width="7" height="18.6" rx="1"/><rect class="load" x="295.7" y="229.6" width="7" height="8.4" rx="1"/><rect class="load hard" x="307" y="203" width="7" height="35" rx="1"/><rect class="load" x="318.3" y="222.8" width="7" height="15.2" rx="1"/><rect class="load" x="329.6" y="235" width="7" height="3" rx="1"/><line class="grid" x1="34" x2="350" y1="238" y2="238"/><text class="axis" x="96.1" y="254" text-anchor="middle">Jan 25</text><text class="axis" x="175.1" y="254" text-anchor="middle">Feb 1</text><text class="axis" x="254.1" y="254" text-anchor="middle">Feb 8</text><text class="axis" x="333.1" y="254" text-anchor="middle">Feb 15</text></svg>
+</div>
+      <div class="key">
+        <span><span class="dt" style="background: var(--ink)"></span>Night’s HRV</span>
+        <span><span class="dt off"></span>Outside your range</span>
+        <span><span class="ln" style="border-color: var(--accent)"></span>7-day baseline</span>
+        <span><span class="sw" style="background: color-mix(in srgb, var(--good) 22%, transparent)"></span>Your range</span>
+        <span><span class="sw" style="background: var(--line-strong)"></span>Training load</span>
+        <span><span class="sw" style="background: var(--ink)"></span>Hard day</span>
+      </div>
+    </section>
+    <div class="grid grid-2">
+      <section class="card" aria-labelledby="low-h">
+        <div class="card-head"><h3 id="low-h">Nights below your range</h3></div>
+        <ul class="rows">
+          <li><span><strong>Sunday, Feb 14</strong><br><span class="small muted">After Saturday’s hockey tournament (load 175)</span></span><span class="num strong nowrap">53 ms</span></li>
+          <li><span><strong>Sunday, Feb 7</strong><br><span class="small muted">After Saturday’s brick, 4 h 10 (load 195)</span></span><span class="num strong nowrap">50 ms</span></li>
+        </ul>
+      </section>
+      <section class="card" aria-labelledby="about-h">
+        <div class="card-head"><h3 id="about-h">How it’s read</h3></div>
+        <div class="small muted stack" style="--gap: var(--s2)">
+          <p>Garmin measures HRV through the night and sends one average per night. Higher or lower isn’t better on its own: what matters is where a night sits against your own range.</p>
+          <p>A night below your range counts as one signal off in readiness. Missing nights don’t count either way.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+<section class="state" data-state="readiness" data-title="Readiness history, lined up with HRV, sleep, resting heart rate and body battery">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html" aria-current="page"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+<a class="back" href="health.html"><i class="i i-chevron-left"></i>Health</a>
+  <div class="page-head">
+    <div>
+      <h1>Readiness</h1>
+      <p>Each morning’s green, yellow or red · January 20 – February 16</p>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="Period"><span aria-checked="true">4 weeks</span><span>3 months</span><span>Season</span></div>
+  </div>
+
+  <div class="stats top">
+    <div class="card stat"><span class="label"><span class="dot dot-green"></span> Green</span><span class="value num">21 <small>days</small></span><span class="muted small">Ready to train</span></div>
+    <div class="card stat"><span class="label"><span class="dot dot-yellow"></span> Yellow</span><span class="value num">6 <small>days</small></span><span class="muted small">One signal off</span></div>
+    <div class="card stat"><span class="label"><span class="dot dot-red"></span> Red</span><span class="value num">1 <small>day</small></span><span class="muted small">Two signals off</span></div>
+    <div class="card stat"><span class="label">Changed by readiness</span><span class="value num">3 <small>sessions</small></span><span class="muted small">Made easier, none undone</span></div>
+  </div>
+
+  <div class="stack">
+    <section class="card" aria-labelledby="lanes-h">
+      <div class="card-head"><h3 id="lanes-h">Readiness and the signals behind it</h3><span class="muted small">One column per day</span></div>
+      <div class="desktop-only">
+<svg class="chart" viewBox="0 0 1100 324" role="img" aria-label="Readiness for each of the last 28 days, lined up with HRV, sleep, resting heart rate and body battery"><text class="axis strong" x="6" y="15">Readiness</text><circle class="rd green" cx="25.4" cy="33" r="7"/><circle class="rd green" cx="64.3" cy="33" r="7"/><circle class="rd green" cx="103.1" cy="33" r="7"/><circle class="rd green" cx="142" cy="33" r="7"/><circle class="rd green" cx="180.9" cy="33" r="7"/><circle class="rd green" cx="219.7" cy="33" r="7"/><circle class="rd yellow" cx="258.6" cy="33" r="7"/><text class="axis mark" x="258.6" y="36.5" text-anchor="middle">!</text><circle class="rd green" cx="297.4" cy="33" r="7"/><circle class="rd green" cx="336.3" cy="33" r="7"/><circle class="rd green" cx="375.1" cy="33" r="7"/><circle class="rd green" cx="414" cy="33" r="7"/><circle class="rd green" cx="452.9" cy="33" r="7"/><circle class="rd yellow" cx="491.7" cy="33" r="7"/><text class="axis mark" x="491.7" y="36.5" text-anchor="middle">!</text><circle class="rd green" cx="530.6" cy="33" r="7"/><circle class="rd green" cx="569.4" cy="33" r="7"/><circle class="rd green" cx="608.3" cy="33" r="7"/><circle class="rd green" cx="647.1" cy="33" r="7"/><circle class="rd green" cx="686" cy="33" r="7"/><circle class="rd red" cx="724.9" cy="33" r="7"/><text class="axis mark" x="724.9" y="36.5" text-anchor="middle">×</text><circle class="rd green" cx="763.7" cy="33" r="7"/><circle class="rd green" cx="802.6" cy="33" r="7"/><circle class="rd yellow" cx="841.4" cy="33" r="7"/><text class="axis mark" x="841.4" y="36.5" text-anchor="middle">!</text><circle class="rd green" cx="880.3" cy="33" r="7"/><circle class="rd green" cx="919.1" cy="33" r="7"/><circle class="rd green" cx="958" cy="33" r="7"/><circle class="rd yellow" cx="996.9" cy="33" r="7"/><text class="axis mark" x="996.9" y="36.5" text-anchor="middle">!</text><circle class="rd yellow" cx="1035.7" cy="33" r="7"/><text class="axis mark" x="1035.7" y="36.5" text-anchor="middle">!</text><circle class="rd yellow" cx="1074.6" cy="33" r="7"/><text class="axis mark" x="1074.6" y="36.5" text-anchor="middle">!</text><text class="axis strong" x="6" y="75">HRV</text><rect class="band" x="6" y="83.4" width="1088" height="19.3"/><polyline class="vline" points="25.4,95.9 64.3,89.1 103.1,89.1 142,87.9 180.9,90.2 219.7,97 258.6,99.3 297.4,87.9 336.3,98.1 375.1,89.1 414,92.5 452.9,99.3 491.7,91.3 530.6,94.7 569.4,93.6 608.3,99.3 647.1,91.3 686,87.9 724.9,108.3 763.7,86.8 802.6,98.1 841.4,92.5 880.3,92.5 919.1,89.1 958,92.5 996.9,104.9 1035.7,95.9 1074.6,95.9"/><circle class="v" cx="25.4" cy="95.9" r="3.2"/><circle class="v" cx="64.3" cy="89.1" r="3.2"/><circle class="v" cx="103.1" cy="89.1" r="3.2"/><circle class="v" cx="142" cy="87.9" r="3.2"/><circle class="v" cx="180.9" cy="90.2" r="3.2"/><circle class="v" cx="219.7" cy="97" r="3.2"/><circle class="v" cx="258.6" cy="99.3" r="3.2"/><circle class="v" cx="297.4" cy="87.9" r="3.2"/><circle class="v" cx="336.3" cy="98.1" r="3.2"/><circle class="v" cx="375.1" cy="89.1" r="3.2"/><circle class="v" cx="414" cy="92.5" r="3.2"/><circle class="v" cx="452.9" cy="99.3" r="3.2"/><circle class="v" cx="491.7" cy="91.3" r="3.2"/><circle class="v" cx="530.6" cy="94.7" r="3.2"/><circle class="v" cx="569.4" cy="93.6" r="3.2"/><circle class="v" cx="608.3" cy="99.3" r="3.2"/><circle class="v" cx="647.1" cy="91.3" r="3.2"/><circle class="v" cx="686" cy="87.9" r="3.2"/><circle class="v off" cx="724.9" cy="108.3" r="3.2"/><circle class="v" cx="763.7" cy="86.8" r="3.2"/><circle class="v" cx="802.6" cy="98.1" r="3.2"/><circle class="v" cx="841.4" cy="92.5" r="3.2"/><circle class="v" cx="880.3" cy="92.5" r="3.2"/><circle class="v" cx="919.1" cy="89.1" r="3.2"/><circle class="v" cx="958" cy="92.5" r="3.2"/><circle class="v off" cx="996.9" cy="104.9" r="3.2"/><circle class="v" cx="1035.7" cy="95.9" r="3.2"/><circle class="v" cx="1074.6" cy="95.9" r="3.2"/><text class="axis strong" x="6" y="135">Sleep</text><rect class="band" x="6" y="140" width="1088" height="19.4"/><polyline class="vline" points="25.4,149.1 64.3,153 103.1,146.8 142,151.3 180.9,151.7 219.7,151 258.6,165.3 297.4,153.2 336.3,147.2 375.1,151.5 414,146.5 452.9,150.6 491.7,147.8 530.6,146.2 569.4,150.3 608.3,149.7 647.1,148.3 686,152.5 724.9,153.6 763.7,148.3 802.6,153.2 841.4,149.4 880.3,147 919.1,150.5 958,148.6 996.9,150.9 1035.7,163.5 1074.6,163.5"/><circle class="v" cx="25.4" cy="149.1" r="3.2"/><circle class="v" cx="64.3" cy="153" r="3.2"/><circle class="v" cx="103.1" cy="146.8" r="3.2"/><circle class="v" cx="142" cy="151.3" r="3.2"/><circle class="v" cx="180.9" cy="151.7" r="3.2"/><circle class="v" cx="219.7" cy="151" r="3.2"/><circle class="v off" cx="258.6" cy="165.3" r="3.2"/><circle class="v" cx="297.4" cy="153.2" r="3.2"/><circle class="v" cx="336.3" cy="147.2" r="3.2"/><circle class="v" cx="375.1" cy="151.5" r="3.2"/><circle class="v" cx="414" cy="146.5" r="3.2"/><circle class="v" cx="452.9" cy="150.6" r="3.2"/><circle class="v" cx="491.7" cy="147.8" r="3.2"/><circle class="v" cx="530.6" cy="146.2" r="3.2"/><circle class="v" cx="569.4" cy="150.3" r="3.2"/><circle class="v" cx="608.3" cy="149.7" r="3.2"/><circle class="v" cx="647.1" cy="148.3" r="3.2"/><circle class="v" cx="686" cy="152.5" r="3.2"/><circle class="v" cx="724.9" cy="153.6" r="3.2"/><circle class="v" cx="763.7" cy="148.3" r="3.2"/><circle class="v" cx="802.6" cy="153.2" r="3.2"/><circle class="v" cx="841.4" cy="149.4" r="3.2"/><circle class="v" cx="880.3" cy="147" r="3.2"/><circle class="v" cx="919.1" cy="150.5" r="3.2"/><circle class="v" cx="958" cy="148.6" r="3.2"/><circle class="v" cx="996.9" cy="150.9" r="3.2"/><circle class="v off" cx="1035.7" cy="163.5" r="3.2"/><circle class="v off" cx="1074.6" cy="163.5" r="3.2"/><text class="axis strong" x="6" y="195">Resting heart rate</text><rect class="band" x="6" y="212.4" width="1088" height="15.5"/><polyline class="vline" points="25.4,221.6 64.3,221.6 103.1,221.6 142,221.6 180.9,224.7 219.7,218.5 258.6,218.5 297.4,224.7 336.3,221.6 375.1,221.6 414,221.6 452.9,218.5 491.7,221.6 530.6,218.5 569.4,218.5 608.3,221.6 647.1,218.5 686,221.6 724.9,206.2 763.7,221.6 802.6,221.6 841.4,209.3 880.3,224.7 919.1,221.6 958,221.6 996.9,221.6 1035.7,218.5 1074.6,218.5"/><circle class="v" cx="25.4" cy="221.6" r="3.2"/><circle class="v" cx="64.3" cy="221.6" r="3.2"/><circle class="v" cx="103.1" cy="221.6" r="3.2"/><circle class="v" cx="142" cy="221.6" r="3.2"/><circle class="v" cx="180.9" cy="224.7" r="3.2"/><circle class="v" cx="219.7" cy="218.5" r="3.2"/><circle class="v" cx="258.6" cy="218.5" r="3.2"/><circle class="v" cx="297.4" cy="224.7" r="3.2"/><circle class="v" cx="336.3" cy="221.6" r="3.2"/><circle class="v" cx="375.1" cy="221.6" r="3.2"/><circle class="v" cx="414" cy="221.6" r="3.2"/><circle class="v" cx="452.9" cy="218.5" r="3.2"/><circle class="v" cx="491.7" cy="221.6" r="3.2"/><circle class="v" cx="530.6" cy="218.5" r="3.2"/><circle class="v" cx="569.4" cy="218.5" r="3.2"/><circle class="v" cx="608.3" cy="221.6" r="3.2"/><circle class="v" cx="647.1" cy="218.5" r="3.2"/><circle class="v" cx="686" cy="221.6" r="3.2"/><circle class="v off" cx="724.9" cy="206.2" r="3.2"/><circle class="v" cx="763.7" cy="221.6" r="3.2"/><circle class="v" cx="802.6" cy="221.6" r="3.2"/><circle class="v off" cx="841.4" cy="209.3" r="3.2"/><circle class="v" cx="880.3" cy="224.7" r="3.2"/><circle class="v" cx="919.1" cy="221.6" r="3.2"/><circle class="v" cx="958" cy="221.6" r="3.2"/><circle class="v" cx="996.9" cy="221.6" r="3.2"/><circle class="v" cx="1035.7" cy="218.5" r="3.2"/><circle class="v" cx="1074.6" cy="218.5" r="3.2"/><text class="axis strong" x="6" y="255">Body battery</text><rect class="band" x="6" y="260" width="1088" height="26.2"/><polyline class="vline" points="25.4,269.9 64.3,263.7 103.1,268.9 142,266.8 180.9,270.5 219.7,267.8 258.6,269.4 297.4,270.5 336.3,264.7 375.1,269.4 414,272 452.9,269.4 491.7,290.9 530.6,263.1 569.4,266.8 608.3,266.8 647.1,271 686,267.8 724.9,284.6 763.7,264.2 802.6,272 841.4,263.1 880.3,267.3 919.1,262.6 958,269.4 996.9,277.3 1035.7,278.3 1074.6,279.4"/><circle class="v" cx="25.4" cy="269.9" r="3.2"/><circle class="v" cx="64.3" cy="263.7" r="3.2"/><circle class="v" cx="103.1" cy="268.9" r="3.2"/><circle class="v" cx="142" cy="266.8" r="3.2"/><circle class="v" cx="180.9" cy="270.5" r="3.2"/><circle class="v" cx="219.7" cy="267.8" r="3.2"/><circle class="v" cx="258.6" cy="269.4" r="3.2"/><circle class="v" cx="297.4" cy="270.5" r="3.2"/><circle class="v" cx="336.3" cy="264.7" r="3.2"/><circle class="v" cx="375.1" cy="269.4" r="3.2"/><circle class="v" cx="414" cy="272" r="3.2"/><circle class="v" cx="452.9" cy="269.4" r="3.2"/><circle class="v off" cx="491.7" cy="290.9" r="3.2"/><circle class="v" cx="530.6" cy="263.1" r="3.2"/><circle class="v" cx="569.4" cy="266.8" r="3.2"/><circle class="v" cx="608.3" cy="266.8" r="3.2"/><circle class="v" cx="647.1" cy="271" r="3.2"/><circle class="v" cx="686" cy="267.8" r="3.2"/><circle class="v" cx="724.9" cy="284.6" r="3.2"/><circle class="v" cx="763.7" cy="264.2" r="3.2"/><circle class="v" cx="802.6" cy="272" r="3.2"/><circle class="v" cx="841.4" cy="263.1" r="3.2"/><circle class="v" cx="880.3" cy="267.3" r="3.2"/><circle class="v" cx="919.1" cy="262.6" r="3.2"/><circle class="v" cx="958" cy="269.4" r="3.2"/><circle class="v" cx="996.9" cy="277.3" r="3.2"/><circle class="v" cx="1035.7" cy="278.3" r="3.2"/><circle class="v" cx="1074.6" cy="279.4" r="3.2"/><line class="week" x1="200.3" x2="200.3" y1="20" y2="306"/><text class="axis" x="203.3" y="318">Jan 25</text><line class="week" x1="472.3" x2="472.3" y1="20" y2="306"/><text class="axis" x="475.3" y="318">Feb 1</text><line class="week" x1="744.3" x2="744.3" y1="20" y2="306"/><text class="axis" x="747.3" y="318">Feb 8</text><line class="week" x1="1016.3" x2="1016.3" y1="20" y2="306"/><text class="axis" x="1019.3" y="318">Feb 15</text></svg>
+</div><div class="phone-only">
+<svg class="chart" viewBox="0 0 358 304" role="img" aria-label="Readiness for each of the last 28 days, lined up with HRV, sleep, resting heart rate and body battery"><text class="axis strong" x="6" y="15">Readiness</text><circle class="rd green" cx="12.2" cy="31" r="4.4"/><circle class="rd green" cx="24.5" cy="31" r="4.4"/><circle class="rd green" cx="36.9" cy="31" r="4.4"/><circle class="rd green" cx="49.2" cy="31" r="4.4"/><circle class="rd green" cx="61.6" cy="31" r="4.4"/><circle class="rd green" cx="74" cy="31" r="4.4"/><circle class="rd yellow" cx="86.3" cy="31" r="4.4"/><text class="axis mark" x="86.3" y="34.5" text-anchor="middle">!</text><circle class="rd green" cx="98.7" cy="31" r="4.4"/><circle class="rd green" cx="111" cy="31" r="4.4"/><circle class="rd green" cx="123.4" cy="31" r="4.4"/><circle class="rd green" cx="135.8" cy="31" r="4.4"/><circle class="rd green" cx="148.1" cy="31" r="4.4"/><circle class="rd yellow" cx="160.5" cy="31" r="4.4"/><text class="axis mark" x="160.5" y="34.5" text-anchor="middle">!</text><circle class="rd green" cx="172.8" cy="31" r="4.4"/><circle class="rd green" cx="185.2" cy="31" r="4.4"/><circle class="rd green" cx="197.5" cy="31" r="4.4"/><circle class="rd green" cx="209.9" cy="31" r="4.4"/><circle class="rd green" cx="222.2" cy="31" r="4.4"/><circle class="rd red" cx="234.6" cy="31" r="4.4"/><text class="axis mark" x="234.6" y="34.5" text-anchor="middle">×</text><circle class="rd green" cx="247" cy="31" r="4.4"/><circle class="rd green" cx="259.3" cy="31" r="4.4"/><circle class="rd yellow" cx="271.7" cy="31" r="4.4"/><text class="axis mark" x="271.7" y="34.5" text-anchor="middle">!</text><circle class="rd green" cx="284" cy="31" r="4.4"/><circle class="rd green" cx="296.4" cy="31" r="4.4"/><circle class="rd green" cx="308.8" cy="31" r="4.4"/><circle class="rd yellow" cx="321.1" cy="31" r="4.4"/><text class="axis mark" x="321.1" y="34.5" text-anchor="middle">!</text><circle class="rd yellow" cx="333.5" cy="31" r="4.4"/><text class="axis mark" x="333.5" y="34.5" text-anchor="middle">!</text><circle class="rd yellow" cx="345.8" cy="31" r="4.4"/><text class="axis mark" x="345.8" y="34.5" text-anchor="middle">!</text><text class="axis strong" x="6" y="71">HRV</text><rect class="band" x="6" y="79" width="346" height="17"/><polyline class="vline" points="12.2,90 24.5,84 36.9,84 49.2,83 61.6,85 74,91 86.3,93 98.7,83 111,92 123.4,84 135.8,87 148.1,93 160.5,86 172.8,89 185.2,88 197.5,93 209.9,86 222.2,83 234.6,101 247,82 259.3,92 271.7,87 284,87 296.4,84 308.8,87 321.1,98 333.5,90 345.8,90"/><circle class="v" cx="12.2" cy="90" r="2.6"/><circle class="v" cx="24.5" cy="84" r="2.6"/><circle class="v" cx="36.9" cy="84" r="2.6"/><circle class="v" cx="49.2" cy="83" r="2.6"/><circle class="v" cx="61.6" cy="85" r="2.6"/><circle class="v" cx="74" cy="91" r="2.6"/><circle class="v" cx="86.3" cy="93" r="2.6"/><circle class="v" cx="98.7" cy="83" r="2.6"/><circle class="v" cx="111" cy="92" r="2.6"/><circle class="v" cx="123.4" cy="84" r="2.6"/><circle class="v" cx="135.8" cy="87" r="2.6"/><circle class="v" cx="148.1" cy="93" r="2.6"/><circle class="v" cx="160.5" cy="86" r="2.6"/><circle class="v" cx="172.8" cy="89" r="2.6"/><circle class="v" cx="185.2" cy="88" r="2.6"/><circle class="v" cx="197.5" cy="93" r="2.6"/><circle class="v" cx="209.9" cy="86" r="2.6"/><circle class="v" cx="222.2" cy="83" r="2.6"/><circle class="v off" cx="234.6" cy="101" r="2.6"/><circle class="v" cx="247" cy="82" r="2.6"/><circle class="v" cx="259.3" cy="92" r="2.6"/><circle class="v" cx="271.7" cy="87" r="2.6"/><circle class="v" cx="284" cy="87" r="2.6"/><circle class="v" cx="296.4" cy="84" r="2.6"/><circle class="v" cx="308.8" cy="87" r="2.6"/><circle class="v off" cx="321.1" cy="98" r="2.6"/><circle class="v" cx="333.5" cy="90" r="2.6"/><circle class="v" cx="345.8" cy="90" r="2.6"/><text class="axis strong" x="6" y="127">Sleep</text><rect class="band" x="6" y="132" width="346" height="17.1"/><polyline class="vline" points="12.2,140 24.5,143.5 36.9,138 49.2,141.9 61.6,142.3 74,141.7 86.3,154.3 98.7,143.6 111,138.4 123.4,142.1 135.8,137.7 148.1,141.3 160.5,138.9 172.8,137.5 185.2,141.1 197.5,140.6 209.9,139.3 222.2,143.1 234.6,144 247,139.3 259.3,143.6 271.7,140.3 284,138.1 296.4,141.3 308.8,139.6 321.1,141.6 333.5,152.7 345.8,152.7"/><circle class="v" cx="12.2" cy="140" r="2.6"/><circle class="v" cx="24.5" cy="143.5" r="2.6"/><circle class="v" cx="36.9" cy="138" r="2.6"/><circle class="v" cx="49.2" cy="141.9" r="2.6"/><circle class="v" cx="61.6" cy="142.3" r="2.6"/><circle class="v" cx="74" cy="141.7" r="2.6"/><circle class="v off" cx="86.3" cy="154.3" r="2.6"/><circle class="v" cx="98.7" cy="143.6" r="2.6"/><circle class="v" cx="111" cy="138.4" r="2.6"/><circle class="v" cx="123.4" cy="142.1" r="2.6"/><circle class="v" cx="135.8" cy="137.7" r="2.6"/><circle class="v" cx="148.1" cy="141.3" r="2.6"/><circle class="v" cx="160.5" cy="138.9" r="2.6"/><circle class="v" cx="172.8" cy="137.5" r="2.6"/><circle class="v" cx="185.2" cy="141.1" r="2.6"/><circle class="v" cx="197.5" cy="140.6" r="2.6"/><circle class="v" cx="209.9" cy="139.3" r="2.6"/><circle class="v" cx="222.2" cy="143.1" r="2.6"/><circle class="v" cx="234.6" cy="144" r="2.6"/><circle class="v" cx="247" cy="139.3" r="2.6"/><circle class="v" cx="259.3" cy="143.6" r="2.6"/><circle class="v" cx="271.7" cy="140.3" r="2.6"/><circle class="v" cx="284" cy="138.1" r="2.6"/><circle class="v" cx="296.4" cy="141.3" r="2.6"/><circle class="v" cx="308.8" cy="139.6" r="2.6"/><circle class="v" cx="321.1" cy="141.6" r="2.6"/><circle class="v off" cx="333.5" cy="152.7" r="2.6"/><circle class="v off" cx="345.8" cy="152.7" r="2.6"/><text class="axis strong" x="6" y="183">Resting heart rate</text><rect class="band" x="6" y="198.9" width="346" height="13.6"/><polyline class="vline" points="12.2,207.1 24.5,207.1 36.9,207.1 49.2,207.1 61.6,209.8 74,204.4 86.3,204.4 98.7,209.8 111,207.1 123.4,207.1 135.8,207.1 148.1,204.4 160.5,207.1 172.8,204.4 185.2,204.4 197.5,207.1 209.9,204.4 222.2,207.1 234.6,193.5 247,207.1 259.3,207.1 271.7,196.2 284,209.8 296.4,207.1 308.8,207.1 321.1,207.1 333.5,204.4 345.8,204.4"/><circle class="v" cx="12.2" cy="207.1" r="2.6"/><circle class="v" cx="24.5" cy="207.1" r="2.6"/><circle class="v" cx="36.9" cy="207.1" r="2.6"/><circle class="v" cx="49.2" cy="207.1" r="2.6"/><circle class="v" cx="61.6" cy="209.8" r="2.6"/><circle class="v" cx="74" cy="204.4" r="2.6"/><circle class="v" cx="86.3" cy="204.4" r="2.6"/><circle class="v" cx="98.7" cy="209.8" r="2.6"/><circle class="v" cx="111" cy="207.1" r="2.6"/><circle class="v" cx="123.4" cy="207.1" r="2.6"/><circle class="v" cx="135.8" cy="207.1" r="2.6"/><circle class="v" cx="148.1" cy="204.4" r="2.6"/><circle class="v" cx="160.5" cy="207.1" r="2.6"/><circle class="v" cx="172.8" cy="204.4" r="2.6"/><circle class="v" cx="185.2" cy="204.4" r="2.6"/><circle class="v" cx="197.5" cy="207.1" r="2.6"/><circle class="v" cx="209.9" cy="204.4" r="2.6"/><circle class="v" cx="222.2" cy="207.1" r="2.6"/><circle class="v off" cx="234.6" cy="193.5" r="2.6"/><circle class="v" cx="247" cy="207.1" r="2.6"/><circle class="v" cx="259.3" cy="207.1" r="2.6"/><circle class="v off" cx="271.7" cy="196.2" r="2.6"/><circle class="v" cx="284" cy="209.8" r="2.6"/><circle class="v" cx="296.4" cy="207.1" r="2.6"/><circle class="v" cx="308.8" cy="207.1" r="2.6"/><circle class="v" cx="321.1" cy="207.1" r="2.6"/><circle class="v" cx="333.5" cy="204.4" r="2.6"/><circle class="v" cx="345.8" cy="204.4" r="2.6"/><text class="axis strong" x="6" y="239">Body battery</text><rect class="band" x="6" y="244" width="346" height="23.1"/><polyline class="vline" points="12.2,252.8 24.5,247.2 36.9,251.8 49.2,250 61.6,253.2 74,250.9 86.3,252.3 98.7,253.2 111,248.2 123.4,252.3 135.8,254.6 148.1,252.3 160.5,271.2 172.8,246.8 185.2,250 197.5,250 209.9,253.7 222.2,250.9 234.6,265.7 247,247.7 259.3,254.6 271.7,246.8 284,250.5 296.4,246.3 308.8,252.3 321.1,259.2 333.5,260.2 345.8,261.1"/><circle class="v" cx="12.2" cy="252.8" r="2.6"/><circle class="v" cx="24.5" cy="247.2" r="2.6"/><circle class="v" cx="36.9" cy="251.8" r="2.6"/><circle class="v" cx="49.2" cy="250" r="2.6"/><circle class="v" cx="61.6" cy="253.2" r="2.6"/><circle class="v" cx="74" cy="250.9" r="2.6"/><circle class="v" cx="86.3" cy="252.3" r="2.6"/><circle class="v" cx="98.7" cy="253.2" r="2.6"/><circle class="v" cx="111" cy="248.2" r="2.6"/><circle class="v" cx="123.4" cy="252.3" r="2.6"/><circle class="v" cx="135.8" cy="254.6" r="2.6"/><circle class="v" cx="148.1" cy="252.3" r="2.6"/><circle class="v off" cx="160.5" cy="271.2" r="2.6"/><circle class="v" cx="172.8" cy="246.8" r="2.6"/><circle class="v" cx="185.2" cy="250" r="2.6"/><circle class="v" cx="197.5" cy="250" r="2.6"/><circle class="v" cx="209.9" cy="253.7" r="2.6"/><circle class="v" cx="222.2" cy="250.9" r="2.6"/><circle class="v" cx="234.6" cy="265.7" r="2.6"/><circle class="v" cx="247" cy="247.7" r="2.6"/><circle class="v" cx="259.3" cy="254.6" r="2.6"/><circle class="v" cx="271.7" cy="246.8" r="2.6"/><circle class="v" cx="284" cy="250.5" r="2.6"/><circle class="v" cx="296.4" cy="246.3" r="2.6"/><circle class="v" cx="308.8" cy="252.3" r="2.6"/><circle class="v" cx="321.1" cy="259.2" r="2.6"/><circle class="v" cx="333.5" cy="260.2" r="2.6"/><circle class="v" cx="345.8" cy="261.1" r="2.6"/><line class="week" x1="67.8" x2="67.8" y1="20" y2="286"/><text class="axis" x="70.8" y="298">Jan 25</text><line class="week" x1="154.3" x2="154.3" y1="20" y2="286"/><text class="axis" x="157.3" y="298">Feb 1</text><line class="week" x1="240.8" x2="240.8" y1="20" y2="286"/><text class="axis" x="243.8" y="298">Feb 8</text><line class="week" x1="327.3" x2="327.3" y1="20" y2="286"/></svg>
+</div>
+      <div class="key">
+        <span><span class="dot dot-green"></span>Green</span>
+        <span><span class="dot dot-yellow"></span>Yellow (!)</span>
+        <span><span class="dot dot-red"></span>Red (×)</span>
+        <span><span class="dt off"></span>Signal clearly off</span>
+        <span><span class="sw" style="background: color-mix(in srgb, var(--good) 22%, transparent)"></span>Your range</span>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="days-h">
+      <div class="card-head"><h3 id="days-h">Day by day</h3></div>
+      <p class="small muted">Two signals off make a day red, one makes it yellow. Missing data never counts as off.</p>
+      <ul class="rows rdays">
+        <li class="rday">
+          <span class="dot dot-yellow"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Tue, Feb 16</strong><span class="small strong level-yellow">Yellow</span></div>
+            <p class="small muted">Sleep was short. Your other signals are normal.</p>
+            <div class="sigs num"><span class="sig">HRV 61 ms</span><span class="sig off">Sleep 6 h 05 <b>↓</b></span><span class="sig">Resting 51 bpm</span><span class="sig">Body battery 58</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-yellow"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Mon, Feb 15</strong><span class="small strong level-yellow">Yellow</span></div>
+            <p class="small muted">Sleep was short. Your other signals are normal.</p>
+            <div class="sigs num"><span class="sig">HRV 61 ms</span><span class="sig off">Sleep 6 h 05 <b>↓</b></span><span class="sig">Resting 51 bpm</span><span class="sig">Body battery 60</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-yellow"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Sun, Feb 14</strong><span class="small strong level-yellow">Yellow</span></div>
+            <p class="small muted">HRV is below its normal range. Your other signals are normal.</p>
+            <div class="sigs num"><span class="sig off">HRV 53 ms <b>↓</b></span><span class="sig">Sleep 7 h 23</span><span class="sig">Resting 50 bpm</span><span class="sig">Body battery 62</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-green"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Sat, Feb 13</strong><span class="small strong level-green">Green</span></div>
+            <p class="small muted">Sleep, HRV and resting heart rate are all normal.</p>
+            <div class="sigs num"><span class="sig">HRV 64 ms</span><span class="sig">Sleep 7 h 37</span><span class="sig">Resting 50 bpm</span><span class="sig">Body battery 77</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-green"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Fri, Feb 12</strong><span class="small strong level-green">Green</span></div>
+            <p class="small muted">Sleep, HRV and resting heart rate are all normal.</p>
+            <div class="sigs num"><span class="sig">HRV 67 ms</span><span class="sig">Sleep 7 h 25</span><span class="sig">Resting 50 bpm</span><span class="sig">Body battery 90</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-green"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Thu, Feb 11</strong><span class="small strong level-green">Green</span></div>
+            <p class="small muted">Sleep, HRV and resting heart rate are all normal.</p>
+            <div class="sigs num"><span class="sig">HRV 64 ms</span><span class="sig">Sleep 7 h 47</span><span class="sig">Resting 49 bpm</span><span class="sig">Body battery 81</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-yellow"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Wed, Feb 10</strong><span class="small strong level-yellow">Yellow</span></div>
+            <p class="small muted">Resting heart rate is up. Your other signals are normal.</p>
+            <div class="sigs num"><span class="sig">HRV 64 ms</span><span class="sig">Sleep 7 h 32</span><span class="sig off">Resting 54 bpm <b>↑</b></span><span class="sig">Body battery 89</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-green"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Tue, Feb 9</strong><span class="small strong level-green">Green</span></div>
+            <p class="small muted">Sleep, HRV and resting heart rate are all normal.</p>
+            <div class="sigs num"><span class="sig">HRV 59 ms</span><span class="sig">Sleep 7 h 09</span><span class="sig">Resting 50 bpm</span><span class="sig">Body battery 72</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-green"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Mon, Feb 8</strong><span class="small strong level-green">Green</span></div>
+            <p class="small muted">Sleep, HRV and resting heart rate are all normal.</p>
+            <div class="sigs num"><span class="sig">HRV 69 ms</span><span class="sig">Sleep 7 h 39</span><span class="sig">Resting 50 bpm</span><span class="sig">Body battery 87</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-red"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Sun, Feb 7</strong><span class="small strong level-red">Red</span></div>
+            <p class="small muted">HRV is below its normal range and resting heart rate is up.</p>
+            <div class="sigs num"><span class="sig off">HRV 50 ms <b>↓</b></span><span class="sig">Sleep 7 h 06</span><span class="sig off">Resting 55 bpm <b>↑</b></span><span class="sig">Body battery 48</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-green"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Sat, Feb 6</strong><span class="small strong level-green">Green</span></div>
+            <p class="small muted">Sleep, HRV and resting heart rate are all normal.</p>
+            <div class="sigs num"><span class="sig">HRV 68 ms</span><span class="sig">Sleep 7 h 13</span><span class="sig">Resting 50 bpm</span><span class="sig">Body battery 80</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-green"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Fri, Feb 5</strong><span class="small strong level-green">Green</span></div>
+            <p class="small muted">Sleep, HRV and resting heart rate are all normal.</p>
+            <div class="sigs num"><span class="sig">HRV 65 ms</span><span class="sig">Sleep 7 h 39</span><span class="sig">Resting 51 bpm</span><span class="sig">Body battery 74</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-green"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Thu, Feb 4</strong><span class="small strong level-green">Green</span></div>
+            <p class="small muted">Sleep, HRV and resting heart rate are all normal.</p>
+            <div class="sigs num"><span class="sig">HRV 58 ms</span><span class="sig">Sleep 7 h 30</span><span class="sig">Resting 50 bpm</span><span class="sig">Body battery 82</span></div>
+          </div>
+        </li><li class="rday">
+          <span class="dot dot-green"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>Wed, Feb 3</strong><span class="small strong level-green">Green</span></div>
+            <p class="small muted">Sleep, HRV and resting heart rate are all normal.</p>
+            <div class="sigs num"><span class="sig">HRV 63 ms</span><span class="sig">Sleep 7 h 26</span><span class="sig">Resting 51 bpm</span><span class="sig">Body battery 82</span></div>
+          </div>
+        </li>
+      </ul>
+      <button class="btn btn-block" style="margin-top: var(--s3)" type="button">Show earlier days</button>
+    </section>
+  </div>
+</main>
+</div>
+</section>
+<section class="state" data-state="partial" data-title="Partial data: nothing from last night, and a watch that doesn’t record stress or SpO2">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html" aria-current="page"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+<div class="page-head">
+    <div>
+      <h1>Health</h1>
+      <p>Tuesday, February 16 · nothing from last night yet</p>
+    </div>
+    <span class="muted small">From Garmin · synced 7:10</span>
+  </div>
+  <div class="banner banner-info" style="margin-bottom: var(--s4)">
+    <i class="i i-info"></i>
+    <div class="banner-body">
+      <strong>No data from last night</strong>
+      <span>Garmin sent nothing overnight: the watch probably wasn’t worn. Cards show the latest night instead, marked with its date, and gaps stay empty: nothing is filled in.</span>
+    </div>
+  </div>
+  <section class="card ready-card" aria-labelledby="ready-h">
+    <div class="card-head"><h3 id="ready-h">Readiness</h3><a class="small" href="health.html?state=readiness">History</a></div>
+    <div class="ready-grid">
+      <div class="readiness">
+          <span class="light" style="background: var(--surface-2); color: var(--muted)"><i class="i i-heart"></i></span>
+          <div>
+            <div class="strong">No readiness today</div>
+            <p class="small muted">Nothing was recorded last night, so there is nothing to judge. Yesterday was green.</p>
+          </div>
+        </div>
+      <div>
+        <div class="ready-days" aria-label="Readiness, last 14 days"><span class="day" title="Wed, Feb 3: green"><span class="dot dot-green"></span><span class="num">3</span></span><span class="day" title="Thu, Feb 4: green"><span class="dot dot-green"></span><span class="num">4</span></span><span class="day" title="Fri, Feb 5: green"><span class="dot dot-green"></span><span class="num">5</span></span><span class="day" title="Sat, Feb 6: green"><span class="dot dot-green"></span><span class="num">6</span></span><span class="day" title="Sun, Feb 7: red"><span class="dot dot-red"></span><span class="num">7</span></span><span class="day" title="Mon, Feb 8: green"><span class="dot dot-green"></span><span class="num">8</span></span><span class="day" title="Tue, Feb 9: green"><span class="dot dot-green"></span><span class="num">9</span></span><span class="day" title="Wed, Feb 10: yellow"><span class="dot dot-yellow"></span><span class="num">10</span></span><span class="day" title="Thu, Feb 11: green"><span class="dot dot-green"></span><span class="num">11</span></span><span class="day" title="Fri, Feb 12: green"><span class="dot dot-green"></span><span class="num">12</span></span><span class="day" title="Sat, Feb 13: green"><span class="dot dot-green"></span><span class="num">13</span></span><span class="day" title="Sun, Feb 14: yellow"><span class="dot dot-yellow"></span><span class="num">14</span></span><span class="day" title="Mon, Feb 15: yellow"><span class="dot dot-yellow"></span><span class="num">15</span></span><span class="day" title="Tue, Feb 16: no data"><span class="dot dot-none"></span><span class="num">16</span></span></div>
+        <p class="xsmall muted" style="margin-top: var(--s1)">Last 14 days · Feb 3 – 16</p>
+      </div>
+    </div>
+  </section>
+  <div class="metrics">
+    <a class="card metric " href="health.html?state=metric">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Overnight HRV</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">62 <small>ms</small></span><span class="badge badge-outline">Feb 15</span></div>
+  <p class="small muted num">No data last night</p><p class="small muted num">Your <span class="nowrap">range 55–72</span> · baseline 63</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="HRV, last 28 days"><rect class="band" x="0" y="10.4" width="244" height="24.9" rx="3"/><rect class="gap" x="17.1" y="0" width="8.7" height="56"/><rect class="gap" x="25.9" y="0" width="8.7" height="56"/><rect class="gap" x="34.6" y="0" width="8.7" height="56"/><rect class="gap" x="43.3" y="0" width="8.7" height="56"/><rect class="gap" x="52.1" y="0" width="8.7" height="56"/><rect class="gap" x="60.8" y="0" width="8.7" height="56"/><rect class="gap" x="235.6" y="0" width="8.7" height="56"/><polyline class="sline" points="4,26.5 12.7,17.7"/><polyline class="sline" points="73.9,29.5 82.7,17.7 91.4,22.1 100.1,30.9 108.9,20.7 117.6,25.1 126.4,23.6 135.1,30.9 143.9,20.7 152.6,16.3 161.3,42.7 170.1,14.8 178.8,29.5 187.6,22.1 196.3,22.1 205,17.7 213.8,22.1 222.5,38.3 231.3,26.5"/><circle class="soff" cx="161.3" cy="42.7" r="3"/><circle class="soff" cx="222.5" cy="38.3" r="3"/><circle class="slast" cx="231.3" cy="26.5" r="3.5"/></svg>
+</a><a class="card metric " href="health.html?state=gap">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Resting heart rate</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">51 <small>bpm</small></span><span class="badge badge-outline">Feb 15</span></div>
+  <p class="small muted num">No data last night</p><p class="small muted num">Your <span class="nowrap">range 48–53</span> · baseline 50</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Resting heart rate, last 28 days"><rect class="band" x="0" y="22" width="244" height="20" rx="3"/><rect class="gap" x="17.1" y="0" width="8.7" height="56"/><rect class="gap" x="25.9" y="0" width="8.7" height="56"/><rect class="gap" x="34.6" y="0" width="8.7" height="56"/><rect class="gap" x="43.3" y="0" width="8.7" height="56"/><rect class="gap" x="52.1" y="0" width="8.7" height="56"/><rect class="gap" x="60.8" y="0" width="8.7" height="56"/><rect class="gap" x="235.6" y="0" width="8.7" height="56"/><polyline class="sline" points="4,34 12.7,34"/><polyline class="sline" points="73.9,34 82.7,34 91.4,34 100.1,30 108.9,34 117.6,30 126.4,30 135.1,34 143.9,30 152.6,34 161.3,14 170.1,34 178.8,34 187.6,18 196.3,38 205,34 213.8,34 222.5,34 231.3,30"/><circle class="soff" cx="161.3" cy="14" r="3"/><circle class="soff" cx="187.6" cy="18" r="3"/><circle class="slast" cx="231.3" cy="30" r="3.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-rest"></i>Sleep</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">6 h 05</span><span class="badge badge-outline">Feb 15</span></div>
+  <p class="small muted num">No sleep recorded last night</p><p class="small muted num">Usual 7 h 30</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Sleep, last 28 days"><rect class="band" x="0" y="6" width="244" height="25.1" rx="3"/><rect class="gap" x="17.1" y="0" width="8.7" height="56"/><rect class="gap" x="25.9" y="0" width="8.7" height="56"/><rect class="gap" x="34.6" y="0" width="8.7" height="56"/><rect class="gap" x="43.3" y="0" width="8.7" height="56"/><rect class="gap" x="52.1" y="0" width="8.7" height="56"/><rect class="gap" x="60.8" y="0" width="8.7" height="56"/><rect class="gap" x="235.6" y="0" width="8.7" height="56"/><rect class="sbar" x="1.4" y="17.8" width="5.2" height="32.2" rx="1"/><rect class="sbar" x="10.1" y="22.8" width="5.2" height="27.2" rx="1"/><rect class="sbar" x="71.3" y="15.3" width="5.2" height="34.7" rx="1"/><rect class="sbar" x="80.1" y="20.9" width="5.2" height="29.1" rx="1"/><rect class="sbar" x="88.8" y="14.4" width="5.2" height="35.6" rx="1"/><rect class="sbar" x="97.5" y="19.7" width="5.2" height="30.3" rx="1"/><rect class="sbar" x="106.3" y="16.1" width="5.2" height="33.9" rx="1"/><rect class="sbar" x="115" y="14" width="5.2" height="36" rx="1"/><rect class="sbar" x="123.8" y="19.3" width="5.2" height="30.7" rx="1"/><rect class="sbar" x="132.5" y="18.6" width="5.2" height="31.4" rx="1"/><rect class="sbar" x="141.2" y="16.8" width="5.2" height="33.2" rx="1"/><rect class="sbar" x="150" y="22.2" width="5.2" height="27.8" rx="1"/><rect class="sbar" x="158.7" y="23.6" width="5.2" height="26.4" rx="1"/><rect class="sbar" x="167.5" y="16.7" width="5.2" height="33.3" rx="1"/><rect class="sbar" x="176.2" y="23.1" width="5.2" height="26.9" rx="1"/><rect class="sbar" x="184.9" y="18.2" width="5.2" height="31.8" rx="1"/><rect class="sbar" x="193.7" y="15" width="5.2" height="35" rx="1"/><rect class="sbar" x="202.4" y="19.6" width="5.2" height="30.4" rx="1"/><rect class="sbar" x="211.2" y="17.2" width="5.2" height="32.8" rx="1"/><rect class="sbar" x="219.9" y="20.1" width="5.2" height="29.9" rx="1"/><rect class="sbar" x="228.6" y="36.4" width="5.2" height="13.6" rx="1"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-hard"></i>Body battery</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">— </span></div>
+  <p class="small muted num">No morning value yet</p><p class="small muted num"><span class="nowrap">Yesterday 21–60</span> · usual <span class="nowrap">morning 72–90</span></p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Body battery, high and low, last 28 days"><rect class="gap" x="17.1" y="0" width="8.7" height="56"/><rect class="gap" x="25.9" y="0" width="8.7" height="56"/><rect class="gap" x="34.6" y="0" width="8.7" height="56"/><rect class="gap" x="43.3" y="0" width="8.7" height="56"/><rect class="gap" x="52.1" y="0" width="8.7" height="56"/><rect class="gap" x="60.8" y="0" width="8.7" height="56"/><rect class="gap" x="235.6" y="0" width="8.7" height="56"/><rect class="sbar" x="1.9" y="16.6" width="4.2" height="23.3" rx="1.5"/><rect class="sbar" x="10.6" y="11.3" width="4.2" height="25.1" rx="1.5"/><rect class="sbar" x="71.8" y="12.2" width="4.2" height="29.9" rx="1.5"/><rect class="sbar" x="80.6" y="16.1" width="4.2" height="20.7" rx="1.5"/><rect class="sbar" x="89.3" y="18.3" width="4.2" height="18" rx="1.5"/><rect class="sbar" x="98" y="16.1" width="4.2" height="23.8" rx="1.5"/><rect class="sbar" x="106.8" y="34.2" width="4.2" height="5.7" rx="1.5"/><rect class="sbar" x="115.5" y="10.8" width="4.2" height="26.8" rx="1.5"/><rect class="sbar" x="124.3" y="13.9" width="4.2" height="28.2" rx="1.5"/><rect class="sbar" x="133" y="13.9" width="4.2" height="22.9" rx="1.5"/><rect class="sbar" x="141.7" y="17.4" width="4.2" height="23.3" rx="1.5"/><rect class="sbar" x="150.5" y="14.8" width="4.2" height="24.2" rx="1.5"/><rect class="sbar" x="159.2" y="28.9" width="4.2" height="9.2" rx="1.5"/><rect class="sbar" x="168" y="11.7" width="4.2" height="29" rx="1.5"/><rect class="sbar" x="176.7" y="18.3" width="4.2" height="18" rx="1.5"/><rect class="sbar" x="185.4" y="10.8" width="4.2" height="30.8" rx="1.5"/><rect class="sbar" x="194.2" y="14.4" width="4.2" height="21.6" rx="1.5"/><rect class="sbar" x="202.9" y="10.4" width="4.2" height="26" rx="1.5"/><rect class="sbar" x="211.7" y="16.1" width="4.2" height="22" rx="1.5"/><rect class="sbar" x="220.4" y="22.7" width="4.2" height="13.6" rx="1.5"/><rect class="sbar" x="229.2" y="23.6" width="4.2" height="17.2" rx="1.5"/></svg>
+</a><a class="card metric missing" href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-today"></i>Stress</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">—</span></div>
+  <p class="small muted num">Your watch doesn’t record stress.</p>
+  
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-season"></i>VO2 max</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num"><span class="s-run sport">Run</span> 51</span></div>
+  <p class="small muted num">Bike: no estimate. It needs a power meter.</p><p class="small muted num">Run +1 in 4 weeks</p>
+  
+</a><a class="card metric missing" href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Pulse ox (SpO2)</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">—</span></div>
+  <p class="small muted num">Your watch doesn’t record SpO2.</p>
+  
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-run"></i>Steps</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">9,840</span></div>
+  <p class="small muted num">Yesterday · 7-day average 10,900</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Steps, last 28 days"><rect class="gap" x="17.1" y="0" width="8.7" height="56"/><rect class="gap" x="25.9" y="0" width="8.7" height="56"/><rect class="gap" x="34.6" y="0" width="8.7" height="56"/><rect class="gap" x="43.3" y="0" width="8.7" height="56"/><rect class="gap" x="52.1" y="0" width="8.7" height="56"/><rect class="gap" x="60.8" y="0" width="8.7" height="56"/><rect class="sbar" x="1.4" y="8.8" width="5.2" height="41.2" rx="1"/><rect class="sbar" x="10.1" y="10.3" width="5.2" height="39.7" rx="1"/><rect class="sbar" x="71.3" y="22.5" width="5.2" height="27.5" rx="1"/><rect class="sbar" x="80.1" y="18.3" width="5.2" height="31.7" rx="1"/><rect class="sbar" x="88.8" y="11.3" width="5.2" height="38.7" rx="1"/><rect class="sbar" x="97.5" y="16.2" width="5.2" height="33.8" rx="1"/><rect class="sbar" x="106.3" y="8.7" width="5.2" height="41.3" rx="1"/><rect class="sbar" x="115" y="10.6" width="5.2" height="39.4" rx="1"/><rect class="sbar" x="123.8" y="14.4" width="5.2" height="35.6" rx="1"/><rect class="sbar" x="132.5" y="19.8" width="5.2" height="30.2" rx="1"/><rect class="sbar" x="141.2" y="12.8" width="5.2" height="37.2" rx="1"/><rect class="sbar" x="150" y="21.6" width="5.2" height="28.4" rx="1"/><rect class="sbar" x="158.7" y="23.9" width="5.2" height="26.1" rx="1"/><rect class="sbar" x="167.5" y="9.8" width="5.2" height="40.2" rx="1"/><rect class="sbar" x="176.2" y="11.5" width="5.2" height="38.5" rx="1"/><rect class="sbar" x="184.9" y="14.6" width="5.2" height="35.4" rx="1"/><rect class="sbar" x="193.7" y="15.7" width="5.2" height="34.3" rx="1"/><rect class="sbar" x="202.4" y="10.9" width="5.2" height="39.1" rx="1"/><rect class="sbar" x="211.2" y="9.8" width="5.2" height="40.2" rx="1"/><rect class="sbar" x="219.9" y="12.8" width="5.2" height="37.2" rx="1"/><rect class="sbar" x="228.6" y="19.1" width="5.2" height="30.9" rx="1"/></svg>
+</a>
+  </div>
+  <p class="xsmall muted foot">Your range is the middle of your own last 60 days; a baseline is the average of the last 7. This page shows what your watch recorded. It isn’t medical advice.</p>
+</main>
+</div>
+</section>
+<section class="state" data-state="gap" data-title="A gap in the data: resting heart rate over 3 months with days the watch wasn’t worn">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html" aria-current="page"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+<a class="back" href="health.html"><i class="i i-chevron-left"></i>Health</a>
+  <div class="page-head">
+    <div>
+      <h1>Resting heart rate</h1>
+      <p>Lowest heart rate of the day, from Garmin · November 18 – February 16</p>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="Period"><span>7 days</span><span>4 weeks</span><span aria-checked="true">3 months</span><span>Season</span></div>
+  </div>
+
+  <div class="stats top">
+    <div class="card stat"><span class="label">Latest · Feb 15</span><span class="value num">51 <small>bpm</small></span><span class="muted small">No data last night</span></div>
+    <div class="card stat"><span class="label">Baseline</span><span class="value num">50 <small>bpm</small></span><span class="muted small">3 months ago 50</span></div>
+    <div class="card stat"><span class="label">Your range</span><span class="value num">48–53 <small>bpm</small></span><span class="muted small">From the last 60 days</span></div>
+    <div class="card stat"><span class="label">Days without data</span><span class="value num">7 <small>of 91</small></span><span class="muted small">Jan 22–27 and last night</span></div>
+  </div>
+
+  <section class="card" aria-labelledby="rhr-h">
+    <div class="card-head"><h3 id="rhr-h">Each day, with the day’s training</h3><span class="muted small">Hard days: a hard session or a game</span></div>
+    <div class="desktop-only">
+<svg class="chart" viewBox="0 0 1100 330" role="img" aria-label="Resting heart rate, last 3 months, with training load"><line class="grid" x1="44" x2="1092" y1="202" y2="202"/><text class="axis" x="38" y="206" text-anchor="end">46</text><line class="grid" x1="44" x2="1092" y1="138" y2="138"/><text class="axis" x="38" y="142" text-anchor="end">50</text><line class="grid" x1="44" x2="1092" y1="74" y2="74"/><text class="axis" x="38" y="78" text-anchor="end">54</text><rect class="band" x="44" y="90" width="1048" height="80"/><rect class="gap" x="792.6" y="10" width="69.1" height="298"/><text class="axis gap-label" x="827.1" y="24" text-anchor="middle">No data</text><rect class="gap" x="1080.5" y="10" width="11.5" height="298"/><polyline class="base" points="49.8,122 61.3,122 72.8,127.3 84.3,130 95.8,128.4 107.3,130 118.9,133.4 130.4,138 141.9,142.6 153.4,144.9 164.9,144.9 176.4,147.1 188,147.1 199.5,142.6 211,140.3 222.5,140.3 234,135.7 245.5,135.7 257.1,138 268.6,135.7 280.1,135.7 291.6,135.7 303.1,135.7 314.6,138 326.2,135.7 337.7,131.1 349.2,131.1 360.7,135.7 372.2,135.7 383.7,133.4 395.3,133.4 406.8,135.7 418.3,138 429.8,142.6 441.3,140.3 452.8,140.3 464.4,140.3 475.9,140.3 487.4,138 498.9,140.3 510.4,138 521.9,138 533.5,135.7 545,135.7 556.5,135.7 568,135.7 579.5,133.4 591,133.4 602.5,133.4 614.1,135.7 625.6,138 637.1,140.3 648.6,142.6 660.1,140.3 671.6,142.6 683.2,142.6 694.7,142.6 706.2,140.3 717.7,138 729.2,138 740.7,140.3 752.3,135.7 763.8,135.7 775.3,135.7 786.8,135.7"/><polyline class="base" points="867.4,138 878.9,138 890.5,138 902,134 913.5,134.8 925,132.7 936.5,131.1 948,131.1 959.6,128.9 971.1,128.9 982.6,119.7 994.1,119.7 1005.6,122 1017.1,115.1 1028.7,117.4 1040.2,119.7 1051.7,119.7 1063.2,131.1 1074.7,128.9"/><polyline class="vline" points="49.8,122 61.3,122 72.8,138 84.3,138 95.8,122 107.3,138 118.9,154 130.4,154 141.9,154 153.4,154 164.9,138 176.4,138 188,138 199.5,122 211,138 222.5,154 234,122 245.5,138 257.1,154 268.6,122 280.1,122 291.6,138 303.1,154 314.6,138 326.2,122 337.7,122 349.2,122 360.7,154 372.2,138 383.7,138 395.3,138 406.8,138 418.3,138 429.8,154 441.3,138 452.8,138 464.4,138 475.9,138 487.4,122 498.9,154 510.4,138 521.9,138 533.5,122 545,138 556.5,138 568,122 579.5,138 591,138 602.5,138 614.1,138 625.6,154 637.1,154 648.6,138 660.1,122 671.6,154 683.2,138 694.7,138 706.2,138 717.7,138 729.2,138 740.7,138 752.3,122 763.8,138 775.3,138 786.8,138"/><polyline class="vline" points="867.4,138 878.9,138 890.5,138 902,122 913.5,138 925,122 936.5,122 948,138 959.6,122 971.1,138 982.6,58 994.1,138 1005.6,138 1017.1,74 1028.7,154 1040.2,138 1051.7,138 1063.2,138 1074.7,122"/><circle class="v" cx="49.8" cy="122" r="2.2"/><circle class="v" cx="61.3" cy="122" r="2.2"/><circle class="v" cx="72.8" cy="138" r="2.2"/><circle class="v" cx="84.3" cy="138" r="2.2"/><circle class="v" cx="95.8" cy="122" r="2.2"/><circle class="v" cx="107.3" cy="138" r="2.2"/><circle class="v" cx="118.9" cy="154" r="2.2"/><circle class="v" cx="130.4" cy="154" r="2.2"/><circle class="v" cx="141.9" cy="154" r="2.2"/><circle class="v" cx="153.4" cy="154" r="2.2"/><circle class="v" cx="164.9" cy="138" r="2.2"/><circle class="v" cx="176.4" cy="138" r="2.2"/><circle class="v" cx="188" cy="138" r="2.2"/><circle class="v" cx="199.5" cy="122" r="2.2"/><circle class="v" cx="211" cy="138" r="2.2"/><circle class="v" cx="222.5" cy="154" r="2.2"/><circle class="v" cx="234" cy="122" r="2.2"/><circle class="v" cx="245.5" cy="138" r="2.2"/><circle class="v" cx="257.1" cy="154" r="2.2"/><circle class="v" cx="268.6" cy="122" r="2.2"/><circle class="v" cx="280.1" cy="122" r="2.2"/><circle class="v" cx="291.6" cy="138" r="2.2"/><circle class="v" cx="303.1" cy="154" r="2.2"/><circle class="v" cx="314.6" cy="138" r="2.2"/><circle class="v" cx="326.2" cy="122" r="2.2"/><circle class="v" cx="337.7" cy="122" r="2.2"/><circle class="v" cx="349.2" cy="122" r="2.2"/><circle class="v" cx="360.7" cy="154" r="2.2"/><circle class="v" cx="372.2" cy="138" r="2.2"/><circle class="v" cx="383.7" cy="138" r="2.2"/><circle class="v" cx="395.3" cy="138" r="2.2"/><circle class="v" cx="406.8" cy="138" r="2.2"/><circle class="v" cx="418.3" cy="138" r="2.2"/><circle class="v" cx="429.8" cy="154" r="2.2"/><circle class="v" cx="441.3" cy="138" r="2.2"/><circle class="v" cx="452.8" cy="138" r="2.2"/><circle class="v" cx="464.4" cy="138" r="2.2"/><circle class="v" cx="475.9" cy="138" r="2.2"/><circle class="v" cx="487.4" cy="122" r="2.2"/><circle class="v" cx="498.9" cy="154" r="2.2"/><circle class="v" cx="510.4" cy="138" r="2.2"/><circle class="v" cx="521.9" cy="138" r="2.2"/><circle class="v" cx="533.5" cy="122" r="2.2"/><circle class="v" cx="545" cy="138" r="2.2"/><circle class="v" cx="556.5" cy="138" r="2.2"/><circle class="v" cx="568" cy="122" r="2.2"/><circle class="v" cx="579.5" cy="138" r="2.2"/><circle class="v" cx="591" cy="138" r="2.2"/><circle class="v" cx="602.5" cy="138" r="2.2"/><circle class="v" cx="614.1" cy="138" r="2.2"/><circle class="v" cx="625.6" cy="154" r="2.2"/><circle class="v" cx="637.1" cy="154" r="2.2"/><circle class="v" cx="648.6" cy="138" r="2.2"/><circle class="v" cx="660.1" cy="122" r="2.2"/><circle class="v" cx="671.6" cy="154" r="2.2"/><circle class="v" cx="683.2" cy="138" r="2.2"/><circle class="v" cx="694.7" cy="138" r="2.2"/><circle class="v" cx="706.2" cy="138" r="2.2"/><circle class="v" cx="717.7" cy="138" r="2.2"/><circle class="v" cx="729.2" cy="138" r="2.2"/><circle class="v" cx="740.7" cy="138" r="2.2"/><circle class="v" cx="752.3" cy="122" r="2.2"/><circle class="v" cx="763.8" cy="138" r="2.2"/><circle class="v" cx="775.3" cy="138" r="2.2"/><circle class="v" cx="786.8" cy="138" r="2.2"/><circle class="v" cx="867.4" cy="138" r="2.2"/><circle class="v" cx="878.9" cy="138" r="2.2"/><circle class="v" cx="890.5" cy="138" r="2.2"/><circle class="v" cx="902" cy="122" r="2.2"/><circle class="v" cx="913.5" cy="138" r="2.2"/><circle class="v" cx="925" cy="122" r="2.2"/><circle class="v" cx="936.5" cy="122" r="2.2"/><circle class="v" cx="948" cy="138" r="2.2"/><circle class="v" cx="959.6" cy="122" r="2.2"/><circle class="v" cx="971.1" cy="138" r="2.2"/><circle class="v off" cx="982.6" cy="58" r="2.2"/><circle class="v" cx="994.1" cy="138" r="2.2"/><circle class="v" cx="1005.6" cy="138" r="2.2"/><circle class="v off" cx="1017.1" cy="74" r="2.2"/><circle class="v" cx="1028.7" cy="154" r="2.2"/><circle class="v" cx="1040.2" cy="138" r="2.2"/><circle class="v" cx="1051.7" cy="138" r="2.2"/><circle class="v" cx="1063.2" cy="138" r="2.2"/><circle class="v" cx="1074.7" cy="122" r="2.2"/><text class="axis" x="44" y="249">Training load</text><rect class="load" x="46.2" y="296.6" width="7.1" height="11.4" rx="1"/><rect class="load hard" x="57.7" y="282.8" width="7.1" height="25.2" rx="1"/><rect class="load" x="69.2" y="297.3" width="7.1" height="10.7" rx="1"/><rect class="load hard" x="80.7" y="268.5" width="7.1" height="39.5" rx="1"/><rect class="load" x="92.3" y="288.2" width="7.1" height="19.8" rx="1"/><rect class="load" x="103.8" y="300.2" width="7.1" height="7.8" rx="1"/><rect class="load hard" x="115.3" y="286.2" width="7.1" height="21.8" rx="1"/><rect class="load" x="126.8" y="294.2" width="7.1" height="13.8" rx="1"/><rect class="load hard" x="138.3" y="281.5" width="7.1" height="26.5" rx="1"/><rect class="load" x="149.8" y="296.3" width="7.1" height="11.7" rx="1"/><rect class="load hard" x="161.4" y="270" width="7.1" height="38" rx="1"/><rect class="load" x="172.9" y="292.4" width="7.1" height="15.6" rx="1"/><rect class="load" x="184.4" y="304.1" width="7.1" height="3.9" rx="1"/><rect class="load hard" x="195.9" y="284.3" width="7.1" height="23.7" rx="1"/><rect class="load" x="207.4" y="290.6" width="7.1" height="17.4" rx="1"/><rect class="load hard" x="218.9" y="283.6" width="7.1" height="24.4" rx="1"/><rect class="load" x="230.5" y="299.4" width="7.1" height="8.6" rx="1"/><rect class="load hard" x="242" y="270" width="7.1" height="38" rx="1"/><rect class="load" x="253.5" y="292.1" width="7.1" height="15.9" rx="1"/><rect class="load" x="265" y="303.1" width="7.1" height="4.9" rx="1"/><rect class="load hard" x="276.5" y="280.7" width="7.1" height="27.3" rx="1"/><rect class="load" x="288" y="292.1" width="7.1" height="15.9" rx="1"/><rect class="load hard" x="299.6" y="286.2" width="7.1" height="21.8" rx="1"/><rect class="load" x="311.1" y="301.2" width="7.1" height="6.8" rx="1"/><rect class="load hard" x="322.6" y="270.6" width="7.1" height="37.4" rx="1"/><rect class="load" x="334.1" y="288.8" width="7.1" height="19.2" rx="1"/><rect class="load" x="345.6" y="300.7" width="7.1" height="7.3" rx="1"/><rect class="load hard" x="357.1" y="285.4" width="7.1" height="22.6" rx="1"/><rect class="load" x="368.6" y="294.5" width="7.1" height="13.5" rx="1"/><rect class="load hard" x="380.2" y="285.6" width="7.1" height="22.4" rx="1"/><rect class="load" x="391.7" y="300.2" width="7.1" height="7.8" rx="1"/><rect class="load hard" x="403.2" y="269.5" width="7.1" height="38.5" rx="1"/><rect class="load" x="414.7" y="290.3" width="7.1" height="17.7" rx="1"/><rect class="load" x="426.2" y="304.1" width="7.1" height="3.9" rx="1"/><rect class="load hard" x="437.7" y="285.4" width="7.1" height="22.6" rx="1"/><rect class="load" x="449.3" y="296.3" width="7.1" height="11.7" rx="1"/><rect class="load hard" x="460.8" y="286.4" width="7.1" height="21.6" rx="1"/><rect class="load" x="472.3" y="299.7" width="7.1" height="8.3" rx="1"/><rect class="load hard" x="483.8" y="266.1" width="7.1" height="41.9" rx="1"/><rect class="load" x="495.3" y="290.1" width="7.1" height="17.9" rx="1"/><rect class="load" x="506.8" y="304.4" width="7.1" height="3.6" rx="1"/><rect class="load hard" x="518.4" y="284.9" width="7.1" height="23.1" rx="1"/><rect class="load" x="529.9" y="295.5" width="7.1" height="12.5" rx="1"/><rect class="load hard" x="541.4" y="287.7" width="7.1" height="20.3" rx="1"/><rect class="load" x="552.9" y="296.6" width="7.1" height="11.4" rx="1"/><rect class="load hard" x="564.4" y="271.3" width="7.1" height="36.7" rx="1"/><rect class="load" x="575.9" y="292.7" width="7.1" height="15.3" rx="1"/><rect class="load" x="587.5" y="299.7" width="7.1" height="8.3" rx="1"/><rect class="load hard" x="599" y="283" width="7.1" height="25" rx="1"/><rect class="load" x="610.5" y="296" width="7.1" height="12" rx="1"/><rect class="load hard" x="622" y="282.5" width="7.1" height="25.5" rx="1"/><rect class="load" x="633.5" y="298.6" width="7.1" height="9.4" rx="1"/><rect class="load hard" x="645" y="270.6" width="7.1" height="37.4" rx="1"/><rect class="load" x="656.6" y="288.2" width="7.1" height="19.8" rx="1"/><rect class="load" x="668.1" y="300.7" width="7.1" height="7.3" rx="1"/><rect class="load hard" x="679.6" y="281.2" width="7.1" height="26.8" rx="1"/><rect class="load" x="691.1" y="291.1" width="7.1" height="16.9" rx="1"/><rect class="load hard" x="702.6" y="282.5" width="7.1" height="25.5" rx="1"/><rect class="load" x="714.1" y="298.9" width="7.1" height="9.1" rx="1"/><rect class="load hard" x="725.7" y="270" width="7.1" height="38" rx="1"/><rect class="load" x="737.2" y="286.9" width="7.1" height="21.1" rx="1"/><rect class="load" x="748.7" y="300.7" width="7.1" height="7.3" rx="1"/><rect class="load hard" x="760.2" y="281.7" width="7.1" height="26.3" rx="1"/><rect class="load" x="771.7" y="293.7" width="7.1" height="14.3" rx="1"/><rect class="load hard" x="783.2" y="285.6" width="7.1" height="22.4" rx="1"/><rect class="load" x="794.8" y="299.4" width="7.1" height="8.6" rx="1"/><rect class="load hard" x="806.3" y="268.7" width="7.1" height="39.3" rx="1"/><rect class="load" x="817.8" y="291.9" width="7.1" height="16.1" rx="1"/><rect class="load" x="829.3" y="304.4" width="7.1" height="3.6" rx="1"/><rect class="load hard" x="840.8" y="284.6" width="7.1" height="23.4" rx="1"/><rect class="load" x="852.3" y="294.7" width="7.1" height="13.3" rx="1"/><rect class="load hard" x="863.9" y="281.7" width="7.1" height="26.3" rx="1"/><rect class="load" x="875.4" y="298.6" width="7.1" height="9.4" rx="1"/><rect class="load hard" x="886.9" y="266.9" width="7.1" height="41.1" rx="1"/><rect class="load" x="898.4" y="286.7" width="7.1" height="21.3" rx="1"/><rect class="load" x="909.9" y="303.1" width="7.1" height="4.9" rx="1"/><rect class="load hard" x="921.4" y="280.7" width="7.1" height="27.3" rx="1"/><rect class="load" x="933" y="295.5" width="7.1" height="12.5" rx="1"/><rect class="load hard" x="944.5" y="284.9" width="7.1" height="23.1" rx="1"/><rect class="load" x="956" y="297.3" width="7.1" height="10.7" rx="1"/><rect class="load hard" x="967.5" y="257.3" width="7.1" height="50.7" rx="1"/><rect class="load" x="979" y="291.4" width="7.1" height="16.6" rx="1"/><rect class="load" x="990.5" y="299.9" width="7.1" height="8.1" rx="1"/><rect class="load hard" x="1002.1" y="284.9" width="7.1" height="23.1" rx="1"/><rect class="load" x="1013.6" y="293.2" width="7.1" height="14.8" rx="1"/><rect class="load hard" x="1025.1" y="283.8" width="7.1" height="24.2" rx="1"/><rect class="load" x="1036.6" y="297.1" width="7.1" height="10.9" rx="1"/><rect class="load hard" x="1048.1" y="262.5" width="7.1" height="45.5" rx="1"/><rect class="load" x="1059.6" y="288.2" width="7.1" height="19.8" rx="1"/><rect class="load" x="1071.2" y="304.1" width="7.1" height="3.9" rx="1"/><line class="grid" x1="44" x2="1092" y1="308" y2="308"/><text class="axis" x="107.3" y="324" text-anchor="middle">Nov 23</text><text class="axis" x="268.6" y="324" text-anchor="middle">Dec 7</text><text class="axis" x="429.8" y="324" text-anchor="middle">Dec 21</text><text class="axis" x="591" y="324" text-anchor="middle">Jan 4</text><text class="axis" x="752.3" y="324" text-anchor="middle">Jan 18</text><text class="axis" x="913.5" y="324" text-anchor="middle">Feb 1</text><text class="axis" x="1074.7" y="324" text-anchor="middle">Feb 15</text></svg>
+</div><div class="phone-only">
+<svg class="chart" viewBox="0 0 358 260" role="img" aria-label="Resting heart rate, last 3 months, with training load"><line class="grid" x1="34" x2="350" y1="152.3" y2="152.3"/><text class="axis" x="28" y="156.3" text-anchor="end">46</text><line class="grid" x1="34" x2="350" y1="104.9" y2="104.9"/><text class="axis" x="28" y="108.9" text-anchor="end">50</text><line class="grid" x1="34" x2="350" y1="57.4" y2="57.4"/><text class="axis" x="28" y="61.4" text-anchor="end">54</text><rect class="band" x="34" y="69.3" width="316" height="59.3"/><rect class="gap" x="259.7" y="10" width="20.8" height="228"/><rect class="gap" x="346.5" y="10" width="3.5" height="228"/><polyline class="base" points="35.7,93 39.2,93 42.7,97 46.2,98.9 49.6,97.7 53.1,98.9 56.6,101.5 60,104.9 63.5,108.2 67,109.9 70.5,109.9 73.9,111.6 77.4,111.6 80.9,108.2 84.4,106.6 87.8,106.6 91.3,103.2 94.8,103.2 98.2,104.9 101.7,103.2 105.2,103.2 108.7,103.2 112.1,103.2 115.6,104.9 119.1,103.2 122.5,99.8 126,99.8 129.5,103.2 133,103.2 136.4,101.5 139.9,101.5 143.4,103.2 146.9,104.9 150.3,108.2 153.8,106.6 157.3,106.6 160.7,106.6 164.2,106.6 167.7,104.9 171.2,106.6 174.6,104.9 178.1,104.9 181.6,103.2 185.1,103.2 188.5,103.2 192,103.2 195.5,101.5 198.9,101.5 202.4,101.5 205.9,103.2 209.4,104.9 212.8,106.6 216.3,108.2 219.8,106.6 223.3,108.2 226.7,108.2 230.2,108.2 233.7,106.6 237.1,104.9 240.6,104.9 244.1,106.6 247.6,103.2 251,103.2 254.5,103.2 258,103.2"/><polyline class="base" points="282.3,104.9 285.8,104.9 289.2,104.9 292.7,101.9 296.2,102.5 299.6,100.9 303.1,99.8 306.6,99.8 310.1,98.1 313.5,98.1 317,91.3 320.5,91.3 324,93 327.4,87.9 330.9,89.6 334.4,91.3 337.8,91.3 341.3,99.8 344.8,98.1"/><polyline class="vline" points="35.7,93 39.2,93 42.7,104.9 46.2,104.9 49.6,93 53.1,104.9 56.6,116.7 60,116.7 63.5,116.7 67,116.7 70.5,104.9 73.9,104.9 77.4,104.9 80.9,93 84.4,104.9 87.8,116.7 91.3,93 94.8,104.9 98.2,116.7 101.7,93 105.2,93 108.7,104.9 112.1,116.7 115.6,104.9 119.1,93 122.5,93 126,93 129.5,116.7 133,104.9 136.4,104.9 139.9,104.9 143.4,104.9 146.9,104.9 150.3,116.7 153.8,104.9 157.3,104.9 160.7,104.9 164.2,104.9 167.7,93 171.2,116.7 174.6,104.9 178.1,104.9 181.6,93 185.1,104.9 188.5,104.9 192,93 195.5,104.9 198.9,104.9 202.4,104.9 205.9,104.9 209.4,116.7 212.8,116.7 216.3,104.9 219.8,93 223.3,116.7 226.7,104.9 230.2,104.9 233.7,104.9 237.1,104.9 240.6,104.9 244.1,104.9 247.6,93 251,104.9 254.5,104.9 258,104.9"/><polyline class="vline" points="282.3,104.9 285.8,104.9 289.2,104.9 292.7,93 296.2,104.9 299.6,93 303.1,93 306.6,104.9 310.1,93 313.5,104.9 317,45.6 320.5,104.9 324,104.9 327.4,57.4 330.9,116.7 334.4,104.9 337.8,104.9 341.3,104.9 344.8,93"/><circle class="v" cx="35.7" cy="93" r="2.2"/><circle class="v" cx="39.2" cy="93" r="2.2"/><circle class="v" cx="42.7" cy="104.9" r="2.2"/><circle class="v" cx="46.2" cy="104.9" r="2.2"/><circle class="v" cx="49.6" cy="93" r="2.2"/><circle class="v" cx="53.1" cy="104.9" r="2.2"/><circle class="v" cx="56.6" cy="116.7" r="2.2"/><circle class="v" cx="60" cy="116.7" r="2.2"/><circle class="v" cx="63.5" cy="116.7" r="2.2"/><circle class="v" cx="67" cy="116.7" r="2.2"/><circle class="v" cx="70.5" cy="104.9" r="2.2"/><circle class="v" cx="73.9" cy="104.9" r="2.2"/><circle class="v" cx="77.4" cy="104.9" r="2.2"/><circle class="v" cx="80.9" cy="93" r="2.2"/><circle class="v" cx="84.4" cy="104.9" r="2.2"/><circle class="v" cx="87.8" cy="116.7" r="2.2"/><circle class="v" cx="91.3" cy="93" r="2.2"/><circle class="v" cx="94.8" cy="104.9" r="2.2"/><circle class="v" cx="98.2" cy="116.7" r="2.2"/><circle class="v" cx="101.7" cy="93" r="2.2"/><circle class="v" cx="105.2" cy="93" r="2.2"/><circle class="v" cx="108.7" cy="104.9" r="2.2"/><circle class="v" cx="112.1" cy="116.7" r="2.2"/><circle class="v" cx="115.6" cy="104.9" r="2.2"/><circle class="v" cx="119.1" cy="93" r="2.2"/><circle class="v" cx="122.5" cy="93" r="2.2"/><circle class="v" cx="126" cy="93" r="2.2"/><circle class="v" cx="129.5" cy="116.7" r="2.2"/><circle class="v" cx="133" cy="104.9" r="2.2"/><circle class="v" cx="136.4" cy="104.9" r="2.2"/><circle class="v" cx="139.9" cy="104.9" r="2.2"/><circle class="v" cx="143.4" cy="104.9" r="2.2"/><circle class="v" cx="146.9" cy="104.9" r="2.2"/><circle class="v" cx="150.3" cy="116.7" r="2.2"/><circle class="v" cx="153.8" cy="104.9" r="2.2"/><circle class="v" cx="157.3" cy="104.9" r="2.2"/><circle class="v" cx="160.7" cy="104.9" r="2.2"/><circle class="v" cx="164.2" cy="104.9" r="2.2"/><circle class="v" cx="167.7" cy="93" r="2.2"/><circle class="v" cx="171.2" cy="116.7" r="2.2"/><circle class="v" cx="174.6" cy="104.9" r="2.2"/><circle class="v" cx="178.1" cy="104.9" r="2.2"/><circle class="v" cx="181.6" cy="93" r="2.2"/><circle class="v" cx="185.1" cy="104.9" r="2.2"/><circle class="v" cx="188.5" cy="104.9" r="2.2"/><circle class="v" cx="192" cy="93" r="2.2"/><circle class="v" cx="195.5" cy="104.9" r="2.2"/><circle class="v" cx="198.9" cy="104.9" r="2.2"/><circle class="v" cx="202.4" cy="104.9" r="2.2"/><circle class="v" cx="205.9" cy="104.9" r="2.2"/><circle class="v" cx="209.4" cy="116.7" r="2.2"/><circle class="v" cx="212.8" cy="116.7" r="2.2"/><circle class="v" cx="216.3" cy="104.9" r="2.2"/><circle class="v" cx="219.8" cy="93" r="2.2"/><circle class="v" cx="223.3" cy="116.7" r="2.2"/><circle class="v" cx="226.7" cy="104.9" r="2.2"/><circle class="v" cx="230.2" cy="104.9" r="2.2"/><circle class="v" cx="233.7" cy="104.9" r="2.2"/><circle class="v" cx="237.1" cy="104.9" r="2.2"/><circle class="v" cx="240.6" cy="104.9" r="2.2"/><circle class="v" cx="244.1" cy="104.9" r="2.2"/><circle class="v" cx="247.6" cy="93" r="2.2"/><circle class="v" cx="251" cy="104.9" r="2.2"/><circle class="v" cx="254.5" cy="104.9" r="2.2"/><circle class="v" cx="258" cy="104.9" r="2.2"/><circle class="v" cx="282.3" cy="104.9" r="2.2"/><circle class="v" cx="285.8" cy="104.9" r="2.2"/><circle class="v" cx="289.2" cy="104.9" r="2.2"/><circle class="v" cx="292.7" cy="93" r="2.2"/><circle class="v" cx="296.2" cy="104.9" r="2.2"/><circle class="v" cx="299.6" cy="93" r="2.2"/><circle class="v" cx="303.1" cy="93" r="2.2"/><circle class="v" cx="306.6" cy="104.9" r="2.2"/><circle class="v" cx="310.1" cy="93" r="2.2"/><circle class="v" cx="313.5" cy="104.9" r="2.2"/><circle class="v off" cx="317" cy="45.6" r="2.2"/><circle class="v" cx="320.5" cy="104.9" r="2.2"/><circle class="v" cx="324" cy="104.9" r="2.2"/><circle class="v off" cx="327.4" cy="57.4" r="2.2"/><circle class="v" cx="330.9" cy="116.7" r="2.2"/><circle class="v" cx="334.4" cy="104.9" r="2.2"/><circle class="v" cx="337.8" cy="104.9" r="2.2"/><circle class="v" cx="341.3" cy="104.9" r="2.2"/><circle class="v" cx="344.8" cy="93" r="2.2"/><text class="axis" x="34" y="191">Training load</text><rect class="load" x="34.7" y="229.2" width="2.2" height="8.8" rx="1"/><rect class="load hard" x="38.1" y="218.6" width="2.2" height="19.4" rx="1"/><rect class="load" x="41.6" y="229.8" width="2.2" height="8.2" rx="1"/><rect class="load hard" x="45.1" y="207.6" width="2.2" height="30.4" rx="1"/><rect class="load" x="48.5" y="222.8" width="2.2" height="15.2" rx="1"/><rect class="load" x="52" y="232" width="2.2" height="6" rx="1"/><rect class="load hard" x="55.5" y="221.2" width="2.2" height="16.8" rx="1"/><rect class="load" x="59" y="227.4" width="2.2" height="10.6" rx="1"/><rect class="load hard" x="62.4" y="217.6" width="2.2" height="20.4" rx="1"/><rect class="load" x="65.9" y="229" width="2.2" height="9" rx="1"/><rect class="load hard" x="69.4" y="208.8" width="2.2" height="29.2" rx="1"/><rect class="load" x="72.9" y="226" width="2.2" height="12" rx="1"/><rect class="load" x="76.3" y="235" width="2.2" height="3" rx="1"/><rect class="load hard" x="79.8" y="219.8" width="2.2" height="18.2" rx="1"/><rect class="load" x="83.3" y="224.6" width="2.2" height="13.4" rx="1"/><rect class="load hard" x="86.7" y="219.2" width="2.2" height="18.8" rx="1"/><rect class="load" x="90.2" y="231.4" width="2.2" height="6.6" rx="1"/><rect class="load hard" x="93.7" y="208.8" width="2.2" height="29.2" rx="1"/><rect class="load" x="97.2" y="225.8" width="2.2" height="12.2" rx="1"/><rect class="load" x="100.6" y="234.2" width="2.2" height="3.8" rx="1"/><rect class="load hard" x="104.1" y="217" width="2.2" height="21" rx="1"/><rect class="load" x="107.6" y="225.8" width="2.2" height="12.2" rx="1"/><rect class="load hard" x="111.1" y="221.2" width="2.2" height="16.8" rx="1"/><rect class="load" x="114.5" y="232.8" width="2.2" height="5.2" rx="1"/><rect class="load hard" x="118" y="209.2" width="2.2" height="28.8" rx="1"/><rect class="load" x="121.5" y="223.2" width="2.2" height="14.8" rx="1"/><rect class="load" x="124.9" y="232.4" width="2.2" height="5.6" rx="1"/><rect class="load hard" x="128.4" y="220.6" width="2.2" height="17.4" rx="1"/><rect class="load" x="131.9" y="227.6" width="2.2" height="10.4" rx="1"/><rect class="load hard" x="135.4" y="220.8" width="2.2" height="17.2" rx="1"/><rect class="load" x="138.8" y="232" width="2.2" height="6" rx="1"/><rect class="load hard" x="142.3" y="208.4" width="2.2" height="29.6" rx="1"/><rect class="load" x="145.8" y="224.4" width="2.2" height="13.6" rx="1"/><rect class="load" x="149.3" y="235" width="2.2" height="3" rx="1"/><rect class="load hard" x="152.7" y="220.6" width="2.2" height="17.4" rx="1"/><rect class="load" x="156.2" y="229" width="2.2" height="9" rx="1"/><rect class="load hard" x="159.7" y="221.4" width="2.2" height="16.6" rx="1"/><rect class="load" x="163.1" y="231.6" width="2.2" height="6.4" rx="1"/><rect class="load hard" x="166.6" y="205.8" width="2.2" height="32.2" rx="1"/><rect class="load" x="170.1" y="224.2" width="2.2" height="13.8" rx="1"/><rect class="load" x="173.6" y="235.2" width="2.2" height="2.8" rx="1"/><rect class="load hard" x="177" y="220.2" width="2.2" height="17.8" rx="1"/><rect class="load" x="180.5" y="228.4" width="2.2" height="9.6" rx="1"/><rect class="load hard" x="184" y="222.4" width="2.2" height="15.6" rx="1"/><rect class="load" x="187.5" y="229.2" width="2.2" height="8.8" rx="1"/><rect class="load hard" x="190.9" y="209.8" width="2.2" height="28.2" rx="1"/><rect class="load" x="194.4" y="226.2" width="2.2" height="11.8" rx="1"/><rect class="load" x="197.9" y="231.6" width="2.2" height="6.4" rx="1"/><rect class="load hard" x="201.3" y="218.8" width="2.2" height="19.2" rx="1"/><rect class="load" x="204.8" y="228.8" width="2.2" height="9.2" rx="1"/><rect class="load hard" x="208.3" y="218.4" width="2.2" height="19.6" rx="1"/><rect class="load" x="211.8" y="230.8" width="2.2" height="7.2" rx="1"/><rect class="load hard" x="215.2" y="209.2" width="2.2" height="28.8" rx="1"/><rect class="load" x="218.7" y="222.8" width="2.2" height="15.2" rx="1"/><rect class="load" x="222.2" y="232.4" width="2.2" height="5.6" rx="1"/><rect class="load hard" x="225.6" y="217.4" width="2.2" height="20.6" rx="1"/><rect class="load" x="229.1" y="225" width="2.2" height="13" rx="1"/><rect class="load hard" x="232.6" y="218.4" width="2.2" height="19.6" rx="1"/><rect class="load" x="236.1" y="231" width="2.2" height="7" rx="1"/><rect class="load hard" x="239.5" y="208.8" width="2.2" height="29.2" rx="1"/><rect class="load" x="243" y="221.8" width="2.2" height="16.2" rx="1"/><rect class="load" x="246.5" y="232.4" width="2.2" height="5.6" rx="1"/><rect class="load hard" x="250" y="217.8" width="2.2" height="20.2" rx="1"/><rect class="load" x="253.4" y="227" width="2.2" height="11" rx="1"/><rect class="load hard" x="256.9" y="220.8" width="2.2" height="17.2" rx="1"/><rect class="load" x="260.4" y="231.4" width="2.2" height="6.6" rx="1"/><rect class="load hard" x="263.8" y="207.8" width="2.2" height="30.2" rx="1"/><rect class="load" x="267.3" y="225.6" width="2.2" height="12.4" rx="1"/><rect class="load" x="270.8" y="235.2" width="2.2" height="2.8" rx="1"/><rect class="load hard" x="274.3" y="220" width="2.2" height="18" rx="1"/><rect class="load" x="277.7" y="227.8" width="2.2" height="10.2" rx="1"/><rect class="load hard" x="281.2" y="217.8" width="2.2" height="20.2" rx="1"/><rect class="load" x="284.7" y="230.8" width="2.2" height="7.2" rx="1"/><rect class="load hard" x="288.2" y="206.4" width="2.2" height="31.6" rx="1"/><rect class="load" x="291.6" y="221.6" width="2.2" height="16.4" rx="1"/><rect class="load" x="295.1" y="234.2" width="2.2" height="3.8" rx="1"/><rect class="load hard" x="298.6" y="217" width="2.2" height="21" rx="1"/><rect class="load" x="302" y="228.4" width="2.2" height="9.6" rx="1"/><rect class="load hard" x="305.5" y="220.2" width="2.2" height="17.8" rx="1"/><rect class="load" x="309" y="229.8" width="2.2" height="8.2" rx="1"/><rect class="load hard" x="312.5" y="199" width="2.2" height="39" rx="1"/><rect class="load" x="315.9" y="225.2" width="2.2" height="12.8" rx="1"/><rect class="load" x="319.4" y="231.8" width="2.2" height="6.2" rx="1"/><rect class="load hard" x="322.9" y="220.2" width="2.2" height="17.8" rx="1"/><rect class="load" x="326.4" y="226.6" width="2.2" height="11.4" rx="1"/><rect class="load hard" x="329.8" y="219.4" width="2.2" height="18.6" rx="1"/><rect class="load" x="333.3" y="229.6" width="2.2" height="8.4" rx="1"/><rect class="load hard" x="336.8" y="203" width="2.2" height="35" rx="1"/><rect class="load" x="340.2" y="222.8" width="2.2" height="15.2" rx="1"/><rect class="load" x="343.7" y="235" width="2.2" height="3" rx="1"/><line class="grid" x1="34" x2="350" y1="238" y2="238"/><text class="axis" x="80.9" y="254" text-anchor="middle">Dec 1</text><text class="axis" x="188.5" y="254" text-anchor="middle">Jan 1</text><text class="axis" x="296.2" y="254" text-anchor="middle">Feb 1</text></svg>
+</div>
+    <div class="key">
+        <span><span class="dt" style="background: var(--ink)"></span>Day’s resting heart rate</span>
+        <span><span class="dt off"></span>Outside your range</span>
+        <span><span class="ln" style="border-color: var(--accent)"></span>7-day baseline</span>
+        <span><span class="sw" style="background: color-mix(in srgb, var(--good) 22%, transparent)"></span>Your range</span>
+        <span><span class="sw" style="background: var(--line-strong)"></span>Training load</span>
+        <span><span class="sw" style="background: var(--ink)"></span>Hard day</span>
+        <span><span class="sw gapsw"></span>No data</span>
+      </div>
+    <p class="small muted" style="margin-top: var(--s2)">Garmin sent nothing for January 22–27 or last night. The gaps stay empty: the baseline and readiness skip those days rather than guessing.</p>
+  </section>
+</main>
+</div>
+</section>
+<section class="state" data-state="no-garmin" data-title="No Garmin connected">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html" aria-current="page"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+<div class="page-head">
+    <div>
+      <h1>Health</h1>
+      <p>HRV, resting heart rate, sleep and more, over time</p>
+    </div>
+  </div>
+  <div class="grid grid-main">
+    <section class="card empty" aria-labelledby="empty-h">
+      <span class="light"><i class="i i-heart"></i></span>
+      <h2 id="empty-h">No health data yet</h2>
+      <p class="muted" style="margin: var(--s2) auto var(--s5); max-width: 480px">Connect Garmin to see HRV, resting heart rate, sleep, body battery, stress, VO2 max, SpO2 and steps over time, against your own normal range. The plan works the same without it.</p>
+      <div class="stack" style="max-width: 520px; margin: 0 auto; text-align: left">
+        <div class="option card">
+          <span class="sport-icon"><i class="i i-watch"></i></span>
+          <div style="flex: 1"><div class="strong">Garmin</div><p class="small muted">Paste your Personal API key in Settings. Last night’s data arrives with the next hourly sync.</p></div>
+          <a class="btn btn-sm btn-primary" href="settings.html#sources">Set up</a>
+        </div>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="uses-h">
+      <div class="card-head"><h3 id="uses-h">What it adds</h3></div>
+      <ul class="rows small">
+        <li><span>Readiness each morning: green, yellow or red, with its reason</span></li>
+        <li><span>Hard sessions made easier on red days, with Undo</span></li>
+        <li><span>Each metric against your own range, with the training around it</span></li>
+      </ul>
+      <p class="xsmall muted" style="margin-top: var(--s2)">Only the numbers are stored, on your own server.</p>
+    </section>
+  </div>
+</main>
+</div>
+</section>
+
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
+</body>
+</html>

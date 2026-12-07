@@ -6,6 +6,8 @@
 <title>Today · Tri Planner design</title>
 <link rel="stylesheet" href="../tokens.css">
 <style>
+  /* Five main tabs with Health; the build moves this into tokens.css. */
+  .tabs { grid-template-columns: repeat(5, 1fr); }
   .today-layout { display: grid; gap: var(--s4); }
   @media (min-width: 900px) {
     .today-layout { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: var(--s5); }
@@ -36,6 +38,7 @@
   <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <div class="page-head">
@@ -149,6 +152,7 @@
   <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <div class="page-head">
@@ -222,6 +226,7 @@
   <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <div class="page-head">
@@ -302,6 +307,7 @@
   <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <div class="page-head">

@@ -6,6 +6,8 @@
 <title>Season · Tri Planner design</title>
 <link rel="stylesheet" href="../tokens.css">
 <style>
+  /* Five main tabs with Health; the build moves this into tokens.css. */
+  .tabs { grid-template-columns: repeat(5, 1fr); }
   .race-head { display: flex; flex-wrap: wrap; gap: var(--s4); justify-content: space-between; align-items: flex-end; margin-bottom: var(--s4); }
   .countdown { text-align: right; }
   .countdown .value { font-size: var(--text-3xl); font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -67,6 +69,7 @@
   <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html" aria-current="page"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <div class="race-head">
