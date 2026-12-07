@@ -23,6 +23,7 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/threshold_tests.py` | Thresholds read from the latest test week's synced test activities (best 20 minutes of power, best 30 minutes of running, the 400 m and 200 m swim laps), which Settings offers to use |
 | `src/tri_planner/zones.py` | Training zones from the thresholds in Settings (bike power or heart rate, run pace, swim CSS), and pace formatting |
 | `src/tri_planner/load_chart.py` | The Season page's fitness, fatigue and form chart as SVG |
+| `src/tri_planner/hours_chart.py` | The Season page's weekly hours chart (planned against done, each week a link) as SVG |
 | `src/tri_planner/health_import.py` | Apple Health import through Health Auto Export: the token (hash only), the tolerant parser, `nutrition_days` and `POST /api/health` |
 | `src/tri_planner/macrofactor.py` | MacroFactor `.xlsx` export and workout CSV upload: daily values into `nutrition_days`, workouts as strength activities with their sets, leg sets per day (`strength_days`) |
 | `src/tri_planner/nutrition.py` | Nutrition: daily carbohydrate and protein targets from the planned training, fuelling during sessions (with an optional sweat test), energy balance, energy availability, the weight trend and the Nutrition page. Every figure is in its table at the top |
