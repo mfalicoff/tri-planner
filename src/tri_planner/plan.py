@@ -81,6 +81,9 @@ class Week:
     race_week: bool
     # A test week: its threshold sessions become the swim CSS, 20-minute bike and 30-minute run tests.
     test: bool = False
+    # The most running this week, in hours, while running ramps up more slowly than the week (`season`). None: the
+    # run gets its share.
+    run_hours: float | None = None
 
     @property
     def number(self) -> int:
@@ -109,10 +112,13 @@ BLOCK_WEEKS = 4
 
 _ORDER = list(Phase)
 
-# A plan that starts below its hours ramps up by this share a week at most, and at least half an hour
-# (docs/training-science.md, "Starting volume").
-RAMP_PER_WEEK = 0.10
+# A plan that starts below its hours ramps up by this share a week at most, and at least half an hour; running alone
+# by a smaller share, at least a quarter of an hour (docs/training-science.md, "Starting volume"). Most of the week's
+# hours are swim and bike, which load the body less than running.
+RAMP_PER_WEEK = 0.15
 RAMP_MIN_STEP = 0.5
+RUN_RAMP_PER_WEEK = 0.10
+RUN_RAMP_MIN_STEP = 0.25
 # Recent training under this share of the lowest weekly hours adds a short Base block before Build, if the plan has
 # room: Build keeps at least MIN_BUILD_WEEKS.
 WELL_BELOW = 0.75
@@ -181,8 +187,11 @@ def season(settings: Settings) -> list[Week]:
 
     lo, hi = settings.min_hours, settings.max_hours
     start = starting_hours(settings, [kept[m] for m in mondays[:done] if m in kept])
-    if settings.starting_volume is not None and start < lo * WELL_BELOW:
+    measured = settings.starting_hours_override is not None or settings.starting_volume is not None
+    if measured and start < lo * WELL_BELOW:
         phases = phases[:done] + _base_first(phases[done:], start, lo)
+    # Running climbs from the athlete's own running, more slowly than the week, until it reaches its share.
+    run_cap = _run_start(settings, race, phases[done], start) if measured and start < lo and done < total else None
     weeks: list[Week] = []
     position = {p: 0 for p in Phase}
     previous = lo
@@ -231,20 +240,48 @@ def season(settings: Settings) -> list[Week]:
             if not recovery:
                 load = hours
                 top = max(top, hours)
+        run_hours = None
+        if run_cap is not None and not race_week:
+            if hours * race.shares(settings, phase)[Sport.RUN] > run_cap:
+                run_hours = round(run_cap, 2)
+            elif not recovery:
+                run_cap = None  # running has caught up with its share
+            if run_cap is not None and not recovery and phase is not Phase.TAPER:
+                run_cap = max(run_cap * (1 + RUN_RAMP_PER_WEEK), run_cap + RUN_RAMP_MIN_STEP)
         previous = hours
-        weeks.append(Week(index=i, start=mondays[i], phase=phase, hours=hours, recovery=recovery, race_week=race_week))
+        weeks.append(
+            Week(
+                index=i,
+                start=mondays[i],
+                phase=phase,
+                hours=hours,
+                recovery=recovery,
+                race_week=race_week,
+                run_hours=run_hours,
+            )
+        )
     tests = tested_weeks(weeks)
     return [replace(w, test=True) if w.index in tests else w for w in weeks]
 
 
 def starting_hours(settings: Settings, finished: list[FinishedWeek] | None = None) -> float:
-    """Where the weeks still to plan start: the athlete's recent weekly hours, else the last finished week's hours,
-    else the low end of the hours range (no history)."""
+    """Where the weeks still to plan start: the athlete's own figure from Settings, else their recent weekly hours,
+    else the last finished week's hours, else the low end of the hours range (no history)."""
+    if settings.starting_hours_override is not None:
+        return max(_round_half(settings.starting_hours_override), 3.0)
     if settings.starting_volume is not None:
         return max(_round_half(settings.starting_volume.hours), 3.0)
     if finished:
         return finished[-1].hours
     return settings.min_hours
+
+
+def _run_start(settings: Settings, race: RaceType, phase: Phase, start: float) -> float:
+    """The running the run ramp starts from: the athlete's recent running, else the run's share of the start."""
+    volume = settings.starting_volume
+    if settings.starting_hours_override is None and volume is not None and volume.run_hours is not None:
+        return volume.run_hours
+    return start * race.shares(settings, phase)[Sport.RUN]
 
 
 def _base_first(phases: list[Phase], start: float, lo: float) -> list[Phase]:

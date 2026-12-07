@@ -683,10 +683,18 @@ class FinishedWeek(BaseModel):
 
 class StartingVolume(BaseModel):
     """The athlete's recent training when the plan was made or its dates last changed: average weekly swim, bike and
-    run hours over the last weeks of synced activities. The plan starts near it (`plan.season`)."""
+    run hours over the last weeks of synced activities, plus other cardio at a reduced weight (`service.recent_volume`).
+    The plan starts near it (`plan.season`)."""
 
+    # Swim, bike and run hours plus `other_hours`.
     hours: float = Field(ge=0, le=60)
     weeks: int = Field(ge=1, le=12)
+    # Other cardio (synced rowing, hiking or team sports, and the athlete's other activities) after its weight,
+    # included in `hours`.
+    other_hours: float = Field(default=0, ge=0, le=60)
+    # Running alone, which the run ramp starts from. None when no runs were synced, or the figure was measured before
+    # running was counted apart: the run then starts from its share of the starting hours.
+    run_hours: float | None = Field(default=None, ge=0, le=60)
     # The Monday of the first week planned from it.
     before: date
 
@@ -776,6 +784,9 @@ class Settings(BaseModel):
     finished_weeks: list[FinishedWeek] = Field(default_factory=list)
     # Recent training when the plan was made or its dates changed; None without synced history (`service`).
     starting_volume: StartingVolume | None = None
+    # The athlete's own starting figure in hours a week, for someone fitter than their synced history shows. The plan
+    # starts from it instead of `starting_volume`.
+    starting_hours_override: float | None = Field(default=None, ge=0, le=40)
     # Thresholds from the athlete's tests, all optional (see `zones.py` and `load.py`). Paces are stored in
     # seconds per km and per 100 m whatever the display units.
     ftp_w: int | None = Field(default=None, ge=50, le=700)

@@ -46,6 +46,7 @@ from .plan import (
     MAX_WEEKS,
     MIN_WEEKS,
     RAMP_PER_WEEK,
+    RUN_RAMP_PER_WEEK,
     Phase,
     Sport,
     Week,
@@ -1180,19 +1181,39 @@ def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str
 
 def starting_note(settings: Settings, weeks: list) -> str | None:
     """The Season page's line on where the plan starts: "The plan starts from your recent training: 6.5 h a week over
-    the last 6 weeks. It builds by up to 10% a week and reaches 12 h in week 7." None without synced history."""
-    volume = settings.starting_volume
-    if volume is None:
+    the last 6 weeks. Running builds by up to 10% a week and the whole week by up to 15%, reaching 12 h in week 7."
+    None without synced history or the athlete's own figure."""
+    volume, override = settings.starting_volume, settings.starting_hours_override
+    if volume is None and override is None:
         return None
-    first = next((w for w in weeks if w.start >= volume.before), None)
+    finished = {f.start for f in settings.finished_weeks}
+    open_from = volume.before if volume is not None else None
+    first = next((w for w in weeks if w.start not in finished and (open_from is None or w.start >= open_from)), None)
     if first is None:
         return None
-    note = f"The plan starts from your recent training: {volume.hours:g} h a week over the last {volume.weeks} weeks."
+    if override is not None:
+        note = f"The plan starts from the {override:g} h a week you set in Settings"
+        note += f"; your synced training measured {volume.hours:g} h." if volume is not None else "."
+        start = override
+    else:
+        note = (
+            f"The plan starts from your recent training: {volume.hours:g} h a week over the last {volume.weeks} weeks"
+        )
+        note += f", {volume.other_hours:g} h of it other cardio at a reduced weight." if volume.other_hours else "."
+        start = volume.hours
     lo = settings.min_hours
-    if volume.hours < lo:
+    if start < lo:
+        note += f" Running builds by up to {round(RUN_RAMP_PER_WEEK * 100)}% a week"
+        note += f" and the whole week by up to {round(RAMP_PER_WEEK * 100)}%"
         reach = next((w for w in weeks if w.index >= first.index and w.hours >= lo), None)
-        note += f" It builds by up to {round(RAMP_PER_WEEK * 100)}% a week"
-        note += f" and reaches {lo:g} h in week {reach.number}." if reach else "."
+        if reach is not None:
+            note += f", reaching {lo:g} h in week {reach.number}."
+        else:
+            top = max((w for w in weeks if w.index >= first.index), key=lambda w: w.hours)
+            note += (
+                f". At that rate the plan reaches {top.hours:g} h in week {top.number}: too few weeks before the"
+                f" taper to reach {lo:g} h."
+            )
     return note
 
 
@@ -1518,6 +1539,7 @@ def settings_from_form(
             "plan_start": dated.plan_start,
             "min_hours": min_hours,
             "max_hours": max_hours,
+            "starting_hours_override": starting_override_from_form(current, form),
             "weaker_sports": weaker_from_form(form) if "weaker_shown" in form else current.weaker_sports,
             "strength_sessions": int(form.get("strength_sessions") or current.strength_sessions),
             "strength_split": StrengthSplit(form.get("strength_split") or current.strength_split),
@@ -1544,6 +1566,14 @@ def settings_from_form(
         raise ValueError("Minimum hours must not be above maximum hours.")
     check_length(settings)
     return settings
+
+
+def starting_override_from_form(current: Settings, form) -> float | None:
+    """The athlete's own starting figure: empty uses the measured one. A form without the field keeps it."""
+    if "starting_hours_override" not in form:
+        return current.starting_hours_override
+    value = form["starting_hours_override"].strip()
+    return float(value) if value else None
 
 
 THRESHOLD_FIELDS = ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m")

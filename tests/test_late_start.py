@@ -20,7 +20,8 @@ RACE = date(2027, 6, 20)
 
 def short(hours: float | None) -> Settings:
     volume = StartingVolume(hours=hours, weeks=6, before=START) if hours is not None else None
-    return Settings(plan_start=START, race_date=RACE, min_hours=12, max_hours=15, starting_volume=volume)
+    # No other activities: the default ones (hockey) would count toward recent training.
+    return Settings(plan_start=START, race_date=RACE, min_hours=12, max_hours=15, starting_volume=volume, activities=[])
 
 
 def loading(weeks):
@@ -110,6 +111,7 @@ def _ride(store: Store, day: date, minutes: int, sport: str = "bike") -> None:
 
 def test_recent_volume_averages_the_last_six_weeks(tmp_path):
     store = Store(tmp_path / "t.db")
+    store.save_settings(short(None))
     for w in range(1, 9):
         _ride(store, START - timedelta(weeks=w), 300 if w <= 6 else 30)  # 5 h a week in the last 6
     _ride(store, START - timedelta(weeks=1) + timedelta(days=2), 60, "strength")  # strength doesn't count
@@ -119,6 +121,7 @@ def test_recent_volume_averages_the_last_six_weeks(tmp_path):
 
 def test_recent_volume_needs_four_weeks_of_history(tmp_path):
     store = Store(tmp_path / "t.db")
+    store.save_settings(short(None))
     assert recent_volume(store, START) is None
     for w in range(1, 4):
         _ride(store, START - timedelta(weeks=w), 300)
@@ -182,7 +185,7 @@ def test_measuring_recent_training_keeps_the_plan_dates(tmp_path):
     start = date(2027, 1, 4)
     for w in range(1, 7):
         _ride(store, start - timedelta(weeks=w), 180)  # 3 h a week
-    settings = with_starting_volume(store, None, Settings(plan_start=start), start - timedelta(days=10))
+    settings = with_starting_volume(store, None, Settings(plan_start=start, activities=[]), start - timedelta(days=10))
     assert settings.starting_volume == StartingVolume(hours=3.0, weeks=6, before=start)
     assert settings.plan_start == start
     weeks = season(settings)
