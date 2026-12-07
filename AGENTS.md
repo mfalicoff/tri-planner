@@ -3,7 +3,7 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | Path | What |
 | --- | --- |
 | `src/tri_planner/settings.py` | Every setting the plan and the solver use (Pydantic), with defaults, including the training windows (`Routine`) and the migration of settings saved with three fixed slots |
-| `src/tri_planner/plan.py` | Phases, weekly hours and each week's sessions |
+| `src/tri_planner/plan.py` | Phases, weekly hours (a late start ramps up from the athlete's recent training, measured by `service.recent_volume`) and each week's sessions |
 | `src/tri_planner/races.py` | Race types (legs, sport split, phases, session library), the race estimate from the thresholds, and the goal time: its split per leg, the race-pace effort, the leg furthest behind and the realism check |
 | `src/tri_planner/scheduler.py` | The weekly CP-SAT model: sessions placed in the athlete's training windows, each with a start time (several to a window, with the changeover between them), hard rules, soft-rule penalties, `explain` |
 | `src/tri_planner/planner.py` | Builds a week's solver request from settings, the week's edits and the previous Sunday, and picks each session's workout version for the week (`variant_of`) |

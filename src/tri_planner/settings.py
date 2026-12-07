@@ -580,6 +580,16 @@ class FinishedWeek(BaseModel):
     recovery: bool = False
 
 
+class StartingVolume(BaseModel):
+    """The athlete's recent training when the plan was made or its dates last changed: average weekly swim, bike and
+    run hours over the last weeks of synced activities. The plan starts near it (`plan.season`)."""
+
+    hours: float = Field(ge=0, le=60)
+    weeks: int = Field(ge=1, le=12)
+    # The Monday of the first week planned from it.
+    before: date
+
+
 class ThresholdRecord(BaseModel):
     """The swim, bike and run thresholds as they were set on one day: the Season page's goal trend reads them."""
 
@@ -661,6 +671,8 @@ class Settings(BaseModel):
     sweat_test: SweatTest | None = None
     # Weeks that were over when the plan last changed, kept as they were, oldest first.
     finished_weeks: list[FinishedWeek] = Field(default_factory=list)
+    # Recent training when the plan was made or its dates changed; None without synced history (`service`).
+    starting_volume: StartingVolume | None = None
     # Thresholds from the athlete's tests, all optional (see `zones.py` and `load.py`). Paces are stored in
     # seconds per km and per 100 m whatever the display units.
     ftp_w: int | None = Field(default=None, ge=50, le=700)

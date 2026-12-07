@@ -30,7 +30,7 @@ from .routine import (
     routine_rows,
     routine_summary,
 )
-from .service import after_settings_change
+from .service import after_settings_change, with_starting_volume
 from .settings import (
     ActivityIntensity,
     ActivityTime,
@@ -299,6 +299,7 @@ def install(
             if not settings.race_name.strip():
                 settings = settings.model_copy(update={"race_name": race_type(settings).label})
             settings = keep_finished_weeks(current, settings, today(), store.schedules().keys())
+            settings = with_starting_volume(store, None, settings, today())
             check_length(settings)
             season(settings)
         except (ValueError, ValidationError) as e:

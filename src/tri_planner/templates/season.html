@@ -34,6 +34,7 @@
     <li{% if p.current %} class="current"{% endif %}><span><strong>{{ p.phase.value }}</strong> <span class="muted">· {{ p.count }} {{ "week" if p.count == 1 else "weeks" }}{% if p.current %} · now{% endif %}</span></span><span class="muted small">{{ p.span }}</span></li>
   {% endfor %}
   </ul>
+  {% if start_note %}<p class="small muted start-note">{{ start_note }}</p>{% endif %}
   {% if next_test %}<p class="small muted phone-only next-test">Next test week: week {{ next_test.number }} ({{ next_test.start.strftime("%B") }} {{ next_test.start.day }}): swim CSS, 20-minute bike, 30-minute run.</p>{% endif %}
 </section>
 
