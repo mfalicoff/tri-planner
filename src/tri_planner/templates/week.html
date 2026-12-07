@@ -30,7 +30,8 @@
 <table class="grid">
   <thead>
     <tr><th></th>
-    {% for d in dates %}<th class="{% if d == today %}today{% endif %}">{{ DAY_NAMES[loop.index0] }}<span>{{ d.strftime("%b %-d") }}</span></th>{% endfor %}
+    {% for d in dates %}<th class="{% if d == today %}today{% endif %}">{{ DAY_NAMES[loop.index0] }}<span>{{ d.strftime("%b %-d") }}</span>
+      {%- set r = readiness.get(d) %}{% if r %}<span class="readiness-row" title="{{ r.title }}. {{ r.reason }}"><span class="dot dot-{{ r.level.value }}" aria-hidden="true"></span>{{ r.level.value|capitalize }}</span>{% endif %}</th>{% endfor %}
     </tr>
   </thead>
   <tbody>

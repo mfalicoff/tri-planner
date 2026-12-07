@@ -297,6 +297,22 @@ class WeatherThresholds(BaseModel):
     freezing_rain_penalty: int = 8
 
 
+class ReadinessThresholds(BaseModel):
+    """When a readiness signal counts as clearly off (see `readiness.py` and docs/training-science.md)."""
+
+    # Nights of history the baselines look back over, and how many of them each baseline needs.
+    baseline_days: int = Field(default=28, ge=14, le=90)
+    min_nights: int = Field(default=14, ge=3, le=60)
+    # HRV is low below its normal range: the baseline mean minus this many standard deviations.
+    hrv_sd: float = Field(default=1.0, ge=0.25, le=3.0)
+    # Sleep is short this many minutes under the athlete's usual (the median night).
+    sleep_short_minutes: int = Field(default=60, ge=15, le=240)
+    # Resting heart rate is up this many beats a minute over its baseline.
+    resting_hr_up_bpm: int = Field(default=5, ge=2, le=30)
+    # Body battery is low under this in the morning.
+    body_battery_low: int = Field(default=25, ge=5, le=90)
+
+
 class DistanceUnit(StrEnum):
     KM = "km"
     MILES = "mi"
@@ -421,6 +437,7 @@ class Settings(BaseModel):
     max_sessions_per_day: int = Field(default=3, ge=1, le=4)
     penalties: Penalties = Field(default_factory=Penalties)
     weather: WeatherThresholds = Field(default_factory=WeatherThresholds)
+    readiness: ReadinessThresholds = Field(default_factory=ReadinessThresholds)
     # The athlete's time zone (IANA name). Background jobs run at times of day in this zone.
     timezone: str = "UTC"
     # Display units. Everything is stored in metric (weather thresholds included) and converted for display.

@@ -30,7 +30,7 @@ from garmin_personal_api import (
     PersonalApiAuthenticator,
 )
 
-from . import load
+from . import load, readiness
 from .jobs import Job
 from .secret_box import SecretBox, SecretError, last4
 from .store import Activity, HealthDay, Store
@@ -166,6 +166,7 @@ def sync(store: Store, box: SecretBox | None, connect: Connect, today: date, tz:
         try:
             new = _sync_activities(store, client, start, today, tz)
             _sync_health(store, client, start, today)
+            readiness.refresh(store, start, today)
             _sync_heart_rate_zones(store, client)
         finally:
             close = getattr(client, "close", None)

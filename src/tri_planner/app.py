@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from . import auth as signin
-from . import garmin, health_import, macrofactor
+from . import garmin, health_import, macrofactor, readiness
 from . import setup as first_run
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
@@ -261,6 +261,8 @@ def create_app(
                 "unplanned": is_past(week, today()) and store.schedule(monday) is None,
                 "grid": grid,
                 "dates": [monday + timedelta(days=d) for d in range(7)],
+                # A dot under each past day and today; future days have no readiness.
+                "readiness": readiness.stored(store, monday, min(monday + timedelta(days=6), today())),
                 "activity_rows": activity_rows(settings, edits),
                 "activities_changed": edits.activities is not None,
                 "activities": settings.activities,
