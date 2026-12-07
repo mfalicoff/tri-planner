@@ -112,6 +112,16 @@ docker compose up -d          # http://<server>:8000
   previous Sunday. Days already past keep their sessions.
 - `app.py`, `templates/`: FastAPI with server-rendered pages.
 
+## Develop with Nix
+
+`nix develop` gives a shell with Python 3.12, uv, and the Chromium the design renders use. It runs `uv sync` on entry. On NixOS it also sets the library path that uv's prebuilt packages (OR-Tools, cryptography, argon2) need.
+
+```bash
+nix develop
+uv run tri-planner
+uv run pytest
+```
+
 ## Develop
 
 ```bash
