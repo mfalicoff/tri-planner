@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from . import auth as signin
-from . import garmin
+from . import garmin, health_import
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
 from .jobs import add_routes as add_job_routes
@@ -121,6 +121,7 @@ def create_app(
     if trusted_user_header is None:
         trusted_user_header = os.environ.get("TRI_PLANNER_TRUSTED_USER_HEADER")
     signin.install(app, signin.Auth(store, signin.session_key(db_path), trusted_user_header), templates)
+    health_import.install(app, store)
 
     def find_week(monday: date):
         week = week_for(store.settings(), monday)
@@ -342,7 +343,9 @@ def create_app(
         except SecretError as e:
             return None, str(e)
 
-    def sources_context(garmin_saved: bool, garmin_error: str | None) -> dict:
+    def sources_context(
+        request: Request, garmin_saved: bool, garmin_error: str | None, health_token: str | None = None
+    ) -> dict:
         now = runner.now()
         tz = store.settings().zone()
         rows = job_rows(runner, now, tz)
@@ -356,6 +359,9 @@ def create_app(
             "secret_ready": box_now is not None,
             "secret_error": box_error,
             "job_rows": rows,
+            "health": health_import.status(store, now, health_token),
+            "health_url": health_import.endpoint_url(request),
+            "health_last": health_import.last_data_text(health_import.last_received(store), now, tz),
         }
 
     @app.get("/settings", response_class=HTMLResponse)
@@ -365,6 +371,16 @@ def create_app(
         error: str | None = None,
         garmin_saved: bool = False,
         garmin_error: str | None = None,
+    ):
+        return render_settings(request, saved, error, garmin_saved, garmin_error)
+
+    def render_settings(
+        request: Request,
+        saved: bool = False,
+        error: str | None = None,
+        garmin_saved: bool = False,
+        garmin_error: str | None = None,
+        health_token: str | None = None,
     ):
         settings = store.settings()
         return templates.TemplateResponse(
@@ -390,7 +406,7 @@ def create_app(
                 "split_labels": SPLIT_LABELS,
                 "intensities": list(ActivityIntensity),
                 "months": MONTHS,
-                **sources_context(garmin_saved, garmin_error),
+                **sources_context(request, garmin_saved, garmin_error, health_token),
                 "facilities": facility_rows(settings),
             },
         )
@@ -413,6 +429,13 @@ def create_app(
             # Sync straight away with the new key (the first sync loads 8 weeks of history).
             asyncio.get_running_loop().create_task(_run_quietly(runner, garmin.JOB))
         return RedirectResponse("/settings?garmin_saved=true#sources", status_code=303)
+
+    @app.post("/settings/health/token")
+    def new_health_token(request: Request):
+        # The token is shown once, on this response, so it never sits in a URL, a log or the database.
+        response = render_settings(request, health_token=health_import.new_token(store))
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.post("/settings/jobs/{name}/run")
     async def run_job_now(name: str):
