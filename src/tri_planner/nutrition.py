@@ -293,6 +293,23 @@ class SessionFuelling:
             f"and {drink}.{mix}"
         )
 
+    @property
+    def headline(self) -> str:
+        """Today's fuel box, in bold: "60–90 g carbohydrate an hour, 180–270 g in all." """
+        if self.carbs_per_hour_g is None:
+            return "Water is enough."
+        tlo, thi = self.carbs_total_g or (0, 0)
+        return f"{self.summary}, {tlo}–{thi} g in all."
+
+    @property
+    def advice(self) -> str:
+        """Today's fuel box, after the headline: when to start and how much to drink."""
+        lo, hi = self.fluid_ml_per_hour
+        drink = f"about {lo}–{hi} ml an hour" + (", from your sweat test" if self.personal_fluid else "")
+        if self.carbs_per_hour_g is None:
+            return f"Drink {drink}."
+        return f"Start in the first {START_FUELLING_BY_MINUTES} minutes and keep drinking, {drink}."
+
 
 def fluid_range(minutes: int, weight_kg: float | None, settings: Settings | None) -> tuple[tuple[int, int], bool]:
     test = settings.sweat_test if settings else None

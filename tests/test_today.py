@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from forecasts import FREEZING_RAIN, forecast_json
 from signin import sign_in
 
-from tri_planner import readiness, weather
+from tri_planner import garmin, readiness, weather
 from tri_planner.app import create_app
 from tri_planner.plan import Sport, monday_of, week_for
 from tri_planner.service import week_schedule
@@ -97,7 +97,46 @@ def test_readiness_on_today(tmp_path):
 
 def test_no_readiness_without_health_data(tmp_path):
     with client_on(tmp_path, date(2027, 1, 6)) as c:
+        # No Garmin key: readiness says what it needs (docs/design/screens/states.html, no-sources).
+        assert "Needs Garmin: HRV, sleep and resting heart rate." in c.get("/today").text
+        c.app.state.store.save_secret(garmin.KEY_NAME, "not-a-key", "1234", None)
         assert "Readiness" not in c.get("/today").text
+
+
+def test_your_plan_is_ready_until_a_source_is_connected_or_not_now(tmp_path):
+    with client_on(tmp_path, date(2027, 1, 6)) as c:
+        assert "Your plan is ready" in c.get("/today").text
+        r = c.post("/today/sources-hint/dismiss", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/today"
+        assert "Your plan is ready" not in c.get("/today").text
+    with client_on(tmp_path / "other", date(2027, 1, 6)) as c:
+        c.app.state.store.save_secret(garmin.KEY_NAME, "not-a-key", "1234", None)
+        assert "Your plan is ready" not in c.get("/today").text
+
+
+def test_an_other_activity_shows_its_clock_time_when_it_has_one():
+    from datetime import time
+
+    from tri_planner.scheduler import FixedEvent, FixedKind
+    from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity, Settings
+    from tri_planner.today import Result, event
+
+    game = OtherActivity(
+        id="game",
+        name="Game",
+        intensity=ActivityIntensity.HARD,
+        minutes=90,
+        times=[
+            ActivityTime(weekday=1, slot=SlotName.PM, start=time(19, 30)),
+            ActivityTime(weekday=3, slot=SlotName.PM),
+        ],
+    )
+    settings = Settings(activities=[game])
+    tuesday = FixedEvent(1, SlotName.PM, FixedKind.ACTIVITY, "Game", 90, ActivityIntensity.HARD)
+    thursday = FixedEvent(3, SlotName.PM, FixedKind.ACTIVITY, "Game", 90, ActivityIntensity.HARD)
+    assert event(tuesday, Result(None), settings).times == "19:30–21:00"
+    assert event(thursday, Result(None), settings).times is None
+    assert event(tuesday, Result(None)).times is None
 
 
 def test_session_details_show_the_workout_and_when_and_where(tmp_path):
@@ -226,7 +265,9 @@ def test_fuelling_on_today_and_on_a_long_sessions_details(tmp_path):
         html = c.get("/today").text
         assert "Fuelling today" in html
         assert f"{targets.carbs_g[0]}–{targets.carbs_g[1]} <small>g</small>" in html
-        assert targets.carbs_per_kg in html and "Protein" in html
+        assert "Protein" in html
+        # Nothing weighed: the weight in Settings, said so (docs/design/screens/states.html, no-sources).
+        assert targets.long_day or "From the weight in Settings." in html
         details = c.get(f"/session/{week.start.isoformat()}/{long.session.id}").text
         f = nutrition.session_fuelling(long.minutes, 74, store.settings())
         assert (

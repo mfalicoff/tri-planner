@@ -228,6 +228,12 @@ def create_app(
             return redirect
         return templates.TemplateResponse(request, "today.html", today_page.today_view(store, today(), runner.now()))
 
+    @app.post("/today/sources-hint/dismiss")
+    def dismiss_sources_hint():
+        """ "Not now" on Today's "Your plan is ready" banner: it stays hidden."""
+        store.set_state(today_page.SOURCES_HINT_DISMISSED, today().isoformat())
+        return RedirectResponse("/today", status_code=303)
+
     @app.get("/session/{monday}/{session_id}", response_class=HTMLResponse)
     def session_page(request: Request, monday: date, session_id: str, back: str | None = Query(None, alias="from")):
         if redirect := to_setup():

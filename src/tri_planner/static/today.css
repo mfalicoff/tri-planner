@@ -19,6 +19,9 @@
 .tomorrow .sport-icon { width: 32px; height: 32px; --icon: 18px; border-radius: 9px; }
 .hero-rest { text-align: center; padding: var(--s6) var(--s4); }
 .hero-rest .light { width: 64px; height: 64px; --icon: 32px; margin-bottom: var(--s3); background: var(--accent-soft); color: var(--accent-ink); }
+.hint-card { display: flex; gap: var(--s3); align-items: flex-start; }
+.hint-card .light { width: 40px; height: 40px; --icon: 20px; background: var(--surface-2); color: var(--muted); }
+.sources-hint .banner-actions form { display: contents; }
 .ready-red { margin-bottom: var(--s4); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
 .signal-off-yellow { color: var(--warn); }
 .signal-off-red { color: var(--bad); }

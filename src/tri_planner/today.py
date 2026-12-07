@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from . import health_import, nutrition, readiness, weather
+from . import garmin, health_import, macrofactor, nutrition, readiness, weather
 from .load import placement_tss
 from .matching import Result, Status
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
@@ -21,7 +21,7 @@ from .service import actuals_for, week_schedule
 from .settings import DAY_NAMES, SLOT_LABELS, Settings, format_clock
 from .store import Store
 from .weather import Forecast, SlotForecast, slot_forecast
-from .workouts import Described, describe, for_session
+from .workouts import Described, describe, for_session, swim_metres
 
 SPORT_ICONS = {
     Sport.SWIM: "swim",
@@ -31,6 +31,7 @@ SPORT_ICONS = {
     Sport.STRENGTH: "strength",
 }
 LONG_DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+DURING_WHAT = {"bike": "ride", "run": "run", "swim": "swim"}  # "Includes the 180–270 g during the ride."
 SOURCE_LABELS = {"garmin": "From Garmin", "health": "From Apple Health", "macrofactor": "From MacroFactor"}
 
 
@@ -99,6 +100,21 @@ class Card:
     # post its Undo (`adaptation.py`).
     rule_change: str | None = None
     undo: str | None = None
+    # A swim's planned distance in metres, when the swim CSS gives one.
+    metres: int | None = None
+
+    @property
+    def place_short(self) -> str:
+        """Where, as the compact cards (Tomorrow) say it: "Trainer" for the indoor trainer."""
+        return "Trainer" if self.place == "Indoor trainer" else self.place
+
+    @property
+    def done_metres(self) -> int | None:
+        """The distance a done swim covered, from its synced activities."""
+        if self.placement.session.sport is not Sport.SWIM:
+            return None
+        metres = sum(a.distance_m or 0 for a in self.result.activities)
+        return round(metres) or None
 
     @property
     def change(self) -> str | None:
@@ -131,6 +147,8 @@ def card(
     s = p.session
     label, icon = place(settings, p)
     sport_of_targets = Sport.BIKE if s.sport is Sport.BRICK else s.sport
+    workout = for_session(s, p.minutes)
+    effort = race_pace(settings, monday + timedelta(days=p.day))
     return Card(
         placement=p,
         day=monday + timedelta(days=p.day),
@@ -148,12 +166,22 @@ def card(
         key=s.key,
         shortened=p.shortened,
         result=result,
-        workout=describe(
-            for_session(s, p.minutes), sport_of_targets, settings, race_pace(settings, monday + timedelta(days=p.day))
-        ),
+        workout=describe(workout, sport_of_targets, settings, effort),
+        metres=_swim_metres(workout, settings, effort) if s.sport is Sport.SWIM else None,
         forecast=_forecast(settings, forecast, p, monday + timedelta(days=p.day), today),
         fuel=nutrition.session_fuelling(p.minutes, weight, settings) if s.endurance else None,
     )
+
+
+def _swim_metres(workout, settings: Settings, effort) -> int | None:
+    """A swim's planned distance: its steps' metres, to the nearest 100 m. None without a swim CSS."""
+    total = 0
+    for step in workout.steps:
+        one = step.distance_m or swim_metres(step.seconds, step.target, settings, effort)
+        if one is None:
+            return None
+        total += one * step.repeats
+    return round(total, -2) or None
 
 
 @dataclass
@@ -167,9 +195,26 @@ class Event:
     moderate: bool
     legs: bool
     result: Result
+    # Its clock time when the athlete gave a start time in Settings: "19:30–21:00".
+    times: str | None = None
 
 
-def event(e: FixedEvent, result: Result) -> Event:
+def _event_times(settings: Settings | None, e: FixedEvent) -> str | None:
+    """The other activity's clock time on that day and slot, from its usual times in Settings."""
+    if settings is None or e.kind is not FixedKind.ACTIVITY or not e.minutes:
+        return None
+    for a in settings.activities:
+        if a.name != e.label:
+            continue
+        for t in a.times:
+            if t.weekday == e.day and t.slot is e.slot and t.start is not None:
+                start = datetime.combine(date.min, t.start)
+                end = start + timedelta(minutes=e.minutes)
+                return f"{format_clock(start.time())}–{format_clock(end.time())}"
+    return None
+
+
+def event(e: FixedEvent, result: Result, settings: Settings | None = None) -> Event:
     return Event(
         label=e.label,
         minutes=e.minutes,
@@ -178,6 +223,7 @@ def event(e: FixedEvent, result: Result) -> Event:
         moderate=e.intensity is not None and e.intensity.value == "moderate",
         legs=e.legs,
         result=result,
+        times=_event_times(settings, e),
     )
 
 
@@ -187,6 +233,8 @@ class Slot:
     times: str
     cards: list[Card]
     events: list[Event]
+    # An empty slot shows ("Nothing planned.") only when nothing comes after it that day.
+    shown: bool = True
 
 
 def _week_of(store: Store, settings: Settings, day: date, today: date) -> tuple[Week, Schedule] | None:
@@ -205,6 +253,20 @@ def _forecast(settings: Settings, forecast: Forecast | None, p: Placement, day: 
     if p.indoor or p.session.sport not in OUTDOOR_SPORTS or today is None or day < today:
         return None
     return slot_forecast(settings, forecast, day, p.slot, today)
+
+
+# "Not now" on Today's "Your plan is ready" banner (docs/design/screens/states.html, no-sources).
+SOURCES_HINT_DISMISSED = "today.sources_hint_dismissed"
+
+
+def no_sources(store: Store) -> bool:
+    """No data source connected yet: no Garmin key, no Health Auto Export token, no MacroFactor import."""
+    health_import.ensure_tables(store)
+    return (
+        store.saved_secret(garmin.KEY_NAME) is None
+        and health_import.token_status(store) is None
+        and macrofactor.last_import(store) is None
+    )
 
 
 def body_weight(store: Store, settings: Settings, day: date) -> float | None:
@@ -235,6 +297,10 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
         "first_day": weeks[0].start,
         "race_date": settings.race_date,
         "made_easy": False,
+        "during_what": "training",
+        "sources_hint": no_sources(store) and store.state(SOURCES_HINT_DISMISSED) is None,
+        "needs_garmin": store.saved_secret(garmin.KEY_NAME) is None,
+        "weight_from_settings": False,
     }
     if found is None:
         return view
@@ -251,7 +317,7 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
             if p.day == weekday and p.slot is slot
         ]
         events = [
-            event(f, actuals.event(f))
+            event(f, actuals.event(f), settings)
             for f in schedule.fixed
             if f.day == weekday and f.slot is slot and f.kind is not FixedKind.BLOCKED
         ]
@@ -266,9 +332,16 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
             view["made_easy"] = True
     if (ahead := _first_ahead([c for s in slots for c in s.cards])) is not None:
         ahead.is_next = True
+    for i, slot in enumerate(slots):
+        slot.shown = bool(slot.cards or slot.events) or not any(s.cards or s.events for s in slots[i + 1 :])
     view["slots"] = slots
     view["rest"] = not any(s.cards or s.events for s in slots)
     view["fuel"] = nutrition.fuelling_today(store, today)
+    trend = nutrition.weight_trend(health_import.daily(store))
+    unweighed = settings.model_copy(update={"body_weight_kg": None})
+    view["weight_from_settings"] = nutrition.current_weight(trend, unweighed, today) is None
+    fuelled = [c for s in slots for c in s.cards if c.fuel and c.fuel.carbs_total_g]
+    view["during_what"] = DURING_WHAT.get(fuelled[0].sport, "training") if len(fuelled) == 1 else "training"
     if view["fuel"] is not None and not view["fuel"].long_day:
         view["fuel_note"] = nutrition.next_long_note(nutrition.training_by_day(store.schedules().values()), today)
 
