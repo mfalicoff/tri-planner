@@ -398,3 +398,57 @@ def test_season_page_without_activities_says_how_to_count_them(tmp_path):
     sign_in(client)
     page = client.get("/season").text
     assert "No activities synced yet" in page and 'href="/settings#sources"' in page
+
+
+# Grade-adjusted pace
+
+
+def test_running_cost_follows_minetti():
+    assert load.running_cost(0) == pytest.approx(3.6)
+    assert load.running_cost(0.10) == pytest.approx(5.97, abs=0.01)
+    assert load.running_cost(-0.10) == pytest.approx(2.15, abs=0.01)
+    assert load.running_cost(0.9) == load.running_cost(0.45)  # held within the measured range
+
+
+def test_graded_distance_flat_uphill_and_out_and_back():
+    flat = [(d, 100.0) for d in range(0, 1001, 10)]
+    assert load.graded_distance(flat) == pytest.approx(1000)
+    up = [(d, 100 + d * 0.05) for d in range(0, 1001, 10)]
+    assert load.graded_distance(up) == pytest.approx(1000 * load.running_cost(0.05) / 3.6)
+    # Up and back down costs more than the flat: downhill gives back less than uphill takes.
+    out_back = up + [(1000 + d, 150 - d * 0.05) for d in range(10, 1001, 10)]
+    assert 2000 < load.graded_distance(out_back) < load.graded_distance(up) * 2
+    assert load.graded_distance([(0, 1)]) is None
+
+
+def test_hilly_run_scores_more_than_its_flat_speed():
+    hill = samples(
+        1800, speed=lambda i: 3.0, distance=lambda i: 3.0 * i, enhanced_altitude=lambda i: 100 + 0.15 * min(i, 900)
+    )
+    summary = read_fit(fit_file(hill))
+    # Half the run climbs at 5%, which costs about 29% more than the flat.
+    assert summary.graded_distance_m == pytest.approx(summary.distance_m * 1.145, rel=0.01)
+    run = activity("run", 30, distance_m=5400)
+    th = Thresholds(run_pace_s_per_km=285)
+    flat = load.activity_stress(run, th, FitSummary(moving_s=1800, distance_m=5400))
+    graded = load.activity_stress(run, th, summary)
+    assert graded.method == "pace" and graded.tss > flat.tss * 1.25
+
+
+def test_old_run_summaries_are_read_again_for_grade(tmp_path):
+    store = Store(tmp_path / "t.db")
+    run = activity("run", source_id="9")
+    flat = samples(600, speed=lambda i: 3.0, distance=lambda i: 3.0 * i, enhanced_altitude=lambda i: 50)
+    store.save_activity(run, fit_file(flat))
+    store.save_fit_summary("garmin", "9", {"normalized_power": None, "moving_s": 600, "distance_m": 1797})
+    assert load.fit_summary(store, run).graded_distance_m == pytest.approx(1797)
+    assert "graded_distance_m" in store.fit_summary("garmin", "9")
+
+
+def test_thresholds_from_settings_come_first():
+    zones = {"default": load.HeartRateZones(threshold_hr=165, resting_hr=48)}
+    settings = Settings(ftp_w=245, run_threshold_s_per_km=285, swim_css_s_per_100m=112, threshold_hr=172)
+    th = load.thresholds_for("bike", zones, None, settings)
+    assert (th.ftp_w, th.run_pace_s_per_km, th.swim_css_s_per_100m) == (245, 285, 112)
+    assert (th.threshold_hr, th.resting_hr) == (172, 48)
+    assert load.thresholds_for("bike", zones, None, Settings()).threshold_hr == 165

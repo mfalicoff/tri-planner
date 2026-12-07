@@ -16,6 +16,7 @@ RECORD_FIELDS = {
     "distance": (5, 4, 0x86, "I", 100),
     "speed": (6, 2, 0x84, "H", 1000),
     "power": (7, 2, 0x84, "H", 1),
+    "enhanced_altitude": (78, 4, 0x86, "I", 5),  # stored as (m + 500) × 5
 }
 SESSION_FIELDS = {
     "timestamp": (253, 4, 0x86, "I", 1),
@@ -46,12 +47,15 @@ def _data(local: int, fields: dict, values: dict) -> bytes:
         value = values[name]
         if name == "timestamp":
             value = (value - FIT_EPOCH).total_seconds()
+        if name == "enhanced_altitude":
+            value += 500
         out += struct.pack("<" + fmt, round(value * scale))
     return out
 
 
 def fit_file(samples: list[dict], session: dict | None = None) -> bytes:
-    """``samples``: dicts with timestamp (aware datetime), heart_rate, distance (m), speed (m/s) and power (W)."""
+    """``samples``: dicts with timestamp (aware datetime), heart_rate, distance (m), speed (m/s), power (W) and
+    enhanced_altitude (m)."""
     body = b""
     names = [n for n in RECORD_FIELDS if all(n in s for s in samples)] if samples else ["timestamp"]
     record = {n: RECORD_FIELDS[n] for n in names}

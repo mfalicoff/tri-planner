@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -74,6 +74,8 @@ class Week:
     hours: float
     recovery: bool
     race_week: bool
+    # A test week: its threshold sessions become the swim CSS, 20-minute bike and 30-minute run tests.
+    test: bool = False
 
     @property
     def number(self) -> int:
@@ -195,7 +197,32 @@ def season(settings: Settings) -> list[Week]:
         hours = max(hours, 3.0)
         previous = hours
         weeks.append(Week(index=i, start=mondays[i], phase=phase, hours=hours, recovery=recovery, race_week=race_week))
-    return weeks
+    tests = tested_weeks(weeks)
+    return [replace(w, test=True) if w.index in tests else w for w in weeks]
+
+
+def tested_weeks(weeks: list[Week]) -> set[int]:
+    """Indexes of the test weeks: one in Prep, then the recovery week that closes each Base and Build block.
+
+    The Prep test is the second Prep week (the first eases in), or the only one; a plan without Prep tests in its
+    first week. Testing in a recovery week means the athlete arrives fresh, and each block after it trains from
+    new thresholds.
+    """
+    prep = [w.index for w in weeks if w.phase is Phase.PREP]
+    first = prep[min(1, len(prep) - 1)] if prep else weeks[0].index
+    tests = set() if weeks[first].race_week else {first}
+    tests |= {w.index for w in weeks if w.recovery and w.phase in (Phase.BASE, Phase.BUILD)}
+    return tests
+
+
+def next_test_week(weeks: list[Week], today: date) -> Week | None:
+    """The first test week that has not ended by today."""
+    return next((w for w in weeks if w.test and not is_past(w, today)), None)
+
+
+def last_test_week(weeks: list[Week], day: date) -> Week | None:
+    """The latest test week that has started by `day`."""
+    return next((w for w in reversed(weeks) if w.test and w.start <= day), None)
 
 
 def phase_lengths(weeks: list[Week]) -> list[tuple[Phase, int, date, date]]:

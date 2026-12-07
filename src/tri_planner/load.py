@@ -6,9 +6,10 @@ exponentially weighted average of daily TSS over 42 days, fatigue over 7 days, a
 (the fitness–fatigue model). The backing and evidence level of each formula is in docs/training-science.md; keep the
 two in step.
 
-Thresholds (FTP, run threshold pace, swim CSS) come from the athlete's test results once those exist. Until then
-endurance activities are scored from heart rate against Garmin's zones, and anything without power, pace or heart
-rate from duration times a perceived effort.
+Thresholds (FTP, run threshold pace, swim CSS, threshold heart rate) come from the athlete's test results in
+Settings. Without them endurance activities are scored from heart rate against Garmin's zones, and anything without
+power, pace or heart rate from duration times a perceived effort. Run pace is grade-adjusted when the FIT file has
+altitude, so a hilly run scores what it cost.
 """
 
 from __future__ import annotations
@@ -46,6 +47,11 @@ NP_WINDOW_S = 30
 MAX_GAP_S = 10
 MOVING_SPEED = 0.5  # m/s; slower counts as stopped
 HR_THRESHOLD_OF_MAX = 0.9  # threshold heart rate when only the maximum is known
+# Grade adjustment: the grade is measured over at least this much distance, to ride out altitude noise, and held
+# within the range Minetti's cost of running was measured over.
+GRADE_SEGMENT_M = 20.0
+MAX_GRADE = 0.45
+FLAT_COST = 3.6  # J/kg/m, running on the flat
 
 
 # Thresholds
@@ -119,12 +125,21 @@ def heart_rate_zones(store: Store) -> dict[str, HeartRateZones]:
         return {}
 
 
-def thresholds_for(sport: str, zones: dict[str, HeartRateZones], resting_hr: float | None) -> Thresholds:
-    """Heart rate thresholds for a sport: its own Garmin zones, else the default ones."""
+def thresholds_for(
+    sport: str, zones: dict[str, HeartRateZones], resting_hr: float | None, settings: Settings | None = None
+) -> Thresholds:
+    """Thresholds for a sport: the athlete's from Settings, and heart rate from the threshold heart rate in Settings,
+    else the sport's own Garmin zones, else the default ones."""
     z = zones.get(sport) or zones.get("default") or HeartRateZones()
     default = zones.get("default") or HeartRateZones()
-    threshold = z.threshold() or default.threshold()
-    return Thresholds(threshold_hr=threshold, resting_hr=z.resting_hr or default.resting_hr or resting_hr)
+    threshold = (settings.threshold_hr if settings else None) or z.threshold() or default.threshold()
+    return Thresholds(
+        ftp_w=settings.ftp_w if settings else None,
+        run_pace_s_per_km=settings.run_threshold_s_per_km if settings else None,
+        swim_css_s_per_100m=settings.swim_css_s_per_100m if settings else None,
+        threshold_hr=threshold,
+        resting_hr=z.resting_hr or default.resting_hr or resting_hr,
+    )
 
 
 def recent_resting_hr(store: Store, today: date, days: int = 14) -> float | None:
@@ -176,6 +191,34 @@ def race_tss(minutes: float) -> float:
     return tss(minutes * 60, factor)
 
 
+def running_cost(grade: float) -> float:
+    """Energy cost of running at a grade (rise over distance), in J/kg/m (Minetti et al. 2002)."""
+    i = min(max(grade, -MAX_GRADE), MAX_GRADE)
+    return 155.4 * i**5 - 30.4 * i**4 - 43.3 * i**3 + 46.3 * i**2 + 19.5 * i + FLAT_COST
+
+
+def graded_distance(points: Sequence[tuple[float, float]]) -> float | None:
+    """Flat-ground distance that would cost as much as a course of (distance m, altitude m) points.
+
+    Each stretch of at least 20 m counts its distance times the cost of running at its grade over the cost on the
+    flat. None without at least two points.
+    """
+    if len(points) < 2:
+        return None
+    total = 0.0
+    start_d, start_alt = points[0]
+    for d, alt in points[1:]:
+        run = d - start_d
+        if run < GRADE_SEGMENT_M:
+            continue
+        total += run * running_cost((alt - start_alt) / run) / FLAT_COST
+        start_d, start_alt = d, alt
+    rest = points[-1][0] - start_d
+    if rest > 0:
+        total += rest  # a last stretch too short to measure a grade on counts as flat
+    return total
+
+
 def normalized_power(samples: Sequence[tuple[float, float]]) -> float | None:
     """Normalised power from (seconds since start, watts) samples, recorded every second or less often.
 
@@ -207,11 +250,14 @@ class FitSummary:
     normalized_power: float | None = None
     moving_s: float | None = None
     distance_m: float | None = None
+    # The flat-ground distance that would cost as much (see `graded_distance`); None without altitude.
+    graded_distance_m: float | None = None
 
 
 def read_fit(data: bytes) -> FitSummary | None:
     """Normalised power, moving time and distance from a FIT file's records; None if it can't be read."""
     power: list[tuple[float, float]] = []
+    course: list[tuple[float, float]] = []  # (distance, altitude)
     moving = 0.0
     distance = None
     session_np = None
@@ -245,6 +291,11 @@ def read_fit(data: bytes) -> FitSummary | None:
                 d = _positive(frame.get_value("distance", fallback=None))
                 if d is not None:
                     distance = max(distance or 0.0, d)
+                    altitude = _number(frame.get_value("enhanced_altitude", fallback=None))
+                    if altitude is None:
+                        altitude = _number(frame.get_value("altitude", fallback=None))
+                    if altitude is not None and (not course or d >= course[-1][0]):
+                        course.append((d, altitude))
     except (fitdecode.FitError, ValueError, TypeError, OverflowError):
         return None
     if start is None and session_np is None:
@@ -253,13 +304,25 @@ def read_fit(data: bytes) -> FitSummary | None:
         normalized_power=normalized_power(power) or session_np,
         moving_s=moving or None,
         distance_m=distance,
+        graded_distance_m=_graded_total(course, distance),
     )
+
+
+def _graded_total(course: list[tuple[float, float]], distance: float | None) -> float | None:
+    """The whole activity's graded distance: the course's grade factor applied to its full distance."""
+    graded = graded_distance(course)
+    span = course[-1][0] - course[0][0] if course else 0.0
+    if graded is None or span <= 0 or not distance:
+        return None
+    return distance * graded / span
 
 
 def fit_summary(store: Store, activity: Activity) -> FitSummary | None:
     """The activity's FIT summary, read once and kept."""
     saved = store.fit_summary(activity.source, activity.source_id)
-    if saved is not None:
+    # Summaries saved before grade adjustment are read again for runs.
+    stale = activity.sport == "run" and bool(saved) and "graded_distance_m" not in saved
+    if saved is not None and not stale:
         return FitSummary(**saved) if saved else None
     data = store.activity_fit(activity.source, activity.source_id)
     summary = read_fit(data) if data else None
@@ -300,6 +363,9 @@ def activity_stress(
         if watts:
             return Stress(power_tss(seconds, watts, th.ftp_w), "power")
     if activity.sport == "run" and th.run_pace_s_per_km and speed:
+        graded = fit.graded_distance_m if fit else None
+        if graded:
+            speed = graded / moving
         return Stress(run_pace_tss(seconds, speed, th.run_pace_s_per_km), "pace")
     if activity.sport == "swim" and th.swim_css_s_per_100m and speed:
         return Stress(swim_tss(seconds, speed, th.swim_css_s_per_100m), "pace")
@@ -401,7 +467,8 @@ def actual_by_day(
     methods: dict[str, int] = defaultdict(int)
     for a in store.activities():
         fit = fit_summary(store, a) if a.sport in ("bike", "run", "swim") else None
-        stress = activity_stress(a, thresholds_for(a.sport, zones, resting), fit, activity_effort(a, settings))
+        th = thresholds_for(a.sport, zones, resting, settings)
+        stress = activity_stress(a, th, fit, activity_effort(a, settings))
         days[a.start.astimezone(tz).date()] += stress.tss
         methods[stress.method] += 1
     return dict(days), dict(methods)

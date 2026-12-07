@@ -24,6 +24,7 @@
   {% endfor %}
   </div>
   <div class="timeline-weeks desktop-only" aria-hidden="true">
+    {% for at in tests %}<span class="tick test" style="left: {{ at }}%">Test</span>{% endfor %}
     {% if today_at is not none %}<span class="tick today" style="left: {{ today_at }}%">Today</span>{% endif %}
     <span class="tick" style="left: {{ race_at }}%">Race</span>
   </div>
@@ -32,6 +33,7 @@
     <li{% if p.current %} class="current"{% endif %}><span><strong>{{ p.phase.value }}</strong> <span class="muted">· {{ p.count }} {{ "week" if p.count == 1 else "weeks" }}{% if p.current %} · now{% endif %}</span></span><span class="muted small">{{ p.span }}</span></li>
   {% endfor %}
   </ul>
+  {% if next_test %}<p class="small muted phone-only next-test">Next test week: week {{ next_test.number }} ({{ next_test.start.strftime("%B") }} {{ next_test.start.day }}): swim CSS, 20-minute bike, 30-minute run.</p>{% endif %}
 </section>
 
 {% if tracked %}
@@ -48,7 +50,7 @@
     <tr class="{% if r.current %}current{% endif %}{% if r.past %} past{% endif %}">
       <td><a href="/week/{{ w.start.isoformat() }}">{{ w.number }}</a></td>
       <td>{{ w.start.strftime("%b %-d") }}</td>
-      <td>{{ w.phase.value }}{% if w.recovery %} <em class="tag">recovery</em>{% endif %}{% if w.race_week %} <em class="tag race">race</em>{% endif %}</td>
+      <td>{{ w.phase.value }}{% if w.recovery %} <em class="tag">recovery</em>{% endif %}{% if w.test %} <em class="tag">test</em>{% endif %}{% if w.race_week %} <em class="tag race">race</em>{% endif %}</td>
       <td class="num">{{ "%g"|format(w.hours) }} h</td>
       <td class="num">{% if r.planned is not none %}{{ "%.1f"|format(r.planned) }} h{% if r.dropped %} <em class="tag warn">{{ r.dropped }} dropped</em>{% endif %}{% elif r.past %}<span class="muted">Past, not planned</span>{% else %}<span class="muted">–</span>{% endif %}</td>
       {% if tracked %}<td class="num">{% if r.done is not none %}{{ "%.1f"|format(r.done) }} h{% else %}<span class="muted">–</span>{% endif %}</td>{% endif %}
@@ -76,5 +78,32 @@
     <span><span class="ln dash"></span>Projected from the plan</span>
   </div>
   <p class="small muted load-note">Projected race-day fitness {{ load.race.fitness|round|int }} and form {{ signed(load.race.form) }}.{% if not load.has_activities %} No activities synced yet, so fitness starts at zero: <a href="/settings#sources">connect Garmin</a> to count what you've done.{% endif %}</p>
+</section>
+
+<section class="oa oa-card race-estimate" aria-labelledby="split-h">
+  <div class="card-head"><h3 id="split-h">Race estimate</h3>{% if estimate.badge %}<span class="badge badge-{{ estimate.badge[0] }}">{{ estimate.badge[1] }}</span>{% endif %}</div>
+  <div class="estimate-grid">
+    <div class="table-wrap">
+      <table class="table split">
+        <thead><tr><th>Leg</th><th class="num dist">Distance</th><th class="num">Pace</th><th class="num">Estimate</th></tr></thead>
+        <tbody>
+        {% for r in estimate.rows %}
+          <tr><td>{% if r.sport %}<span class="sport s-{{ r.sport }}"><span class="sport-dot"></span>{{ r.name }}</span>{% else %}{{ r.name }}{% endif %}</td><td class="num dist">{{ r.distance }}</td><td class="num">{% if r.pace == "Typical" %}<span class="muted">Typical</span>{% else %}{{ r.pace }}{% endif %}</td><td class="num">{{ r.time }}</td></tr>
+        {% endfor %}
+        </tbody>
+        <tfoot><tr><td>Total</td><td class="num dist">{{ estimate.km }}</td><td class="num">{% if estimate.goal %}Goal {{ estimate.goal }}{% endif %}</td><td class="num">{{ estimate.total }}</td></tr></tfoot>
+      </table>
+    </div>
+    <div class="small muted estimate-notes">
+      {% if estimate.known %}
+      <p><strong>From your thresholds</strong>{{ estimate.source }}: {{ estimate.known }}.</p>
+      <p>Assumes {{ estimate.assumes }}. Hills, heat and wind will change it.</p>
+      {% if estimate.missing %}<p>The {{ estimate.missing }} {{ "is" if estimate.missing_count == 1 else "are" }} at a typical pace until {{ "its threshold is" if estimate.missing_count == 1 else "their thresholds are" }} in <a href="/settings#thresholds">Settings</a>.</p>{% endif %}
+      {% else %}
+      <p><strong>No thresholds yet</strong>, so every leg is at a typical pace. Enter your test results in <a href="/settings#thresholds">Settings</a>.</p>
+      {% endif %}
+      <p>Updated after every test week.{% if next_test %} Next: week {{ next_test.number }}.{% endif %}</p>
+    </div>
+  </div>
 </section>
 {% endblock %}

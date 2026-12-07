@@ -3,8 +3,18 @@ from datetime import date, timedelta
 import pytest
 from rules import assert_hard_rules
 
-from tri_planner.plan import Phase, Sport, keep_finished_weeks, next_monday, season, sessions_for
+from tri_planner.plan import (
+    Phase,
+    Sport,
+    keep_finished_weeks,
+    last_test_week,
+    next_monday,
+    next_test_week,
+    season,
+    sessions_for,
+)
 from tri_planner.planner import day_before, plan_week
+from tri_planner.races import TEST_MINUTES, TESTS
 from tri_planner.settings import Settings, StrengthSplit
 
 
@@ -45,10 +55,50 @@ def test_build_turns_the_long_ride_into_a_brick(settings):
     assert len(brick) == 1 and brick[0].long and brick[0].minutes <= 255
 
 
-def test_recovery_weeks_have_no_hard_sessions(settings):
+def test_recovery_weeks_have_no_hard_sessions_but_their_tests(settings):
     for week in season(settings):
         if week.recovery:
-            assert not any(s.hard for s in sessions_for(settings, week))
+            hard = {s.name for s in sessions_for(settings, week) if s.hard}
+            assert hard == (set(TESTS.values()) if week.test else set())
+
+
+def test_test_weeks_in_prep_and_closing_each_base_and_build_block(settings):
+    weeks = season(settings)
+    tested = [w.number for w in weeks if w.test]
+    # Prep is weeks 1-4, Base 5-16, Build 17-24; recovery every 4th week of each phase.
+    assert tested == [2, 8, 12, 16, 20, 24]
+    assert next_test_week(weeks, date(2027, 1, 20)).number == 8
+    assert last_test_week(weeks, date(2027, 1, 20)).number == 2
+
+
+def test_a_test_week_holds_the_three_tests_as_hard_key_sessions(settings):
+    for week in season(settings):
+        sessions = sessions_for(settings, week)
+        tests = [s for s in sessions if s.name in TESTS.values()]
+        if not week.test:
+            assert not tests
+            continue
+        assert sorted(s.sport for s in tests) == sorted([Sport.SWIM, Sport.BIKE, Sport.RUN])
+        for s in tests:
+            assert s.hard and s.key and s.minutes >= TEST_MINUTES[s.sport]
+        names = {s.name for s in sessions}
+        assert not names & {"Threshold intervals (CSS)", "Sweet-spot intervals", "Tempo or hills", "Race-pace run"}
+
+
+def test_a_plan_without_prep_tests_in_its_first_week():
+    settings = Settings(race_date=date(2027, 6, 20), plan_start=date(2027, 4, 26))
+    weeks = season(settings)
+    assert Phase.PREP not in {w.phase for w in weeks}
+    assert weeks[0].test
+
+
+@pytest.mark.parametrize("week_number", [2, 8, 24])
+def test_test_weeks_keep_the_hard_rules(settings, week_number):
+    week = season(settings)[week_number - 1]
+    schedule = plan_week(settings, week)
+    assert_hard_rules(settings, schedule)
+    placed = {p.session.name for p in schedule.placements}
+    assert set(TESTS.values()) <= placed
 
 
 def test_strength_by_phase_and_split(settings):
