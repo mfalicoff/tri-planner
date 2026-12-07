@@ -1,0 +1,315 @@
+"""Daily readiness: green, yellow or red from last night's HRV, sleep, resting heart rate and this morning's body
+battery, each against the athlete's own baseline, with the reason in words.
+
+Garmin's own Training Readiness isn't in its Personal API, so the app scores readiness itself. The scoring is a
+heuristic (docs/training-science.md, "Readiness"): a signal is either normal or clearly off; two signals clearly off
+make the day red, one makes it yellow, none green. Missing data never counts as off, and a day with nothing to judge
+has no readiness at all.
+
+`assess` is a pure function of the health history. `refresh` stores each day's result after a sync, and `stored` and
+`for_day` read it back for the Week page and the Today card.
+"""
+
+from __future__ import annotations
+
+import json
+import statistics
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from enum import StrEnum
+
+from .settings import ReadinessThresholds
+from .store import HealthDay, Store
+
+# The HRV baseline shown beside last night's value: the mean of the last 7 nights, last night included.
+HRV_BASELINE_NIGHTS = 7
+HRV_BASELINE_MIN = 3
+# What the stored results were scored with; a change rescores every day.
+THRESHOLDS_STATE = "readiness_thresholds"
+
+
+class Level(StrEnum):
+    GREEN = "green"
+    YELLOW = "yellow"
+    RED = "red"
+
+
+class SignalName(StrEnum):
+    HRV = "hrv"
+    SLEEP = "sleep"
+    RESTING_HR = "resting_hr"
+    BODY_BATTERY = "body_battery"
+
+
+LABELS = {
+    SignalName.HRV: "HRV",
+    SignalName.SLEEP: "Sleep",
+    SignalName.RESTING_HR: "Resting heart rate",
+    SignalName.BODY_BATTERY: "Body battery",
+}
+# Why a signal is off, as the start of a sentence.
+OFF_PHRASES = {
+    SignalName.HRV: "HRV is below its normal range",
+    SignalName.SLEEP: "Sleep was short",
+    SignalName.RESTING_HR: "Resting heart rate is up",
+    SignalName.BODY_BATTERY: "Body battery is low",
+}
+TITLES = {
+    Level.GREEN: "Green: ready to train",
+    Level.YELLOW: "Yellow: take it a little easier",
+    Level.RED: "Red: recover today",
+}
+ORDER = tuple(SignalName)
+
+
+@dataclass(frozen=True)
+class Signal:
+    """One signal for one day. ``value`` is last night's (HRV in ms, sleep in seconds, resting heart rate in bpm)
+    or this morning's body battery; None when the source sent nothing.
+
+    ``baseline`` is what the value is shown against: HRV's 7-night mean, the usual night's sleep, the resting heart
+    rate baseline; None for body battery, or while there isn't enough history. ``low`` and ``high`` are HRV's normal
+    range. ``judged`` is whether the value could be compared at all; ``off`` whether it is clearly off.
+    """
+
+    name: SignalName
+    value: float | None
+    baseline: float | None = None
+    low: float | None = None
+    high: float | None = None
+    judged: bool = False
+    off: bool = False
+
+    @property
+    def label(self) -> str:
+        return LABELS[self.name]
+
+    @property
+    def text(self) -> str:
+        """The value against its baseline, as the Today card lists it: "61 ms · normal 55–72"."""
+        if self.value is None:
+            return "No data"
+        if self.name is SignalName.HRV:
+            head = f"{round(self.value)} ms"
+            tail = f"normal {round(self.low)}–{round(self.high)}" if self.low is not None else None
+        elif self.name is SignalName.SLEEP:
+            head = _sleep(self.value, minutes_word=True)
+            tail = f"usual {_sleep(self.baseline)}" if self.baseline is not None else None
+        elif self.name is SignalName.RESTING_HR:
+            head = f"{round(self.value)} bpm"
+            tail = f"baseline {round(self.baseline)}" if self.baseline is not None else None
+        else:
+            return f"{round(self.value)} this morning"
+        return f"{head} · {tail}" if tail else f"{head} · building a baseline"
+
+    def as_dict(self) -> dict:
+        return {
+            "name": self.name.value,
+            "value": self.value,
+            "baseline": self.baseline,
+            "low": self.low,
+            "high": self.high,
+            "judged": self.judged,
+            "off": self.off,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> Signal:
+        return cls(
+            SignalName(d["name"]), d["value"], d["baseline"], d["low"], d["high"], bool(d["judged"]), bool(d["off"])
+        )
+
+
+@dataclass(frozen=True)
+class Readiness:
+    """One day's readiness. ``level`` is None when no signal could be judged."""
+
+    day: date
+    level: Level | None
+    signals: tuple[Signal, ...]
+
+    @property
+    def off(self) -> list[Signal]:
+        return [s for s in self.signals if s.off]
+
+    @property
+    def title(self) -> str | None:
+        return TITLES[self.level] if self.level else None
+
+    @property
+    def reason(self) -> str | None:
+        """One sentence: what is off, or that everything judged is normal."""
+        if self.level is None:
+            return None
+        off = self.off
+        if not off:
+            names = [s.label for s in self.signals if s.judged]
+            names = [names[0], *(_lower(n) for n in names[1:])]
+            if len(names) == 1:
+                return f"{names[0]} is normal."
+            return f"{', '.join(names[:-1])} and {names[-1]} are all normal."
+        phrases = [OFF_PHRASES[s.name] for s in off]
+        if len(off) == 1:
+            others = sum(1 for s in self.signals if s.judged and not s.off)
+            return f"{phrases[0]}." + (" Your other signals are normal." if others else "")
+        phrases = [phrases[0], *(_lower(p) for p in phrases[1:])]
+        return f"{', '.join(phrases[:-1])} and {phrases[-1]}."
+
+    @property
+    def ordered(self) -> list[Signal]:
+        """The signals as the Today card lists them: those clearly off first."""
+        return sorted(self.signals, key=lambda s: (not s.off, ORDER.index(s.name)))
+
+    def signal(self, name: SignalName) -> Signal:
+        return next(s for s in self.signals if s.name is name)
+
+    def as_dict(self) -> dict:
+        return {
+            "day": self.day.isoformat(),
+            "level": self.level.value if self.level else None,
+            "signals": [s.as_dict() for s in self.signals],
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> Readiness:
+        level = Level(d["level"]) if d["level"] else None
+        return cls(date.fromisoformat(d["day"]), level, tuple(Signal.from_dict(s) for s in d["signals"]))
+
+
+# Scoring
+
+
+@dataclass(frozen=True)
+class _Night:
+    hrv: float | None = None
+    sleep: float | None = None
+    resting_hr: float | None = None
+    body_battery: float | None = None
+
+
+def _nights(history: Iterable[HealthDay]) -> dict[date, _Night]:
+    """One row per day; with several sources, the first that sent a field wins."""
+    nights: dict[date, _Night] = {}
+    for h in history:
+        n = nights.get(h.day, _Night())
+        nights[h.day] = _Night(
+            hrv=n.hrv if n.hrv is not None else h.hrv_ms,
+            sleep=n.sleep if n.sleep is not None else h.sleep_seconds,
+            resting_hr=n.resting_hr if n.resting_hr is not None else h.resting_hr,
+            # Body battery peaks on waking, so the day's highest is the morning value.
+            body_battery=n.body_battery if n.body_battery is not None else h.body_battery_high,
+        )
+    return nights
+
+
+def assess(day: date, history: Sequence[HealthDay], t: ReadinessThresholds | None = None) -> Readiness:
+    """Readiness for ``day`` from the health history (any order, any days). Baselines use the nights before it."""
+    return _assess(day, _nights(history), t or ReadinessThresholds())
+
+
+def _assess(day: date, nights: dict[date, _Night], t: ReadinessThresholds) -> Readiness:
+    tonight = nights.get(day, _Night())
+    window = [nights[d] for i in range(1, t.baseline_days + 1) if (d := day - timedelta(days=i)) in nights]
+
+    def past(field: str) -> list[float]:
+        values = [getattr(n, field) for n in window]
+        return [float(v) for v in values if v is not None]
+
+    signals = (
+        _hrv(day, tonight.hrv, past("hrv"), nights, t),
+        _sleep_signal(tonight.sleep, past("sleep"), t),
+        _resting_hr(tonight.resting_hr, past("resting_hr"), t),
+        _body_battery(tonight.body_battery, t),
+    )
+    level = None
+    if any(s.judged for s in signals):
+        off = sum(s.off for s in signals)
+        level = Level.RED if off >= 2 else Level.YELLOW if off == 1 else Level.GREEN
+    return Readiness(day, level, signals)
+
+
+def _hrv(day: date, value, past: list[float], nights: dict[date, _Night], t: ReadinessThresholds) -> Signal:
+    if value is None:
+        return Signal(SignalName.HRV, None)
+    week = [n.hrv for i in range(HRV_BASELINE_NIGHTS) if (n := nights.get(day - timedelta(days=i))) and n.hrv]
+    baseline = statistics.fmean(week) if len(week) >= HRV_BASELINE_MIN else None
+    if len(past) < t.min_nights:
+        return Signal(SignalName.HRV, value, baseline)
+    mean, sd = statistics.fmean(past), statistics.stdev(past)
+    low, high = mean - t.hrv_sd * sd, mean + t.hrv_sd * sd
+    return Signal(SignalName.HRV, value, baseline, low, high, judged=True, off=value < low)
+
+
+def _sleep_signal(value, past: list[float], t: ReadinessThresholds) -> Signal:
+    if value is None:
+        return Signal(SignalName.SLEEP, None)
+    if len(past) < t.min_nights:
+        return Signal(SignalName.SLEEP, value)
+    usual = statistics.median(past)
+    return Signal(SignalName.SLEEP, value, usual, judged=True, off=value < usual - t.sleep_short_minutes * 60)
+
+
+def _resting_hr(value, past: list[float], t: ReadinessThresholds) -> Signal:
+    if value is None:
+        return Signal(SignalName.RESTING_HR, None)
+    if len(past) < t.min_nights:
+        return Signal(SignalName.RESTING_HR, value)
+    baseline = statistics.fmean(past)
+    return Signal(SignalName.RESTING_HR, value, baseline, judged=True, off=value >= baseline + t.resting_hr_up_bpm)
+
+
+def _body_battery(value, t: ReadinessThresholds) -> Signal:
+    if value is None:
+        return Signal(SignalName.BODY_BATTERY, None)
+    return Signal(SignalName.BODY_BATTERY, value, judged=True, off=value < t.body_battery_low)
+
+
+# Storage
+
+
+def refresh(store: Store, start: date, end: date) -> None:
+    """Score and store every day from ``start`` to ``end``. The first time, and after the thresholds change, every
+    day with health data is scored again."""
+    t = store.settings().readiness
+    history = store.health()
+    if not history:
+        return
+    key = t.model_dump_json()
+    if store.state(THRESHOLDS_STATE) != key or not store.has_readiness():
+        start = min(start, history[0].day)
+    nights = _nights(history)
+    day = start
+    while day <= end:
+        r = _assess(day, nights, t)
+        store.save_readiness(day, r.level.value if r.level else None, json.dumps(r.as_dict()))
+        day += timedelta(days=1)
+    store.set_state(THRESHOLDS_STATE, key)
+
+
+def stored(store: Store, first: date, last: date) -> dict[date, Readiness]:
+    """The stored readiness for each day from ``first`` to ``last`` that has one."""
+    out = {}
+    for day, text in store.readiness_between(first, last).items():
+        r = Readiness.from_dict(json.loads(text))
+        if r.level is not None:
+            out[day] = r
+    return out
+
+
+def for_day(store: Store, day: date) -> Readiness | None:
+    """The day's readiness for the Today card: its level, title, reason and signals."""
+    return stored(store, day, day).get(day)
+
+
+# Wording
+
+
+def _lower(text: str) -> str:
+    return text if text.startswith("HRV") else text[0].lower() + text[1:]
+
+
+def _sleep(seconds: float, minutes_word: bool = False) -> str:
+    total = round(seconds / 60)
+    h, m = divmod(total, 60)
+    return f"{h} h {m:02d}" + (" min" if minutes_word else "")

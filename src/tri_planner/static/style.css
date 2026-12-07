@@ -499,3 +499,11 @@ table.season td.bar-col { position: relative; }
 .oa .zones { font-size: 0.875rem; }
 .oa .zones td:first-child { font-weight: 650; }
 .race-estimate .s-swim { --c-ink: var(--swim-ink); } .race-estimate .s-bike { --c-ink: var(--bike-ink); } .race-estimate .s-run { --c-ink: var(--run-ink); }
+
+/* Readiness under past days and today on the week grid (docs/design/screens/week.html, tokens.css .dot) */
+.readiness-row { --dot-green: #137036; --dot-yellow: #f59e0b; --dot-red: #b91c1c; }
+@media (prefers-color-scheme: dark) { .readiness-row { --dot-green: #4ade80; --dot-yellow: #fbbf24; --dot-red: #f87171; } }
+table.grid thead th { vertical-align: top; }
+table.grid th span.readiness-row { display: flex; justify-content: center; gap: 4px; align-items: center; margin-top: 2px; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+table.grid th .readiness-row .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.dot-green { background: var(--dot-green); } .dot-yellow { background: var(--dot-yellow); } .dot-red { background: var(--dot-red); }

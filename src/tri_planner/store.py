@@ -68,6 +68,11 @@ create table if not exists health_days (
     body_battery_low integer,
     primary key (source, day)
 );
+create table if not exists readiness_days (
+    day text primary key,
+    level text,
+    json text not null
+);
 create table if not exists fit_summaries (
     source text not null,
     source_id text not null,
@@ -440,6 +445,26 @@ class Store:
         where, args = (" where source = ?", (source,)) if source else ("", ())
         rows = self.db.execute(sql + where + " order by day", args)
         return [HealthDay(r[0], date.fromisoformat(r[1]), *r[2:]) for r in rows]
+
+    # Daily readiness, scored from health by `readiness.refresh`
+
+    def save_readiness(self, day: date, level: str | None, data: str) -> None:
+        with self.db:
+            self.db.execute(
+                "insert into readiness_days (day, level, json) values (?, ?, ?) "
+                "on conflict(day) do update set level = excluded.level, json = excluded.json",
+                (day.isoformat(), level, data),
+            )
+
+    def readiness_between(self, first: date, last: date) -> dict[date, str]:
+        rows = self.db.execute(
+            "select day, json from readiness_days where day between ? and ? order by day",
+            (first.isoformat(), last.isoformat()),
+        )
+        return {date.fromisoformat(r[0]): r[1] for r in rows}
+
+    def has_readiness(self) -> bool:
+        return self.db.execute("select 1 from readiness_days limit 1").fetchone() is not None
 
     def earliest_synced_day(self, source: str) -> date | None:
         row = self.db.execute(

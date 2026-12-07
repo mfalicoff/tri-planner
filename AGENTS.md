@@ -11,6 +11,7 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/store.py` | SQLite storage |
 | `src/tri_planner/auth.py` | Sign-in: the password hash, the signed session cookie, cross-site checks, the trusted proxy header and `tri-planner set-password` |
 | `src/tri_planner/garmin.py` | Garmin sync (Personal API): the encrypted key, the hourly job, activities with FIT files and daily HRV, sleep, resting heart rate and body battery |
+| `src/tri_planner/readiness.py` | Daily readiness (green, yellow, red) from HRV, sleep, resting heart rate and body battery against the athlete's baselines, its reason, and the stored results the Week page dots and the Today card read |
 | `src/tri_planner/load.py` | Training load: a stress score per activity (power, pace, heart rate or perceived effort, FIT files read with `fitdecode`), and fitness, fatigue and form per day, projected from the solved weeks |
 | `src/tri_planner/zones.py` | Training zones from the thresholds in Settings (bike power or heart rate, run pace, swim CSS), and pace formatting |
 | `src/tri_planner/load_chart.py` | The Season page's fitness, fatigue and form chart as SVG |

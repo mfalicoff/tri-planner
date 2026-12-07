@@ -18,7 +18,7 @@ Sources were checked against PubMed or the publisher on 2026-12-06.
 | Three heavy strength sessions a week | Heavy strength training improves running and cycling economy [14]. | Good |
 | No leg strength the day before a long session; strength on hard days | Strength and endurance training interfere, mainly with running and frequent, long endurance work [15]; the effect on muscle growth alone is smaller than once thought [16]. The exact rules are design choices. | Moderate; rules are judgment |
 | Hard days not back to back; one hard session a day | "Hard days hard, easy days easy" from the intensity-distribution literature [2]. | Moderate |
-| Readiness from overnight HRV | HRV-guided training helped in small trials [17, 18] and shows a small benefit for VO2max in a meta-analysis [19]. The app's scoring is its own heuristic. | Moderate; scoring weak |
+| Readiness from overnight HRV, sleep, resting heart rate and body battery | HRV-guided training helped in small trials [17, 18] and shows a small benefit for VO2max in a meta-analysis [19]. The app's scoring is its own heuristic ([Readiness](#readiness)). | Moderate; scoring weak |
 | Test weeks: one in Prep (its second week), then the recovery week that closes each Base and Build block | Thresholds change with training, so zones and load need retesting; testing when rested gives a truer result. The timing is coaching practice. | Weak: convention |
 | Weather and other-activity rules | Safety and the athlete's routine. | Not science |
 
@@ -69,6 +69,18 @@ The Season page's race-split estimate (`races.estimate`) holds each leg at a sha
 | Bike shares of FTP by distance | Coaching guidance puts a 70.3 at 72–85% and an Ironman at 60–75% of FTP [37]; Ironman age-groupers ride at an intensity factor near 0.7. Sprint and Olympic figures are common coaching guidance without a primary source. | Weak: guidance |
 | Run and swim shares | Coaching guidance gives long-course run targets by heart rate, not pace [37]; the pace shares and swim offsets are the app's judgment. | Weak: judgment |
 | Bike speed from power on a flat, windless course: wheel power = rolling resistance + air drag, with CdA 0.32 m², Crr 0.005, 97.6% drivetrain, the rider's weight (75 kg if unknown) plus 10 kg | The road cycling power model [38]. Measured CdA runs about 0.26–0.46 m² and Crr 0.004–0.009 in amateur riders [39]; the figures here suit an age-grouper on aero bars. Hills, wind and heat are left out, as the page says. | Good for the model; parameters are assumptions |
+
+## Readiness
+
+Garmin's Training Readiness isn't in its Personal API, so the app scores readiness itself (`src/tri_planner/readiness.py`) from the daily data the Garmin sync stores. Each signal is compared with the athlete's own baseline over the 28 nights before the day, and is either normal or clearly off. Two signals clearly off make the day red, one makes it yellow, none green. Missing data never counts as off; a signal without at least 14 nights of history isn't judged; a day with nothing to judge has no readiness. Every threshold below is a setting (`Settings.readiness`).
+
+| Signal | Clearly off when | Backing | Evidence |
+| --- | --- | --- | --- |
+| Overnight HRV (Garmin's last-night average) | Below its normal range: the 28-night mean − 1 standard deviation. The 7-night mean is kept as the baseline shown beside it. | Day-to-day HRV is noisy, so it is read against the athlete's own rolling baseline rather than as single values [40]; daily HRV guided training in small trials by comparing each morning with a smallest worthwhile change around a rolling mean [17, 18]. The ±1 SD band over 28 nights is the app's choice. | Moderate for HRV against a personal baseline; the band is judgment |
+| Resting heart rate | 5 bpm or more over its 28-night mean | A raised resting heart rate together with a lower HRV can point to accumulated fatigue, but heart rate alone is not a clear marker of fatigue [41]. | Weak: judgment |
+| Sleep length | More than 60 minutes under the usual night (the 28-night median) | Common coaching practice; the threshold is the app's. | Weak: judgment |
+| Body battery in the morning (Garmin's highest of the day) | Under 25 | Garmin's own proprietary score, not validated in published research. Needs no history. | Weak: vendor score |
+| Two off = red, one = yellow | Counting signals keeps the reason explainable; no study validates the combination. | | Weak: judgment |
 
 ## Nutrition
 
@@ -124,3 +136,5 @@ Nutrition supports the training; it never sets volume or prescribes a diet. Word
 37. Simone M (2021). How to pace a long course triathlon: tactics for swim, bike, and run. TrainingPeaks. https://www.trainingpeaks.com/blog/how-to-pace-a-long-course-triathlon-tactics-for-swim-bike-and-run/
 38. Martin JC, Milliken DL, Cobb JE, McFadden KL, Coggan AR (1998). Validation of a mathematical model for road cycling power. J Appl Biomech 14(3):276–91. https://doi.org/10.1123/jab.14.3.276
 39. Peterman JE, Lim AC, Ignatz RI, Edwards AG, Byrnes WC (2015). Field-measured drag area is a key correlate of level cycling time trial performance. PeerJ 3:e1144. https://doi.org/10.7717/peerj.1144
+40. Plews DJ, Laursen PB, Stanley J, Kilding AE, Buchheit M (2013). Training adaptation and heart rate variability in elite endurance athletes: opening the door to effective monitoring. Sports Med 43(9):773–81. https://doi.org/10.1007/s40279-013-0071-8
+41. Buchheit M (2014). Monitoring training status with HR measures: do all roads lead to Rome? Front Physiol 5:73. https://doi.org/10.3389/fphys.2014.00073
