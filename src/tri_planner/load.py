@@ -420,7 +420,7 @@ def planned_by_day(schedules: Iterable[Schedule]) -> dict[date, float]:
     days: dict[date, float] = defaultdict(float)
     for s in schedules:
         for p in s.placements:
-            days[s.week_start + timedelta(days=p.day)] += placement_tss(p.minutes, p.session.intensity)
+            days[s.week_start + timedelta(days=p.day)] += placement_tss(p.total_minutes, p.session.intensity)
         for f in s.fixed:
             days[s.week_start + timedelta(days=f.day)] += fixed_tss(f)
     return dict(days)

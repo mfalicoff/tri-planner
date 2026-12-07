@@ -255,8 +255,8 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
         b.add(Sport.SWIM, "Easy swim with race-pace efforts", 30, priority=10)
         b.add(Sport.SWIM, "Short swim", 20, priority=5)
         b.add(Sport.BIKE, "Ride with race-pace openers", 45, intensity=Intensity.MODERATE, priority=15)
-        b.add(Sport.RUN, "Run with strides", 25, priority=10)
-        b.add(Sport.RUN, "Short shakeout run", 15, priority=5)
+        b.add(Sport.RUN, "Run with strides", 25, priority=10, commute=True)
+        b.add(Sport.RUN, "Short shakeout run", 15, priority=5, commute=True)
         return b.sessions
 
     key = not week.recovery

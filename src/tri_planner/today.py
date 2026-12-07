@@ -162,7 +162,8 @@ def card(
     s = p.session
     label, icon = place(settings, p)
     sport_of_targets = Sport.BIKE if s.sport is Sport.BRICK else s.sport
-    workout = for_session(s, p.minutes, settings.swim_css_s_per_100m)
+    # A session on the commute: its whole time, legs included.
+    workout = for_session(s, p.total_minutes, settings.swim_css_s_per_100m)
     effort = race_pace(settings, monday + timedelta(days=p.day))
     return Card(
         placement=p,
@@ -171,8 +172,8 @@ def card(
         sport=s.sport.value,
         icon=SPORT_ICONS[s.sport],
         name=s.name,
-        minutes=p.minutes,
-        duration=duration(p.minutes),
+        minutes=p.total_minutes,
+        duration=duration(p.total_minutes),
         place=label,
         place_icon=icon,
         window=p.window,
@@ -186,7 +187,7 @@ def card(
         workout=describe(workout, sport_of_targets, settings, effort),
         metres=_swim_metres(workout, settings, effort) if s.sport is Sport.SWIM else None,
         forecast=_forecast(settings, forecast, p, monday + timedelta(days=p.day), today),
-        fuel=nutrition.session_fuelling(p.minutes, weight, settings) if s.endurance else None,
+        fuel=nutrition.session_fuelling(p.total_minutes, weight, settings) if s.endurance else None,
     )
 
 
@@ -657,7 +658,7 @@ def session_view(
     done_at = min((a.start for a in c.result.activities), default=None)
     if done_at is not None:
         done_at = done_at.astimezone(settings.zone())
-    planned_tss = round(placement_tss(p.minutes, p.session.intensity))
+    planned_tss = round(placement_tss(p.total_minutes, p.session.intensity))
     pace = _pace(c, settings, sum(a.distance_m or 0 for a in c.result.activities)) if c.result.done else None
     compare = []
     if c.result.done:

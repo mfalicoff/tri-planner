@@ -194,7 +194,7 @@ def match_week(
     )
     for p in schedule.placements:
         actuals.sessions[p.session.id] = _result(
-            p.minutes,
+            p.total_minutes,
             matched.get(p.session.id, []),
             schedule.week_start + timedelta(days=p.day),
             today,
@@ -251,14 +251,17 @@ def _match_sport(
     acts = [a for a in left if a.sport == sport]
     if not placements or not acts:
         return
-    # Pair sessions and activities one to one, nearest start time first; the rest join their nearest session.
-    pairs = _best_pairs(placements, acts, lambda p, a: _distance(p.start, a.start, tz))
-    for p, a in pairs:
+    # Each part of a session is a target: a session on the commute has its legs and the rest in a window, so a run
+    # or ride recorded at a leg's time matches that leg.
+    targets = [(p, part.start) for p in placements for part in p.parts] or [(p, p.start) for p in placements]
+    # Pair parts and activities one to one, nearest start time first; the rest join their nearest session.
+    pairs = _best_pairs(targets, acts, lambda t, a: _distance(t[1], a.start, tz))
+    for (p, _), a in pairs:
         matched[p.session.id].append(a)
     paired = {id(a) for _, a in pairs}
     for a in acts:
         if id(a) not in paired:
-            nearest = min(placements, key=lambda p: _distance(p.start, a.start, tz))
+            nearest, _ = min(targets, key=lambda t: _distance(t[1], a.start, tz))
             matched[nearest.session.id].append(a)
         left.remove(a)
 

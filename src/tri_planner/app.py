@@ -91,6 +91,7 @@ from .races import (
     total_kg,
 )
 from .routine import (
+    commute_from_form,
     facilities_from_form,
     facility_rows,
     routine_from_form,
@@ -915,7 +916,7 @@ def sport_minutes(schedule) -> list[tuple[str, str, int]]:
     """Planned minutes per sport for the week's summary. A brick is its own entry."""
     totals = {"swim": 0, "bike": 0, "run": 0, "brick": 0, "strength": 0}
     for p in schedule.placements:
-        totals[p.session.sport.value] += p.minutes
+        totals[p.session.sport.value] += p.total_minutes
     return [(sport, SPORT_LABELS[sport], m) for sport, m in totals.items() if m]
 
 
@@ -1277,6 +1278,7 @@ PENALTY_LABELS = {
     "moved": "Session moved from the last plan",
     "hard_with_long": "Hard session on the same day as a long one",
     "shortened": "Long session shortened to 80%",
+    "commute_bonus": "Session on a commute (taken off: it frees a window)",
 }
 
 WEATHER_LABELS = {
@@ -1524,6 +1526,7 @@ def settings_from_form(
             "max_sessions_per_day": int(form.get("max_sessions_per_day") or current.max_sessions_per_day),
             "changeover_minutes": int(form.get("changeover_minutes") or current.changeover_minutes),
             "routine": routine,
+            "commute": commute_from_form(current, form),
             "facilities": facilities_from_form(current, form),
             "activities": activities,
             "penalties": penalties,

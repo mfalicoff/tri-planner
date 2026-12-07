@@ -16,11 +16,13 @@ from .scheduler import (
     DayBefore,
     FixedEvent,
     FixedKind,
+    Leg,
     Pin,
     Placement,
     Schedule,
     ScheduleRequest,
     explain,
+    leg_penalty,
     minute_of,
     solve,
     span_penalty,
@@ -161,6 +163,8 @@ class Keep(BaseModel):
     window: str
     start: time
     indoor: bool
+    # The commute legs it was done on, if any (`window` and `start` are then the rest in a window).
+    legs: list[Leg] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod
@@ -169,7 +173,12 @@ class Keep(BaseModel):
 
     @property
     def pin(self) -> Pin:
-        return Pin(self.weekday, self.window, self.start, None, self.indoor)
+        return Pin(self.weekday, self.window, self.start, None, self.indoor, tuple(self.legs))
+
+    @classmethod
+    def of(cls, p: Placement) -> Keep:
+        """Keep a session where it is placed, commute legs included."""
+        return cls(session=p.session.id, weekday=p.day, window=p.window, start=p.start, indoor=p.indoor, legs=p.legs)
 
 
 class DraftMove(BaseModel):
@@ -240,6 +249,8 @@ class WeekEdits(BaseModel):
     variants: dict[str, int] = Field(default_factory=dict)
     # Drafts the athlete applied to this week, in order (`draft.apply`), each with Undo.
     applied: list[AppliedDraft] = Field(default_factory=list)
+    # Days this week the athlete skipped the commute: their sessions go whole into a window.
+    commute_off: list[int] = Field(default_factory=list)
 
     @field_validator("windows")
     @classmethod
@@ -478,6 +489,7 @@ def plan_week(
         pinned=drags,
         easy_days={c.weekday for c in easier if c.weekday is not None and c.weekday >= first_open},
         changeover=settings.changeover_minutes,
+        commute_off=set(edits.commute_off) if edits else set(),
     )
     schedule = solve(settings, request)
     if last_solve is not None:
@@ -509,6 +521,8 @@ def _window_marks(
     and the week still changes some day's windows."""
 
     def still_fits(p: Placement) -> bool:
+        if not p.minutes:  # wholly on the commute: no window to change
+            return True
         w = next((w for w in windows[p.day] if w.name == p.window), None)
         return w is not None and w.start <= p.start and p.end <= w.end
 
@@ -536,6 +550,29 @@ def _where(was: Placement, now: Placement) -> str:
     return format_clock(was.start) if was.day == now.day else f"{DAY_NAMES[was.day]} {format_clock(was.start)}"
 
 
+def _off_commute(week: Week, p: Placement, last: Placement, weather: dict, reasons) -> Placement:
+    """The placement, saying so when bad weather on the commute legs took the session off them ("Tuesday: Easy run
+    off the commute"), with where it was for Undo."""
+    from .weather import describe_commute_off
+
+    before = leg_penalty(weather, last.day, last.legs)
+    if before <= 0 or leg_penalty(weather, p.day, p.legs) >= before:
+        return p
+    leg = max(last.legs, key=lambda leg: span_penalty(weather, last.day, minute_of(leg.start), minute_of(leg.end)))
+    start, end = minute_of(leg.start), minute_of(leg.start) + leg.minutes
+    reason = reasons(last.day, start, end) if callable(reasons) else reasons.get((last.day, start // 60))
+    return replace(
+        p,
+        weather_change=describe_commute_off(week.start, p.session.name, last.day, (p.day, p.window), bool(p.legs)),
+        weather_reason=reason,
+        was_day=last.day,
+        was_window=last.window,
+        was_start=last.start,
+        was_indoor=last.indoor,
+        was_legs=last.legs,
+    )
+
+
 def describe_windows(settings: Settings, day: int, windows: list[Window]) -> str:
     """How a day's windows this week differ from the usual ones: "no morning window, evening 19:00–21:00"."""
     usual = settings.windows(day)
@@ -561,8 +598,10 @@ def _weather_move(week: Week, p: Placement, last: Placement | None, weather: dic
 
     if last is None:
         return p
+    if last.legs and last.legs != p.legs:
+        return _off_commute(week, p, last, weather, reasons)
     was, now = (last.day, last.window), (p.day, p.window)
-    if was == now and last.indoor == p.indoor:
+    if was == now and last.indoor == p.indoor and last.legs == p.legs:
         # Unchanged: a move the weather made earlier still shows.
         return replace(
             p,
@@ -572,6 +611,7 @@ def _weather_move(week: Week, p: Placement, last: Placement | None, weather: dic
             was_window=last.was_window,
             was_start=last.was_start,
             was_indoor=last.was_indoor,
+            was_legs=last.was_legs,
         )
     before = span_penalty(weather, last.day, minute_of(last.start), minute_of(last.start) + last.minutes)
     after = 0 if p.indoor else span_penalty(weather, p.day, minute_of(p.start), minute_of(p.start) + p.minutes)

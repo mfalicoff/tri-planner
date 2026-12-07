@@ -311,7 +311,7 @@ an older version isn't supported: to go back, restore the backup made before upg
 | `TRI_PLANNER_TRUSTED_USER_HEADER` | none | The header an identity proxy sets to the signed-in user |
 | `TRI_PLANNER_JOBS` | `1` | `0` turns background jobs (syncs, forecast, re-plan, sending) off |
 
-Everything about the athlete (race, hours, routine, facilities, other activities, thresholds, units, location,
+Everything about the athlete (race, hours, routine and commute, facilities, other activities, thresholds, units, location,
 rule penalties, weather thresholds) is set in the app, under **Settings**.
 
 ## Troubleshooting

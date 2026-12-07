@@ -1,7 +1,9 @@
 """Checks every hard rule on a solved week. Shared by the tests."""
 
+from datetime import timedelta
+
 from tri_planner.plan import Sport
-from tri_planner.scheduler import DayBefore, FixedKind, Schedule, minute_of, place_ranges
+from tri_planner.scheduler import COMMUTE, DayBefore, FixedKind, Schedule, commute_eligible, minute_of, place_ranges
 from tri_planner.settings import Settings, Window
 
 
@@ -20,6 +22,9 @@ def assert_hard_rules(
         if p.session.id in locked:
             continue
         name = f"{p.session.name} on day {p.day}"
+        if p.legs and not p.minutes:
+            assert p.window == COMMUTE, f"{name} is wholly on the commute but names a window"
+            continue
         window = next((w for w in windows[p.day] if w.name == p.window), None)
         assert window is not None, f"{name} is in {p.window}, which isn't a window that day"
         start, end = minute_of(p.start), minute_of(p.start) + p.minutes
@@ -37,9 +42,10 @@ def assert_hard_rules(
     # No session overlaps anything else that day, and each is at least the changeover away from the next thing.
     for day in range(7):
         sessions = [
-            (minute_of(p.start), minute_of(p.start) + p.minutes, p.session.name, p.session.id)
+            (minute_of(t.start), minute_of(t.start) + t.minutes, f"{p.session.name} ({t.where})", p.session.id)
             for p in schedule.placements
             if p.day == day
+            for t in p.parts
         ]
         events = [
             (minute_of(f.start), minute_of(f.start) + max(f.minutes, 1), f.label, None)
@@ -50,7 +56,7 @@ def assert_hard_rules(
             if aid in locked:
                 continue
             for b0, b1, b, bid in sessions + events:
-                if bid == aid and b == a or bid in locked:
+                if b == a or bid in locked:
                     continue
                 assert b0 >= a1 + gap or a0 >= b1 + gap, f"{a} and {b} on day {day} are closer than the changeover"
     race_days = {f.day for f in schedule.fixed if f.kind is FixedKind.RACE}
@@ -82,3 +88,35 @@ def assert_hard_rules(
         assert d + 1 not in long_days, f"legs loaded on day {d}, the day before a long session"
     if before is not None and before.legs:
         assert 0 not in long_days, "long session on Monday after loading the legs on Sunday"
+    assert_commute_rules(settings, schedule, locked)
+
+
+def assert_commute_rules(settings: Settings, schedule: Schedule, locked: set[str] = frozenset()) -> None:
+    """Sessions on the commute: only easy runs and rides, on the commute's days and in its outdoor months, on legs of
+    the commute's fixed length and times, with the legs the athlete allows (both when the trip home is always active,
+    the leg home only without a shower), and the legs plus the rest in a window adding up to the session."""
+    commute = settings.commute
+    on_commute = [p for p in schedule.placements if p.legs and p.session.id not in locked]
+    if commute is None:
+        assert not on_commute, "a session on the commute without a commute"
+        return
+    for p in on_commute:
+        name = f"{p.session.name} on day {p.day}"
+        assert commute_eligible(p.session), f"{name} is on the commute but isn't an easy run or ride"
+        assert p.day in commute.days, f"{name} is on the commute on a day it isn't possible"
+        month = (schedule.week_start + timedelta(days=p.day)).month
+        assert p.session.sport is not Sport.BIKE or settings.ride_outdoors(month), f"{name}: bike leg out of season"
+        directions = tuple(leg.direction for leg in p.legs)
+        assert directions in commute.leg_sets(), f"{name} has legs {directions}, which the commute doesn't allow"
+        for leg in p.legs:
+            assert leg.start == commute.leaves(leg.direction), f"{name}: a leg at {leg.start}, not its own time"
+            assert leg.minutes == commute.minutes(p.session.sport.value), f"{name}: a leg isn't the route's time"
+        legs = sum(leg.minutes for leg in p.legs)
+        if p.minutes:
+            assert p.minutes >= commute.min_remainder, f"{name}: the rest in a window is too short"
+            assert legs + p.minutes == p.session.minutes, f"{name}: legs and the rest don't add up to the session"
+        else:
+            assert legs >= p.session.minutes, f"{name}: the legs don't cover the session"
+    days = {p.day for p in schedule.placements if p.legs}
+    done = {p.day for p in schedule.placements if p.legs and p.session.id in locked}
+    assert len(days) <= max(commute.max_days, len(done)), "more commute days than the most a week"
