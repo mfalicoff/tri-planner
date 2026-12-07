@@ -1,4 +1,5 @@
-{% from "_week_grid.html" import week_table with context %}
+{% from "_week_grid.html" import week_table, week_days with context %}
+{% from "_week_panels.html" import changes_panel, trade_panel, other_panel with context %}
 {% extends "base.html" %}
 {% set tab = "week" %}
 {% block styles %}<link rel="stylesheet" href="/static/week.css">{% endblock %}
@@ -7,11 +8,12 @@
 <section class="week-head">
   <div>
     <h1>Week {{ week.number }} · {{ week.phase.value }}{% if week.recovery %}, recovery{% endif %}{% if week.race_week %}, race week{% endif %}</h1>
-    <p class="muted">{{ dates[0].strftime("%b %-d") }} – {{ dates[6].strftime("%b %-d, %Y") }} ·
-      {% if unplanned %}past, not planned{% else %}{{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned of {{ "%g"|format(week.hours) }} h target{% endif %}</p>
+    <p class="muted">{{ week_dates }}{% if dates[0].year != today.year %}, {{ dates[0].year }}{% endif %} ·
+      {% if unplanned %}past, not planned{% else %}{{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned of {{ "%g"|format(week.hours) }} h{% endif %}</p>
   </div>
   <div class="pager">
     {% if prev %}<a class="btn btn-sm" href="/week/{{ prev.isoformat() }}" aria-label="Week {{ week.number - 1 }}"><i class="i i-chevron-left" aria-hidden="true"></i><span class="desktop-only">Week {{ week.number - 1 }}</span></a>{% endif %}
+    <a class="btn btn-sm" href="/week"{% if week.start == this_week %} aria-current="page"{% endif %}>This week</a>
     {% if next %}<a class="btn btn-sm" href="/week/{{ next.isoformat() }}" aria-label="Week {{ week.number + 1 }}"><span class="desktop-only">Week {{ week.number + 1 }}</span><i class="i i-chevron-right" aria-hidden="true"></i></a>{% endif %}
   </div>
 </section>
@@ -24,7 +26,22 @@
   {% for sport, label, minutes in sport_minutes %}<span class="sport s-{{ sport }}"><span class="sport-dot"></span>{{ label }} {{ hm(minutes) }}{% if sport == "strength" %}, not counted{% endif %}</span>{% endfor %}
 </div>
 {% endif %}
+{% if overfull and not draft %}
+<div class="banner banner-warn overfull">
+  <i class="i i-alert" aria-hidden="true"></i>
+  <div class="banner-body">
+    <strong>This week doesn't fit everything</strong>
+    <span>{{ overfull.text }}</span>
+    <ul class="tradeoffs">{% for kind, what in overfull.lines %}<li><strong>{{ kind }}:</strong> {{ what }}.</li>{% endfor %}</ul>
+    <div class="banner-actions"><a class="btn btn-sm" href="#other-activities">Change other activities</a><a class="btn btn-sm" href="/settings#routine">Add time in Settings</a></div>
+  </div>
+</div>
+{% endif %}
 {% if moving %}{% include "_move_panel.html" %}{% endif %}
+{% if editor %}
+<div class="banner banner-info drag-hint desktop-only"><i class="i i-edit" aria-hidden="true"></i><div class="banner-body"><strong>Changing {{ editor.name }}'s windows for this week</strong><span>Only {{ day_title(dates[editor.day]) }} changes. Your usual weekly routine stays in Settings.</span></div></div>
+<div class="phone-only">{% with editor_px = "sheet-" %}{% include "_window_editor.html" %}{% endwith %}</div>
+{% endif %}
 {% if drag and not unplanned %}
 <div class="banner banner-info drag-hint" hidden><i class="i i-move" aria-hidden="true"></i><div class="banner-body"><strong>Moving <span class="drag-name"></span></strong><span>Drop it in a window, before or after what is there. The app re-plans the rest of the week around it in a draft under this week; this week stays as it is. Esc cancels.</span></div></div>
 <form id="drop-form" method="post" action="/week/{{ week.start.isoformat() }}/draft/move" hidden><input type="hidden" name="key"><input type="hidden" name="day"><input type="hidden" name="window"><input type="hidden" name="position"></form>
@@ -34,16 +51,18 @@
 {% if draft %}
 <div class="seg full phone-only draft-switch" role="tablist" aria-label="Show"><a role="tab" href="?view=week" aria-selected="{{ 'true' if phone_view == 'week' else 'false' }}">This week</a><a role="tab" href="?view=draft#draft" aria-selected="{{ 'true' if phone_view == 'draft' else 'false' }}">Draft · {{ draft.moves }} move{{ "s" if draft.moves != 1 }}</a></div>
 {% endif %}
-<div class="this-week{% if draft and phone_view == 'draft' %} phone-hidden{% endif %}{% if moving %} phone-hidden{% endif %}">
+<div class="this-week{% if draft and phone_view == 'draft' %} phone-hidden{% endif %}{% if moving or editor %} phone-hidden{% endif %}">
 {% if draft %}<h2 class="grid-title">This week</h2>{% endif %}
-{{ week_table(grid, schedule, drop=not draft, menus=not draft) }}
-{% if tracked %}
-<div class="legend" aria-hidden="true">
-  <span class="status status-done"><i class="i i-check"></i>done</span>
-  <span class="status status-partial"><i class="i i-partial"></i>partly done</span>
-  <span class="status status-missed"><i class="i i-x"></i>missed</span>
-</div>
-{% endif %}
+<div class="desktop-only">{{ week_table(grid, schedule, drop=not draft, menus=not draft) }}</div>
+{% if not draft %}<div class="legend desktop-only" aria-hidden="true">
+  <span><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span>
+  <span><span class="badge badge-moderate">Moderate</span></span>
+  <span><span class="badge badge-key"><i class="i i-key"></i>Key</span> matters most</span>
+  <span class="watch sent"><i class="i i-watch"></i></span><span>on the watch</span>
+  <span><i class="i i-pool"></i> pool</span><span><i class="i i-indoor"></i> indoors</span><span><i class="i i-outdoor"></i> outdoors</span>
+  {% if tracked %}<span class="status status-done"><i class="i i-check"></i>done</span><span class="status status-partial"><i class="i i-partial"></i>partly done</span><span class="status status-missed"><i class="i i-x"></i>missed</span>{% endif %}
+</div>{% endif %}
+<div class="phone-only">{{ week_days(grid, schedule, menus=not draft) }}</div>
 {% if unplanned_list %}
 <section class="card unplanned-list" aria-labelledby="unplanned-h">
   <div class="card-head"><h3 id="unplanned-h">Done but not planned</h3></div>
@@ -58,78 +77,8 @@
 
 {% if not draft %}
 <section class="panels">
-  {% if changes or window_changes or applied_rows %}
-  <section class="card changes" aria-labelledby="changes-h">
-    <div class="card-head"><h3 id="changes-h">Changes the app made</h3></div>
-    {% for c in window_changes %}
-      <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div><div class="muted">{{ c.why }}</div></div>
-        <form method="post" action="/week/{{ week.start.isoformat() }}/windows/{{ c.day }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form></div>
-    {% endfor %}
-    {% for c in applied_rows %}
-      <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div><div class="muted">{{ c.why }}</div></div>
-        <form method="post" action="/week/{{ week.start.isoformat() }}/applied/{{ c.index }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form></div>
-    {% endfor %}
-    {% for c in changes %}
-      <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div>{% if c.why %}<div class="muted">{{ c.why }}</div>{% endif %}</div>
-        {%- if c.undo %}<form method="post" action="/week/{{ week.start.isoformat() }}/changes/{{ c.undo }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
-    {% endfor %}
-  </section>
-  {% endif %}
-  <section class="card" aria-labelledby="trade-h">
-    <div class="card-head"><h3 id="trade-h">Trade-offs</h3></div>
-    {% if schedule.tradeoffs %}
-      <ul class="tradeoffs">{% for t in schedule.tradeoffs %}<li>{{ t }}</li>{% endfor %}</ul>
-    {% else %}
-      <p class="small muted">None. Every rule holds this week.</p>
-    {% endif %}
-    <form class="resolve" method="post" action="/week/{{ week.start.isoformat() }}/resolve"><button class="btn btn-sm"><i class="i i-refresh" aria-hidden="true"></i>Re-solve this week</button></form>
-  </section>
-
-  <section class="card" id="other-activities" aria-labelledby="other-h">
-    <div class="card-head"><h3 id="other-h">Other activities this week</h3></div>
-    {% set base = "/week/" ~ week.start.isoformat() %}
-    {% for r in activity_rows %}
-      <div class="activity-row{% if r.kind == 'removed' %} removed{% endif %}">
-        <div><div class="name strong">{{ r.name }}</div><div class="muted">{{ r.meta }}</div></div>
-        {% if r.kind == "activity" %}
-          <form method="post" action="{{ base }}/activities/{{ r.index }}/remove"><button class="btn btn-sm">Remove</button></form>
-        {% elif r.kind == "removed" %}
-          <form method="post" action="{{ base }}/activities/restore">
-            <input type="hidden" name="activity" value="{{ r.o.activity }}"><input type="hidden" name="weekday" value="{{ r.o.weekday }}"><input type="hidden" name="start" value="{{ format_clock(r.o.start) }}">
-            <button class="btn btn-sm">Restore</button>
-          </form>
-        {% elif r.kind == "windows" %}
-          <a class="btn btn-sm" href="{{ base }}?edit={{ r.day }}#editor">Change</a>
-        {% else %}
-          <form method="post" action="{{ base }}/blocked/{{ r.index }}/remove"><button class="btn btn-sm">Remove</button></form>
-        {% endif %}
-      </div>
-    {% else %}
-      <p class="small muted">Nothing else this week.</p>
-    {% endfor %}
-    <details class="add-week">
-      <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add for this week</summary>
-      {% if activities %}
-      <form class="add-form" method="post" action="{{ base }}/activities/add">
-        <select class="select" name="activity" aria-label="Activity">{% for a in activities %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select>
-        <select class="select" name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
-        <input class="input time" name="start" type="time" value="18:00" required aria-label="Start time">
-        <input class="input" name="minutes" type="number" min="15" max="600" step="5" placeholder="Usual" aria-label="Minutes (empty for the usual length)">
-        <button class="btn btn-sm btn-primary">Add activity</button>
-      </form>
-      {% endif %}
-      <form class="add-form" method="post" action="{{ base }}/blocked/add">
-        <select class="select" name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
-        <input class="input time" name="start" type="time" value="17:00" required aria-label="From">
-        <input class="input time" name="end" type="time" value="19:00" required aria-label="To">
-        <button class="btn btn-sm">Block time</button>
-      </form>
-    </details>
-    <p class="xsmall muted week-note">Changes here apply to this week only. Your usual week is in <a href="/settings#other">Settings</a>.</p>
-    {% if activities_changed %}
-    <form method="post" action="{{ base }}/activities/reset"><button class="btn btn-sm btn-quiet">Go back to your usual week</button></form>
-    {% endif %}
-  </section>
+  {#- An overfull week leads with what else is on: that is where the fix is. #}
+  {% if overfull %}{{ other_panel() }}{{ trade_panel() }}{{ changes_panel() }}{% else %}{{ changes_panel() }}{{ trade_panel() }}{{ other_panel() }}{% endif %}
 </section>
 {% endif %}
 </div>

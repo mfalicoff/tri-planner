@@ -89,19 +89,25 @@ def _passwords(page) -> None:
 
 
 def _thursday_menu(page) -> None:
-    page.click('summary[aria-label="Thursday\'s menu"]')
+    if page.viewport_size["width"] < 900:
+        page.click('.days summary[aria-label="Thursday\'s menu"]')
+        return
+    page.hover(".week-grid thead th:nth-child(5)")
+    page.click('.week-grid summary[aria-label="Thursday\'s menu"]')
 
 
 def _thursday_edit(page) -> None:
-    page.evaluate("document.querySelector('input[name=w_0_removed]').checked = true")
-    page.fill("input[name=w_1_start]", "19:00")
+    """Remove Thursday's morning and start its evening at 19:00: in the grid on desktop, in the sheet on phone."""
+    editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".week-grid .win-editor"
+    page.evaluate(f"document.querySelector('{editor} input[name=w_0_removed]').checked = true")
+    page.fill(f"{editor} input[name=w_1_start]", "19:00")
 
 
 def _drag_strength(page) -> None:
     """Pick up Wednesday's strength and hold it over Thursday morning, after the swim (the desktop grid); on phone,
-    open its menu."""
-    if page.viewport_size["width"] < 720:
-        page.click('details.card-more summary[aria-label="Strength: full body\'s menu"] >> nth=-1')
+    open its menu on the day list."""
+    if page.viewport_size["width"] < 900:
+        page.click('.days details.card-more[data-key="s:strength-2"] > summary')
         return
     page.evaluate(
         """() => {

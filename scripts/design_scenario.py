@@ -255,7 +255,7 @@ def week_13() -> tuple[Schedule, WeekEdits]:
         dropped=[],
         tradeoffs=[
             "Sweet-spot intervals are the day after the hockey game: no other evening is free.",
-            "Three sessions on Tuesday (swim, run and the game).",
+            "Tuesday is at your limit of 3 sessions a day: swim, run and the game.",
             "Long ride on the trainer: rides stay indoors until April.",
         ],
         cost=0,
