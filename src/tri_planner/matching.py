@@ -4,13 +4,13 @@ A pure function of the solved week, the activities and the athlete's time zone. 
 local day it started on, so a ride that crosses midnight counts on the day it began.
 
 - A swim, ride, run or strength session matches activities of its sport on the same day. Two sessions of a
-  sport on one day each take the activity nearest their slot; any further activities of that sport add to
+  sport on one day each take the activity nearest their start time; any further activities of that sport add to
   the nearest session (a run saved in two parts).
 - A brick matches a ride followed within 30 minutes by a run, or a multisport activity.
 - Other activities (hockey, climbing) match their fixed event on the same day: by name at any time of day,
-  then any activity in the event's slot that is not swim, bike, run or strength. Everything left on race day
+  then any activity near the event's time that is not swim, bike, run or strength. Everything left on race day
   counts as the race.
-- Anything else is unplanned, shown in the slot it started in.
+- Anything else is unplanned, shown in the window it started in.
 
 A session whose day is over with nothing matched is missed; one matched with under 70% of its planned time
 is partly done. Each sport is tracked from the first day a data source covers it (``tracked_by_sport``): before
@@ -22,14 +22,13 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 from itertools import permutations
 from typing import TYPE_CHECKING
 
 from .plan import Sport
-from .scheduler import SLOTS, FixedEvent, FixedKind, Placement, Schedule
-from .settings import SlotName
+from .scheduler import FixedEvent, FixedKind, Placement, Schedule
 from .workouts import Step
 
 if TYPE_CHECKING:
@@ -39,8 +38,9 @@ BRICK_GAP = timedelta(minutes=30)
 PARTLY_DONE = 0.7
 TRI_SPORTS = ("swim", "bike", "run")
 MULTISPORT = ("multi_sport", "triathlon", "duathlon")
-# Where an activity's local start time falls: before 11:00 is morning, before 16:00 midday, then evening.
-SLOT_STARTS = ((11, SlotName.AM), (16, SlotName.MID), (24, SlotName.PM))
+# Without a name match, an other activity is taken for an event only if it starts this close to the event's time.
+EVENT_REACH_MINUTES = 90
+FAR = 10**6
 
 
 class Status(StrEnum):
@@ -66,7 +66,7 @@ class Result:
 class Unplanned:
     activity: Activity
     day: int
-    slot: SlotName
+    start: time  # local start time
 
     @property
     def minutes(self) -> int:
@@ -76,7 +76,7 @@ class Unplanned:
 @dataclass
 class WeekActuals:
     sessions: dict[str, Result] = field(default_factory=dict)
-    fixed: dict[tuple[int, SlotName], Result] = field(default_factory=dict)
+    fixed: dict[tuple[int, time, str], Result] = field(default_factory=dict)
     unplanned: list[Unplanned] = field(default_factory=list)
     # Swim, bike, run and multisport minutes this week, planned or not.
     done_minutes: int = 0
@@ -85,16 +85,20 @@ class WeekActuals:
         return self.sessions.get(placement.session.id, Result(None))
 
     def event(self, event: FixedEvent) -> Result:
-        return self.fixed.get((event.day, event.slot), Result(None))
+        return self.fixed.get(_key(event), Result(None))
 
 
 def local_day(activity: Activity, tz: tzinfo) -> date:
     return activity.start.astimezone(tz).date()
 
 
-def slot_at(moment: datetime, tz: tzinfo) -> SlotName:
-    hour = moment.astimezone(tz).hour
-    return next(slot for end, slot in SLOT_STARTS if hour < end)
+def _key(event: FixedEvent) -> tuple[int, time, str]:
+    return (event.day, event.start, event.label)
+
+
+def local_time(moment: datetime, tz: tzinfo) -> time:
+    local = moment.astimezone(tz)
+    return time(local.hour, local.minute)
 
 
 def is_multisport(activity: Activity) -> bool:
@@ -168,7 +172,7 @@ def match_week(
             by_day[offset].append(a)
 
     matched: dict[str, list[Activity]] = defaultdict(list)
-    fixed: dict[tuple[int, SlotName], list[Activity]] = defaultdict(list)
+    fixed: dict[tuple[int, time, str], list[Activity]] = defaultdict(list)
     unplanned: list[Unplanned] = []
     for day in range(7):
         left = list(by_day.get(day, []))
@@ -180,9 +184,9 @@ def match_week(
         _match_events([f for f in events if f.kind is FixedKind.ACTIVITY], left, fixed, tz)
         race = next((f for f in events if f.kind is FixedKind.RACE), None)
         if race is not None and left:
-            fixed[(race.day, race.slot)].extend(left)
+            fixed[_key(race)].extend(left)
             left = []
-        unplanned.extend(Unplanned(a, day, slot_at(a.start, tz)) for a in left)
+        unplanned.extend(Unplanned(a, day, local_time(a.start, tz)) for a in left)
 
     actuals = WeekActuals(
         unplanned=unplanned,
@@ -197,7 +201,7 @@ def match_week(
             _tracked(tracked_from, p.session.sport.value),
         )
     for key, acts in fixed.items():
-        event = next(f for f in schedule.fixed if (f.day, f.slot) == key)
+        event = next(f for f in schedule.fixed if _key(f) == key)
         actuals.fixed[key] = _result(event.minutes, acts, None, today, _tracked(tracked_from, OTHER))
     return actuals
 
@@ -235,8 +239,10 @@ def _ride_then_run(left: list[Activity]) -> list[Activity] | None:
     return None
 
 
-def _distance(slot: SlotName, moment: datetime, tz: tzinfo) -> int:
-    return abs(SLOTS.index(slot) - SLOTS.index(slot_at(moment, tz)))
+def _distance(start: time, moment: datetime, tz: tzinfo) -> int:
+    """Minutes between a planned start time and when an activity started, in local time."""
+    at = local_time(moment, tz)
+    return abs((at.hour * 60 + at.minute) - (start.hour * 60 + start.minute))
 
 
 def _match_sport(
@@ -245,14 +251,14 @@ def _match_sport(
     acts = [a for a in left if a.sport == sport]
     if not placements or not acts:
         return
-    # Pair sessions and activities one to one, nearest slot first; the rest join their nearest session.
-    pairs = _best_pairs(placements, acts, lambda p, a: _distance(p.slot, a.start, tz))
+    # Pair sessions and activities one to one, nearest start time first; the rest join their nearest session.
+    pairs = _best_pairs(placements, acts, lambda p, a: _distance(p.start, a.start, tz))
     for p, a in pairs:
         matched[p.session.id].append(a)
     paired = {id(a) for _, a in pairs}
     for a in acts:
         if id(a) not in paired:
-            nearest = min(placements, key=lambda p: _distance(p.slot, a.start, tz))
+            nearest = min(placements, key=lambda p: _distance(p.start, a.start, tz))
             matched[nearest.session.id].append(a)
         left.remove(a)
 
@@ -264,10 +270,10 @@ def _name_matches(event: FixedEvent, activity: Activity) -> bool:
 
 
 def _match_events(
-    events: list[FixedEvent], left: list[Activity], fixed: dict[tuple[int, SlotName], list[Activity]], tz: tzinfo
+    events: list[FixedEvent], left: list[Activity], fixed: dict[tuple[int, time, str], list[Activity]], tz: tzinfo
 ) -> None:
     for by_name in (True, False):
-        open_events = [e for e in events if (e.day, e.slot) not in fixed]
+        open_events = [e for e in events if _key(e) not in fixed]
         if by_name:
             candidates = [a for a in left if any(_name_matches(e, a) for e in open_events)]
         else:
@@ -276,15 +282,15 @@ def _match_events(
             continue
 
         def cost(e: FixedEvent, a: Activity, by_name: bool = by_name) -> int:
-            distance = _distance(e.slot, a.start, tz)
-            # Without a name match, only an activity in the event's own slot is taken for it.
-            if (by_name and not _name_matches(e, a)) or (not by_name and distance):
-                return 100
+            distance = _distance(e.start, a.start, tz)
+            # Without a name match, only an activity near the event's own time is taken for it.
+            if (by_name and not _name_matches(e, a)) or (not by_name and distance > EVENT_REACH_MINUTES):
+                return FAR
             return distance
 
         for e, a in _best_pairs(open_events, candidates, cost):
-            if cost(e, a) < 100:
-                fixed[(e.day, e.slot)].append(a)
+            if cost(e, a) < FAR:
+                fixed[_key(e)].append(a)
                 left.remove(a)
 
 

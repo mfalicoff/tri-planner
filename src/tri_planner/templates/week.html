@@ -34,22 +34,33 @@
 <table class="week-grid">
   <thead>
     <tr><th></th>
-    {% for d in dates %}{% set f = forecasts[loop.index0] %}<th class="{% if d == today %}today{% endif %}">{{ DAY_NAMES[loop.index0] }}<span>{{ d.strftime("%b %-d") }}</span>
+    {% for d in dates %}{% set f = forecasts[loop.index0] %}<th class="{% if d == today %}today{% endif %}{% if editor and editor.day == loop.index0 %} editing-day{% endif %}">{{ DAY_NAMES[loop.index0] }}<span>{{ d.strftime("%b %-d") }}</span>
       {#- Readiness under past days and today, the forecast under the days ahead (as in the design). #}
       {%- set r = readiness.get(d) %}{% if r %}<span class="readiness-row" title="{{ r.title }}. {{ r.reason }}"><span class="dot dot-{{ r.level.value }}" aria-hidden="true"></span>{{ r.level.value|capitalize }}</span>
-      {%- elif f %}<span class="wx"><i class="i i-{{ f.icon }}{% if f.bad %} bad{% endif %}" aria-hidden="true"></i>{{ f.text }}</span>{% endif %}</th>{% endfor %}
+      {%- elif f %}<span class="wx"><i class="i i-{{ f.icon }}{% if f.bad %} bad{% endif %}" aria-hidden="true"></i>{{ f.text }}</span>{% endif %}
+      {%- if loop.index0 >= first_open %}{% set base = "/week/" ~ week.start.isoformat() %}
+      <details class="day-more"><summary class="more" aria-label="{{ day_full[loop.index0] }}'s menu"><i class="i i-more" aria-hidden="true"></i></summary>
+        <div class="menu" role="menu"><a role="menuitem" href="{{ base }}?edit={{ loop.index0 }}#editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="{{ base }}?edit={{ loop.index0 }}&amp;block=1#editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a></div>
+      </details>{% endif %}</th>{% endfor %}
     </tr>
   </thead>
   <tbody>
-  {% for slot in SLOTS %}
+  {% for row in grid %}
     <tr>
-      <th class="slot">{{ SLOT_LABELS[slot] }}</th>
-      {% for d in range(7) %}
-        {% set item = grid[(d, slot)] %}
-        <td>
-        {% if item and is_placement(item) %}
+      <th class="slot">{{ row.name }}</th>
+      {% set row_index = loop.index0 %}
+      {% for cell in row.cells %}{% set d = loop.index0 %}
+        {% if editor and editor.day == d %}{% if row_index == 0 %}<td class="editing" rowspan="{{ grid|length }}">{% include "_window_editor.html" %}</td>{% endif %}{% else %}
+        <td{% if cell.none %} class="none"{% endif %}><div class="cell{% if cell.past %} past{% endif %}{% if cell.none %} none{% endif %}">
+        {% if cell.none %}{{ cell.none }}{% endif %}
+        {% if cell.window %}<span class="win-time">{{ cell.window }}{% if d in changed_days %} · this week{% endif %}</span>{% endif %}
+        {% for entry in cell["items"] %}{% set item = entry.item %}
+        {% if entry.kind == "blocked" %}
+          <div class="blocked part"><i class="i i-blocked" aria-hidden="true"></i>{{ entry.text }}</div>
+        {% elif is_placement(item) %}
           {% set s = item.session %}{% set r = actuals.session(item) %}
-          <a class="mini s-{{ s.sport.value }}{% if s.hard %} is-hard{% endif %}{% if r.done %} is-done{% elif r.status %} is-missed{% endif %}{% if item.weather_change %} is-changed{% endif %}" href="/session/{{ week.start.isoformat() }}/{{ s.id }}">
+          <a class="mini s-{{ s.sport.value }}{% if s.hard %} is-hard{% endif %}{% if r.done %} is-done{% elif r.status %} is-missed{% endif %}{% if item.weather_change or item.mark %} is-changed{% endif %}" href="/session/{{ week.start.isoformat() }}/{{ s.id }}">
+            <span class="when">{{ format_clock(item.start) }}</span>
             <span class="t">{{ s.name }}</span>
             <span class="m"><span>{{ item.minutes }} min{% if s.hard %} · hard{% elif s.intensity.value == "moderate" %} · moderate{% endif %}</span>{% set m = watch_marker(dates[d], item) %}{% if m and not r.status %}<span class="watch {{ m.css }}" title="{{ m.long }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.short }}{% if not m.short %}<span class="sr-only">{{ m.long }}</span>{% endif %}</span>{% endif %}</span>
             {% if s.key or moved_indoors(item) or item.shortened %}<span class="icons">
@@ -58,23 +69,28 @@
               {% if item.shortened %}<span class="badge">Shortened</span>{% endif %}
             </span>{% endif %}
 
+            {% if item.mark %}<span class="mark moved"><i class="i i-move" aria-hidden="true"></i>{{ item.mark }} <span class="from">· {{ item.mark_from }}</span></span>{% endif %}
             {{ status(r) }}
           </a>
-        {% elif item and is_fixed(item) %}
+        {% elif is_fixed(item) %}
           {% set r = actuals.event(item) %}
           <div class="mini fixed fixed-{{ item.kind.value }}{% if item.kind.value == "activity" %} event{% elif item.kind.value == "race" %} s-race{% endif %}{% if item.kind.value == "activity" and item.hard %} is-hard{% endif %}{% if r.done %} is-done{% endif %}">
+            <span class="when">{{ format_clock(item.start) }}{% if item.minutes %}–{{ format_clock(item.end) }}{% endif %}</span>
             <span class="t">{{ item.label }}</span>
-            {% if item.minutes %}<span class="m">{{ item.minutes }} min{% if item.intensity and item.intensity.value != "easy" %} · {{ item.intensity.value }}{% endif %}</span>{% endif %}
+            {% if item.intensity and item.intensity.value != "easy" %}<span class="m">{{ item.intensity.value }}</span>{% endif %}
             {{ status(r) }}
           </div>
-        {% elif item %}
+        {% else %}
           <div class="mini unplanned is-done s-{{ item.activity.sport }}">
+            <span class="when">{{ format_clock(item.start) }}</span>
             <span class="t">{{ activity_name(item.activity) }}</span>
             <span class="m">Not planned</span>
             <span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span>Done ·</span><span>{{ item.minutes }} min</span></span>
           </div>
         {% endif %}
-        </td>
+        {% endfor %}
+        {% if cell.window and not cell["items"] %}<span class="free">Free</span>{% endif %}
+        </div></td>{% endif %}
       {% endfor %}
     </tr>
   {% endfor %}
@@ -93,7 +109,7 @@
   <div class="card-head"><h3 id="unplanned-h">Done but not planned</h3></div>
   {% for u in unplanned_list %}
     <div class="activity-row">
-      <div><div class="name strong">{{ activity_name(u.activity) }}</div><div class="muted">{{ DAY_NAMES[u.day] }} {{ SLOT_LABELS[u.slot]|lower }}</div></div>
+      <div><div class="name strong">{{ activity_name(u.activity) }}</div><div class="muted">{{ DAY_NAMES[u.day] }} {{ format_clock(u.start) }}</div></div>
       <span class="status status-done"><i class="i i-check" aria-hidden="true"></i>{{ u.minutes }} min</span>
     </div>
   {% endfor %}
@@ -101,9 +117,13 @@
 {% endif %}
 
 <section class="panels">
-  {% if changes %}
+  {% if changes or window_changes %}
   <section class="card changes" aria-labelledby="changes-h">
     <div class="card-head"><h3 id="changes-h">Changes the app made</h3></div>
+    {% for c in window_changes %}
+      <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div><div class="muted">{{ c.why }}</div></div>
+        <form method="post" action="/week/{{ week.start.isoformat() }}/windows/{{ c.day }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form></div>
+    {% endfor %}
     {% for c in changes %}
       <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div>{% if c.why %}<div class="muted">{{ c.why }}</div>{% endif %}</div>
         {%- if c.undo %}<form method="post" action="/week/{{ week.start.isoformat() }}/changes/{{ c.undo }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
@@ -130,9 +150,11 @@
           <form method="post" action="{{ base }}/activities/{{ r.index }}/remove"><button class="btn btn-sm">Remove</button></form>
         {% elif r.kind == "removed" %}
           <form method="post" action="{{ base }}/activities/restore">
-            <input type="hidden" name="activity" value="{{ r.o.activity }}"><input type="hidden" name="weekday" value="{{ r.o.weekday }}"><input type="hidden" name="slot" value="{{ r.o.slot.value }}">
+            <input type="hidden" name="activity" value="{{ r.o.activity }}"><input type="hidden" name="weekday" value="{{ r.o.weekday }}"><input type="hidden" name="start" value="{{ format_clock(r.o.start) }}">
             <button class="btn btn-sm">Restore</button>
           </form>
+        {% elif r.kind == "windows" %}
+          <a class="btn btn-sm" href="{{ base }}?edit={{ r.day }}#editor">Change</a>
         {% else %}
           <form method="post" action="{{ base }}/blocked/{{ r.index }}/remove"><button class="btn btn-sm">Remove</button></form>
         {% endif %}
@@ -146,14 +168,15 @@
       <form class="add-form" method="post" action="{{ base }}/activities/add">
         <select class="select" name="activity" aria-label="Activity">{% for a in activities %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select>
         <select class="select" name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
-        <select class="select" name="slot" aria-label="Time">{% for s in SLOTS %}<option value="{{ s.value }}"{% if s.value == "pm" %} selected{% endif %}>{{ SLOT_LABELS[s] }}</option>{% endfor %}</select>
+        <input class="input time" name="start" type="time" value="18:00" required aria-label="Start time">
         <input class="input" name="minutes" type="number" min="15" max="600" step="5" placeholder="Usual" aria-label="Minutes (empty for the usual length)">
         <button class="btn btn-sm btn-primary">Add activity</button>
       </form>
       {% endif %}
       <form class="add-form" method="post" action="{{ base }}/blocked/add">
         <select class="select" name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
-        <select class="select" name="slot" aria-label="Time">{% for s in SLOTS %}<option value="{{ s.value }}">{{ SLOT_LABELS[s] }}</option>{% endfor %}</select>
+        <input class="input time" name="start" type="time" value="17:00" required aria-label="From">
+        <input class="input time" name="end" type="time" value="19:00" required aria-label="To">
         <button class="btn btn-sm">Block time</button>
       </form>
     </details>

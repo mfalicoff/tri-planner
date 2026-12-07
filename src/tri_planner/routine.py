@@ -1,109 +1,257 @@
 """The weekly routine and the facilities, as Settings and the first-run setup show and read them.
 
-The routine is shown as a weekdays row and a weekends row of free minutes per slot, plus a row for each day
-that differs from its group. Facilities are shown with their opening hours on weekdays and at weekends.
+The routine is the athlete's training windows: a strip of the whole week, the windows for weekdays and weekends
+(or every day, or each day), and the days that differ from their group. The setup starts from one of four patterns.
+Facilities are shown with their opening hours on weekdays and at weekends.
 """
 
 from __future__ import annotations
 
-from collections import Counter
+from datetime import time
 
 from .settings import (
     DAY_NAMES,
     FACILITY_LABELS,
     Facility,
     FacilityHours,
+    Routine,
     Settings,
-    SlotName,
-    SlotSettings,
-    TimeRange,
+    Window,
+    WindowMode,
+    check_windows,
+    format_clock,
     format_ranges,
     parse_clock,
     parse_ranges,
 )
 
 DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-GROUPS = (("wd", "Weekdays", range(5)), ("we", "Weekends", range(5, 7)))
+GROUPS = (("wd", "Weekdays", "Monday to Friday", range(5)), ("we", "Weekends", "Saturday and Sunday", range(5, 7)))
 FACILITY_ICONS = {Facility.POOL: "i-pool", Facility.GYM: "i-indoor", Facility.TRACK: "i-run"}
+MODE_LABELS = {
+    WindowMode.EVERY_DAY: "Every day",
+    WindowMode.GROUPS: "Weekdays and weekends",
+    WindowMode.EACH_DAY: "Each day",
+}
+# The week strip's hours: 5:00 to 22:00.
+STRIP_FROM, STRIP_HOURS = 5, 17
 
 
-def _minutes(settings: Settings, day: int) -> tuple[int, ...]:
-    return tuple(settings.slots[day][slot].minutes for slot in SlotName)
+def _w(name: str, start: str, end: str) -> Window:
+    return Window(name=name, start=parse_clock(start), end=parse_clock(end))
+
+
+# The setup's starting points (docs/design/screens/setup.html, step 4): weekdays and weekends.
+PATTERNS: dict[str, tuple[str, str, list[Window], list[Window]]] = {
+    "work": (
+        "Before and after work",
+        "A morning and an evening window on weekdays",
+        [_w("Morning", "5:45", "8:30"), _w("Evening", "17:30", "21:00")],
+        [_w("Morning", "7:00", "12:00"), _w("Evening", "16:00", "20:00")],
+    ),
+    "mornings": (
+        "Mornings only",
+        "One early window every day",
+        [_w("Morning", "5:45", "8:30")],
+        [_w("Morning", "7:00", "12:00")],
+    ),
+    "lunch": (
+        "Lunch and evening",
+        "A midday break and an evening window",
+        [_w("Midday", "11:30", "13:30"), _w("Evening", "17:30", "21:00")],
+        [_w("Morning", "7:00", "12:00"), _w("Evening", "16:00", "20:00")],
+    ),
+    "own": ("My own times", "Start from an empty week", [], []),
+}
+
+
+def pattern_routine(key: str) -> Routine:
+    _, _, weekdays, weekends = PATTERNS[key]
+    return Routine(weekdays=list(weekdays), weekends=list(weekends))
+
+
+def pattern_of(routine: Routine) -> str:
+    """The setup pattern a routine's weekdays and weekends follow, or "own"."""
+    for key, (_, _, weekdays, weekends) in PATTERNS.items():
+        if key != "own" and routine.weekdays == weekdays and routine.weekends == weekends:
+            return key
+    return "own"
+
+
+def length(minutes: int) -> str:
+    """ "2 h 45", "5 h", "45 min"."""
+    hours, rest = divmod(minutes, 60)
+    if not hours:
+        return f"{rest} min"
+    return f"{hours} h {rest:02d}" if rest else f"{hours} h"
+
+
+def _rows(windows: list[Window], prefix: str) -> list[dict]:
+    return [
+        {
+            "prefix": f"{prefix}_{i}",
+            "name": w.name,
+            "start": format_clock(w.start),
+            "end": format_clock(w.end),
+            "length": length(w.minutes),
+        }
+        for i, w in enumerate(windows)
+    ]
+
+
+def _hour(t: time) -> float:
+    return round(t.hour + t.minute / 60, 4)
+
+
+def week_strip(routine: Routine) -> list[dict]:
+    """Each day's windows as fractions of the strip's 5:00–22:00."""
+    return [
+        {
+            "day": DAY_NAMES[d],
+            "windows": [{"from": _hour(w.start), "to": _hour(w.end)} for w in routine.on(d)],
+        }
+        for d in range(7)
+    ]
+
+
+def _missing(windows: list[Window], usual: list[Window]) -> str:
+    """ "No evening window." for a day without its group's evening window."""
+    names = {w.name for w in windows}
+    gone = [w.name.lower() for w in usual if w.name not in names]
+    if not windows:
+        return "No windows."
+    if gone:
+        return f"No {' or '.join(gone)} window."
+    return ""
 
 
 def routine_rows(settings: Settings) -> dict:
-    """The routine table: the usual minutes per slot for weekdays and weekends, and the days that differ."""
+    """What the Weekly routine card and setup step 4 show."""
+    r = settings.routine
     groups = []
-    adjusted = []
-    for key, label, days in GROUPS:
-        counts = Counter(_minutes(settings, d) for d in days)
-        # The most common day of the group; on a tie, the earliest.
-        usual = max(counts, key=lambda m: (counts[m], -min(d for d in days if _minutes(settings, d) == m)))
-        groups.append({"key": key, "label": label, "minutes": usual})
-        adjusted += [
-            {"day": d, "label": DAY_FULL[d], "minutes": _minutes(settings, d)}
-            for d in days
-            if _minutes(settings, d) != usual
-        ]
-    adjusted.sort(key=lambda r: r["day"])
-    taken = {r["day"] for r in adjusted}
-    return {"groups": groups, "adjusted": adjusted, "free_days": [(d, DAY_FULL[d]) for d in range(7) if d not in taken]}
+    if r.mode is WindowMode.EVERY_DAY:
+        groups.append(
+            {"key": "wd", "label": "Every day", "sub": "Monday to Sunday", "windows": _rows(r.weekdays, "rt_wd")}
+        )
+    elif r.mode is WindowMode.GROUPS:
+        for key, label, sub, _days in GROUPS:
+            windows = r.weekdays if key == "wd" else r.weekends
+            groups.append({"key": key, "label": label, "sub": sub, "windows": _rows(windows, f"rt_{key}")})
+    days = range(7) if r.mode is WindowMode.EACH_DAY else sorted(r.days)
+    adjusted = [
+        {
+            "day": d,
+            "label": DAY_FULL[d],
+            "windows": _rows(r.on(d), f"rt_day_{d}"),
+            "note": "" if r.mode is WindowMode.EACH_DAY else _missing(r.on(d), r.group(d)),
+        }
+        for d in days
+    ]
+    taken = {a["day"] for a in adjusted}
+    return {
+        "mode": r.mode.value,
+        "modes": [(m.value, label) for m, label in MODE_LABELS.items()],
+        "groups": groups,
+        "adjusted": adjusted,
+        "free_days": [(d, DAY_FULL[d]) for d in range(7) if d not in taken],
+        "strip": week_strip(r),
+        "strip_from": STRIP_FROM,
+        "strip_hours": STRIP_HOURS,
+        "scale": [(h, f"{h}:00") for h in range(6, 22, 3)],
+        "pattern": pattern_of(r),
+        "patterns": [
+            {"key": k, "label": label, "hint": hint, "weekdays": _rows(wd, "rt_wd"), "weekends": _rows(we, "rt_we")}
+            for k, (label, hint, wd, we) in PATTERNS.items()
+        ],
+        "changeover": settings.changeover_minutes,
+        "max_sessions": settings.max_sessions_per_day,
+    }
 
 
-def _read_minutes(form, name: str, label: str) -> int:
-    value = (form.get(name) or "").strip()
-    if not value:
-        return 0
+def _default_name(start: time) -> str:
+    return "Morning" if start.hour < 11 else "Midday" if start.hour < 15 else "Evening"
+
+
+def _read_windows(form, prefix: str, where: str, removed: str) -> list[Window]:
+    """The rows ``{prefix}_{i}_name|start|end`` and a new row ``{prefix}_new_…``; ``removed`` names a row to drop."""
+    windows = []
+    i = 0
+    while f"{prefix}_{i}_start" in form:
+        row = f"{prefix}_{i}"
+        i += 1
+        if removed == row:
+            continue
+        windows.append(_window(form, row, where))
+    if (form.get(f"{prefix}_new_start") or "").strip() and (form.get(f"{prefix}_new_end") or "").strip():
+        windows.append(_window(form, f"{prefix}_new", where))
+    return check_windows(windows, where)
+
+
+def _window(form, row: str, where: str) -> Window:
     try:
-        minutes = int(value)
+        start = parse_clock(str(form.get(f"{row}_start") or ""))
+        end = parse_clock(str(form.get(f"{row}_end") or ""))
     except ValueError as e:
-        raise ValueError(f"Write {label} as whole minutes.") from e
-    if not 0 <= minutes <= 600:
-        raise ValueError(f"{label[0].upper()}{label[1:]} must be between 0 and 600 minutes.")
-    return minutes
+        raise ValueError(f"{where}: {e}") from e
+    if end <= start:
+        raise ValueError(f"{where}: a window ends after it starts ({format_clock(start)} to {format_clock(end)}).")
+    name = str(form.get(f"{row}_name") or "").strip() or _default_name(start)
+    return Window(name=name[:30], start=start, end=end)
 
 
-def routine_from_form(current: Settings, form) -> list[dict[SlotName, SlotSettings]] | None:
-    """The routine table as submitted, or None when the form has no routine.
+def routine_from_form(current: Routine, form) -> Routine | None:
+    """The routine as submitted, or None when the form has no routine.
 
-    Each day takes its group's row unless it has its own row. A new day picked under "Adjust a single
-    day" takes the minutes written next to it (an empty one takes its group's).
+    ``rt_mode`` picks how windows are set; switching to each day starts every day from its current windows.
+    ``rt_remove`` (a row's prefix) drops a window, ``rt_use_group`` (a weekday) drops a day's own windows, and
+    ``rt_new_day`` adjusts a single day, starting from its group's windows. In the setup, ``rt_pattern`` starts
+    from a pattern when it changed (``rt_pattern_was``).
     """
-    if "rt_wd_am" not in form:
+    if "rt" not in form:
         return None
-    usual = {}
-    for key, label, days in GROUPS:
-        values = tuple(
-            _read_minutes(form, f"rt_{key}_{slot.value}", f"{label.lower()} {slot.value}") for slot in SlotName
-        )
-        for d in days:
-            usual[d] = values
-    per_day = dict(usual)
+    pattern = str(form.get("rt_pattern") or "")
+    if pattern in PATTERNS and pattern != form.get("rt_pattern_was"):
+        return pattern_routine(pattern).model_copy(update={"days": current.days})
+    group = str(form.get("rt_new_group") or "")
+    if group in ("wd", "we"):  # the setup's one Add a window row, for weekdays or weekends
+        form = {**dict(form), **{f"rt_{group}_new_{k}": form.get(f"rt_new_{k}", "") for k in ("name", "start", "end")}}
+    mode = WindowMode(form.get("rt_mode") or current.mode)
+    removed = str(form.get("rt_remove") or "")
+    weekdays = (
+        _read_windows(form, "rt_wd", "Weekdays", removed)
+        if "rt_wd_0_start" in form or "rt_wd_new_start" in form
+        else current.weekdays
+    )
+    weekends = (
+        _read_windows(form, "rt_we", "Weekends", removed)
+        if "rt_we_0_start" in form or "rt_we_new_start" in form
+        else current.weekends
+    )
+    if current.mode is WindowMode.EVERY_DAY and "rt_we_0_start" not in form:
+        weekends = weekdays
+    days: dict[int, list[Window]] = {}
     for d in range(7):
-        if f"rt_day_{d}_am" in form:
-            per_day[d] = tuple(
-                _read_minutes(form, f"rt_day_{d}_{slot.value}", f"{DAY_FULL[d]} {slot.value}") for slot in SlotName
-            )
-    new_day = (form.get("rt_new_day") or "").strip()
-    if new_day:
-        d = int(new_day)
-        per_day[d] = tuple(
-            _read_minutes(form, f"rt_new_{slot.value}", f"{DAY_FULL[d]} {slot.value}")
-            if (form.get(f"rt_new_{slot.value}") or "").strip()
-            else usual[d][i]
-            for i, slot in enumerate(SlotName)
-        )
-    return [{slot: SlotSettings(minutes=per_day[d][i]) for i, slot in enumerate(SlotName)} for d in range(7)]
-
-
-def slot_times_from_form(current: Settings, form) -> dict[SlotName, TimeRange]:
-    """Edit slot times: each slot's start and end. Missing fields keep the current times."""
-    times = dict(current.slot_times)
-    for slot in SlotName:
-        start, end = form.get(f"st_{slot.value}_start"), form.get(f"st_{slot.value}_end")
-        if start and end:
-            times[slot] = TimeRange(start=parse_clock(start), end=parse_clock(end))
-    return times
+        prefix = f"rt_day_{d}"
+        if f"{prefix}_0_start" in form or f"{prefix}_new_start" in form or f"{prefix}_shown" in form:
+            days[d] = _read_windows(form, prefix, DAY_FULL[d], removed)
+        elif d in current.days and current.mode is not WindowMode.EACH_DAY:
+            days[d] = current.days[d]
+    use_group = str(form.get("rt_use_group") or "")
+    if use_group.isdigit():
+        days.pop(int(use_group), None)
+    group_of = (lambda d: weekdays) if mode is WindowMode.EVERY_DAY else (lambda d: weekdays if d < 5 else weekends)
+    new_day = str(form.get("rt_new_day") or "").strip()
+    if new_day.isdigit() and int(new_day) not in days:
+        days[int(new_day)] = list(group_of(int(new_day)))
+    if mode is WindowMode.EACH_DAY:
+        days = {d: days.get(d, current.on(d)) for d in range(7)}
+    elif current.mode is WindowMode.EACH_DAY:
+        # Back to groups: each group takes its first day, and the days that differ from it stay.
+        weekdays, weekends = days.get(0, []), days.get(5, [])
+        days = {d: w for d, w in days.items() if w != (weekdays if mode is WindowMode.EVERY_DAY or d < 5 else weekends)}
+    else:
+        days = {d: w for d, w in days.items() if w != group_of(d) or str(d) == new_day}
+    return Routine(mode=mode, weekdays=weekdays, weekends=weekends, days=days)
 
 
 def facility_rows(settings: Settings) -> list[dict]:
@@ -166,14 +314,19 @@ def _first_line(e: Exception) -> str:
 
 
 def routine_summary(settings: Settings) -> str:
-    """ "Weekdays 90 / 45 / 90 min · weekends 240 / 120 / 60 · Friday short"."""
-    rows = routine_rows(settings)
-    wd, we = (" / ".join(str(m) for m in g["minutes"]) for g in rows["groups"])
-    parts = [f"Weekdays {wd} min", f"weekends {we}"]
-    for r in rows["adjusted"]:
-        group = rows["groups"][0 if r["day"] < 5 else 1]["minutes"]
-        word = "short" if sum(r["minutes"]) < sum(group) else "long" if sum(r["minutes"]) > sum(group) else "different"
-        parts.append(f"{r['label']} {word}")
+    """ "Weekdays 5:45–8:30, 17:30–21:00 · weekends 7:00–12:00, 16:00–20:00 · Friday differs"."""
+    r = settings.routine
+
+    def times(windows: list[Window]) -> str:
+        return format_ranges([w.span for w in windows]) if windows else "no windows"
+
+    if r.mode is WindowMode.EACH_DAY:
+        return " · ".join(f"{DAY_NAMES[d]} {times(r.on(d))}" for d in range(7))
+    if r.mode is WindowMode.EVERY_DAY:
+        parts = [f"Every day {times(r.weekdays)}"]
+    else:
+        parts = [f"Weekdays {times(r.weekdays)}", f"weekends {times(r.weekends)}"]
+    parts += [f"{DAY_FULL[d]} differs" for d in sorted(r.days)]
     return " · ".join(parts)
 
 

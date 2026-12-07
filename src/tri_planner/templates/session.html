@@ -53,7 +53,7 @@
   <span class="sport-icon"><i class="i i-{{ c.icon }}" aria-hidden="true"></i></span>
   <div>
     <h1>{{ c.name }}</h1>
-    <div class="session-meta"><span>{{ day }} · {{ c.slot }}</span>{% if not c.result.done %}<span>{{ c.duration }}</span>{% endif %}<span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span></div>
+    <div class="session-meta"><span>{{ day }}</span><span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span>{% if not c.result.done %}<span>{{ c.duration }}</span>{% endif %}<span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span></div>
     <div class="session-tags">
       {% if c.status == "done" %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Done{% if done_at %} at {{ done_at }}{% endif %}</span>
       {% elif c.status == "partial" %}<span class="badge badge-warn"><i class="i i-partial" aria-hidden="true"></i>Partly done</span>
@@ -126,7 +126,8 @@
       <div class="card-head"><h3 id="where-h">When and where</h3></div>
       <dl class="kv">
         <dt>Day</dt><dd>{{ day }}</dd>
-        <dt>Slot</dt><dd>{{ slot_hours }}</dd>
+        <dt>Starts</dt><dd class="num">{{ starts }}</dd>
+        <dt>Window</dt><dd class="num">{{ window_line }}</dd>
         <dt>Place</dt><dd>{{ where }}</dd>
         {% if c.fuel and not c.fuel.card %}<dt>Fuelling</dt><dd>{{ c.fuel.summary }}</dd>{% endif %}
         <dt>Planned load</dt><dd class="num">{{ planned_tss }} TSS</dd>

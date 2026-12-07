@@ -15,10 +15,10 @@ from tri_planner.adaptation import Signals, evaluate
 from tri_planner.app import create_app
 from tri_planner.matching import Status, match_week, tracked_by_sport
 from tri_planner.plan import Sport, season, week_for
-from tri_planner.planner import BlockedSlot, ChangeKind, Keep, Rule, WeekEdits, day_before, plan_week
+from tri_planner.planner import BlockedTime, ChangeKind, Keep, Rule, WeekEdits, day_before, plan_week
 from tri_planner.readiness import Level, Readiness, Signal, SignalName
 from tri_planner.service import adapt, ensure_solved, solve_week, undo
-from tri_planner.settings import AdaptationThresholds, Location, Settings, SlotName
+from tri_planner.settings import AdaptationThresholds, Location, Settings
 from tri_planner.store import Activity, Store
 
 
@@ -37,8 +37,16 @@ def quiet(today: date, **kw) -> Signals:
 
 def same_past(before, after, first_open: int) -> None:
     """Rules never touch a day that is over."""
-    old = {(p.session.id, p.session.name, p.day, p.slot, p.minutes) for p in before.placements if p.day < first_open}
-    new = {(p.session.id, p.session.name, p.day, p.slot, p.minutes) for p in after.placements if p.day < first_open}
+    old = {
+        (p.session.id, p.session.name, p.day, p.window, p.start, p.minutes)
+        for p in before.placements
+        if p.day < first_open
+    }
+    new = {
+        (p.session.id, p.session.name, p.day, p.window, p.start, p.minutes)
+        for p in after.placements
+        if p.day < first_open
+    }
     assert old == new
 
 
@@ -70,34 +78,38 @@ def test_a_missed_key_session_moves_into_the_open_days(settings):
     placed = {p.session.id: p for p in second.placements}
     for sid in key_missed:
         # Moved to an open day, or still where it was missed when nothing fits: never lost.
-        assert placed[sid].day >= 4 or (placed[sid].day, placed[sid].slot) == next(
-            (p.day, p.slot) for p in first.placements if p.session.id == sid
+        assert placed[sid].day >= 4 or (placed[sid].day, placed[sid].window, placed[sid].start) == next(
+            (p.day, p.window, p.start) for p in first.placements if p.session.id == sid
         )
     rest = [p for p in second.placements if p.day < 4]
     assert all(p.session.id not in key_missed or p.day < 4 for p in rest)
-    old = {p.session.id: (p.day, p.slot) for p in first.placements if p.day < 4 and p.session.id not in key_missed}
-    assert old == {p.session.id: (p.day, p.slot) for p in rest if p.session.id not in key_missed}
+    old = {
+        p.session.id: (p.day, p.window, p.start)
+        for p in first.placements
+        if p.day < 4 and p.session.id not in key_missed
+    }
+    assert old == {p.session.id: (p.day, p.window, p.start) for p in rest if p.session.id not in key_missed}
 
     rows = adaptation.rows(week.start, second, edits, weather.reason_icon)
     moved = [r for r in rows if " moved to " in r.what]
     dropped = [r for r in rows if r.what.endswith(" dropped")]
     assert len(moved) + len(dropped) == len(key_missed) and moved
     assert all(r.undo and r.why == "It was missed." and r.icon == "refresh" for r in moved)
-    assert all(r.undo is None and r.why == "It was missed and no other slot fits." for r in dropped)
+    assert all(r.undo is None and r.why == "It was missed and no other window fits." for r in dropped)
 
 
-def test_a_session_that_no_slot_fits_stays_missed():
-    # One free slot left in the week, and it holds something else: the missed key session can't move.
+def test_a_session_that_no_window_fits_stays_missed():
+    # Every window from Friday on is blocked: the missed key session can't move.
     settings = Settings()
     week, first, friday, actuals = missed_week(settings)
     key = next(p for p in first.placements if p.session.key and p.day < 4)
     edits = WeekEdits()
-    edits.blocked = [BlockedSlot(weekday=d, slot=s) for d in range(4, 7) for s in SlotName]
+    edits.blocked = [BlockedTime(weekday=d, start=w.start, end=w.end) for d in range(4, 7) for w in settings.windows(d)]
     actions = evaluate(settings, week, first, actuals, edits, None, None, quiet(friday))
     applied(edits, actions, week.start)
     second = plan_week(settings, week, edits, last_solve=first, today=friday, actuals=actuals)
     back = next(p for p in second.placements if p.session.id == key.session.id)
-    assert (back.day, back.slot) == (key.day, key.slot)
+    assert (back.day, back.window, back.start) == (key.day, key.window, key.start)
     assert key.session not in second.dropped
     day = (week.start + timedelta(days=key.day)).strftime("%A")
     name = adaptation._lower(key.session.name)
@@ -114,11 +126,19 @@ def test_undoing_a_move_puts_the_session_back_where_it_was_missed(settings):
     second = plan_week(settings, week, edits, last_solve=first, today=friday, actuals=actuals)
     change = next(c for c in edits.changes if c.kind is ChangeKind.RETRY)
     change.undone = True
-    edits.keep_session(Keep(session=change.session, weekday=change.weekday, slot=change.slot, indoor=change.indoor))
+    edits.keep_session(
+        Keep(
+            session=change.session,
+            weekday=change.weekday,
+            window=change.window,
+            start=change.start,
+            indoor=change.indoor,
+        )
+    )
     actuals2 = match_week(second, [], UTC, friday, week.start)
     third = plan_week(settings, week, edits, last_solve=second, today=friday, actuals=actuals2)
     back = next(p for p in third.placements if p.session.id == change.session)
-    assert (back.day, back.slot) == (change.weekday, change.slot)
+    assert (back.day, back.window, back.start) == (change.weekday, change.window, change.start)
     assert_hard_rules(settings, third)
     # The rule doesn't act again on an undone change.
     again = evaluate(
@@ -210,7 +230,7 @@ def test_low_readiness_makes_todays_hard_session_easy(settings, levels, fires, r
     now = next(p for p in second.placements if p.session.id == hard.session.id)
     assert not now.session.hard and now.session.name.startswith("Easy") and now.minutes == hard.minutes
     # It stays where the hard session was, and no other hard session takes its day.
-    assert (now.day, now.slot) == (hard.day, hard.slot)
+    assert (now.day, now.window, now.start) == (hard.day, hard.window, hard.start)
     assert not [p for p in second.placements if p.day == day and p.session.endurance and p.session.hard]
     same_past(first, second, day)
     row = next(r for r in adaptation.rows(week.start, second, edits, weather.reason_icon) if r.icon == "heart")
@@ -392,29 +412,38 @@ def test_undoing_a_weather_move_keeps_the_session_outdoors_where_it_was():
     fc = weather.parse_open_meteo(
         forecast_json(may, bad={may + timedelta(days=target.day): FREEZING_RAIN}), datetime.now(UTC), 10.0, 20.0
     )
-    w = weather.slot_weather(settings, fc, may, may)
+    w = weather.hour_weather(settings, fc, may, may)
     second = plan_week(
         settings, week, last_solve=first, weather=weather.penalties(w), weather_reasons=weather.reasons(w)
     )
     moved = next(p for p in second.placements if p.session.id == target.session.id)
-    assert moved.weather_change and (moved.was_day, moved.was_slot, moved.was_indoor) == (
+    assert moved.weather_change and (moved.was_day, moved.was_window, moved.was_start, moved.was_indoor) == (
         target.day,
-        target.slot.value,
+        target.window,
+        target.start,
         False,
     )
     edits = WeekEdits()
-    edits.keep_session(Keep(session=target.session.id, weekday=moved.was_day, slot=moved.was_slot, indoor=False))
+    edits.keep_session(
+        Keep(
+            session=target.session.id,
+            weekday=moved.was_day,
+            window=moved.was_window,
+            start=moved.was_start,
+            indoor=False,
+        )
+    )
     third = plan_week(
         settings, week, edits, last_solve=second, weather=weather.penalties(w), weather_reasons=weather.reasons(w)
     )
     back = next(p for p in third.placements if p.session.id == target.session.id)
-    assert (back.day, back.slot, back.indoor) == (target.day, target.slot, False)
+    assert (back.day, back.window, back.start, back.indoor) == (target.day, target.window, target.start, False)
     assert back.weather_change is None and back.weather_penalty == 0
     assert_hard_rules(settings, third)
     # And it stays there through later re-solves.
     fourth = plan_week(settings, week, edits, last_solve=third, weather=weather.penalties(w))
     again = next(p for p in fourth.placements if p.session.id == target.session.id)
-    assert (again.day, again.slot, again.indoor) == (target.day, target.slot, False)
+    assert (again.day, again.window, again.start, again.indoor) == (target.day, target.window, target.start, False)
 
 
 # In the app: after a sync, on the week page, and Undo
@@ -536,7 +565,13 @@ def test_rules_never_touch_past_days_end_to_end(tmp_path):
     for p in first.placements:
         if p.day < first_open and p.session.id in kept:
             q = next(q for q in after.placements if q.session.id == p.session.id)
-            assert (q.day, q.slot, q.session.name, q.minutes) == (p.day, p.slot, p.session.name, p.minutes)
+            assert (q.day, q.window, q.start, q.session.name, q.minutes) == (
+                p.day,
+                p.window,
+                p.start,
+                p.session.name,
+                p.minutes,
+            )
     # Nothing new lands on a day that is over.
     assert {p.session.id for p in after.placements if p.day < first_open} <= {
         p.session.id for p in first.placements if p.day < first_open

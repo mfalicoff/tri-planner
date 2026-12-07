@@ -1,16 +1,61 @@
-{# The weekly routine table (docs/design: settings.html #routine, setup.html step 4). Context: s, routine,
-   unit (text after each input), settings_page (Slot times row, badges and Edit slot times). #}
-<div class="table-wrap">
-  <table class="table slots-table">
-    <thead><tr><th></th>{% for slot in SLOTS %}<th>{{ SLOT_LABELS[slot] }}</th>{% endfor %}</tr></thead>
-    <tbody>
-      {% if settings_page %}<tr><td class="strong">Slot times</td>{% for slot in SLOTS %}<td class="num">{{ s.slot_times[slot] }}</td>{% endfor %}</tr>{% endif %}
-      {% for g in routine.groups %}
-      <tr><td class="strong">{{ g.label }}</td>{% for slot in SLOTS %}<td><input class="input" type="number" inputmode="numeric" min="0" max="600" step="5" name="rt_{{ g.key }}_{{ slot.value }}" value="{{ g.minutes[loop.index0] }}" aria-label="{{ g.label }}, {{ SLOT_LABELS[slot]|lower }} minutes">{{ unit }}</td>{% endfor %}</tr>
-      {% endfor %}
-      {% for r in routine.adjusted %}
-      <tr><td class="strong">{{ r.label }}{% if settings_page %} <span class="badge">adjusted</span>{% endif %}</td>{% for slot in SLOTS %}<td><input class="input" type="number" inputmode="numeric" min="0" max="600" step="5" name="rt_day_{{ r.day }}_{{ slot.value }}" value="{{ r.minutes[loop.index0] }}" aria-label="{{ r.label }}, {{ SLOT_LABELS[slot]|lower }} minutes">{{ unit }}</td>{% endfor %}</tr>
-      {% endfor %}
-    </tbody>
-  </table>
+{# The Weekly routine card's body (docs/design/screens/settings.html #routine): the week strip, the windows for
+   every day, weekdays and weekends or each day, the days that differ, most sessions in a day and the changeover.
+   Context: routine (`routine.routine_rows`). #}
+{% macro win_rows(rows, label) -%}
+<div class="win-list">
+  {% for w in rows %}
+  <div class="win-row"><input class="input name" name="{{ w.prefix }}_name" value="{{ w.name }}" aria-label="Name"><div class="input-group"><input class="input time" name="{{ w.prefix }}_start" value="{{ w.start }}" inputmode="numeric" aria-label="{{ w.name }} from"><span class="unit">to</span><input class="input time" name="{{ w.prefix }}_end" value="{{ w.end }}" inputmode="numeric" aria-label="{{ w.name }} to"></div><span class="len num">{{ w.length }}</span><button class="btn btn-sm btn-quiet" name="rt_remove" value="{{ w.prefix }}" aria-label="Remove {{ w.name }}"><i class="i i-trash" aria-hidden="true"></i></button></div>
+  {% endfor %}
+</div>
+{%- endmacro %}
+{% macro add_window(prefix) -%}
+<details class="add-window">
+  <summary class="btn btn-sm btn-quiet"><i class="i i-plus" aria-hidden="true"></i>Add a window</summary>
+  <div class="win-row"><input class="input name" name="{{ prefix }}_new_name" placeholder="Name" aria-label="Name of the new window"><div class="input-group"><input class="input time" name="{{ prefix }}_new_start" placeholder="6:00" inputmode="numeric" aria-label="New window from"><span class="unit">to</span><input class="input time" name="{{ prefix }}_new_end" placeholder="8:00" inputmode="numeric" aria-label="New window to"></div></div>
+</details>
+{%- endmacro %}
+<input type="hidden" name="rt" value="1">
+<div class="week-strip" aria-label="Your windows in a usual week">
+  <div class="ws-row ws-axis num" aria-hidden="true"><span></span><span class="ws-scale">{% for at, label in routine.scale %}<span style="--at: {{ at }}">{{ label }}</span>{% endfor %}</span></div>
+  {% for d in routine.strip %}
+  <div class="ws-row"><span class="ws-day">{{ d.day }}</span><span class="ws-track">{% for w in d.windows %}<span class="ws-win" style="--from: {{ w.from }}; --to: {{ w.to }}"></span>{% endfor %}</span></div>
+  {% endfor %}
+</div>
+
+<fieldset class="field" style="margin-top: var(--s4)"><legend class="label">Set windows for</legend>
+  <div class="seg">{% for value, label in routine.modes %}<label><input type="radio" name="rt_mode" value="{{ value }}"{% if value == routine.mode %} checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+</fieldset>
+
+{% for g in routine.groups %}
+<div class="sub">
+  <h4>{{ g.label }} <span class="muted small">{{ g.sub }}</span></h4>
+  {{ win_rows(g.windows, g.label) }}
+  {{ add_window("rt_" ~ g.key) }}
+</div>
+{% endfor %}
+
+<div class="sub">
+  <h4>{{ "Each day" if routine.mode == "each_day" else "Days that differ" }}</h4>
+  {% for a in routine.adjusted %}
+  <div class="exception">
+    <input type="hidden" name="rt_day_{{ a.day }}_shown" value="1">
+    <div class="spread"><span class="strong">{{ a.label }}{% if routine.mode != "each_day" %} <span class="badge" style="margin-left: 4px">adjusted</span>{% endif %}</span>{% if routine.mode != "each_day" %}<button class="btn btn-sm btn-quiet" name="rt_use_group" value="{{ a.day }}">Use {{ "every day" if routine.mode == "every_day" else ("weekdays" if a.day < 5 else "weekends") }}</button>{% endif %}</div>
+    {{ win_rows(a.windows, a.label) }}
+    {% if a.note %}<p class="xsmall muted">{{ a.note }} A day with no windows gets no sessions.</p>{% endif %}
+    {% if routine.mode == "each_day" %}{{ add_window("rt_day_" ~ a.day) }}{% endif %}
+  </div>
+  {% endfor %}
+  {% if routine.mode != "each_day" and routine.free_days %}
+  <details class="routine-more">
+    <summary class="btn btn-sm" style="margin-top: var(--s3)"><i class="i i-plus" aria-hidden="true"></i>Adjust a single day</summary>
+    <div class="input-group routine-new"><select class="select" name="rt_new_day" aria-label="Day to adjust"><option value="">Pick a day</option>{% for d, name in routine.free_days %}<option value="{{ d }}">{{ name }}</option>{% endfor %}</select><button class="btn btn-sm">Adjust</button></div>
+  </details>
+  {% endif %}
+</div>
+
+<div class="form-grid sub">
+  <div class="field"><label for="max-sessions">Most sessions in a day</label>
+    <div class="stepper"><button type="button" data-step="-1" aria-label="One fewer" tabindex="-1"><i class="i i-minus" aria-hidden="true"></i></button><input class="value" id="max-sessions" type="number" inputmode="numeric" min="1" max="4" name="max_sessions_per_day" value="{{ routine.max_sessions }}"><button type="button" data-step="1" aria-label="One more" tabindex="-1"><i class="i i-plus" aria-hidden="true"></i></button></div>
+    <span class="hint">1 to 4. Other activities count, like a hockey game.</span></div>
+  <div class="field"><label for="changeover">Changeover</label><div class="input-group"><input class="input short" id="changeover" type="number" inputmode="numeric" min="0" max="60" name="changeover_minutes" value="{{ routine.changeover }}"><span class="unit">min between sessions</span></div><span class="hint">Time to change and get from one place to the next when a window holds two sessions.</span></div>
 </div>

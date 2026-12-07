@@ -4,10 +4,10 @@ Every 3 hours the ``forecast`` job fetches the hourly forecast for the athlete's
 coordinates go to Open-Meteo: times come back in UTC and are read in the athlete's time zone here. Never log the
 location or the coordinates.
 
-Each slot's hours (``Settings.slot_times``) are matched to the forecast hours, and the worst hour sets the slot's
-penalty from the weather thresholds in Settings: rain, a thunderstorm or strong wind, heavy snow or extreme cold,
-freezing rain. Days more than 3 days ahead count half, since the forecast is less sure. The scheduler then weighs
-that penalty against moving the session or taking it indoors.
+Each forecast hour gets a penalty from the weather thresholds in Settings: rain, a thunderstorm or strong
+wind, heavy snow or extreme cold, freezing rain. Days more than 3 days ahead count half, since the forecast is less
+sure. An outdoor session's own hours (its start to its end) take the worst of theirs, and the scheduler weighs that
+penalty against another start time, moving the session or taking it indoors.
 
 At 6 pm the ``replan`` job re-solves the next 3 days if the forecast for a planned outdoor session crossed a
 threshold since the last solve.
@@ -27,7 +27,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from .jobs import Job
-from .settings import SLOT_LABELS, DistanceUnit, Settings, SlotName, TemperatureUnit, format_clock
+from .settings import DistanceUnit, Settings, TemperatureUnit, TimeRange, Window, format_clock
 
 log = logging.getLogger(__name__)
 
@@ -276,21 +276,28 @@ def hour_condition(settings: Settings, h: Hour) -> Condition | None:
 
 
 @dataclass(frozen=True)
-class SlotWeather:
-    """The forecast for one slot: its penalty (already halved for far days) and what caused it."""
+class HourWeather:
+    """One bad forecast hour of the week: its penalty (already halved for far days) and what caused it."""
+
+    penalty: int
+    condition: Condition
+
+
+@dataclass(frozen=True)
+class SpanWeather:
+    """The forecast for some hours of a day: the worst penalty and what caused it, and when it is bad."""
 
     penalty: int
     condition: Condition | None
-    first: datetime | None = None  # local start of the first bad hour
-    last: datetime | None = None  # local end of the last bad hour
+    first: time | None = None  # start of the first bad hour, inside the span
+    last: time | None = None  # end of the last bad hour, inside the span
 
     @property
     def reason(self) -> str | None:
         """For example "Freezing rain forecast 6:00–9:00."."""
         if self.condition is None or self.first is None or self.last is None:
             return None
-        span = f"{format_clock(self.first.time())}–{format_clock(self.last.time())}"
-        return f"{CONDITION_WORDS[self.condition]} forecast {span}."
+        return f"{CONDITION_WORDS[self.condition]} forecast {format_clock(self.first)}–{format_clock(self.last)}."
 
 
 def _hours_in(forecast: Forecast, settings: Settings, day: date, start: time, end: time) -> list[tuple[datetime, Hour]]:
@@ -306,40 +313,64 @@ def _hours_in(forecast: Forecast, settings: Settings, day: date, start: time, en
     return out
 
 
-def slot_weather(settings: Settings, forecast: Forecast | None, week_start: date, today: date) -> dict:
-    """``{(day, slot): SlotWeather}`` for the slots of the week with a bad forecast. Past days are left out."""
-    result: dict[tuple[int, SlotName], SlotWeather] = {}
+def hour_weather(settings: Settings, forecast: Forecast | None, week_start: date, today: date) -> dict:
+    """``{(day, hour): HourWeather}`` for the hours of the week with a bad forecast. Past days are left out."""
+    result: dict[tuple[int, int], HourWeather] = {}
     if forecast is None:
         return result
-    for day in range(7):
-        d = week_start + timedelta(days=day)
-        ahead = (d - today).days
-        if ahead < 0:
+    tz = settings.zone()
+    for h in forecast.hours:
+        local = h.at.astimezone(tz)
+        day = (local.date() - week_start).days
+        ahead = (local.date() - today).days
+        if not 0 <= day <= 6 or ahead < 0:
             continue
-        for slot in SlotName:
-            window = settings.slot_times[slot]
-            hours = _hours_in(forecast, settings, d, window.start, window.end)
-            bad = [(local, cond) for local, h in hours if (cond := hour_condition(settings, h)) is not None]
-            if not bad:
-                continue
-            worst = max((c for _, c in bad), key=lambda c: condition_penalty(settings, c))
-            penalty = condition_penalty(settings, worst)
-            if ahead > SURE_DAYS:
-                penalty = math.ceil(penalty / 2)
-            if penalty <= 0:
-                continue
-            first = max(bad[0][0], datetime.combine(d, window.start, tzinfo=settings.zone()))
-            last = min(bad[-1][0] + timedelta(hours=1), datetime.combine(d, window.end, tzinfo=settings.zone()))
-            result[(day, slot)] = SlotWeather(penalty, worst, first, last)
+        condition = hour_condition(settings, h)
+        if condition is None:
+            continue
+        penalty = condition_penalty(settings, condition)
+        if ahead > SURE_DAYS:
+            penalty = math.ceil(penalty / 2)
+        if penalty > 0:
+            key = (day, local.hour)
+            if key not in result or result[key].penalty < penalty:
+                result[key] = HourWeather(penalty, condition)
     return result
 
 
-def penalties(weather: dict) -> dict[tuple[int, SlotName], int]:
+def span_weather(weather: dict, day: int, start: int, end: int) -> SpanWeather | None:
+    """The forecast for ``start``–``end`` (minutes after midnight) on a day of the week, from ``hour_weather``;
+    None when none of those hours is bad."""
+    bad = [
+        (h, w)
+        for h in range(start // 60, (max(end, start + 1) - 1) // 60 + 1)
+        if (w := weather.get((day, h))) is not None and w.penalty > 0
+    ]
+    if not bad:
+        return None
+    worst = max(bad, key=lambda b: b[1].penalty)[1]
+    first = max(bad[0][0] * 60, start)
+    last = min((bad[-1][0] + 1) * 60, end)
+    return SpanWeather(worst.penalty, worst.condition, _at(first), _at(last))
+
+
+def _at(minutes: int) -> time:
+    minutes = max(0, min(minutes, 24 * 60 - 1))
+    return time(minutes // 60, minutes % 60)
+
+
+def penalties(weather: dict) -> dict[tuple[int, int], int]:
     return {k: w.penalty for k, w in weather.items()}
 
 
-def reasons(weather: dict) -> dict[tuple[int, SlotName], str]:
-    return {k: w.reason for k, w in weather.items() if w.reason}
+def reasons(weather: dict) -> Callable[[int, int, int], str | None]:
+    """What the forecast is for some hours of a day: "Freezing rain forecast 6:00–9:00."."""
+
+    def reason(day: int, start: int, end: int) -> str | None:
+        found = span_weather(weather, day, start, end)
+        return found.reason if found else None
+
+    return reason
 
 
 # What the week page shows
@@ -383,11 +414,14 @@ class DayForecast:
     text: str  # "−2°", "0° freezing rain", "45 km/h"
 
 
-def day_forecast(settings: Settings, forecast: Forecast | None, d: date) -> DayForecast | None:
-    """The week grid's forecast for a day: its daytime (the slots' hours) at a glance."""
+def day_forecast(
+    settings: Settings, forecast: Forecast | None, d: date, windows: list[Window] | None = None
+) -> DayForecast | None:
+    """The week grid's forecast for a day: its training hours (first window to last) at a glance."""
     if forecast is None:
         return None
-    start, end = settings.slot_times[SlotName.AM].start, settings.slot_times[SlotName.PM].end
+    windows = settings.windows(d.weekday()) if windows is None else windows
+    start, end = (windows[0].start, windows[-1].end) if windows else (time(6), time(21))
     hours = [h for _, h in _hours_in(forecast, settings, d, start, end)]
     if not hours:
         return None
@@ -417,13 +451,13 @@ def reason_icon(reason: str | None) -> str:
 # Moves the weather made
 
 
-def describe_move(week_start: date, name: str, before: tuple[int, SlotName], after: tuple[int, SlotName], indoor: bool):
+def describe_move(week_start: date, name: str, before: tuple[int, str], after: tuple[int, str], indoor: bool):
     """ "Friday: Hill repeats moved indoors", or "Friday: Hill repeats moved to Saturday morning"."""
     day_name = (week_start + timedelta(days=before[0])).strftime("%A")
     if before == after:
         return f"{day_name}: {name} moved indoors"
     to_day = (week_start + timedelta(days=after[0])).strftime("%A")
-    where = f"{to_day} {SLOT_LABELS[after[1]].lower()}"
+    where = f"{to_day} {after[1].lower()}".strip()
     return f"{day_name}: {name} moved to {where}{', indoors' if indoor else ''}"
 
 
@@ -442,7 +476,8 @@ def outdoor_crossed(settings: Settings, schedule, weather: dict, first_day: int,
     for p in schedule.placements:
         if p.indoor or not first_day <= p.day <= last_day:
             continue
-        now = weather.get((p.day, p.slot))
+        start = p.start.hour * 60 + p.start.minute
+        now = span_weather(weather, p.day, start, start + p.minutes)
         if (now is not None and now.penalty > 0) != (p.weather_penalty > 0):
             return True
     return False
@@ -468,7 +503,7 @@ def evening_replan(store, today: date, now: datetime | None = None) -> list[date
         schedule = store.schedule(monday)
         if week is None or schedule is None or is_past(week, today):
             continue
-        weather = slot_weather(settings, forecast, monday, today)
+        weather = hour_weather(settings, forecast, monday, today)
         first_day = max(0, (today - monday).days)
         last_day = min(6, (last - monday).days)
         if outdoor_crossed(settings, schedule, weather, first_day, last_day):
@@ -490,8 +525,8 @@ def replan_job(store, today: Callable[[], date]) -> Job:
 
 
 @dataclass(frozen=True)
-class SlotForecast:
-    """The forecast for one session's slot, as Today's line and the session page's Forecast card show it."""
+class SessionForecast:
+    """The forecast for one session's own hours, as Today's line and the session page's Forecast card show it."""
 
     icon: str
     line: str  # "−4 °C, feels −9 · snow 30% · wind 15 km/h"
@@ -501,11 +536,10 @@ class SlotForecast:
     condition: str | None  # "Freezing rain" when an hour crosses a limit
 
 
-def slot_forecast(settings: Settings, forecast: Forecast | None, d: date, slot: SlotName, today: date):
-    """The forecast for ``slot`` on ``d``, or None without a forecast for those hours."""
+def session_forecast(settings: Settings, forecast: Forecast | None, d: date, window: TimeRange, today: date):
+    """The forecast for the hours ``window`` on ``d`` (a session's start to end), or None without a forecast."""
     if forecast is None:
         return None
-    window = settings.slot_times[slot]
     hours = [h for _, h in _hours_in(forecast, settings, d, window.start, window.end)]
     if not hours:
         return None
@@ -534,7 +568,7 @@ def slot_forecast(settings: Settings, forecast: Forecast | None, d: date, slot: 
         rows.append((what.capitalize(), f"{chance}%{amount}"))
     line.append(f"wind {wind}")
     rows.append(("Wind", wind))
-    return SlotForecast(
+    return SessionForecast(
         icon=_icon(max(h.code for h in hours), worst),
         line=" · ".join(line),
         rows=tuple(rows),

@@ -17,9 +17,8 @@ from .matching import WeekActuals, match_week, tracked_by_sport, tri_minutes_by_
 from .plan import Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, Keep, plan_week
 from .scheduler import Schedule
-from .settings import SlotName
 from .store import Store
-from .weather import current_forecast, penalties, reasons, slot_weather
+from .weather import current_forecast, hour_weather, penalties, reasons
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +41,7 @@ def solve_week(store: Store, week: Week, today: date, open_through: int | None =
     """Solve the week with the latest forecast. With ``open_through``, only sessions up to that day may move."""
     settings = store.settings()
     last_solve = store.schedule(week.start)
-    weather = slot_weather(settings, current_forecast(store, settings), week.start, today)
+    weather = hour_weather(settings, current_forecast(store, settings), week.start, today)
     schedule = plan_week(
         settings,
         week,
@@ -165,17 +164,25 @@ def undo(store: Store, week: Week, key: str, today: date) -> Schedule:
     if key.startswith("weather-") and schedule is not None:
         session = key.removeprefix("weather-")
         p = next((p for p in schedule.placements if p.session.id == session and p.weather_change), None)
-        if p is None or p.was_day is None or p.was_slot is None or p.was_indoor is None:
+        if p is None or p.was_day is None or p.was_window is None or p.was_start is None or p.was_indoor is None:
             raise ValueError("no such change")
-        edits.keep_session(Keep(session=session, weekday=p.was_day, slot=SlotName(p.was_slot), indoor=p.was_indoor))
+        edits.keep_session(
+            Keep(session=session, weekday=p.was_day, window=p.was_window, start=p.was_start, indoor=p.was_indoor)
+        )
     else:
         change = edits.change(key)
         if change is None or change.undone:
             raise ValueError("no such change")
         change.undone = True
-        if change.kind is ChangeKind.RETRY and change.session and change.weekday is not None and change.slot:
+        if change.kind is ChangeKind.RETRY and change.session and change.pin is not None:
             edits.keep_session(
-                Keep(session=change.session, weekday=change.weekday, slot=change.slot, indoor=bool(change.indoor))
+                Keep(
+                    session=change.session,
+                    weekday=change.weekday,
+                    window=change.window,
+                    start=change.start,
+                    indoor=bool(change.indoor),
+                )
             )
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today)

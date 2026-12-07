@@ -1,0 +1,32 @@
+{# A day's windows for this week only (docs/design/screens/week.html: day-menu, edit-windows). Context: editor
+   (`app.window_editor`), week, format_clock. Remove and Restore toggle a checkbox; Save posts the whole day. #}
+{% set e = editor %}
+<form class="win-editor" id="editor" method="post" action="/week/{{ week.start.isoformat() }}/windows/{{ e.day }}" aria-labelledby="we-h">
+  <div><h3 id="we-h">{{ e.name }}'s windows</h3><p class="xsmall muted">This week only. Your usual windows stay in <a href="/settings#routine">Settings</a>.</p></div>
+  {% for r in e.rows %}{% set w = r.window %}{% set i = loop.index0 %}
+  <div class="we-win">
+    <input type="checkbox" class="sr-only we-removed" id="w-{{ i }}-removed" name="w_{{ i }}_removed"{% if r.removed %} checked{% endif %}>
+    <div class="spread"><span class="name">{{ w.name }}</span><label class="btn btn-sm btn-quiet we-remove" for="w-{{ i }}-removed"><i class="i i-trash" aria-hidden="true"></i>Remove</label><label class="btn btn-sm btn-quiet we-restore" for="w-{{ i }}-removed"><i class="i i-undo" aria-hidden="true"></i>Restore</label></div>
+    <input type="hidden" name="w_{{ i }}_name" value="{{ w.name }}">
+    <span class="was we-gone">{{ w }} · removed this week</span>
+    <div class="input-group we-times"><input class="input time" name="w_{{ i }}_start" value="{{ format_clock(w.start) }}" inputmode="numeric" aria-label="{{ w.name }} from"><span class="unit">to</span><input class="input time" name="w_{{ i }}_end" value="{{ format_clock(w.end) }}" inputmode="numeric" aria-label="{{ w.name }} to"></div>
+    {% if r.usual and (r.usual.start, r.usual.end) != (w.start, w.end) %}<span class="was we-times">Usually {{ r.usual }}</span>{% endif %}
+    {% for j, b in r.blocked %}
+    <label class="blocked we-times"><span><i class="i i-blocked" aria-hidden="true"></i>Busy {{ format_clock(b.start) }}–{{ format_clock(b.end) }}</span><span><input type="checkbox" name="b_{{ j }}_remove"> Remove</span></label>
+    {% endfor %}
+    <details class="we-block we-times"{% if e.block and loop.first %} open{% endif %}>
+      <summary class="btn btn-sm btn-quiet"><i class="i i-blocked" aria-hidden="true"></i>Block part of {{ w.name }}</summary>
+      <div class="input-group"><input class="input time" name="w_{{ i }}_block_start" placeholder="{{ format_clock(w.start) }}" inputmode="numeric" aria-label="Blocked from"><span class="unit">to</span><input class="input time" name="w_{{ i }}_block_end" placeholder="{{ format_clock(w.end) }}" inputmode="numeric" aria-label="Blocked to"></div>
+    </details>
+  </div>
+  {% endfor %}
+  {% for j, b in e.outside %}
+  <div class="blocked gone"><span><i class="i i-blocked" aria-hidden="true"></i><s>Busy {{ format_clock(b.start) }}–{{ format_clock(b.end) }}</s></span><span>Now outside</span><input type="hidden" name="b_{{ j }}_remove" value="1"></div>
+  {% endfor %}
+  <details class="we-add">
+    <summary class="btn btn-sm btn-quiet"><i class="i i-plus" aria-hidden="true"></i>Add a window</summary>
+    <div class="input-group"><input class="input name" name="new_name" placeholder="Name" aria-label="Name of the new window"><input class="input time" name="new_start" placeholder="12:00" inputmode="numeric" aria-label="New window from"><span class="unit">to</span><input class="input time" name="new_end" placeholder="13:00" inputmode="numeric" aria-label="New window to"></div>
+  </details>
+  <p class="we-note"><i class="i i-info" aria-hidden="true"></i><span>Blocking the start or end of a window changes its times. A block in the middle stays blocked time.</span></p>
+  <div class="we-actions"><button class="btn btn-sm btn-primary">Save for this week</button><a class="btn btn-sm" href="/week/{{ week.start.isoformat() }}">Cancel</a></div>
+</form>

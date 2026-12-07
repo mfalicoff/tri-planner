@@ -1,6 +1,6 @@
 import io
 import json
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -15,9 +15,9 @@ from tri_planner.plan import Sport, season, sessions_for, week_for
 from tri_planner.planner import plan_week
 from tri_planner.scheduler import ScheduleRequest, _options
 from tri_planner.service import solve_week
-from tri_planner.settings import Facility, FacilityHours, Location, Settings, SlotName, parse_ranges
+from tri_planner.settings import Facility, FacilityHours, Location, Settings, TimeRange, parse_ranges
 from tri_planner.store import Store
-from tri_planner.weather import Condition, Forecast, parse_open_meteo, slot_weather
+from tri_planner.weather import Condition, Forecast, hour_weather, parse_open_meteo, span_weather
 
 MAY = date(2027, 5, 10)  # a Monday, in the months rides go outdoors
 PLACE = Location(name="Testville", latitude=10.0, longitude=20.0)
@@ -38,12 +38,17 @@ def may_week(settings: Settings):
 # Opening hours
 
 
-def test_a_place_is_open_for_its_longest_stretch_inside_the_slot():
+def test_a_place_is_open_for_its_longest_stretch_inside_the_window():
     s = Settings()
-    assert s.open_minutes(0, SlotName.AM, Facility.POOL) == 150  # 6:00–8:30 in 6:00–9:00
-    assert s.open_minutes(0, SlotName.MID, Facility.POOL) == 120  # 11:30–13:30
-    assert s.open_minutes(0, SlotName.PM, Facility.POOL) == 0
-    assert s.open_minutes(5, SlotName.AM, Facility.POOL) == 120  # 7:00–10:00 in 6:00–9:00
+    morning, midday, evening = s.windows(0)
+    assert s.open_minutes(0, morning.span, Facility.POOL) == 75  # 6:00–8:30 in 6:00–7:15
+    assert s.open_minutes(0, midday.span, Facility.POOL) == 60  # 11:30–13:30 in 12:00–13:00
+    assert s.open_minutes(0, evening.span, Facility.POOL) == 0
+    assert s.open_minutes(5, s.windows(5)[0].span, Facility.POOL) == 180  # 7:00–10:00 in 7:00–12:00
+    # Two stretches inside one span: the ranges are both, the minutes the longer.
+    day = TimeRange(start=time(6), end=time(14))
+    assert [str(r) for r in s.open_ranges(0, day, Facility.POOL)] == ["6:00–8:30", "11:30–13:30"]
+    assert s.open_minutes(0, day, Facility.POOL) == 150
 
 
 def short_pool_hours(**update) -> Settings:
@@ -54,10 +59,10 @@ def short_pool_hours(**update) -> Settings:
     return Settings(facilities=facilities, **update)
 
 
-def test_sessions_fit_inside_the_opening_hours_not_just_the_slot():
+def test_sessions_fit_inside_the_opening_hours_not_just_the_window():
     settings = short_pool_hours()
-    # The pool counts as open in the weekday morning (45 minutes is over 30), but only for 45 minutes.
-    assert settings.slots[0][SlotName.AM].pool and settings.open_minutes(0, SlotName.AM, Facility.POOL) == 45
+    # The pool is open in the weekday morning window, but only for 45 minutes.
+    assert settings.open_minutes(0, settings.windows(0)[0].span, Facility.POOL) == 45
     week = season(settings)[8]
     sessions = sessions_for(settings, week)
     long_swims = [s for s in sessions if s.sport is Sport.SWIM and s.minutes > 45]
@@ -65,7 +70,7 @@ def test_sessions_fit_inside_the_opening_hours_not_just_the_slot():
     options = _options(settings, ScheduleRequest(week_start=week.start, sessions=sessions))
     for o in options:
         if o.session.sport is Sport.SWIM and o.day < 5:
-            assert o.minutes <= 45, (o.session.name, o.day, o.slot, o.minutes)
+            assert o.minutes <= 45, (o.session.name, o.day, o.window, o.minutes)
         if o.session.sport is Sport.STRENGTH:
             assert o.minutes <= 45
 
@@ -98,45 +103,51 @@ def test_the_opening_hours_rule_holds_on_a_run_of_weeks():
 )
 def test_each_threshold_sets_its_penalty(bad, condition, penalty):
     settings = located()
-    w = slot_weather(settings, forecast(bad={(MAY, 7): bad}), MAY, MAY)
-    assert set(w) == {(0, SlotName.AM)}
-    assert (w[(0, SlotName.AM)].condition, w[(0, SlotName.AM)].penalty) == (condition, penalty)
+    w = hour_weather(settings, forecast(bad={(MAY, 7): bad}), MAY, MAY)
+    assert set(w) == {(0, 7)}
+    assert (w[(0, 7)].condition, w[(0, 7)].penalty) == (condition, penalty)
 
 
-def test_the_worst_hour_in_the_slot_wins_and_the_reason_gives_the_hours():
+def test_the_worst_hour_in_the_sessions_own_hours_wins_and_the_reason_gives_the_hours():
     settings = located()
     bad = {(MAY, 6): RAIN, (MAY, 7): FREEZING_RAIN, (MAY, 8): RAIN, (MAY, 5): STORM}
-    w = slot_weather(settings, forecast(bad=bad), MAY, MAY)[(0, SlotName.AM)]
-    assert w.penalty == 8
-    # The storm at 5:00 is before the slot; the bad hours inside it are 6:00 to 9:00.
+    hours = hour_weather(settings, forecast(bad=bad), MAY, MAY)
+    w = span_weather(hours, 0, 6 * 60, 9 * 60)
+    assert w is not None and w.penalty == 8
+    # The storm at 5:00 is before the session; the bad hours inside it are 6:00 to 9:00.
     assert w.reason == "Freezing rain forecast 6:00–9:00."
+    # A session from 6:00 to 7:30 has the freezing rain until it ends; one from 9:00 has none.
+    assert span_weather(hours, 0, 6 * 60, 7 * 60 + 30).reason == "Freezing rain forecast 6:00–7:30."
+    assert span_weather(hours, 0, 9 * 60, 10 * 60) is None
+    assert span_weather(hours, 0, 8 * 60 + 30, 10 * 60).penalty == 3  # only the rain at 8:00
 
 
 def test_thresholds_come_from_settings():
     settings = located()
     settings.weather.rain_probability = 90
     settings.weather.rain_mm_per_hour = 5.0
-    assert slot_weather(settings, forecast(bad={(MAY, 7): RAIN}), MAY, MAY) == {}
+    assert hour_weather(settings, forecast(bad={(MAY, 7): RAIN}), MAY, MAY) == {}
     settings.weather.rain_penalty = 7
     settings.weather.rain_probability = 50
-    assert slot_weather(settings, forecast(bad={(MAY, 7): RAIN}), MAY, MAY)[(0, SlotName.AM)].penalty == 7
+    assert hour_weather(settings, forecast(bad={(MAY, 7): RAIN}), MAY, MAY)[(0, 7)].penalty == 7
 
 
 def test_days_more_than_3_days_ahead_count_half_and_past_days_none():
     settings = located()
     bad = {MAY + timedelta(days=d): FREEZING_RAIN for d in range(7)}
-    w = slot_weather(settings, forecast(bad=bad), MAY, MAY + timedelta(days=1))
-    assert (0, SlotName.AM) not in w  # Monday is over
-    assert [w[(d, SlotName.PM)].penalty for d in range(1, 7)] == [8, 8, 8, 8, 4, 4]
+    w = hour_weather(settings, forecast(bad=bad), MAY, MAY + timedelta(days=1))
+    assert not [k for k in w if k[0] == 0]  # Monday is over
+    assert [w[(d, 17)].penalty for d in range(1, 7)] == [8, 8, 8, 8, 4, 4]
 
 
-def test_slot_hours_are_read_in_the_athletes_time_zone():
+def test_hours_are_read_in_the_athletes_time_zone():
     settings = located(timezone="America/Toronto")
-    w = slot_weather(settings, forecast(tz="America/Toronto", bad={(MAY, 18): STORM}), MAY, MAY)
-    assert set(w) == {(0, SlotName.PM)} and w[(0, SlotName.PM)].reason == "Thunderstorms forecast 18:00–19:00."
-    # The same storm in UTC is 14:00 in Toronto (UTC-4 in May): no slot.
-    w = slot_weather(settings, forecast(tz="UTC", bad={(MAY, 18): STORM}), MAY, MAY)
-    assert w == {}
+    w = hour_weather(settings, forecast(tz="America/Toronto", bad={(MAY, 18): STORM}), MAY, MAY)
+    assert set(w) == {(0, 18)}
+    assert span_weather(w, 0, 17 * 60, 19 * 60).reason == "Thunderstorms forecast 18:00–19:00."
+    # The same storm in UTC is 14:00 in Toronto (UTC-4 in May): outside the evening.
+    w = hour_weather(settings, forecast(tz="UTC", bad={(MAY, 18): STORM}), MAY, MAY)
+    assert set(w) == {(0, 14)} and span_weather(w, 0, 17 * 60, 19 * 60) is None
 
 
 def test_the_forecast_is_used_only_for_the_athletes_place_and_while_fresh():
@@ -206,7 +217,7 @@ def test_bad_weather_moves_a_session_and_says_why(tmp_path):
     week = may_week(settings)
     first = plan_week(settings, week)
     target = next(p for p in first.placements if not p.indoor and p.session.sport is Sport.RUN)
-    w = slot_weather(settings, forecast(bad={MAY + timedelta(days=target.day): FREEZING_RAIN}), MAY, MAY)
+    w = hour_weather(settings, forecast(bad={MAY + timedelta(days=target.day): FREEZING_RAIN}), MAY, MAY)
     second = plan_week(
         settings,
         week,
@@ -227,7 +238,7 @@ def test_bad_weather_moves_a_session_and_says_why(tmp_path):
     # A re-solve that leaves it there keeps saying why it moved.
     third = plan_week(settings, week, last_solve=second, weather=weather.penalties(w))
     again = next(p for p in third.placements if p.session.id == target.session.id)
-    assert (again.day, again.slot, again.indoor) == (moved.day, moved.slot, moved.indoor)
+    assert (again.day, again.window, again.start, again.indoor) == (moved.day, moved.window, moved.start, moved.indoor)
     assert again.weather_change == moved.weather_change
 
 
@@ -238,7 +249,7 @@ def test_the_evening_replan_moves_outdoor_sessions_in_the_next_3_days_only_when_
     week = may_week(settings)
     first = solve_week(store, week, MAY)
     assert outdoor_early(first), "the week needs outdoor sessions early on"
-    later = {(p.session.id, p.day, p.slot, p.indoor) for p in first.placements if p.day > 3}
+    later = {(p.session.id, p.day, p.window, p.start, p.indoor) for p in first.placements if p.day > 3}
 
     # A calm forecast changes nothing.
     weather.refresh(store, lambda lat, lon: forecast_json(MAY))
@@ -252,7 +263,7 @@ def test_the_evening_replan_moves_outdoor_sessions_in_the_next_3_days_only_when_
     assert all(p.weather_penalty > 0 for p in outdoor_early(after)), "outdoors in freezing rain only as a trade-off"
     assert any(p.weather_change for p in after.placements)
     # Days after the next 3 keep their sessions.
-    assert later <= {(p.session.id, p.day, p.slot, p.indoor) for p in after.placements}
+    assert later <= {(p.session.id, p.day, p.window, p.start, p.indoor) for p in after.placements}
     # Nothing crossed since that solve: no second re-plan.
     assert weather.evening_replan(store, MAY) == []
 

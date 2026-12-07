@@ -67,3 +67,6 @@
 .light-muted { background: var(--surface-2); color: var(--muted); }
 .light-bad { background: var(--bad-soft); color: var(--bad); }
 .version-row { margin-top: var(--s3); align-items: center; }
+/* Training windows: start times and free windows (docs/design/screens/today.html, session.html). */
+.session-meta .start { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.free-window { padding: var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--radius); font-size: var(--text-sm); color: var(--muted); }

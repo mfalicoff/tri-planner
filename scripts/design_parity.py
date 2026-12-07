@@ -88,6 +88,15 @@ def _passwords(page) -> None:
         page.fill(f"input[name={name}]", "correct horse battery")
 
 
+def _thursday_menu(page) -> None:
+    page.click('summary[aria-label="Thursday\'s menu"]')
+
+
+def _thursday_edit(page) -> None:
+    page.evaluate("document.querySelector('input[name=w_0_removed]').checked = true")
+    page.fill("input[name=w_1_start]", "19:00")
+
+
 W13 = "/week/2027-02-22"
 W14 = "2027-03-01"
 STATES = [
@@ -97,6 +106,9 @@ STATES = [
     State("today", "rest-day", "rest-day", "/today"),
     State("week", "default", "base", W13),
     State("week", "overfull", "overfull", "/week/2027-03-08"),
+    State("week", "day-menu", "base", W13, _thursday_menu),
+    State("week", "edit-windows", "base", f"{W13}?edit=3", _thursday_edit),
+    State("week", "windows-changed", "windows-changed", W13),
     State("session", "upcoming", "base", "/session/2027-02-22/bike-2?from=week"),
     State("session", "done", "base", "/session/2027-02-22/swim-2?from=today"),
     State("session", "long", "base", f"/session/{W14}/run-1?from=week"),

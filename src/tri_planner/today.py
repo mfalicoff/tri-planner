@@ -14,13 +14,13 @@ from . import garmin, health_import, load, macrofactor, nutrition, readiness, we
 from .load import placement_tss
 from .matching import STEP_DONE, Result, Status, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
-from .planner import ChangeKind, fixed_week
+from .planner import ChangeKind, fixed_week, week_windows
 from .races import race_pace
-from .scheduler import SLOTS, FixedEvent, FixedKind, Placement, Schedule, explain
+from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, minute_of, times_of
 from .service import actuals_for, week_schedule
-from .settings import DAY_NAMES, SLOT_LABELS, Facility, Settings, TimeRange, format_clock
+from .settings import DAY_NAMES, Facility, Settings, Window, format_clock, window_at
 from .store import Store
-from .weather import Forecast, SlotForecast, slot_forecast
+from .weather import Forecast, SessionForecast, session_forecast
 from .workouts import (
     RED_DAY_STRENGTH,
     Described,
@@ -98,7 +98,10 @@ class Card:
     duration: str
     place: str
     place_icon: str
-    slot: str
+    window: str
+    # "6:00–7:00", and the start alone ("6:00") for compact cards.
+    times: str
+    start: str
     hard: bool
     moderate: bool
     key: bool
@@ -106,7 +109,7 @@ class Card:
     result: Result
     workout: Described
     is_next: bool = False
-    forecast: SlotForecast | None = None
+    forecast: SessionForecast | None = None
     fuel: nutrition.SessionFuelling | None = None
     # A rule's change to this session ("Was sweet-spot intervals (75 min, hard). Readiness is red.") and where to
     # post its Undo (`adaptation.py`).
@@ -172,7 +175,9 @@ def card(
         duration=duration(p.minutes),
         place=label,
         place_icon=icon,
-        slot=SLOT_LABELS[p.slot],
+        window=p.window,
+        times=times_of(p),
+        start=format_clock(p.start),
         hard=s.endurance and s.intensity is Intensity.HARD,
         moderate=s.intensity is Intensity.MODERATE,
         key=s.key,
@@ -201,7 +206,7 @@ def _swim_metres(workout, settings: Settings, effort) -> int | None:
 
 @dataclass
 class Event:
-    """An other activity or the race, in its slot."""
+    """An other activity or the race, at its time."""
 
     label: str
     minutes: int
@@ -210,23 +215,9 @@ class Event:
     moderate: bool
     legs: bool
     result: Result
-    # Its clock time when the athlete gave a start time in Settings: "19:30–21:00".
+    # Its clock time: "19:30–21:00".
     times: str | None = None
-
-
-def _event_times(settings: Settings | None, e: FixedEvent) -> str | None:
-    """The other activity's clock time on that day and slot, from its usual times in Settings."""
-    if settings is None or e.kind is not FixedKind.ACTIVITY or not e.minutes:
-        return None
-    for a in settings.activities:
-        if a.name != e.label:
-            continue
-        for t in a.times:
-            if t.weekday == e.day and t.slot is e.slot and t.start is not None:
-                start = datetime.combine(date.min, t.start)
-                end = start + timedelta(minutes=e.minutes)
-                return f"{format_clock(start.time())}–{format_clock(end.time())}"
-    return None
+    start: str = ""
 
 
 def event(e: FixedEvent, result: Result, settings: Settings | None = None) -> Event:
@@ -238,17 +229,20 @@ def event(e: FixedEvent, result: Result, settings: Settings | None = None) -> Ev
         moderate=e.intensity is not None and e.intensity.value == "moderate",
         legs=e.legs,
         result=result,
-        times=_event_times(settings, e),
+        times=times_of(e) if e.minutes else None,
+        start=format_clock(e.start),
     )
 
 
 @dataclass
 class Slot:
+    """A training window on Today: its sessions and the other activities in it, in time order."""
+
     name: str
     times: str
     cards: list[Card]
     events: list[Event]
-    # An empty slot shows ("Nothing planned.") only when nothing comes after it that day.
+    # An empty window shows ("Free. Nothing planned.") only when nothing comes after it that day.
     shown: bool = True
 
 
@@ -264,10 +258,33 @@ def _first_ahead(cards: list[Card]) -> Card | None:
 
 
 def _forecast(settings: Settings, forecast: Forecast | None, p: Placement, day: date, today: date | None):
-    """The slot's forecast for an outdoor run or ride still ahead."""
+    """The forecast for an outdoor run or ride still ahead, for its own hours."""
     if p.indoor or p.session.sport not in OUTDOOR_SPORTS or today is None or day < today:
         return None
-    return slot_forecast(settings, forecast, day, p.slot, today)
+    return session_forecast(settings, forecast, day, p.span, today)
+
+
+def day_windows(store: Store, settings: Settings, monday: date, weekday: int) -> list[Window]:
+    """A day's windows that week: the usual routine, or the week's own change."""
+    return week_windows(settings, store.edits(monday))[weekday]
+
+
+def by_window(windows: list[Window], items: list) -> list[tuple[Window, list]]:
+    """Placements and events grouped by window, in time order. A placement goes in its own window; an event in the
+    window it starts in, or the nearest. A placement whose window isn't there any more gets a row of its own."""
+    rows: list[tuple[Window, list]] = [(w, []) for w in windows]
+    for item in sorted(items, key=lambda i: minute_of(i.start)):
+        name = item.window if isinstance(item, Placement) else None
+        if name is None:
+            w = window_at(windows, item.start)
+            name = w.name if w is not None else ""
+        row = next((r for r in rows if r[0].name == name), None)
+        if row is None:
+            span = item.span
+            row = (Window(name=name or "Other", start=span.start, end=span.end), [])
+            rows.append(row)
+        row[1].append(item)
+    return sorted(rows, key=lambda r: r[0].start)
 
 
 # "Not now" on Today's "Your plan is ready" banner (docs/design/screens/states.html, no-sources).
@@ -325,18 +342,16 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
     actuals = actuals_for(store, schedule, today)
     weekday = today.weekday()
     slots = []
-    for slot in SLOTS:
+    items = [p for p in schedule.placements if p.day == weekday]
+    items += [f for f in schedule.fixed if f.day == weekday and f.kind is not FixedKind.BLOCKED]
+    for window, inside in by_window(day_windows(store, settings, week.start, weekday), items):
         cards = [
             card(settings, week.start, p, actuals.session(p), "today", forecast, today, weight)
-            for p in schedule.placements
-            if p.day == weekday and p.slot is slot
+            for p in inside
+            if isinstance(p, Placement)
         ]
-        events = [
-            event(f, actuals.event(f), settings)
-            for f in schedule.fixed
-            if f.day == weekday and f.slot is slot and f.kind is not FixedKind.BLOCKED
-        ]
-        slots.append(Slot(SLOT_LABELS[slot], str(settings.slot_times[slot]), cards, events))
+        events = [event(f, actuals.event(f), settings) for f in inside if isinstance(f, FixedEvent)]
+        slots.append(Slot(f"{window.name} window", str(window), cards, events))
     # Today's sessions a readiness rule made easy say what they were, with Undo.
     easier = {c.session: c for c in store.edits(week.start).active(ChangeKind.EASIER)}
     for c in (c for s in slots for c in s.cards):
@@ -381,14 +396,13 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
     after = _week_of(store, settings, tomorrow, today)
     if after is not None:
         next_week, next_schedule = after
-        order = {s: i for i, s in enumerate(SLOTS)}
         placements = sorted(
-            (p for p in next_schedule.placements if p.day == tomorrow.weekday()), key=lambda p: order[p.slot]
+            (p for p in next_schedule.placements if p.day == tomorrow.weekday()), key=lambda p: minute_of(p.start)
         )
         view["tomorrow"] = [card(settings, next_week.start, p, Result(None)) for p in placements]
         view["tomorrow_events"] = [
-            (SLOT_LABELS[f.slot], event(f, Result(None)))
-            for f in sorted(next_schedule.fixed, key=lambda f: order[f.slot])
+            (format_clock(f.start), event(f, Result(None)))
+            for f in sorted(next_schedule.fixed, key=lambda f: minute_of(f.start))
             if f.day == tomorrow.weekday() and f.kind is not FixedKind.BLOCKED
         ]
     return view
@@ -401,10 +415,10 @@ def _why(settings: Settings, schedule: Schedule, p: Placement) -> list[str]:
     before = next((f for f in schedule.fixed if p.day > 0 and f.day == p.day - 1 and f.hard_activity), None)
     after = f"{p.session.name} on {day} comes the day after"
     if before is not None:
-        # "Wednesday evening was the best slot left after Tuesday's hockey game, so ..."
+        # "Wednesday evening was the best window left after Tuesday's hockey game, so ..."
         what = before.label.lower()
         said = (
-            f"{LONG_DAY_NAMES[p.day]} {SLOT_LABELS[p.slot].lower()} was the best slot left after "
+            f"{LONG_DAY_NAMES[p.day]} {p.window.lower()} was the best window left after "
             f"{LONG_DAY_NAMES[before.day]}'s {what}, so this key session sits the day after a hard "
             f"{what.split()[-1]}. It's a trade-off the solver accepted rather than dropping the session."
         )
@@ -545,18 +559,29 @@ def _where(settings: Settings, c: Card) -> str:
     return c.place
 
 
-def _slot_hours(settings: Settings, p: Placement) -> str:
-    """The slot and its hours: "Evening, 17:00–21:00", or the pool's or gym's opening hours inside it ("Morning,
-    pool open 6:00–8:30")."""
-    window = settings.slot_times[p.slot]
+def _window_line(settings: Settings, windows: list[Window], schedule: Schedule, p: Placement) -> str:
+    """The window and its hours, and where the session sits in it: "Evening, 17:30–21:00. The only session in it.",
+    or with the pool's or gym's opening hours inside it ("Morning, 5:45–8:30, pool open 6:00–8:30. After the run.")."""
+    window = next((w for w in windows if w.name == p.window), None)
+    if window is None:
+        return p.window
+    line = f"{window.name}, {window}"
     place = {Sport.SWIM: Facility.POOL, Sport.STRENGTH: Facility.GYM}.get(p.session.sport)
-    hours = settings.facilities.get(place) if place else None
-    open_ = [r for r in hours.on(p.day) if r.overlap(window)] if hours else []
-    if open_:
-        best = max(open_, key=lambda r: r.overlap(window))
-        inside = TimeRange(start=max(best.start, window.start), end=min(best.end, window.end))
-        return f"{SLOT_LABELS[p.slot]}, {place.value} open {inside}"
-    return f"{SLOT_LABELS[p.slot]}, {window}"
+    open_ = settings.open_ranges(p.day, window.span, place) if place else []
+    inside = next((r for r in open_ if r.start <= p.start and p.end <= r.end), None)
+    if inside is not None and (inside.start, inside.end) != (window.start, window.end):
+        line += f", {place.value} open {inside}"
+    together = [q for q in schedule.placements if q.day == p.day and q.window == p.window]
+    if len(together) == 1:
+        return f"{line}. The only session in it."
+    i = together.index(p)
+    if i == 0:
+        return f"{line}. First, then {_lower_name(together[1].session.name)}."
+    return f"{line}. After {_lower_name(together[i - 1].session.name)}."
+
+
+def _lower_name(name: str) -> str:
+    return name[:1].lower() + name[1:]
 
 
 def _indoors(settings: Settings, p: Placement) -> str:
@@ -648,8 +673,8 @@ def session_view(
         "purpose": f"{week.phase.value} · {why}" if why else "",
         "marks": _step_marks(store, settings, c),
         "day": day_label(c.day),
-        "slot_times": str(settings.slot_times[p.slot]),
-        "slot_hours": _slot_hours(settings, p),
+        "starts": f"{format_clock(p.start)}, ends {format_clock(p.end)}",
+        "window_line": _window_line(settings, day_windows(store, settings, monday, p.day), schedule, p),
         "where": _where(settings, c),
         "indoors": _indoors(settings, p),
         "past": c.day < today or is_past(week, today),

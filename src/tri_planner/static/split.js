@@ -63,12 +63,14 @@
     if (raceFields.includes(event.target.name)) suggest();
   });
 
-  const sessions = document.getElementById("strength-sessions");
-  if (sessions) {
-    for (const button of document.querySelectorAll("#strength .stepper button[data-step]")) {
+  // The steppers: strength sessions, and the most sessions in a day.
+  for (const stepper of document.querySelectorAll(".stepper")) {
+    const input = stepper.querySelector("input");
+    if (!input) continue;
+    for (const button of stepper.querySelectorAll("button[data-step]")) {
       button.addEventListener("click", () => {
-        const value = Number(sessions.value || 0) + Number(button.dataset.step);
-        sessions.value = String(Math.min(Number(sessions.max), Math.max(Number(sessions.min), value)));
+        const value = Number(input.value || 0) + Number(button.dataset.step);
+        input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), value)));
       });
     }
   }

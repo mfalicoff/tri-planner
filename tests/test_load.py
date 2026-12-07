@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -34,7 +34,7 @@ from tri_planner.load import (
 from tri_planner.load_chart import DESKTOP, PHONE, chart, signed
 from tri_planner.plan import Intensity, season
 from tri_planner.scheduler import FixedEvent, FixedKind
-from tri_planner.settings import ActivityIntensity, OtherActivity, Settings, SlotName
+from tri_planner.settings import ActivityIntensity, OtherActivity, Settings
 from tri_planner.store import Activity, HealthDay, Store
 
 T0 = datetime(2027, 1, 5, 7, 0, tzinfo=UTC)
@@ -91,9 +91,9 @@ def test_race_tss_falls_with_duration():
     assert race_tss(60) == pytest.approx(90.25)  # IF 0.95
     assert race_tss(330) == pytest.approx(5.5 * 64)  # a 70.3 at IF 0.8
     assert race_tss(660) == pytest.approx(11 * 49)  # an Ironman at IF 0.7
-    assert load.fixed_tss(FixedEvent(6, SlotName.AM, FixedKind.RACE, "Race", 330)) == pytest.approx(352)
-    assert load.fixed_tss(FixedEvent(1, SlotName.PM, FixedKind.BLOCKED, "Blocked")) == 0
-    hockey = FixedEvent(2, SlotName.PM, FixedKind.ACTIVITY, "Hockey", 60, ActivityIntensity.HARD)
+    assert load.fixed_tss(FixedEvent(6, time(7), 330, FixedKind.RACE, "Race")) == pytest.approx(352)
+    assert load.fixed_tss(FixedEvent(1, time(17), 120, FixedKind.BLOCKED, "Blocked")) == 0
+    hockey = FixedEvent(2, time(17), 60, FixedKind.ACTIVITY, "Hockey", ActivityIntensity.HARD)
     assert load.fixed_tss(hockey) == pytest.approx(81)
 
 

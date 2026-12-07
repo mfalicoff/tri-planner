@@ -8,13 +8,13 @@ import sqlite3
 import threading
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 
 from .plan import Intensity, Session, Sport
 from .planner import WeekEdits
-from .scheduler import DayBefore, FixedEvent, Placement, Schedule
-from .settings import Settings, SlotName
+from .scheduler import LEGACY_WINDOW_NAMES, DayBefore, FixedEvent, Placement, Schedule
+from .settings import Settings, SlotName, TimeRange, legacy_slot_times
 
 SCHEMA = """
 create table if not exists settings (id integer primary key check (id = 1), json text not null);
@@ -297,6 +297,30 @@ class Store:
                 columns = {row[1] for row in self.db.execute(f"pragma table_info({table})")}
                 if column not in columns:
                     self.db.execute(f"alter table {table} add column {column} {definition}")
+        self._migrate_windows()
+
+    def _migrate_windows(self) -> None:
+        """Settings, week edits and solved weeks saved with three fixed slots move to training windows, once.
+
+        Each slot becomes a window named after it (`settings.routine_from_slots`); what was in a slot moves to that
+        window at the slot's start time, with the slot times the athlete had.
+        """
+        row = self.db.execute("select json from settings where id = 1").fetchone()
+        if row is None:
+            return
+        raw = json.loads(row[0])
+        if "slots" not in raw and "slot_times" not in raw:
+            return
+        times = legacy_slot_times(raw.get("slot_times"))
+        settings = Settings.model_validate(raw)
+        with self.db:
+            for week_start, text in self.db.execute("select week_start, json from week_edits").fetchall():
+                data = _edits_from_slots(json.loads(text), times)
+                self.db.execute("update week_edits set json = ? where week_start = ?", (json.dumps(data), week_start))
+            for week_start, text in self.db.execute("select week_start, json from schedules").fetchall():
+                data = _schedule_from_slots(json.loads(text), times)
+                self.db.execute("update schedules set json = ? where week_start = ?", (json.dumps(data), week_start))
+            self.db.execute("update settings set json = ? where id = 1", (settings.model_dump_json(),))
 
     def close(self) -> None:
         self.db.close()
@@ -610,6 +634,56 @@ class Store:
         return date.fromisoformat(row[0]) if row and row[0] else None
 
 
+def _slot_place(d: dict, times: dict[SlotName, TimeRange], *, window: str | None = "window", end: str | None = None):
+    """A dict saved with a ``slot`` as one with the slot's window and start time (and end)."""
+    if d.get("slot") is None:
+        d.pop("slot", None)
+        return d
+    slot = SlotName(d.pop("slot"))
+    d.setdefault("start", times[slot].start.isoformat())
+    if window:
+        d.setdefault(window, LEGACY_WINDOW_NAMES[slot])
+    if end:
+        d.setdefault(end, times[slot].end.isoformat())
+    return d
+
+
+def _edits_from_slots(data: dict, times: dict[SlotName, TimeRange]) -> dict:
+    for o in data.get("activities") or []:
+        _slot_place(o, times, window=None)
+    for h in data.get("hockey") or []:
+        _slot_place(h, times, window=None)
+    for b in data.get("blocked") or []:
+        _slot_place(b, times, window=None, end="end")
+    for c in data.get("changes") or []:
+        _slot_place(c, times)
+    for k in data.get("keep") or []:
+        _slot_place(k, times)
+    return data
+
+
+def _schedule_from_slots(data: dict, times: dict[SlotName, TimeRange]) -> dict:
+    for p in data.get("placements") or []:
+        _slot_place(p, times)
+        was = p.pop("was_slot", None)
+        if was:
+            p["was_window"] = LEGACY_WINDOW_NAMES[SlotName(was)]
+            p["was_start"] = times[SlotName(was)].start.isoformat()
+    for f in data.get("fixed") or []:
+        if f.get("slot") is not None:
+            slot = SlotName(f["slot"])
+            if f.get("kind") == "blocked" or not f.get("minutes"):
+                f["minutes"] = times[slot].minutes
+        _slot_place(f, times, window=None)
+    return data
+
+
+def _json_default(value):
+    if isinstance(value, time):
+        return value.isoformat()
+    raise TypeError(f"{type(value).__name__} is not JSON")
+
+
 def _dt(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
@@ -617,7 +691,7 @@ def _dt(value: str | None) -> datetime | None:
 def _schedule_to_json(schedule: Schedule) -> str:
     data = asdict(schedule)
     data["week_start"] = schedule.week_start.isoformat()
-    return json.dumps(data)
+    return json.dumps(data, default=_json_default)
 
 
 def _session(d: dict) -> Session:
@@ -628,9 +702,7 @@ def _schedule_from_json(text: str) -> Schedule:
     d = json.loads(text)
     return Schedule(
         week_start=date.fromisoformat(d["week_start"]),
-        placements=[
-            Placement(**{**p, "session": _session(p["session"]), "slot": SlotName(p["slot"])}) for p in d["placements"]
-        ],
+        placements=[Placement.from_dict(p, _session(p["session"])) for p in d["placements"]],
         fixed=[FixedEvent.from_dict(f) for f in d["fixed"]],
         dropped=[_session(s) for s in d["dropped"]],
         tradeoffs=d["tradeoffs"],

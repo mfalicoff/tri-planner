@@ -1,5 +1,5 @@
 // First-run setup: the hint of the distance picked (step 1), the phases a start date gives (step 2),
-// the split weaker sports give and the strength stepper (step 3). The server works out phases and
+// the split weaker sports give and the strength stepper (step 3), the windows of a pattern (step 4). The server works out phases and
 // splits (GET /setup/preview), so the rules live in one place. Every step also works without this.
 (() => {
   const form = document.querySelector("form.setup");
@@ -76,6 +76,17 @@
       if (text) text.textContent = `Swim ${body.split[0]}%, bike ${body.split[1]}%, run ${body.split[2]}%.`;
     });
   }
+  // Step 4: a pattern fills in its windows.
+  for (const radio of form.querySelectorAll('input[name="rt_pattern"]')) {
+    radio.addEventListener("change", () => {
+      for (const group of ["wd", "we"]) {
+        const list = document.getElementById(`rt-${group}`);
+        const template = document.getElementById(`pattern-${radio.value}-${group}`);
+        if (list && template) list.replaceChildren(template.content.cloneNode(true));
+      }
+    });
+  }
+
   for (const stepper of form.querySelectorAll(".stepper")) {
     const input = stepper.querySelector("input");
     for (const button of stepper.querySelectorAll("button[data-step]")) {

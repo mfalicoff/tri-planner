@@ -1,5 +1,6 @@
-"""First-run setup, opening hours and slot times. Synthetic data only."""
+"""First-run setup, opening hours and training windows. Synthetic data only."""
 
+import json
 from datetime import date, time
 
 import pytest
@@ -8,15 +9,20 @@ from signin import PASSWORD, sign_in
 
 from tri_planner.app import create_app
 from tri_planner.geocoding import Place
+from tri_planner.plan import season
+from tri_planner.planner import plan_week
 from tri_planner.settings import (
     Facility,
     Settings,
-    SlotName,
-    SlotSettings,
-    default_slots,
+    Window,
+    WindowMode,
+    default_routine,
     format_ranges,
+    parse_clock,
     parse_ranges,
+    window_at,
 )
+from tri_planner.store import Store
 
 TODAY = date(2026, 11, 25)  # a Wednesday; next Monday is November 30
 NEW_PASSWORD = "a synthetic new password"
@@ -43,9 +49,15 @@ STEPS = {
     2: {"plan_start": "2026-11-30", "min_hours": "10", "max_hours": "15"},
     3: {"weaker": ["swim", "bike"], "strength_sessions": "3", "strength_split": "full_body"},
     4: {
-        **{f"rt_wd_{s}": m for s, m in (("am", "90"), ("mid", "45"), ("pm", "90"))},
-        **{f"rt_we_{s}": m for s, m in (("am", "240"), ("mid", "120"), ("pm", "60"))},
-        **{"rt_new_day": "4", "rt_new_am": "60", "rt_new_mid": "0", "rt_new_pm": "0"},
+        "rt": "1",
+        "rt_pattern_was": "work",
+        "rt_pattern": "work",
+        **{"rt_wd_0_name": "Morning", "rt_wd_0_start": "6:00", "rt_wd_0_end": "7:30"},
+        **{"rt_wd_1_name": "Evening", "rt_wd_1_start": "17:30", "rt_wd_1_end": "21:00"},
+        **{"rt_we_0_name": "Morning", "rt_we_0_start": "7:00", "rt_we_0_end": "11:00"},
+        **{"rt_we_1_name": "Evening", "rt_we_1_start": "16:00", "rt_we_1_end": "20:00"},
+        **{"rt_new_group": "we", "rt_new_name": "Midday", "rt_new_start": "12:00", "rt_new_end": "13:30"},
+        "max_sessions_per_day": "2",
     },
     5: {
         "fac_switches": "1",
@@ -100,7 +112,7 @@ def test_completing_the_setup_saves_sets_the_password_and_lands_on_today(client)
         "70.3, Lakeshore 70.3, Sunday June 13, 2027 · goal 5:45",
         "Monday November 30 · 10–15 h a week · 28 weeks",
         "Weaker: swim and bike · 3 full-body strength sessions",
-        "Weekdays 90 / 45 / 90 min · weekends 240 / 120 / 60 · Friday short",
+        "Weekdays 6:00–7:30, 17:30–21:00 · weekends 7:00–11:00, 12:00–13:30, 16:00–20:00",
         "Pool, gym · trainer at home",
         "Hockey game (hard, Tue)",
         "Springfield · km, °C · weeks start Monday",
@@ -128,13 +140,18 @@ def test_completing_the_setup_saves_sets_the_password_and_lands_on_today(client)
     )
     assert (s.plan_start, s.min_hours, s.max_hours) == (date(2026, 11, 30), 10, 15)
     assert s.weaker_sports == ["swim", "bike"]
-    assert [c.minutes for c in s.slots[0].values()] == [90, 45, 90]
-    assert [c.minutes for c in s.slots[4].values()] == [60, 0, 0]
-    assert [c.minutes for c in s.slots[6].values()] == [240, 120, 60]
+    assert s.routine.mode is WindowMode.GROUPS and s.routine.days == {}
+    assert [str(w) for w in s.windows(0)] == ["6:00–7:30", "17:30–21:00"]
+    assert [(w.name, str(w)) for w in s.windows(6)] == [
+        ("Morning", "7:00–11:00"),
+        ("Midday", "12:00–13:30"),
+        ("Evening", "16:00–20:00"),
+    ]
+    assert s.max_sessions_per_day == 2
     assert not s.facilities[Facility.TRACK].used and s.home_trainer and not s.home_treadmill
     (hockey,) = s.activities
     assert hockey.times[0].weekday == 1 and hockey.times[0].start == time(19, 30)
-    assert hockey.times[0].slot is SlotName.PM and hockey.hard and hockey.legs
+    assert hockey.hard and hockey.legs
     assert s.location.name == "Springfield" and s.timezone == "America/Toronto"
     # The season is solved and the browser is signed in: / is Today, and Week the current week.
     assert store.schedule(date(2026, 11, 30)) is not None
@@ -172,7 +189,7 @@ def test_running_the_setup_again_changes_only_what_was_submitted(client):
     after = store.settings()
     assert after.weaker_sports == ["run"] and after.strength_sessions == 2
     assert after.max_sessions_per_day == 2
-    unchanged = ("race_name", "race_date", "plan_start", "min_hours", "slots", "activities", "facilities")
+    unchanged = ("race_name", "race_date", "plan_start", "min_hours", "routine", "activities", "facilities")
     for name in unchanged:
         assert getattr(after, name) == getattr(before, name), name
     assert client.app.state.auth.check_password(PASSWORD)
@@ -211,7 +228,48 @@ def test_changing_distance_moves_hours_left_at_the_suggestion(client):
     assert 'name="min_hours" value="14"' in client.get("/setup/2").text
 
 
-# Opening hours and slot times
+# Step 4: the patterns
+
+
+def test_the_fresh_draft_starts_from_before_and_after_work(client):
+    page = client.get("/setup/4").text
+    assert 'name="rt_pattern" value="work" checked' in page
+    assert "Before and after work" in page and "Mornings only" in page
+    group = page.split('id="rt-wd"')[1].split('id="rt-we"')[0]
+    assert 'name="rt_wd_0_start" value="5:45"' in group and 'name="rt_wd_1_end" value="21:00"' in group
+    assert 'name="max_sessions_per_day" value="3"' in page
+
+
+def test_picking_a_pattern_replaces_the_windows(client):
+    data = {**STEPS[4], "rt_pattern": "mornings", "go": "stay"}
+    r = client.post("/setup/4", data=data, follow_redirects=False)
+    assert r.headers["location"] == "/setup/4"
+    page = client.get("/setup/4").text
+    assert 'name="rt_pattern" value="mornings" checked' in page
+    # The times typed for the old pattern are dropped: the pattern's own windows take their place.
+    group = page.split('id="rt-wd"')[1].split('id="rt-we"')[0]
+    assert 'name="rt_wd_0_start" value="5:45"' in group and "rt_wd_1_start" not in group
+    assert "Weekdays 5:45–8:30 · weekends 7:00–12:00" in client.get("/setup/summary").text
+    # Times changed under the same pattern are kept, and the page shows My own times.
+    data = {
+        "rt": "1",
+        "rt_pattern_was": "mornings",
+        "rt_pattern": "mornings",
+        **{"rt_wd_0_name": "Morning", "rt_wd_0_start": "6:00", "rt_wd_0_end": "8:00"},
+        **{"rt_we_0_name": "Morning", "rt_we_0_start": "7:00", "rt_we_0_end": "12:00"},
+        "go": "stay",
+    }
+    client.post("/setup/4", data=data, follow_redirects=False)
+    assert 'name="rt_pattern" value="own" checked' in client.get("/setup/4").text
+    assert "Weekdays 6:00–8:00 · weekends 7:00–12:00" in client.get("/setup/summary").text
+
+
+def test_a_window_that_ends_before_it_starts_is_refused_in_step_4(client):
+    r = client.post("/setup/4", data={**STEPS[4], "rt_wd_0_end": "5:00"})
+    assert r.status_code == 400 and "Weekdays: a window ends after it starts" in r.text
+
+
+# Opening hours and training windows
 
 
 def test_hours_parse_and_print():
@@ -222,7 +280,7 @@ def test_hours_parse_and_print():
         parse_ranges("6:00")
 
 
-def test_opening_hours_set_what_each_slot_has_open():
+def test_opening_hours_set_what_each_window_has_open():
     s = Settings.model_validate(
         {
             **Settings().model_dump(mode="json"),
@@ -233,31 +291,77 @@ def test_opening_hours_set_what_each_slot_has_open():
             },
         }
     )
-    am, mid = s.slots[0][SlotName.AM], s.slots[0][SlotName.MID]
-    assert am.pool and not mid.pool
-    # 15 minutes inside the morning and 20 inside midday: under half an hour, so neither.
-    assert not am.gym and not mid.gym
-    assert not s.slots[5][SlotName.AM].pool
+    morning, midday, _ = s.windows(0)
+    assert s.open_minutes(0, morning.span, Facility.POOL) == 75  # the whole 6:00–7:15 window
+    assert s.open_minutes(0, midday.span, Facility.POOL) == 0
+    # The gym is open between the windows only.
+    assert not s.open_ranges(0, morning.span, Facility.GYM) and not s.open_ranges(0, midday.span, Facility.GYM)
+    assert s.open_minutes(5, s.windows(5)[0].span, Facility.POOL) == 0
 
 
-def test_the_default_hours_keep_the_default_week():
+def test_the_default_routine_is_morning_midday_and_evening():
     s = Settings()
-    assert s.slots == default_slots()
+    assert s.routine == default_routine()
+    assert [(w.name, str(w)) for w in s.windows(0)] == [
+        ("Morning", "6:00–7:15"),
+        ("Midday", "12:00–13:00"),
+        ("Evening", "17:00–19:00"),
+    ]
+    assert [str(w) for w in s.windows(6)] == ["7:00–12:00", "12:30–14:00", "17:00–19:00"]
+    assert s.changeover_minutes == 10 and s.max_sessions_per_day == 3
+
+
+def _slots(**minutes) -> dict:
+    """A day of the old three slots, each with its free minutes."""
+    return {slot: {"minutes": m, "pool": False, "gym": False, "track": False} for slot, m in minutes.items()}
 
 
 def test_settings_saved_before_opening_hours_get_hours_from_their_slots():
-    old = [{slot.value: SlotSettings(minutes=60, pool=slot is SlotName.AM).model_dump() for slot in SlotName}] * 7
+    old = [{slot: {"minutes": 60, "pool": slot == "am"} for slot in ("am", "mid", "pm")}] * 7
     s = Settings.model_validate({"slots": old})
     assert format_ranges(s.facilities[Facility.POOL].weekdays) == "6:00–9:00"
-    assert s.slots[2][SlotName.AM].pool and not s.slots[2][SlotName.PM].pool
     assert not s.facilities[Facility.GYM].used
+    # And each slot became a window as long as its free time, starting at the slot's start.
+    assert [(w.name, str(w)) for w in s.windows(2)] == [
+        ("Morning", "6:00–7:00"),
+        ("Midday", "11:00–12:00"),
+        ("Evening", "17:00–18:00"),
+    ]
 
 
-def test_a_clock_time_falls_in_its_slot_or_the_nearest():
-    s = Settings()
-    assert s.slot_at(time(19, 30)) is SlotName.PM
-    assert s.slot_at(time(10, 15)) is SlotName.MID
-    assert s.slot_at(time(5)) is SlotName.AM
+def test_settings_saved_with_slots_and_slot_times_migrate_to_a_routine():
+    weekday = _slots(am=90, mid=0, pm=120)
+    old = {
+        "race_name": "Test race",
+        "slots": [weekday, weekday, weekday, weekday, _slots(am=45, mid=0, pm=0), _slots(am=360, mid=60, pm=0), {}],
+        "slot_times": {"am": {"start": "05:30", "end": "09:00"}, "pm": {"start": "18:00", "end": "21:00"}},
+        "activities": [
+            {"id": "climb", "name": "Climbing", "times": [{"weekday": 2, "slot": "pm"}, {"weekday": 5, "slot": "mid"}]}
+        ],
+    }
+    s = Settings.model_validate(old)
+    assert "slots" not in s.model_dump() and "slot_times" not in s.model_dump()
+    r = s.routine
+    # The usual weekday, with the slot times the athlete had (midday kept its default 11:00).
+    assert [(w.name, str(w)) for w in r.weekdays] == [("Morning", "5:30–7:00"), ("Evening", "18:00–20:00")]
+    # Saturday is the weekend's first day; its long morning runs past 11:00, so midday starts where it ends.
+    assert [(w.name, str(w)) for w in r.weekends] == [("Morning", "5:30–11:30"), ("Midday", "11:30–12:30")]
+    # Friday was short and Sunday had nothing: they differ from their group.
+    assert [str(w) for w in s.windows(4)] == ["5:30–6:15"]
+    assert s.windows(6) == [] and set(r.days) == {4, 6}
+    # Activity times saved in a slot start at that slot's start.
+    assert [(t.weekday, t.start) for t in s.activity("climb").times] == [(2, time(18)), (5, time(11))]
+    # Saved again, the routine stays.
+    assert Settings.model_validate_json(s.model_dump_json()) == s
+
+
+def test_a_clock_time_falls_in_its_window_or_the_nearest():
+    windows = Settings().windows(0)
+    assert window_at(windows, time(19, 30)).name == "Evening"
+    assert window_at(windows, time(10, 15)).name == "Midday"
+    assert window_at(windows, time(5)).name == "Morning"
+    assert window_at(windows, time(6, 30)).name == "Morning"
+    assert window_at([], time(6)) is None
 
 
 def test_settings_facilities_table_edits_hours(client):
@@ -270,20 +374,221 @@ def test_settings_facilities_table_edits_hours(client):
     assert 'name="fac_track_weekdays" value="17:00–21:00"' in section
 
 
-def test_settings_saves_the_routine_by_group_with_single_days_and_slot_times(client):
+def _w(name: str, start: str, end: str) -> Window:
+    return Window(name=name, start=parse_clock(start), end=parse_clock(end))
+
+
+def _rows(form: dict, prefix: str, windows: list[Window]) -> dict:
+    for i, w in enumerate(windows):
+        form.update(
+            {f"{prefix}_{i}_name": w.name, f"{prefix}_{i}_start": str(w.start), f"{prefix}_{i}_end": str(w.end)}
+        )
+    return form
+
+
+def _routine_card(client) -> str:
+    return client.get("/settings").text.split('id="routine"')[1].split("</section>")[0]
+
+
+def test_settings_saves_the_windows_by_group_with_days_that_differ(client):
+    from test_app import _settings_form
+
+    sign_in(client)
+    store = client.app.state.store
+    # Weekdays: a longer morning. Weekends: midday removed. Friday adjusted. Changeover and most sessions.
+    form = _settings_form(client)
+    form.update({"rt_wd_0_start": "5:45", "rt_wd_0_end": "8:30", "rt_remove": "rt_we_1", "rt_new_day": "4"})
+    form.update({"changeover_minutes": "15", "max_sessions_per_day": "2"})
+    r = client.post("/settings", data=form)
+    assert "Saved." in r.text
+    s = store.settings()
+    assert s.windows(0)[0] == _w("Morning", "5:45", "8:30") and len(s.windows(0)) == 3
+    assert [w.name for w in s.windows(5)] == ["Morning", "Evening"]
+    assert s.routine.days == {4: s.routine.weekdays}  # Friday starts from its group
+    assert (s.changeover_minutes, s.max_sessions_per_day) == (15, 2)
+    card = _routine_card(client)
+    assert "Friday" in card and "adjusted" in card and "Use weekdays" in card
+    assert 'name="changeover_minutes" value="15"' in card
+
+    # Friday: only a short morning.
+    form = _rows(_settings_form(client), "rt_day_4", [_w("Morning", "5:45", "7:00"), _w("Evening", "17:00", "19:00")])
+    form.update({"rt_day_4_shown": "1", "rt_remove": "rt_day_4_1"})
+    client.post("/settings", data=form)
+    s = store.settings()
+    assert s.windows(4) == [_w("Morning", "5:45", "7:00")] and s.windows(3) == s.routine.weekdays
+    assert "No midday or evening window." in _routine_card(client)
+    schedule = store.schedule(date(2027, 1, 11))
+    assert all(p.window == "Morning" and p.end <= time(7) for p in schedule.placements if p.day == 4)
+
+    # Use weekdays: Friday follows its group again.
+    form = _rows(_settings_form(client), "rt_day_4", s.windows(4))
+    form.update({"rt_day_4_shown": "1", "rt_use_group": "4"})
+    client.post("/settings", data=form)
+    s = store.settings()
+    assert s.routine.days == {} and s.windows(4) == s.routine.weekdays
+    assert "adjusted" not in _routine_card(client)
+
+
+def test_settings_saves_windows_for_each_day(client):
+    from test_app import _settings_form
+
+    sign_in(client)
+    store = client.app.state.store
+    usual = store.settings().routine
+    form = _settings_form(client)
+    form["rt_mode"] = "each_day"
+    client.post("/settings", data=form)
+    s = store.settings()
+    # Each day starts from the windows it had.
+    assert s.routine.mode is WindowMode.EACH_DAY and [s.windows(d) for d in range(7)] == usual.week()
+    card = _routine_card(client)
+    assert "Each day" in card and "Wednesday" in card and "adjusted" not in card
+
+    # Wednesday off, and a long Sunday morning.
+    form = _settings_form(client)
+    for d in range(7):
+        windows = {2: [], 6: [_w("Long", "6:30", "11:30")]}.get(d, s.windows(d))
+        _rows(form, f"rt_day_{d}", windows)
+        form[f"rt_day_{d}_shown"] = "1"
+    client.post("/settings", data=form)
+    s = store.settings()
+    assert s.windows(2) == [] and s.windows(6) == [_w("Long", "6:30", "11:30")]
+    assert s.windows(0) == usual.weekdays and s.windows(5) == usual.weekends
+    schedule = store.schedule(date(2027, 1, 11))
+    assert not [p for p in schedule.placements if p.day == 2]
+    assert all(p.window == "Long" for p in schedule.placements if p.day == 6)
+
+    # Back to weekdays and weekends: each group takes its first day, and the days that differ stay.
+    form = _settings_form(client)
+    form["rt_mode"] = "groups"
+    for d in range(7):
+        _rows(form, f"rt_day_{d}", s.windows(d))
+        form[f"rt_day_{d}_shown"] = "1"
+    client.post("/settings", data=form)
+    s = store.settings()
+    assert s.routine.mode is WindowMode.GROUPS
+    assert s.routine.weekdays == usual.weekdays and s.routine.weekends == usual.weekends
+    assert set(s.routine.days) == {2, 6}
+
+
+def test_overlapping_windows_are_refused_in_settings(client):
     from test_app import _settings_form
 
     sign_in(client)
     form = _settings_form(client)
-    for key in [k for k in form if k.startswith("rt_day_")]:
-        del form[key]
-    form.update({"rt_wd_am": "80", "rt_new_day": "2", "rt_new_am": "30", "st_pm_start": "16:30", "st_pm_end": "21:00"})
+    form.update({"rt_wd_1_start": "7:00"})  # midday from 7:00 runs into the morning
     r = client.post("/settings", data=form)
-    assert "Saved." in r.text
-    s = client.app.state.store.settings()
-    assert s.slots[0][SlotName.AM].minutes == 80 and s.slots[2][SlotName.AM].minutes == 30
-    # An empty field next to the new day keeps its group's minutes.
-    assert s.slots[2][SlotName.PM].minutes == s.slots[0][SlotName.PM].minutes
-    assert str(s.slot_times[SlotName.PM]) == "16:30–21:00"
-    page = client.get("/settings").text.split('id="routine"')[1].split("</section>")[0]
-    assert "Wednesday" in page and "adjusted" in page and "16:30–21:00" in page
+    assert "Weekdays: Morning and Midday overlap." in r.text and "Saved." not in r.text
+    assert client.app.state.store.settings().routine == default_routine()
+
+
+# The store: rows saved with three slots move to training windows once
+
+
+SLOT_WINDOWS = {"Morning": "am", "Midday": "mid", "Evening": "pm"}
+OLD_TIMES = {"am": ("05:30", "08:00"), "mid": ("11:30", "13:00"), "pm": ("18:00", "21:00")}
+
+
+def _old_store(path):
+    """A database as the slot version left it: settings with slots and slot times, a week's edits and its solve."""
+    store = Store(path)
+    week = season(Settings())[6]
+    schedule = plan_week(Settings(), week)
+    store.save_schedule(schedule)
+    row = json.loads(store.db.execute("select json from schedules").fetchone()[0])
+    for p in row["placements"]:
+        p["slot"] = SLOT_WINDOWS[p.pop("window")]
+        for key in ("start", "was_window", "was_start"):
+            p.pop(key, None)
+    row["placements"][0]["was_slot"] = "pm"
+    row["placements"][0]["was_day"] = 4
+    row["fixed"] = [
+        {"day": 3, "slot": "pm", "kind": "activity", "label": "Hockey game", "minutes": 75, "intensity": "hard"},
+        {"day": 6, "slot": "am", "kind": "blocked", "label": "Blocked", "minutes": 0},
+    ]
+    day = {s: {"minutes": 60, "pool": s == "am", "gym": True, "track": False} for s in ("am", "mid", "pm")}
+    settings = {
+        "race_name": "Old race",
+        "slots": [day] * 7,
+        "slot_times": {s: {"start": a, "end": b} for s, (a, b) in OLD_TIMES.items()},
+        "activities": [
+            {"id": "hockey-game", "name": "Hockey game", "intensity": "hard", "legs": True, "minutes": 75,
+             "times": [{"weekday": 3, "slot": "pm"}]},
+        ],
+    }  # fmt: skip
+    edits = {
+        "activities": [{"activity": "hockey-game", "weekday": 5, "slot": "pm", "minutes": 60}],
+        "blocked": [{"weekday": 6, "slot": "am"}],
+        "changes": [
+            {"rule": "missed", "kind": "retry", "reason": "It was missed.", "session": "run-1", "weekday": 4,
+             "slot": "mid", "indoor": False},
+            {"rule": "fatigue", "kind": "hours", "reason": "Deep fatigue.", "hours": 9.5},
+        ],
+        "keep": [{"session": "bike-1", "weekday": 2, "slot": "am", "indoor": True}],
+    }  # fmt: skip
+    with store.db:
+        store.db.execute("update schedules set json = ?", (json.dumps(row),))
+        store.db.execute("insert into settings (id, json) values (1, ?)", (json.dumps(settings),))
+        store.db.execute(
+            "insert into week_edits (week_start, json) values (?, ?)", (week.start.isoformat(), json.dumps(edits))
+        )
+    store.close()
+    return week, schedule
+
+
+def _stored_rows(path) -> list:
+    store = Store(path)
+    try:
+        return [
+            store.db.execute(f"select week_start, json from {table}").fetchall() if table != "settings"
+            else store.db.execute("select json from settings").fetchall()
+            for table in ("settings", "week_edits", "schedules")
+        ]  # fmt: skip
+    finally:
+        store.close()
+
+
+def test_a_store_saved_with_slots_moves_to_windows_once_with_its_slot_times(tmp_path):
+    path = tmp_path / "old.db"
+    week, solved = _old_store(path)
+    store = Store(path)
+    raw = json.loads(store.db.execute("select json from settings").fetchone()[0])
+    assert "slots" not in raw and "slot_times" not in raw and "routine" in raw
+    s = store.settings()
+    # Each slot became a window named after it, at the slot time the athlete had, as long as its free time.
+    assert [(w.name, str(w)) for w in s.windows(0)] == [
+        ("Morning", "5:30–6:30"),
+        ("Midday", "11:30–12:30"),
+        ("Evening", "18:00–19:00"),
+    ]
+    assert format_ranges(s.facilities[Facility.POOL].weekdays) == "5:30–8:00"
+    assert s.activity("hockey-game").times[0].start == time(18)
+
+    edits = store.edits(week.start)
+    (game,) = edits.activities
+    assert (game.weekday, game.start, game.minutes) == (5, time(18), 60)
+    (blocked,) = edits.blocked
+    assert (blocked.weekday, blocked.start, blocked.end) == (6, time(5, 30), time(8))
+    retry, hours = edits.changes
+    assert (retry.weekday, retry.window, retry.start, retry.indoor) == (4, "Midday", time(11, 30), False)
+    assert hours.window is None and hours.start is None and hours.hours == 9.5
+    (keep,) = edits.keep
+    assert (keep.weekday, keep.window, keep.start, keep.indoor) == (2, "Morning", time(5, 30), True)
+
+    schedule = store.schedule(week.start)
+    starts = {"Morning": time(5, 30), "Midday": time(11, 30), "Evening": time(18)}
+    assert [(p.session.id, p.day, p.window) for p in schedule.placements] == [
+        (p.session.id, p.day, p.window) for p in solved.placements
+    ]
+    assert all(p.start == starts[p.window] for p in schedule.placements)
+    first = schedule.placements[0]
+    assert (first.was_day, first.was_window, first.was_start) == (4, "Evening", time(18))
+    hockey, blocked_event = schedule.fixed
+    assert (hockey.day, hockey.start, hockey.minutes, hockey.hard) == (3, time(18), 75, True)
+    # Blocked time held the whole slot.
+    assert (blocked_event.start, blocked_event.minutes) == (time(5, 30), 150)
+    store.close()
+
+    # Opened again, nothing changes: the rows were converted once.
+    before = _stored_rows(path)
+    assert _stored_rows(path) == before

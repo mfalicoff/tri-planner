@@ -107,7 +107,7 @@ def fill(c: TestClient) -> dict:
     assert c.post("/settings/watch", data={"how": "intervals", "key": INTERVALS_KEY}).status_code == 200
     for job in (garmin.JOB, weather.FORECAST_JOB, weather.REPLAN_JOB, send_workouts.JOB):
         assert c.post(f"/api/jobs/{job}/run").json()["result"] == "ok", job
-    r = c.post(f"/week/{MONDAY.isoformat()}/blocked/add", data={"weekday": "1", "slot": "pm"})
+    r = c.post(f"/week/{MONDAY.isoformat()}/blocked/add", data={"weekday": "1", "start": "17:00", "end": "19:00"})
     assert r.status_code == 200
     assert c.get("/season").status_code == 200  # reads the FIT files for training load
     return {"token": token}

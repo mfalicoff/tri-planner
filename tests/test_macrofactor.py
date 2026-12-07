@@ -17,7 +17,7 @@ from tri_planner.load import actual_by_day
 from tri_planner.matching import Status, match_week
 from tri_planner.plan import Intensity, Session, Sport
 from tri_planner.scheduler import Placement, Schedule
-from tri_planner.settings import Settings, SlotName
+from tri_planner.settings import Settings
 from tri_planner.store import Activity, Store
 
 TZ = ZoneInfo("America/Toronto")
@@ -334,8 +334,8 @@ def test_imported_workouts_match_planned_strength_sessions(store):
     schedule = Schedule(
         monday,
         [
-            Placement(legs, 0, SlotName.PM, 45, indoor=True, shortened=False),
-            Placement(upper, 4, SlotName.PM, 45, indoor=True, shortened=False),
+            Placement(legs, 0, "Evening", time(17), 45, indoor=True, shortened=False),
+            Placement(upper, 4, "Evening", time(17), 45, indoor=True, shortened=False),
         ],
         [],
         [],
