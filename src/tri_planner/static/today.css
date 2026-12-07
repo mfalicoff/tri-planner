@@ -1,0 +1,53 @@
+/* Today and session details, as drawn in docs/design/screens/today.html and session.html (their page styles). */
+
+.oa-banner { margin-bottom: var(--s4); }
+
+/* Today */
+.today-layout { display: grid; gap: var(--s4); }
+@media (min-width: 900px) {
+  .today-layout { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: var(--s5); }
+}
+.slot-label { display: flex; align-items: baseline; justify-content: space-between; margin: var(--s4) 0 var(--s2); font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
+.today-layout > div > .slot-label:first-child { margin-top: 0; }
+.target-box { margin-top: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--text-sm); }
+.change { display: flex; gap: var(--s2); align-items: flex-start; margin-top: var(--s2); font-size: var(--text-sm); color: var(--accent-ink); --icon: 16px; }
+.fuel-box { display: flex; gap: var(--s2); align-items: flex-start; }
+.fuel-box .i { margin-top: 2px; }
+.fuel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.fuel-grid .value { font-size: var(--text-lg); }
+.tomorrow .session { min-height: 0; padding-top: var(--s2); padding-bottom: var(--s2); }
+.tomorrow .sport-icon { width: 32px; height: 32px; --icon: 18px; border-radius: 9px; }
+.hero-rest { text-align: center; padding: var(--s6) var(--s4); }
+.hero-rest .light { width: 64px; height: 64px; --icon: 32px; margin-bottom: var(--s3); background: var(--accent-soft); color: var(--accent-ink); }
+.ready-red { margin-bottom: var(--s4); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.signal-off-yellow { color: var(--warn); }
+.signal-off-red { color: var(--bad); }
+
+/* Session details */
+.hero { display: flex; gap: var(--s3); align-items: flex-start; margin-bottom: var(--s4); }
+.hero .sport-icon { width: 56px; height: 56px; border-radius: 16px; --icon: 30px; }
+.hero h1 { font-size: var(--text-2xl); }
+.hero .session-meta { font-size: var(--text-md); margin-top: var(--s1); --icon: 18px; }
+.hero .session-tags { margin-top: var(--s2); }
+
+/* Workout profile: block width = time, height = intensity zone */
+.profile { display: flex; align-items: flex-end; gap: 2px; height: 96px; padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+.profile > span { display: block; min-width: 1px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--c) 35%, var(--surface)); }
+.profile > span.z2 { height: 32%; } .profile > span.z1 { height: 18%; } .profile > span.z3 { height: 52%; } .profile > span.z4 { height: 78%; } .profile > span.z5 { height: 96%; }
+.profile > span.work { background: var(--c); }
+.profile-axis { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--muted); margin-top: 4px; }
+
+.steps-list { list-style: none; margin: 0; padding: 0; }
+.steps-list > li { display: grid; grid-template-columns: 88px 1fr auto; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); align-items: start; }
+.steps-list > li:first-child { border-top: 0; }
+.steps-list .phase { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 650; padding-top: 2px; }
+.steps-list .what { font-weight: 600; }
+.steps-list .target { font-size: var(--text-sm); color: var(--muted); }
+.steps-list .zone { font-size: var(--text-xs); font-weight: 700; border-radius: var(--radius-pill); padding: 2px 8px; background: var(--surface-2); white-space: nowrap; }
+.steps-list .zone.hot { background: var(--c); color: var(--surface); }
+@media (prefers-color-scheme: dark) { .steps-list .zone.hot { color: var(--bg); } }
+@media (max-width: 899px) { .steps-list > li { grid-template-columns: 1fr auto; } .steps-list .phase { grid-column: 1 / -1; } }
+
+.kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s4); font-size: var(--text-sm); }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-weight: 500; }

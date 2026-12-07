@@ -1,4 +1,4 @@
-"""Web interface: season, week (with its other activities and blocked time) and settings."""
+"""Web interface: today, session details, season, week (with its other activities and blocked time) and settings."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from zoneinfo import available_timezones
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from . import auth as signin
 from . import garmin, health_import, macrofactor, nutrition, readiness, weather
 from . import setup as first_run
+from . import today as today_page
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
 from .jobs import add_routes as add_job_routes
@@ -137,6 +138,8 @@ def create_app(
     templates.env.globals.update(DAY_NAMES=DAY_NAMES, SLOT_LABELS=SLOT_LABELS, SLOTS=SLOTS)
     # The key-expiring banner, on every page with the main navigation.
     templates.env.globals["garmin_expiry"] = lambda: garmin.show_expiry_banner(store, today())
+    templates.env.globals["main_tabs"] = main_tabs
+    templates.env.globals["duration"] = today_page.duration
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     if trusted_user_header is None:
         trusted_user_header = os.environ.get("TRI_PLANNER_TRUSTED_USER_HEADER")
@@ -170,10 +173,31 @@ def create_app(
     def home() -> RedirectResponse:
         if redirect := to_setup():
             return redirect
+        return RedirectResponse("/today", status_code=303)
+
+    @app.get("/week")
+    def this_week() -> RedirectResponse:
+        if redirect := to_setup():
+            return redirect
         weeks = season(store.settings())
         current = monday_of(today())
         current = min(max(current, weeks[0].start), weeks[-1].start)
         return to_week(current)
+
+    @app.get("/today", response_class=HTMLResponse)
+    def today_view(request: Request):
+        if redirect := to_setup():
+            return redirect
+        return templates.TemplateResponse(request, "today.html", today_page.today_view(store, today(), runner.now()))
+
+    @app.get("/session/{monday}/{session_id}", response_class=HTMLResponse)
+    def session_page(request: Request, monday: date, session_id: str, back: str | None = Query(None, alias="from")):
+        if redirect := to_setup():
+            return redirect
+        view = today_page.session_view(store, today(), monday, session_id, runner.now())
+        if view is None:
+            raise HTTPException(404, "That session is not in the plan.")
+        return templates.TemplateResponse(request, "session.html", {**view, "back": back})
 
     @app.get("/season", response_class=HTMLResponse)
     def season_page(request: Request):
@@ -552,6 +576,19 @@ def create_app(
         )
 
     return app
+
+
+MAIN_TABS = (
+    ("today", "Today", "/today"),
+    ("week", "Week", "/week"),
+    ("season", "Season", "/season"),
+    ("nutrition", "Nutrition", "/nutrition"),
+)
+
+
+def main_tabs() -> list[tuple[str, str, str]]:
+    """The main tabs (key, label, link), as the design's bottom tabs and desktop top bar show them."""
+    return list(MAIN_TABS)
 
 
 def date_span(first: date, last: date) -> str:

@@ -13,6 +13,8 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/garmin.py` | Garmin sync (Personal API): the encrypted key, the hourly job, activities with FIT files and daily HRV, sleep, resting heart rate and body battery |
 | `src/tri_planner/readiness.py` | Daily readiness (green, yellow, red) from HRV, sleep, resting heart rate and body battery against the athlete's baselines, its reason, and the stored results the Week page dots and the Today card read |
 | `src/tri_planner/load.py` | Training load: a stress score per activity (power, pace, heart rate or perceived effort, FIT files read with `fitdecode`), and fitness, fatigue and form per day, projected from the solved weeks |
+| `src/tri_planner/workouts.py` | The workout library: each session's warm-up, main set and cool-down by name, scaled to its minutes, with zone targets; `describe` puts it in the athlete's watts, paces, heart rate or RPE. Pure, so sending workouts to a watch can reuse it |
+| `src/tri_planner/today.py` | What the Today page (the home page) and the session details page show: the day's sessions with their targets, readiness, fuelling (`nutrition.py`), the forecast for outdoor sessions, tomorrow, planned against done |
 | `src/tri_planner/zones.py` | Training zones from the thresholds in Settings (bike power or heart rate, run pace, swim CSS), and pace formatting |
 | `src/tri_planner/load_chart.py` | The Season page's fitness, fatigue and form chart as SVG |
 | `src/tri_planner/health_import.py` | Apple Health import through Health Auto Export: the token (hash only), the tolerant parser, `nutrition_days` and `POST /api/health` |

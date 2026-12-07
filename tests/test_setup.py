@@ -91,7 +91,7 @@ def test_a_new_instance_opens_on_the_setup(client):
     assert 'value="2026-11-30"' in client.get("/setup/2").text and "Next Monday." in client.get("/setup/2").text
 
 
-def test_completing_the_setup_saves_sets_the_password_and_lands_on_the_week(client):
+def test_completing_the_setup_saves_sets_the_password_and_lands_on_today(client):
     walk(client)
     store = client.app.state.store
     assert not store.has_settings(), "nothing is saved before Create my plan"
@@ -136,10 +136,11 @@ def test_completing_the_setup_saves_sets_the_password_and_lands_on_the_week(clie
     assert hockey.times[0].weekday == 1 and hockey.times[0].start == time(19, 30)
     assert hockey.times[0].slot is SlotName.PM and hockey.hard and hockey.legs
     assert s.location.name == "Springfield" and s.timezone == "America/Toronto"
-    # The season is solved and the browser is signed in: / is the current week.
+    # The season is solved and the browser is signed in: / is Today, and Week the current week.
     assert store.schedule(date(2026, 11, 30)) is not None
-    r = client.get("/", follow_redirects=False)
-    assert r.headers["location"] == "/week/2026-11-30"
+    assert client.get("/", follow_redirects=False).headers["location"] == "/today"
+    assert client.get("/today").status_code == 200
+    assert client.get("/week", follow_redirects=False).headers["location"] == "/week/2026-11-30"
     assert client.get("/week/2026-11-30").status_code == 200
 
 

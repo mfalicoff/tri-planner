@@ -1,0 +1,30 @@
+{# The app chrome drawn in docs/design (tokens.css): a header with Settings, and the main tabs, at the bottom on
+   phone and in the top bar on desktop. Pages set `tab` to the current one. #}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Tri Planner{% endblock %}</title>
+  <link rel="stylesheet" href="/static/tokens.css">
+  <link rel="stylesheet" href="/static/today.css">
+</head>
+<body>
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="/today"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="/settings" aria-label="Settings"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a>
+</header>
+{% set tabs = main_tabs() %}
+<nav class="tabs" aria-label="Main">
+  {% for key, label, href in tabs %}
+  <a class="tab" href="{{ href }}"{% if key == tab %} aria-current="page"{% endif %}><i class="i i-{{ key }}" aria-hidden="true"></i>{{ label }}</a>
+  {% endfor %}
+</nav>
+<main class="page">
+  {% include "_garmin_expiry.html" %}
+  {% block content %}{% endblock %}
+</main>
+</div>
+</body>
+</html>

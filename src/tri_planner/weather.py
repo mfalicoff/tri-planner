@@ -482,3 +482,57 @@ def replan_job(store, today: Callable[[], date]) -> Job:
         evening_replan(store, today())
 
     return Job(REPLAN_JOB, run, at=REPLAN_AT)
+
+
+# What Today and the session details show
+
+
+@dataclass(frozen=True)
+class SlotForecast:
+    """The forecast for one session's slot, as Today's line and the session page's Forecast card show it."""
+
+    icon: str
+    line: str  # "−4 °C, feels −9 · snow 30% · wind 15 km/h"
+    rows: tuple[tuple[str, str], ...]  # ("Temperature", "−2 °C, feels like −7 °C"), …
+    hours: str  # "6:00–9:00"
+    days_out: int
+    condition: str | None  # "Freezing rain" when an hour crosses a limit
+
+
+def slot_forecast(settings: Settings, forecast: Forecast | None, d: date, slot: SlotName, today: date):
+    """The forecast for ``slot`` on ``d``, or None without a forecast for those hours."""
+    if forecast is None:
+        return None
+    window = settings.slot_times[slot]
+    hours = [h for _, h in _hours_in(forecast, settings, d, window.start, window.end)]
+    if not hours:
+        return None
+    unit = "°F" if settings.temperature_unit is TemperatureUnit.FAHRENHEIT else "°C"
+    temps = [h.temperature for h in hours if h.temperature is not None]
+    feels = [h.apparent for h in hours if h.apparent is not None]
+    conditions = [c for h in hours if (c := hour_condition(settings, h)) is not None]
+    worst = max(conditions, key=lambda c: condition_penalty(settings, c)) if conditions else None
+    wind = _wind(settings, max(h.wind for h in hours))
+    chance = round(max(h.rain_probability for h in hours))
+    snowing = any(h.snowfall > 0 or h.code in SNOW_CODES for h in hours)
+    line: list[str] = []
+    rows: list[tuple[str, str]] = []
+    if temps:
+        t = _signed(_temperature(settings, min(temps)))
+        f = _signed(_temperature(settings, min(feels))) if feels else None
+        line.append(f"{t} {unit}" + (f", feels {f}" if f is not None and f != t else ""))
+        rows.append(("Temperature", f"{t} {unit}" + (f", feels like {f} {unit}" if f is not None and f != t else "")))
+    if chance:
+        what = "snow" if snowing else "rain"
+        line.append(f"{what} {chance}%")
+        rows.append((what.capitalize(), f"{chance}%"))
+    line.append(f"wind {wind}")
+    rows.append(("Wind", wind))
+    return SlotForecast(
+        icon=_icon(max(h.code for h in hours), worst),
+        line=" · ".join(line),
+        rows=tuple(rows),
+        hours=str(window),
+        days_out=(d - today).days,
+        condition=CONDITION_WORDS[worst] if worst else None,
+    )

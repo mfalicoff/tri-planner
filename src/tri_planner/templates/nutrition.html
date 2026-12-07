@@ -11,13 +11,13 @@
 {# docs/design/screens/nutrition.html #}
 <div class="app">
 <header class="topbar">
-  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="brand" href="/today"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
   <a class="icon-button" href="/settings" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
 </header>
 <nav class="tabs" aria-label="Main">
-  <a class="tab" href="/"><i class="i i-week"></i>Week</a>
-  <a class="tab" href="/season"><i class="i i-season"></i>Season</a>
-  <a class="tab" href="/nutrition" aria-current="page"><i class="i i-nutrition"></i>Nutrition</a>
+  {% for key, label, href in main_tabs() %}
+  <a class="tab" href="{{ href }}"{% if key == "nutrition" %} aria-current="page"{% endif %}><i class="i i-{{ key }}" aria-hidden="true"></i>{{ label }}</a>
+  {% endfor %}
 </nav>
 <main class="page">
   {% include "_garmin_expiry.html" %}
