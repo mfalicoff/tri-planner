@@ -83,8 +83,10 @@ def _done_swim(tmp_path, laps_for):
     store.save_settings(store.settings().model_copy(update={"swim_css_s_per_100m": 112}))
     week = week_for(store.settings(), monday)
     schedule = week_schedule(store, week, monday)
-    # The week's first swim, wherever the solver put it, done the day before "today".
-    p = min((p for p in schedule.placements if p.session.sport is Sport.SWIM), key=lambda p: p.day)
+    # The endurance swim, wherever the solver put it, done the day before "today". Not just the first swim: the
+    # solver runs several workers against a time limit, so which swim comes first varies from run to run, and the
+    # threshold swim's last line (easy then kick) still counts as complete when only its last lap is short.
+    p = next(p for p in schedule.placements if p.session.name == "Endurance swim")
     clock[0] = monday + timedelta(days=p.day + 1)
     laps = laps_for(for_session(p.session, p.minutes, 112))
     day = week.start + timedelta(days=p.day)
