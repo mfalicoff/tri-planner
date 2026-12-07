@@ -155,3 +155,35 @@ def test_the_season_page_says_where_the_plan_starts(client):
     assert "builds by up to 10% a week" in r.text
     store.save_settings(short(None))
     assert "recent training" not in client.get("/season").text
+
+
+# The plan's length depends only on its start and race dates
+
+
+@pytest.mark.parametrize("hours", [0, 3, 8, 12, 20])
+@pytest.mark.parametrize("before_weeks", [0, 3])
+def test_a_starting_volume_keeps_the_weeks_and_the_first_monday(hours, before_weeks):
+    start = date(2027, 1, 4)  # 24 weeks before the default race on June 20, 2027
+    plain = Settings(plan_start=start)
+    volume = StartingVolume(hours=hours, weeks=6, before=start + timedelta(weeks=before_weeks))
+    for settings in (
+        plain.model_copy(update={"starting_volume": volume}),
+        Settings(plan_start=start, starting_volume=volume),
+    ):
+        weeks = season(Settings.model_validate(settings.model_dump(mode="json")))
+        assert len(weeks) == len(season(plain)) == 24
+        assert [w.start for w in weeks] == [w.start for w in season(plain)]
+        assert weeks[0].start == start
+        assert weeks[-1].race_week and weeks[-1].start == date(2027, 6, 14)
+
+
+def test_measuring_recent_training_keeps_the_plan_dates(tmp_path):
+    store = Store(tmp_path / "t.db")
+    start = date(2027, 1, 4)
+    for w in range(1, 7):
+        _ride(store, start - timedelta(weeks=w), 180)  # 3 h a week
+    settings = with_starting_volume(store, None, Settings(plan_start=start), start - timedelta(days=10))
+    assert settings.starting_volume == StartingVolume(hours=3.0, weeks=6, before=start)
+    assert settings.plan_start == start
+    weeks = season(settings)
+    assert len(weeks) == 24 and weeks[0].start == start
