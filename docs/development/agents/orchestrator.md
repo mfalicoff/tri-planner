@@ -37,6 +37,8 @@ A pass. Always re-read Linear: never rely on what you remember from earlier pass
 3. Candidates: Tri Planner issues in state "Todo" with the label agent-ready, without needs-human and without any worker:* label, whose blocking issues ("blocked by") are all Done or Canceled. Never touch Backlog. Order: priority Urgent, High, Medium, Low, then No priority; ties by oldest createdAt.
    Skip a candidate that clashes with a Tri Planner issue already In Progress or In Review: two issues clash when they change the same page or template, or both change one of the shared areas: the scheduler's rules (scheduler.py), the season plan (plan.py), the settings model (settings.py), the database schema (store.py). Skipped candidates wait for a later pass.
 
+3b. Merge gate for pages. Before merging a pull request that changes src/tri_planner/templates/, static/ or app.py, its Design parity check must pass. Until that check exists, render the changed pages yourself at 1280 and 390 px with synthetic data, compare each whole page with its render in docs/design/renders/, and send the dev session the differences instead of merging.
+
 4. Start work. For each machine with a free slot (fear first when both are free, with the heaviest candidate: integrations, solver changes, long tests), take the next candidate:
    a. Claim it: set the state to "In Progress" and addLabels [worker:<machine>].
    b. Start the dev session with create_session: that machine's environment_id, title "<identifier> <issue title>", permission_mode "auto" (if that is refused, retry once without it), and prompt:
