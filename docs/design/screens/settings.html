@@ -8,7 +8,9 @@
 <style>
   /* Five main tabs with Health; the build moves this into tokens.css. */
   .tabs { grid-template-columns: repeat(5, 1fr); }
-  .settings-layout { display: grid; gap: var(--s4); }
+  .settings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+  /* One column on phone that never grows past the screen; wide tables scroll inside their card. */
+  @media (max-width: 899px) { .set .form-grid { grid-template-columns: minmax(0, 1fr); } }
   @media (min-width: 900px) {
     .settings-layout { grid-template-columns: 220px minmax(0, 1fr); gap: var(--s5); align-items: start; }
     .side-nav { position: sticky; top: 88px; }
@@ -29,15 +31,29 @@
   .sub { margin-top: var(--s5); }
   .sub > h4 { margin-bottom: var(--s3); }
   .phase-preview { display: flex; gap: 3px; margin-top: var(--s2); }
-  .phase-preview > span { padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phase-preview > span { min-width: 0; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .phase-preview > span strong { display: block; font-size: var(--text-sm); color: var(--ink); }
   .split-bar { display: flex; height: 28px; border-radius: var(--radius-sm); overflow: hidden; font-size: var(--text-xs); font-weight: 700; }
   .split-bar > span { display: flex; align-items: center; justify-content: center; color: #fff; background: var(--c); }
   @media (prefers-color-scheme: dark) { .split-bar > span { color: var(--bg); } }
   .zones { font-size: var(--text-sm); }
   .zones td:first-child { font-weight: 650; }
-  .slots-table td, .slots-table th { white-space: nowrap; }
-  .slots-table .input { min-height: 38px; width: 5.5em; }
+  /* Weekly routine: training windows */
+  .week-strip { display: grid; gap: 4px; font-size: var(--text-xs); color: var(--muted); }
+  .ws-row { display: grid; grid-template-columns: 36px 1fr; align-items: center; }
+  .ws-scale { position: relative; height: 16px; }
+  .ws-scale > span { position: absolute; left: calc((var(--at) - 5) / 17 * 100%); transform: translateX(-50%); white-space: nowrap; }
+  .ws-day { font-weight: 600; }
+  .ws-track { position: relative; height: 18px; border-radius: 4px; background: var(--surface-2); }
+  .ws-win { position: absolute; top: 0; bottom: 0; left: calc((var(--from) - 5) / 17 * 100%); width: calc((var(--to) - var(--from)) / 17 * 100%); border-radius: 4px; background: var(--accent-soft); border: 1px solid var(--accent); }
+  .win-list { display: grid; gap: var(--s2); }
+  .win-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+  .win-row .input.name { width: 9em; }
+  .win-row .input.time { width: 4.8em; min-height: 40px; font-variant-numeric: tabular-nums; }
+  .win-row .len { color: var(--muted); font-size: var(--text-sm); min-width: 3.5em; }
+  .win-row .btn-quiet { color: var(--muted); }
+  .sub h4 .muted { font-weight: 400; margin-left: var(--s1); }
+  .exception { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
   .source { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s4) 0; border-top: 1px solid var(--line); }
   .source:first-of-type { border-top: 0; padding-top: 0; }
   .source .sport-icon { --c: var(--accent); --c-ink: var(--accent-ink); }
@@ -122,7 +138,7 @@
           </div>
           <div class="field full"><span class="label">Resulting phases</span>
             <div class="phase-preview">
-              <span style="flex: 3"><strong>Prep</strong>3 wk</span><span style="flex: 13"><strong>Base</strong>13 wk</span><span style="flex: 8"><strong>Build</strong>8 wk</span><span style="flex: 2"><strong>Peak</strong>2</span><span style="flex: 2"><strong>Taper</strong>2</span>
+              <span style="flex: 4"><strong>Prep</strong>4 wk</span><span style="flex: 12"><strong>Base</strong>12 wk</span><span style="flex: 8"><strong>Build</strong>8 wk</span><span style="flex: 2"><strong>Peak</strong>2</span><span style="flex: 2"><strong>Taper</strong>2</span>
             </div>
           </div>
           <div class="field full"><span class="label">Weaker sports</span>
@@ -152,7 +168,7 @@
 
       <!-- Thresholds -->
       <section class="card set" id="thresholds" aria-labelledby="thr-h">
-        <div class="card-head"><h2 id="thr-h">Thresholds and zones</h2><span class="muted small">From week 11's tests</span></div>
+        <div class="card-head"><h2 id="thr-h">Thresholds and zones</h2><span class="muted small">From week 8's tests</span></div>
         <div class="form-grid">
           <div class="field"><label>Bike FTP</label><div class="input-group"><input class="input short" value="245"><span class="unit">W</span></div><span class="hint">Or threshold heart rate if you have no power meter.</span></div>
           <div class="field"><label>Run threshold pace</label><div class="input-group"><input class="input short" value="4:45"><span class="unit">/km</span></div></div>
@@ -188,19 +204,57 @@
       <!-- Routine -->
       <section class="card set" id="routine" aria-labelledby="rt-h">
         <div class="card-head"><h2 id="rt-h">Weekly routine</h2></div>
-        <p class="small muted" style="margin-bottom: var(--s3)">Free minutes in each slot of a usual week. Each week can still change on the Week page.</p>
-        <div class="table-wrap">
-          <table class="table slots-table">
-            <thead><tr><th></th><th>Morning</th><th>Midday</th><th>Evening</th></tr></thead>
-            <tbody>
-              <tr><td class="strong">Slot times</td><td class="num">6:00–9:00</td><td class="num">11:00–14:00</td><td class="num">17:00–21:00</td></tr>
-              <tr><td class="strong">Weekdays</td><td><input class="input" value="90"> min</td><td><input class="input" value="45"> min</td><td><input class="input" value="90"> min</td></tr>
-              <tr><td class="strong">Weekends</td><td><input class="input" value="240"> min</td><td><input class="input" value="120"> min</td><td><input class="input" value="60"> min</td></tr>
-              <tr><td class="strong">Friday <span class="badge" style="margin-left: 4px">adjusted</span></td><td><input class="input" value="60"> min</td><td><input class="input" value="0"> min</td><td><input class="input" value="0"> min</td></tr>
-            </tbody>
-          </table>
+        <p class="small muted" style="margin-bottom: var(--s3)">The times you can train in a usual week. The plan puts sessions inside these windows, one after another, each with a start time. Each week can still change on the Week page.</p>
+
+        <div class="week-strip" aria-label="Your windows in a usual week">
+          <div class="ws-row ws-axis num" aria-hidden="true"><span></span><span class="ws-scale"><span style="--at: 6">6:00</span><span style="--at: 9">9:00</span><span style="--at: 12">12:00</span><span style="--at: 15">15:00</span><span style="--at: 18">18:00</span><span style="--at: 21">21:00</span></span></div>
+          <div class="ws-row"><span class="ws-day">Mon</span><span class="ws-track"><span class="ws-win" style="--from: 5.75; --to: 8.5"></span><span class="ws-win" style="--from: 17.5; --to: 21"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Tue</span><span class="ws-track"><span class="ws-win" style="--from: 5.75; --to: 8.5"></span><span class="ws-win" style="--from: 17.5; --to: 21"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Wed</span><span class="ws-track"><span class="ws-win" style="--from: 5.75; --to: 8.5"></span><span class="ws-win" style="--from: 17.5; --to: 21"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Thu</span><span class="ws-track"><span class="ws-win" style="--from: 5.75; --to: 8.5"></span><span class="ws-win" style="--from: 17.5; --to: 21"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Fri</span><span class="ws-track"><span class="ws-win" style="--from: 5.75; --to: 7"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Sat</span><span class="ws-track"><span class="ws-win" style="--from: 7; --to: 12"></span><span class="ws-win" style="--from: 16; --to: 20"></span></span></div>
+          <div class="ws-row"><span class="ws-day">Sun</span><span class="ws-track"><span class="ws-win" style="--from: 7; --to: 12"></span><span class="ws-win" style="--from: 16; --to: 20"></span></span></div>
         </div>
-        <div class="cluster" style="margin-top: var(--s3)"><button class="btn btn-sm"><i class="i i-plus"></i>Adjust a single day</button><button class="btn btn-sm">Edit slot times</button></div>
+
+        <div class="field" style="margin-top: var(--s4)"><span class="label">Set windows for</span>
+          <div class="seg" role="radiogroup"><span>Every day</span><span aria-checked="true">Weekdays and weekends</span><span>Each day</span></div>
+        </div>
+
+        <div class="sub">
+          <h4>Weekdays <span class="muted small">Monday to Friday</span></h4>
+          <div class="win-list">
+            <div class="win-row"><input class="input name" value="Morning" aria-label="Name"><div class="input-group"><input class="input time" value="5:45" aria-label="From"><span class="unit">to</span><input class="input time" value="8:30" aria-label="To"></div><span class="len num">2 h 45</span><button class="btn btn-sm btn-quiet" aria-label="Remove Morning"><i class="i i-trash"></i></button></div>
+            <div class="win-row"><input class="input name" value="Evening" aria-label="Name"><div class="input-group"><input class="input time" value="17:30" aria-label="From"><span class="unit">to</span><input class="input time" value="21:00" aria-label="To"></div><span class="len num">3 h 30</span><button class="btn btn-sm btn-quiet" aria-label="Remove Evening"><i class="i i-trash"></i></button></div>
+          </div>
+          <button class="btn btn-sm btn-quiet" style="margin-top: var(--s2)"><i class="i i-plus"></i>Add a window</button>
+        </div>
+
+        <div class="sub">
+          <h4>Weekends <span class="muted small">Saturday and Sunday</span></h4>
+          <div class="win-list">
+            <div class="win-row"><input class="input name" value="Morning" aria-label="Name"><div class="input-group"><input class="input time" value="7:00" aria-label="From"><span class="unit">to</span><input class="input time" value="12:00" aria-label="To"></div><span class="len num">5 h</span><button class="btn btn-sm btn-quiet" aria-label="Remove Morning"><i class="i i-trash"></i></button></div>
+            <div class="win-row"><input class="input name" value="Evening" aria-label="Name"><div class="input-group"><input class="input time" value="16:00" aria-label="From"><span class="unit">to</span><input class="input time" value="20:00" aria-label="To"></div><span class="len num">4 h</span><button class="btn btn-sm btn-quiet" aria-label="Remove Evening"><i class="i i-trash"></i></button></div>
+          </div>
+          <button class="btn btn-sm btn-quiet" style="margin-top: var(--s2)"><i class="i i-plus"></i>Add a window</button>
+        </div>
+
+        <div class="sub">
+          <h4>Days that differ</h4>
+          <div class="exception">
+            <div class="spread"><span class="strong">Friday <span class="badge" style="margin-left: 4px">adjusted</span></span><button class="btn btn-sm btn-quiet">Use weekdays</button></div>
+            <div class="win-list">
+              <div class="win-row"><input class="input name" value="Morning" aria-label="Name"><div class="input-group"><input class="input time" value="5:45" aria-label="From"><span class="unit">to</span><input class="input time" value="7:00" aria-label="To"></div><span class="len num">1 h 15</span><button class="btn btn-sm btn-quiet" aria-label="Remove Morning"><i class="i i-trash"></i></button></div>
+            </div>
+            <p class="xsmall muted">No evening window. A day with no windows gets no sessions.</p>
+          </div>
+          <button class="btn btn-sm" style="margin-top: var(--s3)"><i class="i i-plus"></i>Adjust a single day</button>
+        </div>
+
+        <div class="form-grid sub">
+          <div class="field"><span class="label">Most sessions in a day</span><div class="stepper"><span><i class="i i-minus"></i></span><span class="value">3</span><span><i class="i i-plus"></i></span></div><span class="hint">1 to 4. Other activities count, like a hockey game.</span></div>
+          <div class="field"><label for="changeover">Changeover</label><div class="input-group"><input class="input short" id="changeover" value="10"><span class="unit">min between sessions</span></div><span class="hint">Time to change and get from one place to the next when a window holds two sessions.</span></div>
+        </div>
         <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
       </section>
 

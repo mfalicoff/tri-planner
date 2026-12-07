@@ -14,6 +14,8 @@
   }
   .slot-label { display: flex; align-items: baseline; justify-content: space-between; margin: var(--s4) 0 var(--s2); font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
   .slot-label:first-child { margin-top: 0; }
+  .session-meta .start { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .free-window { padding: var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--radius); font-size: var(--text-sm); color: var(--muted); }
   .detail-line { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--text-sm); color: var(--ink); margin-top: 2px; }
   .target-box { margin-top: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--text-sm); }
   .change { display: flex; gap: var(--s2); align-items: flex-start; margin-top: var(--s2); font-size: var(--text-sm); color: var(--accent-ink); --icon: 16px; }
@@ -44,7 +46,7 @@
   <div class="page-head">
     <div>
       <h1>Today</h1>
-      <p>Tuesday, February 16 · Week 12 of 28, Base</p>
+      <p>Tuesday, February 16 · Week 12 of 28, Base, recovery week</p>
     </div>
   </div>
 
@@ -52,18 +54,19 @@
     <i class="i i-x"></i>
     <div class="banner-body">
       <strong>Yesterday's technique swim was missed</strong>
-      <span>No other pool slot fits this week, so it was dropped. The rest of the week was solved again.</span>
+      <span>No other window this week has the pool open, so it was dropped. The rest of the week was solved again.</span>
     </div>
   </div>
 
   <div class="today-layout">
     <div>
-      <div class="slot-label"><span>Morning</span><span>6:00–9:00</span></div>
+      <div class="slot-label"><span>Morning window</span><span>5:45–8:30</span></div>
+      <div class="stack" style="--gap: var(--s2)">
       <a class="session s-swim is-done" href="session.html?state=done">
         <span class="sport-icon"><i class="i i-swim"></i></span>
         <div class="session-body">
           <div class="session-title">Endurance swim</div>
-          <div class="session-meta"><span><i class="i i-pool"></i>Pool</span><span>60 min</span><span>2,800 m</span></div>
+          <div class="session-meta"><span class="start"><i class="i i-clock"></i>6:00–7:00</span><span><i class="i i-pool"></i>Pool</span><span>2,800 m</span></div>
         </div>
         <div class="session-side">
           <span class="status status-done"><i class="i i-check"></i>Done</span>
@@ -71,19 +74,19 @@
         </div>
       </a>
 
-      <div class="slot-label"><span>Midday</span><span>11:00–14:00</span></div>
       <div class="session s-run is-changed">
         <span class="sport-icon"><i class="i i-run"></i></span>
         <div class="session-body">
           <a class="session-title" href="session.html">Easy run with strides</a>
-          <div class="session-meta"><span class="status status-next">Next · 12:00</span><span><i class="i i-outdoor"></i>Outdoors</span><span>40 min</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div>
+          <div class="session-meta"><span class="status status-next">Next</span><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div>
           <div class="target-box">30 min easy at 5:35–6:10 /km (zone 2), then 6 × 20 s strides with 1 min walk.</div>
-          <div class="forecast" style="margin-top: var(--s2)"><i class="i i-snow"></i><span class="num">−4 °C, feels −9 · light snow 30% · wind 15 km/h</span></div>
+          <div class="forecast" style="margin-top: var(--s2)"><i class="i i-snow"></i><span class="num">−6 °C, feels −11 · light snow 30% · wind 15 km/h</span></div>
           <div class="change"><i class="i i-info"></i><span>Changed from a tempo run: readiness has been yellow two days running. <a href="#">Undo</a></span></div>
         </div>
       </div>
+      </div>
 
-      <div class="slot-label"><span>Evening</span><span>17:00–21:00</span></div>
+      <div class="slot-label"><span>Evening window</span><span>17:30–21:00</span></div>
       <div class="session event">
         <span class="sport-icon"><i class="i i-other"></i></span>
         <div class="session-body">
@@ -126,11 +129,11 @@
         <div class="stack" style="--gap: var(--s2)">
           <a class="session s-strength" href="session.html">
             <span class="sport-icon"><i class="i i-strength"></i></span>
-            <div class="session-body"><div class="session-title">Strength: full body</div><div class="session-meta"><span>Morning</span><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div>
+            <div class="session-body"><div class="session-title">Strength: full body</div><div class="session-meta"><span class="start">6:00</span><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div>
           </a>
           <a class="session s-bike is-hard" href="session.html">
             <span class="sport-icon"><i class="i i-bike"></i></span>
-            <div class="session-body"><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span>Evening</span><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
+            <div class="session-body"><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span class="start">18:00</span><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
             <span class="badge badge-hard"><i class="i i-hard"></i>Hard</span>
           </a>
         </div>
@@ -158,17 +161,17 @@
   <div class="page-head">
     <div>
       <h1>Today</h1>
-      <p>Saturday, February 20 · Week 12 of 28, Base</p>
+      <p>Saturday, February 20 · Week 12 of 28, Base, recovery week</p>
     </div>
   </div>
   <div class="today-layout">
     <div>
-      <div class="slot-label"><span>Morning</span><span>7:00–11:00</span></div>
+      <div class="slot-label"><span>Morning window</span><span>7:00–12:00</span></div>
       <a class="session s-bike" href="session.html?state=long">
         <span class="sport-icon"><i class="i i-bike"></i></span>
         <div class="session-body">
           <div class="session-title">Long ride</div>
-          <div class="session-meta"><span class="status status-next">Next · 8:00</span><span><i class="i i-indoor"></i>Indoor trainer</span><span>3 h</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div>
+          <div class="session-meta"><span class="status status-next">Next</span><span class="start"><i class="i i-clock"></i>8:00–11:00</span><span><i class="i i-indoor"></i>Indoor trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div>
           <div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span></div>
           <div class="target-box">Steady at 140–185 W (zone 2, 56–75% FTP). Cadence 85–95. Last 20 min may drift to the top of zone 2.</div>
           <div class="target-box" style="display: flex; gap: var(--s2); align-items: flex-start">
@@ -177,10 +180,8 @@
           </div>
         </div>
       </a>
-      <div class="slot-label"><span>Midday</span></div>
-      <p class="muted small">Nothing planned.</p>
-      <div class="slot-label"><span>Evening</span></div>
-      <p class="muted small">Nothing planned.</p>
+      <div class="slot-label"><span>Evening window</span><span>16:00–20:00</span></div>
+      <p class="free-window">Free. Nothing planned.</p>
     </div>
     <div class="stack">
       <section class="card" aria-labelledby="ready-long">
@@ -203,11 +204,17 @@
       </section>
       <section class="tomorrow" aria-labelledby="tomorrow-long">
         <div class="section-title"><h4 id="tomorrow-long">Tomorrow</h4><a class="small" href="week.html">Week</a></div>
-        <a class="session s-run" href="session.html">
-          <span class="sport-icon"><i class="i i-run"></i></span>
-          <div class="session-body"><div class="session-title">Long run</div><div class="session-meta"><span>Morning</span><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
-          <span class="badge badge-key"><i class="i i-key"></i>Key</span>
-        </a>
+        <div class="stack" style="--gap: var(--s2)">
+          <a class="session s-run" href="session.html">
+            <span class="sport-icon"><i class="i i-run"></i></span>
+            <div class="session-body"><div class="session-title">Long run</div><div class="session-meta"><span class="start">8:00</span><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
+            <span class="badge badge-key"><i class="i i-key"></i>Key</span>
+          </a>
+          <a class="session s-strength" href="session.html">
+            <span class="sport-icon"><i class="i i-strength"></i></span>
+            <div class="session-body"><div class="session-title">Strength: full body</div><div class="session-meta"><span class="start">10:00</span><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></div></div>
+          </a>
+        </div>
       </section>
     </div>
   </div>
@@ -232,7 +239,7 @@
   <div class="page-head">
     <div>
       <h1>Today</h1>
-      <p>Wednesday, February 17 · Week 12 of 28, Base</p>
+      <p>Wednesday, February 17 · Week 12 of 28, Base, recovery week</p>
     </div>
   </div>
   <div class="today-layout">
@@ -253,22 +260,22 @@
         </div>
       </section>
 
-      <div class="slot-label"><span>Morning</span><span>6:00–9:00</span></div>
+      <div class="slot-label"><span>Morning window</span><span>5:45–8:30</span></div>
       <a class="session s-strength" href="session.html">
         <span class="sport-icon"><i class="i i-strength"></i></span>
         <div class="session-body">
           <div class="session-title">Strength: full body</div>
-          <div class="session-meta"><span class="status status-next">Next · 6:30</span><span><i class="i i-indoor"></i>Gym</span><span>60 min</span></div>
+          <div class="session-meta"><span class="status status-next">Next</span><span class="start"><i class="i i-clock"></i>6:00–7:00</span><span><i class="i i-indoor"></i>Gym</span></div>
           <div class="target-box">Keep the loads, drop the last set of each exercise if it feels heavy.</div>
         </div>
       </a>
 
-      <div class="slot-label"><span>Evening</span><span>17:00–21:00</span></div>
+      <div class="slot-label"><span>Evening window</span><span>17:30–21:00</span></div>
       <div class="session s-bike is-changed">
         <span class="sport-icon"><i class="i i-bike"></i></span>
         <div class="session-body">
           <a class="session-title" href="session.html">Easy spin</a>
-          <div class="session-meta"><span class="status status-planned">18:00</span><span><i class="i i-indoor"></i>Indoor trainer</span><span>60 min</span><span class="watch sent"><i class="i i-watch"></i>Updated on watch</span></div>
+          <div class="session-meta"><span class="start"><i class="i i-clock"></i>18:00–19:00</span><span><i class="i i-indoor"></i>Indoor trainer</span><span class="watch sent"><i class="i i-watch"></i>Updated on watch</span></div>
           <div class="target-box">Easy at 120–160 W (zone 1–2). Stop early if your legs feel heavy.</div>
           <div class="change"><i class="i i-info"></i><span>Was sweet-spot intervals (75 min, hard). Readiness is red. <a href="#">Undo</a></span></div>
         </div>
@@ -286,7 +293,7 @@
         <div class="section-title"><h4 id="tomorrow-red">Tomorrow</h4><a class="small" href="week.html">Week</a></div>
         <a class="session s-swim is-hard" href="session.html?state=watch-failed">
           <span class="sport-icon"><i class="i i-swim"></i></span>
-          <div class="session-body"><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span>Morning</span><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch failed"><i class="i i-watch"></i>Not on watch</span></div></div>
+          <div class="session-body"><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span class="start">6:00</span><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch failed"><i class="i i-watch"></i>Not on watch</span></div></div>
           <span class="badge badge-hard"><i class="i i-hard"></i>Hard</span>
         </a>
       </section>
@@ -313,7 +320,7 @@
   <div class="page-head">
     <div>
       <h1>Today</h1>
-      <p>Monday, March 8 · Week 15 of 28, Base, recovery week</p>
+      <p>Monday, March 8 · Week 15 of 28, Base</p>
     </div>
   </div>
   <div class="today-layout">
@@ -345,11 +352,11 @@
         <div class="stack" style="--gap: var(--s2)">
           <a class="session s-swim" href="session.html">
             <span class="sport-icon"><i class="i i-swim"></i></span>
-            <div class="session-body"><div class="session-title">Technique and drills</div><div class="session-meta"><span>Morning</span><span>45 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
+            <div class="session-body"><div class="session-title">Technique and drills</div><div class="session-meta"><span class="start">6:00</span><span>45 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
           </a>
           <a class="session s-run" href="session.html">
             <span class="sport-icon"><i class="i i-run"></i></span>
-            <div class="session-body"><div class="session-title">Easy run</div><div class="session-meta"><span>Evening</span><span>35 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
+            <div class="session-body"><div class="session-title">Easy run</div><div class="session-meta"><span class="start">17:45</span><span>35 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
           </a>
         </div>
       </section>
