@@ -407,21 +407,32 @@ def send(
     counts = {"created": 0, "updated": 0, "removed": 0, "unchanged": 0}
     calendar = connect(key)
     failure: SendError | None = None
+    stopped: StopSending | None = None  # once set, nothing more is sent: every later call would fail too
     try:
         for s in gone:
             try:
                 calendar.delete(s.event_id or "")
             except NotFound:
                 pass
+            except SendError as e:
+                failure = failure or e
+                if isinstance(e, StopSending):
+                    stopped = e
+                    break
+                continue  # kept, so the next send removes it
             _forget(store, s.key)
             counts["removed"] += 1
         for k, p in sorted(wanted.items(), key=lambda kv: (kv[1].day, kv[0])):
             row = before.get(k)
             fp = fingerprint(p.event)
             if row and row.event_id and row.fingerprint == fp and not only:
+                # Already on the calendar as planned: nothing to send, so nothing that could fail.
                 counts["unchanged"] += 1
                 if row.error:
                     save_sent(store, _replace(row, error=None, failed_at=None))
+                continue
+            if stopped is not None:
+                save_sent(store, _failed(row, p, str(stopped), now))
                 continue
             try:
                 if row and row.event_id:
@@ -434,11 +445,9 @@ def send(
                     event_id, change = calendar.create(p.event), "created"
             except SendError as e:
                 failure = failure or e
-                save_sent(store, _failed(row, p, str(e), now))
                 if isinstance(e, StopSending):
-                    for later in (x for x in wanted.values() if x.day >= p.day and x.key != k):
-                        save_sent(store, _failed(before.get(later.key), later, str(e), now))
-                    break
+                    stopped = e
+                save_sent(store, _failed(row, p, str(e), now))
                 continue
             counts[change] += 1
             first = row.sent_at if row and row.event_id and change == "updated" else now
@@ -463,13 +472,17 @@ def send(
         if callable(close):
             close()
     if not only:
-        in_window = sum(1 for p in plan.values() if p.day <= window_end)
+        # "Last send" counts what intervals.icu holds as planned, not what the plan wanted to send.
+        after = sent(store)
+        in_window = [p for p in plan.values() if p.day <= window_end]
         store.set_state(
             LAST_SEND_STATE,
             json.dumps(
                 {
                     "at": now.isoformat(),
-                    "workouts": in_window,
+                    "workouts": len(in_window),
+                    "sent": sum(1 for p in in_window if _on_calendar(after.get(p.key))),
+                    "error": str(failure) if failure is not None else None,
                     "first": today.isoformat(),
                     "last": window_end.isoformat(),
                 }
@@ -482,6 +495,11 @@ def send(
 
 def _replace(row: Sent, **changes: Any) -> Sent:
     return replace(row, **changes)
+
+
+def _on_calendar(row: Sent | None) -> bool:
+    """Sent, and as the plan has it now: a row whose last send or update failed doesn't count."""
+    return row is not None and row.event_id is not None and row.error is None
 
 
 def _failed(row: Sent | None, p: Planned, error: str, now: datetime) -> Sent:
@@ -565,6 +583,12 @@ def _first_sentence(error: str) -> str:
     return error.split(". ")[0].rstrip(".")
 
 
+def _all_sent(rows: list[Sent], p: Placement) -> bool:
+    """Every watch workout of the session is on the calendar: both the ride and the run of a brick."""
+    parts = {Sport.BIKE.value, Sport.RUN.value} if p.session.sport is Sport.BRICK else {""}
+    return parts <= {s.part for s in rows if _on_calendar(s)}
+
+
 def session_card(
     store: Store, monday: date, p: Placement, today: date, now: datetime, finished: bool
 ) -> WatchCard | None:
@@ -598,7 +622,7 @@ def session_card(
             "and copy it to the watch.",
             True,
         )
-    if ok:
+    if ok and (_all_sent(rows, p) or not ahead):
         first = when(min(s.sent_at or now for s in ok), now, tz)
         syncs = " Syncs the next time the watch connects." if ahead else ""
         updated = [s.updated_at for s in ok if s.updated_at]
@@ -641,7 +665,7 @@ def markers(store: Store, today: date) -> Callable[[date, Placement], Marker | N
         mine = [s for s in rows.values() if _of(s, monday, p.session.id)]
         if any(s.error for s in mine):
             return Marker("failed", "Failed", "Not sent: failed")
-        if mine and all(s.event_id for s in mine):
+        if _all_sent(mine, p):
             if any(s.updated_at for s in mine):
                 return Marker("sent", "", "Updated on watch")
             return Marker("sent", "", "On watch")
@@ -654,7 +678,9 @@ def markers(store: Store, today: date) -> Callable[[date, Placement], Marker | N
 class SettingsView:
     how: str
     key_last4: str | None
-    last_send: str | None  # "today 6:05: 8 workouts for Feb 16–22"
+    # "Last send today 6:05: 8 workouts for Feb 16–22", "Last send today 6:05: 7 of 9 workouts for Feb 16–22
+    # sent; intervals.icu turned the workout down (400)" or "Send failed today 6:05: intervals.icu refused the API key"
+    last_send: str | None
 
 
 def settings_view(store: Store, now: datetime) -> SettingsView:
@@ -670,8 +696,16 @@ def settings_view(store: Store, now: datetime) -> SettingsView:
             else f"{first:%b} {first.day} – {end:%b} {end.day}"
         )
         n = data["workouts"]
+        ok = data.get("sent", n)  # sends recorded before the count of accepted workouts
+        error = data.get("error")
         at = when(datetime.fromisoformat(data["at"]), now, store.settings().zone())
-        text = f"{at}: {n} workout{'s' if n != 1 else ''} for {span}"
+        if error and ok == 0:
+            text = f"Send failed {at}: {_first_sentence(error)}"
+        elif ok < n or error:
+            reason = f"; {_first_sentence(error)}" if error else ""
+            text = f"Last send {at}: {ok} of {n} workout{'s' if n != 1 else ''} for {span} sent{reason}"
+        else:
+            text = f"Last send {at}: {n} workout{'s' if n != 1 else ''} for {span}"
     return SettingsView(method(store), saved.last4 if saved else None, text)
 
 
