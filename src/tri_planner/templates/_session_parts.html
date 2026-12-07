@@ -52,8 +52,8 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro steps(w) -%}
-<ol class="steps-list"{% if w.profile %} style="margin-top: var(--s3)"{% endif %}>
+{% macro steps(w, with_profile=True) -%}
+<ol class="steps-list"{% if w.profile and with_profile %} style="margin-top: var(--s3)"{% endif %}>
   {% for s in w.steps %}
   <li class="s-{{ s.sport.value }}"><span class="phase">{{ s.part }}</span><div><div class="what">{{ s.what }}</div>{% if s.target %}<div class="target num">{{ s.target }}</div>{% endif %}</div>{% if s.zone %}<span class="zone{% if s.main %} hot{% endif %}">{{ s.zone }}</span>{% endif %}</li>
   {% endfor %}

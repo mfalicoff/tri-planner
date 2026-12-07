@@ -525,7 +525,10 @@ def slot_forecast(settings: Settings, forecast: Forecast | None, d: date, slot: 
     if chance:
         what = "snow" if snowing else "rain"
         line.append(f"{what} {chance}%")
-        rows.append((what.capitalize(), f"{chance}%"))
+        total = sum(h.snowfall if snowing else h.precipitation for h in hours)
+        unit = "cm" if snowing else "mm"
+        amount = "" if total <= 0 else f", under 1 {unit}" if total < 1 else f", {round(total)} {unit}"
+        rows.append((what.capitalize(), f"{chance}%{amount}"))
     line.append(f"wind {wind}")
     rows.append(("Wind", wind))
     return SlotForecast(

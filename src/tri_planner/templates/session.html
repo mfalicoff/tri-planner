@@ -10,8 +10,8 @@
 {% macro workout_card() -%}
 <section class="card s-{{ c.sport }}" aria-labelledby="workout-h">
   <div class="card-head"><h3 id="workout-h">Workout</h3>{% if c.workout.basis %}<span class="muted small num">{{ c.workout.basis }}</span>{% endif %}</div>
-  {{ parts.profile(c.workout, c.sport) }}
-  {{ parts.steps(c.workout) }}
+  {% if not c.result.status %}{{ parts.profile(c.workout, c.sport) }}{% endif %}
+  {{ parts.steps(c.workout, not c.result.status) }}
 </section>
 {%- endmacro %}
 
@@ -68,7 +68,7 @@
         <table class="table compare">
           <thead><tr><th></th><th class="num">Planned</th><th class="num">Done</th></tr></thead>
           <tbody>
-            {% for what, planned, done in compare %}<tr><td>{{ what }}</td><td class="num">{{ planned }}</td><td class="num">{{ done }}</td></tr>{% endfor %}
+            {% for what, planned, done, css in compare %}<tr><td>{{ what }}</td><td class="num">{{ planned }}</td><td class="num{% if css %} {{ css }}{% endif %}">{{ done }}</td></tr>{% endfor %}
           </tbody>
         </table>
       </div>
@@ -104,7 +104,7 @@
       </dl>
       <p class="small" style="margin-top: var(--s3)">
         {% if f.condition %}<span class="status status-partial"><i class="i i-alert" aria-hidden="true"></i>{{ f.condition }} forecast.</span>{% else %}<span class="status status-done"><i class="i i-check" aria-hidden="true"></i>Fine to {{ "run" if c.sport == "run" else "ride" }} outside.</span>{% endif %}
-        {% if f.days_out > sure_days %}Forecasts this far out are uncertain.{% endif %} The app checks again each evening at {{ replan_at }} in the last {{ sure_days }} days.
+        {% if f.days_out > sure_days %}Forecasts this far out are uncertain.{% endif %} The app moves it {{ indoors }} if the forecast crosses a limit, and checks again each evening at {{ replan_at }} in the last {{ sure_days }} days.
       </p>
     </section>
     {% endif %}
@@ -115,16 +115,18 @@
       <p class="small">{{ how }}</p>
     </section>
     {% endif %}
+    {% if not c.result.status and not c.forecast %}
     <section class="card" aria-labelledby="where-h">
       <div class="card-head"><h3 id="where-h">When and where</h3></div>
       <dl class="kv">
         <dt>Day</dt><dd>{{ day }}</dd>
-        <dt>Slot</dt><dd>{{ c.slot }}, {{ slot_times }}</dd>
-        <dt>Place</dt><dd>{{ c.place }}</dd>
+        <dt>Slot</dt><dd>{{ slot_hours }}</dd>
+        <dt>Place</dt><dd>{{ where }}</dd>
         {% if c.fuel and not c.fuel.card %}<dt>Fuelling</dt><dd>{{ c.fuel.summary }}</dd>{% endif %}
         <dt>Planned load</dt><dd class="num">{{ planned_tss }} TSS</dd>
       </dl>
     </section>
+    {% endif %}
   </div>
 </div>
 {% endblock %}
