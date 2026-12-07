@@ -331,7 +331,7 @@ def week_15() -> tuple[Schedule, WeekEdits]:
         FixedEvent(d, time(18), 180, FixedKind.ACTIVITY, "Hockey tournament", ActivityIntensity.HARD, legs=True)
         for d in (1, 3)
     ]
-    blocked = [FixedEvent(d, time(10), 600, FixedKind.BLOCKED, "Away") for d in (5, 6)]
+    blocked = [FixedEvent(d, time(9, 45), 615, FixedKind.BLOCKED, "Away") for d in (5, 6)]
     long_ride = _s("bike-1", BIKE, "Long ride", 195, key=True, long=True)
     schedule = Schedule(
         week_start=WEEK_15,
@@ -361,7 +361,7 @@ def week_15() -> tuple[Schedule, WeekEdits]:
     )
     edits = WeekEdits(
         activities=[Occurrence(activity="hockey-tournament", weekday=d, start=time(18), minutes=180) for d in (1, 3)],
-        blocked=[BlockedTime(weekday=d, start=time(10), end=time(20)) for d in (5, 6)],
+        blocked=[BlockedTime(weekday=d, start=time(9, 45), end=time(20)) for d in (5, 6)],
     )
     return schedule, edits
 

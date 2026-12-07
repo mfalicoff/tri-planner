@@ -20,8 +20,8 @@
 {% endblock %}
 {% block content %}
 {% if unplanned %}<p class="banner banner-info notice-line">This week was already over when training started in the app, so it was not planned.</p>{% endif %}
-{% if tracked %}
-<div class="card done-summary">
+{% if tracked and actuals.done_minutes and not editor %}
+<div class="card done-summary{% if draft and phone_view == 'draft' %} phone-hidden{% endif %}">
   <span><span class="hours num">{{ "%.1f"|format(actuals.done_minutes / 60) }}</span> <span class="muted">of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done</span></span>
   {% for sport, label, minutes in sport_minutes %}<span class="sport s-{{ sport }}"><span class="sport-dot"></span>{{ label }} {{ hm(minutes) }}{% if sport == "strength" %}, not counted{% endif %}</span>{% endfor %}
 </div>
@@ -54,7 +54,13 @@
 <div class="this-week{% if draft and phone_view == 'draft' %} phone-hidden{% endif %}{% if moving or editor %} phone-hidden{% endif %}">
 {% if draft %}<h2 class="grid-title">This week</h2>{% endif %}
 <div class="desktop-only">{{ week_table(grid, schedule, drop=not draft, menus=not draft) }}</div>
-{% if not draft %}<div class="legend desktop-only" aria-hidden="true">
+{% if editor %}
+{% elif changed_days and not draft %}
+<div class="legend desktop-only" aria-hidden="true">
+  <span><span class="swatch moved"></span>changed by the app, with the reason under Changes</span>
+  <span><i class="i i-edit"></i> windows changed for this week only</span>
+</div>
+{% elif not draft %}<div class="legend desktop-only" aria-hidden="true">
   <span><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span>
   <span><span class="badge badge-moderate">Moderate</span></span>
   <span><span class="badge badge-key"><i class="i i-key"></i>Key</span> matters most</span>
@@ -75,7 +81,8 @@
 </section>
 {% endif %}
 
-{% if not draft %}
+{#- While a day's windows are being changed, the page is the grid and its editor: Save or Cancel finish it. #}
+{% if not draft and not editor %}
 <section class="panels">
   {#- An overfull week leads with what else is on: that is where the fix is. #}
   {% if overfull %}{{ other_panel() }}{{ trade_panel() }}{{ changes_panel() }}{% else %}{{ changes_panel() }}{{ trade_panel() }}{{ other_panel() }}{% endif %}

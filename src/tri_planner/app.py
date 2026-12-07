@@ -987,7 +987,8 @@ def overfull(schedule, week: Week) -> dict | None:
     """The banner of a week that can't fit everything: what was dropped and what got shorter. None when it fits."""
     lines = [("Dropped", f"{lower_first(s.name)}, {duration(s.minutes)}") for s in schedule.dropped]
     for p in schedule.placements:
-        if p.shortened and p.minutes < p.session.minutes:
+        # A session made shorter by a change the week shows elsewhere (its mark, a row under Changes) isn't news.
+        if p.shortened and p.minutes < p.session.minutes and not p.mark:
             share = round(100 * p.minutes / p.session.minutes)
             what = f"{lower_first(p.session.name)}, {duration(p.session.minutes)} to {duration(p.minutes)} ({share}%)"
             lines.append(("Shortened", what))
