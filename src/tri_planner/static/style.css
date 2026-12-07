@@ -534,6 +534,7 @@ table.grid th .wx .i-storm, .oa .i-storm { --i: url("data:image/svg+xml,%3Csvg x
 .oa .rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; padding: var(--s2) 0; border-top: 1px solid var(--oa-line); }
 .oa .rows > li:first-child { border-top: 0; }
 .oa .rows p { margin: 0; }
+.oa-card.danger-zone { border-color: color-mix(in srgb, var(--oa-bad) 35%, var(--oa-line)); }
 .oa .danger-zone .notice { margin-bottom: var(--s3); }
 .oa .btn-danger { color: var(--oa-bad); border-color: color-mix(in srgb, var(--oa-bad) 45%, var(--oa-line)); }
 .oa .btn-danger.solid { background: var(--oa-bad); color: var(--oa-surface); border-color: var(--oa-bad); }
