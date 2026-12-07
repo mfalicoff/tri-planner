@@ -7,6 +7,8 @@ import json
 import logging
 import threading
 import zipfile
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -39,6 +41,8 @@ class FakeIntervals:
         self.events: dict[str, dict] = {}
         self.calls: list[tuple[str, str]] = []
         self.status: int | None = None  # answer every call with this status instead
+        # Answer some calls with an error status: (method, body) -> status, or None to handle the call.
+        self.refuse: Callable[[str, dict | None], int | None] | None = None
         self._next = 1000
         fake = self
 
@@ -65,6 +69,8 @@ class FakeIntervals:
                 path = self.path.split("?")[0]
                 length = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(length)) if length else None
+                if fake.refuse and (status := fake.refuse(self.command, body)):
+                    return self._reply(status, {"error": "nope"})
                 if self.command == "POST" and path == base:
                     fake._next += 1
                     event_id = str(fake._next)
@@ -171,7 +177,10 @@ def test_the_next_7_days_are_sent_once_and_left_alone_when_nothing_changed(tmp_p
     assert again.created == again.updated == again.removed == 0 and again.unchanged == n
     assert len(fake.calls) == calls
     last = json.loads(store.state(sw.LAST_SEND_STATE))
-    assert last["workouts"] == n and last["first"] == TODAY.isoformat()
+    assert last["workouts"] == last["sent"] == n and last["first"] == TODAY.isoformat() and last["error"] is None
+    assert last_send_text(store) == f"Last send today 7:00: {n} workouts for Jan 6–12"
+    mark = sw.markers(store, TODAY)
+    assert all(mark(day, p).long == "On watch" for day, p in window(store))
 
 
 def test_a_moved_session_is_updated_and_a_dropped_one_removed(tmp_path, fake):
@@ -238,6 +247,88 @@ def test_a_refused_key_fails_the_send_and_marks_the_sessions(tmp_path, fake):
     marker = sw.markers(store, TODAY)(day, p)
     assert (marker.css, marker.short, marker.long) == ("failed", "Failed", "Not sent: failed")
     assert week is not None
+
+
+def last_send_text(store, now=NOW + timedelta(hours=1)) -> str | None:
+    return sw.settings_view(store, now).last_send
+
+
+def test_a_refused_key_says_the_send_failed_and_nothing_shows_as_sent(tmp_path, fake):
+    store = connected_store(tmp_path, key="aWrongMadeUpKey9999")
+    with pytest.raises(sw.StopSending):
+        send(store, fake)
+    last = json.loads(store.state(sw.LAST_SEND_STATE))
+    assert last["sent"] == 0 and last["workouts"] == expected_events(store)
+    assert last_send_text(store) == "Send failed today 6:00: intervals.icu refused the API key"
+    # Today, the week and the session details read the same rows: no session shows as on the watch.
+    mark = sw.markers(store, TODAY)
+    for day, p in window(store):
+        assert mark(day, p).long == "Not sent: failed"
+        assert sw.session_card(store, monday_of(day), p, TODAY, NOW, False).state == "failed"
+
+
+def test_a_partial_failure_counts_only_what_intervals_accepted(tmp_path, fake):
+    store = connected_store(tmp_path)
+    day, ride = a_ride(store)
+    fake.refuse = lambda verb, body: (
+        400
+        if verb == "POST" and body["type"] == "Ride" and body["start_date_local"].startswith(day.isoformat())
+        else None
+    )
+    with pytest.raises(sw.SendError, match=r"turned the workout down \(400\)"):
+        send(store, fake)
+    n = expected_events(store)
+    assert len(fake.events) == n - 1
+    assert last_send_text(store) == (
+        f"Last send today 6:00: {n - 1} of {n} workouts for Jan 6–12 sent; intervals.icu turned the workout down (400)"
+    )
+    mark = sw.markers(store, TODAY)
+    for d, p in window(store):
+        refused = (d, p.session.id) == (day, ride.session.id)
+        assert mark(d, p).long == ("Not sent: failed" if refused else "On watch")
+        state = sw.session_card(store, monday_of(d), p, TODAY, NOW, False).state
+        assert state == ("failed" if refused else "sent")
+    # The next send sends the refused one and the count is whole again.
+    fake.refuse = None
+    send(store, fake, now=NOW + timedelta(hours=1))
+    assert len(fake.events) == n
+    assert last_send_text(store, NOW + timedelta(hours=2)) == f"Last send today 7:00: {n} workouts for Jan 6–12"
+    assert sw.markers(store, TODAY)(day, ride).long == "On watch"
+
+
+def test_a_key_refused_during_a_send_keeps_what_was_sent_before(tmp_path, fake):
+    store = connected_store(tmp_path)
+    posts: list[str] = []
+
+    def refuse(verb, body):
+        posts.append(verb)
+        return 401 if len(posts) > 3 else None
+
+    fake.refuse = refuse
+    with pytest.raises(sw.StopSending):
+        send(store, fake)
+    n = expected_events(store)
+    assert len(fake.events) == 3 and len(fake.calls) == 4  # nothing more is tried after the refusal
+    assert last_send_text(store) == (
+        f"Last send today 6:00: 3 of {n} workouts for Jan 6–12 sent; intervals.icu refused the API key"
+    )
+    mark = sw.markers(store, TODAY)
+    states = [mark(d, p).long for d, p in window(store)]
+    assert states.count("On watch") == 3 and states.count("Not sent: failed") == len(states) - 3
+
+
+def test_a_brick_is_on_the_watch_only_once_both_parts_are(tmp_path, fake):
+    store = connected_store(tmp_path)
+    day, ride = a_ride(store)
+    brick = replace(ride, session=replace(ride.session, sport=Sport.BRICK))
+    monday, sid = monday_of(day), ride.session.id
+    bike = sw.Sent(sw.key_of(monday, sid, "bike"), monday, sid, "bike", day, "1", "x", NOW, None, None, None)
+    sw.save_sent(store, bike)
+    assert sw.markers(store, TODAY)(day, brick).long == "Not sent yet"
+    assert sw.session_card(store, monday, brick, TODAY, NOW, False).state == "pending"
+    sw.save_sent(store, replace(bike, key=sw.key_of(monday, sid, "run"), part="run", event_id="2"))
+    assert sw.markers(store, TODAY)(day, brick).long == "On watch"
+    assert sw.session_card(store, monday, brick, TODAY, NOW, False).state == "sent"
 
 
 @pytest.mark.parametrize(
@@ -352,6 +443,8 @@ def test_settings_connects_intervals_and_shows_the_last_send(tmp_path, fake):
         html = c.get("/settings").text
         assert "Failing" in html and '<div class="error-detail">intervals.icu refused the API key.' in html
         assert "StopSending" not in html
+        # The changed workout wasn't sent, so the last send doesn't claim it.
+        assert "sent; intervals.icu refused the API key · " in html
         fake.key = KEY
         c.post("/settings/jobs/send-workouts/run")
         html = c.get("/settings").text

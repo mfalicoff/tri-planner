@@ -86,7 +86,7 @@
           <span class="hint">In intervals.icu: Settings, Developer settings. Connect intervals.icu to Garmin Connect there too, with planned workouts uploaded. Once saved, only its last 4 characters show.</span>
         </div>
       </form>
-      <p class="small">{% if wv.key_last4 %}Saved key ends in <span class="code">{{ wv.key_last4 }}</span> · {% endif %}{% if sending and wv.last_send %}Last send {{ wv.last_send }} · {% endif %}FIT files can always be downloaded from a session</p>
+      <p class="small">{% if wv.key_last4 %}Saved key ends in <span class="code">{{ wv.key_last4 }}</span> · {% endif %}{% if sending and wv.last_send %}{{ wv.last_send }} · {% endif %}FIT files can always be downloaded from a session</p>
     </div>
   </div>
 
