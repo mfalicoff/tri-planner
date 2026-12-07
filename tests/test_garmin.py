@@ -114,6 +114,14 @@ class FakeGarmin:
             "data": [{"calendarDate": d.isoformat(), "restingHeartRate": 48} for d in self._days(start_date, end_date)]
         }
 
+    def get_heart_rate_zones(self):
+        self._check()
+        self.calls.append(("zones",))
+        return [
+            {"sport": "DEFAULT", "lactateThresholdHeartRateUsed": 165, "maxHeartRateUsed": 188, "zone5Floor": 170},
+            {"sport": "CYCLING", "lactateThresholdHeartRateUsed": 158, "restingHeartRateUsed": 50},
+        ]
+
     def close(self):
         self.closed = True
 
@@ -415,3 +423,20 @@ def test_an_expired_key_says_so(tmp_path):
         client.post("/garmin/remind-later")
         page = client.get("/settings").text
     assert "Your Garmin key expired on November 30" in page and "Key expired" in page
+
+
+def test_sync_saves_heart_rate_zones_for_training_load(tmp_path):
+    from tri_planner import load
+
+    store = store_with_key(tmp_path)
+    garmin.sync(store, box(), lambda key: FakeGarmin(), TODAY, UTC)
+    zones = load.heart_rate_zones(store)
+    assert zones["default"].threshold() == 165
+    assert zones["bike"] == load.HeartRateZones(threshold_hr=158, resting_hr=50)
+
+    class NoZones(FakeGarmin):
+        def get_heart_rate_zones(self):
+            raise HttpError(status_code=404, method="GET", url="https://garmin.invalid/z", response_text="")
+
+    garmin.sync(store, box(), lambda key: NoZones(), TODAY, UTC)  # a failure keeps the saved zones
+    assert load.heart_rate_zones(store) == zones

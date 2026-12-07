@@ -421,3 +421,37 @@ table.season td.bar-col { position: relative; }
 .season-done .key { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; }
 .season-done .key::before { content: ""; width: 14px; height: 10px; border-radius: 2px; background: var(--done-bar); }
 .season-done .key.planned::before { background: #9aa0a6; }
+
+/* Season, fitness, fatigue and form (docs/design/screens/season.html) */
+.load-card { margin: 16px 0; --oa-chart-fitness: #4f46e5; --oa-chart-fatigue: #db2777; --oa-chart-form: #0891b2; --oa-chart-grid: #e6eaef; }
+@media (prefers-color-scheme: dark) {
+  .load-card { --oa-chart-fitness: #8b8ff9; --oa-chart-fatigue: #f472b6; --oa-chart-form: #22c4e4; --oa-chart-grid: #252b33; }
+}
+.load-card .load-now { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s3); max-width: 480px; margin-bottom: var(--s3); }
+.load-card .stat { display: flex; flex-direction: column; gap: 2px; }
+.load-card .stat .label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--oa-muted); }
+.load-card .stat .value { font-size: 1.375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.load-card .stat .value.fitness { color: var(--oa-chart-fitness); }
+.load-card .stat .value.fatigue { color: var(--oa-chart-fatigue); }
+.load-card .chart { display: block; width: 100%; height: auto; font-family: inherit; }
+.load-card .chart .grid { stroke: var(--oa-chart-grid); stroke-width: 1; }
+.load-card .chart .limit { stroke: var(--oa-bad); stroke-width: 1; stroke-dasharray: 3 3; }
+.load-card .chart .axis { fill: var(--oa-muted); font-size: 11px; }
+.load-card .chart .axis.strong { fill: var(--oa-ink); font-weight: 650; }
+.load-card .chart .today { stroke: var(--oa-accent); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.load-card .chart .fitness { fill: none; stroke: var(--oa-chart-fitness); stroke-width: 2.5; }
+.load-card .chart .fatigue { fill: none; stroke: var(--oa-chart-fatigue); stroke-width: 1.75; }
+.load-card .chart .future { stroke-dasharray: 5 4; opacity: 0.85; }
+.load-card .chart .form { fill: var(--oa-chart-form); }
+.load-card .chart .form.future { fill: color-mix(in srgb, var(--oa-chart-form) 40%, transparent); }
+.load-card .chart .form.low { fill: var(--oa-bad); }
+.load-card .key { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); font-size: 0.75rem; color: var(--oa-muted); margin-top: var(--s2); }
+.load-card .key > span { display: inline-flex; align-items: center; gap: 6px; }
+.load-card .key .sw { width: 16px; height: 10px; border-radius: 2px; background: var(--oa-chart-form); }
+.load-card .key .ln { width: 18px; height: 0; border-top: 2.5px solid var(--oa-muted); }
+.load-card .key .ln.fitness { border-color: var(--oa-chart-fitness); }
+.load-card .key .ln.fatigue { border-color: var(--oa-chart-fatigue); }
+.load-card .key .ln.dash { border-top-style: dashed; }
+.load-card .load-note { margin: var(--s2) 0 0; }
+@media (min-width: 900px) { .load-card .phone-only { display: none !important; } }
+@media (max-width: 899px) { .load-card .desktop-only { display: none !important; } }

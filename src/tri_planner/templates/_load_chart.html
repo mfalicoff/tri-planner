@@ -1,0 +1,13 @@
+{# One size of the fitness, fatigue and form chart (docs/design/screens/season.html). #}
+{% set f = c.frame %}
+<svg class="chart" viewBox="0 0 {{ f.width }} {{ f.height }}" role="img" aria-label="Fitness, fatigue and form: actual to today, projected to race day">
+{%- for gy, label in c.grid %}<line class="grid" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ gy }}" y2="{{ gy }}"/><text class="axis" x="{{ f.label_x }}" y="{{ gy|float + 4 }}" text-anchor="end">{{ label }}</text>{% endfor -%}
+<line class="grid" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ c.form_zero }}" y2="{{ c.form_zero }}"/><text class="axis" x="{{ f.label_x }}" y="{{ c.form_zero|float + 4 }}" text-anchor="end">form 0</text>
+<line class="limit" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ c.form_floor }}" y2="{{ c.form_floor }}"/><text class="axis" x="{{ f.label_x }}" y="{{ c.form_floor|float + 4 }}" text-anchor="end">{{ c.floor_label }}</text>
+{%- for b in c.bars %}<rect class="{{ b.cls }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ f.bar_width }}" height="{{ b.h }}"/>{% endfor -%}
+{% if c.fatigue %}<path class="fatigue" d="{{ c.fatigue }}"/>{% endif %}{% if c.fatigue_future %}<path class="fatigue future" d="{{ c.fatigue_future }}"/>{% endif %}
+{% if c.fitness %}<path class="fitness" d="{{ c.fitness }}"/>{% endif %}{% if c.fitness_future %}<path class="fitness future" d="{{ c.fitness_future }}"/>{% endif %}
+{% if c.today_x is not none %}<line class="today" x1="{{ c.today_x }}" x2="{{ c.today_x }}" y1="{{ f.top }}" y2="{{ f.bottom }}"/><text class="axis strong" x="{{ c.today_x|float + 4 }}" y="20">Today</text>{% endif %}
+<text class="axis strong" x="{{ f.right - 2 }}" y="20" text-anchor="end">Race</text>
+{%- for mx, label in c.months %}<text class="axis" x="{{ mx }}" y="{{ f.labels_y }}" text-anchor="middle">{{ label }}</text>{% endfor -%}
+</svg>

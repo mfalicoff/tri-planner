@@ -1,5 +1,5 @@
-"""Garmin sync through Garmin's Personal API: activities with their FIT files, and daily HRV, sleep, resting heart
-rate and body battery.
+"""Garmin sync through Garmin's Personal API: activities with their FIT files, daily HRV, sleep, resting heart
+rate and body battery, and the heart rate zones training load scores activities against.
 
 The athlete pastes a Personal API key into Settings. It is stored encrypted (``secret_box``) and shown only by its
 last 4 characters. An hourly job exchanges it for a bearer token (kept in memory only, never in a file), then pulls
@@ -30,6 +30,7 @@ from garmin_personal_api import (
     PersonalApiAuthenticator,
 )
 
+from . import load
 from .jobs import Job
 from .secret_box import SecretBox, SecretError, last4
 from .store import Activity, HealthDay, Store
@@ -60,6 +61,7 @@ class GarminApi(Protocol):
     def get_daily_sleep_summaries(self, start_date: date, end_date: date) -> Any: ...
     def get_daily_body_battery(self, start_date: date, end_date: date) -> Any: ...
     def get_daily_summaries(self, start_date: date, end_date: date) -> Any: ...
+    def get_heart_rate_zones(self) -> Any: ...
 
 
 Connect = Callable[[str], GarminApi]
@@ -164,6 +166,7 @@ def sync(store: Store, box: SecretBox | None, connect: Connect, today: date, tz:
         try:
             new = _sync_activities(store, client, start, today, tz)
             _sync_health(store, client, start, today)
+            _sync_heart_rate_zones(store, client)
         finally:
             close = getattr(client, "close", None)
             if callable(close):
@@ -270,6 +273,16 @@ def _sync_health(store: Store, client: GarminApi, start: date, end: date) -> Non
             if (day := _day(row)) is not None:
                 high, low = _body_battery_range(row)
                 store.save_health(HealthDay(SOURCE, day, body_battery_high=high, body_battery_low=low))
+
+
+def _sync_heart_rate_zones(store: Store, client: GarminApi) -> None:
+    """Garmin's heart rate zones, for training load. Keeps the saved ones if Garmin doesn't send any."""
+    try:
+        zones = load.parse_heart_rate_zones(client.get_heart_rate_zones())
+    except (HttpError, GarminPersonalApiError):
+        return
+    if zones:
+        load.save_heart_rate_zones(store, zones)
 
 
 def _chunks(start: date, end: date) -> Iterator[tuple[date, date]]:
