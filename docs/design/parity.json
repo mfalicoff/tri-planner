@@ -70,6 +70,13 @@
   "week/draft": {"verdict": "not-built", "note": "Not built yet: a draft week under the current week. The draft week is built by its own issue, after the training-windows build."},
   "week/not-kept": {"verdict": "not-built", "note": "Not built yet: a draft with a move it could not keep. The draft week is built by its own issue, after the training-windows build."},
   "week/apply": {"verdict": "not-built", "note": "Not built yet: the Apply confirmation. The draft week is built by its own issue, after the training-windows build."},
-  "week/discard": {"verdict": "not-built", "note": "Not built yet: the Discard confirmation. The draft week is built by its own issue, after the training-windows build."}
+  "week/discard": {"verdict": "not-built", "note": "Not built yet: the Discard confirmation. The draft week is built by its own issue, after the training-windows build."},
+  "settings/commute": {"verdict": "not-built", "note": "Not built yet: the commute in the Weekly routine. Commutes are built by their own issue, after the training-windows build."},
+  "session/commute": {"verdict": "not-built", "note": "Not built yet: a session in parts (commute legs and a remainder). Commutes are built by their own issue, after the training-windows build."},
+  "session/commute-whole": {"verdict": "not-built", "note": "Not built yet: a commute that is the day's whole session. Commutes are built by their own issue, after the training-windows build."},
+  "today/commute": {"verdict": "not-built", "note": "Not built yet: Today on a commute day. Commutes are built by their own issue, after the training-windows build."},
+  "today/commute-whole": {"verdict": "not-built", "note": "Not built yet: Today when the commute is the day's whole run. Commutes are built by their own issue, after the training-windows build."},
+  "week/commute": {"verdict": "not-built", "note": "Not built yet: the commute's rows on the week and a session in parts. Commutes are built by their own issue, after the training-windows build."},
+  "week/commute-off": {"verdict": "not-built", "note": "Not built yet: a commute that can't happen (skipped, weather). Commutes are built by their own issue, after the training-windows build."}
  }
 }
