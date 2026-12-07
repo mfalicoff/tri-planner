@@ -9,21 +9,37 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from .matching import WeekActuals, match_week, tri_minutes_by_week
 from .plan import Week, is_past, season, week_for
 from .planner import plan_week
 from .scheduler import Schedule
 from .store import Store
 
 
+def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
+    """The week's sessions against the activities synced for it."""
+    start = schedule.week_start
+    # A day either side, so every activity that started in the week in local time is read.
+    activities = store.activities_between(start - timedelta(days=1), start + timedelta(days=8))
+    return match_week(schedule, activities, store.settings().zone(), today, store.tracked_from())
+
+
+def done_minutes_by_week(store: Store) -> dict[date, int]:
+    """Swim, bike and run minutes done in each week of synced activities, by Monday."""
+    return tri_minutes_by_week(store.activities(), store.settings().zone())
+
+
 def solve_week(store: Store, week: Week, today: date) -> Schedule:
     settings = store.settings()
+    last_solve = store.schedule(week.start)
     schedule = plan_week(
         settings,
         week,
         store.edits(week.start),
-        last_solve=store.schedule(week.start),
+        last_solve=last_solve,
         previous_week=store.schedule(week.start - timedelta(days=7)),
         today=today,
+        actuals=actuals_for(store, last_solve, today) if last_solve is not None else None,
     )
     store.save_schedule(schedule)
     return schedule

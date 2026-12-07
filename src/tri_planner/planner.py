@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field, model_validator
 
 from .plan import Sport, Week, race_type, sessions_for
 from .scheduler import DayBefore, FixedEvent, FixedKind, Schedule, ScheduleRequest, solve
 from .settings import LEGACY_HOCKEY, Settings, SlotName
+
+if TYPE_CHECKING:
+    from .matching import WeekActuals
 
 
 class BlockedSlot(BaseModel):
@@ -119,8 +123,14 @@ def plan_week(
     previous_week: Schedule | None = None,
     today: date | None = None,
     weather: dict | None = None,
+    actuals: WeekActuals | None = None,
 ) -> Schedule:
-    """Solve one week. Days before `today` keep where the last solve put them."""
+    """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
+
+    `actuals` is the last solve matched against synced activities (`matching.match_week`). Days that are over
+    keep their sessions where they were, done, partly done or missed, and nothing new is placed there.
+    A session done today stays where it was done, so a re-solve later in the day doesn't move it.
+    """
     sessions = sessions_for(settings, week)
     first_open = 0
     locked: dict = {}
@@ -128,7 +138,9 @@ def plan_week(
         first_open = max(0, min(7, (today - week.start).days))
         ids = {s.id for s in sessions}
         locked = {
-            p.session.id: (p.day, p.slot) for p in last_solve.placements if p.day < first_open and p.session.id in ids
+            p.session.id: (p.day, p.slot)
+            for p in last_solve.placements
+            if p.session.id in ids and (p.day < first_open or (actuals is not None and actuals.session(p).done))
         }
     previous = {p.session.id: (p.day, p.slot) for p in last_solve.placements} if last_solve else {}
     request = ScheduleRequest(
