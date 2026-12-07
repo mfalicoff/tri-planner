@@ -206,7 +206,7 @@ def test_a_moved_session_is_updated_and_a_dropped_one_removed(tmp_path, fake):
     ghost = sw.Sent(
         f"{week.start.isoformat()}/run-99", week.start, "run-99", "", TODAY, event_id, "x", NOW, None, None, None
     )
-    sw._save(store, ghost)
+    sw.save_sent(store, ghost)
     result = send(store, fake, now=NOW + timedelta(hours=3))
     assert result.removed == 1 and event_id not in fake.events
     assert ghost.key not in sw.sent(store)
@@ -218,7 +218,7 @@ def test_a_workout_deleted_on_intervals_is_sent_again(tmp_path, fake):
     key, row = next(iter(sw.sent(store).items()))
     del fake.events[row.event_id]
     # Make it look changed, so it is sent again.
-    sw._save(store, sw._replace(row, fingerprint="old"))
+    sw.save_sent(store, sw._replace(row, fingerprint="old"))
     send(store, fake, now=NOW + timedelta(hours=1))
     assert sw.sent(store)[key].event_id != row.event_id and sw.sent(store)[key].event_id in fake.events
 
@@ -347,7 +347,7 @@ def test_settings_connects_intervals_and_shows_the_last_send(tmp_path, fake):
         fake.key = "anotherMadeUpKey0000"  # the key was revoked on intervals.icu
         store = c.app.state.store
         row = next(iter(sw.sent(store).values()))
-        sw._save(store, sw._replace(row, fingerprint="changed"))
+        sw.save_sent(store, sw._replace(row, fingerprint="changed"))
         c.post("/settings/jobs/send-workouts/run")
         html = c.get("/settings").text
         assert "Failing" in html and '<div class="error-detail">intervals.icu refused the API key.' in html

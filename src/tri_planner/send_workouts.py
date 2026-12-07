@@ -308,7 +308,7 @@ def sent(store: Store) -> dict[str, Sent]:
     }
 
 
-def _save(store: Store, row: Sent) -> None:
+def save_sent(store: Store, row: Sent) -> None:
     iso = lambda d: d.isoformat() if d else None  # noqa: E731
     with store.db:
         store.db.execute(
@@ -420,7 +420,7 @@ def send(
             if row and row.event_id and row.fingerprint == fp and not only:
                 counts["unchanged"] += 1
                 if row.error:
-                    _save(store, _replace(row, error=None, failed_at=None))
+                    save_sent(store, _replace(row, error=None, failed_at=None))
                 continue
             try:
                 if row and row.event_id:
@@ -433,15 +433,15 @@ def send(
                     event_id, change = calendar.create(p.event), "created"
             except SendError as e:
                 failure = failure or e
-                _save(store, _failed(row, p, str(e), now))
+                save_sent(store, _failed(row, p, str(e), now))
                 if isinstance(e, StopSending):
                     for later in (x for x in wanted.values() if x.day >= p.day and x.key != k):
-                        _save(store, _failed(before.get(later.key), later, str(e), now))
+                        save_sent(store, _failed(before.get(later.key), later, str(e), now))
                     break
                 continue
             counts[change] += 1
             first = row.sent_at if row and row.event_id and change == "updated" else now
-            _save(
+            save_sent(
                 store,
                 Sent(
                     k,
