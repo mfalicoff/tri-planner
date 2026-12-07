@@ -368,6 +368,9 @@ def test_settings_saves_the_key_and_shows_only_its_last_4_characters(tmp_path):
         assert KEY not in client.get("/api/jobs").text
 
 
+JOB_ORDER = ["Garmin sync", "Send workouts", "Forecast", "Evening re-plan"]
+
+
 def test_sync_status_shows_each_job_with_run_now(tmp_path):
     fake = FakeGarmin([activity(1, "running", TODAY)])
     with TestClient(app_with(tmp_path, fake)) as client:
@@ -381,6 +384,10 @@ def test_sync_status_shows_each_job_with_run_now(tmp_path):
         assert '<i class="i i-check" aria-hidden="true"></i>12:00</span>' in page
         assert "last sync 12:00 · 8 weeks of history loaded" in page
         assert client.post("/settings/jobs/nope/run").status_code == 404
+        # In the design's order: Garmin sync, Send workouts, Forecast, Evening re-plan
+        sync = page[page.index('id="sync"') :]
+        rows = [sync.index(f'<td class="strong">{label}</td>') for label in JOB_ORDER]
+        assert rows == sorted(rows)
 
 
 def test_a_failing_sync_shows_as_the_design_draws_it(tmp_path):
@@ -391,6 +398,8 @@ def test_a_failing_sync_shows_as_the_design_draws_it(tmp_path):
         page = client.get("/settings").text
     assert "Garmin sync has failed since 12:00" in page
     assert "No sync has worked yet." in page
+    # The banner opens the page, above its title, as states.html draws it
+    assert page.index("Garmin sync has failed since") < page.index("<h1>Settings</h1>")
     assert "Failing</span>" in page
     assert "Garmin refused the key (401). The key may have been revoked or replaced in Garmin Connect." in page
     assert "GarminSyncError" not in page

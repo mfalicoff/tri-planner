@@ -1,0 +1,14 @@
+{# Garmin sync is failing: the banner at the top of Settings (docs/design/screens/states.html, sync-failing). #}
+{% set gj = garmin_job %}
+{% set failing = garmin_key and gj and gj.failing %}
+{% if failing %}
+<div class="banner-slot">
+  <div class="banner banner-bad" role="status">
+    <i class="i i-alert" aria-hidden="true"></i>
+    <div class="banner-body">
+      <strong>Garmin sync has failed since {{ gj.failing_since or gj.last_at }}</strong>
+      <span>{% if gj.last_ok_at %}Last good sync {{ gj.last_ok_at }}.{% else %}No sync has worked yet.{% endif %} Today's activities and readiness are missing until it works again. The plan itself is fine.</span>
+    </div>
+  </div>
+</div>
+{% endif %}
