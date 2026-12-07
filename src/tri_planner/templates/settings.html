@@ -250,6 +250,17 @@
       <fieldset class="field"><legend class="label">{{ label }}</legend><div class="seg">{% for value, text in options %}<label><input type="radio" name="{{ name }}" value="{{ value }}"{% if value == current %} checked{% endif %}>{{ text }}</label>{% endfor %}</div></fieldset>
       {% endfor %}
       <div class="field"><label for="weight">Body weight</label><div class="input-group"><input class="input short" id="weight" name="body_weight" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(s.body_weight_kg) if s.body_weight_kg is not none else "" }}"><span class="unit">kg, used when no source sends it</span></div></div>
+      <div class="field"><label for="body-fat">Body fat <span class="muted">(optional)</span></label><div class="input-group"><input class="input short" id="body-fat" name="body_fat" type="number" min="3" max="60" step="0.1" value="{{ "%g"|format(s.body_fat_percent) if s.body_fat_percent is not none else "" }}"><span class="unit">%, for energy availability on Nutrition</span></div></div>
+      {% set st = s.sweat_test %}
+      <fieldset class="field sweat-test"><legend class="label">Sweat test <span class="muted">(optional)</span></legend>
+        <span class="hint">Weigh yourself before and after a session of an hour or more, without clothes, and note what you drank. It sets your fluid target during sessions{% if st %}: about {{ "%.1f"|format(st.litres_per_hour) }} L an hour now{% endif %}.</span>
+        <div class="sweat-fields">
+          <label>Before <span class="input-group"><input class="input short" name="sweat_before" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(st.before_kg) if st else "" }}"><span class="unit">kg</span></span></label>
+          <label>After <span class="input-group"><input class="input short" name="sweat_after" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(st.after_kg) if st else "" }}"><span class="unit">kg</span></span></label>
+          <label>Drank <span class="input-group"><input class="input short" name="sweat_drunk" type="number" min="0" max="10000" step="50" value="{{ st.drunk_ml if st else "" }}"><span class="unit">ml</span></span></label>
+          <label>Session <span class="input-group"><input class="input short" name="sweat_minutes" type="number" min="20" max="600" step="5" value="{{ st.minutes if st else "" }}"><span class="unit">min</span></span></label>
+        </div>
+      </fieldset>
     </div>
     <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
   </section>

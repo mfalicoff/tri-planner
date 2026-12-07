@@ -93,6 +93,10 @@ Nutrition supports the training; it never sets volume or prescribes a diet. Word
 | Practising race fuelling in long sessions | The gut can be trained to absorb more with fewer problems [22]. | Moderate |
 | Protein 1.6–2.0 g/kg, over 3–5 meals | Resistance-training gains level off around 1.6 g/kg, up to 2.2 suggested [23]. | Good |
 | Fluids 0.4–0.8 L/h, adjusted by sweat rate | Individual plans that keep losses under 2% of body weight [20, 24]; overdrinking risks low blood sodium. | Good |
+| Fluids from a sweat test: drink enough to keep a session's loss under 2% of body weight, and no more than the sweat rate | Weight before and after, plus what was drunk, estimates sweat loss [24]. | Good |
+| Energy balance from a resting estimate when no source sends expenditure: Cunningham (500 + 22 kcal/kg fat-free mass) with a body-fat percentage, otherwise about 24 kcal/kg, times 1.3 for daily living, plus the watch's training calories | Cunningham's equation suits athletes [42]; the daily-living factor and the per-kg figure are rules of thumb. MacroFactor's own expenditure estimate is used when the export has it. | Weak: an estimate |
+| Under-fuelling note: more than 500 kcal under expenditure on 3 of the last 7 days; after 3 weeks of that, it suggests a sports dietitian or doctor more firmly | Thresholds are judgment calls; low intake over weeks is what matters for REDs [26]. | Weak: rule of thumb |
+| Weight warning when the 7-day average falls more than 1% a week for two weeks | A common guide for limiting lean-mass loss in athletes [43]. | Moderate |
 | Low energy availability note under about 30 kcal/kg of fat-free mass | IOC consensus on relative energy deficiency in sport [25, 26]. The figure comes from short studies in women [27]; it is a guide, not a diagnostic cut-off, and is likely lower for men [26]. Never present it as a hard limit. | Concept good; number is a guide |
 
 ## Sources
@@ -138,3 +142,5 @@ Nutrition supports the training; it never sets volume or prescribes a diet. Word
 39. Peterman JE, Lim AC, Ignatz RI, Edwards AG, Byrnes WC (2015). Field-measured drag area is a key correlate of level cycling time trial performance. PeerJ 3:e1144. https://doi.org/10.7717/peerj.1144
 40. Plews DJ, Laursen PB, Stanley J, Kilding AE, Buchheit M (2013). Training adaptation and heart rate variability in elite endurance athletes: opening the door to effective monitoring. Sports Med 43(9):773–81. https://doi.org/10.1007/s40279-013-0071-8
 41. Buchheit M (2014). Monitoring training status with HR measures: do all roads lead to Rome? Front Physiol 5:73. https://doi.org/10.3389/fphys.2014.00073
+42. Cunningham JJ (1980). A reanalysis of the factors influencing basal metabolic rate in normal adults. Am J Clin Nutr 33(11):2372–4. https://doi.org/10.1093/ajcn/33.11.2372
+43. Garthe I, Raastad T, Refsnes PE, Koivisto A, Sundgot-Borgen J (2011). Effect of two different weight-loss rates on body composition and strength and power-related performance in elite athletes. Int J Sport Nutr Exerc Metab 21(2):97–104. https://doi.org/10.1123/ijsnem.21.2.97

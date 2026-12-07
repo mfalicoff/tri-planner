@@ -399,6 +399,20 @@ class FinishedWeek(BaseModel):
     recovery: bool = False
 
 
+class SweatTest(BaseModel):
+    """Body weight before and after one session, and what was drunk during it: a personal sweat rate."""
+
+    before_kg: float = Field(ge=20, le=300)
+    after_kg: float = Field(ge=20, le=300)
+    drunk_ml: int = Field(default=0, ge=0, le=10000)
+    minutes: int = Field(ge=20, le=600)
+
+    @property
+    def litres_per_hour(self) -> float:
+        """Sweat lost per hour: the weight lost plus what was drunk (1 kg of sweat is about 1 L)."""
+        return max(self.before_kg - self.after_kg + self.drunk_ml / 1000, 0) / (self.minutes / 60)
+
+
 class Settings(BaseModel):
     race_name: str = "Half Ironman"
     race_date: date = date(2027, 6, 20)
@@ -448,6 +462,10 @@ class Settings(BaseModel):
     location: Location | None = None
     # Used when no data source sends a weight.
     body_weight_kg: float | None = Field(default=None, ge=20, le=300)
+    # Optional, for energy availability on the Nutrition page (per kg of fat-free mass).
+    body_fat_percent: float | None = Field(default=None, ge=3, le=60)
+    # Optional, for a personal fluid target during sessions.
+    sweat_test: SweatTest | None = None
     # Weeks that were over when the plan last changed, kept as they were, oldest first.
     finished_weeks: list[FinishedWeek] = Field(default_factory=list)
     # Thresholds from the athlete's tests, all optional (see `zones.py` and `load.py`). Paces are stored in

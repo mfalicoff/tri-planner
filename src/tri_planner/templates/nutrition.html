@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nutrition · Tri Planner</title>
+  <link rel="stylesheet" href="/static/tokens.css">
+  <link rel="stylesheet" href="/static/nutrition.css">
+</head>
+<body>
+{# docs/design/screens/nutrition.html #}
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="/settings" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="/"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="/season"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="/nutrition" aria-current="page"><i class="i i-nutrition"></i>Nutrition</a>
+</nav>
+<main class="page">
+  {% include "_garmin_expiry.html" %}
+{% if p.empty %}
+  <div class="page-head">
+    <div>
+      <h1>Nutrition</h1>
+      <p>Last 4 weeks</p>
+    </div>
+  </div>
+  <div class="grid grid-main">
+    <section class="card empty" aria-labelledby="empty-h">
+      <span class="light"><i class="i i-nutrition"></i></span>
+      <h2 id="empty-h">No nutrition data yet</h2>
+      <p class="muted lead">Connect a source to compare what you eat with what you burn and see your weight trend. The plan works the same without it.</p>
+      <div class="stack options">
+        <div class="option card">
+          <span class="sport-icon"><i class="i i-link"></i></span>
+          <div class="grow"><div class="strong">Apple Health, through Health Auto Export</div><p class="small muted">Calories, carbohydrate, protein, fat and weight, every hour from your iPhone.</p></div>
+          <a class="btn btn-sm" href="/settings#sources">Set up</a>
+        </div>
+        <div class="option card">
+          <span class="sport-icon"><i class="i i-file"></i></span>
+          <div class="grow"><div class="strong">MacroFactor export</div><p class="small muted">Upload the .xlsx file: intake, expenditure, weight and strength workouts.</p></div>
+          <a class="btn btn-sm" href="/settings#macrofactor">Upload</a>
+        </div>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="targets-empty">
+      <div class="card-head"><h3 id="targets-empty"><i class="i i-fuel"></i>Targets still work</h3></div>
+      {% if p.today %}
+      <p class="small">With your weight from Settings ({{ "%g"|format(p.weight_kg) }} kg), the app still shows daily targets on Today and fuelling on long sessions.</p>
+      <div class="stats targets">
+        <div class="stat"><span class="label">Carbohydrate</span><span class="value num">{{ p.today.carbs_g[0] }}–{{ p.today.carbs_g[1] }} <small>g</small></span></div>
+        <div class="stat"><span class="label">Protein</span><span class="value num">{{ p.today.protein_g[0] }}–{{ p.today.protein_g[1] }} <small>g</small></span></div>
+      </div>
+      {% else %}
+      <p class="small">Add your body weight in <a href="/settings#location">Settings</a> and the app shows daily carbohydrate and protein targets and fuelling on long sessions.</p>
+      {% endif %}
+    </section>
+  </div>
+{% else %}
+  <div class="page-head">
+    <div>
+      <h1>Nutrition</h1>
+      <p>Last 4 weeks · {{ p.first.strftime("%B") }} {{ p.first.day }} – {{ p.last.strftime("%B") }} {{ p.last.day }}</p>
+    </div>
+    <span class="muted small">{{ p.sources }}{% if p.updated %} · {{ p.updated }}{% endif %}</span>
+  </div>
+
+  {% for w in [p.warning, p.weight_warning] if w %}
+  <div class="banner banner-warn" role="status">
+    <i class="i i-alert"></i>
+    <div class="banner-body">
+      <strong>{{ w.title }}</strong>
+      <span>{{ w.body }}</span>
+    </div>
+  </div>
+  {% endfor %}
+
+  {% if p.stats %}
+  <div class="stats top">
+    {% for s in p.stats %}
+    <div class="card stat"><span class="label">{{ s.label }}</span><span class="value num">{{ s.value }} <small>{{ s.unit }}</small></span>{% if s.note %}<span class="muted small">{{ s.note }}</span>{% endif %}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="stack">
+    <section class="card" aria-labelledby="bal-h">
+      <div class="card-head"><h3 id="bal-h">Energy balance</h3><span class="muted small">{{ p.balance_note }}</span></div>
+      {% if p.charts.balance_desktop %}
+      {% for size in ("desktop", "phone") %}{% set c = p.charts["balance_" ~ size] %}{% set f = c.f %}
+      <div class="{{ size }}-only">
+<svg class="chart" viewBox="0 0 {{ f.width }} {{ f.height }}" role="img" aria-label="Energy balance per day, last 4 weeks">
+{%- for g in c.grid %}<line class="{{ 'limit' if g.limit else 'grid' }}" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text class="axis" x="{{ f.label_x }}" y="{{ g.y|float + 4 }}" text-anchor="end">{{ g.label }}</text>{% endfor -%}
+{%- for b in c.bars %}<rect class="bal{{ ' low' if b.low }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ f.bar_width }}" height="{{ b.h }}" rx="1.5"/>{% endfor -%}
+{%- for l in c.labels %}<text class="axis" x="{{ l.x }}" y="{{ f.labels_y }}" text-anchor="{{ l.anchor }}">{{ l.text }}</text>{% endfor -%}
+</svg>
+      </div>
+      {% endfor %}
+      <div class="key">
+        <span><span class="sw bal"></span>Daily balance</span>
+        <span><span class="sw low"></span>More than 500 kcal under</span>
+      </div>
+      {% else %}
+      <p class="small muted">No calories logged in the last 4 weeks{% if not p.weight_kg %}, and no body weight for the resting estimate: add it in <a href="/settings#location">Settings</a>{% endif %}.</p>
+      {% endif %}
+    </section>
+    <div class="grid grid-2">
+      <section class="card" aria-labelledby="carb-h">
+        <div class="card-head"><h3 id="carb-h">Carbohydrate</h3>{% if p.carbs_note %}<span class="muted small num">{{ p.carbs_note }}</span>{% endif %}</div>
+        {% if p.charts.carbs_desktop %}
+        {% for size in ("desktop", "phone") %}{% set c = p.charts["carbs_" ~ size] %}{% set f = c.f %}
+        <div class="{{ size }}-only">
+<svg class="chart" viewBox="0 0 {{ f.width }} {{ f.height }}" role="img" aria-label="Carbohydrate per day against the target range">
+{%- for g in c.grid %}<line class="grid" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text class="axis" x="{{ f.label_x }}" y="{{ g.y|float + 4 }}" text-anchor="end">{{ g.label }}</text>{% endfor -%}
+{%- for b in c.bands %}<rect class="band" x="{{ b.x }}" y="{{ b.y }}" width="{{ f.bar_width }}" height="{{ b.h }}"/>{% endfor -%}
+{%- for d in c.dots %}<circle class="carb{{ ' low' if d.low }}" cx="{{ d.cx }}" cy="{{ d.cy }}" r="{{ f.dot }}"/>{% endfor -%}
+{%- for l in c.labels %}<text class="axis" x="{{ l.x }}" y="{{ f.labels_y }}" text-anchor="{{ l.anchor }}">{{ l.text }}</text>{% endfor -%}
+</svg>
+        </div>
+        {% endfor %}
+        <div class="key">
+          <span><span class="sw band"></span>Target (higher around long sessions)</span>
+          <span><span class="dt eaten"></span>Eaten</span>
+          <span><span class="dt under"></span>Under target</span>
+        </div>
+        {% else %}
+        <p class="small muted">No carbohydrate logged in the last 4 weeks.</p>
+        {% endif %}
+      </section>
+      <section class="card" aria-labelledby="w-h">
+        <div class="card-head"><h3 id="w-h">Body weight</h3>{% if p.weight_note %}<span class="muted small num">{{ p.weight_note }}</span>{% endif %}</div>
+        {% if p.charts.weight_desktop %}
+        {% for size in ("desktop", "phone") %}{% set c = p.charts["weight_" ~ size] %}{% set f = c.f %}
+        <div class="{{ size }}-only">
+<svg class="chart" viewBox="0 0 {{ f.width }} {{ f.height }}" role="img" aria-label="Body weight and its 7-day trend">
+{%- for g in c.grid %}<line class="grid" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text class="axis" x="{{ f.label_x }}" y="{{ g.y|float + 4 }}" text-anchor="end">{{ g.label }}</text>{% endfor -%}
+{%- for d in c.dots %}<circle class="wdot" cx="{{ d.cx }}" cy="{{ d.cy }}" r="{{ f.dot }}"/>{% endfor -%}
+{% if c.trend %}<path class="wtrend" d="{{ c.trend }}"/>{% endif %}
+{%- for l in c.labels %}<text class="axis" x="{{ l.x }}" y="{{ f.labels_y }}" text-anchor="{{ l.anchor }}">{{ l.text }}</text>{% endfor -%}
+</svg>
+        </div>
+        {% endfor %}
+        <div class="key">
+          <span><span class="dt weighed"></span>Daily weigh-in</span>
+          <span><span class="ln"></span>7-day average</span>
+        </div>
+        <p class="small muted note">A warning shows when it drops more than 1% a week for two weeks.</p>
+        {% else %}
+        <p class="small muted">No weigh-ins in the last 4 weeks.</p>
+        {% endif %}
+      </section>
+    </div>
+    {% if p.macros %}
+    <section class="card" aria-labelledby="macro-h">
+      <div class="card-head"><h3 id="macro-h">Daily average against targets</h3>{% if p.weight_kg %}<span class="muted small">at {{ "%g"|format(p.weight_kg) }} kg</span>{% endif %}</div>
+      {% for m in p.macros %}
+      <div class="macro-row"><span class="strong">{{ m.name }}</span><div class="meter{{ ' band' if m.range }}">{% if m.range %}<span class="range" style="left: {{ m.range[0] }}%; width: {{ m.range[1] }}%"></span>{% endif %}<span class="eaten" style="width: {{ [m.value, 100]|min }}%"></span></div><span class="num">{{ m.text }}</span></div>
+      {% endfor %}
+      {% if p.availability %}
+      <div class="macro-row"><span class="strong">Energy availability</span><span class="small muted">7-day average, intake minus training per kg of fat-free mass</span><span class="num">{{ p.availability.value }} kcal/kg</span></div>
+      {% if p.availability.low %}<p class="small availability-note">That's under about 30 kcal per kg of fat-free mass, which research links with low energy availability. It's a rough guide from studies mostly in women, not a diagnosis. If it stays low, a sports dietitian can check.</p>{% endif %}
+      {% endif %}
+      <p class="xsmall muted note">Targets are general sports-nutrition guidance, not medical advice.</p>
+    </section>
+    {% endif %}
+  </div>
+{% endif %}
+</main>
+</div>
+</body>
+</html>
