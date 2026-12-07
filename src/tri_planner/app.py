@@ -1251,7 +1251,12 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week], today: 
         assumes.append(f"the run at {round(effort.run_threshold * 100)}% of threshold pace")
     missing = [sport.value for sport in result.missing()]
     tested = thresholds_test(settings, weeks)
+    goal = goal_view(settings, race, weeks, today, check)
     return {
+        # Each leg's goal, the race-pace targets and the improvement the realism check allows show only when a leg
+        # is behind its goal: on track, the race-pace targets are the paces in the table and the total's goal says
+        # the rest, as the design draws it.
+        "goal_detail": any(r["behind"] for r in rows) or bool(goal["out_of_reach"]),
         "rows": rows,
         "total": format_goal(total),
         "km": format_km(race.km),
@@ -1262,7 +1267,7 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week], today: 
         "assumes": _join(assumes),
         "missing": _join(missing),
         "missing_count": len(missing),
-        **goal_view(settings, race, weeks, today, check),
+        **goal,
     }
 
 
