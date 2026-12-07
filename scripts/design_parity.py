@@ -221,6 +221,18 @@ class _Server:
         self.thread.join()
 
 
+def _fit_viewport_to_page(page, size: dict) -> None:
+    """Make the viewport as tall as the page before the full-page capture, so it compares like the renders.
+
+    The phone tab bar is sticky at the bottom of the screen. In the renders it sits after the content, at the end of
+    the page; in a full-page capture of a page taller than the screen, Chromium leaves it where the first screen
+    ends, over the middle of the page. With the viewport as tall as the page, the bar sits at the end, as drawn.
+    """
+    height = page.evaluate("Math.ceil(document.documentElement.scrollHeight)")
+    if height > size["height"]:
+        page.set_viewport_size({"width": size["width"], "height": height})
+
+
 def capture(states: list[State], out: Path) -> dict[str, Path]:
     """Screenshots of every state in every variant: {"<screen>/<state>/<variant>": path}."""
     import design_scenario
@@ -262,10 +274,12 @@ def capture(states: list[State], out: Path) -> dict[str, Path]:
                                 if s.screen in SIGNED_OUT and signed_in:
                                     context.clear_cookies()
                                     signed_in = False
+                                page.set_viewport_size({"width": size["width"], "height": size["height"]})
                                 page.goto(f"{base}{s.path}")
                                 if s.action:
                                     s.action(page)
                                 page.evaluate("document.fonts.ready")
+                                _fit_viewport_to_page(page, size)
                                 path = out / s.screen / f"{s.state}-{width}-{appearance}-app.png"
                                 path.parent.mkdir(parents=True, exist_ok=True)
                                 page.screenshot(path=path, full_page=True, animations="disabled")
