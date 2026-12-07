@@ -1,4 +1,5 @@
 # Tri Planner on a home server: `docker compose up -d`, then open http://<host>:8000.
+# The whole guide, with the server secret, backups and upgrades: docs/self-hosting.md.
 services:
   tri-planner:
     image: ghcr.io/mfalicoff/tri-planner:latest
@@ -10,7 +11,8 @@ services:
       # The SQLite database: settings, edits and solved weeks.
       - tri-planner-data:/data
       # Secret files in ./secrets on the host, mounted read-only. secret.key encrypts the keys
-      # entered in Settings (the Garmin key); never put it in the database or in this file.
+      # entered in Settings (the Garmin and intervals.icu keys); it must be readable by uid 10001. Never put
+      # it in the database or in this file.
       - ./secrets:/run/secrets/tri-planner:ro
     environment:
       TRI_PLANNER_SECRET_KEY_FILE: /run/secrets/tri-planner/secret.key

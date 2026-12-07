@@ -1,0 +1,323 @@
+# Self-hosting Tri Planner
+
+Tri Planner is one container with one SQLite file. This guide covers running it on a home server with Docker
+Compose or Podman, the server secret, connecting Garmin, intervals.icu and Apple Health, what leaves the server,
+and backing up, restoring and upgrading.
+
+One instance is for one athlete. Every data source is optional: with none, Tri Planner is still a complete
+planner.
+
+- [Run it](#run-it)
+- [The server secret: `TRI_PLANNER_SECRET_KEY`](#the-server-secret-tri_planner_secret_key)
+- [First run and signing in](#first-run-and-signing-in)
+- [Reaching it from your phone](#reaching-it-from-your-phone)
+- [Garmin](#garmin)
+- [Workouts on the watch: intervals.icu or FIT files](#workouts-on-the-watch-intervalsicu-or-fit-files)
+- [Apple Health, through Health Auto Export](#apple-health-through-health-auto-export)
+- [MacroFactor and other strength logs](#macrofactor-and-other-strength-logs)
+- [Weather, and what leaves the server](#weather-and-what-leaves-the-server)
+- [Where data lives](#where-data-lives)
+- [Back up and restore](#back-up-and-restore)
+- [Upgrade](#upgrade)
+- [Settings reference](#settings-reference)
+- [Troubleshooting](#troubleshooting)
+
+## Run it
+
+You need Docker with Compose, or Podman with a Compose provider, and a copy of this repository.
+
+```bash
+git clone https://github.com/mfalicoff/tri-planner.git
+cd tri-planner
+
+# The server secret (see the next section). The container user (uid 10001) must be able to read it.
+mkdir -p secrets
+openssl rand -base64 48 > secrets/secret.key
+sudo chown 10001 secrets/secret.key && sudo chmod 400 secrets/secret.key
+# Rootless Podman instead:
+#   podman unshare chown 10001 secrets/secret.key && podman unshare chmod 400 secrets/secret.key
+
+docker compose up -d --build     # builds the image from this checkout
+```
+
+Open `http://<server>:8000`. The first page is the setup (see [First run](#first-run-and-signing-in)).
+
+- `TRI_PLANNER_PUBLISH=8080 docker compose up -d` serves on another host port. The container always listens on
+  8000.
+- The container runs as a non-root user (`tri`, uid 10001) and reports its health from `/healthz`.
+- With Podman, build with `podman build --format docker -t ghcr.io/mfalicoff/tri-planner:latest .` so the
+  image keeps its health check, then `docker compose up -d`.
+
+Every push to `master` also publishes `ghcr.io/mfalicoff/tri-planner:latest` (and a `sha-<commit>` tag). Pulling
+it needs read access to the package (`docker login ghcr.io` with a GitHub token that has `read:packages`). If you
+have it, `docker compose pull && docker compose up -d` uses the published image instead of building.
+
+### Without containers (Nix or uv)
+
+For development, or to try it without Docker:
+
+```bash
+nix develop                      # Python 3.12, uv and Chromium; runs uv sync. Or install uv and run uv sync.
+export TRI_PLANNER_SECRET_KEY="$(openssl rand -base64 48)"   # keep it: see the next section
+uv run tri-planner               # http://127.0.0.1:8000
+```
+
+`TRI_PLANNER_DB` sets the SQLite file (default `data/tri-planner.db`) and `TRI_PLANNER_HOST` and
+`TRI_PLANNER_PORT` where it listens (default `127.0.0.1:8000`).
+
+## The server secret: `TRI_PLANNER_SECRET_KEY`
+
+The Garmin and intervals.icu API keys you paste in Settings are encrypted before they are stored. The key that
+encrypts them is the server secret, which the database never holds. A copy of the database without the secret
+doesn't reveal your API keys.
+
+**Generate it** once, with at least 32 characters:
+
+```bash
+openssl rand -base64 48
+```
+
+**Give it to the app** in one of two ways:
+
+- `TRI_PLANNER_SECRET_KEY_FILE`: a file that holds it. `compose.yaml` mounts `./secrets` read-only at
+  `/run/secrets/tri-planner` and reads `secret.key` from there. The file must be readable by uid 10001 (see
+  [Run it](#run-it)). Surrounding whitespace, such as the trailing newline `openssl` writes, is ignored.
+- `TRI_PLANNER_SECRET_KEY`: the value itself, in an environment variable. It wins over the file.
+
+Without a secret, everything works except saving an API key: the key fields in **Settings → Data sources** say
+"Set TRI_PLANNER_SECRET_KEY on the server to save a key".
+
+**Keep it** somewhere other than your database backups, for example in a password manager. Backups of the
+database and of the secret should not sit together, or the encryption protects nothing.
+
+**If it is lost or changed**, nothing else is lost: the plan, settings, synced history, the password and the
+Health Auto Export token don't use it. Only the saved Garmin and intervals.icu keys become unreadable:
+
+- Garmin sync and sending workouts stop. Each shows **Failing** in **Settings → Data sources** with "A saved
+  secret can't be read: TRI_PLANNER_SECRET_KEY has changed since it was saved." The Garmin banner says the sync
+  has failed; the plan itself is fine.
+- To recover, set the new secret, restart the app, and paste both keys again in Settings. If you don't have the
+  Garmin key anymore, create a new one in Garmin Connect.
+
+Changing the secret on purpose (rotating it) works the same way: set the new one, restart, paste the keys again.
+
+## First run and signing in
+
+A new instance opens on a short setup: race, start and hours, sports and strength, weekly routine, facilities and
+their opening hours, other activities, and location and units. Nothing is saved until the last step, where you
+check the plan, choose a password (at least 12 characters) and create the plan. Until a password exists, the setup
+is open to anyone who can reach the app, so **finish it before you expose the app** to the internet. Settings
+can run the setup again later; answers you don't change stay.
+
+Every page, form and API call needs you to sign in. Only `/healthz`, the sign-in page and the Health Auto Export
+endpoint (which checks its own token) are open. A browser stays signed in for 30 days.
+
+To set or change the password from the server (this signs every browser out):
+
+```bash
+docker compose exec tri-planner tri-planner set-password          # asks twice
+echo "$PASSWORD" | docker compose exec -T tri-planner tri-planner set-password --stdin
+uv run tri-planner set-password                                   # without containers
+```
+
+Session cookies are signed with `session.key`, created next to the database on first start (`/data/session.key`
+in the container; `TRI_PLANNER_SESSION_KEY_FILE` names another file). If it is lost, a new one is created and
+browsers sign in again; nothing else changes.
+
+If an identity proxy (Authelia, Authentik, oauth2-proxy and the like) already signs you in, set
+`TRI_PLANNER_TRUSTED_USER_HEADER` to the header it sets, for example `Remote-User`. Any request with that header is
+signed in, so use it only when the app can be reached through that proxy alone and the proxy strips the header
+from incoming requests.
+
+## Reaching it from your phone
+
+You'll use Tri Planner from a phone's browser, and Health Auto Export posts to it from the iPhone. Two common ways:
+
+- **Home network only.** `http://<server's address>:8000` works while the phone is on the same network. Health
+  Auto Export then only delivers at home.
+- **A tunnel or reverse proxy with HTTPS**, such as Tailscale (the phone runs the Tailscale app), Cloudflare
+  Tunnel, or Caddy or nginx with a certificate. This works away from home.
+
+Behind a reverse proxy, pass the original `Host` (or `X-Forwarded-Host`) and set `X-Forwarded-Proto: https`. The
+app uses them to mark the session cookie secure, to check that forms come from its own site, and to show the
+Health Auto Export URL in Settings. If an access gate sits in front (Cloudflare Access, an identity proxy), let
+`POST /api/health` through it: Health Auto Export can't sign in, and the endpoint checks its own token.
+
+## Garmin
+
+Garmin sync is optional. It brings activities (with their FIT files, for training load and planned-against-done)
+and daily HRV, sleep, resting heart rate and body battery (for readiness).
+
+1. Set the [server secret](#the-server-secret-tri_planner_secret_key) first.
+2. In Garmin Connect, create a Personal API key (under Personal API) and copy it.
+3. In Tri Planner, open **Settings → Data sources → Garmin**, paste the key and press **Save key**. If Garmin
+   Connect shows an expiry date next to the key and the key doesn't carry one itself, enter it under **Key expires
+   on**.
+
+![Settings, Data sources: Garmin connected, workouts sent through intervals.icu, Health Auto Export receiving](images/data-sources.png)
+
+From then on only the key's last 4 characters show. The first sync goes back 8 weeks; after that the app syncs
+every hour. **Settings → Sync status** lists each background job's last and next run, with **Run now**.
+
+**When the key expires.** Two weeks before, a banner on every page says when, with **Remind me in 3 days**, and
+the Garmin row shows **Key expires soon**. Create a new key in Garmin Connect and paste it over the old one;
+syncing works as usual until the day it expires. After that, or if the key is revoked, the sync fails with "Garmin
+refused the key (401)", Garmin shows **Failing** in Settings and a banner says since when. Today's activities and
+readiness are missing until a new key is saved; the plan keeps working.
+
+Garmin's Personal API only reads, so planned workouts reach the watch another way (next section).
+
+## Workouts on the watch: intervals.icu or FIT files
+
+Planned swim, bike and run sessions can go to the Garmin watch, with their steps and targets in your watts, paces
+or heart rate. Strength and other activities are not sent. Pick one way under **Settings → Data sources → Send
+workouts to Garmin**:
+
+- **intervals.icu** (automatic). In intervals.icu, connect your Garmin account with planned workouts uploaded, then
+  copy the API key from Settings, Developer settings. Choose **intervals.icu** in Tri Planner, paste the key and
+  press **Save**. The key is encrypted with the server secret like the Garmin key. The app sends the next 7 days
+  every day at 6:00 and after every re-plan, updating workouts the plan moved and removing ones it dropped; past
+  days are never touched. Each session's page shows whether its workout was sent, with **Send now**.
+- **FIT files only.** Nothing is sent anywhere. Each swim, bike and run session's page has **Download FIT file**,
+  a workout file you can copy to the watch or import into Garmin Connect.
+
+The FIT download works in both modes.
+
+## Apple Health, through Health Auto Export
+
+[Health Auto Export](https://help.healthyapps.dev/en/health-auto-export/automations/rest-api) is an iPhone app
+that posts Apple Health data to a URL. Tri Planner uses it for daily calories, carbohydrate, protein, fat and body
+weight (from MacroFactor or any app that writes them to Apple Health). It is optional.
+
+1. In Tri Planner, open **Settings → Data sources → Apple Health**. Copy the **URL** (`https://<your
+   host>/api/health`) and press **Create token**. Copy the token now: it is shown once, and afterwards only its
+   last 4 characters.
+2. In Health Auto Export, add a **REST API** automation:
+   - URL: the one you copied. It must be reachable from the phone (see
+     [Reaching it from your phone](#reaching-it-from-your-phone));
+   - export format JSON, data type Health Metrics;
+   - metrics: Dietary Energy, Carbohydrates, Protein, Total Fat, and Weight & Body Mass (others are ignored);
+   - header `Authorization` with the value `Bearer `, a space, then the token;
+   - Summarize Data on, Time Grouping by day, so each request carries whole days;
+   - run it every hour or so. Posting a day again replaces that day's values for the metrics sent, so overlapping
+     exports are harmless.
+3. Once data arrives, the row shows **Receiving** and "Last data" with the time.
+
+iOS lets apps read Health data only while the phone is unlocked, so exports arrive when you use the phone.
+Kilojoules, pounds and milligrams are converted. A wrong or missing token gets `401`. **New token** stops the
+old one; only the token's SHA-256 hash is stored, so the server secret isn't involved.
+
+## MacroFactor and other strength logs
+
+Under **Settings → Data sources → MacroFactor export**, upload MacroFactor's `.xlsx` data export: strength
+workouts with their sets (matched to the day's planned strength session, and counted toward training load whether
+planned or not), leg sets and volume per day from the muscle-group sheets, and each day's expenditure estimate,
+trend weight, scale weight, intake and steps. Importing an export that overlaps an earlier one replaces the
+overlapping days. Units come from the column headers and are stored in metric; warm-up sets don't count.
+
+When a day has values from both MacroFactor and Apple Health, MacroFactor's are used and the day is counted once.
+When a watch also recorded the workout, the watch's activity is kept for matching and load, and the import's sets
+stay with it.
+
+Lifts from another app can be uploaded as a CSV with a header row: `date` (YYYY-MM-DD) and `exercise`, and
+optionally `sets`, `reps`, `weight (kg)` or `weight (lb)`, `workout` and `duration` (minutes). Without a duration a
+workout counts 3 minutes a set.
+
+## Weather, and what leaves the server
+
+The weather forecast comes from [Open-Meteo](https://open-meteo.com/), with no key and no account. It moves
+outdoor rides and runs away from rain, storms, strong wind, snow, cold and freezing rain, and at 6 pm re-plans the
+next 3 days if the forecast for a planned outdoor session got worse.
+
+Everything the server sends out:
+
+| To | What | When |
+| --- | --- | --- |
+| Open-Meteo geocoding | The town or city name you typed | Once, when you save it in the setup or Settings |
+| Open-Meteo forecast | That place's coordinates (4 decimals), the weather fields wanted and the number of days | Every 3 hours, once a place is set |
+| Garmin | Your Personal API key, to read your own data | Every hour, once a key is saved |
+| intervals.icu | Your API key and the next 7 days' planned workouts | Daily at 6:00 and after re-plans, with intervals.icu chosen |
+
+Only the coordinates the geocoder returned for the town go to the forecast, never anything more precise, and
+neither the place nor the coordinates are logged. Nothing else is sent: no analytics, no fonts or scripts from
+other sites. Health Auto Export posts to your server, never the other way.
+
+## Where data lives
+
+| What | Where | In backups? |
+| --- | --- | --- |
+| Settings, plans, edits, synced activities, health, nutrition, encrypted API keys, password hash, token hash | The SQLite file: `/data/tri-planner.db` in the `tri-planner-data` volume (`TRI_PLANNER_DB`) | Yes |
+| Session-cookie key | `/data/session.key` in the same volume | Not needed: losing it only signs browsers out |
+| Server secret | `./secrets/secret.key` on the host, mounted read-only | Keep it separately, never with the database |
+
+**Settings → Export and delete → Download everything** gives one JSON file of your settings, plans, activities,
+daily health and nutrition, for your records or another tool. It is not a backup the app can restore from: use the
+SQLite backup below.
+
+## Back up and restore
+
+Back up with SQLite's backup API, which gives a consistent copy while the app keeps running:
+
+```bash
+docker compose exec tri-planner python -c "import sqlite3; s = sqlite3.connect('/data/tri-planner.db'); d = sqlite3.connect('/data/backup.db'); s.backup(d); d.close(); s.close()"
+docker compose cp tri-planner:/data/backup.db ./tri-planner-$(date +%F).db
+docker compose exec tri-planner rm /data/backup.db
+```
+
+Without containers, run the same Python with `uv run python -c ...` on the file `TRI_PLANNER_DB` names.
+
+Restore the same way, into the existing file, so it keeps the container user as its owner (a file copied over it
+with `docker compose cp` would belong to another user, and the app could no longer write to it):
+
+```bash
+docker compose cp ./tri-planner-2027-02-16.db tri-planner:/data/restore.db
+docker compose exec tri-planner python -c "import sqlite3; s = sqlite3.connect('/data/restore.db'); d = sqlite3.connect('/data/tri-planner.db'); s.backup(d); d.close(); s.close()"
+docker compose exec tri-planner rm /data/restore.db
+docker compose restart
+```
+
+A restored database needs the server secret it was saved with to read its API keys. With another secret, paste
+the keys again (see [If it is lost or changed](#the-server-secret-tri_planner_secret_key)).
+
+## Upgrade
+
+Back up first. Then, from your checkout:
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Or, with the published image: `docker compose pull && docker compose up -d`.
+
+The database stays in its volume. On start, the app adds the tables and columns a new version needs. Going back to
+an older version isn't supported: to go back, restore the backup made before upgrading.
+
+## Settings reference
+
+| Variable | Default | What |
+| --- | --- | --- |
+| `TRI_PLANNER_SECRET_KEY` | none | The server secret that encrypts API keys (at least 32 characters) |
+| `TRI_PLANNER_SECRET_KEY_FILE` | none (`compose.yaml`: `/run/secrets/tri-planner/secret.key`) | A file that holds the server secret |
+| `TRI_PLANNER_DB` | `data/tri-planner.db` (container: `/data/tri-planner.db`) | The SQLite file |
+| `TRI_PLANNER_HOST`, `TRI_PLANNER_PORT` | `127.0.0.1`, `8000` (container: `0.0.0.0`, `8000`) | Where the app listens |
+| `TRI_PLANNER_PUBLISH` | `8000` | The host port `compose.yaml` publishes |
+| `TRI_PLANNER_SESSION_KEY_FILE` | `session.key` next to the database | The key that signs session cookies (at least 32 bytes) |
+| `TRI_PLANNER_TRUSTED_USER_HEADER` | none | The header an identity proxy sets to the signed-in user |
+| `TRI_PLANNER_JOBS` | `1` | `0` turns background jobs (syncs, forecast, re-plan, sending) off |
+
+Everything about the athlete (race, hours, routine, facilities, other activities, thresholds, units, location,
+rule penalties, weather thresholds) is set in the app, under **Settings**.
+
+## Troubleshooting
+
+| You see | Why | Fix |
+| --- | --- | --- |
+| "TRI_PLANNER_SECRET_KEY_FILE names a file that can't be read." | The file is missing, or the container user can't read it (a `chmod 600` file owned by you is unreadable to uid 10001) | `chown 10001` the file (`podman unshare chown` with rootless Podman), then restart |
+| "Set TRI_PLANNER_SECRET_KEY on the server to save a key" | No server secret | Set one, then restart |
+| "A saved secret can't be read: TRI_PLANNER_SECRET_KEY has changed since it was saved." | The secret differs from the one the keys were saved with | Restore the old secret, or paste the keys again |
+| "Garmin refused the key (401)" | The Garmin key expired, was revoked or was replaced | Create a new key in Garmin Connect and paste it |
+| "intervals.icu refused the API key. Check it in Settings." | Wrong or revoked intervals.icu key | Copy it again from intervals.icu |
+| Health Auto Export gets `401` | Wrong token, or the `Bearer ` prefix is missing | Check the header, or create a new token |
+| Pages fail with an error after a restore | The restored file belongs to another user | Restore through the backup API as above |
+| `docker compose exec` fails under Podman with an OCI permission error | A Podman and Compose quirk on some hosts | `podman exec <container> ...` runs the same command (`docker compose ps` shows the name) |
