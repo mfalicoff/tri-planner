@@ -1442,6 +1442,11 @@ def default_db_path() -> str:
 def main() -> None:
     import sys
 
+    from dotenv import load_dotenv
+
+    # Local runs read settings from ./.env (see .env.example); variables already set win.
+    load_dotenv(".env", override=False)
+
     if sys.argv[1:2] == ["set-password"]:
         raise SystemExit(signin.set_password_command(sys.argv[2:]))
 

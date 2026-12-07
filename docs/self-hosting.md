@@ -65,6 +65,9 @@ uv run tri-planner               # http://127.0.0.1:8000
 `TRI_PLANNER_DB` sets the SQLite file (default `data/tri-planner.db`) and `TRI_PLANNER_HOST` and
 `TRI_PLANNER_PORT` where it listens (default `127.0.0.1:8000`).
 
+`uv run tri-planner` also reads these from a `.env` file in the folder it runs in: copy `.env.example` to `.env`
+(git-ignored) and fill it in. Variables already set in the shell win over the file.
+
 ## The server secret: `TRI_PLANNER_SECRET_KEY`
 
 The Garmin and intervals.icu API keys you paste in Settings are encrypted before they are stored. The key that

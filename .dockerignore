@@ -10,3 +10,4 @@ data
 secrets
 docs
 tests
+.env
