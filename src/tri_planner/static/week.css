@@ -1,0 +1,76 @@
+/* The Week page (docs/design/screens/week.html), on tokens.css: the head and pager, the done summary, the grid of
+   days and slots with its session cards (.mini), and the cards under the grid. */
+
+.week-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s4); }
+.week-head p { margin-top: var(--s1); }
+.pager { display: flex; gap: var(--s2); }
+.notice-line { margin-bottom: var(--s4); }
+
+.done-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); padding: var(--s3) var(--s4); margin-bottom: var(--s4); font-size: var(--text-sm); }
+.done-summary .hours { font-size: var(--text-lg); font-weight: 700; }
+
+/* The grid: days across, slots down. */
+.grid-wrap { overflow-x: auto; }
+table.week-grid { border-collapse: separate; border-spacing: 6px; width: calc(100% + 12px); min-width: 860px; margin: -6px; table-layout: fixed; }
+table.week-grid thead th { vertical-align: top; padding: var(--s2) var(--s1) var(--s1); border-radius: var(--radius); text-align: center; font-weight: 650; }
+table.week-grid thead th > span { display: block; font-weight: 400; color: var(--muted); font-size: var(--text-sm); }
+table.week-grid thead th.today { background: var(--accent-soft); color: var(--accent-ink); }
+table.week-grid thead th.today > span:first-child { color: var(--accent-ink); }
+table.week-grid th.slot { width: 86px; padding-top: var(--s2); vertical-align: top; text-align: left; font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
+table.week-grid td { vertical-align: top; height: 112px; padding: 0; border: 1px dashed var(--line); border-radius: var(--radius); }
+table.week-grid th .readiness-row { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--text-xs); color: var(--muted); }
+table.week-grid th .wx { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 4px; font-size: var(--text-xs); color: var(--muted); --icon: 16px; }
+table.week-grid th .wx .i { color: var(--ink); }
+table.week-grid th .wx .i.bad { color: var(--warn); }
+
+.mini {
+  position: relative; height: 100%; display: flex; flex-direction: column; gap: 3px;
+  padding: 8px 8px 8px 11px; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: var(--text-sm);
+}
+.mini::before { content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 5px; border-radius: var(--radius) 0 0 var(--radius); background: var(--c); }
+.mini.s-brick::before { background: linear-gradient(var(--bike) 0 50%, var(--run) 50%); }
+.mini .t { font-weight: 650; line-height: 1.2; }
+.mini .m { color: var(--muted); font-size: var(--text-xs); }
+.mini .icons { display: flex; flex-wrap: wrap; gap: 4px; }
+.mini .badge { height: 20px; padding: 0 6px; font-size: 11px; --icon: 12px; }
+.mini .status { margin-top: auto; flex-wrap: wrap; row-gap: 0; font-size: var(--text-xs); --icon: 14px; }
+.mini.is-done { background: color-mix(in srgb, var(--good) 6%, var(--surface)); }
+.mini.is-missed { border-style: dashed; border-color: var(--line-strong); background: var(--surface-2); }
+.mini.is-missed .t { text-decoration: line-through; text-decoration-color: var(--muted); }
+.mini.is-changed { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -1px; }
+.mini.unplanned { border-style: dashed; }
+.mini.event { background: color-mix(in srgb, var(--other) 8%, var(--surface)); }
+.mini.s-race { border: 2px solid var(--race); }
+.mini.fixed-blocked {
+  color: var(--muted); border: 1px dashed var(--line-strong);
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 10%, transparent) 6px 12px);
+}
+.mini.fixed-blocked::before { display: none; }
+.mini.fixed-blocked .t { font-weight: 500; }
+
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin-top: var(--s3); font-size: var(--text-xs); color: var(--muted); --icon: 14px; }
+.legend .status { font-size: var(--text-xs); }
+
+/* Cards under the grid */
+.unplanned-list { margin-top: var(--s4); }
+.panels { display: grid; gap: var(--s4); margin-top: var(--s5); align-items: start; }
+@media (min-width: 900px) { .panels { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.change-item { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) 0; border-top: 1px solid var(--line); font-size: var(--text-sm); }
+.change-item:first-of-type { border-top: 0; padding-top: 0; }
+.change-item > .i { color: var(--accent-ink); margin-top: 2px; --icon: 18px; }
+.change-item .what { font-weight: 600; }
+.tradeoffs { margin: 0; padding-left: 1.1em; font-size: var(--text-sm); display: grid; gap: var(--s2); }
+.resolve { margin-top: var(--s3); }
+.activity-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--line); font-size: var(--text-sm); }
+.card-head + .activity-row { border-top: 0; }
+.activity-row.removed .name { text-decoration: line-through; color: var(--muted); }
+.activity-row form { margin: 0; }
+.add-week { margin-top: var(--s3); }
+.add-week > summary { list-style: none; width: fit-content; }
+.add-week > summary::-webkit-details-marker { display: none; }
+.add-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s2); }
+.add-form .select, .add-form .input { width: auto; font-size: var(--text-sm); }
+.add-form .input { width: 7em; }
+.week-note { margin-top: var(--s2); }
+.change-item .change-body { flex: 1; }

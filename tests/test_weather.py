@@ -291,10 +291,10 @@ def test_the_app_fetches_the_forecast_every_3_hours_and_replans_at_6_pm(weather_
 def test_the_week_shows_the_forecast_per_day_and_weather_changes(weather_client):
     c = weather_client
     r = c.get("/week/2027-05-10")
-    assert 'class="wx oa"' not in r.text and "Changes the app made" not in r.text
+    assert 'class="wx"' not in r.text and "Changes the app made" not in r.text
     assert c.post("/api/jobs/forecast/run").json()["result"] == "ok"
     r = c.get("/week/2027-05-10")
-    assert r.text.count('class="wx oa"') == 7 and "i-sun" in r.text and "12°" in r.text
+    assert r.text.count('class="wx"') == 7 and "i-sun" in r.text and "12°" in r.text
 
     c.state["bad"] = {MAY + timedelta(days=d): FREEZING_RAIN for d in range(4)}
     c.post("/api/jobs/forecast/run")

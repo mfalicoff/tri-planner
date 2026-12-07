@@ -1,10 +1,12 @@
 {% extends "base.html" %}
+{% set tab = "settings" %}
+{% block styles %}<link rel="stylesheet" href="/static/settings.css">{% endblock %}
 {% block title %}{{ title }} · Tri Planner{% endblock %}
 {% block content %}
 {# Confirming a delete (docs/design/screens/settings.html, confirm-delete state). #}
-<h1>Settings</h1>
-<div class="oa confirm-wrap">
-  <form method="post" action="{{ action }}" class="oa-card confirm-card" role="alertdialog" aria-labelledby="confirm-h">
+<div class="page-head"><div><h1>Settings</h1></div></div>
+<div class="confirm-wrap">
+  <form method="post" action="{{ action }}" class="card confirm-card" role="alertdialog" aria-labelledby="confirm-h">
     <div class="readiness">
       <span class="light light-red"><i class="i i-trash" aria-hidden="true"></i></span>
       <div class="stack">

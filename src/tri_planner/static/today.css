@@ -1,7 +1,5 @@
 /* Today and session details, as drawn in docs/design/screens/today.html and session.html (their page styles). */
 
-.oa-banner { margin-bottom: var(--s4); }
-
 /* Today */
 .today-layout { display: grid; gap: var(--s4); }
 @media (min-width: 900px) {

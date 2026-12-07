@@ -1,26 +1,9 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nutrition · Tri Planner</title>
-  <link rel="stylesheet" href="/static/tokens.css">
-  <link rel="stylesheet" href="/static/nutrition.css">
-</head>
-<body>
 {# docs/design/screens/nutrition.html #}
-<div class="app">
-<header class="topbar">
-  <a class="brand" href="/today"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
-  <a class="icon-button" href="/settings" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
-</header>
-<nav class="tabs" aria-label="Main">
-  {% for key, label, href in main_tabs() %}
-  <a class="tab" href="{{ href }}"{% if key == "nutrition" %} aria-current="page"{% endif %}><i class="i i-{{ key }}" aria-hidden="true"></i>{{ label }}</a>
-  {% endfor %}
-</nav>
-<main class="page">
-  {% include "_garmin_expiry.html" %}
+{% extends "base.html" %}
+{% set tab = "nutrition" %}
+{% block title %}Nutrition · Tri Planner{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/nutrition.css">{% endblock %}
+{% block content %}
 {% if p.empty %}
   <div class="page-head">
     <div>
@@ -168,7 +151,4 @@
     {% endif %}
   </div>
 {% endif %}
-</main>
-</div>
-</body>
-</html>
+{% endblock %}

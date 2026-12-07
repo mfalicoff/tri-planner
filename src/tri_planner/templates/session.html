@@ -1,9 +1,10 @@
 {# Session details (docs/design/screens/session.html): the workout with its zone targets and profile, when and where,
    why it was placed there, and planned against done once done. #}
-{% extends "_app.html" %}
+{% extends "base.html" %}
 {% import "_session_parts.html" as parts with context %}
 {% set tab = "week" %}
 {% set c = card %}
+{% block styles %}<link rel="stylesheet" href="/static/today.css">{% endblock %}
 {% block title %}{{ c.name }} · Tri Planner{% endblock %}
 
 {% macro workout_card() -%}
