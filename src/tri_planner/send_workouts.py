@@ -30,7 +30,7 @@ import requests
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
-from . import nutrition
+from . import commute_view, nutrition
 from .fit_workout import file_name, fit_file
 from .jobs import AlreadyRunning, Job, JobRunner
 from .plan import Sport, Week, monday_of, week_for
@@ -224,14 +224,37 @@ def key_of(monday: date, session_id: str, part: str = "") -> str:
 def workouts_for(settings: Settings, p: Placement, day: date, weight: float | None = None) -> list[WatchWorkout]:
     """A placement's watch workouts on `day`, with race-pace steps at the goal's pace (`races.race_pace`) and
     fuelling in the notes of long sessions."""
-    # A session on the commute is one workout for its whole time (legs and the rest in a window).
-    fuel = nutrition.session_fuelling(p.total_minutes, weight, settings) if p.session.endurance else None
-    return for_session(p.session, p.total_minutes, settings, race_pace(settings, day), fuel)
+    if p.legs:
+        return commute_workouts(settings, p, day)
+    fuel = nutrition.session_fuelling(p.minutes, weight, settings) if p.session.endurance else None
+    return for_session(p.session, p.minutes, settings, race_pace(settings, day), fuel)
+
+
+# Where each part of a session on the commute starts, and whether it is indoors, by its workout's part.
+def part_place(p: Placement, part: str) -> tuple[time, bool]:
+    leg = next((leg for leg in p.legs if leg.direction.value == part), None)
+    return (leg.start, False) if leg is not None else (p.start, p.indoor)
+
+
+def commute_workouts(settings: Settings, p: Placement, day: date) -> list[WatchWorkout]:
+    """A session on the commute: one workout per part ("Easy run 1/2: to work", "Easy run 2/2: evening"). A leg is
+    easy throughout (no strides on the commute); the part in a window is the session at its own length."""
+    views = commute_view.parts(p)
+    easy = replace(p.session, name="Easy ride" if p.session.sport is Sport.BIKE else "Easy run", variant=0)
+    word = "Easy ride" if p.session.sport is Sport.BIKE else "Easy run"
+    out = []
+    for v in views:
+        session = easy if v.leg is not None else p.session
+        for w in for_session(session, v.minutes, settings, race_pace(settings, day)):
+            part = v.leg.direction.value if v.leg is not None else "window"
+            name = f"{word} {v.n}/{v.of}: {v.where.lower()}"
+            out.append(replace(w, name=name, part=part))
+    return out
 
 
 def event(settings: Settings, w: WatchWorkout, day: date, p: Placement, external_id: str) -> dict:
-    """The intervals.icu event for one workout, on its day at its start time."""
-    start = p.start
+    """The intervals.icu event for one workout, on its day at its start time (a commute part's own)."""
+    start, indoor = part_place(p, w.part) if p.legs else (p.start, p.indoor)
     targets = {s.goal.kind.value for s in _flat(w)}
     target = next((TARGETS[k] for k in ("power", "pace", "heart_rate") if k in targets), "AUTO")
     return {
@@ -241,7 +264,7 @@ def event(settings: Settings, w: WatchWorkout, day: date, p: Placement, external
         "name": w.name,
         "description": intervals_text(w, settings),
         "moving_time": w.seconds,
-        "indoor": p.indoor or w.sport is Sport.SWIM,
+        "indoor": indoor or w.sport is Sport.SWIM,
         "target": target,
         "external_id": external_id,
     }
@@ -590,6 +613,9 @@ def _all_sent(rows: list[Sent], p: Placement) -> bool:
     return parts <= {s.part for s in rows if _on_calendar(s)}
 
 
+NUMBER_WORDS = {2: "two", 3: "three"}
+
+
 def session_card(
     store: Store, monday: date, p: Placement, today: date, now: datetime, finished: bool
 ) -> WatchCard | None:
@@ -627,6 +653,14 @@ def session_card(
         first = when(min(s.sent_at or now for s in ok), now, tz)
         syncs = " Syncs the next time the watch connects." if ahead else ""
         updated = [s.updated_at for s in ok if s.updated_at]
+        if p.legs:
+            # A session on the commute is one workout per part.
+            works = commute_workouts(store.settings(), p, day)
+            names = " and ".join(f'"{w.name}"' for w in works)
+            title = f"On your watch as {NUMBER_WORDS.get(len(works), len(works))} workouts"
+            done = f"updated {when(max(updated), now, tz)}" if updated else ""
+            text = f"{names}. Sent {first}{', ' + done if done else ''}.{syncs}"
+            return WatchCard("updated" if updated else "sent", title, text, ahead)
         if updated:
             text = f"Sent {first}, updated {when(max(updated), now, tz)} after the plan changed.{syncs}"
             return WatchCard("updated", "Updated on your watch", text, ahead)

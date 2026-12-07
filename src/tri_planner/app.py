@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from . import (
     adaptation,
+    commute_view,
     garmin,
     health,
     health_import,
@@ -361,8 +362,9 @@ def create_app(
         edits = store.edits(monday)
         actuals = actuals_for(store, schedule, today())
         windows = week_windows(settings, edits)
-        grid, unplanned_list = week_grid(windows, schedule, actuals.unplanned, today() - monday)
         first_open = max(0, (today() - monday).days)
+        legs = commute_view.commute_rows(settings, schedule, set(edits.commute_off), first_open)
+        grid, unplanned_list = week_grid(windows, schedule, actuals.unplanned, today() - monday, legs)
         editing = request.query_params.get("edit")
         editor = None
         if editing is not None and editing.isdigit() and first_open <= int(editing) <= 6:
@@ -417,6 +419,10 @@ def create_app(
                 "unplanned_list": unplanned_list,
                 "sport_minutes": sport_minutes(schedule),
                 "card_info": lambda p: week_card(settings, p),
+                "commute": settings.commute,
+                "commute_off": set(edits.commute_off),
+                "cv": commute_view,
+                "no_commute": lambda d: commute_view.no_commute(settings, d),
                 # Sessions a rule made easier carry the outline every change by the app has.
                 "overfull": None if is_past(week, today()) else overfull(schedule, week),
                 "made_easier": {c.session for c in edits.active(ChangeKind.EASIER) if c.session},
@@ -451,7 +457,10 @@ def create_app(
             draft, draft_schedule = found
             active, active_edits = draft_schedule, drafts.draft_edits(settings, edits, draft)
             view = drafts.view(settings, week, schedule, draft, draft_schedule)
-            grid, _ = week_grid(windows, draft_schedule, [], now - week.start)
+            draft_legs = commute_view.commute_rows(
+                settings, draft_schedule, set(active_edits.commute_off), drafts.first_open_day(week, now)
+            )
+            grid, _ = week_grid(windows, draft_schedule, [], now - week.start, draft_legs)
             for g in view["ghosts"]:
                 row = next((r for r in grid if r["name"] == g["window"]), None)
                 if row is not None:
@@ -619,6 +628,25 @@ def create_app(
             raise HTTPException(400, f"Invalid change: {e}") from e
         if form.get("back") == "today":
             return RedirectResponse("/today", status_code=303)
+        return to_week(monday)
+
+    @app.post("/week/{monday}/commute/{day}/skip")
+    async def skip_commute(request: Request, monday: date, day: int):
+        """Skip commute today: the day's session goes whole into a window. Undo is a row under Changes."""
+        week = find_week(monday)
+        form = await request.form()
+        if not 0 <= day <= 6 or store.settings().commute is None:
+            raise HTTPException(400, "No commute that day")
+        edits = store.edits(monday)
+        if day not in edits.commute_off:
+            edits.commute_off = sorted([*edits.commute_off, day])
+            store.save_edits(monday, edits)
+            after_week_edit(store, week, today())
+        back = form.get("back")
+        if back == "today":
+            return RedirectResponse("/today", status_code=303)
+        if isinstance(back, str) and back.startswith("/session/"):
+            return RedirectResponse(back, status_code=303)
         return to_week(monday)
 
     def to_draft(monday: date) -> RedirectResponse:
@@ -1146,16 +1174,21 @@ def _covers(event: FixedEvent, window) -> bool:
     return start <= minute_of(window.start) and start + event.minutes >= minute_of(window.end)
 
 
-def week_grid(windows: list[list], schedule, unplanned: list, today_offset: timedelta) -> tuple[list[dict], list]:
+def week_grid(
+    windows: list[list], schedule, unplanned: list, today_offset: timedelta, legs: list[dict] | None = None
+) -> tuple[list[dict], list]:
     """The Week grid: one row per window name (in time order), a cell per day with the window's own times and what
     is in it, in time order. A day without that window says so. Unplanned activities go in the window they started
-    in; those on a day without windows are listed under the grid."""
+    in; those on a day without windows are listed under the grid. ``legs`` are the commute's rows
+    (`commute_view.commute_rows`), placed among the windows at their times."""
     names: list[str] = []
     first: dict[str, int] = {}
     for day in windows:
         for w in day:
             first[w.name] = min(first.get(w.name, 24 * 60), minute_of(w.start))
-    for p in schedule.placements:
+    # A session wholly on the commute has no part in a window: the commute rows show it.
+    in_windows = [p for p in schedule.placements if p.minutes]
+    for p in in_windows:
         first.setdefault(p.window, minute_of(p.start))
     names = sorted(first, key=lambda n: first[n])
     cells: dict[tuple[str, int], list] = {(n, d): [] for n in names for d in range(7)}
@@ -1165,7 +1198,7 @@ def week_grid(windows: list[list], schedule, unplanned: list, today_offset: time
         w = window_at(windows[day], t)
         return w.name if w is not None else None
 
-    for p in schedule.placements:
+    for p in in_windows:
         cells[(p.window, p.day)].append(p)
     for f in schedule.fixed:
         name = window_for(f.day, f.start)
@@ -1185,6 +1218,10 @@ def week_grid(windows: list[list], schedule, unplanned: list, today_offset: time
             window = next((w for w in windows[d] if w.name == name), None)
             items = sorted(cells[(name, d)], key=lambda i: minute_of(i.start))
             cell = {"window": window, "items": [], "past": d < past}
+            # A window holding part of a session on the commute is tinted in its sport, like its legs.
+            parted = next((i for i in items if isinstance(i, Placement) and i.legs), None)
+            if parted is not None:
+                cell["linked"] = parted.session.sport.value
             for i in items:
                 if isinstance(i, FixedEvent) and i.kind is FixedKind.BLOCKED:
                     cell["items"].append(
@@ -1202,6 +1239,16 @@ def week_grid(windows: list[list], schedule, unplanned: list, today_offset: time
                 cell["none"] = f"No {name.lower()} window on {DAY_FULL_NAMES[d]}s"
             row["cells"].append(cell)
         rows.append(row)
+    if legs:
+        # Among the windows of the commute's days, where the legs happen.
+        days = legs[0]["days"]
+        at = {
+            r["name"]: min(
+                (minute_of(w.start) for d in days for w in windows[d] if w.name == r["name"]), default=first[r["name"]]
+            )
+            for r in rows
+        }
+        rows = sorted([*rows, *legs], key=lambda r: r["at"] if "leg" in r else at[r["name"]])
     return rows, left
 
 

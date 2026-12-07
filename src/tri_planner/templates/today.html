@@ -99,23 +99,28 @@
     </section>
     {% endif %}
     {% for slot in slots if slot.shown %}
-    <div class="slot-label"><span>{{ slot.name }}</span><span>{{ slot.times }}</span></div>
-    {% if not slot.cards and not slot.events %}<p class="free-window">Free. Nothing planned.</p>{% endif %}
+    {% if slot.icon %}<div class="slot-label"><span class="lab"><i class="i i-{{ slot.icon }}" aria-hidden="true"></i>{{ slot.name }}</span><span>{{ slot.times }}</span></div>
+    {% else %}<div class="slot-label"><span>{{ slot.name }}</span><span>{{ slot.times }}</span></div>{% endif %}
+    {% if slot.transit %}<div class="leg-row"><span class="strong" style="white-space: nowrap"><i class="i i-{{ slot.icon }}" aria-hidden="true"></i>{{ slot.transit }}</span>{% if slot.why %}<span class="small">{{ slot.why }}</span>{% endif %}</div>
+    {% elif not slot.cards and not slot.events %}<p class="free-window">Free. Nothing planned.</p>{% endif %}
     <div class="stack" style="--gap: var(--s2)">
     {% for c in slot.cards %}
       {#- A card with an Undo is not one link: its title is (as in the design's low-readiness state). #}
-      {%- set tag = "div" if c.undo and not c.status else "a" %}
+      {%- set tag = "div" if (c.undo or c.skip) and not c.status else "a" %}
       <{{ tag }} class="session s-{{ c.sport }}{% if c.hard %} is-hard{% endif %}{% if c.result.done %} is-done{% elif c.status == 'missed' %} is-missed{% endif %}{% if c.change and not c.status %} is-changed{% endif %}"{% if tag == "a" %} href="{{ c.href }}"{% endif %}>
         <span class="sport-icon"><i class="i i-{{ c.icon }}" aria-hidden="true"></i></span>
         <div class="session-body">
           {% if tag == "div" %}<a class="session-title" href="{{ c.href }}">{{ c.name }}</a>{% else %}<div class="session-title">{{ c.name }}</div>{% endif %}
+          {% if c.part %}<span class="part"><i class="i i-link" aria-hidden="true"></i>{{ c.part.label }}</span>{% endif %}
+          {% if c.whole %}<div class="whole-line">{% if c.placement.minutes %}{{ c.whole }}{% else %}The commute is today's whole {{ "ride" if c.sport == "bike" else "run" }}: {{ c.whole.split(": ", 1)[1]|replace(" · ", ", ") }}.{% endif %}</div>{% endif %}
           <div class="session-meta">{% if c.is_next %}<span class="status status-next">Next</span>{% endif %}<span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span><span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% if c.metres %}<span>{{ "{:,}".format(c.metres) }} m</span>{% endif %}{% set m = watch_marker(c.day, c.placement) %}{% if m and not c.status %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div>
           {% set tags = parts.badges(c) %}{% if tags|trim %}<div class="session-tags">{{ tags }}</div>{% endif %}
           {% if not c.status %}
           <div class="target-box">{{ c.workout.summary }}</div>
           {% if c.fuel and c.fuel.card %}<div class="target-box fuel-box"><i class="i i-fuel" aria-hidden="true"></i><span><strong>Fuel during: {{ c.fuel.headline[0]|lower ~ c.fuel.headline[1:] if c.fuel.carbs_per_hour_g is none else c.fuel.headline }}</strong> {{ c.fuel.advice }}</span></div>{% endif %}
           {% if c.forecast %}<div class="forecast{% if c.forecast.condition %} bad{% endif %}" style="margin-top: var(--s2)"><i class="i i-{{ c.forecast.icon }}" aria-hidden="true"></i><span class="num">{{ c.forecast.line }}</span></div>{% endif %}
-          {% if c.change %}<div class="change"><i class="i i-info" aria-hidden="true"></i><span>{{ c.change }}{% if tag == "div" %} <form class="undo-inline" method="post" action="{{ c.undo }}"><input type="hidden" name="back" value="today"><button class="link-button">Undo</button></form>{% endif %}</span></div>{% endif %}
+          {% if c.change %}<div class="change"><i class="i i-info" aria-hidden="true"></i><span>{{ c.change }}{% if c.undo %} <form class="undo-inline" method="post" action="{{ c.undo }}"><input type="hidden" name="back" value="today"><button class="link-button">Undo</button></form>{% endif %}</span></div>{% endif %}
+          {% if c.skip %}<div class="leg-actions"><form method="post" action="{{ c.skip }}"><input type="hidden" name="back" value="today"><button class="btn btn-sm"><i class="i i-x" aria-hidden="true"></i>Skip commute today</button></form></div>{% endif %}
           {% endif %}
         </div>
         {% if c.status %}
@@ -147,6 +152,7 @@
       <div class="stack" style="--gap: var(--s2)">
         {% for c in tomorrow %}{{ parts.compact(c, c.start) }}{% endfor %}
         {% for when, e in tomorrow_events %}{{ parts.event_card(e, when) }}{% endfor %}
+        {% if tomorrow_commute %}<p class="small muted">{{ tomorrow_commute }}</p>{% endif %}
       </div>
     </section>
     {% endif %}

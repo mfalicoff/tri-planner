@@ -66,6 +66,7 @@
   <span><span class="badge badge-key"><i class="i i-key"></i>Key</span> matters most</span>
   <span class="watch sent"><i class="i i-watch"></i></span><span>on the watch</span>
   <span><i class="i i-pool"></i> pool</span><span><i class="i i-indoor"></i> indoors</span><span><i class="i i-outdoor"></i> outdoors</span>
+  {% if commute %}<span><i class="i i-commute"></i> commute leg</span><span><i class="i i-link"></i> part of one session</span>{% endif %}
   {% if tracked %}<span class="status status-done"><i class="i i-check"></i>done</span><span class="status status-partial"><i class="i i-partial"></i>partly done</span><span class="status status-missed"><i class="i i-x"></i>missed</span>{% endif %}
 </div>{% endif %}
 <div class="phone-only">{{ week_days(grid, schedule, menus=not draft) }}</div>

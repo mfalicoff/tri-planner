@@ -11,7 +11,7 @@
 <section class="card s-{{ c.sport }}" aria-labelledby="workout-h">
   <div class="card-head"><h3 id="workout-h">Workout</h3>{% if c.workout.basis %}<span class="muted small num">{{ c.workout.basis }}</span>{% endif %}</div>
   {% if not c.result.status %}{{ parts.profile(c.workout, c.sport) }}{% endif %}
-  {{ parts.steps(c.workout, not c.result.status, marks) }}
+  {{ parts.steps(c.workout, not c.result.status, marks, commute.leg_steps if commute else ()) }}
   {% if versions %}
   <form class="cluster version-row" method="post" action="/session/{{ week.start.isoformat() }}/{{ c.placement.session.id }}/version{% if back == 'today' %}?from=today{% endif %}">
     <button class="btn btn-sm btn-quiet"><i class="i i-refresh" aria-hidden="true"></i>Try another version</button>
@@ -53,16 +53,26 @@
   <span class="sport-icon"><i class="i i-{{ c.icon }}" aria-hidden="true"></i></span>
   <div>
     <h1>{{ c.name }}</h1>
+    {% if commute %}
+    <div class="session-meta"><span>{{ day }}</span><span>{{ commute.total }} min in {{ commute.count }} parts</span><span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ commute.starts }}</span></div>
+    {% else %}
     <div class="session-meta"><span>{{ day }}</span><span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span>{% if not c.result.done %}<span>{{ c.duration }}</span>{% endif %}<span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span></div>
-    <div class="session-tags">
+    {% endif %}
+    <div class="session-tags">{% if commute and not c.status %}<span class="leg-tag"><i class="i i-commute" aria-hidden="true"></i>Commute</span>{% if purpose %}<span class="badge">{{ purpose }}</span>{% endif %}{% else %}
       {% if c.status == "done" %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Done{% if done_at %} at {{ done_at }}{% endif %}</span>
       {% elif c.status == "partial" %}<span class="badge badge-warn"><i class="i i-partial" aria-hidden="true"></i>Partly done</span>
       {% elif c.status == "missed" %}<span class="badge badge-bad"><i class="i i-x" aria-hidden="true"></i>Missed</span>
       {% else %}{{ parts.badges(c) }}{% if not c.hard and not c.moderate %}<span class="badge">Easy</span>{% endif %}{% if purpose %}<span class="badge">{{ purpose }}</span>{% endif %}{% endif %}
-      {% for s in sources %}<span class="badge">{{ s }}</span>{% endfor %}
+      {% for s in sources %}<span class="badge">{{ s }}</span>{% endfor %}{% endif %}
     </div>
   </div>
 </div>
+{% if commute and commute.whole and not c.result.status %}
+<div class="banner banner-info" style="margin-bottom: var(--s4)">
+  <i class="i i-commute" aria-hidden="true"></i>
+  <div class="banner-body"><strong>This commute is {{ "today's" if commute.skip and is_today else "the day's" }} whole {{ commute.word }}</strong><span>{{ commute.banner }}</span></div>
+</div>
+{% endif %}
 
 <div class="grid grid-main">
   <div class="stack">
@@ -80,7 +90,18 @@
       </div>
     </section>
     {% endif %}
-    {{ workout_card() }}
+    {% if commute %}
+    <section class="card s-{{ c.sport }}" aria-labelledby="parts-h">
+      <div class="card-head"><h3 id="parts-h">The parts</h3><span class="muted small num">{{ commute.head }}</span></div>
+      <ol class="parts-list">
+        {% for r in commute.parts %}
+        {% if r.between %}<li class="between"><span class="when">{{ r.when }}</span><div><div class="what"><i class="i i-{{ r.icon }}" aria-hidden="true"></i>{{ r.what }}</div>{% if r.target %}<div class="target">{{ r.target }}</div>{% endif %}</div><span></span></li>
+        {% else %}<li><span class="when">{{ r.when }}</span><div><div class="what">Part {{ r.part.n }} · {% if r.part.leg %}<span class="leg-tag"><i class="i i-{{ r.part.icon }}" aria-hidden="true"></i>{{ r.part.where }}</span>{% else %}{{ r.part.window }} window{% endif %}</div><div class="target">{{ r.target }}</div></div><span class="mins">{{ r.minutes }} min</span></li>{% endif %}
+        {% endfor %}
+      </ol>
+    </section>
+    {% endif %}
+    {% if not (commute and commute.whole) %}{{ workout_card() }}{% endif %}
     {% if c.fuel and c.fuel.card and not c.result.status %}{% set f = c.fuel %}
     <section class="card" aria-labelledby="fuel-h">
       <div class="card-head"><h3 id="fuel-h"><i class="i i-fuel" aria-hidden="true"></i>Fuelling</h3><span class="badge badge-key">Over 90 min</span></div>
@@ -94,7 +115,12 @@
     {% if c.change and not c.result.status %}
     <div class="banner banner-info"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><span>{{ c.change }}</span></div></div>
     {% endif %}
-    {% if why and not c.result.status %}
+    {% if commute and not c.result.status %}
+    <section class="card" aria-labelledby="why-h">
+      <div class="card-head"><h3 id="why-h">{{ "Why it's here" if commute.whole else "Why it's in parts" }}</h3></div>
+      <p class="small">{{ commute.why }}</p>
+    </section>
+    {% elif why and not c.result.status %}
     <section class="card" aria-labelledby="why-h">
       <div class="card-head"><h3 id="why-h">Why it's here</h3></div>
       {% for line in why %}<p class="small">{{ line }}</p>{% endfor %}
@@ -102,7 +128,7 @@
     {% endif %}
   </div>
   <div class="stack">
-    {% if c.forecast %}{% set f = c.forecast %}
+    {% if c.forecast and not commute %}{% set f = c.forecast %}
     <section class="card" aria-labelledby="wx-h">
       <div class="card-head"><h3 id="wx-h"><i class="i i-{{ f.icon }}" aria-hidden="true"></i>Forecast</h3><span class="muted small">{{ f.hours }} · {% if f.days_out == 0 %}today{% elif f.days_out == 1 %}tomorrow{% else %}{{ f.days_out }} days out{% endif %}</span></div>
       <dl class="kv num">
@@ -121,7 +147,27 @@
       <p class="small">{{ how }}</p>
     </section>
     {% endif %}
-    {% if not c.result.status and not c.forecast %}
+    {% if commute and not c.result.status %}
+    <section class="card" aria-labelledby="where-h">
+      <div class="card-head"><h3 id="where-h">When and where</h3></div>
+      <dl class="kv">
+        <dt>Day</dt><dd>{{ day }}</dd>
+        {% if commute.whole %}<dt>Route</dt><dd>{{ commute.route }}</dd>
+        {% else %}<dt>Parts</dt><dd class="num">{{ commute.when_parts }}</dd>
+        <dt>Window</dt><dd class="num">{{ commute.window_part }} {{ window_line }}</dd>{% endif %}
+        {% if commute.forecast %}<dt>Forecast</dt><dd class="num">{{ commute.forecast }}</dd>{% endif %}
+        <dt>Planned load</dt><dd class="num">{{ planned_tss }} TSS for {{ "both legs" if commute.whole else "the whole " ~ commute.word }}</dd>
+      </dl>
+      {% if commute.whole and commute.skip %}<form class="cluster" style="margin-top: var(--s3)" method="post" action="{{ commute.skip }}"><input type="hidden" name="back" value="{{ request.url.path }}"><button class="btn btn-sm"><i class="i i-x" aria-hidden="true"></i>Skip commute {{ "today" if is_today else "that day" }}</button></form>{% endif %}
+    </section>
+    {% if not commute.whole and commute.skip %}
+    <section class="card" aria-labelledby="skip-h">
+      <div class="card-head"><h3 id="skip-h">Can't commute {{ "today" if is_today else "that day" }}?</h3></div>
+      <p class="small muted">Driving, a day off or a meeting out of the office: skip the commute and the {{ commute.word }} goes whole into a window that day.</p>
+      <form class="cluster" style="margin-top: var(--s3)" method="post" action="{{ commute.skip }}"><input type="hidden" name="back" value="{{ request.url.path }}"><button class="btn btn-sm"><i class="i i-x" aria-hidden="true"></i>Skip commute {{ "today" if is_today else "that day" }}</button></form>
+    </section>
+    {% endif %}
+    {% elif not c.result.status and not c.forecast %}
     <section class="card" aria-labelledby="where-h">
       <div class="card-head"><h3 id="where-h">When and where</h3></div>
       <dl class="kv">

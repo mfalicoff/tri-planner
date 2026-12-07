@@ -70,3 +70,21 @@
 /* Training windows: start times and free windows (docs/design/screens/today.html, session.html). */
 .session-meta .start { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .free-window { padding: var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--radius); font-size: var(--text-sm); color: var(--muted); }
+
+/* Commutes (docs/design/screens/today.html: commute, commute-whole): the legs as slots, a session in parts. */
+.slot-label .lab { display: inline-flex; align-items: center; gap: 6px; --icon: 16px; }
+.today-layout .leg-row { flex-wrap: wrap; gap: var(--s1) var(--s3); padding: var(--s3); border-color: var(--line-strong); }
+.leg-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.leg-actions form { margin: 0; }
+
+/* Session details: a session in parts (docs/design/screens/session.html: commute, commute-whole) */
+.parts-list { list-style: none; margin: 0; padding: 0; }
+.parts-list > li { display: grid; grid-template-columns: 104px 1fr auto; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); align-items: start; }
+.parts-list > li:first-child { border-top: 0; padding-top: 0; }
+.parts-list .when { font-weight: 650; font-variant-numeric: tabular-nums; }
+.parts-list .what { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.parts-list .target { font-size: var(--text-sm); color: var(--muted); }
+.parts-list li.between { color: var(--muted); font-size: var(--text-sm); }
+.parts-list li.between .what { font-weight: 500; }
+.parts-list .mins { font-size: var(--text-sm); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 899px) { .parts-list > li { grid-template-columns: 1fr auto; } .parts-list .when { grid-column: 1 / -1; } }

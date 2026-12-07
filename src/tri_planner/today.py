@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
-from . import garmin, health_import, load, macrofactor, nutrition, readiness, weather
+from . import commute_view, garmin, health_import, load, macrofactor, nutrition, readiness, weather
 from .load import placement_tss
 from .matching import STEP_DONE, Result, Status, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
@@ -18,7 +18,7 @@ from .planner import ChangeKind, fixed_week, week_windows
 from .races import race_pace
 from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, minute_of, times_of
 from .service import actuals_for, week_schedule
-from .settings import DAY_NAMES, Facility, Settings, Window, format_clock, window_at
+from .settings import DAY_NAMES, Direction, Facility, Settings, TimeRange, Window, format_clock, window_at
 from .store import Store
 from .weather import Forecast, SessionForecast, session_forecast
 from .workouts import (
@@ -117,6 +117,11 @@ class Card:
     undo: str | None = None
     # A swim's planned distance in metres, when the swim CSS gives one.
     metres: int | None = None
+    # A session on the commute: which part this card is ("Part 1 of 2"), the whole on the first part ("40 min: 15 to
+    # work · 25 at 17:30"), and where Skip commute today posts (on the first leg).
+    part: commute_view.PartView | None = None
+    whole: str | None = None
+    skip: str | None = None
 
     @property
     def place_short(self) -> str:
@@ -162,8 +167,9 @@ def card(
     s = p.session
     label, icon = place(settings, p)
     sport_of_targets = Sport.BIKE if s.sport is Sport.BRICK else s.sport
-    # A session on the commute: its whole time, legs included.
-    workout = for_session(s, p.total_minutes, settings.swim_css_s_per_100m)
+    # A session on the commute: the part in a window (its legs have their own cards), or its whole time.
+    minutes = p.minutes or p.total_minutes
+    workout = for_session(s, minutes, settings.swim_css_s_per_100m)
     effort = race_pace(settings, monday + timedelta(days=p.day))
     return Card(
         placement=p,
@@ -172,8 +178,8 @@ def card(
         sport=s.sport.value,
         icon=SPORT_ICONS[s.sport],
         name=s.name,
-        minutes=p.total_minutes,
-        duration=duration(p.total_minutes),
+        minutes=minutes,
+        duration=duration(minutes),
         place=label,
         place_icon=icon,
         window=p.window,
@@ -188,6 +194,8 @@ def card(
         metres=_swim_metres(workout, settings, effort) if s.sport is Sport.SWIM else None,
         forecast=_forecast(settings, forecast, p, monday + timedelta(days=p.day), today),
         fuel=nutrition.session_fuelling(p.total_minutes, weight, settings) if s.endurance else None,
+        part=(part := commute_view.part_at(p, None)),
+        whole=commute_view.whole_line(p) if part is not None and part.n == 1 else None,
     )
 
 
@@ -237,7 +245,8 @@ def event(e: FixedEvent, result: Result, settings: Settings | None = None) -> Ev
 
 @dataclass
 class Slot:
-    """A training window on Today: its sessions and the other activities in it, in time order."""
+    """A training window on Today: its sessions and the other activities in it, in time order. Or a commute leg
+    (``icon`` set): the session on it, or the transit there is instead (``transit``, with ``why``)."""
 
     name: str
     times: str
@@ -245,6 +254,10 @@ class Slot:
     events: list[Event]
     # An empty window shows ("Free. Nothing planned.") only when nothing comes after it that day.
     shown: bool = True
+    at: int = 0
+    icon: str | None = None
+    transit: str | None = None
+    why: str | None = None
 
 
 def _week_of(store: Store, settings: Settings, day: date, today: date) -> tuple[Week, Schedule] | None:
@@ -326,6 +339,7 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
         "fuel_note": "",
         "tomorrow": [],
         "tomorrow_events": [],
+        "tomorrow_commute": None,
         "tomorrow_monday": monday_of(today + timedelta(days=1)),
         "first_day": weeks[0].start,
         "race_date": settings.race_date,
@@ -343,7 +357,8 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
     actuals = actuals_for(store, schedule, today)
     weekday = today.weekday()
     slots = []
-    items = [p for p in schedule.placements if p.day == weekday]
+    # A session wholly on the commute has no part in a window: its legs are slots of their own.
+    items: list = [p for p in schedule.placements if p.day == weekday and p.minutes]
     items += [f for f in schedule.fixed if f.day == weekday and f.kind is not FixedKind.BLOCKED]
     for window, inside in by_window(day_windows(store, settings, week.start, weekday), items):
         cards = [
@@ -352,11 +367,15 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
             if isinstance(p, Placement)
         ]
         events = [event(f, actuals.event(f), settings) for f in inside if isinstance(f, FixedEvent)]
-        slots.append(Slot(f"{window.name} window", str(window), cards, events))
+        slots.append(Slot(f"{window.name} window", str(window), cards, events, at=minute_of(window.start)))
+    slots += leg_slots(settings, week.start, schedule, weekday, actuals, forecast, today, weight)
+    slots.sort(key=lambda s: s.at)
     # Today's sessions a readiness rule made easy say what they were, with Undo.
     easier = {c.session: c for c in store.edits(week.start).active(ChangeKind.EASIER)}
     for c in (c for s in slots for c in s.cards):
         change = easier.get(c.placement.session.id)
+        if c.part is not None and c.part.n > 1:
+            continue  # said on the session's first part
         if change is not None and change.weekday == weekday:
             c.rule_change = f"Was {change.was}. {change.reason}"
             c.undo = f"/week/{week.start.isoformat()}/changes/{change.key}/undo"
@@ -369,7 +388,11 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
     if (ahead := _first_ahead([c for s in slots for c in s.cards])) is not None:
         ahead.is_next = True
     for i, slot in enumerate(slots):
-        slot.shown = bool(slot.cards or slot.events) or not any(s.cards or s.events for s in slots[i + 1 :])
+        slot.shown = (
+            bool(slot.cards or slot.events or slot.transit)
+            or not any(s.cards or s.events for s in slots[i + 1 :])
+            and slot.icon is None
+        )
     view["slots"] = slots
     view["rest"] = not any(s.cards or s.events for s in slots)
     view["fuel"] = nutrition.fuelling_today(store, today)
@@ -401,12 +424,79 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
             (p for p in next_schedule.placements if p.day == tomorrow.weekday()), key=lambda p: minute_of(p.start)
         )
         view["tomorrow"] = [card(settings, next_week.start, p, Result(None)) for p in placements]
+        commute = settings.commute
+        if (
+            commute is not None
+            and tomorrow.weekday() in commute.days
+            and not commute_view.legs_on(next_schedule, tomorrow.weekday())
+        ):
+            view["tomorrow_commute"] = "No commute tomorrow: transit both ways."
         view["tomorrow_events"] = [
             (format_clock(f.start), event(f, Result(None)))
             for f in sorted(next_schedule.fixed, key=lambda f: minute_of(f.start))
             if f.day == tomorrow.weekday() and f.kind is not FixedKind.BLOCKED
         ]
     return view
+
+
+def leg_slots(
+    settings: Settings,
+    monday: date,
+    schedule: Schedule,
+    weekday: int,
+    actuals,
+    forecast: Forecast | None,
+    today: date,
+    weight: float | None,
+) -> list[Slot]:
+    """A commute day's legs on Today: "Commute to work" with the session on it (what to do on the leg, its forecast,
+    Skip commute today), or the transit instead ("Transit home", and why). None on a day without a leg."""
+    commute = settings.commute
+    here = commute_view.legs_on(schedule, weekday)
+    if commute is None or not here:
+        return []
+    out = []
+    for direction in (Direction.TO_WORK, Direction.HOME):
+        title = commute_view.LEG_TITLES[direction]
+        icon = commute_view.LEG_ICONS[direction]
+        at = minute_of(commute.leaves(direction))
+        p = here.get(direction)
+        if p is None:
+            other = next(iter(here.values()))
+            word = "Transit home" if direction is Direction.HOME else "Transit to work"
+            why = commute_view.transit_reason(commute, other)
+            slot = Slot(title, format_clock(commute.leaves(direction)), [], [], at=at, icon=icon, transit=word)
+            slot.why = f"{why[:1].upper()}{why[1:]}." if why else None
+            out.append(slot)
+            continue
+        leg = next(leg for leg in p.legs if leg.direction is direction)
+        part = commute_view.part_at(p, leg)
+        c = card(settings, monday, p, actuals.session(p), "today", forecast, today, weight)
+        day = monday + timedelta(days=weekday)
+        span = TimeRange(start=leg.start, end=leg.end)
+        c = replace(
+            c,
+            minutes=leg.minutes,
+            duration=duration(leg.minutes),
+            times=f"{format_clock(leg.start)}–{format_clock(leg.end)}",
+            start=format_clock(leg.start),
+            place=commute_view.route(commute, direction, settings),
+            place_icon="outdoor",
+            workout=replace(c.workout, summary=commute_view.leg_target(p, leg, commute)),
+            # The forecast once, on the first part.
+            forecast=session_forecast(settings, forecast, day, span, today)
+            if day >= today and part is not None and part.n == 1
+            else None,
+            fuel=None,
+            metres=None,
+            part=part,
+            whole=commute_view.whole_line(p) if part is not None and part.n == 1 else None,
+            skip=f"/week/{monday.isoformat()}/commute/{weekday}/skip"
+            if part is not None and part.n == 1 and day >= today
+            else None,
+        )
+        out.append(Slot(title, c.times, [c], [], at=at, icon=icon))
+    return out
 
 
 def _why(settings: Settings, schedule: Schedule, p: Placement) -> list[str]:
@@ -688,4 +778,90 @@ def session_view(
         "sure_days": weather.SURE_DAYS,
         "planned_tss": planned_tss,
         "day_targets": day_targets,
+        "commute": commute_details(settings, schedule, p, c, today, forecast) if p.legs else None,
+        "is_today": c.day == today,
+    }
+
+
+def commute_details(
+    settings: Settings, schedule: Schedule, p: Placement, c: Card, today: date, forecast: Forecast | None
+) -> dict:
+    """Session details for a session on the commute: its parts with their times and what to do, what happens between
+    them, why it is in parts, and Skip commute today."""
+    commute = settings.commute
+    views = commute_view.parts(p)
+    rows = []
+    for a, b in zip(views, [*views[1:], None], strict=True):
+        if a.leg is not None:
+            target = (
+                commute_view.leg_target(p, a.leg, commute)
+                if commute_view.whole_commute(p)
+                else f"{commute_view.route(commute, a.leg.direction, settings)}, outdoors. Fixed length: the route "
+                f"takes {a.minutes} minutes."
+            )
+            rows.append({"when": a.times, "part": a, "target": target, "minutes": a.minutes})
+        else:
+            rows.append({"when": a.times, "part": a, "target": f"{_where(settings, c)}.", "minutes": a.minutes})
+        between = commute_view.transit_reason(commute, p) if b is not None and b.leg is None and a.leg else None
+        missing = commute_view.missing_leg(p)
+        if b is not None and missing is not None and a.leg is not None and b.leg is None and commute is not None:
+            rows.append(
+                {
+                    "between": True,
+                    "when": format_clock(commute.leaves(missing)),
+                    "icon": commute_view.LEG_ICONS[missing],
+                    "what": "Transit home" if missing is Direction.HOME else "Transit to work",
+                    "target": f"{between[:1].upper()}{between[1:]}." if between else "",
+                }
+            )
+    leg = next(iter(p.legs))
+    word = commute_view.sport_word(p.session)
+    name = p.session.name[:1].lower() + p.session.name[1:]
+    legs = " and ".join(f"the leg {v.leg.label.lower()}" for v in views if v.leg)
+    if commute_view.whole_commute(p):
+        why = (
+            f"The {name} fits on the commute: {leg.minutes} minutes each way. The legs are fixed length: the plan "
+            "never stretches them."
+        )
+    else:
+        why = (
+            f"Your commute is a fixed {leg.minutes}-minute {word} each way. Today's {name} is {p.session.minutes} "
+            f"minutes, so {legs} {'covers' if len(p.legs) == 1 else 'cover'} "
+            f"{sum(v.minutes for v in views if v.leg)} and the rest goes in the {p.window.lower()} window. The legs "
+            "never stretch: if you arrive early, walk the rest."
+        )
+    day = c.day
+    when_parts = ", ".join(f"{v.times} {v.leg.label.lower() if v.leg else 'in the ' + v.window.lower()}" for v in views)
+    leg_forecast = None
+    if day >= today:
+        first = views[0] if views[0].leg else next(v for v in views if v.leg)
+        f = session_forecast(settings, forecast, day, TimeRange(start=first.start, end=first.end), today)
+        if f is not None:
+            leg_forecast = f"{f.line.split(' · ')[0].split(',')[0]} at {format_clock(first.start)}"
+    return {
+        "parts": rows,
+        "count": len(views),
+        "head": commute_view.whole_line(p).split(": ", 1)[1],
+        "starts": " and ".join(format_clock(v.start) for v in views),
+        "total": p.total_minutes,
+        "whole": commute_view.whole_commute(p),
+        "why": why,
+        "when_parts": when_parts,
+        "route": commute_view.route(commute, Direction.TO_WORK, settings) + ", outdoors",
+        "forecast": leg_forecast,
+        # "15 minutes to work and 15 minutes home. Nothing else to run today."
+        "banner": f"{' and '.join(f'{v.minutes} minutes {v.leg.label.lower()}' for v in views if v.leg)}. Nothing "
+        f"else to {word} {'today' if c.day == today else 'that day'}.",
+        "word": word,
+        "skip": f"/week/{monday_of(day).isoformat()}/commute/{day.weekday()}/skip" if day >= today else None,
+        "window_part": next((f"Part {v.n} in the" for v in views if v.leg is None), ""),
+        "leg_steps": [
+            {
+                "part": v.leg.label,
+                "what": f"{v.minutes} min easy, conversational",
+                "target": commute_view.leg_step_target(p, v.leg),
+            }
+            for v in views
+            if v.leg is not None
+        ],
     }

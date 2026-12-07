@@ -230,11 +230,15 @@ def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -
     """Every change the app made to the week that still stands, each with its reason: sessions made easier, then
     weather moves, then the rest (as the Week design lists them)."""
     easier: list[Row] = []
-    out = [
-        Row(weather_icon(p.weather_reason), p.weather_change, p.weather_reason, f"weather-{p.session.id}")
-        for p in schedule.placements
-        if p.weather_change
-    ]
+    # The commute days the athlete skipped, and the sessions the weather took off the commute, come first.
+    skipped = [skip_row(week_start, schedule, day) for day in sorted(edits.commute_off)]
+    moved = [p for p in schedule.placements if p.weather_change]
+
+    def weather_row(p: Placement) -> Row:
+        return Row(weather_icon(p.weather_reason), p.weather_change, p.weather_reason, f"weather-{p.session.id}")
+
+    first = [weather_row(p) for p in moved if p.was_legs]
+    out = [weather_row(p) for p in moved if not p.was_legs]
     placed = {p.session.id: p for p in schedule.placements}
     for c in edits.active():
         p = placed.get(c.session) if c.session else None
@@ -259,7 +263,19 @@ def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -
                 out.append(Row("heart", f"Hours cut to {c.hours:g}", c.reason, c.key))
             else:
                 out.append(Row("season", f"Hours held at {c.hours:g}", c.reason, c.key))
-    return easier + out
+    return skipped + first + easier + out
+
+
+def skip_row(week_start: date, schedule: Schedule, day: int) -> Row:
+    """ "Tuesday: you skipped the commute", and where the session went whole."""
+    from .scheduler import commute_eligible
+
+    p = next((p for p in schedule.placements if p.day == day and commute_eligible(p.session) and p.minutes), None)
+    where = ""
+    if p is not None:
+        place = "outdoors" if not p.indoor else ("on the treadmill" if p.session.sport.value == "run" else "indoors")
+        where = f"The {_lower(p.session.name)} is whole at {format_clock(p.start)}, {place}."
+    return Row("commute", f"{_day(week_start, day)}: you skipped the commute", where, f"commute-{day}")
 
 
 def _day(week_start: date, day: int) -> str:
