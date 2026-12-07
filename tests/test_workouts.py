@@ -78,14 +78,24 @@ def test_sweet_spot_in_watts_from_ftp():
     assert main.target == "216–228 W (88–93% FTP), cadence 85–95, with 4 min easy at under 135 W between"
     assert main.zone == "Z3–Z4"
     assert d.basis == "FTP 245 W"
-    assert d.summary == (
-        "15 min warm-up, 3 × 12 min sweet spot at 216–228 W (88–93% FTP), with 4 min easy at under 135 W between, "
-        "16 min cool-down."
-    )
+    assert d.summary == "3 × 12 min sweet spot at 216–228 W (88–93% FTP), with 4 min easy between. Cadence 85–95."
     assert d.ticks == ("0", "15", "30", "45", "60", "75 min")
+    # The warm-up builds from zone 1 to zone 2 and the cool-down spins down, each as one line, as drawn.
+    warm, _, cool = d.steps
+    assert (warm.what, warm.target, warm.zone) == (
+        "15 min building",
+        "5 min under 135 W, then 10 min at 135–183 W",
+        "Z1–Z2",
+    )
+    assert (cool.what, cool.target, cool.zone) == (
+        "16 min easy",
+        "8 min at 135–183 W, then 8 min spinning under 135 W",
+        "Z1–Z2",
+    )
     # Work blocks (the repeats) between the warm-up and cool-down, with the rest between them.
     assert [(b.seconds // 60, b.zone, b.work) for b in d.profile] == [
-        (15, 2, False), (12, 4, True), (4, 1, False), (12, 4, True), (4, 1, False), (12, 4, True), (16, 1, False),
+        (5, 1, False), (10, 2, False), (12, 4, True), (4, 1, False), (12, 4, True), (4, 1, False), (12, 4, True),
+        (8, 2, False), (8, 1, False),
     ]  # fmt: skip
 
 
@@ -132,14 +142,28 @@ def test_without_thresholds_heart_rate_then_perceived_effort():
     assert target_text(Sport.BIKE, Target(3, 4), bare, HALF) == "RPE 5–8"
     d = describe(workout("Endurance swim", Sport.SWIM, Intensity.EASY, 60), Sport.SWIM, bare)
     assert d.basis == "By feel (RPE 1–10)"
-    assert next(s for s in d.steps if s.main).what == "5 × 8 min steady, 30 s rest"
+    # Swims are in metres even without a CSS (from a reference one).
+    assert next(s for s in d.steps if s.main).what == "4 × 500 m steady, 30 s rest"
 
 
 def test_swim_distances_from_css():
-    d = describe(workout("Threshold intervals (CSS)", Sport.SWIM, Intensity.HARD, 60), Sport.SWIM, Settings(**ATHLETE))
-    main = next(s for s in d.steps if s.main)
-    assert main.what == "10 × 200 m at CSS, 20 s rest"
-    assert main.target.startswith("1:50–1:55 /100 m. ")
+    settings = Settings(**ATHLETE)
+    d = describe(workout("Threshold intervals (CSS)", Sport.SWIM, Intensity.HARD, 60, 112), Sport.SWIM, settings)
+    warm, main, cool = d.steps
+    assert (warm.what, warm.target, warm.zone) == ("700 m easy, 4 × 50 m build", "2:00 /100 m or easier", "Z1–Z2")
+    # Each repeat's time from the CSS pace.
+    assert (main.what, main.target) == ("6 × 200 m at CSS, 20 s rest", "1:50–1:55 /100 m, 3:40–3:50 per 200 m")
+    assert (cool.what, cool.target, cool.zone) == ("500 m easy, 200 m kick", "Relaxed", "Z1")
+    assert d.summary == "6 × 200 m at CSS: 1:50–1:55 /100 m, 3:40–3:50 per 200 m, 20 s rest."
+    endurance = describe(workout("Endurance swim", Sport.SWIM, Intensity.EASY, 60, 112), Sport.SWIM, settings)
+    assert [(s.what, s.target) for s in endurance.steps] == [
+        ("400 m easy, 4 × 50 m drill", "2:00 /100 m or easier"),
+        ("4 × 500 m steady, 30 s rest", "2:00–2:10 /100 m (CSS + 8–18 s)"),
+        ("200 m easy choice", "Relaxed"),
+    ]
+    # A faster swimmer swims further in the same minutes.
+    fast = workout("Endurance swim", Sport.SWIM, Intensity.EASY, 60, 90)
+    assert sum(s.distance_m * s.repeats for s in fast.steps) > 2800
     test = describe(
         workout("Swim test: 400 m and 200 m time trials (CSS)", Sport.SWIM, Intensity.HARD, 45),
         Sport.SWIM,
@@ -148,10 +172,28 @@ def test_swim_distances_from_css():
     assert [s.what for s in test.steps if s.main] == ["400 m time trial", "10 min easy", "200 m time trial"]
 
 
+def test_one_line_summaries():
+    settings = Settings(**ATHLETE)
+    long_ride = describe(workout("Long ride", Sport.BIKE, Intensity.EASY, 180), Sport.BIKE, settings)
+    assert long_ride.summary == (
+        "Steady at 135–183 W (zone 2, 55–75% FTP). Cadence 85–95. Last 20 min may drift to the top of zone 2."
+    )
+    spin = describe(workout("Easy spin", Sport.BIKE, Intensity.EASY, 60), Sport.BIKE, settings)
+    assert spin.summary == "Easy under 184 W (zone 1–2). Stop early if your legs feel heavy."
+    long_run = describe(workout("Long run", Sport.RUN, Intensity.EASY, 100), Sport.RUN, settings)
+    assert [(s.what, s.target) for s in long_run.steps][::2] == [
+        ("10 min easy", "6:09 /km or easier"),
+        ("10 min easy", "Relaxed, then stretch"),
+    ]
+    feel = describe(workout("Long run", Sport.RUN, Intensity.EASY, 100), Sport.RUN, Settings())
+    assert feel.summary.startswith("Steady at RPE 3–4. ")
+
+
 def test_strides_and_strength():
     d = describe(workout("Easy run with strides", Sport.RUN, Intensity.EASY, 40), Sport.RUN, Settings(**ATHLETE))
-    assert [s.what for s in d.steps] == ["5 min easy", "23 min easy", "6 × 20 s strides", "5 min easy"]
-    assert "6 × 20 s strides faster than 4:42 /km" in d.summary
+    assert [s.what for s in d.steps] == ["30 min easy", "6 × 20 s strides", "3 min easy"]
+    assert d.summary == "30 min easy at 5:26–6:08 /km (zone 2), then 6 × 20 s strides with 1 min walk."
+    assert d.steps[-1].target == "Relaxed"
     s = describe(workout("Strength: legs", Sport.STRENGTH, Intensity.EASY, 60), Sport.STRENGTH, Settings())
     assert [t.what for t in s.steps] == [
         "10 min mobility and activation",
@@ -174,7 +216,7 @@ def test_a_recovery_weeks_hard_session_is_steady():
 
 def test_a_brick_rides_then_runs():
     w = workout("Brick: long ride then run", Sport.BRICK, Intensity.MODERATE, 150)
-    assert [s.sport for s in w.steps] == [Sport.BIKE, Sport.BIKE, Sport.RUN, Sport.RUN]
+    assert [s.sport for s in w.steps] == [Sport.BIKE, Sport.BIKE, Sport.BIKE, Sport.RUN, Sport.RUN]
     assert sum(s.total_seconds for s in w.steps if s.sport is Sport.RUN) == 30 * 60
 
 

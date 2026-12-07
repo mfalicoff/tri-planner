@@ -55,16 +55,20 @@ Zones (`src/tri_planner/zones.py`) and the tests that set them. Five zones per s
 
 ## Workouts
 
-Each session's structure (`src/tri_planner/workouts.py`): a warm-up, a main set and a cool-down, scaled to the session's placed minutes, with targets as the zones above. Today and the session details show them in the athlete's watts and paces; with no threshold, heart rate from the threshold heart rate (not for swims), else perceived effort (RPE 1–10, two points per zone).
+Each session's structure (`src/tri_planner/workouts.py`): a warm-up, a main set and a cool-down, scaled to the session's placed minutes, with targets as the zones above. Today and the session details show them in the athlete's watts and paces; with no threshold, heart rate from the threshold heart rate (not for swims), else perceived effort (RPE 1–10, two points per zone). Session details, Today's one-line summary of the main set, the watch's FIT file and intervals.icu all come from the same steps.
 
 | Part | Backing | Evidence |
 | --- | --- | --- |
 | Warm-up of about 10–20% of the session in zones 1–2, longer before intervals; cool-down of 5–15 minutes in zone 1 | Common coaching practice. | Convention |
+| Before bike intervals the warm-up starts easy (a third in zone 1) and builds into zone 2 | An active warm-up at low to moderate intensity improves the performance that follows, more so when it doesn't fatigue [44]. The split is the app's. | Moderate for warming up; the split is judgment |
+| A bike cool-down of 10 minutes or more spins down from zone 2 to zone 1; run and swim cool-downs are relaxed, by feel | Common coaching practice. | Convention |
+| Swims are written in metres, as pool sessions are: an easy swim then drills or builds to warm up, an easy swim (and kick after a CSS set) to cool down. The metres come from the CSS (2:00 /100 m without one) so the swim fills its minutes, and the easy swims take up what the set leaves | Pool sets are written by distance in coaching practice. The paces assumed for each zone, drills and kick are the app's. | Convention; the paces are judgment |
+| Endurance swim: about 70% of the session as 500 m repeats (400 m under 50 minutes, 200 m under 35) in zone 2 with 30 s rest | Aerobic volume in repeats with short rest is common practice. The share and lengths are the app's. | Judgment |
 | Sweet spot: 12-minute repeats at 88–93% of FTP with 4 minutes easy | Coggan's "sweet spot" between tempo and threshold [28]. Repeat length and rest are the app's. | Convention |
-| CSS repeats of about 200 m at CSS (zone 4) with 20 s rest | Swimming at CSS with short rests is how CSS sets are usually given [10, 11]. | Convention |
+| CSS repeats of 200 m at CSS (zone 4) with 20 s rest, about 40% of the session (6 × 200 m in 60 minutes), each repeat's time shown from the CSS pace | Swimming at CSS with short rests is how CSS sets are usually given [10, 11]. The share is the app's. | Convention; the share is judgment |
 | Tempo: 8-minute repeats in zone 3 with 2 minutes easy, or the same efforts uphill | Coaching practice [36]. | Convention |
 | Race pace: with a goal time, each leg's share of the goal (see "Goal time"); without one, the race type's effort (the table below); ±2% of FTP or threshold speed, ±2 s per 100 m | The same race efforts as the estimate. | Judgment |
-| Strides: 6 × 20 s fast and relaxed after an easy run | Common running practice. | Convention |
+| Strides: 6 × 20 s fast and relaxed after an easy run, with a minute's walk between | Common running practice. | Convention |
 | Tests: the protocols in the table above, between a warm-up and a cool-down | As above. | As above |
 | A recovery week's hard session, made easy by the plan, is held steady in zone 2 | Recovery weeks drop intensity. | Convention |
 
@@ -194,3 +198,4 @@ After each sync and import the app checks these rules (`src/tri_planner/adaptati
 41. Buchheit M (2014). Monitoring training status with HR measures: do all roads lead to Rome? Front Physiol 5:73. https://doi.org/10.3389/fphys.2014.00073
 42. Cunningham JJ (1980). A reanalysis of the factors influencing basal metabolic rate in normal adults. Am J Clin Nutr 33(11):2372–4. https://doi.org/10.1093/ajcn/33.11.2372
 43. Garthe I, Raastad T, Refsnes PE, Koivisto A, Sundgot-Borgen J (2011). Effect of two different weight-loss rates on body composition and strength and power-related performance in elite athletes. Int J Sport Nutr Exerc Metab 21(2):97–104. https://doi.org/10.1123/ijsnem.21.2.97
+44. Bishop D (2003). Warm up II: performance changes following active warm up and how to structure the warm up. Sports Med 33(7):483–98. https://doi.org/10.2165/00007256-200333070-00002

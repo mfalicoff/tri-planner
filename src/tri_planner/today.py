@@ -148,7 +148,7 @@ def card(
     s = p.session
     label, icon = place(settings, p)
     sport_of_targets = Sport.BIKE if s.sport is Sport.BRICK else s.sport
-    workout = for_session(s, p.minutes)
+    workout = for_session(s, p.minutes, settings.swim_css_s_per_100m)
     effort = race_pace(settings, monday + timedelta(days=p.day))
     return Card(
         placement=p,
@@ -175,7 +175,10 @@ def card(
 
 
 def _swim_metres(workout, settings: Settings, effort) -> int | None:
-    """A swim's planned distance: its steps' metres, to the nearest 100 m. None without a swim CSS."""
+    """A swim's planned distance: its steps' metres, to the nearest 100 m. None without a swim CSS (the metres
+    then come from a reference pace)."""
+    if not settings.swim_css_s_per_100m:
+        return None
     total = 0
     for step in workout.steps:
         one = step.distance_m or swim_metres(step.seconds, step.target, settings, effort)
@@ -395,11 +398,11 @@ def _why(settings: Settings, schedule: Schedule, p: Placement) -> list[str]:
 
 def _planned_metres(c: Card, settings: Settings) -> int | None:
     """A swim's planned distance: every step's metres at its target pace (rest at the wall swims none)."""
-    if c.placement.session.sport is not Sport.SWIM:
+    if c.placement.session.sport is not Sport.SWIM or not settings.swim_css_s_per_100m:
         return None
     effort = race_pace(settings, c.day)
     total = 0
-    for step in for_session(c.placement.session, c.minutes).steps:
+    for step in for_session(c.placement.session, c.minutes, settings.swim_css_s_per_100m).steps:
         one = step.distance_m or swim_metres(step.seconds, step.target, settings, effort)
         if one is None:
             return None
@@ -420,7 +423,14 @@ def _pace(c: Card, settings: Settings, metres: float) -> Pace | None:
     if sport not in (Sport.SWIM, Sport.RUN) or not metres or not c.result.minutes:
         return None
     effort = race_pace(settings, c.day)
-    main = next((s for s in for_session(c.placement.session, c.minutes).steps if s.part is Part.MAIN), None)
+    main = next(
+        (
+            s
+            for s in for_session(c.placement.session, c.minutes, settings.swim_css_s_per_100m).steps
+            if s.part is Part.MAIN
+        ),
+        None,
+    )
     edges = pace_range(sport, main.target, settings, effort) if main and main.target else None
     if edges is None:
         return None
