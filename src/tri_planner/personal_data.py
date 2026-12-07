@@ -51,6 +51,7 @@ TABLES: dict[str, Table] = {
     # Plan and settings
     "settings": Table(),
     "week_edits": Table(),
+    "drafts": Table(),  # draft weeks: moves and the week solved around them
     "schedules": Table(),
     "state": Table(),  # small named values; the synced ones are in SYNCED_STATE
     "jobs": Table(),  # what ran and whether it worked

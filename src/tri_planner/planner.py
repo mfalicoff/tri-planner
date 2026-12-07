@@ -172,6 +172,56 @@ class Keep(BaseModel):
         return Pin(self.weekday, self.window, self.start, None, self.indoor)
 
 
+class DraftMove(BaseModel):
+    """One move the athlete made in a draft week: a session, or an other activity, put in a day's window at a start
+    time. Moving the same thing again replaces its move, so ``from_*`` stays where it was in the week."""
+
+    session: str | None = None
+    # An other activity as it is in the week (`occurrences_for`); moving it changes it for this week only.
+    activity: Occurrence | None = None
+    weekday: int = Field(ge=0, le=6)
+    window: str
+    start: time
+    from_weekday: int = Field(ge=0, le=6)
+    from_start: time
+
+    @property
+    def key(self) -> str:
+        """ "s:bike-2" for a session, "a:hockey-game@1@19:30" for an other activity."""
+        if self.activity is not None:
+            return activity_key(self.activity)
+        return f"s:{self.session}"
+
+    @property
+    def pin(self) -> Pin:
+        return Pin(self.weekday, self.window, self.start)
+
+
+def activity_key(o: Occurrence) -> str:
+    return f"a:{o.activity}@{o.weekday}@{format_clock(o.start)}"
+
+
+class Draft(BaseModel):
+    """A draft week (`draft.py`): the athlete's moves so far, in order. The week itself changes only on Apply."""
+
+    moves: list[DraftMove] = Field(default_factory=list)
+
+    def move(self, key: str) -> DraftMove | None:
+        return next((m for m in self.moves if m.key == key), None)
+
+
+class AppliedDraft(BaseModel):
+    """A draft the athlete applied, with what Undo needs: the keeps and other activities the week had before, and
+    where each session the draft changed was."""
+
+    moves: list[DraftMove]
+    # The sessions the app moved to make room, by name ("long ride").
+    made_room: list[str] = Field(default_factory=list)
+    keep_before: list[Keep] = Field(default_factory=list)
+    activities_before: list[Occurrence] | None = None
+    back: list[Keep] = Field(default_factory=list)
+
+
 class WeekEdits(BaseModel):
     """Changes to one week. `activities` replaces the usual week's other activities when set.
 
@@ -188,6 +238,8 @@ class WeekEdits(BaseModel):
     keep: list[Keep] = Field(default_factory=list)
     # "Try another version": the workout version the athlete picked for a session, by session id.
     variants: dict[str, int] = Field(default_factory=dict)
+    # Drafts the athlete applied to this week, in order (`draft.apply`), each with Undo.
+    applied: list[AppliedDraft] = Field(default_factory=list)
 
     @field_validator("windows")
     @classmethod
@@ -371,6 +423,7 @@ def plan_week(
     weather_reasons: dict | None = None,
     actuals: WeekActuals | None = None,
     open_through: int | None = None,
+    pinned: dict[str, Pin] | None = None,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
@@ -382,6 +435,9 @@ def plan_week(
     (`weather.slot_weather`). A session the weather moves from where the last solve put it, or takes indoors,
     says so. With `open_through`, sessions the last solve put after that day stay where they are: the evening
     re-plan only reconsiders the next few days.
+
+    `pinned` holds where the athlete put sessions in a draft week (`draft.py`): soft pins that override a session's
+    earlier keep, and that only a hard rule breaks (`Schedule.not_kept` says which).
     """
     sessions = week_sessions(settings, week, edits)
     first_open = 0
@@ -402,9 +458,10 @@ def plan_week(
                 locked[p.session.id] = p.pin
     # A session made easy for low readiness stays where the hard one was, and its day takes no other hard session.
     easier = [c for c in edits.active(ChangeKind.EASIER) if c.weekday is not None] if edits else []
-    pinned = {c.session: c.pin for c in easier if c.pin is not None}
-    pinned.update({k.session: k.pin for k in (edits.keep if edits else [])})
-    kept = {sid: pin for sid, pin in pinned.items() if sid not in locked and sid not in retried}
+    pins = {c.session: c.pin for c in easier if c.pin is not None}
+    pins.update({k.session: k.pin for k in (edits.keep if edits else [])})
+    drags = {sid: pin for sid, pin in (pinned or {}).items() if sid not in locked}
+    kept = {sid: pin for sid, pin in pins.items() if sid not in locked and sid not in retried and sid not in drags}
     previous = {p.session.id: (p.day, p.window) for p in last_solve.placements} if last_solve else {}
     weather = weather or {}
     request = ScheduleRequest(
@@ -418,6 +475,7 @@ def plan_week(
         first_open_day=first_open,
         before=day_before(previous_week),
         kept=kept,
+        pinned=drags,
         easy_days={c.weekday for c in easier if c.weekday is not None and c.weekday >= first_open},
         changeover=settings.changeover_minutes,
     )
@@ -426,7 +484,7 @@ def plan_week(
         before = {p.session.id: p for p in last_solve.placements}
         schedule.placements = [
             p
-            if p.session.id in kept
+            if p.session.id in kept or p.session.id in drags
             else _weather_move(week, p, before.get(p.session.id), weather, weather_reasons or {})
             for p in schedule.placements
         ]

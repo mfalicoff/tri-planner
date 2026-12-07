@@ -83,6 +83,10 @@ SCENARIOS: dict[str, Scenario] = {
     "low-readiness": Scenario(_at(date(2027, 2, 24), 6, 0)),
     # The design date, after Thursday's windows changed for the week (Week, windows-changed).
     "windows-changed": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date with a draft week open: strength moved to Thursday after the swim, the long run to Saturday
+    # (Week, draft, apply and discard); and a third move the draft couldn't keep (not-kept).
+    "draft": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "not-kept": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Saturday the 27th, the long ride.
     "long-day": Scenario(_at(date(2027, 2, 27), 7, 0)),
     # Monday, March 8: week 15, two hockey tournaments and an away weekend.
@@ -1078,8 +1082,22 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         at = _at(date(2027, 2, 21), 20).isoformat()
         last_import = {"at": at, "source": "macrofactor", "first": "2027-01-01", "last": "2027-02-21", "workouts": 31}
         store.set_state(macrofactor.STATE_KEY, json.dumps({**last_import, "days": 45}))
+    if variant in ("draft", "not-kept"):
+        _draft(store, today, variant)
     store.close()
     return scenario
+
+
+def _draft(store: Store, today: date, variant: str) -> None:
+    """The draft week the Week mockups draw: two moves, and in not-kept a third that breaks a rule across days."""
+    from tri_planner import draft
+
+    week = next(w for w in season(store.settings()) if w.start == WEEK_13)
+    moves = [("s:strength-2", 3, "Morning", 1), ("s:run-1", 5, "Morning", 0)]
+    if variant == "not-kept":
+        moves.append(("s:strength-3", 2, "Morning", 1))
+    for key, day, window, position in moves:
+        draft.move(store, week, today, key, day, window, position)
 
 
 def describe() -> str:

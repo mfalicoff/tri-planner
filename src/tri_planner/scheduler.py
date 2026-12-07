@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, time, timedelta
 from enum import StrEnum
 
@@ -23,6 +23,7 @@ from ortools.sat.python import cp_model
 
 from .plan import Session, Sport
 from .settings import (
+    DAY_FULL,
     DAY_NAMES,
     ActivityIntensity,
     Facility,
@@ -39,6 +40,9 @@ SHORT_FACTOR = 0.8
 # Start times are multiples of this many minutes.
 GRID = 5
 DAY_MINUTES = 24 * 60
+# What it costs not to keep a session where the athlete put it in a draft week (`ScheduleRequest.pinned`): above
+# every soft-rule penalty Settings allows (50) and above dropping any one session, so only a hard rule stops it.
+DRAG_PIN = 100
 
 
 def minute_of(t: time) -> int:
@@ -219,6 +223,9 @@ class Schedule:
     cost: int
     optimal: bool
     before: DayBefore | None = None
+    # Sessions the athlete put somewhere in a draft (`ScheduleRequest.pinned`) that the solve couldn't keep there:
+    # why, in plain words, by session id.
+    not_kept: dict[str, str] = field(default_factory=dict)
 
     def on(self, day: int) -> list[Placement | FixedEvent]:
         """Everything on a day, in time order."""
@@ -270,6 +277,10 @@ class ScheduleRequest:
     # there, with no weather or move penalty, even on a day that is over (a missed session put back). A place now
     # taken by a fixed event is ignored.
     kept: dict[str, Pin] = field(default_factory=dict)
+    # Sessions the athlete put somewhere in a draft week: soft pins. Anywhere else costs `DRAG_PIN`, so the solver
+    # keeps each one where it was put (in that window, at that start time if it can) unless a hard rule stops it,
+    # and moves the rest of the week around it. Every pin it can't keep gets a reason (`Schedule.not_kept`).
+    pinned: dict[str, Pin] = field(default_factory=dict)
     # Days that take no hard session (low readiness), unless one is already done there.
     easy_days: set[int] = field(default_factory=set)
     # Days before this one are in the past: nothing new is placed there.
@@ -370,7 +381,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 )
             )
             continue
-        kept = req.kept.get(s.id)
+        kept = req.kept.get(s.id) if s.id not in req.pinned else None
         if kept is not None:
             here = (minute_of(kept.start), minute_of(kept.start) + s.minutes)
             if any(_overlaps(here, b) for b in busy[kept.day]):
@@ -423,6 +434,21 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                             options.append(
                                 _Option(s, day, w.name, minutes, indoor, shortened, pen, cost + pen, tuple(sts))
                             )
+        pin = req.pinned.get(s.id)
+        if pin is not None:
+            # Where the athlete put it, at their start time: no extra cost; elsewhere in that window (before or
+            # after other sessions than they chose) as much as a move; anywhere else, the drag pin.
+            at = minute_of(pin.start)
+            exact = []
+            for j in range(first, len(options)):
+                o = options[j]
+                if (o.day, o.window) == pin.place:
+                    if at in o.starts:
+                        exact.append(replace(o, starts=(at,)))
+                    options[j] = replace(o, cost=o.cost + p.moved)
+                else:
+                    options[j] = replace(o, cost=o.cost + DRAG_PIN)
+            options += exact
         if kept is not None:
             # Only the kept place, as it was, at no cost. If it can't hold the session any more (a closed
             # facility, a shorter window) the session is placed as usual; on a day that is over it stays regardless.
@@ -483,7 +509,9 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         placed[s.id] = sum(x[i] for i in idx)
         if s.id in req.locked and idx:
             model.add(placed[s.id] == 1)
-        objective.append(s.priority * (1 - placed[s.id]))
+        # Dropping a session the athlete put somewhere costs as much as not keeping it there.
+        weight = s.priority + (DRAG_PIN if s.id in req.pinned else 0)
+        objective.append(weight * (1 - placed[s.id]))
 
     # No two things at once in a day, with the changeover after each. Sessions already done stay where they
     # happened even if that overlaps something.
@@ -622,7 +650,148 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         before=req.before,
     )
     schedule.tradeoffs = explain(settings, schedule)
+    schedule.not_kept = not_kept(settings, req, schedule)
     return schedule
+
+
+# What a session is called in a sentence: "the swim is already on Sunday".
+SPORT_WORDS = {
+    Sport.SWIM: "swim",
+    Sport.BIKE: "ride",
+    Sport.RUN: "run",
+    Sport.STRENGTH: "strength",
+    Sport.BRICK: "brick",
+}
+FACILITY_NAMES = {Facility.POOL: "pool", Facility.GYM: "gym", Facility.TRACK: "track"}
+
+
+def the(session: Session) -> str:
+    """ "the swim", "strength"."""
+    return "strength" if session.sport is Sport.STRENGTH else f"the {SPORT_WORDS[session.sport]}"
+
+
+def day_conflict(
+    settings: Settings,
+    session: Session,
+    day: int,
+    others: list[Placement],
+    fixed: list[FixedEvent],
+    *,
+    long: bool = True,
+) -> str | None:
+    """The hard rule a session would break on ``day`` next to what is already there (``others``, without the
+    session itself, and the day's fixed events), from that day alone: one session per sport, one hard session, one
+    long session (unless ``long`` is False: while dragging, the re-plan moves the other long session), the most
+    sessions in a day. None when it fits."""
+    name = DAY_FULL[day]
+    for o in others:
+        if _uses(o.session) & _uses(session):
+            word = SPORT_WORDS[session.sport] if session.sport is not Sport.BRICK else "ride or run"
+            return (
+                f"{name} already has a {word}"
+                if session.sport is not Sport.STRENGTH
+                else (f"strength is already on {name}")
+            )
+    if session.endurance and session.hard:
+        hard = next((o for o in others if o.session.endurance and o.session.hard), None)
+        if hard is not None:
+            return f"{hard.session.name} is already a hard session on {name}"
+    if session.long and long:
+        other = next((o for o in others if o.session.long), None)
+        if other is not None:
+            return f"{other.session.name} is on {name}, and a day holds one long session"
+    count = len(others) + sum(1 for f in fixed if f.counts_as_session)
+    if count >= settings.max_sessions_per_day:
+        return f"{name} already has {count} sessions, the most in a day"
+    return None
+
+
+def closed(settings: Settings, session: Session, day: int, window: Window) -> str | None:
+    """Why a session can't happen in a window at all, whatever else is there: "the pool is closed", "the gym
+    closes at 16:00". None when some way of doing it is open then."""
+    if any(place_ranges(settings, day, window.span, session.sport, indoor) for indoor in (True, False)):
+        return None
+    place = {Sport.SWIM: Facility.POOL, Sport.STRENGTH: Facility.GYM}.get(session.sport, Facility.GYM)
+    hours = settings.facilities.get(place)
+    ranges = hours.on(day) if hours is not None else []
+    word = FACILITY_NAMES[place]
+    before = [r for r in ranges if r.end <= window.start]
+    if before and not any(r.start >= window.end for r in ranges):
+        return f"the {word} closes at {format_clock(max(r.end for r in before))}"
+    return f"the {word} is closed then"
+
+
+def _room(settings: Settings, req: ScheduleRequest, session: Session, pin: Pin, others: list[Placement]) -> str | None:
+    """Whether the session fits anywhere in the pinned window next to what else is there, as it is or shortened."""
+    windows = req.windows or settings.routine.week()
+    w = next((w for w in windows[pin.day] if w.name == pin.window), None)
+    if w is None:
+        return f"{DAY_FULL[pin.day]} has no {pin.window.lower()} window this week"
+    if reason := closed(settings, session, pin.day, w):
+        return reason
+    gap = req.changeover
+    busy = [(minute_of(f.start), minute_of(f.start) + max(f.minutes, 1) + gap) for f in req.fixed if f.day == pin.day]
+    busy += [(minute_of(o.start), minute_of(o.start) + o.minutes + gap) for o in others]
+    lengths = [session.minutes] + ([int(round(session.minutes * SHORT_FACTOR / 5) * 5)] if session.long else [])
+    for minutes in lengths:
+        for indoor in (True, False):
+            for st in _grid_starts(place_ranges(settings, pin.day, w.span, session.sport, indoor), minutes):
+                if not any(_overlaps((st, st + minutes + gap), b) for b in busy):
+                    return None
+    return f"the {w.name.lower()} window ({w}) has no room for {session.minutes} minutes"
+
+
+def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, session: Session, pin: Pin) -> str:
+    """Which hard rule keeps a session from where the athlete put it, given the rest of the solved week."""
+    day = pin.day
+    name = DAY_FULL[day]
+    if day < req.first_open_day:
+        return f"{name} is over"
+    if any(f.day == day and f.kind is FixedKind.RACE for f in req.fixed):
+        return f"{name} is race day"
+    if day in req.easy_days and session.endurance and session.hard:
+        return f"{name} takes no hard session: readiness is low"
+    others = [p for p in schedule.placements if p.session.id != session.id]
+    on_day = [p for p in others if p.day == day]
+    if reason := day_conflict(settings, session, day, on_day, [f for f in req.fixed if f.day == day]):
+        return reason
+    if reason := _room(settings, req, session, pin, on_day):
+        return reason
+    before = req.before or DayBefore()
+
+    def placed(d: int, pred) -> Placement | None:
+        return next((p for p in others if p.day == d and pred(p.session)), None)
+
+    def legs_event(d: int) -> FixedEvent | None:
+        return next((f for f in req.fixed if f.day == d and f.legs), None)
+
+    if session.sport is Sport.STRENGTH:
+        for d in (day - 1, day + 1):
+            if 0 <= d < 7 and placed(d, lambda s: s.sport is Sport.STRENGTH):
+                return f"strength is on {DAY_FULL[d]} too, and strength days don't follow each other"
+        if day == 0 and before.strength:
+            return "strength was on Sunday, and strength days don't follow each other"
+        if session.legs and day < 6 and (long := placed(day + 1, lambda s: s.long)):
+            return f"{long.session.name} is the next day, and leg strength doesn't go the day before a long session"
+    if session.long:
+        if day > 0 and (legs := placed(day - 1, lambda s: s.sport is Sport.STRENGTH and s.legs)):
+            return f"{legs.session.name} is the day before, and a long session doesn't follow leg strength"
+        if day > 0 and (event := legs_event(day - 1)):
+            return f"{event.label} is the day before, and a long session doesn't follow a day that loads the legs"
+        if day == 0 and before.legs:
+            return "last Sunday loaded the legs, and a long session doesn't follow that"
+    return "the rest of the week couldn't be planned around it without breaking a rule"
+
+
+def not_kept(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dict[str, str]:
+    """The pinned sessions the solve didn't keep where the athlete put them, each with the reason."""
+    where = {p.session.id: (p.day, p.window) for p in schedule.placements}
+    out: dict[str, str] = {}
+    for s in req.sessions:
+        pin = req.pinned.get(s.id)
+        if pin is not None and where.get(s.id) != pin.place:
+            out[s.id] = why_not(settings, req, schedule, s, pin)
+    return out
 
 
 def _pack(req: ScheduleRequest, options: list[_Option], chosen: list[tuple[int, int]]) -> dict[int, int]:

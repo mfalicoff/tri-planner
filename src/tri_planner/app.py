@@ -30,6 +30,7 @@ from . import (
     weather,
 )
 from . import auth as signin
+from . import draft as drafts
 from . import setup as first_run
 from . import today as today_page
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
@@ -108,6 +109,7 @@ from .service import (
     with_starting_volume,
 )
 from .settings import (
+    DAY_FULL,
     DAY_NAMES,
     ActivityIntensity,
     ActivityTime,
@@ -366,6 +368,8 @@ def create_app(
         weeks = season(settings)
         dates = [monday + timedelta(days=d) for d in range(7)]
         forecast = weather.current_forecast(store, settings, runner.now())
+        planned = not (is_past(week, today()) and store.schedule(monday) is None)
+        draft_context = draft_page(settings, week, schedule, edits, windows, actuals, request) if planned else {}
         return templates.TemplateResponse(
             request,
             "week.html",
@@ -403,8 +407,75 @@ def create_app(
                 "sport_minutes": sport_minutes(schedule),
                 "hm": hours_minutes,
                 "activity_name": activity_name,
+                "applied_rows": drafts.applied_rows(settings, edits, schedule),
+                "draft": None,
+                "drag": None,
+                "moving": None,
+                "movable": set(),
+                "activity_keys": {},
+                "confirm": None,
+                "phone_view": None,
+                **draft_context,
             },
         )
+
+    def draft_page(settings, week, schedule, edits, windows, actuals, request) -> dict:
+        """The draft week under the grid (if one is open), what can be dragged where, and Move…"""
+        now = today()
+        found = drafts.current(store, week, now)
+        first_open = drafts.first_open_day(week, now)
+        out: dict = {}
+        active = schedule
+        active_edits = edits
+        if found is not None:
+            draft, draft_schedule = found
+            active, active_edits = draft_schedule, drafts.draft_edits(settings, edits, draft)
+            view = drafts.view(settings, week, schedule, draft, draft_schedule)
+            grid, _ = week_grid(windows, draft_schedule, [], now - week.start)
+            for g in view["ghosts"]:
+                row = next((r for r in grid if r["name"] == g["window"]), None)
+                if row is not None:
+                    cell = row["cells"][g["day"]]
+                    cell["items"].append({"kind": "ghost", **g})
+                    cell.pop("none", None)
+            view["grid"] = grid
+            out["draft"] = view
+            confirm = request.query_params.get("confirm")
+            out["confirm"] = confirm if confirm in ("apply", "discard") else None
+            out["phone_view"] = "week" if request.query_params.get("view") == "week" else "draft"
+        done = drafts.done_sessions(store, active, now)
+        things = drafts.movables(settings, active, active_edits, found[0] if found else None, first_open, done)
+        gap = settings.changeover_minutes
+        drag = {}
+        for key, thing in things.items():
+            found_targets = drafts.targets(settings, active, windows, thing, first_open, gap)
+            drag[key] = {
+                "name": thing.name,
+                "targets": {
+                    f"{t.day}|{t.window.name}": {
+                        "ok": t.ok,
+                        "reason": t.reason,
+                        "slots": [{"p": sl.position, "label": sl.label, "times": sl.times} for sl in t.slots],
+                    }
+                    for t in found_targets
+                },
+            }
+        out["drag"] = drag
+        out["movable"] = set(things)
+        out["activity_keys"] = {
+            (t.event.day, t.event.start, t.event.label): k for k, t in things.items() if t.event is not None
+        }
+        key = request.query_params.get("move")
+        if key in things:
+            out["moving"] = move_panel(
+                settings,
+                week,
+                things[key],
+                drafts.targets(settings, active, windows, things[key], first_open, gap),
+                request.query_params.get("day"),
+                first_open,
+            )
+        return out
 
     async def edit_week(monday: date, change: Callable[[WeekEdits, Settings, dict], None], request: Request):
         week = find_week(monday)
@@ -525,6 +596,60 @@ def create_app(
             raise HTTPException(400, f"Invalid change: {e}") from e
         if form.get("back") == "today":
             return RedirectResponse("/today", status_code=303)
+        return to_week(monday)
+
+    def to_draft(monday: date) -> RedirectResponse:
+        return RedirectResponse(f"/week/{monday.isoformat()}#draft", status_code=303)
+
+    async def draft_action(monday: date, action: Callable[[Week], object]) -> RedirectResponse:
+        week = find_week(monday)
+        try:
+            action(week)
+        except ValueError as e:
+            raise HTTPException(400, f"Invalid move: {e}") from e
+        return to_draft(monday)
+
+    @app.post("/week/{monday}/draft/move")
+    async def draft_move(request: Request, monday: date):
+        form = await request.form()
+        where = str(form.get("where", ""))
+        try:
+            window, position = where.rsplit("|", 1) if where else (str(form["window"]), str(form.get("position", 0)))
+            day, pos = int(str(form["day"])), int(position)
+        except (KeyError, ValueError) as e:
+            raise HTTPException(400, "Choose a day and a time.") from e
+        key = str(form.get("key", ""))
+        return await draft_action(monday, lambda week: drafts.move(store, week, today(), key, day, window, pos))
+
+    @app.post("/week/{monday}/draft/moves/{index}/undo")
+    async def draft_undo_move(monday: date, index: int):
+        return await draft_action(monday, lambda week: drafts.undo_move(store, week, today(), index))
+
+    @app.post("/week/{monday}/draft/reset")
+    async def draft_reset(monday: date):
+        return await draft_action(monday, lambda week: drafts.reset(store, week, today()))
+
+    @app.post("/week/{monday}/draft/apply")
+    async def draft_apply(monday: date):
+        week = find_week(monday)
+        try:
+            drafts.apply(store, week, today())
+        except ValueError as e:
+            raise HTTPException(400, f"Invalid change: {e}") from e
+        return to_week(monday)
+
+    @app.post("/week/{monday}/draft/discard")
+    async def draft_discard(monday: date):
+        drafts.discard(store, find_week(monday))
+        return to_week(monday)
+
+    @app.post("/week/{monday}/applied/{index}/undo")
+    async def undo_applied(monday: date, index: int):
+        week = find_week(monday)
+        try:
+            drafts.undo_apply(store, week, today(), index)
+        except ValueError as e:
+            raise HTTPException(400, f"Invalid change: {e}") from e
         return to_week(monday)
 
     @app.post("/week/{monday}/resolve")
@@ -986,7 +1111,70 @@ def week_grid(windows: list[list], schedule, unplanned: list, today_offset: time
     return rows, left
 
 
-DAY_FULL_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+DAY_FULL_NAMES = DAY_FULL
+
+
+def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str | None, first_open: int) -> dict:
+    """Move…: the days the thing can go to, why the others can't, and the times in the chosen day's windows."""
+    days = []
+    notes = []
+    passed = [DAY_FULL_NAMES[d] for d in range(min(first_open, 7))]
+    if passed:
+        notes.append({"icon": "info", "text": f"{_join(passed)} {'has' if len(passed) == 1 else 'have'} passed."})
+    for d in range(first_open, 7):
+        mine = [t for t in targets if t.day == d]
+        if not mine:
+            continue
+        ok = any(t.ok for t in mine)
+        days.append({"day": d, "ok": ok, "now": d == thing.day})
+        if not ok:
+            reasons = list(dict.fromkeys(t.long_reason for t in mine if t.long_reason))
+            notes.append({"icon": "blocked", "day": DAY_FULL_NAMES[d], "text": _join(reasons) + "."})
+    open_days = [x["day"] for x in days if x["ok"]]
+    day = int(chosen) if chosen and chosen.isdigit() and int(chosen) in open_days else None
+    if day is None:
+        day = thing.day if thing.day in open_days else (open_days[0] if open_days else None)
+    choices = []
+    for t in targets:
+        if t.day != day:
+            continue
+        if not t.ok:
+            text = t.long_reason or t.reason or ""
+            choices.append({"ok": False, "what": t.window.name, "detail": text[:1].upper() + text[1:]})
+            continue
+        for sl in t.slots:
+            label = (
+                t.window.name if sl.label == t.window.name else f"{t.window.name}, {sl.label[:1].lower()}{sl.label[1:]}"
+            )
+            detail = sl.times + (f" · {sl.shifts}" if sl.shifts else "")
+            current = thing.day == t.day and thing.start == sl.start
+            choices.append(
+                {"ok": True, "what": label, "detail": detail, "value": f"{t.window.name}|{sl.position}", "now": current}
+            )
+    first = next((c for c in choices if c["ok"] and not c.get("now")), next((c for c in choices if c["ok"]), None))
+    if first is not None:
+        first["checked"] = True
+    where = ""
+    if thing.placement is not None:
+        p = thing.placement
+        place = (
+            "Outdoors"
+            if not p.indoor
+            else (
+                "Pool" if p.session.sport is Sport.SWIM else "Gym" if p.session.sport is Sport.STRENGTH else "Indoors"
+            )
+        )
+        where = f" · {place}"
+    return {
+        "key": thing.key,
+        "name": thing.name,
+        "from": f"{DAY_FULL_NAMES[thing.day]} {format_clock(thing.start)} · {thing.minutes} min{where}",
+        "days": days,
+        "day": day,
+        "day_name": DAY_FULL_NAMES[day] if day is not None else None,
+        "notes": notes,
+        "choices": choices,
+    }
 
 
 def starting_note(settings: Settings, weeks: list) -> str | None:

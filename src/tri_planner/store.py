@@ -12,13 +12,19 @@ from datetime import date, datetime, time
 from pathlib import Path
 
 from .plan import Intensity, Session, Sport
-from .planner import WeekEdits
+from .planner import Draft, WeekEdits
 from .scheduler import LEGACY_WINDOW_NAMES, DayBefore, FixedEvent, Placement, Schedule
 from .settings import Settings, SlotName, TimeRange, legacy_slot_times
 
 SCHEMA = """
 create table if not exists settings (id integer primary key check (id = 1), json text not null);
 create table if not exists week_edits (week_start text primary key, json text not null);
+create table if not exists drafts (
+    week_start text primary key,
+    json text not null,
+    schedule text,
+    basis text
+);
 create table if not exists schedules (
     week_start text primary key,
     json text not null,
@@ -383,6 +389,34 @@ class Store:
                 (week_start.isoformat(), edits.model_dump_json()),
             )
 
+    # Draft weeks (`draft.py`): the athlete's moves, the week solved around them, and what that solve started from
+
+    def draft(self, week_start: date) -> tuple[Draft, Schedule | None, str | None] | None:
+        row = self.db.execute(
+            "select json, schedule, basis from drafts where week_start = ?", (week_start.isoformat(),)
+        ).fetchone()
+        if row is None:
+            return None
+        return Draft.model_validate_json(row[0]), _schedule_from_json(row[1]) if row[1] else None, row[2]
+
+    def save_draft(self, week_start: date, draft: Draft, schedule: Schedule | None, basis: str | None) -> None:
+        with self.db:
+            self.db.execute(
+                "insert into drafts (week_start, json, schedule, basis) values (?, ?, ?, ?) "
+                "on conflict(week_start) do update set json = excluded.json, schedule = excluded.schedule, "
+                "basis = excluded.basis",
+                (
+                    week_start.isoformat(),
+                    draft.model_dump_json(),
+                    _schedule_to_json(schedule) if schedule else None,
+                    basis,
+                ),
+            )
+
+    def delete_draft(self, week_start: date) -> None:
+        with self.db:
+            self.db.execute("delete from drafts where week_start = ?", (week_start.isoformat(),))
+
     # Schedules
 
     def schedule(self, week_start: date) -> Schedule | None:
@@ -709,4 +743,5 @@ def _schedule_from_json(text: str) -> Schedule:
         cost=d["cost"],
         optimal=d["optimal"],
         before=DayBefore.from_dict(d["before"]) if d.get("before") else None,
+        not_kept=d.get("not_kept") or {},
     )
