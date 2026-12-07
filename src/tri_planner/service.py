@@ -13,10 +13,11 @@ from datetime import date, timedelta
 
 from . import adaptation
 from .macrofactor import without_duplicates
-from .matching import WeekActuals, match_week, tracked_by_sport, tri_minutes_by_week
+from .matching import WeekActuals, counts_as_training, local_day, match_week, tracked_by_sport, tri_minutes_by_week
 from .plan import Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, Keep, plan_week
 from .scheduler import Schedule
+from .settings import Settings, StartingVolume
 from .store import Store
 from .weather import current_forecast, hour_weather, penalties, reasons
 
@@ -35,6 +36,42 @@ def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
 def done_minutes_by_week(store: Store) -> dict[date, int]:
     """Swim, bike and run minutes done in each week of synced activities, by Monday."""
     return tri_minutes_by_week(store.activities(), store.settings().zone())
+
+
+# Recent training is the average of up to this many weeks before the plan's first open week, and needs at least
+# MIN_RECENT_WEEKS of synced swim, bike or run history (docs/training-science.md, "Starting volume").
+RECENT_WEEKS = 6
+MIN_RECENT_WEEKS = 4
+
+
+def recent_volume(store: Store, before: date) -> StartingVolume | None:
+    """Average weekly swim, bike and run hours in the full weeks before the Monday ``before``, counted from the first
+    week with a synced endurance activity. None with less than MIN_RECENT_WEEKS of history."""
+    tz = store.settings().zone()
+    first = before - timedelta(weeks=RECENT_WEEKS)
+    activities = [a for a in store.activities_between(first - timedelta(days=1), before) if counts_as_training(a)]
+    ever = [a for a in store.activities() if counts_as_training(a)]
+    if not ever:
+        return None
+    since = monday_of(min(local_day(a, tz) for a in ever))
+    weeks = [first + timedelta(weeks=i) for i in range(RECENT_WEEKS) if first + timedelta(weeks=i) >= since]
+    if len(weeks) < MIN_RECENT_WEEKS:
+        return None
+    minutes = tri_minutes_by_week(activities, tz)
+    hours = sum(minutes.get(m, 0) for m in weeks) / 60 / len(weeks)
+    return StartingVolume(hours=round(hours, 1), weeks=len(weeks), before=before)
+
+
+def with_starting_volume(store: Store, old: Settings | None, new: Settings, today: date) -> Settings:
+    """``new`` with the athlete's recent training measured again when the plan is new, its start or race date
+    changed, or it has none yet and hasn't started. Otherwise the plan keeps the figure it was made from."""
+    dates = old is None or (old.plan_start, old.race_date) != (new.plan_start, new.race_date)
+    first = monday_of(new.plan_start)
+    unstarted = new.starting_volume is None and today < first + timedelta(days=7)
+    if not dates and not unstarted:
+        return new
+    before = max(first, monday_of(today))
+    return new.model_copy(update={"starting_volume": recent_volume(store, before)})
 
 
 def solve_week(store: Store, week: Week, today: date, open_through: int | None = None) -> Schedule:

@@ -44,6 +44,7 @@ from .load_chart import DESKTOP, PHONE, chart, signed
 from .plan import (
     MAX_WEEKS,
     MIN_WEEKS,
+    RAMP_PER_WEEK,
     Phase,
     Sport,
     Week,
@@ -104,6 +105,7 @@ from .service import (
     ensure_solved,
     undo,
     week_schedule,
+    with_starting_volume,
 )
 from .settings import (
     DAY_NAMES,
@@ -338,6 +340,7 @@ def create_app(
                 "hours_phone": hours_chart(hours, now, HOURS_PHONE),
                 "next_test": next_test_week(weeks, now),
                 "estimate": race_estimate(settings, race_type(settings), weeks, now),
+                "start_note": starting_note(settings, weeks),
             },
         )
 
@@ -684,6 +687,7 @@ def create_app(
             settings = settings_from_form(current, form, geocode, today())
             # Finished weeks stay as they were; the plan changes from the current week on.
             settings = keep_finished_weeks(current, settings, today(), store.schedules().keys())
+            settings = with_starting_volume(store, current, settings, today())
             season(settings)
         except (ValueError, ValidationError, KeyError, GeocodingError) as e:
             return RedirectResponse(f"/settings?error={_short(e)}", status_code=303)
@@ -983,6 +987,24 @@ def week_grid(windows: list[list], schedule, unplanned: list, today_offset: time
 
 
 DAY_FULL_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def starting_note(settings: Settings, weeks: list) -> str | None:
+    """The Season page's line on where the plan starts: "The plan starts from your recent training: 6.5 h a week over
+    the last 6 weeks. It builds by up to 10% a week and reaches 12 h in week 7." None without synced history."""
+    volume = settings.starting_volume
+    if volume is None:
+        return None
+    first = next((w for w in weeks if w.start >= volume.before), None)
+    if first is None:
+        return None
+    note = f"The plan starts from your recent training: {volume.hours:g} h a week over the last {volume.weeks} weeks."
+    lo = settings.min_hours
+    if volume.hours < lo:
+        reach = next((w for w in weeks if w.index >= first.index and w.hours >= lo), None)
+        note += f" It builds by up to {round(RAMP_PER_WEEK * 100)}% a week"
+        note += f" and reaches {lo:g} h in week {reach.number}." if reach else "."
+    return note
 
 
 def activity_rows(settings: Settings, edits: WeekEdits) -> list[dict]:

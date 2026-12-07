@@ -20,7 +20,7 @@
 .timeline-weeks .tick.today { color: var(--accent-ink); font-weight: 700; }
 .timeline-weeks .tick.test::before { content: ""; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid var(--ink); }
 .phase-list li.current, .phase-list li.current strong { color: var(--accent-ink); }
-.next-test { margin-top: var(--s2); }
+.next-test, .start-note { margin-top: var(--s2); }
 
 /* Weekly hours: planned and done per week, each column a link to its week */
 .chart .planned { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 1; }

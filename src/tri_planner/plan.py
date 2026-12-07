@@ -106,6 +106,15 @@ BLOCK_WEEKS = 4
 
 _ORDER = list(Phase)
 
+# A plan that starts below its hours ramps up by this share a week at most, and at least half an hour
+# (docs/training-science.md, "Starting volume").
+RAMP_PER_WEEK = 0.10
+RAMP_MIN_STEP = 0.5
+# Recent training under this share of the lowest weekly hours adds a short Base block before Build, if the plan has
+# room: Build keeps at least MIN_BUILD_WEEKS.
+WELL_BELOW = 0.75
+MIN_BUILD_WEEKS = 3
+
 
 def plan_weeks(settings: Settings) -> int:
     """Weeks from the plan start to race week, race week included."""
@@ -168,9 +177,15 @@ def season(settings: Settings) -> list[Week]:
         phases = _phases(race, total, total)
 
     lo, hi = settings.min_hours, settings.max_hours
+    start = starting_hours(settings, [kept[m] for m in mondays[:done] if m in kept])
+    if settings.starting_volume is not None and start < lo * WELL_BELOW:
+        phases = phases[:done] + _base_first(phases[done:], start, lo)
     weeks: list[Week] = []
     position = {p: 0 for p in Phase}
     previous = lo
+    # The hours of the last loading week planned, which the next one may exceed only by the ramp.
+    load: float | None = None
+    top = 0.0  # the most hours any loading week reached
     for i, phase in enumerate(phases):
         k = position[phase]
         position[phase] += 1
@@ -197,10 +212,54 @@ def season(settings: Settings) -> list[Week]:
         else:  # taper: the last week before race week at two thirds, any earlier one at 80%
             hours = round(hi * (0.67 if i == total - 2 else 0.8))
         hours = max(hours, 3.0)
+        if phase is Phase.TAPER or race_week:
+            # The taper cuts from the athlete's peak: a plan that ramped up and never reached the top of the range
+            # tapers in proportion.
+            peak = top or start
+            if peak < hi:
+                hours = max(_round_half(hours * peak / hi), 3.0)
+        else:
+            # Start near the athlete's recent training and ramp up from there; a recovery week never goes above the
+            # loading week before it.
+            cap = start if load is None else max(_floor_half(load * (1 + RAMP_PER_WEEK)), load + RAMP_MIN_STEP)
+            if recovery:
+                cap = load if load is not None else start
+            hours = max(min(hours, cap), 3.0)
+            if not recovery:
+                load = hours
+                top = max(top, hours)
         previous = hours
         weeks.append(Week(index=i, start=mondays[i], phase=phase, hours=hours, recovery=recovery, race_week=race_week))
     tests = tested_weeks(weeks)
     return [replace(w, test=True) if w.index in tests else w for w in weeks]
+
+
+def starting_hours(settings: Settings, finished: list[FinishedWeek] | None = None) -> float:
+    """Where the weeks still to plan start: the athlete's recent weekly hours, else the last finished week's hours,
+    else the low end of the hours range (no history)."""
+    if settings.starting_volume is not None:
+        return max(_round_half(settings.starting_volume.hours), 3.0)
+    if finished:
+        return finished[-1].hours
+    return settings.min_hours
+
+
+def _base_first(phases: list[Phase], start: float, lo: float) -> list[Phase]:
+    """A short Base block before Build, taken from Build's first weeks, when recent training is well below the hours:
+    as many weeks as the ramp needs to reach the lowest hours, at most one block, while Build keeps its minimum."""
+    need = math.ceil(math.log(lo / max(start, 1.0)) / math.log(1 + RAMP_PER_WEEK))
+    base = phases.count(Phase.BASE)
+    build = phases.count(Phase.BUILD)
+    add = min(need, BLOCK_WEEKS) - base
+    add = min(add, build - MIN_BUILD_WEEKS)
+    if add <= 0:
+        return phases
+    first = phases.index(Phase.BUILD)
+    return phases[:first] + [Phase.BASE] * add + phases[first + add :]
+
+
+def _floor_half(x: float) -> float:
+    return math.floor(x * 2 + 1e-9) / 2
 
 
 def tested_weeks(weeks: list[Week]) -> set[int]:
