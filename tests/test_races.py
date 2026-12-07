@@ -170,7 +170,6 @@ TEN_K = RaceType(
     legs=(Leg("Run", Sport.RUN, 10),),
     hours=(4.0, 6.0),
     library=_run_sessions,
-    shares=lambda settings, phase: {Sport.RUN: 1.0},
     caps=Caps(long_ride=0, brick_ride=0, long_run=90, brick_run=0),
     taper_weeks=1,
 )
@@ -189,3 +188,78 @@ def test_a_single_sport_race_type_plans_a_season(monkeypatch):
         schedule = plan_week(settings, week, previous_week=previous)
         assert_hard_rules(settings, schedule, day_before(previous))
         previous = schedule
+
+
+SPORTS = ("swim", "bike", "run")
+WEAKNESSES = [[s for i, s in enumerate(SPORTS) if mask >> i & 1] for mask in range(8)]
+DISTANCES = [
+    *races.TRIATHLONS,
+    custom_triathlon(0.4, 10, 2.5),
+    custom_triathlon(1, 60, 15),
+    custom_triathlon(5, 250, 50),
+]
+
+
+@pytest.mark.parametrize("race", DISTANCES, ids=lambda r: f"{r.key}-{r.km:g}")
+@pytest.mark.parametrize("weaker", WEAKNESSES, ids=lambda w: "+".join(w) or "none")
+def test_every_distance_and_weakness_splits_into_100_percent(race, weaker):
+    balanced = race.suggested_split([])
+    split = race.suggested_split(weaker)
+    for group, percents in split.items():
+        assert sum(percents) == 100 and min(percents) > 0, (group, percents)
+        for i, sport in enumerate(race.sports):
+            if 0 < len(weaker) < 3 and sport.value in weaker:
+                assert percents[i] > balanced[group][i]
+            elif 0 < len(weaker) < 3:
+                assert percents[i] < balanced[group][i]
+            else:
+                assert percents[i] == balanced[group][i]
+
+
+def test_a_weaker_sport_gets_about_four_points():
+    split = HALF.suggested_split(["swim"])
+    assert split[races.SplitGroup.BASE] == (24, 44, 32)
+    assert HALF.suggested_split(["swim", "bike"])[races.SplitGroup.BASE] == (24, 50, 26)
+
+
+def test_longer_races_lean_on_the_bike():
+    bike = [r.suggested_split([])[races.SplitGroup.BUILD][1] for r in races.TRIATHLONS]
+    assert bike == sorted(bike)
+
+
+def test_custom_at_a_standard_distance_has_its_split():
+    for race in races.TRIATHLONS:
+        legs = [leg.km for leg in race.legs if leg.sport is not None]
+        assert custom_triathlon(*legs).suggested_split([]) == race.suggested_split([])
+
+
+def test_the_athletes_own_split_wins_row_by_row():
+    settings = Settings(weaker_sports=["run"], split_build=(0.1, 0.6, 0.3))
+    race = race_type(settings)
+    split = race.sport_split(settings)
+    assert split[races.SplitGroup.BUILD] == (10, 60, 30)
+    assert split[races.SplitGroup.BASE] == race.suggested_split(["run"])[races.SplitGroup.BASE]
+    build = next(w for w in season(settings) if w.phase is Phase.BUILD)
+    assert race.shares(settings, build.phase) == {Sport.SWIM: 0.1, Sport.BIKE: 0.6, Sport.RUN: 0.3}
+    assert race.own_split(Settings()) is None
+
+
+def test_a_split_that_does_not_add_up_is_refused():
+    with pytest.raises(ValueError):
+        Settings(split_base=(0.5, 0.5, 0.5))
+
+
+def test_settings_from_before_weaker_sports_keep_their_split():
+    old = Settings().model_dump(mode="json")
+    del old["weaker_sports"], old["strength_sessions"], old["strength_split"]
+    old.update(split_base=[0.24, 0.48, 0.28], split_build=[0.2, 0.52, 0.28], split_peak=[0.18, 0.52, 0.3])
+    old["strength_style"] = "one_upper"
+    settings = Settings.model_validate(old)
+    assert settings.weaker_sports == ["swim", "bike"]
+    assert race_type(settings).sport_split(settings)[races.SplitGroup.BASE] == (24, 48, 28)
+    assert settings.strength_split.value == "upper_lower" and settings.strength_sessions == 3
+
+    old.update(split_base=[0.3, 0.4, 0.3], strength_style="full_body")
+    settings = Settings.model_validate(old)
+    assert settings.weaker_sports == [] and settings.split_base == (0.3, 0.4, 0.3)
+    assert settings.strength_split.value == "full_body"

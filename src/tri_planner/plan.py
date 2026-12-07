@@ -17,7 +17,7 @@ from datetime import date, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from .settings import FinishedWeek, Settings, StrengthStyle
+from .settings import FinishedWeek, Settings, StrengthSplit
 
 if TYPE_CHECKING:
     from .races import RaceType
@@ -263,28 +263,60 @@ def sessions_for(settings: Settings, week: Week) -> list[Session]:
     sessions = race.library(race, settings, week)
     if week.race_week:
         return sessions
-    for i, (minutes, legs) in enumerate(_strength(settings, week)):
-        name = "Strength, full body" if legs else "Strength, upper body and core"
+    minutes = _strength_minutes(week)
+    for i, part in enumerate(strength_parts(settings.strength_split, strength_count(settings, week))):
         sessions.append(
-            Session(id=f"strength-{i + 1}", sport=Sport.STRENGTH, name=name, minutes=minutes, legs=legs, priority=35)
+            Session(
+                id=f"strength-{i + 1}",
+                sport=Sport.STRENGTH,
+                name=f"Strength: {part}",
+                minutes=minutes,
+                legs=part in LEG_PARTS,
+                priority=35,
+            )
         )
     return sessions
 
 
-def _strength(settings: Settings, week: Week) -> list[tuple[int, bool]]:
-    """(minutes, loads legs) for each strength session this week."""
+# What each strength session trains, in the order a week fills them: legs first, since the legs
+# are what the athlete would miss most if the week holds fewer.
+STRENGTH_ROTATION = {
+    StrengthSplit.FULL_BODY: ("full body",),
+    StrengthSplit.UPPER_LOWER: ("lower", "upper"),
+    StrengthSplit.PUSH_PULL_LEGS: ("legs", "push", "pull"),
+}
+# Sessions that train legs: never the day before a long session.
+LEG_PARTS = {"full body", "lower", "legs"}
+
+
+def strength_parts(split: StrengthSplit, count: int) -> list[str]:
+    rotation = STRENGTH_ROTATION[split]
+    return [rotation[i % len(rotation)] for i in range(count)]
+
+
+def strength_count(settings: Settings, week: Week) -> int:
+    """Strength sessions this week: the athlete's number, lowered by the phase.
+
+    A recovery week, and a Build week at the most hours, hold one fewer (never below one). Peak
+    holds one fewer, at most two; Taper one; race week none.
+    """
+    n = settings.strength_sessions
+    if n == 0 or week.race_week:
+        return 0
+    if week.phase in (Phase.PREP, Phase.BASE, Phase.BUILD):
+        lighter = week.recovery or (week.phase is Phase.BUILD and week.hours >= settings.max_hours)
+        return max(n - 1, 1) if lighter else n
+    if week.phase is Phase.PEAK:
+        return min(max(n - 1, 1), 2)
+    return 1
+
+
+def _strength_minutes(week: Week) -> int:
     if week.phase in (Phase.PREP, Phase.BASE):
-        count, minutes = (2 if week.recovery else 3), 60
-    elif week.phase is Phase.BUILD:
-        count, minutes = (2 if week.recovery or week.hours >= settings.max_hours else 3), 45
-    elif week.phase is Phase.PEAK:
-        count, minutes = 2, 30
-    else:
-        count, minutes = 1, 30
-    legs = [True] * count
-    if settings.strength_style is StrengthStyle.ONE_UPPER and count >= 2:
-        legs[-1] = False
-    return [(minutes, leg) for leg in legs]
+        return 60
+    if week.phase is Phase.BUILD:
+        return 45
+    return 30
 
 
 def race_type(settings: Settings) -> RaceType:

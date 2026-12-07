@@ -7,6 +7,7 @@ from signin import sign_in
 
 from tri_planner.app import create_app
 from tri_planner.geocoding import GeocodingError, Place
+from tri_planner.races import SplitGroup, race_type
 from tri_planner.settings import DistanceUnit, Settings, TemperatureUnit
 
 
@@ -77,13 +78,16 @@ def _settings_form(client) -> dict:
         "min_hours": "11",
         "max_hours": "14",
         "max_sessions_per_day": "3",
-        "strength_style": "one_upper",
+        "strength_sessions": "3",
+        "strength_split": "upper_lower",
         "outdoor_from": "5",
         "outdoor_to": "10",
     }
-    for group, values in (("base", s.split_base), ("build", s.split_build), ("peak", s.split_peak)):
+    form["weaker_shown"] = "1"
+    form["weaker"] = s.weaker_sports or ["none"]
+    for group, values in race_type(s).sport_split(s).items():
         for sport, v in zip(("swim", "bike", "run"), values, strict=True):
-            form[f"split_{group}_{sport}"] = str(round(v * 100))
+            form[f"split_{group.value}_{sport}"] = str(v)
     for d in range(7):
         for slot, cfg in s.slots[d].items():
             p = f"slot_{d}_{slot.value}"
@@ -398,3 +402,75 @@ def test_saving_home_equipment(client):
     assert client.post("/settings", data=form).status_code == 200
     s = client.app.state.store.settings()
     assert not s.home_trainer and s.home_treadmill
+
+
+def test_settings_show_weaker_sports_split_and_strength(client):
+    r = client.get("/settings")
+    assert "Weaker sports" in r.text and "Advanced: sport split by phase" in r.text
+    assert 'name="weaker" value="none" checked' in r.text
+    assert "Swim 20%" in r.text and "Sessions a week" in r.text and "Push / pull / legs" in r.text
+    assert 'name="strength_sessions" value="3"' in r.text
+
+
+def test_weaker_sports_move_the_suggested_split(client):
+    form = _settings_form(client)
+    form["weaker"] = ["swim", "bike"]
+    r = client.post("/settings", data=form)
+    assert "Saved." in r.text
+    s = client.app.state.store.settings()
+    assert s.weaker_sports == ["swim", "bike"] and s.split_base is None
+    assert race_type(s).sport_split(s)[SplitGroup.BASE] == (24, 50, 26)
+    assert "Swim 24%" in r.text
+
+    # The page updates the table to the new suggestion before saving: that still follows it.
+    form = _settings_form(client)
+    form["weaker"] = ["run"]
+    for group, values in race_type(s).suggested_split(["run"]).items():
+        for sport, v in zip(("swim", "bike", "run"), values, strict=True):
+            form[f"split_{group.value}_{sport}"] = str(v)
+    client.post("/settings", data=form)
+    s = client.app.state.store.settings()
+    assert s.weaker_sports == ["run"] and race_type(s).own_split(s) is None
+
+
+def test_an_edited_split_row_is_the_athletes_own_until_reset(client):
+    form = _settings_form(client)
+    form.update(split_build_swim="10", split_build_bike="60", split_build_run="30")
+    r = client.post("/settings", data=form)
+    assert "Your own split" in r.text
+    s = client.app.state.store.settings()
+    assert s.split_build == (0.1, 0.6, 0.3) and s.split_base is None
+
+    form = _settings_form(client)
+    form["weaker"] = ["swim"]
+    client.post("/settings", data=form)
+    s = client.app.state.store.settings()
+    assert s.split_build == (0.1, 0.6, 0.3) and s.weaker_sports == ["swim"]
+
+    form = _settings_form(client)
+    form["split_reset"] = "1"
+    client.post("/settings", data=form)
+    s = client.app.state.store.settings()
+    assert race_type(s).own_split(s) is None
+
+
+def test_saving_strength_sessions_and_split(client):
+    form = _settings_form(client)
+    form.update(strength_sessions="5", strength_split="push_pull_legs")
+    assert "Saved." in client.post("/settings", data=form).text
+    s = client.app.state.store.settings()
+    assert s.strength_sessions == 5 and s.strength_split.value == "push_pull_legs"
+    schedule = client.app.state.store.schedule(date(2027, 1, 11))
+    names = {p.session.name for p in schedule.placements} | {d.name for d in schedule.dropped}
+    assert {"Strength: legs", "Strength: push", "Strength: pull"} <= names
+
+    form["strength_sessions"] = "7"
+    assert "Not saved" in client.post("/settings", data=form).text
+
+
+def test_split_preview(client):
+    r = client.get("/api/split", params=[("race_type", "ironman"), ("weaker", "swim")])
+    assert r.status_code == 200
+    body = r.json()
+    assert set(body) == {"base", "build", "peak"} and all(sum(v) == 100 for v in body.values())
+    assert body["base"] == list(race_type(Settings(race_type="ironman")).suggested_split(["swim"])[SplitGroup.BASE])

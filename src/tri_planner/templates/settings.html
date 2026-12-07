@@ -32,8 +32,8 @@
     <div class="set-foot"><button class="primary">Save</button></div>
   </fieldset>
 
-  <fieldset class="set" id="training">
-    <legend>Hours and sports</legend>
+  <section class="oa oa-card set" id="training" aria-labelledby="training-h">
+    <div class="card-head"><h2 id="training-h">Hours and sports</h2></div>
     <div class="form-grid">
       <div class="field"><label for="start">Training starts</label><input class="input" id="start" type="date" name="plan_start" value="{{ s.plan_start.isoformat() }}" aria-describedby="start-hint">
         <span class="hint" id="start-hint">{{ limits[0] }} to {{ limits[1] }} weeks before the race. This plan: {{ weeks }} weeks.</span></div>
@@ -46,26 +46,63 @@
           {% for p in phases %}<span style="flex: {{ p.count }}"><strong>{{ p.phase.value }}</strong>{{ p.count }}{% if p.count >= 3 %} wk{% endif %}</span>{% endfor %}
         </div>
       </div>
+      <fieldset class="field full"><legend class="label">Weaker sports</legend>
+        <input type="hidden" name="weaker_shown" value="1">
+        <div class="chips" id="weaker">
+          {% for sport, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}
+          <label class="chip"><input type="checkbox" name="weaker" value="{{ sport }}"{% if sport in s.weaker_sports %} checked{% endif %}><i class="i i-{{ sport }}" aria-hidden="true"></i>{{ label }}</label>
+          {% endfor %}
+          <label class="chip"><input type="checkbox" name="weaker" value="none"{% if not s.weaker_sports %} checked{% endif %}>None</label>
+        </div>
+        <span class="hint">Weaker sports get more of the week. The split below follows from this and the race distance.</span>
+      </fieldset>
+      <div class="field full"><span class="label" id="split-label">Sport split, Base</span>
+        {% set base = split[split_labels.keys()|first] %}
+        <div class="split-bar" id="split-bar" role="img" aria-labelledby="split-label" aria-describedby="split-text">
+          {% for sport, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}<span class="s-{{ sport }}" data-sport="{{ loop.index0 }}" style="flex: {{ base[loop.index0] }}">{{ label }} {{ base[loop.index0] }}%</span>{% endfor %}
+        </div>
+        <span class="sr-only" id="split-text">Swim {{ base[0] }}%, bike {{ base[1] }}%, run {{ base[2] }}%.</span>
+      </div>
+      <details class="full disclosure" id="split-advanced" open data-own="{{ "1" if own_split else "" }}">
+        <summary class="disclosure-head"><span>Advanced: sport split by phase</span><i class="i i-chevron-down" aria-hidden="true"></i></summary>
+        <div class="disclosure-body table-wrap">
+          <table class="table">
+            <thead><tr><th>Phase</th><th class="num">Swim %</th><th class="num">Bike %</th><th class="num">Run %</th></tr></thead>
+            <tbody>
+            {% for group, label in split_labels.items() %}
+              <tr><td>{{ label }}</td>
+              {% for sport in ["swim", "bike", "run"] %}
+                <td class="num"><input class="input short" type="number" min="0" max="100" step="1" name="split_{{ group.value }}_{{ sport }}" value="{{ split[group][loop.index0] }}" aria-label="{{ label }}, {{ sport }} %"></td>
+              {% endfor %}</tr>
+            {% endfor %}
+            </tbody>
+          </table>
+          <div class="cluster split-foot"><span class="hint">{% if own_split %}Your own split: the weaker sports don't change it. {% endif %}Each row adds up to 100%.</span><button class="btn btn-sm btn-quiet" name="split_reset" value="1">Reset to suggested</button></div>
+        </div>
+      </details>
       <div class="field"><label for="max-sessions">Most sessions in a day</label><input class="input short" id="max-sessions" type="number" min="1" max="4" name="max_sessions_per_day" value="{{ s.max_sessions_per_day }}"><span class="hint">Other activities included.</span></div>
     </div>
-    <div class="set-foot"><button class="primary">Save</button></div>
-  </fieldset>
+    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+  </section>
   <script src="/static/phases.js" defer></script>
 
-  <fieldset>
-    <legend>Share of time per sport (%)</legend>
-    <table class="compact">
-      <thead><tr><th></th><th>Swim</th><th>Bike</th><th>Run</th></tr></thead>
-      <tbody>
-      {% for group, label, values in [("base", "Prep and Base", s.split_base), ("build", "Build", s.split_build), ("peak", "Peak and Taper", s.split_peak)] %}
-        <tr><th>{{ label }}</th>
-        {% for sport in ["swim", "bike", "run"] %}
-          <td><input type="number" min="0" max="100" name="split_{{ group }}_{{ sport }}" value="{{ (values[loop.index0] * 100)|round|int }}"></td>
-        {% endfor %}</tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </fieldset>
+  <section class="oa oa-card set" id="strength" aria-labelledby="str-h">
+    <div class="card-head"><h2 id="str-h">Strength</h2></div>
+    <div class="form-grid">
+      <div class="field"><label for="strength-sessions">Sessions a week</label>
+        <div class="stepper">
+          <button type="button" data-step="-1" aria-label="One fewer" tabindex="-1"><i class="i i-minus" aria-hidden="true"></i></button>
+          <input class="value" id="strength-sessions" type="number" inputmode="numeric" min="0" max="6" name="strength_sessions" value="{{ s.strength_sessions }}">
+          <button type="button" data-step="1" aria-label="One more" tabindex="-1"><i class="i i-plus" aria-hidden="true"></i></button>
+        </div>
+        <span class="hint">0 to 6. Fewer in Peak, one or none in Taper.</span></div>
+      <fieldset class="field"><legend class="label">Split</legend>
+        <div class="seg">{% for value, label in strength_splits.items() %}<label><input type="radio" name="strength_split" value="{{ value.value }}"{% if value == s.strength_split %} checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+        <span class="hint">Sessions that train legs are never the day before a long session.</span></fieldset>
+    </div>
+    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+  </section>
+  <script src="/static/split.js" defer></script>
 
   <fieldset id="slots">
     <legend>Time slots</legend>
@@ -197,14 +234,6 @@
     </div>
     <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
   </section>
-
-  <fieldset>
-    <legend>Strength</legend>
-    <label>Strength sessions
-      <select name="strength_style">{% for value, label in styles.items() %}<option value="{{ value.value }}"{% if value == s.strength_style %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-    </label>
-    <p class="muted">An upper-body session may go the day before a long session; full-body sessions may not.</p>
-  </fieldset>
 
   <fieldset>
     <legend>Rule penalties</legend>
