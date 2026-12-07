@@ -72,6 +72,21 @@ Each session's structure (`src/tri_planner/workouts.py`): a warm-up, a main set 
 | Tests: the protocols in the table above, between a warm-up and a cool-down | As above. | As above |
 | A recovery week's hard session, made easy by the plan, is held steady in zone 2 | Recovery weeks drop intensity. | Convention |
 
+Session details show why each session is in the plan, after the week's phase ("Base · builds threshold"). The purposes live with the workout library (`purpose` in `workouts.py`):
+
+| Purpose | Sessions | Backing | Evidence |
+| --- | --- | --- | --- |
+| builds threshold | Sweet-spot intervals, CSS swims, tempo or hills | Work near FTP, CSS or threshold pace is how threshold is trained [10, 11, 28, 36]. | Convention |
+| builds endurance; easy volume; recovery | Long and endurance sessions; easy sessions; the easy versions the rules swap in | Most endurance training is easy, long work [2, 3]. | Moderate |
+| race pace; race-specific endurance; race sharpening | Race-pace sessions, long rides with race-pace efforts, openers and shakeouts | Specific work at the race's pace before the race, as in the plan's phases (see "Goal time"). | Convention |
+| running off the bike; race rehearsal | Bricks | Running after cycling changes economy and stride [12, 13]. | Moderate for the effect; weak for the benefit |
+| sets your zones | Test sessions | The tests in "Zones and tests". | As above |
+| technique; easy volume and leg speed | Technique swims; easy runs with strides | Common coaching practice. | Convention |
+| strength and durability | Strength | Heavy strength training improves running and cycling economy [14]. | Good |
+| recovery week | A hard session a recovery week makes easy | Recovery weeks drop intensity. | Convention |
+
+A done session marks each step from the laps in its FIT file: a watch following the workout records a lap per step, matched by order, each within 25% of its step's planned time or distance (rests looser). A step done to 90% gets a tick; less shows what was done. Laps that don't follow the steps give no marks. This reads what was done and changes nothing in the plan.
+
 ## Race estimate
 
 The Season page's race-split estimate (`races.estimate`) holds each leg at a share of threshold that falls with race length, and adds the transitions at their typical length. Legs without a threshold use the typical pace.
@@ -147,7 +162,7 @@ After each sync and import the app checks these rules (`src/tri_planner/adaptati
 | Rule | When | What the plan does | Backing | Evidence |
 | --- | --- | --- | --- | --- |
 | Missed session | A key session has no matching activity by the end of its day. Each sport counts as tracked only from the first day a data source covers it (a watch covers every sport, a workout log only strength), so missing data is never a miss | Moves it to the first open slot of the week that fits under the scheduler's rules; if none fits, it stays missed. Other missed sessions are not made up | Coaching practice: make up the sessions that carry the week's purpose, skip easy volume rather than cram it. Hard days still don't go back to back. | Weak: convention |
-| Low readiness | Red today, or yellow or red 2 days running | Today's hard sessions become easy sessions of the same length | HRV-guided training lowered intensity on low-HRV days and did at least as well as fixed plans in small trials [17, 18, 19]. The readiness score behind it is the app's own heuristic ([Readiness](#readiness)). | Moderate for the idea; the trigger is judgment |
+| Low readiness | Red today, or yellow or red 2 days running | Today's hard sessions become easy sessions of the same length. On a red day, Today asks a strength session to keep its loads and drop the last set of each exercise if it feels heavy | HRV-guided training lowered intensity on low-HRV days and did at least as well as fixed plans in small trials [17, 18, 19]. The readiness score behind it is the app's own heuristic ([Readiness](#readiness)). Cutting a set rather than the load is the app's choice. | Moderate for the idea; the trigger and the strength advice are judgment |
 | Deep fatigue | Form under −30 | Cuts next week's hours by 10% | Fitness–fatigue model [8]; the floor and the 10% are rules of thumb, and load ratios predict injury poorly [9]. Fitness and fatigue are judged only after 42 days of synced training, since both start from zero. | Weak: settings |
 | Fast ramp | Fitness up more than 7 in 7 days | Holds next week at this week's hours | Same model and caveats [8, 9]. | Weak: settings |
 | Under-fuelling | More than 500 kcal under expenditure on 3 of the last 7 days | Holds next week at this week's hours and moves its carbohydrate targets to the top of each day's range (5–7 g/kg becomes 7), which stays inside the published ranges [20] | Low energy availability over time harms health and performance (REDs) [25, 26]; more carbohydrate around training is the first step the position stands give [20]. Holding volume avoids raising the energy need while intake is low. The thresholds are judgment. | Concept good; thresholds weak |

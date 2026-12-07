@@ -253,11 +253,14 @@ class FitSummary:
     distance_m: float | None = None
     # The flat-ground distance that would cost as much (see `graded_distance`); None without altitude.
     graded_distance_m: float | None = None
+    # The laps in order, as (timer seconds, metres): a watch following a workout records one per step.
+    laps: tuple[tuple[float, float], ...] = ()
 
 
 def read_fit(data: bytes) -> FitSummary | None:
-    """Normalised power, moving time and distance from a FIT file's records; None if it can't be read."""
+    """Normalised power, moving time, distance and laps from a FIT file; None if it can't be read."""
     power: list[tuple[float, float]] = []
+    laps: list[tuple[float, float]] = []
     course: list[tuple[float, float]] = []  # (distance, altitude)
     moving = 0.0
     distance = None
@@ -268,6 +271,11 @@ def read_fit(data: bytes) -> FitSummary | None:
         with fitdecode.FitReader(io.BytesIO(data), check_crc=fitdecode.CrcCheck.DISABLED) as fit:
             for frame in fit:
                 if frame.frame_type != fitdecode.FIT_FRAME_DATA:
+                    continue
+                if frame.name == "lap":
+                    seconds = _number(frame.get_value("total_timer_time", fallback=None))
+                    if seconds is not None:
+                        laps.append((seconds, _number(frame.get_value("total_distance", fallback=None)) or 0.0))
                     continue
                 if frame.name == "session":
                     session_np = _positive(frame.get_value("normalized_power", fallback=None))
@@ -306,6 +314,7 @@ def read_fit(data: bytes) -> FitSummary | None:
         moving_s=moving or None,
         distance_m=distance,
         graded_distance_m=_graded_total(course, distance),
+        laps=tuple(laps),
     )
 
 
@@ -321,10 +330,12 @@ def _graded_total(course: list[tuple[float, float]], distance: float | None) -> 
 def fit_summary(store: Store, activity: Activity) -> FitSummary | None:
     """The activity's FIT summary, read once and kept."""
     saved = store.fit_summary(activity.source, activity.source_id)
-    # Summaries saved before grade adjustment are read again for runs.
-    stale = activity.sport == "run" and bool(saved) and "graded_distance_m" not in saved
+    # Summaries saved before grade adjustment (runs) or before laps were kept are read again.
+    stale = bool(saved) and ("laps" not in saved or (activity.sport == "run" and "graded_distance_m" not in saved))
     if saved is not None and not stale:
-        return FitSummary(**saved) if saved else None
+        if not saved:
+            return None
+        return FitSummary(**{**saved, "laps": tuple(tuple(lap) for lap in saved["laps"])})
     data = store.activity_fit(activity.source, activity.source_id)
     summary = read_fit(data) if data else None
     store.save_fit_summary(activity.source, activity.source_id, vars(summary) if summary else {})

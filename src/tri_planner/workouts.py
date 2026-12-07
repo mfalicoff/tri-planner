@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from .plan import Intensity, Session, Sport
@@ -569,6 +569,8 @@ class Entry:
     hard: bool = False
     # A swim laid out in metres from the athlete's CSS: ``build(minutes, css)``.
     swim: bool = False
+    # Why it is in the plan, after the phase on session details: "Base · builds threshold".
+    purpose: str = ""
 
 
 def _easy(sport: Sport, note: str = "") -> Callable[[int], Workout]:
@@ -585,40 +587,50 @@ LEGS_HEAVY = "Stop early if your legs feel heavy."
 # in (`planner.EASY_NAMES`); tests check every name has an entry.
 LIBRARY: dict[str, Entry] = {
     # Swim
-    "Technique and drills": Entry(technique, swim=True),
-    "Endurance swim": Entry(endurance_swim, swim=True),
-    "Threshold intervals (CSS)": Entry(css_intervals, hard=True, swim=True),
-    "Threshold swim (CSS)": Entry(css_intervals, hard=True, swim=True),  # the designs' name for the same session
-    "Swim test: 400 m and 200 m time trials (CSS)": Entry(swim_test, hard=True),
-    "Easy swim with race-pace efforts": Entry(race_pace_swim, swim=True),
-    "Short swim": Entry(easy_swim, swim=True),
-    "Easy swim": Entry(lambda m, css=None: easy_swim(m, css, LEGS_HEAVY), swim=True),
+    "Technique and drills": Entry(technique, swim=True, purpose="technique"),
+    "Endurance swim": Entry(endurance_swim, swim=True, purpose="builds endurance"),
+    "Threshold intervals (CSS)": Entry(css_intervals, hard=True, swim=True, purpose="builds threshold"),
+    "Threshold swim (CSS)": Entry(
+        css_intervals, hard=True, swim=True, purpose="builds threshold"
+    ),  # the designs' name for the same session
+    "Swim test: 400 m and 200 m time trials (CSS)": Entry(swim_test, hard=True, purpose="sets your zones"),
+    "Easy swim with race-pace efforts": Entry(race_pace_swim, swim=True, purpose="race pace"),
+    "Short swim": Entry(easy_swim, swim=True, purpose="easy volume"),
+    "Easy swim": Entry(lambda m, css=None: easy_swim(m, css, LEGS_HEAVY), swim=True, purpose="recovery"),
     # Bike
-    "Long ride": Entry(_endurance(Sport.BIKE, "Cadence 85–95. Last 20 min may drift to the top of zone 2.")),
-    "Endurance ride": Entry(_endurance(Sport.BIKE, "Cadence 85–95.")),
-    "Easy ride": Entry(_easy(Sport.BIKE)),
-    "Easy spin": Entry(_easy(Sport.BIKE, LEGS_HEAVY)),
-    "Sweet-spot intervals": Entry(sweet_spot, hard=True),
-    "Race-pace intervals": Entry(race_pace_intervals, hard=True),
-    "Race-pace ride": Entry(race_pace_ride),
-    "Ride with race-pace openers": Entry(openers),
-    "Long ride with race-pace efforts": Entry(long_ride_with_efforts),
-    "Bike test: 20-minute time trial (FTP)": Entry(bike_test, hard=True),
+    "Long ride": Entry(
+        _endurance(Sport.BIKE, "Cadence 85–95. Last 20 min may drift to the top of zone 2."), purpose="builds endurance"
+    ),
+    "Endurance ride": Entry(_endurance(Sport.BIKE, "Cadence 85–95."), purpose="builds endurance"),
+    "Easy ride": Entry(_easy(Sport.BIKE), purpose="easy volume"),
+    "Easy spin": Entry(_easy(Sport.BIKE, LEGS_HEAVY), purpose="recovery"),
+    "Sweet-spot intervals": Entry(sweet_spot, hard=True, purpose="builds threshold"),
+    "Race-pace intervals": Entry(race_pace_intervals, hard=True, purpose="race pace"),
+    "Race-pace ride": Entry(race_pace_ride, purpose="race pace"),
+    "Ride with race-pace openers": Entry(openers, purpose="race sharpening"),
+    "Long ride with race-pace efforts": Entry(long_ride_with_efforts, purpose="race-specific endurance"),
+    "Bike test: 20-minute time trial (FTP)": Entry(bike_test, hard=True, purpose="sets your zones"),
     # Run
-    "Long run": Entry(_endurance(Sport.RUN, "Keep it conversational; walk the steep hills.")),
-    "Easy run": Entry(_easy(Sport.RUN)),
-    "Short shakeout run": Entry(_easy(Sport.RUN)),
-    "Easy run with strides": Entry(strides),
-    "Run with strides": Entry(strides),
-    "Tempo or hills": Entry(tempo, hard=True),
-    "Race-pace run": Entry(race_pace_run, hard=True),
-    "Run test: 30-minute time trial (threshold pace)": Entry(run_test, hard=True),
+    "Long run": Entry(
+        _endurance(Sport.RUN, "Keep it conversational; walk the steep hills."), purpose="builds endurance"
+    ),
+    "Easy run": Entry(_easy(Sport.RUN), purpose="easy volume"),
+    "Short shakeout run": Entry(_easy(Sport.RUN), purpose="race sharpening"),
+    "Easy run with strides": Entry(strides, purpose="easy volume and leg speed"),
+    "Run with strides": Entry(strides, purpose="easy volume and leg speed"),
+    "Tempo or hills": Entry(tempo, hard=True, purpose="builds threshold"),
+    "Race-pace run": Entry(race_pace_run, hard=True, purpose="race pace"),
+    "Run test: 30-minute time trial (threshold pace)": Entry(run_test, hard=True, purpose="sets your zones"),
     # Brick
-    "Brick: long ride then run": Entry(brick),
-    "Race rehearsal brick": Entry(lambda m: brick(m, race=True)),
+    "Brick: long ride then run": Entry(brick, purpose="running off the bike"),
+    "Race rehearsal brick": Entry(lambda m: brick(m, race=True), purpose="race rehearsal"),
 }
 
 STRENGTH_PREFIX = "Strength: "
+STRENGTH_PURPOSE = "strength and durability"
+RECOVERY_PURPOSE = "recovery week"
+# What a strength session asks for on a day readiness is red (the endurance sessions are made easy instead).
+RED_DAY_STRENGTH = "Keep the loads, drop the last set of each exercise if it feels heavy."
 RECOVERY_NOTE = "Recovery week: easy throughout, no hard efforts."
 _BY_INTENSITY = {Intensity.EASY: EASY_2, Intensity.MODERATE: TEMPO, Intensity.HARD: THRESHOLD}
 
@@ -653,6 +665,18 @@ def workout(name: str, sport: Sport, intensity: Intensity, minutes: int, css: in
         if _fits(built, minutes):
             return built
     return _steady(main, minutes, _BY_INTENSITY[intensity], "steady" if intensity is Intensity.EASY else "")
+
+
+def purpose(name: str, sport: Sport, intensity: Intensity) -> str:
+    """Why a session is in the plan ("builds threshold"); empty for a name the library doesn't know."""
+    if sport is Sport.STRENGTH:
+        return STRENGTH_PURPOSE
+    entry = LIBRARY.get(name)
+    if entry is None:
+        return ""
+    if entry.hard and intensity is Intensity.EASY:
+        return RECOVERY_PURPOSE
+    return entry.purpose
 
 
 def for_session(session: Session, minutes: int | None = None, css: int | None = None) -> Workout:
@@ -836,6 +860,7 @@ class StepText:
     zone: str  # "Z3–Z4"; empty for strength
     main: bool
     brief: str = ""  # the target without its cue or note
+    steps: tuple[int, ...] = ()  # the workout's steps this line shows, by index
 
 
 @dataclass(frozen=True)
@@ -957,7 +982,8 @@ def _texts(w: Workout, settings: Settings, effort: RaceEffort) -> tuple[StepText
             ):
                 j += 1
         group = list(w.steps[i:j])
-        out.append(_group_text(group, settings, effort) if len(group) > 1 else _step_text(step, settings, effort))
+        text = _group_text(group, settings, effort) if len(group) > 1 else _step_text(step, settings, effort)
+        out.append(replace(text, steps=tuple(range(i, j))))
         i = j
     return tuple(out)
 

@@ -240,3 +240,20 @@ def test_a_shortened_session_scales():
     short = round(long_ride.minutes * 0.8 / 5) * 5
     assert for_session(long_ride, short).total_seconds == short * 60
     assert timedelta(seconds=for_session(long_ride).total_seconds) == timedelta(minutes=long_ride.minutes)
+
+
+@pytest.mark.parametrize(
+    ("name", "minutes"),
+    [("Endurance swim", 8), ("Threshold swim (CSS)", 8), ("Technique and drills", 8), ("Short swim", 3)],
+)
+def test_a_swim_too_short_for_its_set_holds_its_intensity(name, minutes):
+    """Under the set's fixed pieces, the metres layout gives up and the swim is held steady instead."""
+    w = workout(name, Sport.SWIM, Intensity.HARD, minutes, 112)
+    assert w.total_seconds == minutes * 60
+    assert all(s.distance_m is None for s in w.steps)
+    assert [s.part for s in w.steps] == [Part.MAIN]
+
+
+def test_a_short_swim_still_fits_in_metres():
+    w = workout("Short swim", Sport.SWIM, Intensity.EASY, 8, 112)
+    assert [s.distance_m for s in w.steps] == [100, 200, 50] and w.total_seconds == 8 * 60

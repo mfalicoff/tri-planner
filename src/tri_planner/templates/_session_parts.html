@@ -52,10 +52,14 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro steps(w, with_profile=True) -%}
+{# ``marks``: on a done session, one per line from the laps (a tick, or what was done); None shows the zones. #}
+{% macro steps(w, with_profile=True, marks=None) -%}
 <ol class="steps-list"{% if w.profile and with_profile %} style="margin-top: var(--s3)"{% endif %}>
   {% for s in w.steps %}
-  <li class="s-{{ s.sport.value }}"><span class="phase">{{ s.part }}</span><div><div class="what">{{ s.what }}</div>{% if s.target %}<div class="target num">{{ s.target }}</div>{% endif %}</div>{% if s.zone %}<span class="zone{% if s.main %} hot{% endif %}">{{ s.zone }}</span>{% endif %}</li>
+  {% set m = marks[loop.index0] if marks else None %}
+  <li class="s-{{ s.sport.value }}"><span class="phase">{{ s.part }}</span><div><div class="what">{{ s.what }}</div>{% if s.target %}<div class="target num">{{ s.target }}</div>{% endif %}</div>
+    {%- if marks %}{% if m and m.complete %}<i class="i i-check done-mark" role="img" aria-label="Done"></i>{% elif m %}<span class="status status-partial small num">{{ m.done }}</span>{% endif %}
+    {%- elif s.zone %}<span class="zone{% if s.main %} hot{% endif %}">{{ s.zone }}</span>{% endif %}</li>
   {% endfor %}
 </ol>
 {% if w.note %}<p class="small muted" style="margin-top: var(--s3)">{{ w.note }}</p>{% endif %}
