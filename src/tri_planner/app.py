@@ -17,6 +17,7 @@ from pydantic import ValidationError
 
 from . import auth as signin
 from . import garmin, health_import
+from . import setup as first_run
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
 from .jobs import add_routes as add_job_routes
@@ -48,6 +49,13 @@ from .races import (
     parse_goal,
     race_type,
 )
+from .routine import (
+    facilities_from_form,
+    facility_rows,
+    routine_from_form,
+    routine_rows,
+    slot_times_from_form,
+)
 from .scheduler import SLOTS, FixedEvent, Placement
 from .secret_box import SecretBox, SecretError, secret_box_from_env
 from .service import (
@@ -69,11 +77,12 @@ from .settings import (
     Penalties,
     Settings,
     SlotName,
-    SlotSettings,
     StrengthSplit,
     TemperatureUnit,
     WeatherThresholds,
     WeekStart,
+    format_clock,
+    parse_clock,
 )
 from .store import Store
 from .sync_status import job_rows
@@ -120,8 +129,14 @@ def create_app(
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     if trusted_user_header is None:
         trusted_user_header = os.environ.get("TRI_PLANNER_TRUSTED_USER_HEADER")
-    signin.install(app, signin.Auth(store, signin.session_key(db_path), trusted_user_header), templates)
+    auth = signin.Auth(store, signin.session_key(db_path), trusted_user_header)
+    signin.install(app, auth, templates)
     health_import.install(app, store)
+    first_run.install(app, store, auth, templates, today, geocode)
+
+    def to_setup() -> RedirectResponse | None:
+        # A new instance asks a few questions before showing anyone else's plan.
+        return None if store.is_set_up() else RedirectResponse("/setup", status_code=303)
 
     def find_week(monday: date):
         week = week_for(store.settings(), monday)
@@ -140,6 +155,8 @@ def create_app(
 
     @app.get("/")
     def home() -> RedirectResponse:
+        if redirect := to_setup():
+            return redirect
         weeks = season(store.settings())
         current = monday_of(today())
         current = min(max(current, weeks[0].start), weeks[-1].start)
@@ -147,6 +164,8 @@ def create_app(
 
     @app.get("/season", response_class=HTMLResponse)
     def season_page(request: Request):
+        if redirect := to_setup():
+            return redirect
         settings = store.settings()
         weeks = season(settings)
         ensure_solved(store, today())
@@ -206,6 +225,8 @@ def create_app(
 
     @app.get("/week/{monday}", response_class=HTMLResponse)
     def week_page(request: Request, monday: date):
+        if redirect := to_setup():
+            return redirect
         if monday.weekday() != 0:
             return to_week(monday_of(monday))
         settings = store.settings()
@@ -371,8 +392,9 @@ def create_app(
         error: str | None = None,
         garmin_saved: bool = False,
         garmin_error: str | None = None,
+        edit: str | None = None,
     ):
-        return render_settings(request, saved, error, garmin_saved, garmin_error)
+        return render_settings(request, saved, error, garmin_saved, garmin_error, edit=edit)
 
     def render_settings(
         request: Request,
@@ -381,6 +403,7 @@ def create_app(
         garmin_saved: bool = False,
         garmin_error: str | None = None,
         health_token: str | None = None,
+        edit: str | None = None,
     ):
         settings = store.settings()
         return templates.TemplateResponse(
@@ -408,6 +431,9 @@ def create_app(
                 "months": MONTHS,
                 **sources_context(request, garmin_saved, garmin_error, health_token),
                 "facilities": facility_rows(settings),
+                "editing_facility": edit,
+                "routine": routine_rows(settings),
+                "format_clock": format_clock,
             },
         )
 
@@ -606,33 +632,6 @@ def moved_indoors(settings: Settings, schedule, placement: Placement) -> bool:
     if placement.session.sport is Sport.RUN:
         return True
     return settings.ride_outdoors((schedule.week_start + timedelta(days=placement.day)).month)
-
-
-FACILITIES = [("pool", "Pool", "i-pool"), ("gym", "Gym", "i-indoor"), ("track", "Indoor track", "i-run")]
-
-
-def facility_hours(settings: Settings, flag: str, days: range) -> str:
-    """When a place is open on these days, by slot: "Morning, evening", "Midday on some days" or "Closed"."""
-    parts = []
-    for slot in SlotName:
-        open_days = [d for d in days if getattr(settings.slots[d][slot], flag) and settings.slots[d][slot].minutes]
-        if open_days:
-            label = SLOT_LABELS[slot] if not parts else SLOT_LABELS[slot].lower()
-            parts.append(label if len(open_days) == len(days) else f"{label} on some days")
-    return ", ".join(parts) or "Closed"
-
-
-def facility_rows(settings: Settings) -> list[dict]:
-    """The Facilities table: each place with when it is open on weekdays and at weekends."""
-    return [
-        {
-            "name": name,
-            "icon": icon,
-            "weekdays": facility_hours(settings, flag, range(5)),
-            "weekends": facility_hours(settings, flag, range(5, 7)),
-        }
-        for flag, name, icon in FACILITIES
-    ]
 
 
 PENALTY_LABELS = {
@@ -854,18 +853,7 @@ def settings_from_form(
 ) -> Settings:
     today = today or date.today()
 
-    slots = []
-    for d in range(7):
-        day = {}
-        for slot in SlotName:
-            prefix = f"slot_{d}_{slot.value}"
-            day[slot] = SlotSettings(
-                minutes=int(form.get(f"{prefix}_minutes") or 0),
-                pool=f"{prefix}_pool" in form,
-                gym=f"{prefix}_gym" in form,
-                track=f"{prefix}_track" in form,
-            )
-        slots.append(day)
+    slots = routine_from_form(current, form) or current.slots
 
     activities = activities_from_form(current, form)
 
@@ -899,6 +887,8 @@ def settings_from_form(
             **equipment_from_form(current, form),
             "max_sessions_per_day": int(form["max_sessions_per_day"]),
             "slots": slots,
+            "slot_times": slot_times_from_form(current, form),
+            "facilities": facilities_from_form(current, form),
             "activities": activities,
             "penalties": penalties,
             "weather": weather,
@@ -929,11 +919,13 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
         j = 0
         while f"{prefix}_time_{j}_weekday" in form:
             if f"{prefix}_time_{j}_remove" not in form:
-                result.append(
-                    ActivityTime(
-                        weekday=int(form[f"{prefix}_time_{j}_weekday"]), slot=SlotName(form[f"{prefix}_time_{j}_slot"])
-                    )
-                )
+                slot = SlotName(form[f"{prefix}_time_{j}_slot"])
+                # A clock time from the setup stays while the time is still in the same slot.
+                start = (form.get(f"{prefix}_time_{j}_start") or "").strip()
+                kept = parse_clock(start) if start else None
+                if kept is not None and current.slot_at(kept) != slot:
+                    kept = None
+                result.append(ActivityTime(weekday=int(form[f"{prefix}_time_{j}_weekday"]), slot=slot, start=kept))
             j += 1
         if form.get(f"{prefix}_newtime_weekday"):
             result.append(

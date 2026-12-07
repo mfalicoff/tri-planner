@@ -18,11 +18,19 @@ uv run tri-planner            # http://127.0.0.1:8000
 - `TRI_PLANNER_DB`: SQLite file (default `data/tri-planner.db`)
 - `TRI_PLANNER_HOST`, `TRI_PLANNER_PORT`: where to listen (default `127.0.0.1:8000`)
 
+## First run
+
+A new instance opens on a short setup: race, training start and hours, weaker sports and
+strength, weekly routine, facilities and their opening hours, other activities, and location
+and units. Nothing is saved until the last step, where you choose the password and create the
+plan. Until a password exists, the setup is open to anyone who can reach the app, so finish it
+before you expose the app. Settings can run the setup again; answers you don't change stay.
+
 ## Sign in
 
 Every page, form and API call needs you to sign in; `/healthz` and the Health Auto Export
-endpoint (which checks its own token) stay open. Set the password
-(at least 12 characters) before the first start, and again whenever you want to change it:
+endpoint (which checks its own token) stay open. The setup sets the first password (at least
+12 characters). To set or change it from the server:
 
 ```bash
 uv run tri-planner set-password                 # asks twice
@@ -32,7 +40,7 @@ docker compose exec tri-planner tri-planner set-password   # in the container
 
 It is stored as an Argon2 hash in the database. Changing it signs every browser out. A
 browser stays signed in for 30 days with a signed, HTTP-only cookie. Forms posted from
-another site are refused. Until the password is set, nobody can sign in.
+another site are refused.
 
 - `TRI_PLANNER_SESSION_KEY_FILE`: the key that signs session cookies (at least 32 bytes).
   By default it is `session.key` next to the database, created on first start. Keep it

@@ -8,7 +8,7 @@ from signin import sign_in
 from tri_planner.app import create_app
 from tri_planner.geocoding import GeocodingError, Place
 from tri_planner.races import SplitGroup, race_type
-from tri_planner.settings import DistanceUnit, Settings, TemperatureUnit
+from tri_planner.settings import DistanceUnit, Settings, SlotName, TemperatureUnit
 
 
 @pytest.fixture
@@ -88,13 +88,11 @@ def _settings_form(client) -> dict:
     for group, values in race_type(s).sport_split(s).items():
         for sport, v in zip(("swim", "bike", "run"), values, strict=True):
             form[f"split_{group.value}_{sport}"] = str(v)
-    for d in range(7):
-        for slot, cfg in s.slots[d].items():
-            p = f"slot_{d}_{slot.value}"
-            form[f"{p}_minutes"] = str(cfg.minutes)
-            for flag in ("pool", "gym", "track"):
-                if getattr(cfg, flag):
-                    form[f"{p}_{flag}"] = "on"
+    for slot in SlotName:
+        form[f"rt_wd_{slot.value}"] = str(s.slots[0][slot].minutes)
+        form[f"rt_we_{slot.value}"] = str(s.slots[5][slot].minutes)
+        for d in range(7):
+            form[f"rt_day_{d}_{slot.value}"] = str(s.slots[d][slot].minutes)
     for i, a in enumerate(s.activities):
         form.update({
             f"act_{i}_id": a.id, f"act_{i}_name": a.name, f"act_{i}_intensity": a.intensity.value,
@@ -384,8 +382,8 @@ def test_facilities_section_shows_places_and_home_equipment(client):
     assert r.status_code == 200
     section = r.text.split('id="facilities"')[1].split("</section>")[0]
     assert "Facilities and equipment" in section and "At home" in section
-    # The default week: the pool is open mornings and middays on weekdays; the track weekday evenings.
-    assert "Morning, midday</td>" in section and "Evening</td>" in section
+    # The default hours: the pool mornings and middays on weekdays, the track weekday evenings.
+    assert "6:00–8:30, 11:30–13:30</td>" in section and "17:00–21:00</td>" in section
     assert 'name="home_trainer" checked' in section and 'name="home_treadmill">' in section
     assert 'name="outdoor_from"' in section and "Outside these months, rides default to the trainer." in section
 

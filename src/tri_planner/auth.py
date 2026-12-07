@@ -2,7 +2,9 @@
 
 Every page, form and API call needs a session, except the paths in ``Auth.open_prefixes``: ``/healthz``,
 the sign-in page and its stylesheet, and endpoints that check their own token (the Health Auto Export
-endpoint registers itself there). Instead of the password, the app can trust a reverse proxy's
+endpoint registers itself there). Until a password exists, the first-run setup is open too
+(``Auth.open_until_password``), since its last step sets the password, and every other page leads
+to it. Instead of the password, the app can trust a reverse proxy's
 authenticated-user header (``TRI_PLANNER_TRUSTED_USER_HEADER``), for people who already put an
 identity proxy in front of their services.
 
@@ -37,7 +39,10 @@ SESSION_LIFETIME = timedelta(days=30)
 MIN_PASSWORD_LENGTH = 12
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 WRONG_PASSWORD = "That password isn't right."
-NO_PASSWORD = "No password is set yet. Run tri-planner set-password on the server."
+NO_PASSWORD = (
+    "No password is set yet. Set one on the last step of the setup, or run tri-planner set-password on the server."
+)
+SETUP = "/setup"
 
 
 class Auth:
@@ -48,6 +53,8 @@ class Auth:
         self.trusted_user_header = (trusted_user_header or "").strip().lower() or None
         # Paths that need no session. Endpoints that check their own token add their prefix here.
         self.open_prefixes: list[str] = ["/healthz", "/sign-in", "/static/"]
+        # Paths that need no session while no password is set: the first-run setup, which sets it.
+        self.open_until_password: list[str] = [SETUP]
         # Seconds to wait after a wrong password, to slow down guessing.
         self.failure_delay = 1.0
 
@@ -95,7 +102,25 @@ class Auth:
         return isinstance(data, dict) and secrets.compare_digest(str(data.get("p", "")), self._fingerprint())
 
     def is_open(self, path: str) -> bool:
-        return any(path == p.rstrip("/") or path.startswith(p.rstrip("/") + "/") for p in self.open_prefixes)
+        if _under(path, self.open_prefixes):
+            return True
+        return _under(path, self.open_until_password) and not self.has_password()
+
+    def start_session(self, request: Request, response: Response) -> Response:
+        """Sign this browser in: after the right password, or after setting the first one."""
+        response.set_cookie(
+            COOKIE,
+            self.session_cookie(),
+            max_age=int(SESSION_LIFETIME.total_seconds()),
+            httponly=True,
+            samesite="lax",
+            secure=request.headers.get("x-forwarded-proto", request.url.scheme) == "https",
+        )
+        return response
+
+
+def _under(path: str, prefixes: list[str]) -> bool:
+    return any(path == p.rstrip("/") or path.startswith(p.rstrip("/") + "/") for p in prefixes)
 
 
 def same_origin(request: Request) -> bool:
@@ -135,6 +160,9 @@ def install(app: FastAPI, auth: Auth, templates: Jinja2Templates) -> None:
             return await call_next(request)
         if path.startswith("/api/"):
             return JSONResponse({"detail": "Sign in first."}, status_code=401)
+        if not auth.has_password():
+            # A new instance: the setup chooses the password.
+            return RedirectResponse(SETUP, status_code=303)
         target = path + (f"?{request.url.query}" if request.url.query else "")
         next_param = "" if target == "/" else f"?next={quote(target, safe='')}"
         return RedirectResponse(f"/sign-in{next_param}", status_code=303)
@@ -166,16 +194,7 @@ def install(app: FastAPI, auth: Auth, templates: Jinja2Templates) -> None:
         if not auth.check_password(password):
             await asyncio.sleep(auth.failure_delay)
             return page(request, target, WRONG_PASSWORD, status=401)
-        response = RedirectResponse(target, status_code=303)
-        response.set_cookie(
-            COOKIE,
-            auth.session_cookie(),
-            max_age=int(SESSION_LIFETIME.total_seconds()),
-            httponly=True,
-            samesite="lax",
-            secure=request.headers.get("x-forwarded-proto", request.url.scheme) == "https",
-        )
-        return response
+        return auth.start_session(request, RedirectResponse(target, status_code=303))
 
     @app.post("/sign-out")
     def sign_out() -> RedirectResponse:

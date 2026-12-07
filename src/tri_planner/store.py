@@ -185,6 +185,23 @@ class Store:
                 (settings.model_dump_json(),),
             )
 
+    def has_settings(self) -> bool:
+        return self.db.execute("select 1 from settings where id = 1").fetchone() is not None
+
+    # First-run setup: done once the athlete creates their plan. An instance that saved settings before the
+    # setup existed counts as set up.
+
+    def is_set_up(self) -> bool:
+        if self.state("setup_done") is not None:
+            return True
+        if self.has_settings():
+            self.mark_set_up()
+            return True
+        return False
+
+    def mark_set_up(self) -> None:
+        self.set_state("setup_done", "1")
+
     # Sign-in: the password's Argon2 hash, never the password itself
 
     def password_hash(self) -> str | None:

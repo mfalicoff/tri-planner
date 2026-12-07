@@ -99,7 +99,9 @@ def test_signing_out(client):
 
 def test_without_a_password_nobody_can_sign_in(tmp_path):
     with make_client(tmp_path) as c:
-        assert c.get("/season", follow_redirects=False).status_code == 303
+        # Pages lead to the setup, whose last step sets the password.
+        r = c.get("/season", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/setup"
         assert "tri-planner set-password" in c.get("/sign-in").text
         r = c.post("/sign-in", data={"password": ""})
         assert r.status_code == 409 and "tri-planner set-password" in r.text

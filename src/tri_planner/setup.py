@@ -1,0 +1,462 @@
+"""First-run setup: seven steps and a summary, before the first plan (docs/design/screens/setup.html).
+
+Each step is its own page with Back and Next. Answers are kept as a draft (the ``setup_draft`` state)
+holding only the settings the steps changed, and nothing is saved until the summary's Create my plan.
+So running the setup again from Settings changes only what was submitted. On a new instance the
+summary also sets the password, and until one exists the setup needs no session (``Auth.open_until_password``).
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from datetime import date, timedelta
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
+
+from .auth import MIN_PASSWORD_LENGTH, Auth
+from .geocoding import Geocoder, GeocodingError
+from .plan import MAX_WEEKS, MIN_WEEKS, check_length, keep_finished_weeks, next_monday, season
+from .races import CUSTOM, TRIATHLON_SPORTS, SplitGroup, all_types, format_goal, format_km, parse_goal, race_type
+from .routine import DAY_FULL, facilities_from_form, facility_rows, routine_from_form, routine_rows, routine_summary
+from .service import after_settings_change
+from .settings import (
+    SLOT_LABELS,
+    ActivityIntensity,
+    ActivityTime,
+    OtherActivity,
+    Settings,
+    SlotName,
+    StrengthSplit,
+    format_clock,
+    parse_clock,
+)
+from .store import Store
+
+DRAFT = "setup_draft"
+STEPS = {
+    1: "Race",
+    2: "Start and hours",
+    3: "Sports and strength",
+    4: "Weekly routine",
+    5: "Facilities",
+    6: "Other activities",
+    7: "Location and units",
+}
+SUMMARY = len(STEPS) + 1
+# The fields each step sets, so the draft holds only what was submitted.
+STEP_FIELDS = {
+    1: ("race_type", "custom_legs_km", "race_name", "race_date", "goal_seconds", "min_hours", "max_hours"),
+    2: ("plan_start", "min_hours", "max_hours"),
+    3: ("weaker_sports", "strength_sessions", "strength_split"),
+    4: ("slots",),
+    5: ("facilities", "home_trainer", "home_treadmill"),
+    6: ("activities",),
+    7: ("location", "timezone", "distance_unit", "temperature_unit", "week_start", "body_weight_kg"),
+}
+PASSWORDS_DIFFER = "The two passwords are not the same."
+
+
+def fresh_draft(today: date) -> dict:
+    """Where a new athlete starts: training from next Monday towards a race about half a year out, the
+    suggested hours for the default distance, and no other activities."""
+    start = next_monday(today)
+    hours = race_type(Settings()).hours
+    return {
+        "race_name": "",
+        "plan_start": start.isoformat(),
+        "race_date": (start + timedelta(weeks=25, days=6)).isoformat(),
+        "min_hours": hours[0],
+        "max_hours": hours[1],
+        "activities": [],
+    }
+
+
+def load_draft(store: Store) -> dict | None:
+    text = store.state(DRAFT)
+    return json.loads(text) if text else None
+
+
+def save_draft(store: Store, draft: dict) -> None:
+    store.set_state(DRAFT, json.dumps(draft))
+
+
+def apply(current: Settings, draft: dict) -> Settings:
+    """The current settings with the draft's answers."""
+    return Settings.model_validate({**current.model_dump(mode="json"), **draft})
+
+
+def changes(settings: Settings, step: int) -> dict:
+    """The fields a step sets, as the draft stores them."""
+    dumped = settings.model_dump(mode="json")
+    return {name: dumped[name] for name in STEP_FIELDS[step]}
+
+
+def race_line(s: Settings) -> str:
+    race = race_type(s)
+    parts = [race.label]
+    if s.race_name and s.race_name != race.label:
+        parts.append(s.race_name)
+    line = ", ".join(parts) + f", {s.race_date:%A %B} {s.race_date.day}, {s.race_date.year}"
+    if s.goal_seconds:
+        line += f" · goal {format_goal(s.goal_seconds, short=True)}"
+    return line
+
+
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def activity_time(t: ActivityTime) -> str:
+    """ "Tue 19:30", or "Tue evening" without a clock time."""
+    short = DAY_FULL[t.weekday][:3]
+    return f"{short} {format_clock(t.start)}" if t.start else f"{short} {SLOT_LABELS[t.slot].lower()}"
+
+
+def summary_lines(s: Settings, today: date) -> list[tuple[int, str, str]]:
+    from .app import STRENGTH_LABELS
+
+    weeks = len(season(s))
+    weaker = _and(list(s.weaker_sports)) if s.weaker_sports else "none"
+    split = STRENGTH_LABELS[s.strength_split].lower().replace(" / ", "/").replace(" ", "-")
+    strength = (
+        f"{s.strength_sessions} {split} strength session{'s' if s.strength_sessions != 1 else ''}"
+        if s.strength_sessions
+        else "no strength sessions"
+    )
+    places = [r["name"] for r in facility_rows(s) if r["used"]]
+    home = [n for n, on in (("trainer", s.home_trainer), ("treadmill", s.home_treadmill)) if on]
+    facilities = ", ".join(places) if places else "No pool, gym or track"
+    facilities = facilities[0].upper() + facilities[1:].lower()
+    if home:
+        facilities += f" · {_and(home)} at home"
+    others = []
+    for a in s.activities:
+        days = ", ".join(DAY_FULL[t.weekday][:3] for t in a.times)
+        name = a.name
+        if others and len(name) > 1 and name[1].islower():
+            name = name[0].lower() + name[1:]  # "Hockey game (hard, Tue) · hockey practice (…)"
+        others.append(f"{name} ({a.intensity.value}{', ' + days if days else ''})")
+    others_line = " · ".join(others) if others else "None"
+    units = f"{'km' if s.distance_unit.value == 'km' else 'miles'}, °{s.temperature_unit.value.upper()}"
+    where = [s.location.name if s.location else "No place set", units, f"weeks start {s.week_start.value.title()}"]
+    if s.body_weight_kg:
+        where.append(f"{s.body_weight_kg:g} kg")
+    return [
+        (1, "Race", race_line(s)),
+        (
+            2,
+            "Start and hours",
+            f"{s.plan_start:%A %B} {s.plan_start.day} · {s.min_hours:g}–{s.max_hours:g} h a week · {weeks} weeks",
+        ),
+        (3, "Sports and strength", f"Weaker: {weaker} · {strength}"),
+        (4, "Weekly routine", routine_summary(s)),
+        (5, "Facilities", facilities),
+        (6, "Other activities", others_line),
+        (7, "Location and units", " · ".join(where)),
+    ]
+
+
+def install(
+    app: FastAPI,
+    store: Store,
+    auth: Auth,
+    templates: Jinja2Templates,
+    today: Callable[[], date],
+    geocode: Geocoder,
+) -> None:
+    from .app import STRENGTH_LABELS, _message, location_from_form, phase_rows, weaker_from_form
+
+    def draft() -> dict:
+        found = load_draft(store)
+        if found is None:
+            found = {} if store.is_set_up() else fresh_draft(today())
+            save_draft(store, found)
+        return found
+
+    def current_draft() -> Settings:
+        return apply(store.settings(), draft())
+
+    def preview(s: Settings) -> dict:
+        try:
+            weeks = season(s)
+            check_length(s)
+        except ValueError as e:
+            return {"weeks": None, "phases": [], "error": _message(e)}
+        return {"weeks": len(weeks), "phases": phase_rows(weeks, today()), "error": None}
+
+    def page(request: Request, step: int, error: str | None = None, status: int = 200, **extra):
+        s = current_draft()
+        race = race_type(s)
+        context = {
+            "step": step,
+            "steps": STEPS,
+            "summary_step": SUMMARY,
+            "s": s,
+            "race": race,
+            "race_types": all_types(s),
+            "error": error,
+            "format_goal": format_goal,
+            "format_km": format_km,
+            "custom": CUSTOM,
+            "limits": (MIN_WEEKS, MAX_WEEKS),
+            "is_next_monday": s.plan_start == next_monday(today()),
+            "preview": preview(s),
+            "base_split": race.sport_split(s)[SplitGroup.BASE] if race.sports == TRIATHLON_SPORTS else None,
+            "strength_splits": STRENGTH_LABELS,
+            "routine": routine_rows(s),
+            "slot_times": {slot: str(s.slot_times[slot]) for slot in SlotName},
+            "facilities": facility_rows(s),
+            "intensities": list(ActivityIntensity),
+            "day_full": DAY_FULL,
+            "activity_time": activity_time,
+            "format_clock": format_clock,
+            "needs_password": not auth.has_password(),
+            "rerun": store.is_set_up(),
+            "min_password": MIN_PASSWORD_LENGTH,
+            **extra,
+        }
+        if step == SUMMARY:
+            context["lines"] = summary_lines(s, today())
+        response = templates.TemplateResponse(request, "setup.html", context, status_code=status)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def to_step(step: int) -> RedirectResponse:
+        return RedirectResponse(f"/setup/{step}" if step <= len(STEPS) else "/setup/summary", status_code=303)
+
+    @app.get("/setup")
+    def setup_start() -> RedirectResponse:
+        draft()
+        return to_step(1)
+
+    @app.post("/setup/restart")
+    def setup_restart() -> RedirectResponse:
+        """Run the setup again from Settings: start from the saved settings."""
+        save_draft(store, {} if store.is_set_up() else fresh_draft(today()))
+        return to_step(1)
+
+    @app.get("/setup/summary")
+    def setup_summary(request: Request):
+        return page(request, SUMMARY)
+
+    @app.get("/setup/preview")
+    def setup_preview(request: Request) -> JSONResponse:
+        """Step 2's phases and step 3's split for the values on the page, before Next."""
+        s = current_draft()
+        q = request.query_params
+        try:
+            update: dict = {}
+            if q.get("plan_start"):
+                update["plan_start"] = date.fromisoformat(q["plan_start"])
+            if "weaker" in q:
+                update["weaker_sports"] = weaker_from_form(q)
+            s = Settings.model_validate({**s.model_dump(), **update})
+        except (ValueError, ValidationError) as e:
+            return JSONResponse({"error": _message(e)}, status_code=422)
+        shown = preview(s)
+        race = race_type(s)
+        split = race.sport_split(s)[SplitGroup.BASE] if race.sports == TRIATHLON_SPORTS else None
+        return JSONResponse(
+            {
+                "weeks": shown["weeks"],
+                "error": shown["error"],
+                "phases": [{"phase": p["phase"].value, "weeks": p["count"]} for p in shown["phases"]],
+                "split": list(split) if split else None,
+            }
+        )
+
+    @app.get("/setup/{step}")
+    def setup_step(request: Request, step: int):
+        if step not in STEPS:
+            raise HTTPException(404, "No such step.")
+        return page(request, step)
+
+    @app.post("/setup/summary")
+    async def finish(request: Request):
+        form = await request.form()
+        if str(form.get("go")) == "back":
+            return to_step(len(STEPS))
+        new_password = None
+        if not auth.has_password():
+            new_password = str(form.get("password") or "")
+            if len(new_password) < MIN_PASSWORD_LENGTH:
+                return page(request, SUMMARY, error=f"The password needs at least {MIN_PASSWORD_LENGTH} characters.")
+            if new_password != str(form.get("password_again") or ""):
+                return page(request, SUMMARY, error=PASSWORDS_DIFFER)
+        current = store.settings()
+        try:
+            settings = apply(current, draft())
+            if not settings.race_name.strip():
+                settings = settings.model_copy(update={"race_name": race_type(settings).label})
+            settings = keep_finished_weeks(current, settings, today(), store.schedules().keys())
+            check_length(settings)
+            season(settings)
+        except (ValueError, ValidationError) as e:
+            return page(request, SUMMARY, error=_message(e), status=400)
+        store.save_settings(settings)
+        store.mark_set_up()
+        store.set_state(DRAFT, None)
+        response = RedirectResponse("/", status_code=303)
+        if new_password is not None:
+            auth.set_password(new_password)
+            auth.start_session(request, response)
+        after_settings_change(store, today())
+        return response
+
+    @app.post("/setup/{step}")
+    async def save_step(request: Request, step: int):
+        if step not in STEPS:
+            raise HTTPException(404, "No such step.")
+        form = await request.form()
+        go = str(form.get("go") or "next")
+        if form.get("remove"):
+            go = "stay"
+        current = current_draft()
+        try:
+            updated = READERS[step](current, form, today(), geocode)
+        except (ValueError, ValidationError, KeyError, GeocodingError) as e:
+            if go == "back":
+                return to_step(step - 1)
+            return page(request, step, error=_message(e), status=400)
+        save_draft(store, {**draft(), **changes(updated, step)})
+        if go == "back":
+            return to_step(step - 1)
+        if go == "stay":
+            return to_step(step)
+        return to_step(step + 1)
+
+    READERS: dict[int, Callable[[Settings, object, date, Geocoder], Settings]] = {
+        1: read_race,
+        2: read_start,
+        3: read_sports,
+        4: read_routine,
+        5: read_facilities,
+        6: read_activities,
+        7: lambda s, form, today, geocode: _valid(s, location_from_form(s, form, geocode)),
+    }
+
+
+def _valid(current: Settings, update: dict) -> Settings:
+    return Settings.model_validate({**current.model_dump(), **update})
+
+
+def read_race(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
+    kind = str(form.get("race_type") or s.race_type)
+    legs = dict(s.custom_legs_km)
+    if kind == CUSTOM:
+        for leg in ("swim", "bike", "run"):
+            value = str(form.get(f"custom_{leg}_km") or "").strip()
+            if value:
+                legs[leg] = float(value)
+    race_day = str(form.get("race_date") or "").strip()
+    if not race_day:
+        raise ValueError("Pick the race date.")
+    update: dict = {
+        "race_type": kind,
+        "custom_legs_km": legs,
+        "race_name": str(form.get("race_name") or "").strip(),
+        "race_date": date.fromisoformat(race_day),
+        "goal_seconds": parse_goal(str(form.get("goal_time") or "")),
+    }
+    new = _valid(s, update)
+    if new.race_date <= today:
+        raise ValueError("The race must be after today.")
+    # Hours left at the old distance's suggestion follow the new distance.
+    if (s.min_hours, s.max_hours) == race_type(s).hours:
+        new = _valid(new, {"min_hours": race_type(new).hours[0], "max_hours": race_type(new).hours[1]})
+    return new
+
+
+def read_start(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
+    start = str(form.get("plan_start") or "").strip()
+    try:
+        low, high = float(form["min_hours"]), float(form["max_hours"])
+    except (KeyError, ValueError) as e:
+        raise ValueError("Write the hours as numbers, for example 8 to 12.") from e
+    new = _valid(
+        s,
+        {"plan_start": date.fromisoformat(start) if start else next_monday(today), "min_hours": low, "max_hours": high},
+    )
+    if new.min_hours > new.max_hours:
+        raise ValueError("The fewest hours must not be more than the most.")
+    if new.race_date <= new.plan_start:
+        raise ValueError("The race must be after the training start.")
+    check_length(new)
+    season(new)
+    return new
+
+
+def read_sports(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
+    from .app import weaker_from_form
+
+    return _valid(
+        s,
+        {
+            "weaker_sports": weaker_from_form(form),
+            "strength_sessions": int(form.get("strength_sessions") or 0),
+            "strength_split": StrengthSplit(form.get("strength_split") or s.strength_split),
+        },
+    )
+
+
+def read_routine(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
+    slots = routine_from_form(s, form)
+    return s if slots is None else _valid(s, {"slots": slots})
+
+
+def read_facilities(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
+    from .app import equipment_from_form
+
+    return _valid(s, {"facilities": facilities_from_form(s, form), **equipment_from_form(s, form)})
+
+
+def read_activities(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
+    """Each activity's intensity, first usual time and length, and a new one if named. ``remove`` drops one."""
+
+    def first_time(prefix: str, kept: list[ActivityTime]) -> list[ActivityTime]:
+        day = str(form.get(f"{prefix}_day") or "").strip()
+        if not day:
+            return kept
+        start_text = str(form.get(f"{prefix}_start") or "").strip()
+        start = parse_clock(start_text) if start_text else None
+        if start is None:
+            slot = kept[0].slot if kept else SlotName.PM
+        else:
+            slot = s.slot_at(start)
+        return [ActivityTime(weekday=int(day), slot=slot, start=start), *kept]
+
+    removed = str(form.get("remove") or "")
+    activities = []
+    for i, a in enumerate(s.activities):
+        p = f"act_{i}"
+        if removed == str(i) or f"{p}_intensity" not in form:
+            if removed != str(i):
+                activities.append(a)
+            continue
+        activities.append(
+            a.model_copy(
+                update={
+                    "intensity": ActivityIntensity(form[f"{p}_intensity"]),
+                    "legs": f"{p}_legs" in form,
+                    "minutes": int(form.get(f"{p}_minutes") or a.minutes),
+                    # Setup edits the first usual time; any others stay as they are.
+                    "times": first_time(p, a.times[1:]),
+                }
+            )
+        )
+    name = str(form.get("act_new_name") or "").strip()
+    if name:
+        activities.append(
+            OtherActivity(
+                name=name,
+                intensity=ActivityIntensity(form.get("act_new_intensity") or "moderate"),
+                legs="act_new_legs" in form,
+                minutes=int(form.get("act_new_minutes") or 60),
+                times=first_time("act_new", []),
+            )
+        )
+    return _valid(s, {"activities": [a.model_dump() for a in activities]})

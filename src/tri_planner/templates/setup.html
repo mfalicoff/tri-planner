@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if step == summary_step %}Check your plan{% else %}Step {{ step }} of {{ steps|length }}: {{ steps[step] }}{% endif %} · Tri Planner</title>
+  <link rel="stylesheet" href="/static/tokens.css">
+  <link rel="stylesheet" href="/static/setup.css">
+  <script src="/static/setup.js" defer></script>
+</head>
+<body>
+{# docs/design/screens/setup.html #}
+<form class="setup" method="post" action="/setup/{{ 'summary' if step == summary_step else step }}" novalidate>
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span>{% if needs_password or not rerun %}<span class="muted small">First-run setup</span>{% else %}<a class="small" href="/settings">Cancel</a>{% endif %}</header>
+{# Enter in a field means Next, not the first button on the page. #}
+<button class="sr-only" name="go" value="next" tabindex="-1" aria-hidden="true"></button>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true">{% for n in range(1, summary_step + 1) %}<span{% if n < step %} class="done"{% elif n == step %} class="current"{% endif %}></span>{% endfor %}</div>
+{% if step == summary_step %}
+  <p class="eyebrow">Ready</p>
+  <h1>Check your plan</h1>
+  <p class="lead">Nothing is saved until you create the plan. Edit any line to go back to its step.</p>
+{% else %}
+  <p class="eyebrow">Step {{ step }} of {{ steps|length }} · {{ steps[step] }}</p>
+{% endif %}
+{% if error %}<div class="banner banner-bad" role="alert"><i class="i i-alert" aria-hidden="true"></i><span>{{ error }}</span></div>{% endif %}
+
+{% if step == 1 %}
+  <h1>What are you training for?</h1>
+  <p class="lead">The plan counts back from race day. You can change any of this later in Settings.</p>
+  <div class="card">
+    <fieldset class="field"><legend class="label">Distance</legend>
+      <div class="seg seg-wide">{% for r in race_types %}<label><input type="radio" name="race_type" value="{{ r.key }}"{% if r.key == s.race_type %} checked{% endif %}>{{ r.label }}</label>{% endfor %}</div>
+      {% for r in race_types %}<span class="hint race-hint{% if r.key == s.race_type %} shown{% endif %}" data-race="{{ r.key }}">{{ r.summary.rstrip('.').replace(', ', ' · ') }}</span>{% endfor %}
+      <div class="input-group custom-legs">
+        {% for leg, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}
+        <label class="input-group"><span class="unit">{{ label }}</span><input class="input short" type="number" step="any" min="0.1" name="custom_{{ leg }}_km" value="{{ '%g'|format(s.custom_legs_km[leg]) }}"><span class="unit">km</span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <div class="field"><label for="r-name">Race name <span class="muted">(optional)</span></label><input class="input" id="r-name" name="race_name" maxlength="80" value="{{ s.race_name }}"></div>
+    <div class="form-grid">
+      <div class="field"><label for="r-date">Race date</label><input class="input" id="r-date" type="date" name="race_date" value="{{ s.race_date.isoformat() }}" required></div>
+      <div class="field"><label for="r-goal">Goal time <span class="muted">(optional)</span></label><input class="input" id="r-goal" name="goal_time" value="{{ format_goal(s.goal_seconds) }}" placeholder="h:mm:ss"></div>
+    </div>
+  </div>
+
+{% elif step == 2 %}
+  <h1>When do you start, and how much time do you have?</h1>
+  <p class="lead">Hours are swim, bike and run together. Strength comes on top.</p>
+  <div class="card">
+    <div class="field"><label for="s-start">Training starts</label><input class="input" id="s-start" type="date" name="plan_start" value="{{ s.plan_start.isoformat() }}" aria-describedby="s-start-hint">
+      <span class="hint" id="s-start-hint" data-limits="({{ limits[0] }} to {{ limits[1] }} work)">{% if preview.error %}{{ preview.error }}{% else %}{% if is_next_monday %}Next Monday. {% endif %}{{ preview.weeks }} weeks before the race ({{ limits[0] }} to {{ limits[1] }} work).{% endif %}</span></div>
+    <div class="field"><span class="label" id="s-hours">Hours a week</span>
+      <div class="input-group" role="group" aria-labelledby="s-hours"><input class="input short" type="number" inputmode="decimal" step="0.5" min="3" max="30" name="min_hours" value="{{ '%g'|format(s.min_hours) }}" aria-label="Fewest hours a week"><span class="unit">to</span><input class="input short" type="number" inputmode="decimal" step="0.5" min="3" max="30" name="max_hours" value="{{ '%g'|format(s.max_hours) }}" aria-label="Most hours a week"><span class="unit">hours</span></div>
+      <span class="hint">Most people training for {% if race.key == custom %}these distances{% else %}{{ "an" if race.label[0] in "AEIOU8" else "a" }} {{ race.label }}{% endif %} do {{ '%g'|format(race.hours[0]) }}–{{ '%g'|format(race.hours[1]) }}. The plan ramps from the low end to the high end.</span>
+    </div>
+    <div class="field"><span class="label" id="s-plan">Your plan</span>
+      <div class="phase-preview" id="phase-preview" role="group" aria-labelledby="s-plan" aria-live="polite">{% for p in preview.phases %}<span style="flex: {{ p.count }}"><strong>{{ p.phase.value }}</strong>{{ p.count }}{% if p.count >= 3 %} wk{% endif %}</span>{% endfor %}</div>
+    </div>
+  </div>
+
+{% elif step == 3 %}
+  <h1>Which sports need the most work?</h1>
+  <p class="lead">Weaker sports get a bigger share of the week.</p>
+  <div class="card">
+    <fieldset class="field"><legend class="label">Weaker sports <span class="muted">(any)</span></legend>
+      <div class="chips" id="weaker">
+        {% for sport, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}<label class="chip"><input type="checkbox" name="weaker" value="{{ sport }}"{% if sport in s.weaker_sports %} checked{% endif %}><i class="i i-{{ sport }}" aria-hidden="true"></i>{{ label }}</label>{% endfor %}<label class="chip"><input type="checkbox" name="weaker" value="none"{% if not s.weaker_sports %} checked{% endif %}>None</label>
+      </div>
+    </fieldset>
+    {% if base_split %}
+    <div class="field"><span class="label" id="split-label">Your split in Base</span>
+      <div class="split-bar" id="split-bar" role="img" aria-labelledby="split-label" aria-describedby="split-text">{% for sport, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}<span class="s-{{ sport }}" data-sport="{{ loop.index0 }}" style="flex: {{ base_split[loop.index0] }}">{{ label }} {{ base_split[loop.index0] }}%</span>{% endfor %}</div>
+      <span class="sr-only" id="split-text">Swim {{ base_split[0] }}%, bike {{ base_split[1] }}%, run {{ base_split[2] }}%.</span>
+    </div>
+    {% endif %}
+    <hr>
+    <div class="form-grid">
+      <div class="field"><label for="strength">Strength sessions a week</label>
+        <div class="stepper"><button type="button" data-step="-1" aria-label="One fewer" tabindex="-1"><i class="i i-minus" aria-hidden="true"></i></button><input class="value" id="strength" type="number" inputmode="numeric" min="0" max="6" name="strength_sessions" value="{{ s.strength_sessions }}"><button type="button" data-step="1" aria-label="One more" tabindex="-1"><i class="i i-plus" aria-hidden="true"></i></button></div></div>
+      <fieldset class="field"><legend class="label">Strength split</legend>
+        <div class="seg">{% for value, label in strength_splits.items() %}<label><input type="radio" name="strength_split" value="{{ value.value }}"{% if value == s.strength_split %} checked{% endif %}>{{ label }}</label>{% endfor %}</div></fieldset>
+    </div>
+  </div>
+
+{% elif step == 4 %}
+  <h1>When are you free to train?</h1>
+  <p class="lead">Minutes free in each part of a usual day. Adjust single days below.</p>
+  <div class="card">
+    {% with settings_page = false, unit = "" %}{% include "_routine.html" %}{% endwith %}
+    <p class="hint small muted">Minutes. {% for slot in SLOTS %}{{ SLOT_LABELS[slot] if loop.first else SLOT_LABELS[slot]|lower }}{{ " is" if loop.first }} {{ slot_times[slot] }}{{ "." if loop.last else ", " }}{% endfor %}</p>
+    {% with settings_page = false %}{% include "_routine_actions.html" %}{% endwith %}
+  </div>
+
+{% elif step == 5 %}
+  <h1>Where can you train?</h1>
+  <p class="lead">Swims only go when the pool is open. Indoor runs need a track, a gym or a treadmill.</p>
+  <div class="card">
+    <input type="hidden" name="fac_switches" value="1">
+    {% for f in facilities %}
+    <div class="facility">
+      <label class="switch-row"><span class="strong"><i class="i {{ f.icon }}" aria-hidden="true"></i> {{ f.name }}</span><input class="switch" type="checkbox" role="switch" name="fac_{{ f.key }}_on"{% if f.used %} checked{% endif %}></label>
+      <div class="facility-hours">
+      {% if f.used and f.same %}
+        <label class="input-group"><span class="unit">Usual hours</span><input class="input" name="fac_{{ f.key }}_all" value="{{ f.weekdays }}" placeholder="6:00–21:00"></label>
+      {% else %}
+        <label class="input-group"><span class="unit">Weekdays</span><input class="input" name="fac_{{ f.key }}_weekdays" value="{{ f.weekdays if f.weekdays != 'Closed' else '' }}" placeholder="Closed"></label>
+        <label class="input-group"><span class="unit">Weekends</span><input class="input" name="fac_{{ f.key }}_weekends" value="{{ f.weekends if f.weekends != 'Closed' else '' }}" placeholder="Closed"></label>
+      {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+    <h4 class="at-home">At home</h4>
+    <input type="hidden" name="equipment" value="1">
+    <label class="switch-row"><span>Indoor bike trainer</span><input class="switch" type="checkbox" role="switch" name="home_trainer"{% if s.home_trainer %} checked{% endif %}></label>
+    <label class="switch-row"><span>Treadmill</span><input class="switch" type="checkbox" role="switch" name="home_treadmill"{% if s.home_treadmill %} checked{% endif %}></label>
+  </div>
+
+{% elif step == 6 %}
+  <h1>What else is in your week?</h1>
+  <p class="lead">Sports, games or fixed commitments. The plan works around them and counts hard ones as hard days.</p>
+  <div class="card">
+    {% for a in s.activities %}
+    {% set p = "act_" ~ loop.index0 %}
+    {% set t = a.times[0] if a.times else none %}
+    <details class="activity"{% if loop.first %} open{% endif %}>
+      <summary class="spread"><span class="strong">{{ a.name }}</span>
+        <span class="cluster when-closed">{% if a.intensity.value == "hard" %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>{% elif a.intensity.value == "moderate" %}<span class="badge badge-moderate">Moderate</span>{% else %}<span class="badge">Easy</span>{% endif %}{% if t %}<span class="badge">{{ activity_time(t) }}</span>{% endif %}<span class="btn btn-sm btn-quiet">Edit</span></span>
+        <button class="btn btn-sm btn-quiet when-open" name="remove" value="{{ loop.index0 }}"><i class="i i-trash" aria-hidden="true"></i>Remove</button>
+      </summary>
+      <div class="form-grid">
+        <fieldset class="field"><legend class="label">Intensity</legend><div class="seg">{% for v in intensities %}<label><input type="radio" name="{{ p }}_intensity" value="{{ v.value }}"{% if v == a.intensity %} checked{% endif %}>{{ v.value|capitalize }}</label>{% endfor %}</div></fieldset>
+        <div class="field"><span class="label" id="{{ p }}-time">Usual time</span><div class="input-group" role="group" aria-labelledby="{{ p }}-time"><select class="select" name="{{ p }}_day" aria-label="Day"><option value="">No usual day</option>{% for name in day_full %}<option value="{{ loop.index0 }}"{% if t and t.weekday == loop.index0 %} selected{% endif %}>{{ name }}</option>{% endfor %}</select><input class="input short" type="time" name="{{ p }}_start" value="{{ '%02d:%02d'|format(t.start.hour, t.start.minute) if t and t.start else '' }}" aria-label="Starts at"><input class="input short" type="number" inputmode="numeric" min="15" max="600" step="5" name="{{ p }}_minutes" value="{{ a.minutes }}" aria-label="Minutes"><span class="unit">min</span></div></div>
+      </div>
+      <label class="switch-row"><span>Tires the legs</span><input class="switch" type="checkbox" role="switch" name="{{ p }}_legs"{% if a.legs %} checked{% endif %}></label>
+    </details>
+    {% endfor %}
+    <details class="activity-new"{% if not s.activities %} open{% endif %}>
+      <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add an activity</summary>
+      <div class="activity">
+        <div class="field"><label for="act-new-name">Name</label><input class="input" id="act-new-name" name="act_new_name" maxlength="60" placeholder="Climbing, a hockey game, coaching"></div>
+        <div class="form-grid">
+          <fieldset class="field"><legend class="label">Intensity</legend><div class="seg">{% for v in intensities %}<label><input type="radio" name="act_new_intensity" value="{{ v.value }}"{% if v.value == "moderate" %} checked{% endif %}>{{ v.value|capitalize }}</label>{% endfor %}</div></fieldset>
+          <div class="field"><span class="label" id="act-new-time">Usual time</span><div class="input-group" role="group" aria-labelledby="act-new-time"><select class="select" name="act_new_day" aria-label="Day"><option value="">No usual day</option>{% for name in day_full %}<option value="{{ loop.index0 }}">{{ name }}</option>{% endfor %}</select><input class="input short" type="time" name="act_new_start" aria-label="Starts at"><input class="input short" type="number" inputmode="numeric" min="15" max="600" step="5" name="act_new_minutes" value="60" aria-label="Minutes"><span class="unit">min</span></div></div>
+        </div>
+        <label class="switch-row"><span>Tires the legs</span><input class="switch" type="checkbox" role="switch" name="act_new_legs"></label>
+        <div><button class="btn btn-sm" name="go" value="stay"><i class="i i-plus" aria-hidden="true"></i>Add</button></div>
+      </div>
+    </details>
+    <p class="hint small muted">None? Skip this step.</p>
+  </div>
+
+{% elif step == 7 %}
+  <h1>Where are you?</h1>
+  <p class="lead">For the weather forecast and for what “today” means. Only coordinates go to the forecast service.</p>
+  <div class="card">
+    <div class="field"><label for="l-place">Town or city</label><input class="input" id="l-place" name="place" maxlength="120" value="{{ s.location.name if s.location else '' }}" autocomplete="off">
+      <span class="hint">{% if s.location %}<i class="i i-pin" aria-hidden="true"></i> {{ s.location.name }}, {{ s.location.coordinates().replace(', ', ' ') }} · {{ s.timezone }}{% else %}Looked up when you press Next. It also sets your time zone.{% endif %}</span></div>
+    <div class="form-grid">
+      {% for name, label, options, current in [
+        ("distance_unit", "Distance", [("km", "km"), ("mi", "miles")], s.distance_unit.value),
+        ("temperature_unit", "Temperature", [("c", "°C"), ("f", "°F")], s.temperature_unit.value),
+        ("week_start", "Week starts on", [("monday", "Monday"), ("sunday", "Sunday")], s.week_start.value),
+      ] %}
+      <fieldset class="field"><legend class="label">{{ label }}</legend><div class="seg">{% for value, text in options %}<label><input type="radio" name="{{ name }}" value="{{ value }}"{% if value == current %} checked{% endif %}>{{ text }}</label>{% endfor %}</div></fieldset>
+      {% endfor %}
+      <div class="field"><label for="l-weight">Body weight <span class="muted">(optional)</span></label><div class="input-group"><input class="input short" id="l-weight" name="body_weight" type="number" inputmode="decimal" min="20" max="300" step="0.1" value="{{ '%g'|format(s.body_weight_kg) if s.body_weight_kg is not none else '' }}"><span class="unit">kg, for fuelling targets</span></div></div>
+    </div>
+  </div>
+
+{% else %}
+  <div class="card">
+    <ul class="summary-list">
+      {% for n, key, text in lines %}<li><div><div class="k">{{ key }}</div><div>{{ text }}</div></div><a class="small" href="/setup/{{ n }}">Edit</a></li>{% endfor %}
+    </ul>
+  </div>
+  {% if needs_password %}
+  <div class="card">
+    <h3><i class="i i-lock" aria-hidden="true"></i> Choose a password</h3>
+    <p class="small muted">This app holds health data. You'll need the password to open it from any browser.</p>
+    <div class="field"><label for="pw1">Password</label><input class="input" id="pw1" name="password" type="password" autocomplete="new-password" minlength="{{ min_password }}" required aria-describedby="pw1-hint"><span class="hint" id="pw1-hint">At least {{ min_password }} characters.</span></div>
+    <div class="field"><label for="pw2">Again</label><input class="input" id="pw2" name="password_again" type="password" autocomplete="new-password" required></div>
+  </div>
+  {% endif %}
+  <p class="small muted">Connect Garmin, Apple Health or a MacroFactor export later in Settings. The plan works without them.</p>
+{% endif %}
+</main>
+<footer class="setup-foot">{% if step > 1 %}<button class="btn" name="go" value="back"><i class="i i-chevron-left" aria-hidden="true"></i>Back</button>{% else %}<span></span>{% endif %}{% if step == summary_step %}<button class="btn btn-primary" name="go" value="create">Create my plan</button>{% else %}<button class="btn btn-primary" name="go" value="next">Next<i class="i i-chevron-right" aria-hidden="true"></i></button>{% endif %}</footer>
+</form>
+</body>
+</html>
