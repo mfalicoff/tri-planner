@@ -250,6 +250,14 @@ class LockedConnection:
         with self.lock:
             self.connection.executescript(script)
 
+    def commit(self) -> None:
+        with self.lock:
+            self.connection.commit()
+
+    def iterdump(self) -> Iterator[str]:
+        with self.lock:
+            return iter(list(self.connection.iterdump()))
+
     def backup(self, target: sqlite3.Connection) -> None:
         with self.lock:
             self.connection.backup(target)
