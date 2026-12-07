@@ -7,6 +7,7 @@ import os
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Protocol
 from zoneinfo import available_timezones
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -60,7 +61,6 @@ from .races import (
     TRIATHLON_SPORTS,
     GoalCheck,
     LegGoal,
-    LegTarget,
     RaceType,
     SplitGroup,
     all_types,
@@ -1164,20 +1164,25 @@ def thresholds_note(settings: Settings, weeks: list[Week]) -> str:
     return f"From week {week.number}'s tests" if week else f"Set {updated:%b} {updated.day}"
 
 
-def _leg_pace(settings: Settings, leg: LegTarget | object) -> str:
+class _LegPace(Protocol):
+    """A leg's pace as an estimate (`races.LegEstimate`) or a goal target (`races.LegTarget`) holds it."""
+
+    swim_pace_s_per_100m: float | None
+    watts: float | None
+    speed_kmh: float | None
+    run_pace_s_per_km: float | None
+
+
+def _leg_pace(settings: Settings, leg: _LegPace) -> str:
     """A leg's pace as the Season page writes it: /100 m, watts and speed (or speed alone), or the run pace."""
-    swim = getattr(leg, "swim_pace_s_per_100m", None)
-    watts = getattr(leg, "watts", None)
-    speed_kmh = getattr(leg, "speed_kmh", None)
-    run = getattr(leg, "run_pace_s_per_km", None)
-    if swim is not None:
-        return f"{format_pace(swim)} /100 m"
-    if speed_kmh is not None:
+    if leg.swim_pace_s_per_100m is not None:
+        return f"{format_pace(leg.swim_pace_s_per_100m)} /100 m"
+    if leg.speed_kmh is not None:
         miles = settings.distance_unit is DistanceUnit.MILES
-        speed = f"{speed_kmh / 1.609344:.1f} mph" if miles else f"{speed_kmh:.1f} km/h"
-        return f"{round(watts / 5) * 5} W · {speed}" if watts is not None else speed
-    if run is not None:
-        return f"{format_pace(run_pace_shown(settings, run))} {run_pace_unit(settings)}"
+        speed = f"{leg.speed_kmh / 1.609344:.1f} mph" if miles else f"{leg.speed_kmh:.1f} km/h"
+        return f"{round(leg.watts / 5) * 5} W · {speed}" if leg.watts is not None else speed
+    if leg.run_pace_s_per_km is not None:
+        return f"{format_pace(run_pace_shown(settings, leg.run_pace_s_per_km))} {run_pace_unit(settings)}"
     return ""
 
 
