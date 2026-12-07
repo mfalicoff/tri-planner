@@ -24,11 +24,15 @@ Chromium binary (for example `$(nix build --no-link --print-out-paths nixpkgs#ch
 from __future__ import annotations
 
 import argparse
+import contextlib
+import functools
 import hashlib
+import http.server
 import json
 import os
 import re
 import sys
+import threading
 from pathlib import Path
 
 DESIGN = Path(__file__).resolve().parent
@@ -116,6 +120,35 @@ def check() -> int:
     return 0
 
 
+class _Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args) -> None:
+        pass
+
+
+@contextlib.contextmanager
+def serve_design():
+    """Serve docs/design over HTTP on a free local port. From file:// pages Chromium sometimes fails to load the
+    font, and the render then has no text at all (no fallback font is installed where the renders are made)."""
+    handler = functools.partial(_Quiet, directory=str(DESIGN))
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield f"http://127.0.0.1:{server.server_address[1]}"
+        finally:
+            server.shutdown()
+
+
+def show(page, url: str, attempts: int = 3) -> None:
+    """Open a state and wait until Inter is in use and two frames are drawn."""
+    for _ in range(attempts):
+        page.goto(url)
+        page.evaluate("document.fonts.ready")
+        page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        if page.evaluate("document.fonts.check('16px Inter')"):
+            return
+    raise SystemExit(f"{url}: Inter didn't load")
+
+
 def render(only: list[str]) -> int:
     from playwright.sync_api import sync_playwright
 
@@ -126,7 +159,7 @@ def render(only: list[str]) -> int:
     manifest = load_manifest()
     jobs = [job for job in expected() if not only or job[0] in only]
     chrome = os.environ.get("TRI_PLANNER_DESIGN_CHROME") or None
-    with sync_playwright() as p:
+    with serve_design() as base, sync_playwright() as p:
         browser = p.chromium.launch(executable_path=chrome)
         for width in WIDTHS:
             size = WIDTHS[width]
@@ -141,8 +174,7 @@ def render(only: list[str]) -> int:
                 for screen, state, w, a in jobs:
                     if (w, a) != (width, appearance):
                         continue
-                    page.goto(f"{(SCREENS / f'{screen}.html').as_uri()}?state={state}")
-                    page.evaluate("document.fonts.ready")
+                    show(page, f"{base}/screens/{screen}.html?state={state}")
                     path = render_path(screen, state, width, appearance)
                     path.parent.mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=path, full_page=True, animations="disabled")

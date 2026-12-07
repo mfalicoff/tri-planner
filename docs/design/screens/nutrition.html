@@ -6,6 +6,8 @@
 <title>Nutrition · Tri Planner design</title>
 <link rel="stylesheet" href="../tokens.css">
 <style>
+  /* Five main tabs with Health; the build moves this into tokens.css. */
+  .tabs { grid-template-columns: repeat(5, 1fr); }
   .chart { display: block; width: 100%; height: auto; font-family: var(--font); }
   .chart .grid { stroke: var(--chart-grid); stroke-width: 1; }
   .chart .limit { stroke: var(--bad); stroke-width: 1; stroke-dasharray: 3 3; }
@@ -45,6 +47,7 @@
   <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html" aria-current="page"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <div class="page-head">
@@ -134,6 +137,7 @@
   <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html" aria-current="page"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <div class="page-head">

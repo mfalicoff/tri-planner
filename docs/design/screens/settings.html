@@ -6,6 +6,8 @@
 <title>Settings · Tri Planner design</title>
 <link rel="stylesheet" href="../tokens.css">
 <style>
+  /* Five main tabs with Health; the build moves this into tokens.css. */
+  .tabs { grid-template-columns: repeat(5, 1fr); }
   .settings-layout { display: grid; gap: var(--s4); }
   @media (min-width: 900px) {
     .settings-layout { grid-template-columns: 220px minmax(0, 1fr); gap: var(--s5); align-items: start; }
@@ -61,6 +63,7 @@
   <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <div class="page-head">
@@ -380,6 +383,7 @@
   <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
   <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
   <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
   <div class="page-head"><div><h1>Settings</h1></div></div>

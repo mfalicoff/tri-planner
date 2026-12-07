@@ -15,6 +15,7 @@ Status is **draft** until the owner merges the pull request that adds or changes
 | Session details | [session.html](screens/session.html) | One session: warm-up, main set and cool-down with zone targets and a workout profile; where and why it was placed; fuelling for sessions over 90 minutes; the forecast for outdoor ones; whether it is on the Garmin watch, with Send now and Download FIT file; planned against done once done. | `upcoming` (updated on the watch), `done` (planned against actual), `long` (outdoor, forecast and fuelling, not sent yet), `watch-failed` | draft |
 | Season | [season.html](screens/season.html) | The whole plan: phases on a timeline with test weeks, weekly hours planned against done, fitness, fatigue and form (actual, then projected to race day), and the race-split estimate against the goal time. | `default` | draft |
 | Nutrition | [nutrition.html](screens/nutrition.html) | The last 4 weeks: energy balance per day, carbohydrate against its target range, the 7-day weight trend, daily averages against targets, and the under-fuelling warning. | `default`, `empty` (no nutrition source connected) | draft |
+| Health | [health.html](screens/health.html) | Garmin's health metrics over time: last night's values against the athlete's own range with 4-week trends (overnight HRV with its 7-day baseline, resting heart rate, sleep with stages and score, body battery, stress, VO2 max per sport, SpO2, steps), one metric over 7 days, 4 weeks, 3 months or the season with training load and hard days under it, and readiness history lined up with the signals behind it. Informational only: it describes the data and never gives medical advice. | `default` (yellow readiness after a short night), `metric` (overnight HRV, 4 weeks), `readiness` (4 weeks of readiness with its signals), `partial` (nothing from last night, a watch without stress or SpO2), `gap` (resting heart rate, 3 months, with days the watch wasn't worn), `no-garmin` | draft |
 | Settings | [settings.html](screens/settings.html) | Everything the plan uses, in sections: race; hours and sports (with the Advanced split); thresholds and zones; strength; weekly routine and slot times; facilities and home equipment; other activities; location and units; data sources (Garmin key, entered in the form, and its expiry, Send workouts to Garmin, Health Auto Export URL and token, MacroFactor import, weather); sync status; rules (Advanced); export and delete. | `default`, `confirm-delete` | draft |
 | First-run setup | [setup.html](screens/setup.html) | Seven steps with Back and Next, then a summary where the athlete sets the password and creates the plan. | `step-1` race, `step-2` start and hours, `step-3` sports and strength, `step-4` weekly routine, `step-5` facilities, `step-6` other activities, `step-7` location and units, `summary` | draft |
 | Sign-in | [sign-in.html](screens/sign-in.html) | The password screen in front of every page. | `default`, `wrong-password` | draft |
@@ -34,7 +35,7 @@ Renders are named `renders/<screen>/<state>-<phone|desktop>-<light|dark>.png`. O
 - **Readiness**: a green, yellow or red light with an icon and a sentence, never colour alone, and the signals behind it.
 - **Type**: Inter (OFL, [`fonts/`](fonts/)), 12 to 36 px, tabular numbers for figures. **Spacing**: 4 px steps. **Tap targets**: at least 44 px on phone.
 - **Contrast**: every text colour meets WCAG AA (4.5:1) on the surfaces it is used on, in both appearances; `tests/test_design.py` checks the token pairs.
-- **Navigation**: phone has bottom tabs (Today, Week, Season, Nutrition) and Settings in the header on every screen; desktop has the same tabs in the top bar, with Settings on the right. Setup and sign-in have no navigation.
+- **Navigation**: phone has bottom tabs (Today, Week, Season, Nutrition, Health) and Settings in the header on every screen; desktop has the same tabs in the top bar, with Settings on the right. Setup and sign-in have no navigation. The fifth column of the phone tabs is set in each screen's own styles until the build moves it into `tokens.css` (the app's copy of it must stay the same as this one).
 
 ## Rendering and the check
 
@@ -88,6 +89,10 @@ Choices the issues left open, made in these drafts:
 - Readiness shows on Today and as a dot under each past day and today on the week grid.
 - The send-to-watch job runs after every re-plan and once a day at 6:00, for the next 7 days. The send issue doesn't fix a time.
 - The sync status table folds "next run" under "last run", so it fits a phone.
+- Health is a fifth main tab after Nutrition, with a heart icon, rather than a section inside Nutrition: the two read different sources and answer different questions. Five tabs still fit a phone at 390 px.
+- On Health, "your range" is the middle of the athlete's own last 60 days and a baseline is the average of the last 7, as readiness uses them. Values outside the range get an outlined marker and words ("Below usual", "Shorter than usual"), never colour alone, and no advice.
+- Each overview card opens that metric over time. The metric page and readiness history start at 4 weeks; readiness history has no 7-day view, since the Health overview already shows the last 14 days.
+- Missing data is never filled in: gaps are hatched and labelled "No data", the latest value shows its date, and a metric the watch doesn't record gets a dashed card that says so.
 
 ## What keeps screens from matching
 

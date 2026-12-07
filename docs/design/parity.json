@@ -28,6 +28,12 @@
   "/week/{monday}": "week"
  },
  "states": {
+  "health/default": {"verdict": "not-built", "note": "Not built yet: /health, base scenario (February 16, 2027), needs the overview's metrics in the scenario."},
+  "health/metric": {"verdict": "not-built", "note": "Not built yet: /health/hrv?range=4w, base scenario."},
+  "health/readiness": {"verdict": "not-built", "note": "Not built yet: /health/readiness, base scenario."},
+  "health/partial": {"verdict": "not-built", "note": "Not built yet: /health, a scenario with no data for the night before February 16, January 22-27 missing, and no stress or SpO2."},
+  "health/gap": {"verdict": "not-built", "note": "Not built yet: /health/resting-hr?range=3m, the same scenario as partial."},
+  "health/no-garmin": {"verdict": "not-built", "note": "Not built yet: /health, a scenario without a Garmin key."},
   "nutrition/default": {"verdict": "deviates", "difference": {"phone-light": 1.35, "phone-dark": 0.59, "desktop-light": 1.2, "desktop-dark": 0.52}, "note": "Carbohydrate targets (6–10 and 8–12 g/kg; design 5–7 and 8–10): an open question. See docs/design/README.md, What keeps screens from matching."},
   "nutrition/empty": {"verdict": "matches", "difference": {"phone-light": 0.14, "phone-dark": 0.13, "desktop-light": 0.06, "desktop-dark": 0.06}},
   "season/default": {"verdict": "deviates", "difference": {"phone-light": 3.2, "phone-dark": 3.02, "desktop-light": 1.34, "desktop-dark": 1.33}, "note": "Prep 4 / Base 12 weeks (design 3 / 13), the load projection and the bike estimate: open questions. See docs/design/README.md, What keeps screens from matching."},
