@@ -1,0 +1,35 @@
+{#- Move…: the day, then the time in that day's windows. A page on phone, a dialog over the week on desktop
+    (docs/design/screens/week.html: move). -#}
+{% set base = "/week/" ~ week.start.isoformat() %}
+<section class="card move-panel" id="move" role="dialog" aria-labelledby="move-h">
+  <h2 id="move-h">Move {{ moving.name }}</h2>
+  <p class="small muted">{{ moving.from }}. The move goes into a draft, re-planned around it; this week stays as it is until you apply it.</p>
+  <form method="post" action="{{ base }}/draft/move">
+    <input type="hidden" name="key" value="{{ moving.key }}">
+    <input type="hidden" name="day" value="{{ moving.day if moving.day is not none else '' }}">
+    <div class="field">
+      <span class="label">Day</span>
+      <div class="chips" role="radiogroup" aria-label="Day">
+        {% for d in moving.days %}
+          {% if d.ok %}<a class="chip" role="radio" aria-checked="{{ 'true' if d.day == moving.day else 'false' }}" href="{{ base }}?move={{ moving.key|urlencode }}&amp;day={{ d.day }}#move">{{ DAY_NAMES[d.day] }}{% if d.now %} · now{% endif %}</a>
+          {% else %}<span class="chip off" role="radio" aria-checked="false" aria-disabled="true"><s>{{ DAY_NAMES[d.day] }}</s></span>{% endif %}
+        {% endfor %}
+      </div>
+      {% if moving.notes %}<ul class="why-list">
+        {% for n in moving.notes %}<li><i class="i i-{{ n.icon }}" aria-hidden="true"></i><span>{% if n.day %}<strong>{{ n.day }}:</strong> {% endif %}{{ n.text }}</span></li>{% endfor %}
+      </ul>{% endif %}
+    </div>
+    {% if moving.day is not none %}
+    <div class="field">
+      <span class="label">Time on {{ moving.day_name }}</span>
+      <div role="radiogroup" aria-label="Time on {{ moving.day_name }}">
+        {% for c in moving.choices %}
+          {% if c.ok %}<label class="choice"><input class="sr-only" type="radio" name="where" value="{{ c.value }}"{% if c.checked %} checked{% endif %}><span class="radio" aria-hidden="true"></span><span><span class="what">{{ c.what }}</span><span class="num">{{ c.detail }}{% if c.now %} · where it is now{% endif %}</span></span></label>
+          {% else %}<div class="choice off" aria-disabled="true"><span class="radio" aria-hidden="true"></span><span><span class="what">{{ c.what }}</span><span>{{ c.detail }}</span></span></div>{% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    <div class="panel-actions">{% if moving.day is not none %}<button class="btn btn-primary"><i class="i i-move" aria-hidden="true"></i>Move into draft</button>{% endif %}<a class="btn" href="{{ base }}{% if draft %}#draft{% endif %}">Cancel</a></div>
+  </form>
+</section>

@@ -15,8 +15,8 @@ from . import adaptation
 from .macrofactor import without_duplicates
 from .matching import WeekActuals, counts_as_training, local_day, match_week, tracked_by_sport, tri_minutes_by_week
 from .plan import Week, is_past, monday_of, season, week_for
-from .planner import ChangeKind, Keep, plan_week
-from .scheduler import Schedule
+from .planner import ChangeKind, Keep, WeekEdits, plan_week
+from .scheduler import Pin, Schedule
 from .settings import Settings, StartingVolume
 from .store import Store
 from .weather import current_forecast, hour_weather, penalties, reasons
@@ -75,14 +75,31 @@ def with_starting_volume(store: Store, old: Settings | None, new: Settings, toda
 
 
 def solve_week(store: Store, week: Week, today: date, open_through: int | None = None) -> Schedule:
-    """Solve the week with the latest forecast. With ``open_through``, only sessions up to that day may move."""
+    """Solve the week with the latest forecast and store it. With ``open_through``, only sessions up to that day
+    may move."""
+    schedule = plan(store, week, today, open_through=open_through)
+    store.save_schedule(schedule)
+    return schedule
+
+
+def plan(
+    store: Store,
+    week: Week,
+    today: date,
+    *,
+    open_through: int | None = None,
+    edits: WeekEdits | None = None,
+    pinned: dict[str, Pin] | None = None,
+) -> Schedule:
+    """The week solved from its stored state, without storing it. A draft week passes its own ``edits`` and the
+    sessions the athlete put somewhere (``pinned``)."""
     settings = store.settings()
     last_solve = store.schedule(week.start)
     weather = hour_weather(settings, current_forecast(store, settings), week.start, today)
-    schedule = plan_week(
+    return plan_week(
         settings,
         week,
-        store.edits(week.start),
+        edits if edits is not None else store.edits(week.start),
         last_solve=last_solve,
         previous_week=store.schedule(week.start - timedelta(days=7)),
         today=today,
@@ -90,9 +107,8 @@ def solve_week(store: Store, week: Week, today: date, open_through: int | None =
         weather=penalties(weather),
         weather_reasons=reasons(weather),
         open_through=open_through,
+        pinned=pinned,
     )
-    store.save_schedule(schedule)
-    return schedule
 
 
 def unplanned(week: Week) -> Schedule:

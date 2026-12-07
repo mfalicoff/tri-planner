@@ -1,0 +1,91 @@
+{#- The draft week under this week (docs/design/screens/week.html: draft, not-kept, apply, discard). -#}
+{% set base = "/week/" ~ week.start.isoformat() %}
+{% macro route(text) -%}{% set parts = text.split(" → ") %}<span class="route">{{ parts[0] }}<i class="i i-arrow" aria-hidden="true"></i>{{ parts[1] }}</span>{%- endmacro %}
+<section class="draft{% if phone_view == 'week' %} phone-hidden{% endif %}" id="draft" aria-label="Draft of week {{ week.number }}">
+  <div class="draft-head">
+    <div>
+      <h2><span class="badge badge-outline">Draft</span>Week {{ week.number }}, re-planned around your moves</h2>
+      <p class="muted small">This week doesn't change until you apply the draft. {% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }} and the{% else %}The{% endif %} sessions you have done stay as they are.</p>
+    </div>
+    {% if not confirm %}<div class="draft-actions"><a class="btn btn-primary" href="{{ base }}?confirm=apply#draft"><i class="i i-check" aria-hidden="true"></i>Apply draft</a><a class="btn" href="{{ base }}?confirm=discard#draft">Discard</a></div>{% endif %}
+  </div>
+
+  {% if confirm == "apply" %}
+  <section class="card confirm confirm-apply" role="alertdialog" aria-labelledby="apply-h">
+    <h3 id="apply-h">Apply the draft to week {{ week.number }}?</h3>
+    <p class="small">The draft replaces the rest of this week. {% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }} and the{% else %}The{% endif %} sessions you have done stay as they are.</p>
+    {% if draft.rows %}<ul>
+      {% for r in draft.rows %}<li><strong>{{ r.name }}</strong> {{ route(r.route) }}{% if r.kind == "by-app" %}, to make room{% elif r.kind == "not-kept" %}, not kept: {{ r.stays }}{% endif %}</li>{% endfor %}
+    </ul>{% endif %}
+    <p class="small">{{ "%.1f"|format(draft.planned / 60) }} h, {{ draft.vs }}; {{ draft.lost[:1].lower() ~ draft.lost[1:] }}. Changed swim, bike and run workouts are updated on your watch.</p>
+    <div class="panel-actions"><form method="post" action="{{ base }}/draft/apply"><button class="btn btn-primary"><i class="i i-check" aria-hidden="true"></i>Apply draft</button></form><a class="btn" href="{{ base }}#draft">Keep editing</a></div>
+  </section>
+  {% elif confirm == "discard" %}
+  <section class="card confirm confirm-discard" role="alertdialog" aria-labelledby="discard-h">
+    <h3 id="discard-h">Discard the draft?</h3>
+    <p class="small">Your {{ draft.moves }} move{{ "s" if draft.moves != 1 }} and the re-plan around them are thrown away. Week {{ week.number }} stays exactly as it is now, and nothing is sent to your watch.</p>
+    <div class="panel-actions"><form method="post" action="{{ base }}/draft/discard"><button class="btn btn-danger"><i class="i i-trash" aria-hidden="true"></i>Discard draft</button></form><a class="btn" href="{{ base }}#draft">Keep editing</a></div>
+  </section>
+  {% endif %}
+
+  {% for b in draft.banners %}
+  <div class="banner banner-warn">
+    <i class="i i-alert" aria-hidden="true"></i>
+    <div class="banner-body">
+      <strong>{{ b.title }}</strong>
+      <span>{{ b.text }}</span>
+      <div class="banner-actions">
+        <form method="post" action="{{ base }}/draft/moves/{{ b.undo }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo this move</button></form>
+        {% if b.other is not none %}<form method="post" action="{{ base }}/draft/moves/{{ b.other }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo the {{ b.other_name }} move instead</button></form>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+
+  <div class="compare">
+    <span><span class="hours num">{{ "%.1f"|format(draft.planned / 60) }} h</span> <span class="muted">planned, {{ draft.vs }}</span></span>
+    <span><strong>{{ draft.lost }}</strong></span>
+    <span class="muted">{{ draft.change_line }}</span>
+  </div>
+
+  {{ week_table(draft.grid, draft.schedule, marks=draft.marks, drop=true, menus=true) }}
+  <div class="legend" aria-hidden="true">
+    <span><span class="swatch placed"></span>you placed it</span>
+    <span><span class="swatch moved"></span>the app moved it to make room</span>
+    <span><span class="swatch not-kept"></span>couldn't stay where you put it</span>
+    <span class="muted">Everything else is as this week has it.</span>
+  </div>
+
+  <div class="panels">
+    <section class="card" aria-labelledby="moves-h">
+      <div class="card-head"><h3 id="moves-h">Changes in the draft</h3><span class="muted small">{{ draft.moves }} move{{ "s" if draft.moves != 1 }} by you</span></div>
+      {% for r in draft.rows %}
+      <div class="move-item {{ r.kind }}"><i class="i i-{{ 'grip' if r.kind == 'by-you' else 'alert' if r.kind == 'not-kept' else 'move' }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ r.name }}</div><div>{{ route(r.route) }}</div><div class="muted">{{ r.note }}</div></div>
+        {%- if r.undo is defined %}<form method="post" action="{{ base }}/draft/moves/{{ r.undo }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
+      {% else %}
+      <p class="small muted">No moves yet. Drag a session into a window, or use Move… in its menu.</p>
+      {% endfor %}
+      <div class="card-foot"><form method="post" action="{{ base }}/draft/reset"><button class="btn btn-sm"><i class="i i-refresh" aria-hidden="true"></i>Reset draft</button></form><span class="xsmall muted">Undoes every move; the draft stays open.</span></div>
+    </section>
+    <section class="card" aria-labelledby="cmp-h">
+      <div class="card-head"><h3 id="cmp-h">Compared with this week</h3></div>
+      <table class="table">
+        <thead><tr><th>Sport</th><th class="num">This week</th><th class="num">Draft</th></tr></thead>
+        <tbody>
+          {% for c in draft.compare %}<tr><td><span class="sport s-{{ c.sport }}"><span class="sport-dot"></span>{{ c.label }}</span></td><td class="num">{{ hm(c.week) }}</td><td class="num">{{ hm(c.draft) }}</td></tr>{% endfor %}
+          <tr class="total"><td>Planned</td><td class="num">{{ "%.1f"|format(draft.compare_planned[0] / 60) }} h</td><td class="num">{{ "%.1f"|format(draft.compare_planned[1] / 60) }} h</td></tr>
+        </tbody>
+      </table>
+      <p class="small cmp-lost"><strong>Dropped or shortened:</strong> {{ draft.lost_short }}.</p>
+      <p class="small muted">{{ draft.hard_days }}</p>
+    </section>
+    <section class="card" aria-labelledby="trade-d-h">
+      <div class="card-head"><h3 id="trade-d-h">Trade-offs in the draft</h3></div>
+      {% if draft.tradeoffs %}
+      <ul class="tradeoffs">{% for kind, t in draft.tradeoffs %}<li><strong>{{ kind }}:</strong> {{ t }}</li>{% endfor %}</ul>
+      {% else %}
+      <p class="small muted">None. Every rule holds in the draft.</p>
+      {% endif %}
+    </section>
+  </div>
+</section>

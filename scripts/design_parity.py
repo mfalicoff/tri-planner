@@ -97,6 +97,26 @@ def _thursday_edit(page) -> None:
     page.fill("input[name=w_1_start]", "19:00")
 
 
+def _drag_strength(page) -> None:
+    """Pick up Wednesday's strength and hold it over Thursday morning, after the swim (the desktop grid); on phone,
+    open its menu."""
+    if page.viewport_size["width"] < 720:
+        page.click('details.card-more summary[aria-label="Strength: full body\'s menu"] >> nth=-1')
+        return
+    page.evaluate(
+        """() => {
+          const card = document.querySelector('[data-move="s:strength-2"]');
+          const td = document.querySelector('td[data-drop="3|Morning"]');
+          const dt = new DataTransfer();
+          card.dispatchEvent(new DragEvent("dragstart", {bubbles: true, dataTransfer: dt}));
+          const last = [...td.querySelectorAll(".mini")].pop().getBoundingClientRect();
+          td.dispatchEvent(new DragEvent("dragover", {bubbles: true, cancelable: true, dataTransfer: dt,
+            clientX: last.left + 10, clientY: last.bottom + 4}));
+        }"""
+    )
+    page.wait_for_timeout(50)
+
+
 W13 = "/week/2027-02-22"
 W14 = "2027-03-01"
 STATES = [
@@ -109,6 +129,12 @@ STATES = [
     State("week", "day-menu", "base", W13, _thursday_menu),
     State("week", "edit-windows", "base", f"{W13}?edit=3", _thursday_edit),
     State("week", "windows-changed", "windows-changed", W13),
+    State("week", "drag", "base", W13, _drag_strength),
+    State("week", "move", "base", f"{W13}?move=s:strength-2&day=3"),
+    State("week", "draft", "draft", W13),
+    State("week", "not-kept", "not-kept", W13),
+    State("week", "apply", "draft", f"{W13}?confirm=apply"),
+    State("week", "discard", "draft", f"{W13}?confirm=discard"),
     State("session", "upcoming", "base", "/session/2027-02-22/bike-2?from=week"),
     State("session", "done", "base", "/session/2027-02-22/swim-2?from=today"),
     State("session", "long", "base", f"/session/{W14}/run-1?from=week"),

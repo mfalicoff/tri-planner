@@ -3,6 +3,7 @@
 import base64
 import json
 import logging
+import re
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -108,6 +109,14 @@ def fill(c: TestClient) -> dict:
     for job in (garmin.JOB, weather.FORECAST_JOB, weather.REPLAN_JOB, send_workouts.JOB):
         assert c.post(f"/api/jobs/{job}/run").json()["result"] == "ok", job
     r = c.post(f"/week/{MONDAY.isoformat()}/blocked/add", data={"weekday": "1", "start": "17:00", "end": "19:00"})
+    assert r.status_code == 200
+    # A draft week: one session moved through Move…
+    week = c.get(f"/week/{MONDAY.isoformat()}").text
+    key = re.findall(r'data-move="(s:[^"]+)"', week)[0]
+    move = c.get(f"/week/{MONDAY.isoformat()}", params={"move": key}).text
+    where = re.search(r'name="where" value="([^"]+)"', move).group(1)
+    day = re.search(r'name="day" value="(\d)"', move).group(1)
+    r = c.post(f"/week/{MONDAY.isoformat()}/draft/move", data={"key": key, "day": day, "where": where})
     assert r.status_code == 200
     assert c.get("/season").status_code == 200  # reads the FIT files for training load
     return {"token": token}
