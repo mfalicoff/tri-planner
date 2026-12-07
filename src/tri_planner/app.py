@@ -47,6 +47,7 @@ from .plan import (
     MIN_WEEKS,
     RAMP_PER_WEEK,
     RUN_RAMP_PER_WEEK,
+    Intensity,
     Phase,
     Sport,
     Week,
@@ -63,6 +64,7 @@ from .plan import (
 )
 from .planner import (
     BlockedTime,
+    ChangeKind,
     Occurrence,
     WeekEdits,
     describe_windows,
@@ -371,6 +373,14 @@ def create_app(
         dates = [monday + timedelta(days=d) for d in range(7)]
         forecast = weather.current_forecast(store, settings, runner.now())
         planned = not (is_past(week, today()) and store.schedule(monday) is None)
+
+        def placement_forecast(p: Placement):
+            """The phone week's forecast line for an outdoor run or ride still ahead, for its own hours."""
+            d = monday + timedelta(days=p.day)
+            if p.indoor or p.session.sport not in today_page.OUTDOOR_SPORTS or d < today():
+                return None
+            return weather.session_forecast(settings, forecast, d, p.span, today())
+
         draft_context = draft_page(settings, week, schedule, edits, windows, actuals, request) if planned else {}
         return templates.TemplateResponse(
             request,
@@ -407,6 +417,15 @@ def create_app(
                 "tracked": store.tracked_from() is not None,
                 "unplanned_list": unplanned_list,
                 "sport_minutes": sport_minutes(schedule),
+                "card_info": lambda p: week_card(settings, p),
+                # Sessions a rule made easier carry the outline every change by the app has.
+                "overfull": None if is_past(week, today()) else overfull(schedule, week),
+                "made_easier": {c.session for c in edits.active(ChangeKind.EASIER) if c.session},
+                "next_session": next_session(schedule, actuals, (today() - monday).days),
+                "session_forecast": lambda p: placement_forecast(p),
+                "day_title": today_page.day_label,
+                "week_dates": week_dates(dates[0], dates[6]),
+                "this_week": monday_of(today()),
                 "hm": hours_minutes,
                 "activity_name": activity_name,
                 "applied_rows": drafts.applied_rows(settings, edits, schedule),
@@ -463,6 +482,9 @@ def create_app(
                 },
             }
         out["drag"] = drag
+        # The phone draft lists only the days it can change.
+        out["draft_days"] = list(range(first_open, 7))
+        out["draft_kept"] = _join([DAY_FULL_NAMES[d] for d in range(first_open)]) if first_open else ""
         out["movable"] = set(things)
         out["activity_keys"] = {
             (t.event.day, t.event.start, t.event.label): k for k, t in things.items() if t.event is not None
@@ -941,6 +963,62 @@ def duration(minutes: int) -> str:
     return f"{hours} h" if not rest else f"{hours} h {rest:02d}"
 
 
+def week_card(settings: Settings, p: Placement) -> dict:
+    """What a Week card shows of a session besides its name: its length, where it happens (with its icon), and the
+    carbohydrate an hour for a long endurance session (the Fuel pill)."""
+    s = p.session
+    place, icon = today_page.place(settings, p)
+    fuel = None
+    if s.endurance:
+        f = nutrition.session_fuelling(p.minutes, None, settings)
+        if f.card and f.carbs_per_hour_g:
+            fuel = f"{f.carbs_per_hour_g[0]}–{f.carbs_per_hour_g[1]} g/h"
+    return {
+        "duration": duration(p.minutes),
+        "place": "Trainer" if place == "Indoor trainer" else place,
+        "icon": icon,
+        "sport_icon": today_page.SPORT_ICONS[s.sport],
+        "hard": s.endurance and s.intensity is Intensity.HARD,
+        "moderate": s.intensity is Intensity.MODERATE,
+        "fuel": fuel,
+    }
+
+
+def overfull(schedule, week: Week) -> dict | None:
+    """The banner of a week that can't fit everything: what was dropped and what got shorter. None when it fits."""
+    lines = [("Dropped", f"{lower_first(s.name)}, {duration(s.minutes)}") for s in schedule.dropped]
+    for p in schedule.placements:
+        # A session made shorter by a change the week shows elsewhere (its mark, a row under Changes) isn't news.
+        if p.shortened and p.minutes < p.session.minutes and not p.mark:
+            share = round(100 * p.minutes / p.session.minutes)
+            what = f"{lower_first(p.session.name)}, {duration(p.session.minutes)} to {duration(p.minutes)} ({share}%)"
+            lines.append(("Shortened", what))
+    if not lines:
+        return None
+    planned = f"{schedule.planned_minutes / 60:.1f}"
+    return {"lines": lines, "text": f"What else is on this week leaves {planned} h of the {week.hours:g} h planned."}
+
+
+def lower_first(name: str) -> str:
+    """ "Technique and drills" → "technique and drills"; "CSS swim" stays."""
+    return name[0].lower() + name[1:] if name[:1].isupper() and not name[1:2].isupper() else name
+
+
+def next_session(schedule, actuals, day: int) -> str | None:
+    """Today's next session (as Today marks it): the first of the day's sessions with nothing synced for it yet."""
+    if not 0 <= day < 7:
+        return None
+    todays = sorted((p for p in schedule.placements if p.day == day), key=lambda p: minute_of(p.start))
+    return next((p.session.id for p in todays if actuals.session(p).status is None), None)
+
+
+def week_dates(first: date, last: date) -> str:
+    """The Week heading's dates: "February 22–28", "March 29 – April 4"."""
+    if first.month == last.month:
+        return f"{first:%B} {first.day}–{last.day}"
+    return f"{first:%B} {first.day} – {last:%B} {last.day}"
+
+
 def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict) -> None:
     """A day's windows for one week, from the Week page's editor.
 
@@ -1051,15 +1129,22 @@ def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule)
 
 
 def _busy(event: FixedEvent, window) -> str:
-    """Blocked time inside a window: "Busy until 19:00", "Busy from 19:00", "Busy 12:00–13:00" or "Blocked"."""
+    """Blocked time inside a window, by its name: "Busy until 19:00", "Away from 9:45", "Busy 12:00–13:00", or the
+    name alone when it covers the whole window."""
     start, end = minute_of(event.start), minute_of(event.start) + event.minutes
-    if start <= minute_of(window.start) and end >= minute_of(window.end):
-        return event.label
+    name = "Busy" if event.label == "Blocked" else event.label
+    if _covers(event, window):
+        return name
     if start <= minute_of(window.start):
-        return f"Busy until {format_clock(event.end)}"
+        return f"{name} until {format_clock(event.end)}"
     if end >= minute_of(window.end):
-        return f"Busy from {format_clock(event.start)}"
-    return f"Busy {format_clock(event.start)}–{format_clock(event.end)}"
+        return f"{name} from {format_clock(event.start)}"
+    return f"{name} {format_clock(event.start)}–{format_clock(event.end)}"
+
+
+def _covers(event: FixedEvent, window) -> bool:
+    start = minute_of(event.start)
+    return start <= minute_of(window.start) and start + event.minutes >= minute_of(window.end)
 
 
 def week_grid(windows: list[list], schedule, unplanned: list, today_offset: timedelta) -> tuple[list[dict], list]:
@@ -1103,7 +1188,15 @@ def week_grid(windows: list[list], schedule, unplanned: list, today_offset: time
             cell = {"window": window, "items": [], "past": d < past}
             for i in items:
                 if isinstance(i, FixedEvent) and i.kind is FixedKind.BLOCKED:
-                    cell["items"].append({"kind": "blocked", "text": _busy(i, window) if window else i.label})
+                    cell["items"].append(
+                        {
+                            "kind": "blocked",
+                            "text": _busy(i, window) if window else i.label,
+                            "times": f"{format_clock(i.start)}–{format_clock(i.end)}",
+                            "label": "Busy" if i.label == "Blocked" else i.label,
+                            "whole": window is not None and _covers(i, window),
+                        }
+                    )
                 else:
                     cell["items"].append({"kind": "item", "item": i})
             if window is None and not items:
@@ -1250,7 +1343,7 @@ def activity_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
         )
     for index, b in enumerate(edits.blocked):
         meta = f"{DAY_NAMES[b.weekday]} {format_clock(b.start)}–{format_clock(b.end)} · blocked time"
-        rows.append({"kind": "blocked", "name": "Blocked", "meta": meta, "index": index})
+        rows.append({"kind": "blocked", "name": "Busy", "meta": meta, "index": index})
     return rows
 
 
