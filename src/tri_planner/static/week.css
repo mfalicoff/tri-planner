@@ -31,7 +31,8 @@ table.week-grid th .wx .i.bad { color: var(--warn); }
 .mini::before { content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 5px; border-radius: var(--radius) 0 0 var(--radius); background: var(--c); }
 .mini.s-brick::before { background: linear-gradient(var(--bike) 0 50%, var(--run) 50%); }
 .mini .t { font-weight: 650; line-height: 1.2; }
-.mini .m { color: var(--muted); font-size: var(--text-xs); }
+.mini .m { color: var(--muted); font-size: var(--text-xs); display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; --icon: 14px; }
+.mini .m > span { display: inline-flex; align-items: center; gap: 3px; }
 .mini .icons { display: flex; flex-wrap: wrap; gap: 4px; }
 .mini .badge { height: 20px; padding: 0 6px; font-size: 11px; --icon: 12px; }
 .mini .status { margin-top: auto; flex-wrap: wrap; row-gap: 0; font-size: var(--text-xs); --icon: 14px; }

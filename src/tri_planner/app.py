@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 from collections.abc import Callable, Sequence
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import available_timezones
 
@@ -15,7 +15,17 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
-from . import adaptation, garmin, health_import, macrofactor, nutrition, personal_data, readiness, weather
+from . import (
+    adaptation,
+    garmin,
+    health_import,
+    macrofactor,
+    nutrition,
+    personal_data,
+    readiness,
+    send_workouts,
+    weather,
+)
 from . import auth as signin
 from . import setup as first_run
 from . import today as today_page
@@ -108,13 +118,15 @@ def create_app(
     secret_box: Callable[[], SecretBox | None] = secret_box_from_env,
     garmin_connect: garmin.Connect | None = None,
     forecast_fetch: weather.Fetch = weather.open_meteo_fetch,
+    watch_connect: send_workouts.Connect | None = None,
 ) -> FastAPI:
     """``run_jobs`` starts the background job schedule; by default it follows ``TRI_PLANNER_JOBS``.
 
     ``trusted_user_header`` signs in any request carrying that header (set by an identity proxy);
     by default it follows ``TRI_PLANNER_TRUSTED_USER_HEADER``. ``secret_box`` encrypts secrets entered in
     Settings (from ``TRI_PLANNER_SECRET_KEY``); ``garmin_connect`` turns a Garmin key into a client;
-    ``forecast_fetch`` gets the hourly forecast for coordinates (Open-Meteo by default).
+    ``forecast_fetch`` gets the hourly forecast for coordinates (Open-Meteo by default); ``watch_connect`` turns an
+    intervals.icu key into the calendar workouts are sent to.
 
     ``today`` is today in the athlete's time zone (``Settings.timezone``) unless a test passes its own.
     """
@@ -125,13 +137,16 @@ def create_app(
         def today() -> date:
             return store.settings().today()
 
+    watch_connect = watch_connect or send_workouts.connector()
+    now_utc: Callable[[], datetime] = lambda: datetime.now(UTC)  # noqa: E731
     if jobs is None:
         jobs = [
             garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today),
             weather.forecast_job(store, forecast_fetch),
             weather.replan_job(store, today),
+            send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
         ]
-    runner = JobRunner(store, jobs, tz=lambda: store.settings().zone())
+    runner = JobRunner(store, jobs, tz=lambda: store.settings().zone(), now=now_utc)
     app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))
     app.state.store = store
     app.state.jobs = runner
@@ -152,6 +167,9 @@ def create_app(
     nutrition.install(app, store, templates, today)
     personal_data.install(app, store, templates, today)
     first_run.install(app, store, auth, templates, today, geocode)
+    send_workouts.install(app, store, runner, today, secret_box, watch_connect)
+    # The on-watch marker on Today's and the Week's session cards.
+    templates.env.globals["watch_markers"] = lambda: send_workouts.markers(store, today())
 
     def to_setup() -> RedirectResponse | None:
         # A new instance asks a few questions before showing anyone else's plan.
@@ -200,7 +218,11 @@ def create_app(
         view = today_page.session_view(store, today(), monday, session_id, runner.now())
         if view is None:
             raise HTTPException(404, "That session is not in the plan.")
-        return templates.TemplateResponse(request, "session.html", {**view, "back": back})
+        c = view["card"]
+        watch = send_workouts.session_card(
+            store, monday, c.placement, today(), runner.now(), c.result.status is not None
+        )
+        return templates.TemplateResponse(request, "session.html", {**view, "back": back, "watch": watch})
 
     @app.get("/season", response_class=HTMLResponse)
     def season_page(request: Request):
@@ -446,6 +468,10 @@ def create_app(
             "health_last": health_import.last_data_text(health_import.last_received(store), now, tz),
             "macrofactor": macrofactor.status(store, request),
             "weather_job": next((r for r in rows if r.name == weather.FORECAST_JOB), None),
+            "watch": send_workouts.settings_view(store, now),
+            "watch_job": next((r for r in rows if r.name == send_workouts.JOB), None),
+            "watch_saved": request.query_params.get("watch_saved") == "true",
+            "watch_error": request.query_params.get("watch_error"),
             "weather_place": store.settings().location.name if store.settings().location else None,
         }
 

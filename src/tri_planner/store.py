@@ -249,6 +249,11 @@ class Store:
                 (schedule.week_start.isoformat(), _schedule_to_json(schedule), datetime.now().isoformat()),
             )
 
+    def last_solved_at(self) -> datetime | None:
+        """When a week was last solved (any week), timezone-aware."""
+        row = self.db.execute("select max(solved_at) from schedules").fetchone()
+        return datetime.fromisoformat(row[0]).astimezone() if row and row[0] else None
+
     def schedules(self) -> dict[date, Schedule]:
         rows = self.db.execute("select week_start, json from schedules").fetchall()
         return {date.fromisoformat(w): _schedule_from_json(j) for w, j in rows}

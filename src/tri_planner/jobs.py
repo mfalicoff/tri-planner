@@ -1,7 +1,8 @@
 """Background jobs that run inside the app: syncs on an interval and work at a time of day.
 
 The app is one process with no queue, so a small runner started with the app owns the schedule. Each job runs
-either every ``every`` or daily at ``at`` in the athlete's time zone. A job never runs twice at once; a failure is
+either every ``every`` or daily at ``at`` in the athlete's time zone; a job with ``due`` also runs as soon as it says
+there is work (checked each time the runner wakes, at least once a minute). A job never runs twice at once; a failure is
 logged, recorded and retried at the job's next time. Job bodies are plain functions run in a worker thread, so
 solver work doesn't block pages.
 """
@@ -33,6 +34,8 @@ class Job:
     run: Callable[[], object]
     every: timedelta | None = None
     at: time | None = None
+    # Whether there is work to do before the job's next time (for example, the plan changed).
+    due: Callable[[], bool] | None = None
 
     def __post_init__(self) -> None:
         if (self.every is None) == (self.at is None):
@@ -42,6 +45,8 @@ class Job:
 
     def next_run(self, last: JobRun | None, now: datetime, tz: tzinfo) -> datetime:
         """When the job is next due. A due time in the past means "now"."""
+        if self.due is not None and self.due():
+            return now
         if self.every is not None:
             if last is None:
                 return now

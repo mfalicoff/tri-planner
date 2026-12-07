@@ -30,7 +30,7 @@
 {% macro compact(c, when) -%}
 <a class="session s-{{ c.sport }}{% if c.hard %} is-hard{% endif %}" href="{{ c.href }}">
   <span class="sport-icon"><i class="i i-{{ c.icon }}" aria-hidden="true"></i></span>
-  <div class="session-body"><div class="session-title">{{ c.name }}</div><div class="session-meta"><span>{{ when }}</span><span>{{ c.duration }}</span><span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span></div></div>
+  <div class="session-body"><div class="session-title">{{ c.name }}</div><div class="session-meta"><span>{{ when }}</span><span>{{ c.duration }}</span><span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% set m = watch_markers()(c.day, c.placement) %}{% if m %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div></div>
   {% if c.hard %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>{% elif c.key %}<span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span>{% endif %}
 </a>
 {%- endmacro %}

@@ -15,8 +15,11 @@ JOB_LABELS = {
     "replan": "Evening re-plan",
 }
 
+# Jobs that also run as soon as there is work: their next run reads "after a change, or 6:00 tomorrow".
+RUNS_AFTER_A_CHANGE = ("send-workouts",)
+
 # Exceptions whose message is already written for the athlete: shown without the exception's name.
-WORDED_ERRORS = ("GarminSyncError: ", "SecretError: ")
+WORDED_ERRORS = ("GarminSyncError: ", "SecretError: ", "SendError: ")
 
 
 def when(t: datetime, now: datetime, tz: tzinfo) -> str:
@@ -74,8 +77,15 @@ def job_rows(runner: JobRunner, now: datetime, tz: tzinfo) -> list[JobRow]:
                 last_at=when(last.started_at, now, tz) if last else None,
                 last_ok_at=when(last.last_ok_at, now, tz) if last and last.last_ok_at else None,
                 failing_since=when(last.failing_since, now, tz) if last and last.failing_since else None,
-                next_at=when(runner.next_run(name), now, tz) if runner.started else None,
+                next_at=_next(runner, name, now, tz),
                 error=error_text(last.error) if last else None,
             )
         )
     return rows
+
+
+def _next(runner: JobRunner, name: str, now: datetime, tz: tzinfo) -> str | None:
+    if not runner.started:
+        return None
+    at = when(runner.next_run(name), now, tz)
+    return f"after a change, or {at}" if name in RUNS_AFTER_A_CHANGE else at
