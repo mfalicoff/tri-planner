@@ -18,15 +18,17 @@ def client(tmp_path):
         yield sign_in(c)
 
 
-def test_home_opens_the_current_week(client):
+def test_home_opens_today_and_week_the_current_week(client):
     r = client.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/today"
+    r = client.get("/week", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/week/2027-01-04"
     r = client.get("/week/2027-01-04")
     assert r.status_code == 200 and "Week 5: Base" in r.text
 
 
 def test_pages_load(client):
-    for path in ("/season", "/settings", "/week/2026-12-07", "/week/2027-06-14"):
+    for path in ("/today", "/season", "/settings", "/week/2026-12-07", "/week/2027-06-14"):
         assert client.get(path).status_code == 200, path
 
 

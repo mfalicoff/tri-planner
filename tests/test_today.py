@@ -1,0 +1,242 @@
+"""The Today page and session details. All data here is synthetic."""
+
+from datetime import UTC, date, datetime, timedelta
+
+from fastapi.testclient import TestClient
+from forecasts import FREEZING_RAIN, forecast_json
+from signin import sign_in
+
+from tri_planner import readiness, weather
+from tri_planner.app import create_app
+from tri_planner.plan import Sport, monday_of, week_for
+from tri_planner.service import week_schedule
+from tri_planner.settings import Location, SlotName
+from tri_planner.store import Activity, HealthDay
+from tri_planner.today import duration, place, today_view
+from tri_planner.workouts import describe, for_session
+
+PLACE = Location(name="Testville", latitude=10.0, longitude=20.0)
+
+
+def client_on(tmp_path, today: date, **kw):
+    app = create_app(tmp_path / "t.db", today=lambda: today, **kw)
+    return sign_in(TestClient(app))
+
+
+def todays(store, today: date):
+    week = week_for(store.settings(), monday_of(today))
+    schedule = week_schedule(store, week, today)
+    return week, [p for p in schedule.placements if p.day == today.weekday()]
+
+
+def a_training_day(store, start: date) -> date:
+    """The first day from ``start`` with at least one session."""
+    day = start
+    while not todays(store, day)[1]:
+        day += timedelta(days=1)
+    return day
+
+
+def test_today_lists_the_days_sessions_with_their_targets(tmp_path):
+    with client_on(tmp_path, date(2027, 1, 6)) as c:
+        store = c.app.state.store
+        day = a_training_day(store, date(2027, 1, 6))
+    with client_on(tmp_path, day) as c:
+        store = c.app.state.store
+        week, sessions = todays(store, day)
+        html = c.get("/today").text
+        settings = store.settings()
+        assert "<h1>Today</h1>" in html
+        assert f"Week {week.number} of " in html and week.phase.value in html
+        assert 'aria-current="page"><i class="i i-today"' in html
+        for p in sessions:
+            assert p.session.name in html
+            assert f'href="/session/{week.start.isoformat()}/{p.session.id}?from=today"' in html
+            sport = Sport.BIKE if p.session.sport is Sport.BRICK else p.session.sport
+            summary = describe(for_session(p.session, p.minutes), sport, settings).summary
+            if p.session.sport is not Sport.STRENGTH:
+                assert summary.split(",")[0] in html
+            assert str(settings.slot_times[p.slot]) in html
+        assert 'class="status status-next">Next' in html
+
+
+def test_a_day_with_nothing_planned_is_a_rest_day(tmp_path):
+    today = date(2027, 1, 6)  # a Wednesday
+    with client_on(tmp_path, today) as c:
+        for slot in ("am", "mid", "pm"):
+            c.post("/week/2027-01-04/blocked/add", data={"weekday": "2", "slot": slot})
+        assert not todays(c.app.state.store, today)[1]
+        html = c.get("/today").text
+    assert "Rest day" in html and "Nothing planned. Rest is where" in html
+    assert "Tomorrow" in html
+
+
+def test_before_the_plan_starts(tmp_path):
+    with client_on(tmp_path, date(2026, 11, 2)) as c:
+        start = c.app.state.store.settings().plan_start
+        html = c.get("/today").text
+        if start > date(2026, 11, 2):
+            assert "Training starts on" in html
+
+
+def test_readiness_on_today(tmp_path):
+    today = date(2027, 1, 6)
+    app = create_app(tmp_path / "r.db", today=lambda: today)
+    store = app.state.store
+    for i in range(1, 29):
+        store.save_health(HealthDay("garmin", today - timedelta(days=i), (58.0, 66.0)[i % 2], 27000, 80, 50, 80, 20))
+    # Last night: short sleep, everything else normal.
+    store.save_health(HealthDay("garmin", today, 62.0, 4 * 3600, 80, 50, 80, 20))
+    readiness.refresh(store, today - timedelta(days=7), today)
+    with sign_in(TestClient(app)) as c:
+        html = c.get("/today").text
+    assert "Yellow: take it a little easier" in html
+    assert "Sleep was short. Your other signals are normal." in html
+    assert 'class="strong signal-off-yellow">4 h 00 min · usual 7 h 30' in html
+
+
+def test_no_readiness_without_health_data(tmp_path):
+    with client_on(tmp_path, date(2027, 1, 6)) as c:
+        assert "Readiness" not in c.get("/today").text
+
+
+def test_session_details_show_the_workout_and_when_and_where(tmp_path):
+    today = date(2027, 1, 6)
+    with client_on(tmp_path, today) as c:
+        store = c.app.state.store
+        settings = store.settings()
+        week = week_for(settings, monday_of(today))
+        schedule = week_schedule(store, week, today)
+        p = next(p for p in schedule.placements if p.session.sport is Sport.BIKE and p.day >= today.weekday())
+        html = c.get(f"/session/{week.start.isoformat()}/{p.session.id}").text
+        assert f"<h1>{p.session.name}</h1>" in html
+        assert f"Week {week.number}</a>" in html
+        assert 'aria-current="page"><i class="i i-week"' in html
+        d = describe(for_session(p.session, p.minutes), Sport.BIKE, settings)
+        for step in d.steps:
+            assert step.what in html
+        assert 'class="profile s-bike"' in html
+        assert str(settings.slot_times[p.slot]) in html
+        assert place(settings, p)[0] in html
+        assert "TSS" in html
+        # From Today, the back link goes to Today.
+        assert (
+            '/today"><i class="i i-chevron-left"'
+            in c.get(f"/session/{week.start.isoformat()}/{p.session.id}?from=today").text
+        )
+
+
+def test_an_unknown_session_is_404(tmp_path):
+    with client_on(tmp_path, date(2027, 1, 6)) as c:
+        assert c.get("/session/2027-01-04/bike-99").status_code == 404
+        assert c.get("/session/2030-01-07/bike-1").status_code == 404
+
+
+def test_every_session_on_the_week_links_to_its_details(tmp_path):
+    with client_on(tmp_path, date(2027, 1, 6)) as c:
+        store = c.app.state.store
+        week = week_for(store.settings(), date(2027, 1, 4))
+        schedule = week_schedule(store, week, date(2027, 1, 6))
+        html = c.get("/week/2027-01-04").text
+        for p in schedule.placements:
+            assert f'href="/session/2027-01-04/{p.session.id}"' in html
+            assert c.get(f"/session/2027-01-04/{p.session.id}").status_code == 200
+
+
+def test_a_done_session_compares_planned_and_done(tmp_path):
+    today = date(2027, 1, 6)
+    app = create_app(tmp_path / "d.db", today=lambda: today)
+    store = app.state.store
+    yesterday = today - timedelta(days=1)
+    week = week_for(store.settings(), monday_of(today))
+    schedule = week_schedule(store, week, today)
+    p = next(p for p in schedule.placements if p.day == yesterday.weekday() and p.session.sport is not Sport.BRICK)
+    start = datetime(yesterday.year, yesterday.month, yesterday.day, 7, 0, tzinfo=store.settings().zone())
+    sport = p.session.sport.value
+    store.save_activity(
+        Activity("garmin", "1", sport, sport, None, start.astimezone(UTC), p.minutes * 60 - 120, 5000.0, 135.0)
+    )
+    with sign_in(TestClient(app)) as c:
+        html = c.get(f"/session/{week.start.isoformat()}/{p.session.id}").text
+    assert "Planned and done" in html
+    assert (
+        f'<td>Time</td><td class="num">{duration(p.minutes)}</td><td class="num">{duration(p.minutes - 2)}</td>' in html
+    )
+    assert "135 bpm avg" in html and "From Garmin" in html
+    assert "Done at 7:00" in html
+    assert "How it went" in html
+
+
+def test_outdoor_sessions_show_their_slots_forecast(tmp_path):
+    may = date(2027, 5, 10)
+    app = create_app(tmp_path / "w.db", today=lambda: may, forecast_fetch=lambda lat, lon: forecast_json(may))
+    store = app.state.store
+    settings = store.settings().model_copy(update={"location": PLACE})
+    store.save_settings(settings)
+    weather.refresh(store, lambda lat, lon: forecast_json(may))
+    week = week_for(settings, may)
+    schedule = week_schedule(store, week, may)
+    outdoor = [p for p in schedule.placements if not p.indoor and p.session.sport in (Sport.BIKE, Sport.RUN)]
+    assert outdoor, "May has outdoor sessions"
+    p = outdoor[0]
+    with sign_in(TestClient(app)) as c:
+        html = c.get(f"/session/{week.start.isoformat()}/{p.session.id}").text
+        assert "Forecast" in html and "12 °C, feels like 11 °C" in html and "wind 10 km/h" not in html
+        assert "Fine to" in html
+        indoor = next((q for q in schedule.placements if q.session.sport is Sport.SWIM), None)
+        if indoor:
+            assert "Forecast" not in c.get(f"/session/{week.start.isoformat()}/{indoor.session.id}").text
+
+
+def test_slot_forecast_names_a_bad_condition():
+    may = date(2027, 5, 10)
+    from tri_planner.settings import Settings
+
+    settings = Settings(location=PLACE)
+    data = forecast_json(may, bad={may: FREEZING_RAIN})
+    f = weather.parse_open_meteo(data, datetime.now(UTC), 10.0, 20.0)
+    s = weather.slot_forecast(settings, f, may, SlotName.AM, may)
+    assert s.condition == "Freezing rain"
+    assert s.line.startswith("0 °C, feels −4")
+    assert ("Wind", "10 km/h") in s.rows
+    assert weather.slot_forecast(settings, None, may, SlotName.AM, may) is None
+
+
+def test_today_view_without_a_week(tmp_path):
+    from tri_planner.store import Store
+
+    store = Store(tmp_path / "v.db")
+    view = today_view(store, date(2040, 1, 2))
+    assert view["week"] is None and view["slots"] == []
+
+
+def test_fuelling_on_today_and_on_a_long_sessions_details(tmp_path):
+    from tri_planner import nutrition
+
+    today = date(2027, 1, 6)
+    app = create_app(tmp_path / "f.db", today=lambda: today)
+    store = app.state.store
+    store.save_settings(store.settings().model_copy(update={"body_weight_kg": 74}))
+    week = week_for(store.settings(), monday_of(today))
+    schedule = week_schedule(store, week, today)
+    targets = nutrition.fuelling_today(store, today)
+    long = next(p for p in schedule.placements if p.session.long and p.minutes > 90)
+    short = next(p for p in schedule.placements if p.session.endurance and p.minutes < 60)
+    with sign_in(TestClient(app)) as c:
+        html = c.get("/today").text
+        assert "Fuelling today" in html
+        assert f"{targets.carbs_g[0]}–{targets.carbs_g[1]} <small>g</small>" in html
+        assert targets.carbs_per_kg in html and "Protein" in html
+        details = c.get(f"/session/{week.start.isoformat()}/{long.session.id}").text
+        f = nutrition.session_fuelling(long.minutes, 74, store.settings())
+        assert (
+            "Over 90 min" in details and f"{f.carbs_total_g[0]}–{f.carbs_total_g[1]} <small>g carbs</small>" in details
+        )
+        assert "not medical advice" in details
+        brief = c.get(f"/session/{week.start.isoformat()}/{short.session.id}").text
+        assert "<dt>Fuelling</dt><dd>Under 1 h: water is enough</dd>" in brief
+
+
+def test_no_fuelling_card_without_a_weight(tmp_path):
+    with client_on(tmp_path, date(2027, 1, 6)) as c:
+        assert "Fuelling today" not in c.get("/today").text

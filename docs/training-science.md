@@ -52,6 +52,21 @@ Zones (`src/tri_planner/zones.py`) and the tests that set them. Five zones per s
 | Swim test: 400 m and 200 m time trials, CSS pace per 100 m = (400 m time − 200 m time) / 2 | Critical swim speed is the slope of distance against time over maximal swims [10, 11]; the two-distance version is the common coaching shortcut. CSS tracks the lactate threshold [10, 11]. | Good for CSS; the two-distance shortcut is convention |
 | Swim zones at CSS + 18, + 7, + 3 and − 2 s per 100 m | CSS-based pace bands are coaching convention; the offsets are the app's. | Weak: judgment |
 
+## Workouts
+
+Each session's structure (`src/tri_planner/workouts.py`): a warm-up, a main set and a cool-down, scaled to the session's placed minutes, with targets as the zones above. Today and the session details show them in the athlete's watts and paces; with no threshold, heart rate from the threshold heart rate (not for swims), else perceived effort (RPE 1–10, two points per zone).
+
+| Part | Backing | Evidence |
+| --- | --- | --- |
+| Warm-up of about 10–20% of the session in zones 1–2, longer before intervals; cool-down of 5–15 minutes in zone 1 | Common coaching practice. | Convention |
+| Sweet spot: 12-minute repeats at 88–93% of FTP with 4 minutes easy | Coggan's "sweet spot" between tempo and threshold [28]. Repeat length and rest are the app's. | Convention |
+| CSS repeats of about 200 m at CSS (zone 4) with 20 s rest | Swimming at CSS with short rests is how CSS sets are usually given [10, 11]. | Convention |
+| Tempo: 8-minute repeats in zone 3 with 2 minutes easy, or the same efforts uphill | Coaching practice [36]. | Convention |
+| Race pace: the race type's effort (the table below), ±2% of FTP or threshold speed, ±2 s per 100 m | The same race efforts as the estimate. | Judgment |
+| Strides: 6 × 20 s fast and relaxed after an easy run | Common running practice. | Convention |
+| Tests: the protocols in the table above, between a warm-up and a cool-down | As above. | As above |
+| A recovery week's hard session, made easy by the plan, is held steady in zone 2 | Recovery weeks drop intensity. | Convention |
+
 ## Race estimate
 
 The Season page's race-split estimate (`races.estimate`) holds each leg at a share of threshold that falls with race length, and adds the transitions at their typical length. Legs without a threshold use the typical pace.

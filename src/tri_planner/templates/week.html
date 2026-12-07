@@ -45,7 +45,7 @@
         <td>
         {% if item and is_placement(item) %}
           {% set s = item.session %}{% set r = actuals.session(item) %}
-          <div class="card sport-{{ s.sport.value }}{% if s.hard %} hard{% endif %}{% if r.done %} is-done{% elif r.status %} is-missed{% endif %}{% if item.weather_change %} is-changed{% endif %}">
+          <a class="card sport-{{ s.sport.value }}{% if s.hard %} hard{% endif %}{% if r.done %} is-done{% elif r.status %} is-missed{% endif %}{% if item.weather_change %} is-changed{% endif %}" href="/session/{{ week.start.isoformat() }}/{{ s.id }}">
             <strong>{{ s.name }}</strong>
             <span>{{ item.minutes }} min{% if s.hard %} · hard{% elif s.intensity.value == "moderate" %} · moderate{% endif %}</span>
             <span class="tags">
@@ -55,7 +55,7 @@
             </span>
 
             {{ status(r) }}
-          </div>
+          </a>
         {% elif item and is_fixed(item) %}
           {% set r = actuals.event(item) %}
           <div class="card fixed fixed-{{ item.kind.value }}{% if item.kind.value == "activity" and item.hard %} hard{% endif %}{% if r.done %} is-done{% endif %}">

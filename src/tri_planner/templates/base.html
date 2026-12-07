@@ -8,11 +8,10 @@
 </head>
 <body>
   <header class="top">
-    <a class="brand" href="/">Tri Planner</a>
+    <a class="brand" href="/today">Tri Planner</a>
     <nav>
-      <a href="/">Week</a>
-      <a href="/season">Season</a>
-      <a href="/nutrition">Nutrition</a>
+      {% for key, label, href in main_tabs() %}<a href="{{ href }}">{{ label }}</a>
+      {% endfor %}
       <a href="/settings">Settings</a>
     </nav>
   </header>
