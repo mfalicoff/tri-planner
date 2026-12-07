@@ -66,6 +66,15 @@ create table if not exists health_days (
     resting_hr integer,
     body_battery_high integer,
     body_battery_low integer,
+    stress_avg integer,
+    steps integer,
+    spo2_avg real,
+    vo2max_run real,
+    vo2max_bike real,
+    sleep_deep_seconds integer,
+    sleep_light_seconds integer,
+    sleep_rem_seconds integer,
+    sleep_awake_seconds integer,
     primary key (source, day)
 );
 create table if not exists readiness_days (
@@ -86,9 +95,34 @@ MIGRATIONS = [
     ("jobs", "last_ok_at", "text"),
     ("jobs", "failing_since", "text"),
     ("jobs", "failures", "integer not null default 0"),
+    ("health_days", "stress_avg", "integer"),
+    ("health_days", "steps", "integer"),
+    ("health_days", "spo2_avg", "real"),
+    ("health_days", "vo2max_run", "real"),
+    ("health_days", "vo2max_bike", "real"),
+    ("health_days", "sleep_deep_seconds", "integer"),
+    ("health_days", "sleep_light_seconds", "integer"),
+    ("health_days", "sleep_rem_seconds", "integer"),
+    ("health_days", "sleep_awake_seconds", "integer"),
 ]
 
-HEALTH_FIELDS = ("hrv_ms", "sleep_seconds", "sleep_score", "resting_hr", "body_battery_high", "body_battery_low")
+HEALTH_FIELDS = (
+    "hrv_ms",
+    "sleep_seconds",
+    "sleep_score",
+    "resting_hr",
+    "body_battery_high",
+    "body_battery_low",
+    "stress_avg",
+    "steps",
+    "spo2_avg",
+    "vo2max_run",
+    "vo2max_bike",
+    "sleep_deep_seconds",
+    "sleep_light_seconds",
+    "sleep_rem_seconds",
+    "sleep_awake_seconds",
+)
 
 
 @dataclass(frozen=True)
@@ -156,6 +190,17 @@ class HealthDay:
     resting_hr: int | None = None
     body_battery_high: int | None = None
     body_battery_low: int | None = None
+    # Garmin's average stress (0-100) and steps for the day, the overnight SpO2 average (%), VO2 max per sport
+    # (Garmin's estimate, ml/kg/min) and the night's sleep stages.
+    stress_avg: int | None = None
+    steps: int | None = None
+    spo2_avg: float | None = None
+    vo2max_run: float | None = None
+    vo2max_bike: float | None = None
+    sleep_deep_seconds: int | None = None
+    sleep_light_seconds: int | None = None
+    sleep_rem_seconds: int | None = None
+    sleep_awake_seconds: int | None = None
 
 
 class Store:
@@ -445,7 +490,8 @@ class Store:
         updates = ", ".join(f"{f} = coalesce(excluded.{f}, health_days.{f})" for f in HEALTH_FIELDS)
         with self.db:
             self.db.execute(
-                f"insert into health_days (source, day, {', '.join(HEALTH_FIELDS)}) values (?, ?, ?, ?, ?, ?, ?, ?) "
+                f"insert into health_days (source, day, {', '.join(HEALTH_FIELDS)}) "
+                f"values (?, ?, {', '.join('?' for _ in HEALTH_FIELDS)}) "
                 f"on conflict(source, day) do update set {updates}",
                 (day.source, day.day.isoformat(), *values),
             )

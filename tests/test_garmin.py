@@ -53,9 +53,12 @@ def activity(activity_id: int, type_key: str, day: date, **extra) -> dict:
 class FakeGarmin:
     """Answers like the Personal API, from synthetic data, and records what was asked."""
 
-    def __init__(self, activities: list[dict] | None = None, fail_with: int | None = None) -> None:
+    def __init__(
+        self, activities: list[dict] | None = None, fail_with: int | None = None, missing: tuple[str, ...] = ()
+    ) -> None:
         self.activities = activities or []
         self.fail_with = fail_with
+        self.missing = missing  # metrics this watch doesn't record: Garmin answers 404
         self.calls: list[tuple] = []
         self.downloads: list[str] = []
         self.closed = False
@@ -113,6 +116,41 @@ class FakeGarmin:
         return {
             "data": [{"calendarDate": d.isoformat(), "restingHeartRate": 48} for d in self._days(start_date, end_date)]
         }
+
+    def _absent(self, metric: str) -> None:
+        if metric in self.missing:
+            raise HttpError(status_code=404, method="GET", url="https://garmin.invalid/m", response_text="")
+
+    def get_daily_stress(self, start_date, end_date):
+        self.calls.append(("stress", start_date, end_date))
+        self._absent("stress")
+        return [
+            {"calendarDate": d.isoformat(), "values": {"overallStressLevel": 30 if d.day % 2 else -1}}
+            for d in self._days(start_date, end_date)
+        ]
+
+    def get_daily_steps(self, start_date, end_date):
+        self.calls.append(("steps", start_date, end_date))
+        return [{"calendarDate": d.isoformat(), "totalSteps": 9000 + d.day} for d in self._days(start_date, end_date)]
+
+    def get_daily_vo2_max(self, start_date, end_date, *, sport=None):
+        self.calls.append(("vo2max", start_date, end_date))
+        return [
+            {
+                "generic": {"calendarDate": d.isoformat(), "vo2MaxPreciseValue": 52.4},
+                **(
+                    {}
+                    if "vo2max_bike" in self.missing
+                    else {"cycling": {"calendarDate": d.isoformat(), "vo2MaxValue": 54}}
+                ),
+            }
+            for d in self._days(start_date, end_date)
+        ]
+
+    def get_daily_spo2(self, calendar_date):
+        self.calls.append(("spo2", calendar_date))
+        self._absent("spo2")
+        return {"calendarDate": calendar_date.isoformat(), "averageSpO2": 96.0}
 
     def get_heart_rate_zones(self):
         self._check()
@@ -281,6 +319,43 @@ def test_the_first_sync_goes_back_8_weeks_and_stores_everything(tmp_path):
     # Daily data is asked for two weeks at a time.
     assert all((c[2] - c[1]).days < 14 for c in fake.calls if c[0] == "hrv")
     assert garmin.history_weeks(store, TODAY) == 8
+
+
+def test_the_sync_stores_stress_steps_spo2_vo2_max_and_sleep_stages(tmp_path):
+    store = store_with_key(tmp_path)
+    fake = FakeGarmin()
+    sleep = fake.get_daily_sleep_summaries
+    fake.get_daily_sleep_summaries = lambda a, b: [
+        {
+            **row,
+            "deepSleepSeconds": 3480,
+            "lightSleepSeconds": 12240,
+            "remSleepSeconds": 4740,
+            "awakeSleepSeconds": 1440,
+        }
+        for row in sleep(a, b)
+    ]
+    garmin.sync(store, box(), lambda key: fake, TODAY, UTC)
+    health = {h.day: h for h in store.health("garmin")}
+    assert health[TODAY - timedelta(days=56)].day == TODAY - timedelta(days=56)  # as far back as the rest
+    odd, even = health[date(2027, 2, 15)], health[date(2027, 2, 16)]
+    assert odd.stress_avg == 30 and even.stress_avg is None  # Garmin's -1: not enough data
+    assert (odd.steps, odd.spo2_avg, odd.vo2max_run, odd.vo2max_bike) == (9015, 96.0, 52.4, 54)
+    stages = (odd.sleep_deep_seconds, odd.sleep_light_seconds, odd.sleep_rem_seconds, odd.sleep_awake_seconds)
+    assert stages == (3480, 12240, 4740, 1440)
+    # SpO2 comes a day at a time; days already known aren't asked again.
+    asked = [c for c in fake.calls if c[0] == "spo2"]
+    garmin.sync(store, box(), lambda key: fake, TODAY, UTC)
+    assert [c for c in fake.calls if c[0] == "spo2"] == asked
+
+
+def test_a_watch_without_stress_or_spo2_syncs_the_rest(tmp_path):
+    store = store_with_key(tmp_path)
+    fake = FakeGarmin(missing=("stress", "spo2", "vo2max_bike"))
+    garmin.sync(store, box(), lambda key: fake, TODAY, UTC)
+    day = store.health("garmin")[-1]
+    assert (day.stress_avg, day.spo2_avg, day.vo2max_bike) == (None, None, None)
+    assert day.hrv_ms == 60 and day.steps == 9016 and day.vo2max_run == 52.4
 
 
 def test_each_activity_is_stored_once_and_later_syncs_start_where_the_last_ended(tmp_path):

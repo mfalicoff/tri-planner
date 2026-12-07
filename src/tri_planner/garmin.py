@@ -1,5 +1,6 @@
-"""Garmin sync through Garmin's Personal API: activities with their FIT files, daily HRV, sleep, resting heart
-rate and body battery, and the heart rate zones training load scores activities against.
+"""Garmin sync through Garmin's Personal API: activities with their FIT files, daily HRV, sleep (with its stages),
+resting heart rate, body battery, stress, steps, SpO2 and VO2 max per sport, and the heart rate zones training load
+scores activities against. A metric the athlete's watch doesn't record is simply absent.
 
 The athlete pastes a Personal API key into Settings. It is stored encrypted (``secret_box``) and shown only by its
 last 4 characters. An hourly job exchanges it for a bearer token (kept in memory only, never in a file), then pulls
@@ -61,6 +62,10 @@ class GarminApi(Protocol):
     def get_daily_sleep_summaries(self, start_date: date, end_date: date) -> Any: ...
     def get_daily_body_battery(self, start_date: date, end_date: date) -> Any: ...
     def get_daily_summaries(self, start_date: date, end_date: date) -> Any: ...
+    def get_daily_stress(self, start_date: date, end_date: date) -> Any: ...
+    def get_daily_steps(self, start_date: date, end_date: date) -> Any: ...
+    def get_daily_vo2_max(self, start_date: date, end_date: date, *, sport: Any = None) -> Any: ...
+    def get_daily_spo2(self, calendar_date: date) -> Any: ...
     def get_heart_rate_zones(self) -> Any: ...
 
 
@@ -257,6 +262,10 @@ def _sync_health(store: Store, client: GarminApi, start: date, end: date) -> Non
                         day,
                         sleep_seconds=_int(row, "sleepTimeSeconds", "sleepDurationInSeconds"),
                         sleep_score=_sleep_score(row),
+                        sleep_deep_seconds=_int(row, "deepSleepSeconds", "deepSleepDurationInSeconds"),
+                        sleep_light_seconds=_int(row, "lightSleepSeconds", "lightSleepDurationInSeconds"),
+                        sleep_rem_seconds=_int(row, "remSleepSeconds", "remSleepInSeconds"),
+                        sleep_awake_seconds=_int(row, "awakeSleepSeconds", "awakeDurationInSeconds"),
                     )
                 )
         for row in _rows(client.get_daily_summaries(a, b), "data", "dailySummaries"):
@@ -268,12 +277,55 @@ def _sync_health(store: Store, client: GarminApi, start: date, end: date) -> Non
                         resting_hr=_int(row, "restingHeartRate", "restingHeartRateInBeatsPerMinute"),
                         body_battery_high=_int(row, "bodyBatteryHighestValue"),
                         body_battery_low=_int(row, "bodyBatteryLowestValue"),
+                        stress_avg=_stress(row),
+                        steps=_int(row, "totalSteps", "steps"),
+                        spo2_avg=_num(row, "averageSpo2", "averageSpO2"),
                     )
                 )
         for row in _rows(client.get_daily_body_battery(a, b), "bodyBattery", "data"):
             if (day := _day(row)) is not None:
                 high, low = _body_battery_range(row)
                 store.save_health(HealthDay(SOURCE, day, body_battery_high=high, body_battery_low=low))
+        _sync_more(store, client, a, b)
+
+
+def _sync_more(store: Store, client: GarminApi, start: date, end: date) -> None:
+    """Stress, steps, VO2 max and SpO2. A watch that doesn't record one of them gets an empty answer or a 404 from
+    Garmin, which leaves it absent; the rest of the sync goes on."""
+    for row in _rows(_optional(client.get_daily_stress, start, end), "values", "data", "stress"):
+        if (day := _day(row)) is not None:
+            store.save_health(HealthDay(SOURCE, day, stress_avg=_stress(row)))
+    for row in _rows(_optional(client.get_daily_steps, start, end), "values", "data", "steps"):
+        if (day := _day(row)) is not None:
+            store.save_health(HealthDay(SOURCE, day, steps=_int(_values(row), "totalSteps", "steps")))
+    for row in _rows(_optional(client.get_daily_vo2_max, start, end), "data", "maxMet"):
+        for sport, field in (("generic", "vo2max_run"), ("running", "vo2max_run"), ("cycling", "vo2max_bike")):
+            part = row.get(sport)
+            if isinstance(part, dict) and (day := _day(part) or _day(row)) is not None:
+                value = _num(part, "vo2MaxPreciseValue", "vo2MaxValue")
+                if value is not None:
+                    store.save_health(HealthDay(SOURCE, day, **{field: value}))
+    known = {h.day for h in store.health(SOURCE) if start <= h.day <= end and h.spo2_avg is not None}
+    day = start
+    while day <= end:
+        if day not in known:
+            row = _optional(client.get_daily_spo2, day)
+            value = _num(row, "averageSpO2", "averageSpo2", "avgSleepSpO2") if isinstance(row, dict) else None
+            if value is not None:
+                store.save_health(HealthDay(SOURCE, day, spo2_avg=value))
+        day += timedelta(days=1)
+
+
+def _optional(call: Callable[..., Any], *args: Any) -> Any:
+    """Garmin's answer, or None when it has nothing for this watch (400, 404) or doesn't send JSON for it."""
+    try:
+        return call(*args)
+    except HttpError as e:
+        if e.status_code in (400, 404):
+            return None
+        raise
+    except GarminPersonalApiError:
+        return None
 
 
 def _sync_heart_rate_zones(store: Store, client: GarminApi) -> None:
@@ -379,6 +431,18 @@ def _num(row: dict, *names: str) -> float | None:
 def _int(row: dict, *names: str) -> int | None:
     value = _num(row, *names)
     return round(value) if value is not None else None
+
+
+def _values(row: dict) -> dict:
+    """Garmin's stats endpoints nest the day's figures under ``values``."""
+    values = row.get("values")
+    return values if isinstance(values, dict) else row
+
+
+def _stress(row: dict) -> int | None:
+    """The day's average stress (0-100). Garmin sends -1 or -2 when there wasn't enough data."""
+    value = _int(_values(row), "overallStressLevel", "averageStressLevel")
+    return value if value is not None and value >= 0 else None
 
 
 def _sleep_score(row: dict) -> int | None:

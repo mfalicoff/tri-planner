@@ -7,7 +7,8 @@ make the day red, one makes it yellow, none green. Missing data never counts as 
 has no readiness at all.
 
 `assess` is a pure function of the health history. `refresh` stores each day's result after a sync, and `stored` and
-`for_day` read it back for the Week page and the Today card.
+`for_day` read it back for the Week page and the Today card. `normal_range`, `seven_day_baseline` and `usual_sleep`
+are the baselines themselves; the Health page (`health.py`) shows them, so the two always agree.
 """
 
 from __future__ import annotations
@@ -233,24 +234,51 @@ def _assess(day: date, nights: dict[date, _Night], t: ReadinessThresholds) -> Re
     return Readiness(day, level, signals)
 
 
+# The baselines, shared with the Health page
+
+
+def window(day: date, t: ReadinessThresholds) -> tuple[date, date]:
+    """The days a baseline for ``day`` looks back over: the ``baseline_days`` before it, not the day itself."""
+    return day - timedelta(days=t.baseline_days), day - timedelta(days=1)
+
+
+def normal_range(past: Sequence[float], t: ReadinessThresholds) -> tuple[float, float] | None:
+    """The athlete's normal range from the values in the window: the mean, give or take ``hrv_sd`` standard
+    deviations. None until there are ``min_nights`` values. Readiness judges HRV against it."""
+    if len(past) < max(t.min_nights, 2):
+        return None
+    mean, sd = statistics.fmean(past), statistics.stdev(past)
+    return mean - t.hrv_sd * sd, mean + t.hrv_sd * sd
+
+
+def seven_day_baseline(by_day: dict[date, float], day: date, minimum: int = HRV_BASELINE_MIN) -> float | None:
+    """The mean of the last 7 days that have a value, ``day`` included: HRV's baseline. None under ``minimum``."""
+    week = [v for i in range(HRV_BASELINE_NIGHTS) if (v := by_day.get(day - timedelta(days=i))) is not None]
+    return statistics.fmean(week) if week and len(week) >= minimum else None
+
+
+def usual_sleep(past: Sequence[float], t: ReadinessThresholds) -> float | None:
+    """The usual night (the median, in seconds) once there are ``min_nights`` nights."""
+    return statistics.median(past) if len(past) >= t.min_nights else None
+
+
 def _hrv(day: date, value, past: list[float], nights: dict[date, _Night], t: ReadinessThresholds) -> Signal:
     if value is None:
         return Signal(SignalName.HRV, None)
-    week = [n.hrv for i in range(HRV_BASELINE_NIGHTS) if (n := nights.get(day - timedelta(days=i))) and n.hrv]
-    baseline = statistics.fmean(week) if len(week) >= HRV_BASELINE_MIN else None
-    if len(past) < t.min_nights:
+    baseline = seven_day_baseline({d: n.hrv for d, n in nights.items() if n.hrv}, day)
+    span = normal_range(past, t)
+    if span is None:
         return Signal(SignalName.HRV, value, baseline)
-    mean, sd = statistics.fmean(past), statistics.stdev(past)
-    low, high = mean - t.hrv_sd * sd, mean + t.hrv_sd * sd
+    low, high = span
     return Signal(SignalName.HRV, value, baseline, low, high, judged=True, off=value < low)
 
 
 def _sleep_signal(value, past: list[float], t: ReadinessThresholds) -> Signal:
     if value is None:
         return Signal(SignalName.SLEEP, None)
-    if len(past) < t.min_nights:
+    usual = usual_sleep(past, t)
+    if usual is None:
         return Signal(SignalName.SLEEP, value)
-    usual = statistics.median(past)
     return Signal(SignalName.SLEEP, value, usual, judged=True, off=value < usual - t.sleep_short_minutes * 60)
 
 

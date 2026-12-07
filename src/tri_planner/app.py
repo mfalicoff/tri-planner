@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from . import (
     adaptation,
     garmin,
+    health,
     health_import,
     macrofactor,
     nutrition,
@@ -182,6 +183,7 @@ def create_app(
     health_import.install(app, store)
     macrofactor.install(app, store)
     nutrition.install(app, store, templates, today)
+    health.install(app, store, templates, today)
     personal_data.install(app, store, templates, today)
     first_run.install(app, store, auth, templates, today, geocode)
     send_workouts.install(app, store, runner, today, secret_box, watch_connect)
@@ -666,15 +668,16 @@ def create_app(
 
 
 MAIN_TABS = (
-    ("today", "Today", "/today"),
-    ("week", "Week", "/week"),
-    ("season", "Season", "/season"),
-    ("nutrition", "Nutrition", "/nutrition"),
+    ("today", "Today", "/today", "today"),
+    ("week", "Week", "/week", "week"),
+    ("season", "Season", "/season", "season"),
+    ("nutrition", "Nutrition", "/nutrition", "nutrition"),
+    ("health", "Health", "/health", "heart"),
 )
 
 
-def main_tabs() -> list[tuple[str, str, str]]:
-    """The main tabs (key, label, link), as the design's bottom tabs and desktop top bar show them."""
+def main_tabs() -> list[tuple[str, str, str, str]]:
+    """The main tabs (key, label, link, icon), as the design's bottom tabs and desktop top bar show them."""
     return list(MAIN_TABS)
 
 

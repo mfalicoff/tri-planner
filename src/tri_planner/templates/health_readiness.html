@@ -1,0 +1,57 @@
+{# docs/design/screens/health.html: readiness history #}
+{% extends "base.html" %}
+{% set tab = "health" %}
+{% block title %}Readiness · Health · Tri Planner{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/health.css">{% endblock %}
+{% block head %}
+<a class="back" href="/health"><i class="i i-chevron-left"></i>Health</a>
+  <div class="page-head">
+    <div>
+      <h1>Readiness</h1>
+      <p>Each morning’s green, yellow or red · {{ span(h.first, h.last) }}</p>
+    </div>
+    <nav class="seg" aria-label="Period">{% for p, label in h.periods %}<a href="?range={{ p.value }}"{% if p == h.period %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  </div>
+{% endblock %}
+{% block content %}
+  <div class="stats top">
+    <div class="card stat"><span class="label"><span class="dot dot-green"></span> Green</span><span class="value num">{{ h.counts.green }} <small>{{ "day" if h.counts.green == 1 else "days" }}</small></span><span class="muted small">Ready to train</span></div>
+    <div class="card stat"><span class="label"><span class="dot dot-yellow"></span> Yellow</span><span class="value num">{{ h.counts.yellow }} <small>{{ "day" if h.counts.yellow == 1 else "days" }}</small></span><span class="muted small">One signal off</span></div>
+    <div class="card stat"><span class="label"><span class="dot dot-red"></span> Red</span><span class="value num">{{ h.counts.red }} <small>{{ "day" if h.counts.red == 1 else "days" }}</small></span><span class="muted small">Two signals off</span></div>
+    <div class="card stat"><span class="label">Changed by readiness</span><span class="value num">{{ h.changed }} <small>{{ "session" if h.changed == 1 else "sessions" }}</small></span><span class="muted small">{% if h.changed %}Made easier, {% if h.undone %}{{ h.undone }} undone{% else %}none undone{% endif %}{% else %}Nothing changed{% endif %}</span></div>
+  </div>
+
+  <div class="stack">
+    <section class="card" aria-labelledby="lanes-h">
+      <div class="card-head"><h3 id="lanes-h">Readiness and the signals behind it</h3><span class="muted small">One column per day</span></div>
+      <div class="desktop-only">
+{{ h.desktop }}
+</div><div class="phone-only">
+{{ h.phone }}
+</div>
+      <div class="key">
+        <span><span class="dot dot-green"></span>Green</span>
+        <span><span class="dot dot-yellow"></span>Yellow (!)</span>
+        <span><span class="dot dot-red"></span>Red (×)</span>
+        <span><span class="dt off"></span>Signal clearly off</span>
+        <span><span class="sw" style="background: color-mix(in srgb, var(--good) 22%, transparent)"></span>Your range</span>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="days-h">
+      <div class="card-head"><h3 id="days-h">Day by day</h3></div>
+      <p class="small muted">Two signals off make a day red, one makes it yellow. Missing data never counts as off.</p>
+      <ul class="rows rdays">
+        {% for row in h.rows %}<li class="rday">
+          <span class="dot dot-{{ row.readiness.level.value }}"></span>
+          <div class="rday-body">
+            <div class="spread"><strong>{{ row.name }}</strong><span class="small strong level-{{ row.readiness.level.value }}">{{ row.readiness.level.value|capitalize }}</span></div>
+            <p class="small muted">{{ row.readiness.reason }}</p>
+            <div class="sigs num">{% for text, off, arrow in row.signals %}<span class="sig{% if off %} off{% endif %}">{{ text }}{% if off %} <b>{{ arrow }}</b>{% endif %}</span>{% endfor %}</div>
+          </div>
+        </li>{% endfor %}
+      </ul>
+      {% if h.more %}<a class="btn btn-block more" href="?range={{ h.period.value }}&amp;days={{ h.more }}">Show earlier days</a>{% endif %}
+    </section>
+  </div>
+{% endblock %}

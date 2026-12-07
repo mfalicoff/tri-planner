@@ -146,7 +146,8 @@ Health Auto Export URL in Settings. If an access gate sits in front (Cloudflare 
 ## Garmin
 
 Garmin sync is optional. It brings activities (with their FIT files, for training load and planned-against-done)
-and daily HRV, sleep, resting heart rate and body battery (for readiness).
+and daily HRV, sleep, resting heart rate and body battery (for readiness), with stress, steps, SpO2 and VO2 max per
+sport for the Health page. A metric your watch doesn't record is simply absent.
 
 1. Set the [server secret](#the-server-secret-tri_planner_secret_key) first.
 2. In Garmin Connect, create a Personal API key (under Personal API) and copy it.
