@@ -1,5 +1,5 @@
 {# Session details (docs/design/screens/session.html): the workout with its zone targets and profile, when and where,
-   why it was placed there, and planned against done once done. #}
+   why it was placed there, whether it is on the Garmin watch, and planned against done once done. #}
 {% extends "base.html" %}
 {% import "_session_parts.html" as parts with context %}
 {% set tab = "week" %}
@@ -12,6 +12,26 @@
   <div class="card-head"><h3 id="workout-h">Workout</h3>{% if c.workout.basis %}<span class="muted small num">{{ c.workout.basis }}</span>{% endif %}</div>
   {{ parts.profile(c.workout, c.sport) }}
   {{ parts.steps(c.workout) }}
+</section>
+{%- endmacro %}
+
+{% macro watch_card(extra_class="") -%}
+{% set w = watch %}{% set base = "/session/" ~ week.start.isoformat() ~ "/" ~ c.placement.session.id %}
+<section class="card watch-card{% if w.state == 'failed' %} is-failed{% endif %}{{ extra_class }}" aria-labelledby="watch-h{{ extra_class|replace(' ', '-') }}">
+  <div class="card-head"><h3 id="watch-h{{ extra_class|replace(' ', '-') }}"><i class="i i-watch" aria-hidden="true"></i>Garmin watch</h3></div>
+  <div class="state-line">
+    <span class="light {{ {'sent': 'light-accent', 'updated': 'light-accent', 'failed': 'light-bad'}.get(w.state, 'light-muted') }}"><i class="i i-{{ {'sent': 'check', 'updated': 'refresh', 'failed': 'alert', 'fit': 'download'}.get(w.state, 'clock') }}" aria-hidden="true"></i></span>
+    <div><div class="strong">{{ w.title }}</div><p class="small muted">{{ w.text }}</p></div>
+  </div>
+  {% if w.actions %}
+  <div class="cluster" style="margin-top: var(--s3)">
+    {% if w.state != "fit" %}
+    <form method="post" action="{{ base }}/send{% if back == 'today' %}?from=today{% endif %}"><button class="btn btn-sm{% if w.state in ('pending', 'failed') %} btn-primary{% endif %}"><i class="i i-{{ 'refresh' if w.state == 'failed' else 'send' }}" aria-hidden="true"></i>{{ "Try again" if w.state == "failed" else "Send now" }}</button></form>
+    {% endif %}
+    <a class="btn btn-sm" href="{{ base }}/workout.fit" download><i class="i i-download" aria-hidden="true"></i>Download FIT file</a>
+    {% if w.state in ("failed", "fit") %}<a class="btn btn-sm btn-quiet" href="/settings#watch">Settings</a>{% endif %}
+  </div>
+  {% endif %}
 </section>
 {%- endmacro %}
 
@@ -40,6 +60,7 @@
 
 <div class="grid grid-main">
   <div class="stack">
+    {% if watch and watch.state == "failed" %}{{ watch_card(" phone-only") }}{% endif %}
     {% if compare %}
     <section class="card" aria-labelledby="compare-h">
       <div class="card-head"><h3 id="compare-h">Planned and done</h3></div>
@@ -87,6 +108,7 @@
       </p>
     </section>
     {% endif %}
+    {% if watch %}{{ watch_card(" desktop-only" if watch.state == "failed" else "") }}{% endif %}
     {% if how %}
     <section class="card" aria-labelledby="how-h">
       <div class="card-head"><h3 id="how-h">How it went</h3></div>

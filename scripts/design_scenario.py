@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 
 from ortools.sat.python import cp_model
 
-from tri_planner import garmin, health_import, readiness, scheduler, weather
+from tri_planner import garmin, health_import, readiness, scheduler, send_workouts, weather
 from tri_planner import setup as first_run
 from tri_planner.health_import import NutritionDay
 from tri_planner.plan import Intensity, Session, Sport, season
@@ -465,6 +465,42 @@ def _forecast(today: date, now: datetime) -> weather.Forecast:
     return weather.Forecast(now.astimezone(UTC) - timedelta(hours=1, minutes=30), loc.latitude, loc.longitude, hours)
 
 
+def _watch(store: Store, today: date) -> None:
+    """Workouts on the watch as the mockups draw them: week 12 sent on Sunday at 18:00 through intervals.icu, the
+    sweet-spot intervals and the hill repeats updated this morning after the plan changed, the threshold swim
+    failed, and week 13 not sent yet."""
+    send_workouts.ensure_tables(store)
+    store.save_secret(send_workouts.KEY_NAME, "design-scenario-not-a-key", "9d41", None)
+    store.set_state(send_workouts.METHOD_STATE, send_workouts.INTERVALS)
+    sunday, update = _at(WEEK_12 - timedelta(days=1), 18), _at(today, 6, 5)
+    week, _ = week_12()
+    for n, p in enumerate(p for p in week.placements if send_workouts.is_sent(p.session)):
+        sid = p.session.id
+        failed = sid == "swim-3"
+        store_row = send_workouts.Sent(
+            send_workouts.key_of(WEEK_12, sid),
+            WEEK_12,
+            sid,
+            "",
+            WEEK_12 + timedelta(days=p.day),
+            None if failed else str(1000 + n),
+            None if failed else "design-scenario",
+            None if failed else sunday,
+            update if sid in ("bike-2", "run-2") else None,
+            "intervals.icu refused the API key. Check it in Settings." if failed else None,
+            update if failed else None,
+        )
+        send_workouts.save_sent(store, store_row)
+    last = {
+        "at": update.isoformat(),
+        "workouts": 8,
+        "first": today.isoformat(),
+        "last": (today + timedelta(days=6)).isoformat(),
+    }
+    store.set_state(send_workouts.LAST_SEND_STATE, json.dumps(last))
+    _job(store, send_workouts.JOB, update)
+
+
 def _job(store: Store, name: str, at: datetime, ok: bool = True, error: str | None = None) -> None:
     store.save_job_run(JobRun(name, at.astimezone(UTC), at.astimezone(UTC) + timedelta(seconds=20), ok, error))
 
@@ -545,6 +581,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         ok=variant != "sync-failing",
         error="Garmin refused the key (401)." if variant == "sync-failing" else None,
     )
+    _watch(store, today)
     _job(store, weather.FORECAST_JOB, _at(today, 6))
     _job(store, weather.REPLAN_JOB, _at(today - timedelta(days=1), 18))
     store.set_state(weather.STATE_KEY, _forecast(today, now).to_json())

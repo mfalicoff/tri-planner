@@ -13,7 +13,7 @@ from test_garmin import KEY, SERVER_SECRET, FakeGarmin, activity
 from test_health_import import metric, payload, post
 from test_macrofactor import workbook
 
-from tri_planner import garmin, health_import, macrofactor, personal_data, weather
+from tri_planner import garmin, health_import, macrofactor, personal_data, send_workouts, weather
 from tri_planner.app import create_app
 from tri_planner.logs import NoExceptionMessages, PathOnly
 from tri_planner.secret_box import SecretBox
@@ -31,7 +31,25 @@ CARBS = 287.61
 KCAL = 2468.3
 LAT, LON = 47.1234, -8.7654
 PLACE = Location(name="Synthville", latitude=LAT, longitude=LON)
-VALUES = ["151.37", "263.71", "71.93", "287.61", "2468.3", "47.1234", "-8.7654", "Synthville", KEY]
+INTERVALS_KEY = "synthIntervalsKey7788"
+VALUES = ["151.37", "263.71", "71.93", "287.61", "2468.3", "47.1234", "-8.7654", "Synthville", KEY, INTERVALS_KEY]
+
+
+class Calendar:
+    """intervals.icu's calendar, in memory."""
+
+    def __init__(self) -> None:
+        self.events: dict[str, dict] = {}
+
+    def create(self, event: dict) -> str:
+        self.events[str(len(self.events) + 1)] = event
+        return str(len(self.events))
+
+    def update(self, event_id: str, event: dict) -> None:
+        self.events[event_id] = event
+
+    def delete(self, event_id: str) -> None:
+        self.events.pop(event_id, None)
 
 
 class SyntheticGarmin(FakeGarmin):
@@ -57,6 +75,7 @@ def make_app(tmp_path, fake=None, fetch=None):
         today=lambda: TODAY,
         secret_box=lambda: SecretBox(SERVER_SECRET),
         garmin_connect=lambda key: fake or SyntheticGarmin(garmin_activities()),
+        watch_connect=lambda key: Calendar(),
         forecast_fetch=fetch or (lambda lat, lon: forecast_json(MONDAY)),
     )
     app.state.jobs.now = lambda: NOON
@@ -85,7 +104,8 @@ def fill(c: TestClient) -> dict:
     )
     r = c.post("/settings/macrofactor/import", files={"file": ("export.xlsx", book, "application/octet-stream")})
     assert r.status_code == 200 and "Imported" in r.text
-    for job in (garmin.JOB, weather.FORECAST_JOB, weather.REPLAN_JOB):
+    assert c.post("/settings/watch", data={"how": "intervals", "key": INTERVALS_KEY}).status_code == 200
+    for job in (garmin.JOB, weather.FORECAST_JOB, weather.REPLAN_JOB, send_workouts.JOB):
         assert c.post(f"/api/jobs/{job}/run").json()["result"] == "ok", job
     r = c.post(f"/week/{MONDAY.isoformat()}/blocked/add", data={"weekday": "1", "slot": "pm"})
     assert r.status_code == 200
@@ -159,12 +179,13 @@ def test_the_export_says_which_secrets_are_set_and_never_holds_them(full):
     assert data["secrets"] == {
         "auth": [{"set": True}],
         "import_tokens": [{"name": health_import.TOKEN_NAME, "set": True}],
-        "secrets": [{"name": garmin.KEY_NAME, "set": True}],
+        "secrets": [{"name": garmin.KEY_NAME, "set": True}, {"name": send_workouts.KEY_NAME, "set": True}],
     }
     assert not {"auth", "secrets", "import_tokens"} & set(data["tables"])
     token_hash = store.db.execute("select token_hash from import_tokens").fetchone()[0]
     ciphertext = store.secret_ciphertext(garmin.KEY_NAME)
-    for secret in (KEY, KEY[-4:], ciphertext, full.extra["token"], token_hash, store.password_hash(), PASSWORD):
+    secrets = (KEY, KEY[-4:], ciphertext, full.extra["token"], token_hash, store.password_hash(), PASSWORD)
+    for secret in (*secrets, INTERVALS_KEY, store.secret_ciphertext(send_workouts.KEY_NAME)):
         assert secret not in text
 
 

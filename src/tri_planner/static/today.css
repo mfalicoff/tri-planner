@@ -51,3 +51,12 @@
 .kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s4); font-size: var(--text-sm); }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; font-weight: 500; }
+
+/* Session details: the Garmin watch card (docs/design/screens/session.html) */
+.watch-card .state-line { display: flex; gap: var(--s3); align-items: flex-start; }
+.watch-card .state-line .light { width: 40px; height: 40px; --icon: 20px; }
+.watch-card.is-failed { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.watch-card form { display: contents; }
+.light-accent { background: var(--accent-soft); color: var(--accent-ink); }
+.light-muted { background: var(--surface-2); color: var(--muted); }
+.light-bad { background: var(--bad-soft); color: var(--bad); }

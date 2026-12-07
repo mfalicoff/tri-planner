@@ -42,6 +42,7 @@
 </div>
 {% endblock %}
 {% block content %}
+{% set watch_marker = watch_markers() %}
 {% for name in missed %}
 <div class="banner banner-warn" style="margin-bottom: var(--s4)">
   <i class="i i-x" aria-hidden="true"></i>
@@ -89,7 +90,7 @@
         <span class="sport-icon"><i class="i i-{{ c.icon }}" aria-hidden="true"></i></span>
         <div class="session-body">
           {% if tag == "div" %}<a class="session-title" href="{{ c.href }}">{{ c.name }}</a>{% else %}<div class="session-title">{{ c.name }}</div>{% endif %}
-          <div class="session-meta">{% if c.is_next %}<span class="status status-next">Next</span>{% endif %}<span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span><span>{{ c.duration }}</span></div>
+          <div class="session-meta">{% if c.is_next %}<span class="status status-next">Next</span>{% endif %}<span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span><span>{{ c.duration }}</span>{% set m = watch_marker(c.day, c.placement) %}{% if m and not c.status %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div>
           {% set tags = parts.badges(c) %}{% if tags|trim %}<div class="session-tags">{{ tags }}</div>{% endif %}
           {% if not c.status %}
           <div class="target-box">{{ c.workout.summary }}</div>

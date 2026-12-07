@@ -22,6 +22,7 @@
 </section>
 {% endblock %}
 {% block content %}
+{% set watch_marker = watch_markers() %}
 {% if unplanned %}<p class="banner banner-info notice-line">This week was already over when training started in the app, so it was not planned.</p>{% endif %}
 {% if tracked %}
 <div class="card done-summary">
@@ -50,7 +51,7 @@
           {% set s = item.session %}{% set r = actuals.session(item) %}
           <a class="mini s-{{ s.sport.value }}{% if s.hard %} is-hard{% endif %}{% if r.done %} is-done{% elif r.status %} is-missed{% endif %}{% if item.weather_change %} is-changed{% endif %}" href="/session/{{ week.start.isoformat() }}/{{ s.id }}">
             <span class="t">{{ s.name }}</span>
-            <span class="m">{{ item.minutes }} min{% if s.hard %} · hard{% elif s.intensity.value == "moderate" %} · moderate{% endif %}</span>
+            <span class="m"><span>{{ item.minutes }} min{% if s.hard %} · hard{% elif s.intensity.value == "moderate" %} · moderate{% endif %}</span>{% set m = watch_marker(dates[d], item) %}{% if m and not r.status %}<span class="watch {{ m.css }}" title="{{ m.long }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.short }}{% if not m.short %}<span class="sr-only">{{ m.long }}</span>{% endif %}</span>{% endif %}</span>
             {% if s.key or moved_indoors(item) or item.shortened %}<span class="icons">
               {% if s.key %}<span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span>{% endif %}
               {% if moved_indoors(item) %}<span class="badge"><i class="i i-indoor" aria-hidden="true"></i>Indoor</span>{% endif %}
