@@ -3,6 +3,7 @@
 {% block styles %}<link rel="stylesheet" href="/static/settings.css"><script src="/static/settings-nav.js" defer></script>{% endblock %}
 {% block title %}Settings · Tri Planner{% endblock %}
 {% block head %}
+{% include "_sync_failing.html" %}
 <div class="page-head">
   <div>
     <h1>Settings</h1>
@@ -110,10 +111,9 @@
             {% endfor %}
             </tbody>
           </table>
-          <div class="cluster split-foot"><span class="hint">{% if own_split %}Your own split: the weaker sports don't change it. {% endif %}Each row adds up to 100%.</span><button class="btn btn-sm btn-quiet" name="split_reset" value="1">Reset to suggested</button></div>
+          <div class="cluster split-foot"><span class="hint small muted">{% if own_split %}Your own split. {% endif %}Each row adds up to 100%.</span><button class="btn btn-sm btn-quiet" name="split_reset" value="1">Reset to suggested</button></div>
         </div>
       </details>
-      <div class="field"><label for="max-sessions">Most sessions in a day</label><input class="input short" id="max-sessions" type="number" min="1" max="4" name="max_sessions_per_day" value="{{ s.max_sessions_per_day }}"><span class="hint">Other activities included.</span></div>
     </div>
     <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
   </section>
@@ -210,7 +210,7 @@
     <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
   </section>
 
-  <section class="card" id="other" aria-labelledby="oth-h">
+  <section class="card set" id="other" aria-labelledby="oth-h">
     <div class="card-head"><h2 id="oth-h">Other activities</h2></div>
     <p class="small muted card-lead">Sports and commitments the week is planned around. Hard ones count as hard days.</p>
     {% set day_full = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] %}
@@ -291,17 +291,22 @@
       <fieldset class="field"><legend class="label">{{ label }}</legend><div class="seg">{% for value, text in options %}<label><input type="radio" name="{{ name }}" value="{{ value }}"{% if value == current %} checked{% endif %}>{{ text }}</label>{% endfor %}</div></fieldset>
       {% endfor %}
       <div class="field"><label for="weight">Body weight</label><div class="input-group"><input class="input short" id="weight" name="body_weight" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(s.body_weight_kg) if s.body_weight_kg is not none else "" }}"><span class="unit">kg, used when no source sends it</span></div></div>
-      <div class="field"><label for="body-fat">Body fat <span class="muted">(optional)</span></label><div class="input-group"><input class="input short" id="body-fat" name="body_fat" type="number" min="3" max="60" step="0.1" value="{{ "%g"|format(s.body_fat_percent) if s.body_fat_percent is not none else "" }}"><span class="unit">%, for energy availability on Nutrition</span></div></div>
-      {% set st = s.sweat_test %}
-      <fieldset class="field sweat-test"><legend class="label">Sweat test <span class="muted">(optional)</span></legend>
-        <span class="hint">Weigh yourself before and after a session of an hour or more, without clothes, and note what you drank. It sets your fluid target during sessions{% if st %}: about {{ "%.1f"|format(st.litres_per_hour) }} L an hour now{% endif %}.</span>
-        <div class="sweat-fields">
-          <label>Before <span class="input-group"><input class="input short" name="sweat_before" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(st.before_kg) if st else "" }}"><span class="unit">kg</span></span></label>
-          <label>After <span class="input-group"><input class="input short" name="sweat_after" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(st.after_kg) if st else "" }}"><span class="unit">kg</span></span></label>
-          <label>Drank <span class="input-group"><input class="input short" name="sweat_drunk" type="number" min="0" max="10000" step="50" value="{{ st.drunk_ml if st else "" }}"><span class="unit">ml</span></span></label>
-          <label>Session <span class="input-group"><input class="input short" name="sweat_minutes" type="number" min="20" max="600" step="5" value="{{ st.minutes if st else "" }}"><span class="unit">min</span></span></label>
+      <details class="full disclosure" id="body-more"{% if s.body_fat_percent is not none or s.sweat_test %} open{% endif %}>
+        <summary class="disclosure-head"><span>Body fat and sweat test <span class="muted">(optional)</span></span><i class="i i-chevron-down" aria-hidden="true"></i></summary>
+        <div class="disclosure-body form-grid">
+          <div class="field"><label for="body-fat">Body fat</label><div class="input-group"><input class="input short" id="body-fat" name="body_fat" type="number" min="3" max="60" step="0.1" value="{{ "%g"|format(s.body_fat_percent) if s.body_fat_percent is not none else "" }}"><span class="unit">%, for energy availability on Nutrition</span></div></div>
+          {% set st = s.sweat_test %}
+          <fieldset class="field sweat-test"><legend class="label">Sweat test</legend>
+            <span class="hint">Weigh yourself before and after a session of an hour or more, without clothes, and note what you drank. It sets your fluid target during sessions{% if st %}: about {{ "%.1f"|format(st.litres_per_hour) }} L an hour now{% endif %}.</span>
+            <div class="sweat-fields">
+              <label>Before <span class="input-group"><input class="input short" name="sweat_before" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(st.before_kg) if st else "" }}"><span class="unit">kg</span></span></label>
+              <label>After <span class="input-group"><input class="input short" name="sweat_after" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(st.after_kg) if st else "" }}"><span class="unit">kg</span></span></label>
+              <label>Drank <span class="input-group"><input class="input short" name="sweat_drunk" type="number" min="0" max="10000" step="50" value="{{ st.drunk_ml if st else "" }}"><span class="unit">ml</span></span></label>
+              <label>Session <span class="input-group"><input class="input short" name="sweat_minutes" type="number" min="20" max="600" step="5" value="{{ st.minutes if st else "" }}"><span class="unit">min</span></span></label>
+            </div>
+          </fieldset>
         </div>
-      </fieldset>
+      </details>
     </div>
     <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
   </section>
@@ -312,15 +317,17 @@
 
 <section class="card set" id="rules" aria-labelledby="rules-h">
   <div class="card-head"><h2 id="rules-h">Rules <span class="badge">Advanced</span></h2></div>
-  <p class="small muted">Penalties tell the scheduler how much to avoid something; the weather limits decide when an outdoor session counts as a bad idea, and the thresholds when the plan adapts. The defaults suit most athletes.</p>
+  <p class="small muted">Penalties tell the scheduler how much to avoid something; thresholds decide when the plan adapts. The defaults suit most athletes.</p>
   <details class="disclosure rules-group" open>
     <summary class="disclosure-head"><span>Scheduling penalties</span><i class="i i-chevron-down" aria-hidden="true"></i></summary>
     <div class="disclosure-body table-wrap">
-      <p class="hint">Higher means the scheduler tries harder to avoid it. Dropping a session costs 15–100, so these rarely drop one.</p>
       <table class="table rule-table">
         <tbody>
         {% for key, label in penalty_fields.items() %}
           <tr><td><label for="pen-{{ key }}">{{ label }}</label></td><td class="num"><input class="input" form="settings-form" id="pen-{{ key }}" type="number" min="0" max="50" name="pen_{{ key }}" value="{{ s.penalties[key] }}"></td></tr>
+          {% if key == "third_session" %}
+          <tr><td><label for="max-sessions">Most sessions in a day, other activities included</label></td><td class="num"><input class="input" form="settings-form" id="max-sessions" type="number" min="1" max="4" name="max_sessions_per_day" value="{{ s.max_sessions_per_day }}"></td></tr>
+          {% endif %}
         {% endfor %}
         </tbody>
       </table>
@@ -352,7 +359,7 @@
       </table>
     </div>
   </details>
-  <div class="set-foot"><button class="btn btn-primary btn-sm" form="settings-form">Save</button></div>
+  <div class="set-foot"><button class="btn btn-sm btn-quiet" form="settings-form" name="rules_reset" value="1">Reset to defaults</button><button class="btn btn-primary btn-sm" form="settings-form">Save</button></div>
 </section>
 {% include "_personal_data.html" %}
 </div>

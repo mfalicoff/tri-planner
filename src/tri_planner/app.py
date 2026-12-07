@@ -813,16 +813,16 @@ def adaptation_from_form(current: Settings, form) -> AdaptationThresholds:
 
 
 PENALTY_LABELS = {
+    "key_after_game": "Key session the day after a hard other activity",
     "hard_back_to_back": "Hard days back to back",
-    "hard_with_long": "A hard session on the same day as a long one",
-    "key_after_game": "A key session the day after a hard other activity",
-    "long_on_weekday": "A long session on a weekday",
     "strength_on_easy_day": "Strength on an easy day",
-    "third_session": "A third session in one day",
-    "shortened": "A long session shortened to 80%",
-    "indoor": "A run or ride moved indoors",
-    "long_run_indoor": "A long run moved indoors",
-    "moved": "A session moved from where the last solve put it",
+    "long_on_weekday": "Long session on a weekday",
+    "third_session": "Third session in a day",
+    "indoor": "Session moved indoors",
+    "long_run_indoor": "Long run moved indoors",
+    "moved": "Session moved from the last plan",
+    "hard_with_long": "Hard session on the same day as a long one",
+    "shortened": "Long session shortened to 80%",
 }
 
 WEATHER_LABELS = {
@@ -1035,9 +1035,12 @@ def settings_from_form(
 
     activities = activities_from_form(current, form)
 
-    penalties = Penalties(**{k: int(form[f"pen_{k}"]) for k in PENALTY_LABELS})
-    weather = weather_from_form(current, form)
-    adapt = adaptation_from_form(current, form)
+    if "rules_reset" in form:  # Rules' Reset to defaults: the penalties, weather limits and adaptation thresholds
+        penalties, weather, adapt = Penalties(), WeatherThresholds(), AdaptationThresholds()
+    else:
+        penalties = Penalties(**{k: int(form[f"pen_{k}"]) for k in PENALTY_LABELS})
+        weather = weather_from_form(current, form)
+        adapt = adaptation_from_form(current, form)
 
     dated = settings_with_dates(current, form, today)
     kind, custom_legs = dated.race_type, dated.custom_legs_km

@@ -122,6 +122,20 @@ def test_saving_settings_re_solves_the_season(client):
     assert schedule.at(2, "pm").label == "Hockey game"
 
 
+def test_rules_reset_to_defaults(client):
+    form = _settings_form(client)
+    form.update({"pen_hard_back_to_back": "40", "wx_wind_kmh": "99", "max_sessions_per_day": "2"})
+    client.post("/settings", data=form)
+    s = client.app.state.store.settings()
+    assert s.penalties.hard_back_to_back == 40 and s.weather.wind_kmh == 99
+    r = client.post("/settings", data={**form, "rules_reset": "1"})
+    assert r.status_code == 200 and "Reset to defaults" in r.text
+    s = client.app.state.store.settings()
+    assert s.penalties == Settings().penalties and s.weather == Settings().weather
+    assert s.adaptation == Settings().adaptation
+    assert s.max_sessions_per_day == 2  # not a penalty: kept
+
+
 def test_adding_editing_and_deleting_activities_in_settings(client):
     r = client.get("/settings")
     assert "Other activities" in r.text and "Hockey game" in r.text and "Loads legs" in r.text

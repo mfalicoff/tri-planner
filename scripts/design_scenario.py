@@ -17,6 +17,7 @@ clock there).
 from __future__ import annotations
 
 import json
+import os
 import random
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -705,6 +706,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
     from argon2 import PasswordHasher
 
     scenario = SCENARIOS[variant]
+    # A server secret, as on the instance the mockups draw: Settings can save keys. Not a real secret.
+    os.environ.setdefault("TRI_PLANNER_SECRET_KEY", "design-scenario-server-secret-not-a-real-one")
     store = Store(path)
     health_import.ensure_tables(store)
     s = settings()
@@ -785,16 +788,15 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
 
     expires = date(2027, 11, 30) if variant != "key-expiring" else today + timedelta(days=14)
     store.save_secret(garmin.KEY_NAME, "design-scenario-not-a-key", "7c2e", expires)
-    sync_at = now.replace(minute=0) if variant != "sync-failing" else _at(today, 11)
-    _job(
-        store,
-        garmin.JOB,
-        sync_at,
-        ok=variant != "sync-failing",
-        error="Garmin refused the key (401)." if variant == "sync-failing" else None,
-    )
+    if variant == "sync-failing":  # good until yesterday 21:00, then three failed tries from 9:00
+        _job(store, garmin.JOB, _at(today - timedelta(days=1), 21))
+        refused = "Garmin refused the key (401). The key may have been revoked or replaced in Garmin Connect."
+        for hour in (9, 10, 11):
+            _job(store, garmin.JOB, _at(today, hour), ok=False, error=refused)
+    else:
+        _job(store, garmin.JOB, now.replace(minute=0))
     _watch(store, today)
-    _job(store, weather.FORECAST_JOB, _at(today, 6))
+    _job(store, weather.FORECAST_JOB, _at(today, 9 if variant == "sync-failing" else 6))
     _job(store, weather.REPLAN_JOB, _at(today - timedelta(days=1), 18))
     store.set_state(weather.STATE_KEY, _forecast(today, now).to_json())
 
@@ -827,6 +829,12 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
                 (health_import.TOKEN_NAME, "0" * 64, "3f9a", _at(date(2027, 1, 18), 20).isoformat()),
             )
         store.set_state(health_import._last_received_key(), _at(today, 7, 10).isoformat())
+        # Settings' MacroFactor line: "Last import Feb 14: Jan 1 – Feb 14, 31 workouts" (the record only)
+        from tri_planner import macrofactor
+
+        at = _at(date(2027, 2, 14), 20).isoformat()
+        last_import = {"at": at, "source": "macrofactor", "first": "2027-01-01", "last": "2027-02-14", "workouts": 31}
+        store.set_state(macrofactor.STATE_KEY, json.dumps({**last_import, "days": 45}))
     store.close()
     return scenario
 
