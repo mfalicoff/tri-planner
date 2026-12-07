@@ -24,7 +24,7 @@ def test_home_opens_today_and_week_the_current_week(client):
     r = client.get("/week", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/week/2027-01-04"
     r = client.get("/week/2027-01-04")
-    assert r.status_code == 200 and "Week 5: Base" in r.text
+    assert r.status_code == 200 and "Week 5 · Base" in r.text
 
 
 def test_pages_load(client):

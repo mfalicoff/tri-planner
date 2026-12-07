@@ -25,7 +25,7 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/sync_status.py` | Settings' Sync status panel: each job's last and next run in words |
 | `src/tri_planner/weather.py` | The Open-Meteo forecast (coordinates only, every 3 hours), slot penalties from the weather thresholds, the week's forecast per day, and the 6 pm re-plan of the next 3 days |
 | `src/tri_planner/jobs.py` | Background jobs run inside the app (syncs, the evening re-solve) and their JSON status at `/api/jobs` |
-| `src/tri_planner/app.py`, `templates/`, `static/` | Web pages; `static/tokens.css` and `static/fonts/` are copies of the design system in `docs/design/` (a test keeps them the same) |
+| `src/tri_planner/app.py`, `templates/`, `static/` | Web pages. `templates/base.html` is the app chrome every signed-in page extends (header, Settings, the main tabs). `static/tokens.css` and `static/fonts/` are copies of the design system in `docs/design/` (a test keeps them the same) and the stylesheet of every page; `static/app.css` adds the few shared extras, and each page has its own stylesheet (`week.css`, `season.css`, `settings.css`, `today.css`, `nutrition.css`, `setup.css`) |
 | `tests/` | pytest; `tests/rules.py` checks every hard rule on a solved week |
 | `.github/workflows/` | CI: `tests.yml` (lint, format check, pytest) and `pr-title.yml` (Conventional Commit titles, checked by `scripts/pr_title.py`) |
 | `docs/development/agents/` | The agent pipeline ([README](docs/development/agents/README.md)) |

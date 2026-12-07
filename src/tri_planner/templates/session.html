@@ -1,9 +1,10 @@
 {# Session details (docs/design/screens/session.html): the workout with its zone targets and profile, when and where,
    why it was placed there, and planned against done once done. #}
-{% extends "_app.html" %}
+{% extends "base.html" %}
 {% import "_session_parts.html" as parts with context %}
 {% set tab = "week" %}
 {% set c = card %}
+{% block styles %}<link rel="stylesheet" href="/static/today.css">{% endblock %}
 {% block title %}{{ c.name }} · Tri Planner{% endblock %}
 
 {% macro workout_card() -%}
@@ -14,12 +15,14 @@
 </section>
 {%- endmacro %}
 
-{% block content %}
+{% block head %}
 {% if back == "today" %}
 <a class="back" href="/today"><i class="i i-chevron-left" aria-hidden="true"></i>Today</a>
 {% else %}
 <a class="back" href="/week/{{ week.start.isoformat() }}"><i class="i i-chevron-left" aria-hidden="true"></i>Week {{ week.number }}</a>
 {% endif %}
+{% endblock %}
+{% block content %}
 <div class="hero s-{{ c.sport }}{% if c.hard %} is-hard{% endif %}">
   <span class="sport-icon"><i class="i i-{{ c.icon }}" aria-hidden="true"></i></span>
   <div>

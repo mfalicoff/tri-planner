@@ -2,7 +2,7 @@
 {% set expiry = garmin_expiry() %}
 {% if expiry %}
 {% set on = expiry.expires_on.strftime("%B") ~ " " ~ expiry.expires_on.day %}
-<div class="oa oa-banner">
+<div class="banner-slot">
   <div class="banner {{ 'banner-bad' if expiry.expired else 'banner-warn' }}" role="status">
     <i class="i i-alert" aria-hidden="true"></i>
     <div class="banner-body">

@@ -4,7 +4,7 @@
 {% macro long_date(d) %}{{ d.strftime("%B") }} {{ d.day }}, {{ d.year }}{% endmacro %}
 
 {% if failing %}
-<div class="oa oa-banner">
+<div class="banner-slot">
   <div class="banner banner-bad" role="status">
     <i class="i i-alert" aria-hidden="true"></i>
     <div class="banner-body">
@@ -15,7 +15,7 @@
 </div>
 {% endif %}
 
-<section class="oa oa-card set" id="sources" aria-labelledby="src-h">
+<section class="card set" id="sources" aria-labelledby="src-h">
   <div class="card-head"><h2 id="src-h">Data sources</h2><span class="muted small">All optional</span></div>
 
   <div class="source">
@@ -132,7 +132,7 @@
   <script src="/static/copy.js" defer></script>
 </section>
 
-<section class="oa oa-card set flush" id="sync" aria-labelledby="sync-h">
+<section class="card set flush" id="sync" aria-labelledby="sync-h">
   <div class="card-head"><h2 id="sync-h">Sync status</h2></div>
   <div class="table-wrap">
     <table class="table">

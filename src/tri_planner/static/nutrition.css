@@ -21,8 +21,6 @@
 .key .dt.under { border: 2px solid var(--bad); }
 .key .dt.weighed { background: var(--muted); }
 .key .ln { width: 18px; border-top: 2.5px solid var(--accent); }
-.page > .banner { margin-bottom: var(--s4); }
-.page > .oa-banner .banner { margin-bottom: var(--s4); }
 .stats.top { margin-bottom: var(--s4); }
 .stats.top .card { padding: var(--s3) var(--s4); }
 .stats.targets { margin-top: var(--s3); }

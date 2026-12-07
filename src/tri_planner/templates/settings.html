@@ -1,19 +1,47 @@
 {% extends "base.html" %}
+{% set tab = "settings" %}
+{% block styles %}<link rel="stylesheet" href="/static/settings.css"><script src="/static/settings-nav.js" defer></script>{% endblock %}
 {% block title %}Settings · Tri Planner{% endblock %}
-{% block content %}
-<h1>Settings</h1>
-<p class="muted">Changing a setting re-plans the weeks not done yet. Finished weeks stay as they were.</p>
-{% if saved %}<p class="notice good">Saved. The remaining weeks were re-solved.</p>{% endif %}
-{% if error %}<p class="notice bad">Not saved: {{ error }}</p>{% endif %}
-<div class="oa setup-again">
-  <form method="post" action="/setup/restart"><button class="btn btn-sm">Run the setup again</button></form>
-  <form method="post" action="/sign-out"><button class="btn btn-sm btn-quiet">Sign out</button></form>
-  <span class="small muted">Answers you don't change stay as they are.</span>
+{% block head %}
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p>Changing a setting re-plans the weeks not done yet. Finished weeks stay as they were.</p>
+  </div>
+  <div class="cluster">
+    <form method="post" action="/setup/restart"><button class="btn btn-sm"><i class="i i-refresh" aria-hidden="true"></i>Run setup again</button></form>
+    <form method="post" action="/sign-out"><button class="btn btn-sm btn-quiet">Sign out</button></form>
+  </div>
 </div>
+{% endblock %}
+{% block content %}
+<div class="settings-layout">
+  <nav class="side-nav" aria-label="Settings sections">
+    <ul>
+      <li class="group">Plan</li>
+      <li><a href="#race" aria-current="true">Race</a></li>
+      <li><a href="#training">Hours and sports</a></li>
+      <li><a href="#thresholds">Thresholds and zones</a></li>
+      <li><a href="#strength">Strength</a></li>
+      <li class="group">Your week</li>
+      <li><a href="#routine">Weekly routine</a></li>
+      <li><a href="#facilities">Facilities and equipment</a></li>
+      <li><a href="#other">Other activities</a></li>
+      <li><a href="#location">Location and units</a></li>
+      <li class="group">Data</li>
+      <li><a href="#sources">Data sources</a></li>
+      <li><a href="#sync">Sync status</a></li>
+      <li><a href="#rules">Rules (Advanced)</a></li>
+      <li><a href="#data">Export and delete</a></li>
+    </ul>
+  </nav>
 
-<form method="post" action="/settings" class="settings">
-  <fieldset class="set" id="race">
-    <legend>Race</legend>
+<div class="stack">
+{% if saved %}<p class="notice good" role="status">Saved. The remaining weeks were re-solved.</p>{% endif %}
+{% if error %}<p class="notice bad" role="alert">Not saved: {{ error }}</p>{% endif %}
+<form method="post" action="/settings" class="settings" id="settings-form">
+  <section class="card set" id="race" aria-labelledby="race-h">
+    <div class="card-head"><h2 id="race-h">Race</h2></div>
     <div class="form-grid">
       <div class="field full"><span class="label" id="race-type-label">Distance</span>
         <div class="seg" role="radiogroup" aria-labelledby="race-type-label">
@@ -34,10 +62,10 @@
       <div class="field"><label for="race-date">Date</label><input class="input" id="race-date" type="date" name="race_date" value="{{ s.race_date.isoformat() }}"></div>
       <div class="field"><label for="race-goal">Goal time <span class="muted">(optional)</span></label><input class="input short" id="race-goal" name="goal_time" placeholder="h:mm:ss" value="{{ format_goal(s.goal_seconds) }}"></div>
     </div>
-    <div class="set-foot"><button class="primary">Save</button></div>
-  </fieldset>
+    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+  </section>
 
-  <section class="oa oa-card set" id="training" aria-labelledby="training-h">
+  <section class="card set" id="training" aria-labelledby="training-h">
     <div class="card-head"><h2 id="training-h">Hours and sports</h2></div>
     <div class="form-grid">
       <div class="field"><label for="start">Training starts</label><input class="input" id="start" type="date" name="plan_start" value="{{ s.plan_start.isoformat() }}" aria-describedby="start-hint">
@@ -91,7 +119,7 @@
   </section>
   <script src="/static/phases.js" defer></script>
 
-  <section class="oa oa-card set" id="thresholds" aria-labelledby="thr-h">
+  <section class="card set" id="thresholds" aria-labelledby="thr-h">
     <input type="hidden" name="thresholds_shown" value="1">
     <div class="card-head"><h2 id="thr-h">Thresholds and zones</h2>{% if thresholds_note %}<span class="muted small">{{ thresholds_note }}</span>{% endif %}</div>
     <div class="form-grid">
@@ -118,7 +146,7 @@
     <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
   </section>
 
-  <section class="oa oa-card set" id="strength" aria-labelledby="str-h">
+  <section class="card set" id="strength" aria-labelledby="str-h">
     <div class="card-head"><h2 id="str-h">Strength</h2></div>
     <div class="form-grid">
       <div class="field"><label for="strength-sessions">Sessions a week</label>
@@ -136,14 +164,14 @@
   </section>
   <script src="/static/split.js" defer></script>
 
-  <section class="oa oa-card set" id="routine" aria-labelledby="rt-h">
+  <section class="card set" id="routine" aria-labelledby="rt-h">
     <div class="card-head"><h2 id="rt-h">Weekly routine</h2></div>
-    <p class="small muted oa-lead">Free minutes in each slot of a usual week. Each week can still change on the Week page.</p>
+    <p class="small muted card-lead">Free minutes in each slot of a usual week. Each week can still change on the Week page.</p>
     {% with settings_page = true, unit = " min" %}{% include "_routine.html" %}{% include "_routine_actions.html" %}{% endwith %}
     <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
   </section>
 
-  <section class="oa oa-card set" id="facilities" aria-labelledby="fac-h">
+  <section class="card set" id="facilities" aria-labelledby="fac-h">
     <div class="card-head"><h2 id="fac-h">Facilities and equipment</h2></div>
     <div class="table-wrap">
       <table class="table">
@@ -173,23 +201,23 @@
     <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
   </section>
 
-  <section class="oa oa-card" id="other" aria-labelledby="oth-h">
+  <section class="card" id="other" aria-labelledby="oth-h">
     <div class="card-head"><h2 id="oth-h">Other activities</h2></div>
-    <p class="small muted oa-lead">Sports and commitments the week is planned around. Hard ones count as hard days.</p>
+    <p class="small muted card-lead">Sports and commitments the week is planned around. Hard ones count as hard days.</p>
     {% set day_full = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] %}
     {% for a in s.activities %}
       {% set i = loop.index0 %}
       {% set p = "act_" ~ i %}
       <div class="activity">
         <input type="hidden" name="{{ p }}_id" value="{{ a.id }}">
-        <details class="oa-edit">
+        <details class="act-edit">
           <summary class="spread"><span class="strong">{{ a.name }}</span><span class="btn btn-sm btn-quiet"><i class="i i-edit" aria-hidden="true"></i>Edit</span></summary>
-          <div class="oa-fields">
+          <div class="act-fields">
             <label>Name <input name="{{ p }}_name" value="{{ a.name }}" maxlength="60" required></label>
             <label>Intensity <select name="{{ p }}_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v == a.intensity %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
             <label>Usual length (min) <input type="number" min="15" max="600" step="5" name="{{ p }}_minutes" value="{{ a.minutes }}"></label>
             <label class="check"><input type="checkbox" name="{{ p }}_legs"{% if a.legs %} checked{% endif %}> Loads legs (never the day before a long session)</label>
-            <div class="oa-times">
+            <div class="act-times">
               <span class="small muted">Usual times</span>
               {% for t in a.times %}
                 {% set q = p ~ "_time_" ~ loop.index0 %}
@@ -224,9 +252,9 @@
     {% else %}
       <p class="small muted">None yet. Add hockey, climbing, coaching or a fixed family evening, and the plan works around it.</p>
     {% endfor %}
-    <details id="oa-new">
+    <details id="act-new">
       <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add</summary>
-      <div class="oa-fields">
+      <div class="act-fields">
         <span class="strong">New activity</span>
         <label>Name <input name="act_new_name" maxlength="60" placeholder="Climbing"></label>
         <label>Intensity <select name="act_new_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v.value == "moderate" %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
@@ -240,7 +268,7 @@
     </details>
   </section>
 
-  <section class="oa oa-card set" id="location" aria-labelledby="loc-h">
+  <section class="card set" id="location" aria-labelledby="loc-h">
     <div class="card-head"><h2 id="loc-h">Location and units</h2></div>
     <div class="form-grid">
       <div class="field"><label for="place">Place, for the forecast</label><input class="input" id="place" name="place" maxlength="120" value="{{ s.location.name if s.location else '' }}" placeholder="Town or city" autocomplete="off">
@@ -269,33 +297,55 @@
     <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
   </section>
 
-  <fieldset>
-    <legend>Rule penalties</legend>
-    <p class="muted">How much the solver avoids each trade-off. Higher means it tries harder. Dropping a session costs 15–100, so these rarely drop one.</p>
-    {% for key, label in penalty_fields.items() %}
-      <label>{{ label }} <input type="number" min="0" max="50" name="pen_{{ key }}" value="{{ s.penalties[key] }}"></label>
-    {% endfor %}
-  </fieldset>
-
-  <fieldset>
-    <legend>Weather</legend>
-    <p class="muted">Penalties apply to outdoor runs and rides in the hours of the forecast that cross them, and count half more than 3 days ahead.</p>
-    {% for key, label in weather_fields.items() %}
-      <label>{{ label }} <input type="number" step="any" name="wx_{{ key }}" value="{{ weather_value(key) }}"></label>
-    {% endfor %}
-  </fieldset>
-
-  <fieldset>
-    <legend>When the plan adapts</legend>
-    <p class="muted">After each sync the plan adapts to missed sessions, readiness, fatigue, a fast ramp and under-fuelling. Every change shows on the week page with its reason and Undo.</p>
-    {% for key, label in adapt_fields.items() %}
-      <label>{{ label }} <input type="number" step="any" name="ad_{{ key }}" value="{{ "%g"|format(s.adaptation[key]) }}"></label>
-    {% endfor %}
-  </fieldset>
-
-  <button class="primary">Save and re-solve</button>
 </form>
 
 {% include "_sources.html" %}
+
+<section class="card set" id="rules" aria-labelledby="rules-h">
+  <div class="card-head"><h2 id="rules-h">Rules <span class="badge">Advanced</span></h2></div>
+  <p class="small muted">Penalties tell the scheduler how much to avoid something; the weather limits decide when an outdoor session counts as a bad idea, and the thresholds when the plan adapts. The defaults suit most athletes.</p>
+  <details class="disclosure rules-group" open>
+    <summary class="disclosure-head"><span>Scheduling penalties</span><i class="i i-chevron-down" aria-hidden="true"></i></summary>
+    <div class="disclosure-body table-wrap">
+      <p class="hint">Higher means the scheduler tries harder to avoid it. Dropping a session costs 15–100, so these rarely drop one.</p>
+      <table class="table rule-table">
+        <tbody>
+        {% for key, label in penalty_fields.items() %}
+          <tr><td><label for="pen-{{ key }}">{{ label }}</label></td><td class="num"><input class="input" form="settings-form" id="pen-{{ key }}" type="number" min="0" max="50" name="pen_{{ key }}" value="{{ s.penalties[key] }}"></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  <details class="disclosure rules-group">
+    <summary class="disclosure-head"><span>Weather limits</span><i class="i i-chevron-down" aria-hidden="true"></i></summary>
+    <div class="disclosure-body table-wrap">
+      <p class="hint">Penalties apply to outdoor runs and rides in the hours of the forecast that cross them, and count half more than 3 days ahead.</p>
+      <table class="table rule-table">
+        <tbody>
+        {% for key, label in weather_fields.items() %}
+          <tr><td><label for="wx-{{ key }}">{{ label }}</label></td><td class="num"><input class="input" form="settings-form" id="wx-{{ key }}" type="number" step="any" name="wx_{{ key }}" value="{{ weather_value(key) }}"></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  <details class="disclosure rules-group">
+    <summary class="disclosure-head"><span>When the plan adapts</span><i class="i i-chevron-down" aria-hidden="true"></i></summary>
+    <div class="disclosure-body table-wrap">
+      <p class="hint">After each sync the plan adapts to missed sessions, readiness, fatigue, a fast ramp and under-fuelling. Every change shows on the week page with its reason and Undo.</p>
+      <table class="table rule-table">
+        <tbody>
+        {% for key, label in adapt_fields.items() %}
+          <tr><td><label for="ad-{{ key }}">{{ label }}</label></td><td class="num"><input class="input" form="settings-form" id="ad-{{ key }}" type="number" step="any" name="ad_{{ key }}" value="{{ "%g"|format(s.adaptation[key]) }}"></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  <div class="set-foot"><button class="btn btn-primary btn-sm" form="settings-form">Save</button></div>
+</section>
 {% include "_personal_data.html" %}
+</div>
+</div>
 {% endblock %}

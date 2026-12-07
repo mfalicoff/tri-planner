@@ -257,7 +257,7 @@ def test_delete_and_reset_are_refused_from_other_sites(full):
 
 def test_settings_shows_export_and_delete_and_sign_out(full):
     page = full.get("/settings").text
-    assert 'class="oa oa-card set danger-zone" id="data"' in page and "Export and delete" in page
+    assert 'class="card set danger-zone" id="data"' in page and "Export and delete" in page
     assert 'href="/settings/data/export"' in page
     assert 'href="/settings/data/delete"' in page and 'href="/settings/data/reset"' in page
     assert '<form method="post" action="/sign-out">' in page
@@ -360,5 +360,5 @@ def test_the_data_card_has_the_danger_border():
 
     import tri_planner
 
-    css = (Path(tri_planner.__file__).parent / "static" / "style.css").read_text()
-    assert ".oa-card.danger-zone { border-color: color-mix(in srgb, var(--oa-bad) 35%, var(--oa-line)); }" in css
+    css = (Path(tri_planner.__file__).parent / "static" / "settings.css").read_text()
+    assert ".danger-zone { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }" in css

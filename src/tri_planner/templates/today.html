@@ -1,8 +1,9 @@
 {# Today (docs/design/screens/today.html): the day's sessions by slot with their targets, readiness, fuelling when
    it exists, and tomorrow. #}
-{% extends "_app.html" %}
+{% extends "base.html" %}
 {% import "_session_parts.html" as parts with context %}
 {% set tab = "today" %}
+{% block styles %}<link rel="stylesheet" href="/static/today.css">{% endblock %}
 {% block title %}Today · Tri Planner{% endblock %}
 
 {% macro readiness_card(r) -%}
@@ -32,14 +33,15 @@
 </section>
 {%- endmacro %}
 
-{% block content %}
+{% block head %}
 <div class="page-head">
   <div>
     <h1>Today</h1>
     <p>{{ date }}{% if week %} · Week {{ week.number }} of {{ total_weeks }}, {{ week.phase.value }}{% if week.race_week %}, race week{% elif week.recovery %}, recovery week{% endif %}{% endif %}</p>
   </div>
 </div>
-
+{% endblock %}
+{% block content %}
 {% for name in missed %}
 <div class="banner banner-warn" style="margin-bottom: var(--s4)">
   <i class="i i-x" aria-hidden="true"></i>

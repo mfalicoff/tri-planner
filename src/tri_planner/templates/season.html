@@ -1,6 +1,8 @@
 {% extends "base.html" %}
+{% set tab = "season" %}
+{% block styles %}<link rel="stylesheet" href="/static/season.css">{% endblock %}
 {% block title %}Season · Tri Planner{% endblock %}
-{% block content %}
+{% block head %}
 <div class="race-head">
   <div>
     <h1>{{ settings.race_name }}</h1>
@@ -8,15 +10,17 @@
   </div>
   {% if days_to_race >= 0 %}
   <div class="countdown">
-    <div class="value">{{ days_to_race }} <span class="muted">{{ "day" if days_to_race == 1 else "days" }}</span></div>
+    <div class="value">{{ days_to_race }} <span class="muted unit">{{ "day" if days_to_race == 1 else "days" }}</span></div>
     {% if current %}<p class="small muted">Week {{ current.number }} of {{ rows|length }}</p>{% endif %}
   </div>
   {% endif %}
 </div>
-<p class="muted">{{ rows|length }} weeks from {{ settings.plan_start.strftime("%B %-d, %Y") }}.
+{% endblock %}
+{% block content %}
+<p class="muted season-lead">{{ rows|length }} weeks from {{ settings.plan_start.strftime("%B %-d, %Y") }}.
   Weekly triathlon hours, not counting strength and other activities.</p>
 
-<section class="oa oa-card season-phases" aria-labelledby="phases-h">
+<section class="card season-phases" aria-labelledby="phases-h">
   <div class="card-head"><h3 id="phases-h">Phases</h3><span class="muted small">Recovery every 4th week</span></div>
   <div class="timeline desktop-only">
   {% for p in phases %}
@@ -36,23 +40,25 @@
   {% if next_test %}<p class="small muted phone-only next-test">Next test week: week {{ next_test.number }} ({{ next_test.start.strftime("%B") }} {{ next_test.start.day }}): swim CSS, 20-minute bike, 30-minute run.</p>{% endif %}
 </section>
 
+<section class="card flush season-weeks" aria-labelledby="weeks-h">
+<div class="card-head"><h3 id="weeks-h">Weekly hours</h3>{% if tracked and planned_past %}<span class="muted small">{{ "%.0f"|format(done_past) }} of {{ "%.0f"|format(planned_past) }} h done in past weeks</span>{% endif %}</div>
 {% if tracked %}
 <div class="season-done">
   <span class="legend muted"><span class="key">Done</span><span class="key planned">Target</span></span>
-  {% if planned_past %}<span class="muted">{{ "%.0f"|format(done_past) }} of {{ "%.0f"|format(planned_past) }} h done in past weeks</span>{% endif %}
 </div>
 {% endif %}
-<table class="season">
-  <thead><tr><th>Week</th><th>Starts</th><th>Phase</th><th class="num">Target</th><th class="num">Planned</th>{% if tracked %}<th class="num">Done</th>{% endif %}<th class="bar-col"></th></tr></thead>
+<div class="table-wrap">
+<table class="table season">
+  <thead><tr><th>Week</th><th class="wide">Starts</th><th>Phase</th><th class="num wide">Target</th><th class="num">Planned</th>{% if tracked %}<th class="num">Done</th>{% endif %}<th class="bar-col"></th></tr></thead>
   <tbody>
   {% for r in rows %}
     {% set w = r.week %}
     <tr class="{% if r.current %}current{% endif %}{% if r.past %} past{% endif %}">
       <td><a href="/week/{{ w.start.isoformat() }}">{{ w.number }}</a></td>
-      <td>{{ w.start.strftime("%b %-d") }}</td>
-      <td>{{ w.phase.value }}{% if w.recovery %} <em class="tag">recovery</em>{% endif %}{% if w.test %} <em class="tag">test</em>{% endif %}{% if w.race_week %} <em class="tag race">race</em>{% endif %}</td>
-      <td class="num">{{ "%g"|format(w.hours) }} h</td>
-      <td class="num">{% if r.planned is not none %}{{ "%.1f"|format(r.planned) }} h{% if r.dropped %} <em class="tag warn">{{ r.dropped }} dropped</em>{% endif %}{% elif r.past %}<span class="muted">Past, not planned</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+      <td class="wide">{{ w.start.strftime("%b %-d") }}</td>
+      <td>{{ w.phase.value }}{% if w.recovery %} <span class="badge">Recovery</span>{% endif %}{% if w.test %} <span class="badge badge-outline">Test</span>{% endif %}{% if w.race_week %} <span class="badge badge-key">Race</span>{% endif %}</td>
+      <td class="num wide">{{ "%g"|format(w.hours) }} h</td>
+      <td class="num">{% if r.planned is not none %}{{ "%.1f"|format(r.planned) }} h{% if r.dropped %} <span class="badge badge-warn">{{ r.dropped }} dropped</span>{% endif %}{% elif r.past %}<span class="muted">Past, not planned</span>{% else %}<span class="muted">–</span>{% endif %}</td>
       {% if tracked %}<td class="num">{% if r.done is not none %}{{ "%.1f"|format(r.done) }} h{% else %}<span class="muted">–</span>{% endif %}</td>{% endif %}
       <td class="bar-col"><div class="bar{% if w.recovery %} light{% endif %}{% if w.race_week %} race{% endif %}" style="width: {{ (w.hours / max_hours * 100)|round(1) }}%"></div>
         {%- if r.done %}<div class="bar-done" style="width: calc((100% - 20px) * {{ [r.done / max_hours, 1]|min|round(3) }})"></div>{% endif %}</td>
@@ -60,7 +66,9 @@
   {% endfor %}
   </tbody>
 </table>
-<section class="oa oa-card load-card" aria-labelledby="load-h">
+</div>
+</section>
+<section class="card load-card" aria-labelledby="load-h">
   <div class="card-head"><h3 id="load-h">Fitness, fatigue and form</h3><span class="muted small">Training stress, daily</span></div>
   {% if load.today %}
   <div class="load-now">
@@ -80,7 +88,7 @@
   <p class="small muted load-note">Projected race-day fitness {{ load.race.fitness|round|int }} and form {{ signed(load.race.form) }}.{% if not load.has_activities %} No activities synced yet, so fitness starts at zero: <a href="/settings#sources">connect Garmin</a> to count what you've done.{% endif %}</p>
 </section>
 
-<section class="oa oa-card race-estimate" aria-labelledby="split-h">
+<section class="card race-estimate" aria-labelledby="split-h">
   <div class="card-head"><h3 id="split-h">Race estimate</h3>{% if estimate.badge %}<span class="badge badge-{{ estimate.badge[0] }}">{{ estimate.badge[1] }}</span>{% endif %}</div>
   <div class="estimate-grid">
     <div class="table-wrap">
