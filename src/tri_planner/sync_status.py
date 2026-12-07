@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
 
-from .jobs import JobRunner
+from .jobs import WORDED_ERRORS, JobRunner
 from .store import JobRun
 
 JOB_LABELS = {
@@ -17,9 +17,6 @@ JOB_LABELS = {
 
 # Jobs that also run as soon as there is work: their next run reads "after a change, or 6:00 tomorrow".
 RUNS_AFTER_A_CHANGE = ("send-workouts",)
-
-# Exceptions whose message is already written for the athlete: shown without the exception's name.
-WORDED_ERRORS = ("GarminSyncError: ", "SecretError: ", "SendError: ", "StopSending: ")
 
 
 def when(t: datetime, now: datetime, tz: tzinfo) -> str:
@@ -39,12 +36,14 @@ def when(t: datetime, now: datetime, tz: tzinfo) -> str:
 
 
 def error_text(error: str | None) -> str | None:
+    """A failed run in words. A worded error is the job's own message; anything else went wrong inside Tri Planner
+    (a database error, a bug), not at the source the job reads, so it doesn't read as the source's fault."""
     if error is None:
         return None
-    for prefix in WORDED_ERRORS:
-        if error.startswith(prefix):
-            return error[len(prefix) :]
-    return error
+    name, _, message = error.partition(": ")
+    if name in WORDED_ERRORS and message:
+        return message
+    return f"Stopped on an error inside Tri Planner ({name}), not at the source. The next run tries again."
 
 
 @dataclass(frozen=True)

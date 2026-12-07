@@ -165,8 +165,9 @@ every hour. **Settings → Sync status** lists each background job's last and ne
 
 **When the key expires.** Two weeks before, a banner on every page says when, with **Remind me in 3 days**, and
 the Garmin row shows **Key expires soon**. Create a new key in Garmin Connect and paste it over the old one;
-syncing works as usual until the day it expires. After that, or if the key is revoked, the sync fails with "Garmin
-refused the key (401)", Garmin shows **Failing** in Settings and a banner says since when. Today's activities and
+syncing works as usual until the day it expires. After that, or if the key is revoked, or not yet registered and
+active in Garmin's developer portal, the sync fails with "Garmin refused the key (401)", Garmin shows **Failing** in
+Settings, the Sync status row gives the same reason and a banner says since when. Today's activities and
 readiness are missing until a new key is saved; the plan keeps working.
 
 Garmin's Personal API only reads, so planned workouts reach the watch another way (next section).
@@ -320,7 +321,7 @@ rule penalties, weather thresholds) is set in the app, under **Settings**.
 | "TRI_PLANNER_SECRET_KEY_FILE names a file that can't be read." | The file is missing, or the container user can't read it (a `chmod 600` file owned by you is unreadable to uid 10001) | `chown 10001` the file (`podman unshare chown` with rootless Podman), then restart |
 | "Set TRI_PLANNER_SECRET_KEY on the server to save a key" | No server secret | Set one, then restart |
 | "A saved secret can't be read: TRI_PLANNER_SECRET_KEY has changed since it was saved." | The secret differs from the one the keys were saved with | Restore the old secret, or paste the keys again |
-| "Garmin refused the key (401)" | The Garmin key expired, was revoked or was replaced | Create a new key in Garmin Connect and paste it |
+| "Garmin refused the key (401)" | The Garmin key expired, was revoked or replaced, or isn't registered and active in Garmin's developer portal yet | Check the key in the developer portal, or create a new one in Garmin Connect and paste it |
 | "intervals.icu refused the API key. Check it in Settings." | Wrong or revoked intervals.icu key | Copy it again from intervals.icu |
 | Health Auto Export gets `401` | Wrong token, or the `Bearer ` prefix is missing | Check the header, or create a new token |
 | Pages fail with an error after a restore | The restored file belongs to another user | Restore through the backup API as above |

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
+from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -203,12 +205,89 @@ class HealthDay:
     sleep_awake_seconds: int | None = None
 
 
+class Rows:
+    """A statement's rows, read while the connection was locked: a cursor read later could see another thread's."""
+
+    def __init__(self, rows: list[tuple], description: tuple | None) -> None:
+        self._rows = rows
+        self.description = description
+
+    def fetchone(self) -> tuple | None:
+        return self._rows.pop(0) if self._rows else None
+
+    def fetchall(self) -> list[tuple]:
+        rows, self._rows = self._rows, []
+        return rows
+
+    def __iter__(self) -> Iterator[tuple]:
+        return iter(self.fetchall())
+
+
+class LockedConnection:
+    """One SQLite connection shared by every thread, used by one thread at a time.
+
+    Background jobs run in a worker thread while pages run in FastAPI's thread pool, so the store is used from
+    several threads at once. Every statement holds one re-entrant lock until its rows are read, and ``with db:``
+    holds it for the whole transaction, so another thread's statements never land inside it. One connection keeps
+    ``:memory:`` stores, ``backup`` and the existing transactions working unchanged; the app is single-user, so
+    waiting on the lock costs nothing that matters.
+    """
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self.connection = connection
+        self.lock = threading.RLock()
+
+    def execute(self, sql: str, parameters: Iterable = ()) -> Rows:
+        with self.lock:
+            cursor = self.connection.execute(sql, parameters)
+            return Rows(cursor.fetchall(), cursor.description)
+
+    def executemany(self, sql: str, parameters: Iterable[Iterable]) -> None:
+        with self.lock:
+            self.connection.executemany(sql, parameters)
+
+    def executescript(self, script: str) -> None:
+        with self.lock:
+            self.connection.executescript(script)
+
+    def commit(self) -> None:
+        with self.lock:
+            self.connection.commit()
+
+    def iterdump(self) -> Iterator[str]:
+        with self.lock:
+            return iter(list(self.connection.iterdump()))
+
+    def backup(self, target: sqlite3.Connection) -> None:
+        with self.lock:
+            self.connection.backup(target)
+
+    def close(self) -> None:
+        with self.lock:
+            self.connection.close()
+
+    def __enter__(self) -> LockedConnection:
+        self.lock.acquire()
+        try:
+            self.connection.__enter__()
+        except BaseException:
+            self.lock.release()
+            raise
+        return self
+
+    def __exit__(self, *exc) -> bool:
+        try:
+            return bool(self.connection.__exit__(*exc))
+        finally:
+            self.lock.release()
+
+
 class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(self.path, check_same_thread=False)
+        self.db = LockedConnection(sqlite3.connect(self.path, check_same_thread=False))
         self.db.executescript(SCHEMA)
         self._migrate()
 

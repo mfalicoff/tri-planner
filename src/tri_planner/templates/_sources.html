@@ -164,6 +164,7 @@
             {% if r.running %}<span class="status status-next"><i class="i i-refresh" aria-hidden="true"></i>Running</span>
             {% elif not r.last %}<span class="status status-planned">Not run yet</span>
             {% elif r.failing %}<span class="status status-missed"><i class="i i-x" aria-hidden="true"></i>{{ r.last_at }} failed</span>
+              {% if r.error %}<div class="xsmall">{{ r.error }}</div>{% endif %}
               <div class="xsmall muted">Last good: {{ r.last_ok_at or "none yet" }}</div>
             {% else %}<span class="status status-done"><i class="i i-check" aria-hidden="true"></i>{{ r.last_at }}</span>{% endif %}
             {% if r.next_at %}<div class="xsmall muted">Next {{ r.next_at }}</div>{% endif %}
