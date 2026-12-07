@@ -30,8 +30,10 @@
 <table class="grid">
   <thead>
     <tr><th></th>
-    {% for d in dates %}<th class="{% if d == today %}today{% endif %}">{{ DAY_NAMES[loop.index0] }}<span>{{ d.strftime("%b %-d") }}</span>
-      {%- set r = readiness.get(d) %}{% if r %}<span class="readiness-row" title="{{ r.title }}. {{ r.reason }}"><span class="dot dot-{{ r.level.value }}" aria-hidden="true"></span>{{ r.level.value|capitalize }}</span>{% endif %}</th>{% endfor %}
+    {% for d in dates %}{% set f = forecasts[loop.index0] %}<th class="{% if d == today %}today{% endif %}">{{ DAY_NAMES[loop.index0] }}<span>{{ d.strftime("%b %-d") }}</span>
+      {#- Readiness under past days and today, the forecast under the days ahead (as in the design). #}
+      {%- set r = readiness.get(d) %}{% if r %}<span class="readiness-row" title="{{ r.title }}. {{ r.reason }}"><span class="dot dot-{{ r.level.value }}" aria-hidden="true"></span>{{ r.level.value|capitalize }}</span>
+      {%- elif f %}<span class="wx oa"><i class="i i-{{ f.icon }}{% if f.bad %} bad{% endif %}" aria-hidden="true"></i>{{ f.text }}</span>{% endif %}</th>{% endfor %}
     </tr>
   </thead>
   <tbody>
@@ -43,7 +45,7 @@
         <td>
         {% if item and is_placement(item) %}
           {% set s = item.session %}{% set r = actuals.session(item) %}
-          <div class="card sport-{{ s.sport.value }}{% if s.hard %} hard{% endif %}{% if r.done %} is-done{% elif r.status %} is-missed{% endif %}">
+          <div class="card sport-{{ s.sport.value }}{% if s.hard %} hard{% endif %}{% if r.done %} is-done{% elif r.status %} is-missed{% endif %}{% if item.weather_change %} is-changed{% endif %}">
             <strong>{{ s.name }}</strong>
             <span>{{ item.minutes }} min{% if s.hard %} · hard{% elif s.intensity.value == "moderate" %} · moderate{% endif %}</span>
             <span class="tags">
@@ -51,6 +53,7 @@
               {% if moved_indoors(item) %}<em>indoor</em>{% endif %}
               {% if item.shortened %}<em>shortened</em>{% endif %}
             </span>
+
             {{ status(r) }}
           </div>
         {% elif item and is_fixed(item) %}
@@ -94,6 +97,14 @@
 {% endif %}
 
 <section class="panels">
+  {% if weather_changes %}
+  <section class="oa oa-card changes" aria-labelledby="changes-h">
+    <div class="card-head"><h3 id="changes-h">Changes the app made</h3></div>
+    {% for p in weather_changes %}
+      <div class="change-item"><i class="i i-{{ change_icon(p.weather_reason) }}" aria-hidden="true"></i><div><div class="what">{{ p.weather_change }}</div>{% if p.weather_reason %}<div class="muted">{{ p.weather_reason }}</div>{% endif %}</div></div>
+    {% endfor %}
+  </section>
+  {% endif %}
   <div class="panel">
     <h2>Trade-offs</h2>
     {% if schedule.tradeoffs %}

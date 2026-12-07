@@ -112,6 +112,23 @@
     </div>
   </div>
   <script src="/static/upload.js" defer></script>
+
+  {% set wj = weather_job %}
+  <div class="source" id="weather">
+    <span class="sport-icon"><i class="i i-cloud" aria-hidden="true"></i></span>
+    <div class="source-body">
+      <div class="source-title">Weather
+        {% if weather_place and wj and wj.failing %}<span class="badge badge-bad"><i class="i i-alert" aria-hidden="true"></i>Failing</span>
+        {% elif weather_place and wj and wj.last %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Working</span>{% endif %}
+      </div>
+      {% if weather_place %}
+        <p class="small muted">Open-Meteo forecast for {{ weather_place }}, every 3 hours. No key needed.</p>
+        {% if wj and wj.failing %}<div class="error-detail">{{ wj.error }}</div>{% endif %}
+      {% else %}
+        <p class="small muted">Open-Meteo forecast, every 3 hours. No key needed. Set your place under <a href="#location">Location and units</a> to get it.</p>
+      {% endif %}
+    </div>
+  </div>
   <script src="/static/copy.js" defer></script>
 </section>
 

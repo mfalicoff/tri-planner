@@ -15,6 +15,7 @@ from .plan import Week, is_past, season, week_for
 from .planner import plan_week
 from .scheduler import Schedule
 from .store import Store
+from .weather import current_forecast, penalties, reasons, slot_weather
 
 
 def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
@@ -31,9 +32,11 @@ def done_minutes_by_week(store: Store) -> dict[date, int]:
     return tri_minutes_by_week(store.activities(), store.settings().zone())
 
 
-def solve_week(store: Store, week: Week, today: date) -> Schedule:
+def solve_week(store: Store, week: Week, today: date, open_through: int | None = None) -> Schedule:
+    """Solve the week with the latest forecast. With ``open_through``, only sessions up to that day may move."""
     settings = store.settings()
     last_solve = store.schedule(week.start)
+    weather = slot_weather(settings, current_forecast(store, settings), week.start, today)
     schedule = plan_week(
         settings,
         week,
@@ -42,6 +45,9 @@ def solve_week(store: Store, week: Week, today: date) -> Schedule:
         previous_week=store.schedule(week.start - timedelta(days=7)),
         today=today,
         actuals=actuals_for(store, last_solve, today) if last_solve is not None else None,
+        weather=penalties(weather),
+        weather_reasons=reasons(weather),
+        open_through=open_through,
     )
     store.save_schedule(schedule)
     return schedule

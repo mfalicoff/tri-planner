@@ -1,0 +1,484 @@
+"""Weather: the hourly forecast from Open-Meteo (no key), turned into penalties for outdoor sessions.
+
+Every 3 hours the ``forecast`` job fetches the hourly forecast for the athlete's location and keeps it. Only the
+coordinates go to Open-Meteo: times come back in UTC and are read in the athlete's time zone here. Never log the
+location or the coordinates.
+
+Each slot's hours (``Settings.slot_times``) are matched to the forecast hours, and the worst hour sets the slot's
+penalty from the weather thresholds in Settings: rain, a thunderstorm or strong wind, heavy snow or extreme cold,
+freezing rain. Days more than 3 days ahead count half, since the forecast is less sure. The scheduler then weighs
+that penalty against moving the session or taking it indoors.
+
+At 6 pm the ``replan`` job re-solves the next 3 days if the forecast for a planned outdoor session crossed a
+threshold since the last solve.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from enum import StrEnum
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from .jobs import Job
+from .settings import SLOT_LABELS, DistanceUnit, Settings, SlotName, TemperatureUnit, format_clock
+
+log = logging.getLogger(__name__)
+
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+HOURLY = (
+    "temperature_2m",
+    "apparent_temperature",
+    "precipitation_probability",
+    "precipitation",
+    "snowfall",
+    "wind_speed_10m",
+    "weather_code",
+)
+FORECAST_DAYS = 16
+STATE_KEY = "forecast"
+FORECAST_JOB = "forecast"
+REPLAN_JOB = "replan"
+FORECAST_EVERY = timedelta(hours=3)
+REPLAN_AT = time(18)
+# A forecast older than this is not used: a stale forecast would move sessions for weather that has passed.
+MAX_AGE = timedelta(hours=24)
+# Forecasts further ahead than this count half.
+SURE_DAYS = 3
+# The evening re-plan looks at today and this many days after it.
+REPLAN_DAYS = 3
+
+# WMO weather codes.
+FREEZING_CODES = frozenset({56, 57, 66, 67})
+STORM_CODES = frozenset({95, 96, 97, 98, 99})
+SNOW_CODES = frozenset({71, 73, 75, 77, 85, 86})
+RAIN_CODES = frozenset({51, 53, 55, 61, 63, 65, 80, 81, 82})
+
+
+class ForecastError(Exception):
+    """The forecast service did not answer, or answered with something unreadable."""
+
+
+@dataclass(frozen=True)
+class Hour:
+    """One forecast hour, starting at ``at`` (UTC). Missing values read as calm, dry and mild."""
+
+    at: datetime
+    temperature: float | None
+    apparent: float | None
+    rain_probability: float
+    precipitation: float
+    snowfall: float
+    wind: float
+    code: int
+
+
+@dataclass(frozen=True)
+class Forecast:
+    fetched_at: datetime
+    latitude: float
+    longitude: float
+    hours: list[Hour]
+
+    def for_settings(self, settings: Settings, now: datetime) -> Forecast | None:
+        """This forecast if it is for the athlete's current location and recent enough to use."""
+        loc = settings.location
+        if loc is None or (round(loc.latitude, 4), round(loc.longitude, 4)) != (
+            round(self.latitude, 4),
+            round(self.longitude, 4),
+        ):
+            return None
+        if now - self.fetched_at > MAX_AGE:
+            return None
+        return self
+
+    def to_json(self) -> str:
+        return json.dumps(
+            {
+                "fetched_at": self.fetched_at.isoformat(),
+                "latitude": self.latitude,
+                "longitude": self.longitude,
+                "hours": [
+                    [
+                        int(h.at.timestamp()),
+                        h.temperature,
+                        h.apparent,
+                        h.rain_probability,
+                        h.precipitation,
+                        h.snowfall,
+                        h.wind,
+                        h.code,
+                    ]
+                    for h in self.hours
+                ],
+            }
+        )
+
+    @classmethod
+    def from_json(cls, text: str) -> Forecast:
+        d = json.loads(text)
+        return cls(
+            fetched_at=datetime.fromisoformat(d["fetched_at"]),
+            latitude=d["latitude"],
+            longitude=d["longitude"],
+            hours=[
+                Hour(datetime.fromtimestamp(row[0], UTC), row[1], row[2], row[3], row[4], row[5], row[6], row[7])
+                for row in d["hours"]
+            ],
+        )
+
+
+def _number(values: list, i: int, default: float | None = 0.0) -> float | None:
+    if i >= len(values) or values[i] is None:
+        return default
+    return float(values[i])
+
+
+def parse_open_meteo(data: dict, fetched_at: datetime, latitude: float, longitude: float) -> Forecast:
+    """Read Open-Meteo's hourly answer (``timeformat=unixtime``, UTC)."""
+    try:
+        hourly = data["hourly"]
+        times = hourly["time"]
+    except (KeyError, TypeError) as e:
+        raise ForecastError("The forecast service sent no hourly forecast.") from e
+    cols = {name: hourly.get(name) or [] for name in HOURLY}
+    hours = []
+    for i, t in enumerate(times):
+        hours.append(
+            Hour(
+                at=datetime.fromtimestamp(int(t), UTC),
+                temperature=_number(cols["temperature_2m"], i, None),
+                apparent=_number(cols["apparent_temperature"], i, None),
+                rain_probability=_number(cols["precipitation_probability"], i) or 0.0,
+                precipitation=_number(cols["precipitation"], i) or 0.0,
+                snowfall=_number(cols["snowfall"], i) or 0.0,
+                wind=_number(cols["wind_speed_10m"], i) or 0.0,
+                code=int(_number(cols["weather_code"], i) or 0),
+            )
+        )
+    return Forecast(fetched_at=fetched_at, latitude=latitude, longitude=longitude, hours=hours)
+
+
+Fetch = Callable[[float, float], dict]
+
+
+def open_meteo_fetch(latitude: float, longitude: float, timeout: float = 20.0) -> dict:
+    """The raw hourly forecast. Sends only the coordinates; times come back in UTC."""
+    query = urlencode(
+        {
+            "latitude": f"{latitude:.4f}",
+            "longitude": f"{longitude:.4f}",
+            "hourly": ",".join(HOURLY),
+            "forecast_days": FORECAST_DAYS,
+            "timeformat": "unixtime",
+        }
+    )
+    request = Request(f"{FORECAST_URL}?{query}", headers={"User-Agent": "tri-planner"})
+    try:
+        with urlopen(request, timeout=timeout) as response:  # noqa: S310 (fixed https URL)
+            return json.load(response)
+    except (URLError, TimeoutError, ValueError) as e:
+        # The exception text can hold the URL, and so the coordinates: don't pass it on.
+        raise ForecastError(f"The forecast service did not answer ({type(e).__name__}).") from None
+
+
+def saved_forecast(store) -> Forecast | None:
+    text = store.state(STATE_KEY)
+    if text is None:
+        return None
+    try:
+        return Forecast.from_json(text)
+    except (ValueError, KeyError, TypeError, IndexError):
+        log.warning("The saved forecast could not be read; waiting for the next one.")
+        return None
+
+
+def current_forecast(store, settings: Settings, now: datetime | None = None) -> Forecast | None:
+    """The saved forecast, if it is for the athlete's location and recent."""
+    forecast = saved_forecast(store)
+    if forecast is None:
+        return None
+    return forecast.for_settings(settings, now or datetime.now(UTC))
+
+
+def refresh(store, fetch: Fetch, now: datetime | None = None) -> Forecast | None:
+    """Fetch and keep the forecast. Without a location there is nothing to fetch."""
+    loc = store.settings().location
+    if loc is None:
+        return None
+    data = fetch(loc.latitude, loc.longitude)
+    forecast = parse_open_meteo(data, now or datetime.now(UTC), loc.latitude, loc.longitude)
+    store.set_state(STATE_KEY, forecast.to_json())
+    return forecast
+
+
+# From forecast hours to slot penalties
+
+
+class Condition(StrEnum):
+    RAIN = "rain"
+    WIND = "wind"
+    STORM = "storm"
+    SNOW = "snow"
+    COLD = "cold"
+    FREEZING_RAIN = "freezing_rain"
+
+
+CONDITION_WORDS = {
+    Condition.RAIN: "Rain",
+    Condition.WIND: "Strong wind",
+    Condition.STORM: "Thunderstorms",
+    Condition.SNOW: "Heavy snow",
+    Condition.COLD: "Extreme cold",
+    Condition.FREEZING_RAIN: "Freezing rain",
+}
+
+
+def condition_penalty(settings: Settings, condition: Condition) -> int:
+    t = settings.weather
+    return {
+        Condition.RAIN: t.rain_penalty,
+        Condition.WIND: t.storm_penalty,
+        Condition.STORM: t.storm_penalty,
+        Condition.SNOW: t.snow_penalty,
+        Condition.COLD: t.snow_penalty,
+        Condition.FREEZING_RAIN: t.freezing_rain_penalty,
+    }[condition]
+
+
+def hour_condition(settings: Settings, h: Hour) -> Condition | None:
+    """The worst threshold this hour crosses, or None."""
+    t = settings.weather
+    if h.code in FREEZING_CODES:
+        return Condition.FREEZING_RAIN
+    found: list[Condition] = []
+    if h.snowfall >= t.snow_cm_per_hour:
+        found.append(Condition.SNOW)
+    if h.apparent is not None and h.apparent <= t.wind_chill_c:
+        found.append(Condition.COLD)
+    if h.code in STORM_CODES:
+        found.append(Condition.STORM)
+    if h.wind >= t.wind_kmh:
+        found.append(Condition.WIND)
+    if h.rain_probability >= t.rain_probability or h.precipitation >= t.rain_mm_per_hour:
+        found.append(Condition.RAIN)
+    if not found:
+        return None
+    return max(found, key=lambda c: condition_penalty(settings, c))
+
+
+@dataclass(frozen=True)
+class SlotWeather:
+    """The forecast for one slot: its penalty (already halved for far days) and what caused it."""
+
+    penalty: int
+    condition: Condition | None
+    first: datetime | None = None  # local start of the first bad hour
+    last: datetime | None = None  # local end of the last bad hour
+
+    @property
+    def reason(self) -> str | None:
+        """For example "Freezing rain forecast 6:00–9:00."."""
+        if self.condition is None or self.first is None or self.last is None:
+            return None
+        span = f"{format_clock(self.first.time())}–{format_clock(self.last.time())}"
+        return f"{CONDITION_WORDS[self.condition]} forecast {span}."
+
+
+def _hours_in(forecast: Forecast, settings: Settings, day: date, start: time, end: time) -> list[tuple[datetime, Hour]]:
+    """Forecast hours that overlap ``start``–``end`` on ``day`` in the athlete's time zone, with their local start."""
+    tz = settings.zone()
+    first = datetime.combine(day, start, tzinfo=tz)
+    last = datetime.combine(day, end, tzinfo=tz)
+    out = []
+    for h in forecast.hours:
+        local = h.at.astimezone(tz)
+        if local < last and local + timedelta(hours=1) > first:
+            out.append((local, h))
+    return out
+
+
+def slot_weather(settings: Settings, forecast: Forecast | None, week_start: date, today: date) -> dict:
+    """``{(day, slot): SlotWeather}`` for the slots of the week with a bad forecast. Past days are left out."""
+    result: dict[tuple[int, SlotName], SlotWeather] = {}
+    if forecast is None:
+        return result
+    for day in range(7):
+        d = week_start + timedelta(days=day)
+        ahead = (d - today).days
+        if ahead < 0:
+            continue
+        for slot in SlotName:
+            window = settings.slot_times[slot]
+            hours = _hours_in(forecast, settings, d, window.start, window.end)
+            bad = [(local, cond) for local, h in hours if (cond := hour_condition(settings, h)) is not None]
+            if not bad:
+                continue
+            worst = max((c for _, c in bad), key=lambda c: condition_penalty(settings, c))
+            penalty = condition_penalty(settings, worst)
+            if ahead > SURE_DAYS:
+                penalty = math.ceil(penalty / 2)
+            if penalty <= 0:
+                continue
+            first = max(bad[0][0], datetime.combine(d, window.start, tzinfo=settings.zone()))
+            last = min(bad[-1][0] + timedelta(hours=1), datetime.combine(d, window.end, tzinfo=settings.zone()))
+            result[(day, slot)] = SlotWeather(penalty, worst, first, last)
+    return result
+
+
+def penalties(weather: dict) -> dict[tuple[int, SlotName], int]:
+    return {k: w.penalty for k, w in weather.items()}
+
+
+def reasons(weather: dict) -> dict[tuple[int, SlotName], str]:
+    return {k: w.reason for k, w in weather.items() if w.reason}
+
+
+# What the week page shows
+
+
+def _temperature(settings: Settings, celsius: float) -> int:
+    value = celsius * 9 / 5 + 32 if settings.temperature_unit is TemperatureUnit.FAHRENHEIT else celsius
+    return round(value)
+
+
+def _signed(n: int) -> str:
+    return f"−{-n}" if n < 0 else str(n)
+
+
+def _wind(settings: Settings, kmh: float) -> str:
+    if settings.distance_unit is DistanceUnit.MILES:
+        return f"{round(kmh / 1.609344)} mph"
+    return f"{round(kmh)} km/h"
+
+
+def _icon(code: int, condition: Condition | None) -> str:
+    if condition is Condition.WIND:
+        return "wind"
+    if condition is Condition.STORM or code in STORM_CODES:
+        return "storm"
+    if condition is Condition.FREEZING_RAIN or code in FREEZING_CODES:
+        return "rain"
+    if condition is Condition.SNOW or code in SNOW_CODES:
+        return "snow"
+    if condition is Condition.RAIN or code in RAIN_CODES:
+        return "rain"
+    if code <= 1:
+        return "sun"
+    return "cloud"
+
+
+@dataclass(frozen=True)
+class DayForecast:
+    icon: str  # sun, cloud, rain, snow, wind or storm (the ``i-`` icons in tokens.css)
+    bad: bool
+    text: str  # "−2°", "0° freezing rain", "45 km/h"
+
+
+def day_forecast(settings: Settings, forecast: Forecast | None, d: date) -> DayForecast | None:
+    """The week grid's forecast for a day: its daytime (the slots' hours) at a glance."""
+    if forecast is None:
+        return None
+    start, end = settings.slot_times[SlotName.AM].start, settings.slot_times[SlotName.PM].end
+    hours = [h for _, h in _hours_in(forecast, settings, d, start, end)]
+    if not hours:
+        return None
+    temps = [h.temperature for h in hours if h.temperature is not None]
+    temp = f"{_signed(_temperature(settings, max(temps)))}°" if temps else ""
+    conditions = [c for h in hours if (c := hour_condition(settings, h)) is not None]
+    worst = max(conditions, key=lambda c: condition_penalty(settings, c)) if conditions else None
+    code = max(h.code for h in hours)
+    icon = _icon(code, worst)
+    if worst is Condition.WIND:
+        text = _wind(settings, max(h.wind for h in hours))
+    elif worst is not None:
+        text = f"{temp} {CONDITION_WORDS[worst].lower()}".strip()
+    else:
+        text = temp
+    return DayForecast(icon=icon, bad=worst is not None, text=text)
+
+
+def reason_icon(reason: str | None) -> str:
+    """The icon for a weather change, from its reason ("Freezing rain forecast …")."""
+    for condition, words in CONDITION_WORDS.items():
+        if reason and reason.startswith(words):
+            return _icon(0, condition)
+    return "cloud"
+
+
+# Moves the weather made
+
+
+def describe_move(week_start: date, name: str, before: tuple[int, SlotName], after: tuple[int, SlotName], indoor: bool):
+    """ "Friday: Hill repeats moved indoors", or "Friday: Hill repeats moved to Saturday morning"."""
+    day_name = (week_start + timedelta(days=before[0])).strftime("%A")
+    if before == after:
+        return f"{day_name}: {name} moved indoors"
+    to_day = (week_start + timedelta(days=after[0])).strftime("%A")
+    where = f"{to_day} {SLOT_LABELS[after[1]].lower()}"
+    return f"{day_name}: {name} moved to {where}{', indoors' if indoor else ''}"
+
+
+# Jobs
+
+
+def forecast_job(store, fetch: Fetch) -> Job:
+    def run() -> None:
+        refresh(store, fetch)
+
+    return Job(FORECAST_JOB, run, every=FORECAST_EVERY)
+
+
+def outdoor_crossed(settings: Settings, schedule, weather: dict, first_day: int, last_day: int) -> bool:
+    """Whether the forecast for a planned outdoor session in the days crossed a threshold since the last solve."""
+    for p in schedule.placements:
+        if p.indoor or not first_day <= p.day <= last_day:
+            continue
+        now = weather.get((p.day, p.slot))
+        if (now is not None and now.penalty > 0) != (p.weather_penalty > 0):
+            return True
+    return False
+
+
+def evening_replan(store, today: date, now: datetime | None = None) -> list[date]:
+    """Re-solve the next days of each week where an outdoor session's forecast crossed a threshold.
+
+    Returns the Mondays of the weeks re-solved.
+    """
+    from .plan import is_past, week_for
+    from .service import solve_week
+
+    settings = store.settings()
+    forecast = current_forecast(store, settings, now)
+    if forecast is None:
+        return []
+    last = today + timedelta(days=REPLAN_DAYS)
+    mondays = sorted({today - timedelta(days=today.weekday()), last - timedelta(days=last.weekday())})
+    solved = []
+    for monday in mondays:
+        week = week_for(settings, monday)
+        schedule = store.schedule(monday)
+        if week is None or schedule is None or is_past(week, today):
+            continue
+        weather = slot_weather(settings, forecast, monday, today)
+        first_day = max(0, (today - monday).days)
+        last_day = min(6, (last - monday).days)
+        if outdoor_crossed(settings, schedule, weather, first_day, last_day):
+            solve_week(store, week, today, open_through=last_day)
+            solved.append(monday)
+    if solved:
+        log.info("Evening re-plan: re-solved %d week(s) for the forecast", len(solved))
+    return solved
+
+
+def replan_job(store, today: Callable[[], date]) -> Job:
+    def run() -> None:
+        evening_replan(store, today())
+
+    return Job(REPLAN_JOB, run, at=REPLAN_AT)

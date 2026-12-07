@@ -15,7 +15,7 @@ from enum import StrEnum
 from ortools.sat.python import cp_model
 
 from .plan import Session, Sport
-from .settings import DAY_NAMES, SLOT_LABELS, ActivityIntensity, Settings, SlotName
+from .settings import DAY_NAMES, SLOT_LABELS, ActivityIntensity, Facility, Settings, SlotName
 
 SLOTS = [SlotName.AM, SlotName.MID, SlotName.PM]
 SHORT_FACTOR = 0.8
@@ -98,6 +98,10 @@ class Placement:
     indoor: bool
     shortened: bool
     weather_penalty: int = 0
+    # Set when bad weather moved the session from where the last solve put it, or took it indoors:
+    # what changed ("Friday: Hill repeats moved indoors") and why ("Freezing rain forecast 6:00–9:00.").
+    weather_change: str | None = None
+    weather_reason: str | None = None
 
 
 @dataclass
@@ -148,6 +152,8 @@ class ScheduleRequest:
     previous: dict[str, tuple[int, SlotName]] = field(default_factory=dict)
     # Sessions already done, pinned to where they happened.
     locked: dict[str, tuple[int, SlotName]] = field(default_factory=dict)
+    # Whether a locked session was indoors, so it stays where it was (missing: either).
+    locked_indoor: dict[str, bool] = field(default_factory=dict)
     # Days before this one are in the past: nothing new is placed there.
     first_open_day: int = 0
     # The last day of the previous week, so rules hold across the boundary.
@@ -171,6 +177,24 @@ def indoor_ride_ok(settings: Settings, day: int, slot: SlotName) -> bool:
     return settings.home_trainer or settings.slots[day][slot].gym
 
 
+def indoor_run_minutes(settings: Settings, day: int, slot: SlotName) -> int | None:
+    """How long an indoor run can be in the slot: no limit on a home treadmill, else while a track or gym is open."""
+    if settings.home_treadmill:
+        return None
+    cfg = settings.slots[day][slot]
+    return max(
+        settings.open_minutes(day, slot, Facility.TRACK) if cfg.track else 0,
+        settings.open_minutes(day, slot, Facility.GYM) if cfg.gym else 0,
+    )
+
+
+def indoor_ride_minutes(settings: Settings, day: int, slot: SlotName) -> int | None:
+    """How long an indoor ride can be in the slot: no limit on a home trainer, else while the gym is open."""
+    if settings.home_trainer:
+        return None
+    return settings.open_minutes(day, slot, Facility.GYM) if settings.slots[day][slot].gym else 0
+
+
 def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
     p = settings.penalties
     taken = {(f.day, f.slot) for f in req.fixed}
@@ -189,32 +213,39 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     continue
                 cfg = settings.slots[day][slot]
                 weather = req.weather.get((day, slot), 0)
-                # (indoor, extra cost) for each way the session can happen in this slot.
-                places: list[tuple[bool, int]] = []
+                # (indoor, extra cost, longest it can be there) for each way the session can happen in this slot.
+                # Pool, gym and track sessions fit inside the opening hours; outdoors and at home, only the slot.
+                places: list[tuple[bool, int, int | None]] = []
                 if s.sport is Sport.SWIM:
                     if cfg.pool:
-                        places.append((True, 0))
+                        places.append((True, 0, settings.open_minutes(day, slot, Facility.POOL)))
                 elif s.sport is Sport.STRENGTH:
                     if cfg.gym:
-                        places.append((True, 0))
+                        places.append((True, 0, settings.open_minutes(day, slot, Facility.GYM)))
                 elif s.sport is Sport.RUN:
-                    places.append((False, weather))
+                    places.append((False, weather, None))
                     if indoor_run_ok(settings, day, slot):
-                        places.append((True, p.long_run_indoor if s.long else p.indoor))
+                        indoor_cost = p.long_run_indoor if s.long else p.indoor
+                        places.append((True, indoor_cost, indoor_run_minutes(settings, day, slot)))
                 else:  # bike and brick: the home trainer, or a spin bike at the gym
                     indoor = indoor_ride_ok(settings, day, slot)
+                    cap = indoor_ride_minutes(settings, day, slot)
                     if settings.ride_outdoors(month):
-                        places.append((False, weather))
+                        places.append((False, weather, None))
                         if indoor:
-                            places.append((True, p.indoor))
+                            places.append((True, p.indoor, cap))
                     elif indoor:
-                        places.append((True, 0))
+                        places.append((True, 0, cap))
                     else:  # no trainer and no gym: outdoors, under the weather rules
-                        places.append((False, weather))
+                        places.append((False, weather, None))
                 for minutes, shortened in lengths:
                     if minutes > cfg.minutes and s.id not in req.locked:
                         continue
-                    for indoor, extra in places:
+                    for indoor, extra, cap in places:
+                        if cap is not None and minutes > cap and s.id not in req.locked:
+                            continue
+                        if req.locked_indoor.get(s.id, indoor) != indoor:
+                            continue
                         cost = extra
                         if shortened:
                             cost += p.shortened
