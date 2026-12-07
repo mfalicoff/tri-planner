@@ -3,18 +3,6 @@
 {% set failing = garmin_key and gj and gj.failing %}
 {% macro long_date(d) %}{{ d.strftime("%B") }} {{ d.day }}, {{ d.year }}{% endmacro %}
 
-{% if failing %}
-<div class="banner-slot">
-  <div class="banner banner-bad" role="status">
-    <i class="i i-alert" aria-hidden="true"></i>
-    <div class="banner-body">
-      <strong>Garmin sync has failed since {{ gj.failing_since or gj.last_at }}</strong>
-      <span>{% if gj.last_ok_at %}Last good sync {{ gj.last_ok_at }}.{% else %}No sync has worked yet.{% endif %} Today's activities and readiness are missing until it works again. The plan itself is fine.</span>
-    </div>
-  </div>
-</div>
-{% endif %}
-
 <section class="card set" id="sources" aria-labelledby="src-h">
   <div class="card-head"><h2 id="src-h">Data sources</h2><span class="muted small">All optional</span></div>
 
@@ -36,9 +24,11 @@
       <form method="post" action="/settings/garmin/key" class="source-body">
         <div class="field">
           <label for="garmin-key">Personal API key</label>
-          <div class="input-group">
+          <div class="input-group key-group">
             <input class="input mono" id="garmin-key" name="key" type="password" value="" autocomplete="off" spellcheck="false"
               placeholder="{{ 'Paste a new key to replace it' if garmin_key else 'Paste your key' }}"{% if not secret_ready %} disabled{% endif %}>
+            <label class="unit" for="garmin-expires">expires</label>
+            <input class="input date" id="garmin-expires" name="expires_on" type="date" title="As Garmin Connect shows it next to the key, if the key doesn't carry it. You're warned two weeks before."{% if not secret_ready %} disabled{% endif %}>
             <button class="btn btn-sm"{% if not secret_ready %} disabled{% endif %}>Save key</button>
           </div>
           {% if not secret_ready %}
@@ -47,11 +37,6 @@
             <span class="error"><i class="i i-alert" aria-hidden="true"></i>Not saved: {{ garmin_error }}</span>
           {% endif %}
           <span class="hint">{% if failing %}Create a new key in Garmin Connect, under Personal API, and paste it here.{% else %}Create it in Garmin Connect, under Personal API. Once saved, only its last 4 characters show.{% endif %}</span>
-        </div>
-        <div class="field">
-          <label for="garmin-expires">Key expires on <span class="muted">(optional)</span></label>
-          <input class="input date" id="garmin-expires" name="expires_on" type="date"{% if not secret_ready %} disabled{% endif %}>
-          <span class="hint">As Garmin Connect shows it next to the key. You're warned two weeks before.</span>
         </div>
       </form>
       {% if garmin_key %}

@@ -18,7 +18,7 @@
   <span class="sport-icon"><i class="i i-{{ 'race' if e.race else 'other' }}" aria-hidden="true"></i></span>
   <div class="session-body">
     <div class="session-title">{{ e.label }}</div>
-    <div class="session-meta">{% if when %}<span>{{ when }}</span>{% endif %}{% if e.minutes %}<span><i class="i i-clock" aria-hidden="true"></i>{{ duration(e.minutes) }}</span>{% endif %}<span>{{ "Race" if e.race else "Other activity" }}</span></div>
+    <div class="session-meta">{% if when %}<span>{{ when }}</span>{% endif %}{% if e.times and not when %}<span><i class="i i-clock" aria-hidden="true"></i>{{ e.times }}</span>{% elif e.minutes %}<span><i class="i i-clock" aria-hidden="true"></i>{{ duration(e.minutes) }}</span>{% endif %}<span>{{ "Race" if e.race else "Other activity" }}</span></div>
     {% if not when and (e.hard or e.moderate or e.legs) %}
     <div class="session-tags">{% if e.hard %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>{% elif e.moderate %}<span class="badge badge-moderate">Moderate</span>{% endif %}{% if e.legs %}<span class="badge">Loads legs</span>{% endif %}</div>
     {% endif %}
@@ -30,7 +30,7 @@
 {% macro compact(c, when) -%}
 <a class="session s-{{ c.sport }}{% if c.hard %} is-hard{% endif %}" href="{{ c.href }}">
   <span class="sport-icon"><i class="i i-{{ c.icon }}" aria-hidden="true"></i></span>
-  <div class="session-body"><div class="session-title">{{ c.name }}</div><div class="session-meta"><span>{{ when }}</span><span>{{ c.duration }}</span><span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% set m = watch_markers()(c.day, c.placement) %}{% if m %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div></div>
+  <div class="session-body"><div class="session-title">{{ c.name }}</div><div class="session-meta"><span>{{ when }}</span><span>{{ c.duration }}</span><span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place_short }}</span>{% set m = watch_markers()(c.day, c.placement) %}{% if m %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div></div>
   {% if c.hard %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>{% elif c.key %}<span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span>{% endif %}
 </a>
 {%- endmacro %}
@@ -52,8 +52,8 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro steps(w) -%}
-<ol class="steps-list"{% if w.profile %} style="margin-top: var(--s3)"{% endif %}>
+{% macro steps(w, with_profile=True) -%}
+<ol class="steps-list"{% if w.profile and with_profile %} style="margin-top: var(--s3)"{% endif %}>
   {% for s in w.steps %}
   <li class="s-{{ s.sport.value }}"><span class="phase">{{ s.part }}</span><div><div class="what">{{ s.what }}</div>{% if s.target %}<div class="target num">{{ s.target }}</div>{% endif %}</div>{% if s.zone %}<span class="zone{% if s.main %} hot{% endif %}">{{ s.zone }}</span>{% endif %}</li>
   {% endfor %}

@@ -10,7 +10,6 @@
 .side-nav a:hover { background: var(--surface-2); }
 .side-nav a[aria-current="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 650; }
 .side-nav .group { margin: var(--s3) 0 var(--s1) var(--s3); font-size: var(--text-xs); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-.side-nav .group:first-child { margin-top: 0; }
 @media (max-width: 899px) {
   .side-nav { overflow-x: auto; margin: 0 calc(-1 * var(--s4)); padding: 0 var(--s4); }
   .side-nav ul { flex-direction: row; gap: var(--s2); width: max-content; }
@@ -28,7 +27,7 @@ form.settings { display: contents; }
 .sub { margin-top: var(--s5); }
 .sub > h4 { margin-bottom: var(--s3); }
 fieldset.field { min-width: 0; margin: 0; padding: 0; border: 0; }
-fieldset.field > legend.label { float: left; width: 100%; padding: 0; margin: 0 0 6px; font-weight: 600; font-size: var(--text-sm); }
+fieldset.field > legend.label { float: left; width: 100%; padding: 0; margin: 0; font-weight: 600; font-size: var(--text-sm); }
 fieldset.field > legend.label + * { clear: both; }
 .field > label .muted, .field > .label .muted { font-weight: 600; }
 .field .hint.error { color: var(--bad); font-weight: 500; }
@@ -73,18 +72,19 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 
 /* Hours and sports */
 .phase-preview { display: flex; gap: 3px; margin-top: var(--s2); }
-.phase-preview > span { min-width: min-content; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phase-preview > span { padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .phase-preview > span strong { display: block; font-size: var(--text-sm); color: var(--ink); }
 .split-bar { display: flex; height: 28px; border-radius: var(--radius-sm); overflow: hidden; font-size: var(--text-xs); font-weight: 700; }
 .split-bar > span { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; white-space: nowrap; color: #fff; background: var(--c); }
 @media (prefers-color-scheme: dark) { .split-bar > span { color: var(--bg); } }
-.split-foot { margin-top: var(--s2); justify-content: space-between; }
+.split-foot { margin-top: var(--s2); }
 .disclosure .table .input.short { width: 7.5em; }
 .zones { font-size: var(--text-sm); }
 .zones td:first-child { font-weight: 650; }
 
 /* Weekly routine and facilities */
 .slots-table td, .slots-table th { white-space: nowrap; }
+.slots-table td.strong .badge { margin-left: 4px; }
 .slots-table .input { min-height: 38px; width: 5.5em; }
 .table .input.hours { width: 100%; min-width: 9em; }
 #facilities .table td, #facilities .table th { white-space: nowrap; }
@@ -117,6 +117,9 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .act-times { display: grid; gap: var(--s1); }
 .act-times .row, .act-fields .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 #other { position: relative; }
+/* The head holds the Add button (placed over it below), as tall as the design's. */
+#other > .card-head { min-height: 36px; }
+@media (max-width: 899px) { #other > .card-head { min-height: var(--tap); } }
 /* The section's Add button opens the new-activity fields under the list. */
 #act-new { margin-top: var(--s3); }
 #act-new:not([open]) { display: contents; }
@@ -136,6 +139,9 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .source-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
 .source-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-weight: 650; }
 .code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: var(--text-sm); background: var(--surface-2); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+/* The Garmin key with its expiry date (optional: a key that carries it needs none), wrapping on phone. */
+.key-group { flex-wrap: wrap; }
+.key-group > .input.mono { flex: 1 1 16em; }
 .error-detail { font-size: var(--text-sm); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--bad-soft); color: var(--ink); }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -143,7 +149,7 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .rules-group { margin-top: var(--s3); }
 .rules-group .hint { margin-bottom: var(--s2); }
 .rule-table td:last-child { width: 7em; }
-.rule-table .input { width: 6em; min-height: 38px; text-align: right; }
+.rule-table .input { width: 4.5em; min-height: 36px; }
 
 /* Export and delete, and confirming a delete */
 .danger-zone { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
@@ -154,7 +160,5 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 
 @media (max-width: 899px) {
   .form-grid { grid-template-columns: minmax(0, 1fr); }
-  .disclosure .table th, .disclosure .table td { padding: var(--s2) var(--s1); }
-  .disclosure .table .input.short { width: 4.25em; }
   #training .phase-preview { overflow: hidden; }
 }

@@ -75,11 +75,11 @@ def test_sweet_spot_in_watts_from_ftp():
     d = describe(workout("Sweet-spot intervals", Sport.BIKE, Intensity.HARD, 75), Sport.BIKE, Settings(**ATHLETE))
     main = next(s for s in d.steps if s.main)
     assert main.what == "3 × 12 min sweet spot"
-    assert main.target.startswith("216–228 W (88–93% FTP), with 4 min easy (under 135 W) between")
+    assert main.target == "216–228 W (88–93% FTP), cadence 85–95, with 4 min easy at under 135 W between"
     assert main.zone == "Z3–Z4"
     assert d.basis == "FTP 245 W"
     assert d.summary == (
-        "15 min warm-up, 3 × 12 min sweet spot at 216–228 W (88–93% FTP), with 4 min easy (under 135 W) between, "
+        "15 min warm-up, 3 × 12 min sweet spot at 216–228 W (88–93% FTP), with 4 min easy at under 135 W between, "
         "16 min cool-down."
     )
     assert d.ticks == ("0", "15", "30", "45", "60", "75 min")
@@ -132,14 +132,14 @@ def test_without_thresholds_heart_rate_then_perceived_effort():
     assert target_text(Sport.BIKE, Target(3, 4), bare, HALF) == "RPE 5–8"
     d = describe(workout("Endurance swim", Sport.SWIM, Intensity.EASY, 60), Sport.SWIM, bare)
     assert d.basis == "By feel (RPE 1–10)"
-    assert next(s for s in d.steps if s.main).what == "5 × 8 min steady"
+    assert next(s for s in d.steps if s.main).what == "5 × 8 min steady, 30 s rest"
 
 
 def test_swim_distances_from_css():
     d = describe(workout("Threshold intervals (CSS)", Sport.SWIM, Intensity.HARD, 60), Sport.SWIM, Settings(**ATHLETE))
     main = next(s for s in d.steps if s.main)
-    assert main.what == "10 × 200 m at CSS"
-    assert main.target.startswith("1:50–1:55 /100 m, 20 s rest")
+    assert main.what == "10 × 200 m at CSS, 20 s rest"
+    assert main.target.startswith("1:50–1:55 /100 m. ")
     test = describe(
         workout("Swim test: 400 m and 200 m time trials (CSS)", Sport.SWIM, Intensity.HARD, 45),
         Sport.SWIM,

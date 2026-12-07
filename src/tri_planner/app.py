@@ -228,6 +228,12 @@ def create_app(
             return redirect
         return templates.TemplateResponse(request, "today.html", today_page.today_view(store, today(), runner.now()))
 
+    @app.post("/today/sources-hint/dismiss")
+    def dismiss_sources_hint():
+        """ "Not now" on Today's "Your plan is ready" banner: it stays hidden."""
+        store.set_state(today_page.SOURCES_HINT_DISMISSED, today().isoformat())
+        return RedirectResponse("/today", status_code=303)
+
     @app.get("/session/{monday}/{session_id}", response_class=HTMLResponse)
     def session_page(request: Request, monday: date, session_id: str, back: str | None = Query(None, alias="from")):
         if redirect := to_setup():
@@ -807,16 +813,16 @@ def adaptation_from_form(current: Settings, form) -> AdaptationThresholds:
 
 
 PENALTY_LABELS = {
+    "key_after_game": "Key session the day after a hard other activity",
     "hard_back_to_back": "Hard days back to back",
-    "hard_with_long": "A hard session on the same day as a long one",
-    "key_after_game": "A key session the day after a hard other activity",
-    "long_on_weekday": "A long session on a weekday",
     "strength_on_easy_day": "Strength on an easy day",
-    "third_session": "A third session in one day",
-    "shortened": "A long session shortened to 80%",
-    "indoor": "A run or ride moved indoors",
-    "long_run_indoor": "A long run moved indoors",
-    "moved": "A session moved from where the last solve put it",
+    "long_on_weekday": "Long session on a weekday",
+    "third_session": "Third session in a day",
+    "indoor": "Session moved indoors",
+    "long_run_indoor": "Long run moved indoors",
+    "moved": "Session moved from the last plan",
+    "hard_with_long": "Hard session on the same day as a long one",
+    "shortened": "Long session shortened to 80%",
 }
 
 WEATHER_LABELS = {
@@ -1029,9 +1035,12 @@ def settings_from_form(
 
     activities = activities_from_form(current, form)
 
-    penalties = Penalties(**{k: int(form[f"pen_{k}"]) for k in PENALTY_LABELS})
-    weather = weather_from_form(current, form)
-    adapt = adaptation_from_form(current, form)
+    if "rules_reset" in form:  # Rules' Reset to defaults: the penalties, weather limits and adaptation thresholds
+        penalties, weather, adapt = Penalties(), WeatherThresholds(), AdaptationThresholds()
+    else:
+        penalties = Penalties(**{k: int(form[f"pen_{k}"]) for k in PENALTY_LABELS})
+        weather = weather_from_form(current, form)
+        adapt = adaptation_from_form(current, form)
 
     dated = settings_with_dates(current, form, today)
     kind, custom_legs = dated.race_type, dated.custom_legs_km
@@ -1245,7 +1254,12 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week], today: 
         assumes.append(f"the run at {round(effort.run_threshold * 100)}% of threshold pace")
     missing = [sport.value for sport in result.missing()]
     tested = thresholds_test(settings, weeks)
+    goal = goal_view(settings, race, weeks, today, check)
     return {
+        # Each leg's goal, the race-pace targets and the improvement the realism check allows show only when a leg
+        # is behind its goal: on track, the race-pace targets are the paces in the table and the total's goal says
+        # the rest, as the design draws it.
+        "goal_detail": any(r["behind"] for r in rows) or bool(goal["out_of_reach"]),
         "rows": rows,
         "total": format_goal(total),
         "km": format_km(race.km),
@@ -1256,7 +1270,7 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week], today: 
         "assumes": _join(assumes),
         "missing": _join(missing),
         "missing_count": len(missing),
-        **goal_view(settings, race, weeks, today, check),
+        **goal,
     }
 
 

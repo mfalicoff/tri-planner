@@ -66,7 +66,9 @@ class JobRow:
 
 def job_rows(runner: JobRunner, now: datetime, tz: tzinfo) -> list[JobRow]:
     rows = []
-    for name in runner.jobs:
+    # In the order Settings lists them (JOB_LABELS), then any other job.
+    order = list(JOB_LABELS)
+    for name in sorted(runner.jobs, key=lambda n: order.index(n) if n in order else len(order)):
         last = runner.store.job_run(name)
         rows.append(
             JobRow(

@@ -66,7 +66,7 @@
     <span><span class="sw"></span>Form</span>
     <span><span class="ln dash"></span>Projected from the plan</span>
   </div>
-  <p class="small muted load-note">Projected race-day fitness {{ load.race.fitness|round|int }} and form {{ signed(load.race.form) }}.{% if not load.has_activities %} No activities synced yet, so fitness starts at zero: <a href="/settings#sources">connect Garmin</a> to count what you've done.{% endif %}</p>
+  <p class="small muted load-note">Projected race-day fitness {{ load.race.fitness|round|int }} and form {{ signed(load.race.form) }}. Form below {{ signed(settings.adaptation.form_floor) }} cuts next week's volume.{% if not load.has_activities %} No activities synced yet, so fitness starts at zero: <a href="/settings#sources">connect Garmin</a> to count what you've done.{% endif %}</p>
 </section>
 
 <section class="card race-estimate" aria-labelledby="split-h">
@@ -74,13 +74,13 @@
   <div class="estimate-grid">
     <div class="table-wrap">
       <table class="table split">
-        <thead><tr><th>Leg</th><th class="num dist">Distance</th><th class="num">Pace</th><th class="num">Estimate</th>{% if estimate.goal %}<th class="num">Goal</th>{% endif %}</tr></thead>
+        <thead><tr><th>Leg</th><th class="num dist">Distance</th><th class="num">Pace</th><th class="num">Estimate</th>{% if estimate.goal_detail %}<th class="num">Goal</th>{% endif %}</tr></thead>
         <tbody>
         {% for r in estimate.rows %}
-          <tr><td>{% if r.sport %}<span class="sport s-{{ r.sport }}"><span class="sport-dot"></span>{{ r.name }}</span>{% else %}{{ r.name }}{% endif %}</td><td class="num dist">{{ r.distance }}</td><td class="num">{% if r.pace == "Typical" %}<span class="muted">Typical</span>{% else %}{{ r.pace }}{% endif %}</td><td class="num">{{ r.time }}{% if r.goal %}<span class="phone-only goal-sub{% if r.behind %} behind{% endif %}">goal {{ r.goal }}</span>{% endif %}</td>{% if estimate.goal %}<td class="num goal-col{% if r.behind %} behind{% endif %}">{{ r.goal }}</td>{% endif %}</tr>
+          <tr><td>{% if r.sport %}<span class="sport s-{{ r.sport }}"><span class="sport-dot"></span>{{ r.name }}</span>{% else %}{{ r.name }}{% endif %}</td><td class="num dist">{{ r.distance }}</td><td class="num">{% if r.pace == "Typical" %}<span class="muted">Typical</span>{% else %}{{ r.pace }}{% endif %}</td><td class="num">{{ r.time }}{% if estimate.goal_detail and r.goal %}<span class="phone-only goal-sub{% if r.behind %} behind{% endif %}">goal {{ r.goal }}</span>{% endif %}</td>{% if estimate.goal_detail %}<td class="num goal-col{% if r.behind %} behind{% endif %}">{{ r.goal }}</td>{% endif %}</tr>
         {% endfor %}
         </tbody>
-        <tfoot><tr><td>Total</td><td class="num dist">{{ estimate.km }}</td><td class="num">{% if estimate.goal %}<span class="goal-label">Goal {{ estimate.goal }}</span>{% endif %}</td><td class="num">{{ estimate.total }}{% if estimate.goal %}<span class="phone-only goal-sub">goal {{ estimate.goal }}</span>{% endif %}</td>{% if estimate.goal %}<td class="num goal-col">{{ estimate.goal }}</td>{% endif %}</tr></tfoot>
+        <tfoot><tr><td>Total</td><td class="num dist">{{ estimate.km }}</td><td class="num">{% if estimate.goal %}<span class="goal-label{% if estimate.goal_detail %} with-column{% endif %}">Goal {{ estimate.goal }}</span>{% endif %}</td><td class="num">{{ estimate.total }}{% if estimate.goal_detail %}<span class="phone-only goal-sub">goal {{ estimate.goal }}</span>{% endif %}</td>{% if estimate.goal_detail %}<td class="num goal-col">{{ estimate.goal }}</td>{% endif %}</tr></tfoot>
       </table>
     </div>
     <div class="small muted estimate-notes">
@@ -98,12 +98,12 @@
         <p>A realistic goal is about {{ estimate.realistic }}. The plan keeps your {{ "%g"|format(settings.min_hours) }}–{{ "%g"|format(settings.max_hours) }} hours a week; <a href="/settings#race">change the goal</a> in Settings.</p>
       </div>
       {% endif %}
-      {% if estimate.targets %}<p><strong>Race-pace sessions</strong> aim for {{ estimate.targets }}: your goal, or today's pace where you are ahead of it{% if estimate.out_of_reach %} and what you can reach where it is out of reach{% endif %}.</p>{% endif %}
+      {% if estimate.goal_detail and estimate.targets %}<p><strong>Race-pace sessions</strong> aim for {{ estimate.targets }}: your goal, or today's pace where you are ahead of it{% if estimate.out_of_reach %} and what you can reach where it is out of reach{% endif %}.</p>{% endif %}
       {% if estimate.emphasis %}<p>{{ estimate.emphasis }}</p>{% endif %}
-      {% if estimate.improvement and estimate.known %}<p>{{ estimate.improvement }}</p>{% endif %}
+      {% if estimate.goal_detail and estimate.improvement and estimate.known %}<p>{{ estimate.improvement }}</p>{% endif %}
     </div>
   </div>
-  {% if estimate.trend %}
+  {% if estimate.trend|length > 1 %}
   <div class="goal-trend">
     <h4 class="small">Estimate at each test week</h4>
     <ul class="rows">

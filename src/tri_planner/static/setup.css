@@ -41,7 +41,6 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .stepper > input.value { width: 56px; min-height: var(--tap); padding: 0; border: 0; text-align: center; font: inherit; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--surface); appearance: textfield; -moz-appearance: textfield; }
 .stepper > input.value::-webkit-inner-spin-button, .stepper > input.value::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .input-group > label.input-group { flex: none; }
-.facility .input-group .unit, .facility-hours .unit { min-width: 6.5em; }
 .facility .input-group .input { flex: 1; min-width: 0; }
 .facility-hours { display: flex; flex-direction: column; gap: var(--s2); }
 .facility:has(input.switch:not(:checked)) .facility-hours { display: none; }
@@ -73,6 +72,11 @@ details.activity[open] .when-closed, details.activity:not([open]) .when-open { d
 .slot-times .input { width: 8.5em; }
 .slot-times .slot-name { min-width: 5em; }
 
-.activity .select { width: auto; }
-.activity .input-group { flex-wrap: wrap; }
+/* The day picker is as wide as the day picked, and the time field draws no clock icon (typing or the
+   phone's own picker still work), as the design's Usual time row. */
+.activity .select { width: auto; field-sizing: content; }
+.activity input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
+@media (max-width: 359px) { .activity .input-group { flex-wrap: wrap; } }
 details.activity:not([open]) { gap: 0; }
+/* An open activity's rows sit inside the details' content box: space them as the card's rows. */
+details.activity[open]::details-content { display: flex; flex-direction: column; gap: var(--s3); }

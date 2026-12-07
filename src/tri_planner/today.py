@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from . import health_import, nutrition, readiness, weather
+from . import garmin, health_import, load, macrofactor, nutrition, readiness, weather
 from .load import placement_tss
 from .matching import Result, Status
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
@@ -18,10 +18,11 @@ from .planner import ChangeKind
 from .races import race_pace
 from .scheduler import SLOTS, FixedEvent, FixedKind, Placement, Schedule, explain
 from .service import actuals_for, week_schedule
-from .settings import DAY_NAMES, SLOT_LABELS, Settings, format_clock
+from .settings import DAY_NAMES, SLOT_LABELS, Facility, Settings, TimeRange, format_clock
 from .store import Store
 from .weather import Forecast, SlotForecast, slot_forecast
-from .workouts import Described, describe, for_session
+from .workouts import Described, Part, describe, for_session, pace_range, swim_metres
+from .zones import format_pace, run_pace_shown, run_pace_unit
 
 SPORT_ICONS = {
     Sport.SWIM: "swim",
@@ -31,6 +32,7 @@ SPORT_ICONS = {
     Sport.STRENGTH: "strength",
 }
 LONG_DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+DURING_WHAT = {"bike": "ride", "run": "run", "swim": "swim"}  # "Includes the 180–270 g during the ride."
 SOURCE_LABELS = {"garmin": "From Garmin", "health": "From Apple Health", "macrofactor": "From MacroFactor"}
 
 
@@ -99,6 +101,21 @@ class Card:
     # post its Undo (`adaptation.py`).
     rule_change: str | None = None
     undo: str | None = None
+    # A swim's planned distance in metres, when the swim CSS gives one.
+    metres: int | None = None
+
+    @property
+    def place_short(self) -> str:
+        """Where, as the compact cards (Tomorrow) say it: "Trainer" for the indoor trainer."""
+        return "Trainer" if self.place == "Indoor trainer" else self.place
+
+    @property
+    def done_metres(self) -> int | None:
+        """The distance a done swim covered, from its synced activities."""
+        if self.placement.session.sport is not Sport.SWIM:
+            return None
+        metres = sum(a.distance_m or 0 for a in self.result.activities)
+        return round(metres) or None
 
     @property
     def change(self) -> str | None:
@@ -131,6 +148,8 @@ def card(
     s = p.session
     label, icon = place(settings, p)
     sport_of_targets = Sport.BIKE if s.sport is Sport.BRICK else s.sport
+    workout = for_session(s, p.minutes)
+    effort = race_pace(settings, monday + timedelta(days=p.day))
     return Card(
         placement=p,
         day=monday + timedelta(days=p.day),
@@ -148,12 +167,22 @@ def card(
         key=s.key,
         shortened=p.shortened,
         result=result,
-        workout=describe(
-            for_session(s, p.minutes), sport_of_targets, settings, race_pace(settings, monday + timedelta(days=p.day))
-        ),
+        workout=describe(workout, sport_of_targets, settings, effort),
+        metres=_swim_metres(workout, settings, effort) if s.sport is Sport.SWIM else None,
         forecast=_forecast(settings, forecast, p, monday + timedelta(days=p.day), today),
         fuel=nutrition.session_fuelling(p.minutes, weight, settings) if s.endurance else None,
     )
+
+
+def _swim_metres(workout, settings: Settings, effort) -> int | None:
+    """A swim's planned distance: its steps' metres, to the nearest 100 m. None without a swim CSS."""
+    total = 0
+    for step in workout.steps:
+        one = step.distance_m or swim_metres(step.seconds, step.target, settings, effort)
+        if one is None:
+            return None
+        total += one * step.repeats
+    return round(total, -2) or None
 
 
 @dataclass
@@ -167,9 +196,26 @@ class Event:
     moderate: bool
     legs: bool
     result: Result
+    # Its clock time when the athlete gave a start time in Settings: "19:30–21:00".
+    times: str | None = None
 
 
-def event(e: FixedEvent, result: Result) -> Event:
+def _event_times(settings: Settings | None, e: FixedEvent) -> str | None:
+    """The other activity's clock time on that day and slot, from its usual times in Settings."""
+    if settings is None or e.kind is not FixedKind.ACTIVITY or not e.minutes:
+        return None
+    for a in settings.activities:
+        if a.name != e.label:
+            continue
+        for t in a.times:
+            if t.weekday == e.day and t.slot is e.slot and t.start is not None:
+                start = datetime.combine(date.min, t.start)
+                end = start + timedelta(minutes=e.minutes)
+                return f"{format_clock(start.time())}–{format_clock(end.time())}"
+    return None
+
+
+def event(e: FixedEvent, result: Result, settings: Settings | None = None) -> Event:
     return Event(
         label=e.label,
         minutes=e.minutes,
@@ -178,6 +224,7 @@ def event(e: FixedEvent, result: Result) -> Event:
         moderate=e.intensity is not None and e.intensity.value == "moderate",
         legs=e.legs,
         result=result,
+        times=_event_times(settings, e),
     )
 
 
@@ -187,6 +234,8 @@ class Slot:
     times: str
     cards: list[Card]
     events: list[Event]
+    # An empty slot shows ("Nothing planned.") only when nothing comes after it that day.
+    shown: bool = True
 
 
 def _week_of(store: Store, settings: Settings, day: date, today: date) -> tuple[Week, Schedule] | None:
@@ -205,6 +254,20 @@ def _forecast(settings: Settings, forecast: Forecast | None, p: Placement, day: 
     if p.indoor or p.session.sport not in OUTDOOR_SPORTS or today is None or day < today:
         return None
     return slot_forecast(settings, forecast, day, p.slot, today)
+
+
+# "Not now" on Today's "Your plan is ready" banner (docs/design/screens/states.html, no-sources).
+SOURCES_HINT_DISMISSED = "today.sources_hint_dismissed"
+
+
+def no_sources(store: Store) -> bool:
+    """No data source connected yet: no Garmin key, no Health Auto Export token, no MacroFactor import."""
+    health_import.ensure_tables(store)
+    return (
+        store.saved_secret(garmin.KEY_NAME) is None
+        and health_import.token_status(store) is None
+        and macrofactor.last_import(store) is None
+    )
 
 
 def body_weight(store: Store, settings: Settings, day: date) -> float | None:
@@ -235,6 +298,10 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
         "first_day": weeks[0].start,
         "race_date": settings.race_date,
         "made_easy": False,
+        "during_what": "training",
+        "sources_hint": no_sources(store) and store.state(SOURCES_HINT_DISMISSED) is None,
+        "needs_garmin": store.saved_secret(garmin.KEY_NAME) is None,
+        "weight_from_settings": False,
     }
     if found is None:
         return view
@@ -251,7 +318,7 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
             if p.day == weekday and p.slot is slot
         ]
         events = [
-            event(f, actuals.event(f))
+            event(f, actuals.event(f), settings)
             for f in schedule.fixed
             if f.day == weekday and f.slot is slot and f.kind is not FixedKind.BLOCKED
         ]
@@ -266,9 +333,16 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
             view["made_easy"] = True
     if (ahead := _first_ahead([c for s in slots for c in s.cards])) is not None:
         ahead.is_next = True
+    for i, slot in enumerate(slots):
+        slot.shown = bool(slot.cards or slot.events) or not any(s.cards or s.events for s in slots[i + 1 :])
     view["slots"] = slots
     view["rest"] = not any(s.cards or s.events for s in slots)
     view["fuel"] = nutrition.fuelling_today(store, today)
+    trend = nutrition.weight_trend(health_import.daily(store))
+    unweighed = settings.model_copy(update={"body_weight_kg": None})
+    view["weight_from_settings"] = nutrition.current_weight(trend, unweighed, today) is None
+    fuelled = [c for s in slots for c in s.cards if c.fuel and c.fuel.carbs_total_g]
+    view["during_what"] = DURING_WHAT.get(fuelled[0].sport, "training") if len(fuelled) == 1 else "training"
     if view["fuel"] is not None and not view["fuel"].long_day:
         view["fuel_note"] = nutrition.next_long_note(nutrition.training_by_day(store.schedules().values()), today)
 
@@ -304,16 +378,94 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
 def _why(settings: Settings, schedule: Schedule, p: Placement) -> list[str]:
     """The week's trade-offs that are about this session."""
     day = DAY_NAMES[p.day]
-    return [n for n in explain(settings, schedule) if p.session.name in n and (day in n or "Dropped" in n)]
+    notes = [n for n in explain(settings, schedule) if p.session.name in n and (day in n or "Dropped" in n)]
+    before = next((f for f in schedule.fixed if p.day > 0 and f.day == p.day - 1 and f.hard_activity), None)
+    after = f"{p.session.name} on {day} comes the day after"
+    if before is not None:
+        # "Wednesday evening was the best slot left after Tuesday's hockey game, so ..."
+        what = before.label.lower()
+        said = (
+            f"{LONG_DAY_NAMES[p.day]} {SLOT_LABELS[p.slot].lower()} was the best slot left after "
+            f"{LONG_DAY_NAMES[before.day]}'s {what}, so this key session sits the day after a hard "
+            f"{what.split()[-1]}. It's a trade-off the solver accepted rather than dropping the session."
+        )
+        notes = [said if n.startswith(after) else n for n in notes]
+    return notes
 
 
-def _comparison(c: Card, settings: Settings) -> list[tuple[str, str, str]]:
-    """Planned against done, row by row: (what, planned, done)."""
+def _planned_metres(c: Card, settings: Settings) -> int | None:
+    """A swim's planned distance: every step's metres at its target pace (rest at the wall swims none)."""
+    if c.placement.session.sport is not Sport.SWIM:
+        return None
+    effort = race_pace(settings, c.day)
+    total = 0
+    for step in for_session(c.placement.session, c.minutes).steps:
+        one = step.distance_m or swim_metres(step.seconds, step.target, settings, effort)
+        if one is None:
+            return None
+        total += step.repeats * one
+    return total
+
+
+@dataclass(frozen=True)
+class Pace:
+    planned: str  # "2:00–2:10 /100 m"
+    done: str  # "2:07 /100 m"
+    on_target: bool
+
+
+def _pace(c: Card, settings: Settings, metres: float) -> Pace | None:
+    """The main set's pace against the done one, for swims and runs with a threshold."""
+    sport = c.placement.session.sport
+    if sport not in (Sport.SWIM, Sport.RUN) or not metres or not c.result.minutes:
+        return None
+    effort = race_pace(settings, c.day)
+    main = next((s for s in for_session(c.placement.session, c.minutes).steps if s.part is Part.MAIN), None)
+    edges = pace_range(sport, main.target, settings, effort) if main and main.target else None
+    if edges is None:
+        return None
+    seconds = c.result.minutes * 60
+    if sport is Sport.SWIM:
+        done, unit = seconds / metres * 100, "/100 m"
+    else:
+        done, unit = run_pace_shown(settings, seconds / metres * 1000), run_pace_unit(settings)
+    slow, fast = edges
+    described = next((t for t in c.workout.steps if t.main), None)
+    planned = (described.brief or described.target).split(". ")[0].split(", ")[0] if described else ""
+    on_target = (slow is None or done <= slow + 0.5) and (fast is None or done >= fast - 0.5)
+    return Pace(planned, f"{format_pace(done)} {unit}", on_target)
+
+
+def _done_tss(store: Store, settings: Settings, c: Card, today: date) -> float:
+    zones = load.heart_rate_zones(store)
+    resting = load.recent_resting_hr(store, today)
+    total = 0.0
+    for a in c.result.activities:
+        fit = load.fit_summary(store, a) if a.sport in ("bike", "run", "swim") else None
+        th = load.thresholds_for(a.sport, zones, resting, settings)
+        total += load.activity_stress(a, th, fit, load.activity_effort(a, settings)).tss
+    return total
+
+
+def _comparison(
+    c: Card, settings: Settings, pace: Pace | None, planned_tss: int, done_tss: float
+) -> list[tuple[str, str, str, str]]:
+    """Planned against done, row by row: (what, planned, done, css class of done)."""
     acts = c.result.activities
-    rows = [("Time", duration(c.minutes), duration(c.result.minutes))]
+    rows = [("Time", duration(c.minutes), duration(c.result.minutes), "")]
     distance = sum(a.distance_m or 0 for a in acts)
     if distance:
-        rows.append(("Distance", "", _distance(distance, c.placement.session.sport, settings)))
+        planned = _planned_metres(c, settings)
+        rows.append(
+            (
+                "Distance",
+                f"{planned:,} m" if planned else "",
+                _distance(distance, c.placement.session.sport, settings),
+                "",
+            )
+        )
+    if pace:
+        rows.append(("Pace", pace.planned, pace.done, "better" if pace.on_target else "under"))
     main = next((s for s in c.workout.steps if s.main), None)
     heart = [a.avg_hr for a in acts if a.avg_hr]
     if heart:
@@ -322,11 +474,13 @@ def _comparison(c: Card, settings: Settings) -> list[tuple[str, str, str]]:
                 "Heart rate",
                 main.zone.replace("Z", "zone ") if main and main.zone else "",
                 f"{round(sum(heart) / len(heart))} bpm avg",
+                "",
             )
         )
     power = [a.avg_power for a in acts if a.avg_power]
     if power:
-        rows.append(("Power", "", f"{round(sum(power) / len(power))} W avg"))
+        rows.append(("Power", "", f"{round(sum(power) / len(power))} W avg", ""))
+    rows.append(("Load", f"{planned_tss} TSS", f"{round(done_tss)} TSS", ""))
     return rows
 
 
@@ -338,19 +492,54 @@ def _distance(metres: float, sport: Sport, settings: Settings) -> str:
     return f"{metres / 1000:.1f} km"
 
 
-def _how_it_went(c: Card) -> str:
+def _minutes_word(n: int) -> str:
+    return f"{n} minute{'s' if n != 1 else ''}"
+
+
+def _how_it_went(c: Card, pace: Pace | None) -> str:
     r = c.result
+    on_pace = ""
+    if pace:
+        on_pace = ", pace on target" if pace.on_target else ", pace off target"
     if r.status is Status.DONE:
         short = c.minutes - r.minutes
         if short > 0:
-            close = (
-                "Close to plan." if r.minutes >= c.minutes * 0.9 else "It counts as done from 70% of the planned time."
-            )
-            return f"Done: {r.minutes} of {c.minutes} minutes. {close}"
-        return f"Done: {r.minutes} minutes against {c.minutes} planned."
+            lead = "Close to plan" if r.minutes >= c.minutes * 0.9 else "Shorter than planned"
+            return f"{lead}: {_minutes_word(short)} short{on_pace}. It counts as done (over 70% of the planned time)."
+        return f"As planned: {r.minutes} minutes against {c.minutes} planned{on_pace}."
     if r.status is Status.PARTIAL:
         return f"Partly done: {r.minutes} of {c.minutes} minutes, under 70% of the planned time."
     return "Nothing was synced for this session on its day, so it counts as missed."
+
+
+def _where(settings: Settings, c: Card) -> str:
+    """The When and where card's place: "Indoor trainer at home", "Pool"."""
+    if c.place in ("Indoor trainer", "Treadmill"):
+        return f"{c.place} at home"
+    return c.place
+
+
+def _slot_hours(settings: Settings, p: Placement) -> str:
+    """The slot and its hours: "Evening, 17:00–21:00", or the pool's or gym's opening hours inside it ("Morning,
+    pool open 6:00–8:30")."""
+    window = settings.slot_times[p.slot]
+    place = {Sport.SWIM: Facility.POOL, Sport.STRENGTH: Facility.GYM}.get(p.session.sport)
+    hours = settings.facilities.get(place) if place else None
+    open_ = [r for r in hours.on(p.day) if r.overlap(window)] if hours else []
+    if open_:
+        best = max(open_, key=lambda r: r.overlap(window))
+        inside = TimeRange(start=max(best.start, window.start), end=min(best.end, window.end))
+        return f"{SLOT_LABELS[p.slot]}, {place.value} open {inside}"
+    return f"{SLOT_LABELS[p.slot]}, {window}"
+
+
+def _indoors(settings: Settings, p: Placement) -> str:
+    """Where a weather move takes an outdoor session: "to the treadmill", "to the trainer", "indoors"."""
+    if p.session.sport is Sport.RUN and settings.home_treadmill:
+        return "to the treadmill"
+    if p.session.sport in (Sport.BIKE, Sport.BRICK) and settings.home_trainer:
+        return "to the trainer"
+    return "indoors"
 
 
 def session_view(
@@ -381,19 +570,27 @@ def session_view(
     done_at = min((a.start for a in c.result.activities), default=None)
     if done_at is not None:
         done_at = done_at.astimezone(settings.zone())
+    planned_tss = round(placement_tss(p.minutes, p.session.intensity))
+    pace = _pace(c, settings, sum(a.distance_m or 0 for a in c.result.activities)) if c.result.done else None
+    compare = []
+    if c.result.done:
+        compare = _comparison(c, settings, pace, planned_tss, _done_tss(store, settings, c, today))
     return {
         "week": week,
         "card": c,
         "day": day_label(c.day),
         "slot_times": str(settings.slot_times[p.slot]),
+        "slot_hours": _slot_hours(settings, p),
+        "where": _where(settings, c),
+        "indoors": _indoors(settings, p),
         "past": c.day < today or is_past(week, today),
         "done_at": f"{done_at.hour}:{done_at.minute:02d}" if done_at else None,
         "sources": [SOURCE_LABELS.get(s, f"From {s.title()}") for s in sorted(sources)],
-        "compare": _comparison(c, settings) if c.result.done else [],
-        "how": _how_it_went(c) if c.result.status else None,
+        "compare": compare,
+        "how": _how_it_went(c, pace) if c.result.status else None,
         "why": _why(settings, schedule, p),
         "replan_at": format_clock(weather.REPLAN_AT),
         "sure_days": weather.SURE_DAYS,
-        "planned_tss": round(placement_tss(p.minutes, p.session.intensity)),
+        "planned_tss": planned_tss,
         "day_targets": day_targets,
     }

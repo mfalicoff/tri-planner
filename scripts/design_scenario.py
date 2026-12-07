@@ -17,6 +17,7 @@ clock there).
 from __future__ import annotations
 
 import json
+import os
 import random
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -25,11 +26,11 @@ from zoneinfo import ZoneInfo
 
 from ortools.sat.python import cp_model
 
-from tri_planner import garmin, health_import, readiness, scheduler, send_workouts, weather
+from tri_planner import garmin, health_import, macrofactor, nutrition, readiness, scheduler, send_workouts, weather
 from tri_planner import setup as first_run
 from tri_planner.health_import import NutritionDay
 from tri_planner.plan import Intensity, Session, Sport, season
-from tri_planner.planner import BlockedSlot, Occurrence, WeekEdits, plan_week
+from tri_planner.planner import BlockedSlot, Change, ChangeKind, Occurrence, Rule, WeekEdits, easy_version, plan_week
 from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.settings import (
     ActivityIntensity,
@@ -85,8 +86,8 @@ SCENARIOS: dict[str, Scenario] = {
     "no-nutrition": Scenario(_at(date(2027, 2, 16), 7, 30)),
     # Monday, November 30, 2026: the plan's first day, with no data sources at all.
     "no-sources": Scenario(_at(date(2026, 11, 30), 7, 30)),
-    # The Garmin key expires in 14 days.
-    "key-expiring": Scenario(_at(date(2027, 2, 16), 7, 30)),
+    # The Garmin key expires in 14 days: Tuesday, November 16, 2027, week 3 of the next season (KEY_SEASON).
+    "key-expiring": Scenario(_at(date(2027, 11, 16), 7, 30)),
     # Garmin sync failing since 9:00.
     "sync-failing": Scenario(_at(date(2027, 2, 16), 11, 30)),
     # A new instance: first-run setup, nothing saved yet.
@@ -224,8 +225,39 @@ def week_12() -> tuple[Schedule, WeekEdits]:
     edits = WeekEdits(
         activities=[Occurrence(activity="hockey-game", weekday=1, slot=PM)],
         blocked=[BlockedSlot(weekday=4, slot=MID)],
+        changes=[
+            Change(
+                rule=Rule.READINESS,
+                kind=ChangeKind.EASIER,
+                reason="Readiness was yellow two days running.",
+                session="run-3",
+                weekday=1,
+                slot=MID,
+                indoor=False,
+                was="tempo run (40 min, hard)",
+            )
+        ],
     )
     return schedule, edits
+
+
+def red_wednesday(schedule: Schedule, edits: WeekEdits) -> None:
+    """Today's low-readiness state: red on Wednesday made the sweet-spot intervals an easy spin."""
+    i = next(i for i, p in enumerate(schedule.placements) if p.session.id == "bike-2")
+    p = schedule.placements[i]
+    schedule.placements[i] = replace(p, session=easy_version(p.session))
+    edits.changes.append(
+        Change(
+            rule=Rule.READINESS,
+            kind=ChangeKind.EASIER,
+            reason="Readiness is red.",
+            session="bike-2",
+            weekday=2,
+            slot=PM,
+            indoor=True,
+            was="sweet-spot intervals (75 min, hard)",
+        )
+    )
 
 
 def week_14() -> tuple[Schedule, WeekEdits]:
@@ -285,7 +317,56 @@ def week_15() -> Schedule:
             _p(_s("bike-1", BIKE, "Long ride", 150, key=True, long=True), 5, AM, True),
             _p(_s("run-2", RUN, "Run test: 30-minute time trial (threshold pace)", 50, HARD, key=True), 6, AM, False),
         ],
-        fixed=[FixedEvent(1, PM, FixedKind.ACTIVITY, "Hockey game", 90, ActivityIntensity.HARD, legs=True)],
+        fixed=[],
+        dropped=[],
+        tradeoffs=[],
+        cost=0,
+        optimal=True,
+    )
+
+
+WEEK_1 = date(2026, 11, 30)
+
+
+def week_1() -> Schedule:
+    """Week 1 as the no-sources state draws its Monday: technique swim in the morning, strength in the evening, and
+    nothing on Tuesday."""
+    return Schedule(
+        week_start=WEEK_1,
+        placements=[
+            _p(_s("swim-1", SWIM, "Technique and drills", 45), 0, AM, True),
+            _p(_s("strength-1", STRENGTH, "Strength: full body", 60, legs=True), 0, PM, True),
+            _p(_s("bike-1", BIKE, "Endurance ride", 60), 2, PM, True),
+            _p(_s("swim-2", SWIM, "Endurance swim", 45), 3, AM, True),
+            _p(_s("run-1", RUN, "Easy run", 40), 3, PM, False),
+            _p(_s("strength-2", STRENGTH, "Strength: full body", 45, legs=True), 4, AM, True),
+            _p(_s("bike-2", BIKE, "Long ride", 90, long=True), 5, AM, True),
+            _p(_s("run-2", RUN, "Long run", 55, long=True), 6, AM, False),
+        ],
+        fixed=[],
+        dropped=[],
+        tradeoffs=[],
+        cost=0,
+        optimal=True,
+    )
+
+
+# The key-expiring state: the next season, 30 weeks from Monday, November 1, 2027 to a race on May 28, 2028.
+KEY_SEASON = {"plan_start": date(2027, 11, 1), "race_date": date(2028, 5, 28), "body_weight_kg": None}
+KEY_WEEK_3 = date(2027, 11, 15)
+
+
+def key_week_3() -> Schedule:
+    """Week 3 of the next season as far as the key-expiring state shows it: Tuesday's easy run, nothing Wednesday."""
+    return Schedule(
+        week_start=KEY_WEEK_3,
+        placements=[
+            _p(_s("run-1", RUN, "Easy run", 40), 1, PM, False),
+            _p(_s("swim-1", SWIM, "Technique and drills", 45), 3, AM, True),
+            _p(_s("bike-1", BIKE, "Endurance ride", 75), 5, AM, True),
+            _p(_s("run-2", RUN, "Long run", 60, long=True), 6, AM, False),
+        ],
+        fixed=[],
         dropped=[],
         tradeoffs=[],
         cost=0,
@@ -346,25 +427,92 @@ SLOT_START = {AM: (6, 30), MID: (12, 0), PM: (18, 0)}
 SPORT_TYPE = {SWIM: "lap_swimming", BIKE: "indoor_cycling", RUN: "running", STRENGTH: "strength_training"}
 
 
+# The Season mockup's load chart and weekly hours, read from the render: training stress per day from the plan's
+# first day to the day before week 12, the hours of swim, bike and run done in each of weeks 1 to 11, and the
+# weeks before the plan, whose easy rides carry fitness 38 and fatigue 39 into its first day. Sunday, February 14
+# carries more than the chart draws (126, not 68, and January 9 a little less), standing in for the load the chart
+# gives week 12's Monday and Tuesday that the Today and Week mockups' activities don't: so today reads 65, 72, −6.
+DESIGN_TSS = (
+    50, 55, 58, 51, 29, 76, 58, 44, 66, 71, 62, 35, 92, 71, 42, 64, 68, 59, 34, 89, 68, 36, 54, 57, 50, 29,
+    75, 57, 50, 76, 81, 71, 41, 106, 81, 56, 84, 90, 78, 45, 112, 90, 38, 57, 61, 53, 30, 80, 61, 51, 77, 82,
+    71, 41, 107, 82, 58, 87, 92, 81, 46, 122, 92, 58, 88, 93, 82, 47, 122, 93, 43, 63, 68, 59, 34, 89, 126,
+)  # fmt: skip
+DESIGN_DONE_HOURS = (6.6, 8.0, 7.7, 6.5, 9.2, 10.2, 6.9, 9.3, 10.5, 10.6, 7.7)
+PRE_PLAN = ((105, 41.3), (7, 35.8))  # (days, daily stress), oldest first
+# Training calories: with the resting estimate, the 3,030 kcal a day the Nutrition mockup burns.
+KCAL_PER_MINUTE = 7.11
+STRENGTH_TSS_PER_HOUR = 64  # load.effort_tss at a moderate effort, what strength scores without data
+
+
+def _scored(a: Activity, tss: float) -> Activity:
+    """``a`` with the power (bike) or distance (swim, run) that scores ``tss`` against the design's thresholds."""
+    s = settings()
+    hours = a.duration_s / 3600
+    if a.sport == BIKE.value:
+        return replace(a, avg_power=round(s.ftp_w * (tss / hours / 100) ** 0.5, 1))
+    if a.sport == RUN.value:
+        speed = 1000 / s.run_threshold_s_per_km * (tss / hours / 100) ** 0.5
+    else:
+        speed = 100 / s.swim_css_s_per_100m * (tss / hours / 100) ** (1 / 3)
+    return replace(a, distance_m=round(speed * a.duration_s))
+
+
 def _history_activities(store: Store, today: date) -> list[Activity]:
-    """Past weeks done much as planned (93 of 98 h), the drawn week 12 as its mockups say."""
-    rng = random.Random(12)
+    """Easy rides before the plan, weeks 1 to 11 done as the Season mockup draws them (93 h, its fitness, fatigue
+    and form), and the drawn week 12 as its mockups say."""
+    plan_start = settings().plan_start
     out = []
+    day = plan_start - timedelta(days=sum(n for n, _ in PRE_PLAN))
+    for n, tss in PRE_PLAN:
+        for _ in range(n):
+            out.append(_scored(_activity(BIKE, f"pre-{day.isoformat()}", "Easy ride", day, AM, 60), tss))
+            day += timedelta(days=1)
     for monday, schedule in sorted(store.schedules().items()):
         if monday >= WEEK_12 or monday >= today:
             continue
-        for p in schedule.placements:
-            day = monday + timedelta(days=p.day)
-            if rng.random() < 0.03:
-                continue  # an occasional missed session
-            minutes = round(p.minutes * rng.uniform(0.9, 1.02))
-            out.append(
-                _activity(p.session.sport, f"{monday.isoformat()}-{p.session.id}", p.session.name, day, p.slot, minutes)
-            )
+        week = (monday - plan_start).days // 7
+        tri = [p for p in schedule.placements if p.session.sport is not STRENGTH]
+        scale = DESIGN_DONE_HOURS[week] * 60 / sum(p.minutes for p in tri)
+        for d in range(7):
+            day = monday + timedelta(days=d)
+            target = DESIGN_TSS[(day - plan_start).days]
+            todays = [p for p in schedule.placements if p.day == d]
+            strength = [p for p in todays if p.session.sport is STRENGTH]
+            sessions = [p for p in todays if p.session.sport is not STRENGTH]
+            done = []
+            for p in sessions:
+                minutes = round(p.minutes * scale)
+                sid = f"{monday.isoformat()}-{p.session.id}"
+                done.append(_activity(p.session.sport, sid, p.session.name, day, p.slot, minutes))
+            # Strength scores by its length alone: no longer than leaves the rest of the day's stress to the others.
+            left = target
+            for p in strength:
+                minutes = p.minutes if sessions else round(target / len(strength) / STRENGTH_TSS_PER_HOUR * 60)
+                minutes = min(minutes, round(left * 0.6 / STRENGTH_TSS_PER_HOUR * 60)) if sessions else minutes
+                left -= minutes / 60 * STRENGTH_TSS_PER_HOUR
+                out.append(
+                    _activity(STRENGTH, f"{monday.isoformat()}-{p.session.id}", "Strength", day, p.slot, minutes)
+                )
+            total = sum(a.duration_s for a in done)
+            out += [_scored(a, left * a.duration_s / total) for a in done]
+    out = [replace(a, calories=round(a.duration_s / 60 * KCAL_PER_MINUTE)) for a in out]
     if today > WEEK_12:
         out.append(_activity(STRENGTH, "w12-strength-1", "Strength", WEEK_12, PM, 35))
         swim = _activity(SWIM, "w12-swim-2", "Pool swim", WEEK_12 + timedelta(days=1), AM, 58, start=(6, 40))
         out.append(replace(swim, distance_m=2750, avg_hr=138))
+    # Scenarios after the design date (low-readiness, long-day, rest-day): those days done as planned.
+    for monday, schedule in sorted(store.schedules().items()):
+        for p in schedule.placements:
+            day = monday + timedelta(days=p.day)
+            if not WEEK_12 + timedelta(days=1) <= day < today or p.session.sport not in SPORT_TYPE:
+                continue
+            if day == WEEK_12 + timedelta(days=1) and p.session.id == "swim-2":
+                continue  # done above
+            out.append(
+                _activity(
+                    p.session.sport, f"{monday.isoformat()}-{p.session.id}", p.session.name, day, p.slot, p.minutes
+                )
+            )
     return out
 
 
@@ -395,6 +543,8 @@ def _health(today: date, variant: str) -> list[HealthDay]:
     while day <= today:
         hrv = 63.5 + rng.uniform(-14.5, 14.5)
         sleep = 7 * 3600 + 30 * 60 + rng.randint(-20, 20) * 60
+        if day.toordinal() % 3:
+            sleep = 7 * 3600 + 30 * 60  # two nights in three: the usual 7 h 30 the Today mockups show
         rhr = 50 + rng.choice((-1, 0, 0, 1))
         battery = rng.randint(70, 90)
         if day in (WEEK_12, WEEK_12 + timedelta(days=1)):
@@ -403,6 +553,8 @@ def _health(today: date, variant: str) -> list[HealthDay]:
             hrv, sleep, rhr, battery = 44, 7 * 3600 + 10 * 60, 58, 31
         if variant == "long-day" and day == WEEK_12 + timedelta(days=5):
             hrv, sleep, rhr, battery = 66, 7 * 3600 + 40 * 60, 49, 84
+        if variant == "key-expiring" and day == today:
+            hrv, sleep, rhr, battery = 64, 7 * 3600 + 30 * 60, 50, 80
         days.append(
             HealthDay(
                 garmin.SOURCE, day, hrv_ms=round(hrv), sleep_seconds=sleep, resting_hr=rhr, body_battery_high=battery
@@ -412,32 +564,57 @@ def _health(today: date, variant: str) -> list[HealthDay]:
     return days
 
 
-def _nutrition(today: date) -> list[NutritionDay]:
-    """The Nutrition mockup's four weeks, January 19 to February 15: about 2,960 kcal and 450 g carbohydrate a
-    day, more than 500 kcal under on February 10, 12 and 14, weight drifting from 74.6 to 73.8 kg."""
+# The Nutrition mockup's four weeks, January 19 to February 15, read from its charts: the energy balance (kcal, intake
+# minus the resting estimate and training), carbohydrate eaten (g) and the morning weigh-in (kg) per day.
+DESIGN_BALANCE = (
+    183, -172, 0, 99, 0, 43, -156, 77, -250, -41, 127, -18, 67, 14, 177, -109, -111, -128, -130, 0, 162, -140,
+    -646, 177, -631, 187, -641, -93,
+)  # fmt: skip
+DESIGN_CARBS = (
+    383, 344, 376, 530, 625, 590, 360, 378, 344, 371, 549, 607, 600, 377, 406, 354, 366, 496, 601, 592, 399, 342,
+    289, 387, 428, 648, 497, 354,
+)  # fmt: skip
+DESIGN_WEIGHT = (
+    74.5, 74.6, 74.7, 74.6, 74.5, 74.4, 74.7, 74.5, 74.4, 74.1, 74.4, 74.0, 74.0, 74.0, 74.4, 74.1, 73.9, 73.7,
+    74.2, 74.3, 74.3, 73.8, 73.7, 73.9, 73.9, 73.9, 73.9, 73.5,
+)  # fmt: skip
+NUTRITION_FIRST = date(2027, 1, 19)
+MACROFACTOR_IMPORT = (date(2027, 2, 14), 21)  # the export the weigh-ins up to February 14 came from
+
+
+def _nutrition(today: date, store: Store) -> list[NutritionDay]:
+    """The Nutrition mockup's four weeks: what Health Auto Export sent (food every day, the weigh-in on the 15th) and
+    the MacroFactor export (weigh-ins to February 14). Intake is the drawn balance plus what the app counts as
+    burned (the resting estimate at the trend weight and the training calories), so it comes to about 2,960 kcal
+    and 450 g carbohydrate a day, more than 500 kcal under on February 10, 12 and 14."""
+    s = settings()
     rng = random.Random(19)
-    first = date(2027, 1, 19)
+    days = [NUTRITION_FIRST + timedelta(days=i) for i in range(28)]
+    days = [d for d in days if d < today]
+    weighed = [NutritionDay("", d, weight_kg=w) for d, w in zip(days, DESIGN_WEIGHT, strict=False)]
+    trend = nutrition.weight_trend(weighed)
+    training = nutrition.training_kcal_by_day(store.activities_between(NUTRITION_FIRST, today), s)
+    # Protein and fat vary from day to day around the mockup's averages, 133 g and 92 g.
+    protein = [133 + rng.randint(-11, 11) for _ in days]
+    fat = [92 + rng.randint(-8, 8) for _ in days]
+    protein[-1] += 133 * len(days) - sum(protein)
+    fat[-1] += 92 * len(days) - sum(fat)
     out = []
-    for i in range(28):
-        day = first + timedelta(days=i)
-        if day >= today:
-            break
-        low = day in (date(2027, 2, 10), date(2027, 2, 12), date(2027, 2, 14))
-        kcal = rng.randint(2350, 2500) if low else rng.randint(2900, 3200)
-        carbs = rng.randint(300, 360) if low else rng.randint(400, 540)
-        if day == date(2027, 2, 13):  # the day before the long ride: eaten up
-            kcal, carbs = 3600, 640
+    for i, day in enumerate(days):
+        burned = nutrition.resting_estimate(trend[day], s.body_fat_percent) + training.get(day, 0.0)
         out.append(
             NutritionDay(
                 source=health_import.SOURCE,
                 day=day,
-                calories_kcal=kcal,
-                carbohydrate_g=carbs,
-                protein_g=rng.randint(122, 144),
-                fat_g=rng.randint(84, 100),
-                weight_kg=round(74.6 - 0.03 * i + rng.uniform(-0.25, 0.25), 1),
+                calories_kcal=round(burned + DESIGN_BALANCE[i]),
+                carbohydrate_g=DESIGN_CARBS[i],
+                protein_g=protein[i],
+                fat_g=fat[i],
+                weight_kg=DESIGN_WEIGHT[i] if day > MACROFACTOR_IMPORT[0] else None,
             )
         )
+        if day <= MACROFACTOR_IMPORT[0]:
+            out.append(NutritionDay(source=macrofactor.SOURCE, day=day, weight_kg=DESIGN_WEIGHT[i]))
     return out
 
 
@@ -450,6 +627,7 @@ def _forecast(today: date, now: datetime) -> weather.Forecast:
         4: (0, -4, 80, 1.5, 0.0, 18, 67),
         5: (-3, -7, 40, 0.0, 0.4, 14, 71),
         6: (-6, -10, 0, 0.0, 0.0, 8, 0),
+        13: (-2, -7, 20, 0.0, 0.1, 15, 1),  # week 13's Sunday, the session mockup's long run
     }
     hours = []
     start = datetime.combine(today, time(0), TZ).astimezone(UTC)
@@ -491,6 +669,8 @@ def _watch(store: Store, today: date) -> None:
             update if failed else None,
         )
         send_workouts.save_sent(store, store_row)
+    if today >= WEEK_15:  # Today's rest-day state: week 15 sent on its Sunday
+        _on_watch(store, week_15())
     last = {
         "at": update.isoformat(),
         "workouts": 8,
@@ -499,6 +679,19 @@ def _watch(store: Store, today: date) -> None:
     }
     store.set_state(send_workouts.LAST_SEND_STATE, json.dumps(last))
     _job(store, send_workouts.JOB, update)
+
+
+def _on_watch(store: Store, schedule: Schedule) -> None:
+    """A week's workouts sent on the Sunday before it at 18:00 (Today's rest-day and key-expiring states)."""
+    monday = schedule.week_start
+    sunday = _at(monday - timedelta(days=1), 18)
+    for n, p in enumerate(p for p in schedule.placements if send_workouts.is_sent(p.session)):
+        key = send_workouts.key_of(monday, p.session.id)
+        day = monday + timedelta(days=p.day)
+        row = send_workouts.Sent(
+            key, monday, p.session.id, "", day, str(2000 + n), "design-scenario", sunday, None, None, None
+        )
+        send_workouts.save_sent(store, row)
 
 
 def _job(store: Store, name: str, at: datetime, ok: bool = True, error: str | None = None) -> None:
@@ -513,6 +706,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
     from argon2 import PasswordHasher
 
     scenario = SCENARIOS[variant]
+    # A server secret, as on the instance the mockups draw: Settings can save keys. Not a real secret.
+    os.environ.setdefault("TRI_PLANNER_SECRET_KEY", "design-scenario-server-secret-not-a-real-one")
     store = Store(path)
     health_import.ensure_tables(store)
     s = settings()
@@ -560,9 +755,29 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
     store.save_edits(WEEK_12, e12)
     store.save_edits(WEEK_14, e14)
     if variant == "no-sources":
-        _solve_season(store, {})
+        _solve_season(store, {WEEK_1: week_1()})
+        return scenario
+    if variant == "key-expiring":
+        # The next season: only the week shown is stored, and no forecast or nutrition source.
+        store.save_settings(s.model_copy(update=KEY_SEASON))
+        store.save_schedule(key_week_3())
+        for h in _health(today, variant):
+            store.save_health(h)
+        readiness.refresh(store, date(2027, 1, 4), today)
+        store.set_state(garmin.SYNCED_THROUGH, today.isoformat())
+        store.save_secret(garmin.KEY_NAME, "design-scenario-not-a-key", "7c2e", today + timedelta(days=14))
+        _job(store, garmin.JOB, now.replace(minute=0))
+        send_workouts.ensure_tables(store)
+        store.save_secret(send_workouts.KEY_NAME, "design-scenario-not-a-key", "9d41", None)
+        store.set_state(send_workouts.METHOD_STATE, send_workouts.INTERVALS)
+        _on_watch(store, key_week_3())
+        store.close()
         return scenario
     _solve_season(store, {WEEK_12: w12, WEEK_14: w14, WEEK_15: week_15()})
+    if variant == "low-readiness":
+        red_wednesday(w12, e12)
+        store.save_schedule(w12)
+        store.save_edits(WEEK_12, e12)
 
     for a in _history_activities(store, today):
         store.save_activity(a)
@@ -573,28 +788,51 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
 
     expires = date(2027, 11, 30) if variant != "key-expiring" else today + timedelta(days=14)
     store.save_secret(garmin.KEY_NAME, "design-scenario-not-a-key", "7c2e", expires)
-    sync_at = now.replace(minute=0) if variant != "sync-failing" else _at(today, 11)
-    _job(
-        store,
-        garmin.JOB,
-        sync_at,
-        ok=variant != "sync-failing",
-        error="Garmin refused the key (401)." if variant == "sync-failing" else None,
-    )
+    if variant == "sync-failing":  # good until yesterday 21:00, then three failed tries from 9:00
+        _job(store, garmin.JOB, _at(today - timedelta(days=1), 21))
+        refused = "Garmin refused the key (401). The key may have been revoked or replaced in Garmin Connect."
+        for hour in (9, 10, 11):
+            _job(store, garmin.JOB, _at(today, hour), ok=False, error=refused)
+    else:
+        _job(store, garmin.JOB, now.replace(minute=0))
     _watch(store, today)
-    _job(store, weather.FORECAST_JOB, _at(today, 6))
+    _job(store, weather.FORECAST_JOB, _at(today, 9 if variant == "sync-failing" else 6))
     _job(store, weather.REPLAN_JOB, _at(today - timedelta(days=1), 18))
     store.set_state(weather.STATE_KEY, _forecast(today, now).to_json())
 
     if variant != "no-nutrition":
-        days = _nutrition(today)
+        days = _nutrition(today, store)
         health_import.save_days(store, days, {d.day: set(health_import.FIELDS) for d in days})
+        if variant == "base":
+            # The under-fuelling rule acted on Monday for the 10th, 12th and 14th: week 13's hours hold (they are
+            # no more than week 12's) and its carbohydrate targets go up.
+            week_13 = WEEK_12 + timedelta(days=7)
+            hours = next(w.hours for w in season(s) if w.start == week_13)
+            edits = store.edits(week_13)
+            reason = "You ate well under what you burned on 3 of the last 7 days."
+            edits.changes.append(
+                Change(rule=Rule.FUELLING, kind=ChangeKind.HOURS, reason=reason, hours=hours, carbs=True)
+            )
+            store.save_edits(week_13, edits)
+        # Health Auto Export last sent at 7:10; the MacroFactor export was imported on February 14.
+        sent, imported = _at(today, 7, 10), _at(*MACROFACTOR_IMPORT)
+        with store.db:
+            store.db.execute(
+                "update nutrition_days set updated_at = ? where source = ?", (sent.isoformat(), health_import.SOURCE)
+            )
+            store.db.execute(
+                "update nutrition_days set updated_at = ? where source = ?", (imported.isoformat(), macrofactor.SOURCE)
+            )
         with store.db:
             store.db.execute(
                 "insert into import_tokens (name, token_hash, last4, created_at) values (?, ?, ?, ?)",
                 (health_import.TOKEN_NAME, "0" * 64, "3f9a", _at(date(2027, 1, 18), 20).isoformat()),
             )
         store.set_state(health_import._last_received_key(), _at(today, 7, 10).isoformat())
+        # Settings' MacroFactor line: "Last import Feb 14: Jan 1 – Feb 14, 31 workouts" (the record only)
+        at = _at(date(2027, 2, 14), 20).isoformat()
+        last_import = {"at": at, "source": "macrofactor", "first": "2027-01-01", "last": "2027-02-14", "workouts": 31}
+        store.set_state(macrofactor.STATE_KEY, json.dumps({**last_import, "days": 45}))
     store.close()
     return scenario
 

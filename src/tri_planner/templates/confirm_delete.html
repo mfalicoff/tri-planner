@@ -11,7 +11,7 @@
   <form method="post" action="{{ action }}" class="card confirm-card" role="alertdialog" aria-labelledby="confirm-h">
     <div class="readiness">
       <span class="light light-red"><i class="i i-trash" aria-hidden="true"></i></span>
-      <div class="stack">
+      <div class="stack" style="--gap: var(--s3)">
         <h2 id="confirm-h">{{ title }}</h2>
         {% if kind == "reset" %}
         <p class="small">This deletes your plan, settings, password and keys, and {{ counts }} from this instance. The setup then starts again. Garmin and Apple Health keep their own copies.</p>
