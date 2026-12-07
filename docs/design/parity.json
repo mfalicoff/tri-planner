@@ -77,6 +77,9 @@
   "today/commute": {"verdict": "not-built", "note": "Not built yet: Today on a commute day. Commutes are built by their own issue, after the training-windows build."},
   "today/commute-whole": {"verdict": "not-built", "note": "Not built yet: Today when the commute is the day's whole run. Commutes are built by their own issue, after the training-windows build."},
   "week/commute": {"verdict": "not-built", "note": "Not built yet: the commute's rows on the week and a session in parts. Commutes are built by their own issue, after the training-windows build."},
-  "week/commute-off": {"verdict": "not-built", "note": "Not built yet: a commute that can't happen (skipped, weather). Commutes are built by their own issue, after the training-windows build."}
+  "week/commute-off": {"verdict": "not-built", "note": "Not built yet: a commute that can't happen (skipped, weather). Commutes are built by their own issue, after the training-windows build."},
+  "week/day-menu": {"verdict": "not-built", "note": "Not built yet: a day's menu on the Week page with Change this day's windows and Block time, and the day's windows in a sheet on phone."},
+  "week/edit-windows": {"verdict": "not-built", "note": "Not built yet: changing a day's training windows for one week, in the grid on desktop and a sheet on phone."},
+  "week/windows-changed": {"verdict": "not-built", "note": "Not built yet: the week re-planned after a day's windows changed for this week, with the change, its Undo and trade-offs."}
  }
 }
