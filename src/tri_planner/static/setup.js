@@ -1,0 +1,88 @@
+// First-run setup: the hint of the distance picked (step 1), the phases a start date gives (step 2),
+// the split weaker sports give and the strength stepper (step 3). The server works out phases and
+// splits (GET /setup/preview), so the rules live in one place. Every step also works without this.
+(() => {
+  const form = document.querySelector("form.setup");
+  if (!form) return;
+
+  // Step 1
+  for (const radio of form.querySelectorAll('input[name="race_type"]')) {
+    radio.addEventListener("change", () => {
+      for (const hint of form.querySelectorAll(".race-hint")) hint.classList.toggle("shown", hint.dataset.race === radio.value);
+    });
+  }
+
+  let latest = 0;
+  async function preview(query) {
+    const mine = ++latest;
+    try {
+      const response = await fetch(`/setup/preview?${query}`, { headers: { Accept: "application/json" } });
+      const body = await response.json();
+      return mine === latest ? body : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Step 2
+  const start = form.querySelector('input[name="plan_start"]');
+  const phases = document.getElementById("phase-preview");
+  const startHint = document.getElementById("s-start-hint");
+  if (start && phases && startHint) {
+    start.addEventListener("change", async () => {
+      const body = await preview(new URLSearchParams({ plan_start: start.value }));
+      if (!body) return;
+      if (body.error) {
+        startHint.textContent = body.error;
+        phases.replaceChildren();
+        return;
+      }
+      startHint.textContent = `${body.weeks} weeks before the race ${startHint.dataset.limits}.`;
+      phases.replaceChildren(
+        ...body.phases.map((p) => {
+          const span = document.createElement("span");
+          span.style.flex = String(p.weeks);
+          const name = document.createElement("strong");
+          name.textContent = p.phase;
+          span.append(name, p.weeks >= 3 ? `${p.weeks} wk` : String(p.weeks));
+          return span;
+        }),
+      );
+    });
+  }
+
+  // Step 3
+  const chips = document.getElementById("weaker");
+  const bar = document.getElementById("split-bar");
+  if (chips) {
+    const none = chips.querySelector('input[value="none"]');
+    const sports = [...chips.querySelectorAll('input:not([value="none"])')];
+    chips.addEventListener("change", async (event) => {
+      if (event.target === none && none.checked) for (const s of sports) s.checked = false;
+      else if (event.target !== none) none.checked = !sports.some((s) => s.checked);
+      if (!bar) return;
+      const query = new URLSearchParams();
+      for (const input of chips.querySelectorAll("input:checked")) query.append("weaker", input.value);
+      if (!query.has("weaker")) query.append("weaker", "none");
+      const body = await preview(query);
+      if (!body || !body.split) return;
+      const names = ["Swim", "Bike", "Run"];
+      for (const span of bar.querySelectorAll("span[data-sport]")) {
+        const i = Number(span.dataset.sport);
+        span.style.flex = String(body.split[i]);
+        span.textContent = `${names[i]} ${body.split[i]}%`;
+      }
+      const text = document.getElementById("split-text");
+      if (text) text.textContent = `Swim ${body.split[0]}%, bike ${body.split[1]}%, run ${body.split[2]}%.`;
+    });
+  }
+  for (const stepper of form.querySelectorAll(".stepper")) {
+    const input = stepper.querySelector("input");
+    for (const button of stepper.querySelectorAll("button[data-step]")) {
+      button.addEventListener("click", () => {
+        const next = Number(input.value || 0) + Number(button.dataset.step);
+        input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), next)));
+      });
+    }
+  }
+})();

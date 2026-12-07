@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from enum import StrEnum
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -21,8 +21,166 @@ class SlotName(StrEnum):
 SLOT_LABELS = {SlotName.AM: "Morning", SlotName.MID: "Midday", SlotName.PM: "Evening"}
 
 
+class TimeRange(BaseModel):
+    """A stretch of a day in clock time, for example 6:00 to 8:30. Ends after it starts, on the same day."""
+
+    start: time
+    end: time
+
+    @model_validator(mode="after")
+    def _ends_after_start(self) -> TimeRange:
+        if self.end <= self.start:
+            raise ValueError(f"{format_clock(self.end)} is not after {format_clock(self.start)}.")
+        return self
+
+    @property
+    def minutes(self) -> int:
+        return _minutes(self.end) - _minutes(self.start)
+
+    def overlap(self, other: TimeRange) -> int:
+        """Minutes both ranges share."""
+        return max(0, min(_minutes(self.end), _minutes(other.end)) - max(_minutes(self.start), _minutes(other.start)))
+
+    def __str__(self) -> str:
+        return f"{format_clock(self.start)}–{format_clock(self.end)}"
+
+
+def _minutes(t: time) -> int:
+    return t.hour * 60 + t.minute
+
+
+def format_clock(t: time) -> str:
+    """6:00, 13:30."""
+    return f"{t.hour}:{t.minute:02d}"
+
+
+def format_ranges(ranges: list[TimeRange]) -> str:
+    """ "6:00–8:30, 11:30–13:30", or "Closed" for none."""
+    return ", ".join(str(r) for r in ranges) or "Closed"
+
+
+def parse_clock(text: str) -> time:
+    """ "6", "6:30", "06:30" or "6h30" as a time of day."""
+    cleaned = text.strip().lower().replace("h", ":").replace(".", ":")
+    hours, _, minutes = cleaned.partition(":")
+    try:
+        return time(int(hours), int(minutes or 0))
+    except ValueError as e:
+        raise ValueError(f"{text.strip() or 'An empty time'} is not a time of day. Write it like 6:30.") from e
+
+
+def parse_ranges(text: str) -> list[TimeRange]:
+    """ "6:00–8:30, 11:30–13:30" (a hyphen or "to" works too). Empty or "closed" is none."""
+    text = text.strip()
+    if not text or text.lower() == "closed":
+        return []
+    ranges = []
+    for part in text.split(","):
+        bounds = part.replace("–", "-").replace("—", "-").replace(" to ", "-").split("-")
+        if len(bounds) != 2:
+            raise ValueError(f"Write opening hours like 6:00–8:30, not {part.strip()}.")
+        ranges.append(TimeRange(start=parse_clock(bounds[0]), end=parse_clock(bounds[1])))
+    return merge_ranges(ranges)
+
+
+def merge_ranges(ranges: list[TimeRange]) -> list[TimeRange]:
+    """Sorted, with overlapping or touching ranges joined."""
+    merged: list[TimeRange] = []
+    for r in sorted(ranges, key=lambda r: r.start):
+        if merged and r.start <= merged[-1].end:
+            if r.end > merged[-1].end:
+                merged[-1] = TimeRange(start=merged[-1].start, end=r.end)
+        else:
+            merged.append(r)
+    return merged
+
+
+def default_slot_times() -> dict[SlotName, TimeRange]:
+    """When each slot is, in clock time. The weekly routine's minutes are free time inside these hours;
+    opening hours (and the weather forecast) are matched to slots through them."""
+    return {
+        SlotName.AM: TimeRange(start=time(6), end=time(9)),
+        SlotName.MID: TimeRange(start=time(11), end=time(14)),
+        SlotName.PM: TimeRange(start=time(17), end=time(21)),
+    }
+
+
+# A place counts as open in a slot when it is open for at least this long inside the slot's hours.
+MIN_OPEN_MINUTES = 30
+
+
+class Facility(StrEnum):
+    POOL = "pool"
+    GYM = "gym"
+    TRACK = "track"
+
+
+FACILITY_LABELS = {Facility.POOL: "Pool", Facility.GYM: "Gym", Facility.TRACK: "Indoor track"}
+
+
+class FacilityHours(BaseModel):
+    """When a place is open: on weekdays (Monday to Friday) and at weekends. No hours: closed, or not used."""
+
+    weekdays: list[TimeRange] = Field(default_factory=list)
+    weekends: list[TimeRange] = Field(default_factory=list)
+
+    @field_validator("weekdays", "weekends")
+    @classmethod
+    def _merged(cls, value: list[TimeRange]) -> list[TimeRange]:
+        return merge_ranges(value)
+
+    @property
+    def used(self) -> bool:
+        return bool(self.weekdays or self.weekends)
+
+    def on(self, weekday: int) -> list[TimeRange]:
+        return self.weekdays if weekday < 5 else self.weekends
+
+
+def _hours(weekdays: str, weekends: str) -> FacilityHours:
+    return FacilityHours(weekdays=parse_ranges(weekdays), weekends=parse_ranges(weekends))
+
+
+def default_facilities() -> dict[Facility, FacilityHours]:
+    return {
+        Facility.POOL: _hours("6:00–8:30, 11:30–13:30", "7:00–10:00"),
+        Facility.GYM: _hours("5:30–22:00", "5:30–22:00"),
+        Facility.TRACK: _hours("17:00–21:00", "11:00–14:00"),
+    }
+
+
+def _ticked(day, slot: SlotName, place: Facility) -> bool:
+    if not isinstance(day, dict):
+        return False
+    cfg = day.get(slot, day.get(slot.value))
+    if isinstance(cfg, dict):
+        return bool(cfg.get(place.value)) and bool(cfg.get("minutes", 1))
+    return bool(cfg is not None and getattr(cfg, place.value, False) and cfg.minutes)
+
+
+def facilities_from_slot_flags(slots: list, slot_times: dict[SlotName, TimeRange]) -> dict[str, dict]:
+    """Opening hours for settings saved before places had them: a slot's hours wherever the place was
+    ticked on a day of that group with time free."""
+    result = {}
+    for place in Facility:
+        hours = {}
+        for group, days in (("weekdays", range(5)), ("weekends", range(5, 7))):
+            ranges = [
+                slot_times[slot]
+                for slot in SlotName
+                if any(_ticked(slots[d], slot, place) for d in days if d < len(slots))
+            ]
+            hours[group] = [r.model_dump() for r in merge_ranges(ranges)]
+        result[place.value] = hours
+    return result
+
+
 class SlotSettings(BaseModel):
-    """One time slot on one weekday: how long it is and what is open."""
+    """One time slot on one weekday: how long it is and what is open.
+
+    What is open follows ``Settings.facilities`` and ``Settings.slot_times``: the flags are worked out from
+    them whenever settings are validated.
+    """
 
     minutes: int = Field(ge=0, le=600)
     pool: bool = False
@@ -37,10 +195,11 @@ class ActivityIntensity(StrEnum):
 
 
 class ActivityTime(BaseModel):
-    """A usual time for an other activity: a weekday and a slot."""
+    """A usual time for an other activity: a weekday and a slot, and its clock time if the athlete gave one."""
 
     weekday: int = Field(ge=0, le=6)
     slot: SlotName
+    start: time | None = None
 
 
 class OtherActivity(BaseModel):
@@ -244,6 +403,10 @@ class Settings(BaseModel):
     split_build: tuple[float, float, float] | None = None
     split_peak: tuple[float, float, float] | None = None
     slots: list[dict[SlotName, SlotSettings]] = Field(default_factory=default_slots)
+    # When each slot is in clock time, and when each place is open. Together they set each slot's
+    # pool, gym and track flags.
+    slot_times: dict[SlotName, TimeRange] = Field(default_factory=default_slot_times)
+    facilities: dict[Facility, FacilityHours] = Field(default_factory=default_facilities)
     activities: list[OtherActivity] = Field(default_factory=default_activities)
     # Strength sessions in a full week; the phases lower it (see `plan._strength`).
     strength_sessions: int = Field(default=3, ge=0, le=6)
@@ -298,6 +461,52 @@ class Settings(BaseModel):
         if style is not None and "strength_split" not in data:
             data["strength_split"] = StrengthSplit.UPPER_LOWER if style == "one_upper" else StrengthSplit.FULL_BODY
         return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate_facility_hours(cls, data):
+        # Settings saved before opening hours ticked pool, gym and track per slot and day.
+        if isinstance(data, dict) and "facilities" not in data and "slots" in data:
+            data = dict(data)
+            saved = data.get("slot_times")
+            times = (
+                {SlotName(k): TimeRange.model_validate(v) for k, v in saved.items()} if saved else default_slot_times()
+            )
+            data["facilities"] = facilities_from_slot_flags(data["slots"], times)
+        return data
+
+    @model_validator(mode="after")
+    def _open_slots(self) -> Settings:
+        # Each slot's pool, gym and track flags follow the opening hours.
+        for day, slots in enumerate(self.slots):
+            for slot, cfg in slots.items():
+                window = self.slot_times[slot]
+                for place in Facility:
+                    hours = self.facilities.get(place)
+                    is_open = hours is not None and any(r.overlap(window) >= MIN_OPEN_MINUTES for r in hours.on(day))
+                    setattr(cfg, place.value, is_open)
+        return self
+
+    @field_validator("slot_times")
+    @classmethod
+    def _slots_in_order(cls, value: dict[SlotName, TimeRange]) -> dict[SlotName, TimeRange]:
+        if set(value) != set(SlotName):
+            raise ValueError("Each slot needs its hours.")
+        ordered = [value[s] for s in SlotName]
+        for earlier, later in zip(ordered, ordered[1:], strict=False):
+            if later.start < earlier.end:
+                raise ValueError("Morning, midday and evening must follow each other without overlapping.")
+        return value
+
+    def slot_at(self, t: time) -> SlotName:
+        """The slot a clock time falls in, or the nearest one."""
+        m = _minutes(t)
+
+        def distance(slot: SlotName) -> int:
+            r = self.slot_times[slot]
+            return max(_minutes(r.start) - m, m - _minutes(r.end) + 1, 0)
+
+        return min(SlotName, key=distance)
 
     @field_validator("weaker_sports")
     @classmethod

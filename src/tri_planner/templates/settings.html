@@ -5,6 +5,7 @@
 <p class="muted">Changing a setting re-plans the weeks not done yet. Finished weeks stay as they were.</p>
 {% if saved %}<p class="notice good">Saved. The remaining weeks were re-solved.</p>{% endif %}
 {% if error %}<p class="notice bad">Not saved: {{ error }}</p>{% endif %}
+<form method="post" action="/setup/restart" class="oa setup-again"><button class="btn btn-sm">Run the setup again</button><span class="small muted">Answers you don't change stay as they are.</span></form>
 
 <form method="post" action="/settings" class="settings">
   <fieldset class="set" id="race">
@@ -104,30 +105,12 @@
   </section>
   <script src="/static/split.js" defer></script>
 
-  <fieldset id="slots">
-    <legend>Time slots</legend>
-    <p class="muted">Minutes free in each slot (0 = not available), and what is open then. Swims need the pool and strength the gym. Indoor runs need the track, the gym or a treadmill at home; indoor rides the gym or a trainer at home.</p>
-    <div class="grid-wrap">
-    <table class="compact slots">
-      <thead><tr><th></th>{% for n in DAY_NAMES %}<th>{{ n }}</th>{% endfor %}</tr></thead>
-      <tbody>
-      {% for slot in SLOTS %}
-        <tr><th>{{ SLOT_LABELS[slot] }}</th>
-        {% for d in range(7) %}
-          {% set c = s.slots[d][slot] %}
-          {% set p = "slot_" ~ d ~ "_" ~ slot.value %}
-          <td>
-            <input type="number" min="0" max="600" step="5" name="{{ p }}_minutes" value="{{ c.minutes }}" aria-label="{{ DAY_NAMES[d] }} {{ SLOT_LABELS[slot] }} minutes">
-            <label class="check"><input type="checkbox" name="{{ p }}_pool"{% if c.pool %} checked{% endif %}> pool</label>
-            <label class="check"><input type="checkbox" name="{{ p }}_gym"{% if c.gym %} checked{% endif %}> gym</label>
-            <label class="check"><input type="checkbox" name="{{ p }}_track"{% if c.track %} checked{% endif %}> track</label>
-          </td>
-        {% endfor %}</tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    </div>
-  </fieldset>
+  <section class="oa oa-card set" id="routine" aria-labelledby="rt-h">
+    <div class="card-head"><h2 id="rt-h">Weekly routine</h2></div>
+    <p class="small muted oa-lead">Free minutes in each slot of a usual week. Each week can still change on the Week page.</p>
+    {% with settings_page = true, unit = " min" %}{% include "_routine.html" %}{% include "_routine_actions.html" %}{% endwith %}
+    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+  </section>
 
   <section class="oa oa-card set" id="facilities" aria-labelledby="fac-h">
     <div class="card-head"><h2 id="fac-h">Facilities and equipment</h2></div>
@@ -136,11 +119,19 @@
         <thead><tr><th>Place</th><th>Weekdays</th><th>Weekends</th><th></th></tr></thead>
         <tbody>
         {% for f in facilities %}
-          <tr><td class="strong"><i class="i {{ f.icon }}" aria-hidden="true"></i> {{ f.name }}</td><td class="num">{{ f.weekdays }}</td><td class="num">{{ f.weekends }}</td><td class="num"><a class="btn btn-sm btn-quiet" href="#slots">Edit</a></td></tr>
+          {% if editing_facility == f.key %}
+          <tr><td class="strong"><i class="i {{ f.icon }}" aria-hidden="true"></i> {{ f.name }}</td>
+            <td class="num"><input class="input hours" name="fac_{{ f.key }}_weekdays" value="{{ f.weekdays if f.weekdays != 'Closed' else '' }}" placeholder="Closed" aria-label="{{ f.name }}, weekday hours"></td>
+            <td class="num"><input class="input hours" name="fac_{{ f.key }}_weekends" value="{{ f.weekends if f.weekends != 'Closed' else '' }}" placeholder="Closed" aria-label="{{ f.name }}, weekend hours"></td>
+            <td class="num"><a class="btn btn-sm btn-quiet" href="/settings#facilities">Cancel</a></td></tr>
+          {% else %}
+          <tr><td class="strong"><i class="i {{ f.icon }}" aria-hidden="true"></i> {{ f.name }}</td><td class="num">{{ f.weekdays }}</td><td class="num">{{ f.weekends }}</td><td class="num"><a class="btn btn-sm btn-quiet" href="/settings?edit={{ f.key }}#facilities">Edit</a></td></tr>
+          {% endif %}
         {% endfor %}
         </tbody>
       </table>
     </div>
+    {% if editing_facility %}<p class="hint facility-hint">Write hours like 6:00–8:30, 11:30–13:30. Leave a day group empty when the place is closed then.</p>{% endif %}
     <div class="sub">
       <h4>At home</h4>
       <input type="hidden" name="equipment" value="1">
@@ -174,6 +165,7 @@
                 <div class="row">
                   <select name="{{ q }}_weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}"{% if loop.index0 == t.weekday %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
                   <select name="{{ q }}_slot" aria-label="Time">{% for sl in SLOTS %}<option value="{{ sl.value }}"{% if sl == t.slot %} selected{% endif %}>{{ SLOT_LABELS[sl] }}</option>{% endfor %}</select>
+                  {% if t.start %}<input type="hidden" name="{{ q }}_start" value="{{ format_clock(t.start) }}">{% endif %}
                   <label class="check"><input type="checkbox" name="{{ q }}_remove"> remove</label>
                 </div>
               {% endfor %}
@@ -192,7 +184,7 @@
           {% if a.legs %}<span class="badge">Loads legs</span>{% endif %}
           <span class="badge">{{ a.minutes }} min</span>
           {% if a.times %}
-            <span class="muted small">{% for t in a.times %}{{ day_full[t.weekday] }} {{ SLOT_LABELS[t.slot]|lower }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+            <span class="muted small">{% for t in a.times %}{{ day_full[t.weekday] }} {% if t.start %}{{ format_clock(t.start) }}{% else %}{{ SLOT_LABELS[t.slot]|lower }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
           {% else %}
             <span class="muted small">No usual time: add it on the weeks you go</span>
           {% endif %}

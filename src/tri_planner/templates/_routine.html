@@ -1,0 +1,16 @@
+{# The weekly routine table (docs/design: settings.html #routine, setup.html step 4). Context: s, routine,
+   unit (text after each input), settings_page (Slot times row, badges and Edit slot times). #}
+<div class="table-wrap">
+  <table class="table slots-table">
+    <thead><tr><th></th>{% for slot in SLOTS %}<th>{{ SLOT_LABELS[slot] }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% if settings_page %}<tr><td class="strong">Slot times</td>{% for slot in SLOTS %}<td class="num">{{ s.slot_times[slot] }}</td>{% endfor %}</tr>{% endif %}
+      {% for g in routine.groups %}
+      <tr><td class="strong">{{ g.label }}</td>{% for slot in SLOTS %}<td><input class="input" type="number" inputmode="numeric" min="0" max="600" step="5" name="rt_{{ g.key }}_{{ slot.value }}" value="{{ g.minutes[loop.index0] }}" aria-label="{{ g.label }}, {{ SLOT_LABELS[slot]|lower }} minutes">{{ unit }}</td>{% endfor %}</tr>
+      {% endfor %}
+      {% for r in routine.adjusted %}
+      <tr><td class="strong">{{ r.label }}{% if settings_page %} <span class="badge">adjusted</span>{% endif %}</td>{% for slot in SLOTS %}<td><input class="input" type="number" inputmode="numeric" min="0" max="600" step="5" name="rt_day_{{ r.day }}_{{ slot.value }}" value="{{ r.minutes[loop.index0] }}" aria-label="{{ r.label }}, {{ SLOT_LABELS[slot]|lower }} minutes">{{ unit }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

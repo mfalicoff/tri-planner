@@ -457,3 +457,23 @@ table.season td.bar-col { position: relative; }
 .load-card .load-note { margin: var(--s2) 0 0; }
 @media (min-width: 900px) { .load-card .phone-only { display: none !important; } }
 @media (max-width: 899px) { .load-card .desktop-only { display: none !important; } }
+
+/* Weekly routine (Settings), drawn as in docs/design/screens/settings.html #routine, and the Facilities
+   table's hours while a place is edited. The table is the shared _routine.html. */
+.oa .slots-table td, .oa .slots-table th { white-space: nowrap; }
+.oa .slots-table .input { min-height: 38px; width: 5.5em; }
+.oa .table .input.hours { width: 100%; min-width: 9em; text-align: left; }
+.oa .facility-hint { margin: var(--s2) 0 0; font-size: 0.875rem; color: var(--oa-muted); }
+.oa .routine-actions { align-items: flex-start; margin-top: var(--s3); }
+.oa .routine-more > summary { list-style: none; display: inline-flex; }
+.oa .routine-more > summary::-webkit-details-marker { display: none; }
+.oa .routine-more[open] { flex-basis: 100%; }
+.oa .routine-more[open] > summary { margin-bottom: var(--s3); }
+.oa .routine-new { flex-wrap: wrap; }
+.oa .routine-new .select { width: auto; }
+.oa .routine-new .input, .oa .slot-times .input { width: 7.5em; }
+.oa .slot-times { display: flex; flex-direction: column; gap: var(--s2); }
+.oa .slot-times .slot-name { min-width: 5em; }
+.oa .slot-times .hint { font-size: 0.875rem; color: var(--oa-muted); }
+.setup-again { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 14px; }
+#facilities .table td, #facilities .table th { white-space: nowrap; }
