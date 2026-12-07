@@ -27,7 +27,8 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/jobs.py` | Background jobs run inside the app (syncs, the evening re-solve) and their JSON status at `/api/jobs` |
 | `src/tri_planner/app.py`, `templates/`, `static/` | Web pages. `templates/base.html` is the app chrome every signed-in page extends (header, Settings, the main tabs). `static/tokens.css` and `static/fonts/` are copies of the design system in `docs/design/` (a test keeps them the same) and the stylesheet of every page; `static/app.css` adds the few shared extras, and each page has its own stylesheet (`week.css`, `season.css`, `settings.css`, `today.css`, `nutrition.css`, `setup.css`) |
 | `tests/` | pytest; `tests/rules.py` checks every hard rule on a solved week |
-| `.github/workflows/` | CI: `tests.yml` (lint, format check, pytest) and `pr-title.yml` (Conventional Commit titles, checked by `scripts/pr_title.py`) |
+| `scripts/design_parity.py`, `scripts/design_scenario.py` | Design parity: the app's pages, seeded with the mockups' invented data, compared with the design renders; verdicts in `docs/design/parity.json` ([docs/design/README.md](docs/design/README.md#design-parity)) |
+| `.github/workflows/` | CI: `tests.yml` (lint, format check, pytest), `pr-title.yml` (Conventional Commit titles, checked by `scripts/pr_title.py`) and `design-parity.yml` (every designed screen against its render) |
 | `docs/development/agents/` | The agent pipeline ([README](docs/development/agents/README.md)) |
 
 The design (goals, rules, data sources, adaptation) is in the Tri Planner design doc linked from the Linear project "Tri Planner".
@@ -52,4 +53,4 @@ Run the tests, lint and format check before declaring a change done. Several ses
 - **Every data source is optional.** The app works as a planner with no Garmin key, no Apple Health and no imports.
 - **No real personal data** in code, fixtures, tests, logs, screenshots or pull requests: no activities, heart rate, sleep, weight, nutrition, locations or keys. Tests build synthetic data.
 - **Secrets.** Keys the athlete pastes into Settings (the Garmin and intervals.icu API keys) are stored encrypted with the server secret (`TRI_PLANNER_SECRET_KEY`), shown afterwards only as their last 4 characters, and never logged, returned by a page or API, or committed. Server-side secrets (that encryption key, tokens) live in environment variables or files, never in the database or the repository.
-- **Screens follow the designs** in `docs/design/` (once approved). A screen, page, dialog or state that no design covers is not built: the issue is handed over until it has one. Small additions inside a designed screen in its style (a settings field, a row, a tag) are fine.
+- **Screens follow the designs** in `docs/design/` (once approved), checked by the Design parity check: a screen state that matches its render stays matching. A screen, page, dialog or state that no design covers is not built: the issue is handed over until it has one. Small additions inside a designed screen in its style (a settings field, a row, a tag) are fine.

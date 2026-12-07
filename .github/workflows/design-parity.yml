@@ -1,0 +1,78 @@
+name: Design parity
+
+# Every designed screen, shown by the app with the design scenario's data, compared with its render
+# (scripts/design_parity.py, docs/design/parity.json). Fails when a screen that matched its design on the
+# base branch no longer does, or when the app serves a page no design covers.
+
+on:
+  pull_request:
+    paths:
+      - "src/tri_planner/**"
+      - "docs/design/**"
+      - "scripts/design_*.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/design-parity.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-parity-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    name: Design parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # Every branch, so the base branch's verdicts (origin/<base>) can be read.
+          fetch-depth: 0
+
+      # The renders in docs/design/renders/ were drawn with the flake's Chromium. Another build (Playwright's own on
+      # Ubuntu) places glyphs differently, so the comparison runs in the same dev shell (flake.lock pins it).
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
+      - name: Compare screens with their designs
+        env:
+          BASE: ${{ github.base_ref || 'master' }}
+          # A pull request from the agent pipeline may not accept a deviation; only the owner does.
+          ACCEPT_FLAG: ${{ contains(github.event.pull_request.labels.*.name, 'agent') && '--no-new-accepted' || '' }}
+        run: nix develop --command uv run scripts/design_parity.py check --base "origin/${BASE}" $ACCEPT_FLAG
+
+      - name: Upload the side-by-side images
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: design-parity
+          path: build/design-parity/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Post the summary on the pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('build/design-parity/summary.md') != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- design-parity -->'
+          { echo "$marker"; cat build/design-parity/summary.md; echo; echo "[Run and artifact]($RUN_URL)"; } > comment.md
+          existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" --paginate \
+            --jq "[.[] | select(.body | startswith(\"$marker\")) | .id] | last // empty")
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" -F body=@comment.md > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file comment.md
+          fi

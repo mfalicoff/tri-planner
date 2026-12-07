@@ -29,8 +29,11 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "httpx>=0.29.0",
+    "pillow>=11",
+    "playwright>=1.50",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "time-machine>=2.16",
 ]
 
 [project.scripts]
