@@ -1,0 +1,323 @@
+"""Nutrition targets, fuelling, energy balance, weight trend and the Nutrition page. All data here is synthetic."""
+
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from signin import sign_in
+from test_app import _settings_form
+
+from tri_planner import health_import as hi
+from tri_planner import nutrition as n
+from tri_planner.app import create_app
+from tri_planner.plan import Intensity
+from tri_planner.service import ensure_solved
+from tri_planner.settings import Settings, SweatTest
+from tri_planner.store import Activity, Store
+
+TODAY = date(2027, 2, 16)  # a Tuesday
+
+
+def easy(minutes: int, name: str = "Easy run") -> n.Training:
+    return n.Training(name, "run", minutes, Intensity.EASY)
+
+
+def hard(minutes: int, name: str = "Intervals") -> n.Training:
+    return n.Training(name, "bike", minutes, Intensity.HARD)
+
+
+def long(minutes: int, name: str = "Long ride") -> n.Training:
+    return n.Training(name, "bike", minutes, Intensity.EASY, long=True)
+
+
+def add_days(store: Store, source: str, rows: dict[date, dict]) -> None:
+    hi.ensure_tables(store)
+    with store.db:
+        for day, values in rows.items():
+            store.db.execute(
+                f"insert into nutrition_days (source, day, {', '.join(hi.ALL_FIELDS)}, updated_at) "
+                f"values (?, ?, {', '.join('?' for _ in hi.ALL_FIELDS)}, ?)",
+                (source, day.isoformat(), *(values.get(f) for f in hi.ALL_FIELDS), "2027-02-16T07:10:00+00:00"),
+            )
+
+
+# Daily carbohydrate and protein
+
+
+@pytest.mark.parametrize(
+    ("today", "tomorrow", "band"),
+    [
+        ([], [], n.REST),
+        ([easy(45)], [], n.REST),
+        ([hard(45)], [], n.MODERATE),
+        ([easy(60)], [], n.MODERATE),
+        ([hard(60), easy(30)], [], n.MODERATE),
+        ([hard(75), easy(45)], [], n.HIGH),
+        ([easy(150), easy(100)], [], n.VERY_HIGH),
+        ([long(180)], [], n.VERY_HIGH),
+        ([easy(30)], [long(95, "Long run")], n.VERY_HIGH),
+    ],
+)
+def test_carbohydrate_follows_the_days_training(today, tomorrow, band):
+    assert n.carb_band(today, tomorrow) is band
+
+
+def test_targets_in_grams_at_the_athletes_weight():
+    day = TODAY
+    training = {day: [hard(60)], day + timedelta(days=4): [long(180)]}
+    t = n.day_targets(training, day, 74)
+    assert t.carbs_g == (370, 520) and t.carbs_per_kg == "5–7 g per kg"
+    assert t.protein_g == (120, 150) and t.protein_per_kg == "1.6–2.0 g per kg"
+    assert not t.long_day and t.reason == "" and t.during_g == (30, 60)
+    assert n.next_long_note(training, day) == (
+        "Saturday's long ride raises carbohydrate to 8–12 g per kg on Friday and Saturday."
+    )
+
+
+def test_the_day_before_and_the_day_of_a_long_session():
+    saturday = date(2027, 2, 20)
+    training = {saturday: [long(180)]}
+    before = n.day_targets(training, saturday - timedelta(days=1), 74)
+    assert before.long_day and before.band is n.VERY_HIGH and before.carbs_g == (590, 890)
+    assert before.reason.startswith("Tomorrow's long ride raises carbohydrate to 8–12 g per kg")
+    on = n.day_targets(training, saturday, 74)
+    assert on.long_day and on.during_g == (180, 270)
+    assert on.reason == "Today's long ride raises carbohydrate to 8–12 g per kg."
+    after = n.day_targets(training, saturday + timedelta(days=1), 74)
+    assert not after.long_day and after.band is n.REST
+
+
+# During sessions
+
+
+def test_fuelling_by_session_length():
+    short = n.session_fuelling(45)
+    assert short.carbs_per_hour_g is None and short.summary == "Under 1 h: water is enough" and not short.card
+    mid = n.session_fuelling(100)
+    assert mid.carbs_per_hour_g == (30, 60) and mid.carbs_total_g == (50, 100) and mid.card
+    assert mid.fluid_ml_per_hour == (400, 800) and not mid.personal_fluid
+    assert mid.detail == (
+        "30–60 g carbohydrate an hour, 50–100 g in all. Start in the first 20 minutes and drink about 400–800 ml "
+        "an hour."
+    )
+    ride = n.session_fuelling(180)
+    assert ride.carbs_per_hour_g == (60, 90) and ride.carbs_total_g == (180, 270)
+    assert "glucose and fructose" in ride.detail
+
+
+def test_a_sweat_test_sets_a_personal_fluid_range():
+    settings = Settings(sweat_test=SweatTest(before_kg=74.0, after_kg=73.0, drunk_ml=500, minutes=60))
+    assert settings.sweat_test.litres_per_hour == pytest.approx(1.5)
+    f = n.session_fuelling(120, 74, settings)
+    # Up to the sweat rate; at least enough to keep the 2 h loss under 2% of 74 kg (1.48 L).
+    assert f.fluid_ml_per_hour == (750, 1500) and f.personal_fluid
+    assert "from your sweat test" in f.detail
+    # A light sweater in a short session needs no minimum.
+    light = Settings(sweat_test=SweatTest(before_kg=74.0, after_kg=73.8, minutes=60))
+    assert n.session_fuelling(60, 74, light).fluid_ml_per_hour == (0, 200)
+
+
+def test_the_workout_note_sent_with_the_workout():
+    assert n.workout_note(45) == "Fuel: water is enough. Drink about 400-800 ml an hour."
+    assert n.workout_note(180) == (
+        "Fuel: 60-90 g carbs an hour (180-270 g in all), from 20 min in. Drink about 400-800 ml an hour."
+    )
+
+
+# Weight
+
+
+def test_the_weight_trend_is_a_7_day_average_unless_macrofactor_sends_one():
+    d0 = date(2027, 2, 1)
+    rows = [
+        hi.NutritionDay("health-auto-export", d0, weight_kg=74.0),
+        hi.NutritionDay("health-auto-export", d0 + timedelta(days=2), weight_kg=75.0),
+        hi.NutritionDay("macrofactor", d0 + timedelta(days=3), trend_weight_kg=74.2),
+    ]
+    trend = n.weight_trend(rows)
+    assert trend[d0] == 74.0 and trend[d0 + timedelta(days=1)] == 74.0
+    assert trend[d0 + timedelta(days=2)] == 74.5
+    assert trend[d0 + timedelta(days=3)] == 74.2
+    assert d0 + timedelta(days=4) not in trend  # nothing after the last reading
+
+
+def test_the_weight_for_targets_falls_back_to_settings():
+    settings = Settings(body_weight_kg=70)
+    assert n.current_weight({}, settings, TODAY) == 70
+    assert n.current_weight({TODAY - timedelta(days=20): 72.0}, settings, TODAY) == 70
+    assert n.current_weight({TODAY - timedelta(days=3): 72.04}, settings, TODAY) == 72.0
+    assert n.current_weight({}, Settings(), TODAY) is None
+
+
+def test_fast_weight_loss_needs_two_weeks_over_1_percent():
+    end = TODAY
+    steady = {end - timedelta(days=14): 75.0, end - timedelta(days=7): 74.5, end: 74.2}
+    assert n.fast_loss(steady, end) is None
+    fast = {end - timedelta(days=14): 76.0, end - timedelta(days=7): 75.0, end: 74.0}
+    assert n.fast_loss(fast, end) == (76.0, 74.0)
+    one_week = {end - timedelta(days=14): 76.0, end - timedelta(days=7): 75.9, end: 74.0}
+    assert n.fast_loss(one_week, end) is None
+
+
+# Energy
+
+
+def test_resting_estimate():
+    assert n.resting_estimate(74, None) == pytest.approx(24 * 74 * 1.3)
+    assert n.resting_estimate(74, 15) == pytest.approx((500 + 22 * 74 * 0.85) * 1.3)
+
+
+def test_energy_balance_prefers_macrofactors_expenditure():
+    settings = Settings(body_weight_kg=74)
+    day = TODAY - timedelta(days=1)
+    rows = [
+        hi.NutritionDay("macrofactor", day, calories_kcal=2500, expenditure_kcal=3000),
+        hi.NutritionDay("health-auto-export", day - timedelta(days=1), calories_kcal=2300),
+        hi.NutritionDay("health-auto-export", day - timedelta(days=2), carbohydrate_g=300),  # no calories
+    ]
+    energy = n.energy_days(rows, {day - timedelta(days=1): 600}, {}, settings)
+    assert energy[day].expenditure == 3000 and energy[day].from_source and energy[day].low is False
+    estimated = energy[day - timedelta(days=1)]
+    assert not estimated.from_source and estimated.expenditure == pytest.approx(24 * 74 * 1.3 + 600)
+    assert estimated.balance < -500 and estimated.low
+    assert day - timedelta(days=2) not in energy
+
+
+def test_energy_availability_needs_body_fat():
+    day = TODAY - timedelta(days=1)
+    energy = {day: n.EnergyDay(day, 2400, 3200, False, 900)}
+    assert n.energy_availability(energy, 74, Settings(), day) is None
+    ea = n.energy_availability(energy, 74, Settings(body_fat_percent=15), day)
+    assert ea == pytest.approx(1500 / (74 * 0.85))
+
+
+def test_training_calories_count_on_the_athletes_local_day():
+    settings = Settings(timezone="America/Toronto")
+    late = Activity("garmin", "1", "run", "running", None, datetime(2027, 2, 16, 2, 0, tzinfo=UTC), 3600, calories=700)
+    assert n.training_kcal_by_day([late], settings) == {date(2027, 2, 15): 700}
+
+
+# The page
+
+
+@pytest.fixture
+def client(tmp_path) -> TestClient:
+    return sign_in(TestClient(create_app(tmp_path / "t.db", today=lambda: TODAY)))
+
+
+def four_weeks(low_days: set[int]) -> dict[date, dict]:
+    """28 synthetic days before TODAY; ``low_days`` are days ago that are well under."""
+    rows = {}
+    for ago in range(1, 29):
+        day = TODAY - timedelta(days=ago)
+        rows[day] = {
+            "calories_kcal": 2200 if ago in low_days else 3000,
+            "expenditure_kcal": 3000,
+            "carbohydrate_g": 300 + 10 * (ago % 5),
+            "protein_g": 135,
+            "fat_g": 90,
+            "weight_kg": 74.6 - 0.02 * (28 - ago) if ago % 2 else None,
+        }
+    return rows
+
+
+def test_the_page_without_data_shows_how_to_connect_and_todays_targets(client):
+    r = client.get("/nutrition")
+    assert r.status_code == 200
+    assert "No nutrition data yet" in r.text and "Add your body weight" in r.text
+    store = client.app.state.store
+    store.save_settings(store.settings().model_copy(update={"body_weight_kg": 74.0}))
+    r = client.get("/nutrition")
+    assert "With your weight from Settings (74 kg)" in r.text
+    assert "Targets still work" in r.text and "120–150" in r.text
+
+
+def test_the_page_with_four_weeks_of_data(client):
+    store = client.app.state.store
+    ensure_solved(store, TODAY)
+    add_days(store, "macrofactor", four_weeks(low_days={2, 4, 6}))
+    r = client.get("/nutrition")
+    assert r.status_code == 200, r.text
+    text = r.text
+    assert "Last 4 weeks · January 19 – February 15" in text
+    assert "From MacroFactor" in text
+    assert "You ate well under what you burned on 3 of the last 7 days" in text
+    assert "More than 500 kcal under on Feb 10, 12 and 14." in text
+    assert "a sports dietitian can help" in text
+    assert "Intake minus MacroFactor&#39;s expenditure" in text
+    assert 'class="bal low"' in text and 'class="carb' in text and 'class="wtrend"' in text
+    assert "Daily average against targets" in text and "Protein" in text and "no target" in text
+    assert "not medical advice" in text
+    # No body fat: no energy availability.
+    assert "Energy availability" not in text
+
+
+def test_weeks_of_low_intake_suggest_a_professional(client):
+    store = client.app.state.store
+    ensure_solved(store, TODAY)
+    low = {ago for ago in range(1, 29) if ago % 2 == 0}
+    add_days(store, "macrofactor", four_weeks(low_days=low))
+    text = client.get("/nutrition").text
+    assert "It has been like this for 4 weeks: a sports dietitian or your doctor can help" in text
+
+
+def test_low_energy_availability_is_a_note_not_a_limit(client):
+    store = client.app.state.store
+    store.save_settings(store.settings().model_copy(update={"body_fat_percent": 15.0}))
+    rows = four_weeks(low_days=set())
+    for values in rows.values():
+        values["calories_kcal"] = 1900
+        values["expenditure_kcal"] = None  # Apple Health sends no expenditure
+    add_days(store, "health-auto-export", rows)
+    garmin = [
+        Activity(
+            "garmin", str(i), "bike", "cycling", None, datetime(2027, 2, 9 + i, 12, tzinfo=UTC), 5400, calories=900
+        )
+        for i in range(7)
+    ]
+    for a in garmin:
+        store.save_activity(a)
+    text = client.get("/nutrition").text
+    assert "Energy availability" in text
+    assert "rough guide" in text and "not a diagnosis" in text
+    assert "Intake minus resting estimate and training" in text
+
+
+def test_the_page_is_in_the_navigation(client):
+    assert 'href="/nutrition"' in client.get("/season").text
+
+
+def test_body_fat_and_the_sweat_test_are_saved_in_settings(client):
+    form = _settings_form(client)
+    form.update(body_fat="14.5", sweat_before="74.2", sweat_after="73.4", sweat_drunk="400", sweat_minutes="75")
+    r = client.post("/settings", data=form)
+    assert r.status_code == 200 and "Saved." in r.text
+    s = client.app.state.store.settings()
+    assert s.body_fat_percent == 14.5
+    assert s.sweat_test == SweatTest(before_kg=74.2, after_kg=73.4, drunk_ml=400, minutes=75)
+    assert "about 1.0 L an hour now" in client.get("/settings").text
+    form.update(body_fat="", sweat_before="", sweat_after="", sweat_drunk="", sweat_minutes="")
+    client.post("/settings", data=form)
+    s = client.app.state.store.settings()
+    assert s.body_fat_percent is None and s.sweat_test is None
+
+
+def test_a_half_entered_sweat_test_is_refused(client):
+    form = _settings_form(client)
+    form.update(sweat_before="74.2", sweat_after="", sweat_minutes="60")
+    r = client.post("/settings", data=form)
+    assert "For the sweat test" in r.text
+    assert client.app.state.store.settings().sweat_test is None
+
+
+def test_todays_fuelling_comes_from_the_solved_week(client):
+    store = client.app.state.store
+    assert n.fuelling_today(store, TODAY) is None  # no weight anywhere
+    store.save_settings(store.settings().model_copy(update={"body_weight_kg": 74.0}))
+    ensure_solved(store, TODAY)
+    training = n.training_by_day(store.schedules().values())
+    assert training, "the default season plans sessions"
+    sunday = TODAY + timedelta(days=5)
+    assert any(t.long for t in training[sunday - timedelta(days=1)] + training.get(sunday, []))
+    t = n.fuelling_today(store, TODAY)
+    assert t is not None and t.weight_kg == 74.0 and t.protein_g == (120, 150)

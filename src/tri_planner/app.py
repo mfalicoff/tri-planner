@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from . import auth as signin
-from . import garmin, health_import, macrofactor, readiness, weather
+from . import garmin, health_import, macrofactor, nutrition, readiness, weather
 from . import setup as first_run
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
@@ -144,6 +144,7 @@ def create_app(
     signin.install(app, auth, templates)
     health_import.install(app, store)
     macrofactor.install(app, store)
+    nutrition.install(app, store, templates, today)
     first_run.install(app, store, auth, templates, today, geocode)
 
     def to_setup() -> RedirectResponse | None:
@@ -921,6 +922,7 @@ def settings_from_form(
             "penalties": penalties,
             "weather": weather,
             **location_from_form(current, form, geocode),
+            **nutrition.settings_from_form(form),
             **thresholds_from_form(current, form, today),
         }
     )

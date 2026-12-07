@@ -523,3 +523,8 @@ table.grid th .wx .i-rain, .oa .i-rain { --i: url("data:image/svg+xml,%3Csvg xml
 table.grid th .wx .i-snow, .oa .i-snow { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 14h10.5a4 4 0 0 0 .3-8A6 6 0 0 0 6.3 5.5 4.3 4.3 0 0 0 7 14z'/%3E%3Cpath d='M8 18v.3M12 17.5v.3M16 18v.3M10 21v.3M14 21v.3'/%3E%3C/svg%3E"); }
 table.grid th .wx .i-wind, .oa .i-wind { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5h11a3 3 0 1 0-3-3M3 12.5h15.5a3 3 0 1 1-3 3M3 16.5h7'/%3E%3C/svg%3E"); }
 table.grid th .wx .i-storm, .oa .i-storm { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 14h10.5a4 4 0 0 0 .3-8A6 6 0 0 0 6.3 5.5 4.3 4.3 0 0 0 7 14z'/%3E%3Cpath d='M12.5 15l-2 3.5h3l-2 3.5'/%3E%3C/svg%3E"); }
+
+/* Body fat and the sweat test in Location and units (small additions in the Settings design's style). */
+.oa .form-grid .sweat-test { grid-column: 1 / -1; }
+.oa .sweat-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s2); margin-top: var(--s2); }
+.oa .sweat-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; }

@@ -1,0 +1,834 @@
+"""Nutrition: daily targets from the planned training, fuelling during sessions, energy balance and weight.
+
+Every number is in the tables below, with its source in ``docs/training-science.md`` (Nutrition). The figures are
+general sports-nutrition guidance, shown as information: never a diet, never medical advice. MacroFactor (or
+whatever the athlete uses) stays in charge of calorie and weight goals; this module only checks that intake meets
+the training's demands.
+
+- **Daily targets**: carbohydrate in g per kg of body weight by the day's planned training, higher on the day
+  before and the day of a long session or a brick; protein 1.6–2.0 g/kg. ``day_targets`` and ``fuelling_today``
+  are what the Today screen's Fuelling card shows.
+- **During sessions**: ``session_fuelling`` gives carbohydrate per hour and in all, and fluids per hour (personal
+  when the athlete entered a sweat test). ``workout_note`` is the same as one line, sent with the workout.
+- **Energy balance**: intake against expenditure. MacroFactor's daily expenditure when the export has it,
+  otherwise a resting estimate (with daily living) plus the training calories of synced activities.
+- **Energy availability**, only with a body-fat percentage: (intake − training energy) per kg of fat-free mass.
+  Under about 30 kcal/kg is a note, never a hard limit.
+- **Weight**: MacroFactor's trend weight when present, otherwise a 7-day average of the weigh-ins.
+
+``page`` builds the Nutrition page (``docs/design/screens/nutrition.html``) and ``install`` adds its route.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from . import health_import
+from .health_import import NutritionDay
+from .plan import Intensity, Sport
+from .scheduler import FixedKind, Schedule
+from .settings import Settings, SweatTest
+from .store import Activity, Store
+
+# --- The table: every figure in one place (docs/training-science.md, Nutrition) -------------------------------
+
+
+@dataclass(frozen=True)
+class CarbBand:
+    key: str
+    low: float  # g per kg of body weight
+    high: float
+    label: str  # what kind of day it is
+
+
+REST = CarbBand("rest", 3, 5, "Rest or under 1 h easy")
+MODERATE = CarbBand("moderate", 5, 7, "About 1 h of training")
+HIGH = CarbBand("high", 6, 10, "1–4 h of training")
+VERY_HIGH = CarbBand("very-high", 8, 12, "Over 4 h, or around a long session")
+
+# A day with less than this, all easy, is a rest-day band; up to MODERATE_MAX_MINUTES it is "about 1 h".
+REST_MAX_MINUTES = 60
+MODERATE_MAX_MINUTES = 90
+# Over this much training in a day is the top band on its own.
+VERY_HIGH_MIN_MINUTES = 240
+
+PROTEIN_G_PER_KG = (1.6, 2.0)
+PROTEIN_MEALS = (3, 5)
+
+# During sessions: water only under WATER_ONLY_MINUTES; then carbohydrate per hour by the session's length.
+WATER_ONLY_MINUTES = 60
+CARBS_PER_HOUR = (30, 60)
+LONG_CARBS_FROM_MINUTES = 150  # beyond 2.5 h: up to 90 g an hour, from glucose and fructose together
+LONG_CARBS_PER_HOUR = (60, 90)
+START_FUELLING_BY_MINUTES = 20
+# Session details shows its Fuelling card on sessions over this long (docs/design/screens/session.html).
+FUELLING_CARD_MINUTES = 90
+
+# Fluids: a starting range, replaced by a personal one after a sweat test. The personal range keeps the
+# session's loss under MAX_LOSS_SHARE of body weight and never goes above the sweat rate (overdrinking risks low
+# blood sodium).
+FLUID_ML_PER_HOUR = (400, 800)
+MAX_LOSS_SHARE = 0.02
+
+# Energy: a resting estimate when no source sends expenditure. With a body-fat percentage, Cunningham's equation
+# (500 + 22 kcal per kg of fat-free mass); without, about 24 kcal per kg of body weight. Times DAILY_LIVING for
+# the day outside training.
+CUNNINGHAM = (500, 22)
+RESTING_KCAL_PER_KG = 24
+DAILY_LIVING = 1.3
+# A day this far under expenditure is "well under"; this many of the last 7 days shows the warning.
+LOW_BALANCE_KCAL = -500
+LOW_DAYS_IN_WEEK = 3
+# Weeks in a row with the warning before it suggests a sports dietitian more firmly.
+LOW_WEEKS_FOR_PROFESSIONAL = 3
+# "About even" when the daily average is within this of zero.
+EVEN_KCAL = 150
+
+# Energy availability, kcal per kg of fat-free mass a day: a guide from the IOC consensus, not a cut-off.
+LOW_ENERGY_AVAILABILITY = 30
+
+# Weight: a 7-day average; a warning when the trend falls more than this share a week, two weeks running.
+TREND_DAYS = 7
+FAST_LOSS_SHARE_PER_WEEK = 0.01
+FAST_LOSS_WEEKS = 2
+
+WINDOW_DAYS = 28
+# A weigh-in this recent sets the targets; older ones fall back to the weight in Settings.
+RECENT_WEIGHT_DAYS = 14
+
+
+# --- Daily targets ---------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Training:
+    """One planned session or other activity on a day."""
+
+    name: str
+    sport: str
+    minutes: int
+    intensity: Intensity
+    long: bool = False
+
+
+@dataclass(frozen=True)
+class DayTargets:
+    day: date
+    band: CarbBand
+    weight_kg: float
+    carbs_g: tuple[int, int]
+    protein_g: tuple[int, int]
+    long_day: bool  # the day before or the day of a long session or brick
+    reason: str  # why the band is what it is, for a note under the targets
+    during_g: tuple[int, int] | None  # carbohydrate during today's sessions, part of carbs_g
+
+    @property
+    def carbs_per_kg(self) -> str:
+        return f"{self.band.low:g}–{self.band.high:g} g per kg"
+
+    @property
+    def protein_per_kg(self) -> str:
+        return f"{PROTEIN_G_PER_KG[0]:.1f}–{PROTEIN_G_PER_KG[1]:.1f} g per kg"
+
+
+def _round(x: float, step: int = 10) -> int:
+    return int(round(x / step) * step)
+
+
+def grams(per_kg: tuple[float, float], weight_kg: float) -> tuple[int, int]:
+    return _round(per_kg[0] * weight_kg), _round(per_kg[1] * weight_kg)
+
+
+def training_by_day(schedules: Iterable[Schedule]) -> dict[date, list[Training]]:
+    """Each day's planned sessions and other activities (with a duration), from the solved weeks."""
+    days: dict[date, list[Training]] = defaultdict(list)
+    for s in schedules:
+        for p in s.placements:
+            session = p.session
+            days[s.week_start + timedelta(days=p.day)].append(
+                Training(
+                    session.name,
+                    session.sport.value,
+                    p.minutes,
+                    session.intensity,
+                    long=session.long or session.sport is Sport.BRICK,
+                )
+            )
+        for f in s.fixed:
+            if f.kind is FixedKind.ACTIVITY and f.minutes:
+                intensity = Intensity(f.intensity.value) if f.intensity else Intensity.MODERATE
+                days[s.week_start + timedelta(days=f.day)].append(Training(f.label, "other", f.minutes, intensity))
+    return days
+
+
+def carb_band(today: list[Training], tomorrow: list[Training]) -> CarbBand:
+    minutes = sum(t.minutes for t in today)
+    if minutes > VERY_HIGH_MIN_MINUTES or any(t.long for t in today) or any(t.long for t in tomorrow):
+        return VERY_HIGH
+    if minutes < REST_MAX_MINUTES and all(t.intensity is Intensity.EASY for t in today):
+        return REST
+    if minutes <= MODERATE_MAX_MINUTES:
+        return MODERATE
+    return HIGH
+
+
+def _long_name(t: Training) -> str:
+    return t.name[0].lower() + t.name[1:] if t.name[:1].isupper() and not t.name[1:2].isupper() else t.name
+
+
+def day_targets(
+    training: Mapping[date, list[Training]], day: date, weight_kg: float, settings: Settings | None = None
+) -> DayTargets:
+    today, tomorrow = training.get(day, []), training.get(day + timedelta(days=1), [])
+    band = carb_band(today, tomorrow)
+    long_day = any(t.long for t in today) or any(t.long for t in tomorrow)
+    long_today = next((t for t in today if t.long), None)
+    long_tomorrow = next((t for t in tomorrow if t.long), None)
+    if long_today:
+        reason = f"Today's {_long_name(long_today)} raises carbohydrate to {band.low:g}–{band.high:g} g per kg."
+    elif long_tomorrow:
+        reason = (
+            f"Tomorrow's {_long_name(long_tomorrow)} raises carbohydrate to {band.low:g}–{band.high:g} g per kg "
+            "today and tomorrow."
+        )
+    else:
+        reason = ""
+    during = [session_fuelling(t.minutes, weight_kg, settings) for t in today if t.sport != "other"]
+    during_g = [f.carbs_total_g for f in during if f.carbs_total_g]
+    return DayTargets(
+        day=day,
+        band=band,
+        weight_kg=weight_kg,
+        carbs_g=grams((band.low, band.high), weight_kg),
+        protein_g=grams(PROTEIN_G_PER_KG, weight_kg),
+        long_day=long_day,
+        reason=reason,
+        during_g=(sum(g[0] for g in during_g), sum(g[1] for g in during_g)) if during_g else None,
+    )
+
+
+def next_long_note(training: Mapping[date, list[Training]], day: date, days_ahead: int = 7) -> str:
+    """A note for an ordinary day about the next long session this week, as Today shows it."""
+    for ahead in range(1, days_ahead + 1):
+        on = day + timedelta(days=ahead)
+        t = next((t for t in training.get(on, []) if t.long), None)
+        if t is None:
+            continue
+        if ahead == 1:
+            return ""  # today is already a long-session day
+        before = on - timedelta(days=1)
+        return (
+            f"{on.strftime('%A')}'s {_long_name(t)} raises carbohydrate to {VERY_HIGH.low:g}–{VERY_HIGH.high:g} g "
+            f"per kg on {before.strftime('%A')} and {on.strftime('%A')}."
+        )
+    return ""
+
+
+# --- During sessions -------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SessionFuelling:
+    minutes: int
+    carbs_per_hour_g: tuple[int, int] | None  # None: water is enough
+    carbs_total_g: tuple[int, int] | None
+    fluid_ml_per_hour: tuple[int, int]
+    personal_fluid: bool  # from the athlete's sweat test
+
+    @property
+    def card(self) -> bool:
+        """Whether Session details shows its Fuelling card (sessions over 90 minutes)."""
+        return self.minutes > FUELLING_CARD_MINUTES
+
+    @property
+    def summary(self) -> str:
+        if self.carbs_per_hour_g is None:
+            return "Under 1 h: water is enough"
+        lo, hi = self.carbs_per_hour_g
+        return f"{lo}–{hi} g carbohydrate an hour"
+
+    @property
+    def detail(self) -> str:
+        """The sentence under a session's fuelling: when to start and how much to drink."""
+        lo, hi = self.fluid_ml_per_hour
+        drink = f"drink about {lo}–{hi} ml an hour" + (", from your sweat test" if self.personal_fluid else "")
+        if self.carbs_per_hour_g is None:
+            return f"Water is enough; {drink}."
+        tlo, thi = self.carbs_total_g or (0, 0)
+        mix = " Above 60 g an hour, use a glucose and fructose mix." if self.carbs_per_hour_g[1] > 60 else ""
+        return (
+            f"{self.summary}, {tlo}–{thi} g in all. Start in the first {START_FUELLING_BY_MINUTES} minutes "
+            f"and {drink}.{mix}"
+        )
+
+
+def fluid_range(minutes: int, weight_kg: float | None, settings: Settings | None) -> tuple[tuple[int, int], bool]:
+    test = settings.sweat_test if settings else None
+    if test is None or weight_kg is None or minutes <= 0:
+        return FLUID_ML_PER_HOUR, False
+    sweat = test.litres_per_hour * 1000
+    hours = minutes / 60
+    # Drink enough that the session's loss stays under 2% of body weight, and no more than is sweated.
+    low = max(sweat - MAX_LOSS_SHARE * weight_kg * 1000 / hours, 0)
+    high = sweat
+    low, high = _round(low, 50), max(_round(high, 50), 50)
+    return (min(low, high), high), True
+
+
+def session_fuelling(minutes: int, weight_kg: float | None = None, settings: Settings | None = None) -> SessionFuelling:
+    fluid, personal = fluid_range(minutes, weight_kg, settings)
+    if minutes < WATER_ONLY_MINUTES:
+        return SessionFuelling(minutes, None, None, fluid, personal)
+    per_hour = LONG_CARBS_PER_HOUR if minutes > LONG_CARBS_FROM_MINUTES else CARBS_PER_HOUR
+    hours = minutes / 60
+    total = (_round(per_hour[0] * hours), _round(per_hour[1] * hours))
+    return SessionFuelling(minutes, per_hour, total, fluid, personal)
+
+
+def workout_note(minutes: int, weight_kg: float | None = None, settings: Settings | None = None) -> str:
+    """The fuelling line sent with a workout to the watch."""
+    f = session_fuelling(minutes, weight_kg, settings)
+    lo, hi = f.fluid_ml_per_hour
+    if f.carbs_per_hour_g is None:
+        return f"Fuel: water is enough. Drink about {lo}-{hi} ml an hour."
+    clo, chi = f.carbs_per_hour_g
+    tlo, thi = f.carbs_total_g or (0, 0)
+    return (
+        f"Fuel: {clo}-{chi} g carbs an hour ({tlo}-{thi} g in all), from {START_FUELLING_BY_MINUTES} min in. "
+        f"Drink about {lo}-{hi} ml an hour."
+    )
+
+
+# --- Weight ----------------------------------------------------------------------------------------------------
+
+
+def weight_trend(days: Iterable[NutritionDay]) -> dict[date, float]:
+    """The trend weight per day: MacroFactor's where it sent one, otherwise the average of the last 7 days' weigh-ins.
+
+    A day gets a trend only when there is a weigh-in in the 7 days up to it.
+    """
+    rows = sorted(days, key=lambda d: d.day)
+    weighed = {d.day: d.weight_kg for d in rows if d.weight_kg is not None}
+    given = {d.day: d.trend_weight_kg for d in rows if d.trend_weight_kg is not None}
+    if not weighed and not given:
+        return {}
+    first = min([*weighed, *given])
+    last = max([*weighed, *given])
+    trend: dict[date, float] = {}
+    day = first
+    while day <= last:
+        if day in given:
+            trend[day] = given[day]
+        else:
+            recent = [weighed[d] for d in (day - timedelta(days=i) for i in range(TREND_DAYS)) if d in weighed]
+            if recent:
+                trend[day] = sum(recent) / len(recent)
+        day += timedelta(days=1)
+    return trend
+
+
+def current_weight(trend: Mapping[date, float], settings: Settings, today: date) -> float | None:
+    """The weight targets use: the latest trend weight from the last 2 weeks, otherwise the one in Settings."""
+    recent = [d for d in trend if today - timedelta(days=RECENT_WEIGHT_DAYS) <= d <= today]
+    if recent:
+        return round(trend[max(recent)], 1)
+    return settings.body_weight_kg
+
+
+def fast_loss(trend: Mapping[date, float], today: date) -> tuple[float, float] | None:
+    """(from, to) kg when the trend fell more than 1% a week in each of the last two weeks, else None."""
+    known = sorted(d for d in trend if d <= today)
+    if not known:
+        return None
+    end = known[-1]
+    points = [end - timedelta(days=7 * i) for i in range(FAST_LOSS_WEEKS, -1, -1)]
+    if any(p not in trend for p in points):
+        return None
+    for a, b in zip(points, points[1:], strict=False):
+        if trend[b] > trend[a] * (1 - FAST_LOSS_SHARE_PER_WEEK):
+            return None
+    return trend[points[0]], trend[points[-1]]
+
+
+# --- Energy ----------------------------------------------------------------------------------------------------
+
+
+def resting_estimate(weight_kg: float, body_fat_percent: float | None) -> float:
+    """Resting energy a day, with daily living, when no source sends expenditure."""
+    if body_fat_percent is not None:
+        lean = weight_kg * (1 - body_fat_percent / 100)
+        resting = CUNNINGHAM[0] + CUNNINGHAM[1] * lean
+    else:
+        resting = RESTING_KCAL_PER_KG * weight_kg
+    return resting * DAILY_LIVING
+
+
+def training_kcal_by_day(activities: Iterable[Activity], settings: Settings) -> dict[date, float]:
+    tz = settings.zone()
+    by_day: dict[date, float] = defaultdict(float)
+    for a in activities:
+        if a.calories:
+            by_day[a.start.astimezone(tz).date()] += a.calories
+    return by_day
+
+
+@dataclass(frozen=True)
+class EnergyDay:
+    day: date
+    intake: float
+    expenditure: float
+    from_source: bool  # MacroFactor's expenditure, not the estimate
+    training: float  # calories of synced activities
+
+    @property
+    def balance(self) -> float:
+        return self.intake - self.expenditure
+
+    @property
+    def low(self) -> bool:
+        return self.balance < LOW_BALANCE_KCAL
+
+
+def energy_days(
+    days: Iterable[NutritionDay],
+    training_kcal: Mapping[date, float],
+    trend: Mapping[date, float],
+    settings: Settings,
+) -> dict[date, EnergyDay]:
+    out: dict[date, EnergyDay] = {}
+    for d in days:
+        if d.calories_kcal is None:
+            continue
+        training = training_kcal.get(d.day, 0.0)
+        if d.expenditure_kcal is not None:
+            out[d.day] = EnergyDay(d.day, d.calories_kcal, d.expenditure_kcal, True, training)
+            continue
+        weight = trend.get(d.day) or current_weight(trend, settings, d.day)
+        if weight is None:
+            continue
+        estimate = resting_estimate(weight, settings.body_fat_percent) + training
+        out[d.day] = EnergyDay(d.day, d.calories_kcal, estimate, False, training)
+    return out
+
+
+def energy_availability(
+    energy: Mapping[date, EnergyDay], weight_kg: float | None, settings: Settings, last: date
+) -> float | None:
+    """Average (intake − training energy) per kg of fat-free mass over the 7 days to ``last``."""
+    if settings.body_fat_percent is None or weight_kg is None:
+        return None
+    week = [energy[d] for d in (last - timedelta(days=i) for i in range(7)) if d in energy]
+    if not week:
+        return None
+    lean = weight_kg * (1 - settings.body_fat_percent / 100)
+    return sum(e.intake - e.training for e in week) / len(week) / lean
+
+
+# --- The page --------------------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Frame:
+    """One size of a chart, in SVG units (docs/design/screens/nutrition.html)."""
+
+    width: int
+    height: int
+    left: float
+    right: float
+    top: float
+    bottom: float
+    label_x: float
+    labels_y: float
+    bar_width: float = 0
+    dot: float = 3
+
+
+BALANCE = {
+    "desktop": Frame(1100, 220, 44, 1092, 10, 198, 38, 214, bar_width=26.2),
+    "phone": Frame(358, 200, 34, 350, 10, 178, 28, 194, bar_width=7.9),
+}
+CARBS = {
+    "desktop": Frame(540, 220, 44, 532, 10, 198, 38, 214, bar_width=17.9, dot=4),
+    "phone": Frame(358, 200, 34, 350, 10, 178, 28, 194, bar_width=11.8, dot=3),
+}
+WEIGHT = {
+    "desktop": Frame(540, 220, 44, 532, 10, 198, 38, 214, dot=3),
+    "phone": Frame(358, 180, 34, 350, 10, 158, 28, 174, dot=2.5),
+}
+BALANCE_LIMIT = 1000
+
+
+def _r(x: float) -> str:
+    return f"{round(x, 1):g}"
+
+
+def _minus(x: float) -> str:
+    return f"{x:,.0f}".replace("-", "−")
+
+
+def signed(x: float) -> str:
+    return ("+" if round(x) > 0 else "") + _minus(x)
+
+
+def _day_labels(f: Frame, days: list[date], centre: Callable[[int], float]) -> list[dict]:
+    out = []
+    for i in range(0, len(days), 7):
+        out.append(
+            {
+                "x": _r(centre(i)),
+                "anchor": "start" if i == 0 else "middle",
+                "text": f"{days[i].strftime('%b')} {days[i].day}",
+            }
+        )
+    return out
+
+
+def balance_chart(days: list[date], energy: Mapping[date, EnergyDay], f: Frame) -> dict:
+    slot = (f.right - f.left) / len(days)
+    zero = (f.top + f.bottom) / 2
+    scale = (f.bottom - f.top) / 2 / BALANCE_LIMIT
+    grid = [
+        {"y": _r(zero - v * scale), "label": f"{v:+d}".replace("-", "−") if v else "0", "limit": v == LOW_BALANCE_KCAL}
+        for v in (-1000, -500, 0, 500, 1000)
+    ]
+    bars = []
+    for i, d in enumerate(days):
+        e = energy.get(d)
+        if e is None:
+            continue
+        v = max(-BALANCE_LIMIT, min(BALANCE_LIMIT, e.balance))
+        h = max(abs(v) * scale, 1)
+        y = zero - h if v > 0 else zero
+        bars.append({"x": _r(f.left + i * slot + (slot - f.bar_width) / 2), "y": _r(y), "h": _r(h), "low": e.low})
+    labels = _day_labels(f, days, lambda i: f.left + i * slot + slot / 2)
+    return {"f": f, "grid": grid, "bars": bars, "labels": labels}
+
+
+def carbs_chart(days: list[date], eaten: Mapping[date, float], targets: Mapping[date, DayTargets], f: Frame) -> dict:
+    slot = (f.right - f.left) / len(days)
+    top_value = max([800, *eaten.values(), *(t.carbs_g[1] for t in targets.values())])
+    top_value = math.ceil(top_value / 200) * 200
+    scale = (f.bottom - f.top) / top_value
+
+    def y(v: float) -> float:
+        return f.bottom - v * scale
+
+    step = 200
+    grid = [{"y": _r(y(v)), "label": f"{v} g" if v == top_value else str(v)} for v in range(0, top_value + 1, step)]
+    bands, dots = [], []
+    for i, d in enumerate(days):
+        t = targets.get(d)
+        if t is not None:
+            lo, hi = t.carbs_g
+            bands.append({"x": _r(f.left + i * slot), "y": _r(y(hi)), "h": _r((hi - lo) * scale)})
+        if d in eaten:
+            low = t is not None and eaten[d] < t.carbs_g[0]
+            dots.append({"cx": _r(f.left + i * slot + slot / 2), "cy": _r(y(eaten[d])), "low": low})
+    labels = _day_labels(f, days, lambda i: f.left + i * slot + slot / 2)
+    return {"f": f, "grid": grid, "bands": bands, "dots": dots, "labels": labels}
+
+
+def weight_chart(days: list[date], weighed: Mapping[date, float], trend: Mapping[date, float], f: Frame) -> dict:
+    values = [weighed[d] for d in days if d in weighed] + [trend[d] for d in days if d in trend]
+    lo, hi = math.floor(min(values)) - 0.5, math.ceil(max(values)) + 0.5
+    span = hi - lo
+    step = 1 if span <= 6 else 2 if span <= 12 else 5
+    scale = (f.bottom - f.top) / span
+    step_x = (f.right - f.left) / (len(days) - 1)
+
+    def y(v: float) -> float:
+        return f.bottom - (v - lo) * scale
+
+    ticks = list(range(math.ceil(lo / step) * step, math.floor(hi) + 1, step))
+    grid = [{"y": _r(y(v)), "label": f"{v} kg" if v == ticks[-1] else str(v)} for v in ticks]
+    dots = [{"cx": _r(f.left + i * step_x), "cy": _r(y(weighed[d]))} for i, d in enumerate(days) if d in weighed]
+    path, pen = [], "M"
+    for i, d in enumerate(days):
+        if d in trend:
+            path.append(f"{pen}{_r(f.left + i * step_x)} {_r(y(trend[d]))}")
+            pen = "L"
+        else:
+            pen = "M"
+    labels = _day_labels(f, days, lambda i: f.left + i * step_x)
+    return {"f": f, "grid": grid, "dots": dots, "trend": " ".join(path), "labels": labels}
+
+
+def _join_days(days: list[date]) -> str:
+    """ "Feb 10, 12 and 14", or across months "Jan 30, Feb 2 and 4"."""
+    parts, month = [], None
+    for d in days:
+        parts.append(f"{d.strftime('%b')} {d.day}" if d.month != month else str(d.day))
+        month = d.month
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def _kg(x: float) -> str:
+    return f"{x:.1f}".replace("-", "−")
+
+
+@dataclass
+class Page:
+    empty: bool
+    first: date
+    last: date
+    weight_kg: float | None
+    today: DayTargets | None
+    sources: str = ""
+    updated: str = ""
+    warning: dict | None = None
+    weight_warning: dict | None = None
+    stats: list[dict] = field(default_factory=list)
+    balance_note: str = ""
+    carbs_note: str = ""
+    weight_note: str = ""
+    charts: dict = field(default_factory=dict)
+    macros: list[dict] = field(default_factory=list)
+    availability: dict | None = None
+
+
+SOURCE_NAMES = {health_import.SOURCE: "Health Auto Export", "macrofactor": "MacroFactor"}
+
+
+def _updated(store: Store, now: datetime, settings: Settings) -> str:
+    row = store.db.execute("select max(updated_at) from nutrition_days").fetchone()
+    if not row or not row[0]:
+        return ""
+    at = datetime.fromisoformat(row[0]).astimezone(settings.zone())
+    if at.date() == now.date():
+        return f"updated {at.hour}:{at.minute:02d}"
+    return f"updated {at.strftime('%b')} {at.day}"
+
+
+def _meter(value: float, target: tuple[int, int] | None) -> dict:
+    scale = max(value, target[1] if target else 0) * 1.4 or 1
+    return {
+        "value": round(value / scale * 100),
+        "range": (round(target[0] / scale * 100), round((target[1] - target[0]) / scale * 100)) if target else None,
+    }
+
+
+def page(store: Store, today: date, now: datetime | None = None) -> Page:
+    settings = store.settings()
+    now = now or datetime.now(settings.zone())
+    last = today - timedelta(days=1)
+    first = today - timedelta(days=WINDOW_DAYS)
+    days = [first + timedelta(days=i) for i in range(WINDOW_DAYS)]
+    rows = health_import.daily(store)
+    trend = weight_trend(rows)
+    weight = current_weight(trend, settings, today)
+    training = training_by_day(store.schedules().values())
+    targets_today = day_targets(training, today, weight, settings) if weight else None
+    window = [r for r in rows if first <= r.day <= last]
+    if not rows:
+        return Page(True, first, last, weight, targets_today)
+
+    used = {name for r in rows for name in r.source.split("+")}
+    sources = " and ".join(SOURCE_NAMES.get(s, s) for s in sorted(used, key=lambda s: s != health_import.SOURCE))
+    energy = energy_days(
+        window, training_kcal_by_day(store.activities_between(first, today), settings), trend, settings
+    )
+    # Targets for every day of a planned week (a day with nothing planned is a rest day).
+    planned = {s.week_start + timedelta(days=i) for s in store.schedules().values() for i in range(7)}
+    targets = {}
+    for d in days:
+        w = trend.get(d) or weight
+        if w and d in planned:
+            targets[d] = day_targets(training, d, w, settings)
+
+    p = Page(False, first, last, weight, targets_today)
+    p.sources = f"From {sources}"
+    p.updated = _updated(store, now, settings)
+
+    # Under-fuelling: well under expenditure on 3 or more of the last 7 days.
+    week = [last - timedelta(days=i) for i in range(6, -1, -1)]
+    low_days = [d for d in week if d in energy and energy[d].low]
+    if len(low_days) >= LOW_DAYS_IN_WEEK:
+        low_weeks = 0
+        for k in range(1, 4):
+            span = [last - timedelta(days=7 * k + i) for i in range(7)]
+            if sum(1 for d in span if d in energy and energy[d].low) >= LOW_DAYS_IN_WEEK:
+                low_weeks += 1
+            else:
+                break
+        weeks_low = low_weeks + 1 >= LOW_WEEKS_FOR_PROFESSIONAL
+        p.warning = {
+            "title": f"You ate well under what you burned on {len(low_days)} of the last 7 days",
+            "body": f"More than {-LOW_BALANCE_KCAL} kcal under on {_join_days(low_days)}. "
+            + (
+                f"It has been like this for {low_weeks + 1} weeks: a sports dietitian or your doctor can help "
+                "you fuel the training."
+                if weeks_low
+                else "If intake stays low for weeks, a sports dietitian can help."
+            ),
+        }
+
+    # Stats over the 4 weeks.
+    e_days = list(energy.values())
+    if e_days:
+        intake = sum(e.intake for e in e_days) / len(e_days)
+        burned = sum(e.expenditure for e in e_days) / len(e_days)
+        balance = intake - burned
+        p.stats.append(
+            {"label": "Intake, daily", "value": f"{intake:,.0f}", "unit": "kcal", "note": f"Burned {burned:,.0f}"}
+        )
+        if abs(balance) <= EVEN_KCAL:
+            how = "About even"
+        else:
+            how = f"{abs(balance):,.0f} kcal a day {'under' if balance < 0 else 'over'}"
+        p.stats.append({"label": "Balance, daily", "value": signed(balance), "unit": "kcal", "note": how})
+    carbs = {r.day: r.carbohydrate_g for r in window if r.carbohydrate_g is not None}
+    if carbs:
+        per_kg = [carbs[d] / (trend.get(d) or weight) for d in carbs if trend.get(d) or weight]
+        if per_kg:
+            bands = [t.band for d, t in targets.items()]
+            usual = [b for b in bands if b is not VERY_HIGH]
+            note = ""
+            if usual:
+                common = max(set(usual), key=usual.count)
+                note = f"Target {common.low:g}–{common.high:g}"
+                if VERY_HIGH in bands:
+                    note += f", {VERY_HIGH.low:g}–{VERY_HIGH.high:g} long days"
+            elif bands:
+                note = f"Target {VERY_HIGH.low:g}–{VERY_HIGH.high:g}"
+            p.stats.append(
+                {"label": "Carbohydrate", "value": f"{sum(per_kg) / len(per_kg):.1f}", "unit": "g/kg", "note": note}
+            )
+    in_window = {d: trend[d] for d in days if d in trend}
+    if in_window:
+        latest = max(in_window)
+        week_ago = latest - timedelta(days=7)
+        change = f"{signed_kg(trend[latest] - trend[week_ago])} kg a week" if week_ago in trend else ""
+        p.stats.append({"label": "Weight, 7-day", "value": f"{trend[latest]:.1f}", "unit": "kg", "note": change})
+
+    # Charts.
+    sources_of_expenditure = {e.from_source for e in e_days}
+    if sources_of_expenditure == {True}:
+        p.balance_note = "Intake minus MacroFactor's expenditure"
+    elif sources_of_expenditure == {False}:
+        p.balance_note = "Intake minus resting estimate and training"
+    else:
+        p.balance_note = "Intake minus expenditure (MacroFactor's, or an estimate)"
+    in_range = sum(1 for d in carbs if d in targets and targets[d].carbs_g[0] <= carbs[d] <= targets[d].carbs_g[1])
+    judged = sum(1 for d in carbs if d in targets)
+    p.carbs_note = f"In range on {in_range} of {judged} days" if judged else ""
+    weighed = {r.day: r.weight_kg for r in window if r.weight_kg is not None}
+    if in_window:
+        first_t, last_t = min(in_window), max(in_window)
+        weeks = (last_t - first_t).days // 7
+        if weeks:
+            p.weight_note = (
+                f"{signed_kg(in_window[last_t] - in_window[first_t])} kg in {weeks} week{'s' if weeks != 1 else ''}"
+            )
+    for size in ("desktop", "phone"):
+        if energy:
+            p.charts[f"balance_{size}"] = balance_chart(days, energy, BALANCE[size])
+        if carbs:
+            p.charts[f"carbs_{size}"] = carbs_chart(days, carbs, targets, CARBS[size])
+        if weighed or in_window:
+            p.charts[f"weight_{size}"] = weight_chart(days, weighed, in_window, WEIGHT[size])
+
+    loss = fast_loss(trend, last)
+    if loss:
+        p.weight_warning = {
+            "title": "Your weight dropped more than 1% a week for two weeks",
+            "body": f"The 7-day average went from {_kg(loss[0])} to {_kg(loss[1])} kg. Losing weight fast during "
+            "heavy training can cost recovery. If it isn't intended, eat more around training; a sports dietitian "
+            "can help.",
+        }
+
+    # Daily average against targets.
+    def average(field_name: str) -> float | None:
+        values = [getattr(r, field_name) for r in window if getattr(r, field_name) is not None]
+        return sum(values) / len(values) if values else None
+
+    judged_targets = [targets[d] for d in carbs if d in targets]
+    carb_target = (
+        (
+            _round(sum(t.carbs_g[0] for t in judged_targets) / len(judged_targets)),
+            _round(sum(t.carbs_g[1] for t in judged_targets) / len(judged_targets)),
+        )
+        if judged_targets
+        else None
+    )
+    protein_target = grams(PROTEIN_G_PER_KG, weight) if weight else None
+    for name, key, target in (
+        ("Carbohydrate", "carbohydrate_g", carb_target),
+        ("Protein", "protein_g", protein_target),
+        ("Fat", "fat_g", None),
+    ):
+        value = average(key)
+        if value is None:
+            continue
+        text = f"{value:,.0f} g · " + (f"target {target[0]}–{target[1]}" if target else "no target")
+        p.macros.append({"name": name, "text": text, "target": target is not None, **_meter(value, target)})
+
+    ea = energy_availability(energy, weight, settings, last)
+    if ea is not None:
+        p.availability = {"value": f"{ea:.0f}", "low": ea < LOW_ENERGY_AVAILABILITY}
+    return p
+
+
+def signed_kg(x: float) -> str:
+    return ("+" if round(x, 1) > 0 else "") + _kg(x)
+
+
+def fuelling_today(store: Store, today: date) -> DayTargets | None:
+    """Today's targets for the Today screen's Fuelling card; None without a body weight."""
+    settings = store.settings()
+    weight = current_weight(weight_trend(health_import.daily(store)), settings, today)
+    if weight is None:
+        return None
+    return day_targets(training_by_day(store.schedules().values()), today, weight, settings)
+
+
+def install(app: FastAPI, store: Store, templates: Jinja2Templates, today: Callable[[], date]) -> None:
+    """Add ``GET /nutrition``."""
+    health_import.ensure_tables(store)
+
+    @app.get("/nutrition", response_class=HTMLResponse)
+    def nutrition_page(request: Request):
+        if not store.is_set_up():
+            return RedirectResponse("/setup", status_code=303)
+        day = today()
+        p = page(store, day)
+        training = training_by_day(store.schedules().values())
+        return templates.TemplateResponse(
+            request,
+            "nutrition.html",
+            {
+                "p": p,
+                "settings": store.settings(),
+                "long_note": next_long_note(training, day) if p.today and not p.today.long_day else "",
+            },
+        )
+
+
+def settings_from_form(form) -> dict:
+    """Body fat and the sweat test, from Settings' Location and units section. Missing fields keep their values."""
+    update: dict = {}
+    if "body_fat" in form:
+        fat = form["body_fat"].strip()
+        update["body_fat_percent"] = float(fat) if fat else None
+    names = ("sweat_before", "sweat_after", "sweat_drunk", "sweat_minutes")
+    if any(n in form for n in names):
+        values = {n: (form.get(n) or "").strip() for n in names}
+        if not any(values.values()):
+            update["sweat_test"] = None
+        elif not (values["sweat_before"] and values["sweat_after"] and values["sweat_minutes"]):
+            raise ValueError("For the sweat test, enter your weight before and after, and how long the session was.")
+        else:
+            update["sweat_test"] = SweatTest(
+                before_kg=float(values["sweat_before"]),
+                after_kg=float(values["sweat_after"]),
+                drunk_ml=int(float(values["sweat_drunk"] or 0)),
+                minutes=int(values["sweat_minutes"]),
+            )
+    return update
