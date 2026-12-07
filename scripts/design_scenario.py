@@ -830,8 +830,6 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
             )
         store.set_state(health_import._last_received_key(), _at(today, 7, 10).isoformat())
         # Settings' MacroFactor line: "Last import Feb 14: Jan 1 – Feb 14, 31 workouts" (the record only)
-        from tri_planner import macrofactor
-
         at = _at(date(2027, 2, 14), 20).isoformat()
         last_import = {"at": at, "source": "macrofactor", "first": "2027-01-01", "last": "2027-02-14", "workouts": 31}
         store.set_state(macrofactor.STATE_KEY, json.dumps({**last_import, "days": 45}))
