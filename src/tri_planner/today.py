@@ -15,7 +15,7 @@ from .load import placement_tss
 from .matching import Result, Status
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind
-from .races import race_type
+from .races import race_pace
 from .scheduler import SLOTS, FixedEvent, FixedKind, Placement, Schedule, explain
 from .service import actuals_for, week_schedule
 from .settings import DAY_NAMES, SLOT_LABELS, Settings, format_clock
@@ -148,7 +148,9 @@ def card(
         key=s.key,
         shortened=p.shortened,
         result=result,
-        workout=describe(for_session(s, p.minutes), sport_of_targets, settings, race_type(settings).effort),
+        workout=describe(
+            for_session(s, p.minutes), sport_of_targets, settings, race_pace(settings, monday + timedelta(days=p.day))
+        ),
         forecast=_forecast(settings, forecast, p, monday + timedelta(days=p.day), today),
         fuel=nutrition.session_fuelling(p.minutes, weight, settings) if s.endurance else None,
     )

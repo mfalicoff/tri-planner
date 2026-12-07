@@ -23,6 +23,10 @@ SESSION_FIELDS = {
     "total_distance": (9, 4, 0x86, "I", 100),
     "normalized_power": (34, 2, 0x84, "H", 1),
 }
+LAP_FIELDS = {
+    "total_timer_time": (8, 4, 0x86, "I", 1000),
+    "total_distance": (9, 4, 0x86, "I", 100),
+}
 
 
 def crc(data: bytes, value: int = 0) -> int:
@@ -53,15 +57,19 @@ def _data(local: int, fields: dict, values: dict) -> bytes:
     return out
 
 
-def fit_file(samples: list[dict], session: dict | None = None) -> bytes:
+def fit_file(samples: list[dict], session: dict | None = None, laps: list[dict] | None = None) -> bytes:
     """``samples``: dicts with timestamp (aware datetime), heart_rate, distance (m), speed (m/s), power (W) and
-    enhanced_altitude (m)."""
+    enhanced_altitude (m). ``laps``: dicts with total_timer_time (s) and total_distance (m)."""
     body = b""
     names = [n for n in RECORD_FIELDS if all(n in s for s in samples)] if samples else ["timestamp"]
     record = {n: RECORD_FIELDS[n] for n in names}
     body += _definition(0, 20, record)
     for s in samples:
         body += _data(0, record, s)
+    if laps:
+        body += _definition(2, 19, LAP_FIELDS)
+        for lap in laps:
+            body += _data(2, LAP_FIELDS, lap)
     if session:
         fields = {n: SESSION_FIELDS[n] for n in SESSION_FIELDS if n in session}
         body += _definition(1, 18, fields) + _data(1, fields, session)

@@ -4,6 +4,7 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | --- | --- |
 | `src/tri_planner/settings.py` | Every setting the plan and the solver use (Pydantic), with defaults |
 | `src/tri_planner/plan.py` | Phases, weekly hours and each week's sessions |
+| `src/tri_planner/races.py` | Race types (legs, sport split, phases, session library), the race estimate from the thresholds, and the goal time: its split per leg, the race-pace effort, the leg furthest behind and the realism check |
 | `src/tri_planner/scheduler.py` | The weekly CP-SAT model: hard rules, soft-rule penalties, `explain` |
 | `src/tri_planner/planner.py` | Builds a week's solver request from settings, the week's edits and the previous Sunday |
 | `src/tri_planner/matching.py` | Planned against done: matches synced activities to the week's sessions and other activities (done, partly done, missed, unplanned) |
@@ -19,6 +20,7 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/fit_workout.py` | Watch workouts as FIT workout files (the FIT SDK's `workout` and `workout_step` messages), for the Download FIT file button |
 | `src/tri_planner/send_workouts.py` | Sending workouts to the Garmin watch through intervals.icu (Garmin's Personal API only reads): the encrypted intervals.icu key, the send of the next 7 days (daily at 6:00 and after every re-plan, updating moved and removing dropped workouts), Send now, the FIT download and what the pages show |
 | `src/tri_planner/today.py` | What the Today page (the home page) and the session details page show: the day's sessions with their targets, readiness, fuelling (`nutrition.py`), the forecast for outdoor sessions, tomorrow, planned against done |
+| `src/tri_planner/threshold_tests.py` | Thresholds read from the latest test week's synced test activities (best 20 minutes of power, best 30 minutes of running, the 400 m and 200 m swim laps), which Settings offers to use |
 | `src/tri_planner/zones.py` | Training zones from the thresholds in Settings (bike power or heart rate, run pace, swim CSS), and pace formatting |
 | `src/tri_planner/load_chart.py` | The Season page's fitness, fatigue and form chart as SVG |
 | `src/tri_planner/health_import.py` | Apple Health import through Health Auto Export: the token (hash only), the tolerant parser, `nutrition_days` and `POST /api/health` |

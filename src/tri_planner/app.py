@@ -24,6 +24,7 @@ from . import (
     personal_data,
     readiness,
     send_workouts,
+    threshold_tests,
     weather,
 )
 from . import auth as signin
@@ -37,6 +38,7 @@ from .load_chart import DESKTOP, PHONE, chart, signed
 from .plan import (
     MAX_WEEKS,
     MIN_WEEKS,
+    Phase,
     Sport,
     Week,
     check_length,
@@ -53,16 +55,25 @@ from .plan import (
 from .planner import BlockedSlot, Occurrence, WeekEdits, occurrences_for, usual_occurrences
 from .races import (
     CUSTOM,
+    IMPROVEMENT,
     SPLIT_LABELS,
     TRIATHLON_SPORTS,
+    GoalCheck,
+    LegGoal,
+    LegTarget,
     RaceType,
     SplitGroup,
     all_types,
+    bike_watts,
     estimate,
     format_goal,
     format_km,
+    goal_check,
+    goal_emphasis,
+    leg_targets,
     parse_goal,
     race_type,
+    total_kg,
 )
 from .routine import (
     facilities_from_form,
@@ -98,8 +109,10 @@ from .settings import (
     TemperatureUnit,
     WeatherThresholds,
     WeekStart,
+    current_record,
     format_clock,
     parse_clock,
+    threshold_records,
 )
 from .store import Store
 from .sync_status import job_rows
@@ -284,7 +297,7 @@ def create_app(
                 "signed": signed,
                 "tests": [tick(w.index, len(weeks)) for w in weeks if w.test],
                 "next_test": next_test_week(weeks, now),
-                "estimate": race_estimate(settings, race_type(settings), weeks),
+                "estimate": race_estimate(settings, race_type(settings), weeks, now),
             },
         )
 
@@ -519,6 +532,7 @@ def create_app(
                 "strength_splits": STRENGTH_LABELS,
                 "split": race_type(settings).sport_split(settings),
                 "own_split": race_type(settings).own_split(settings) is not None,
+                "goal_emphasis": goal_emphasis(race_type(settings), settings),
                 "split_labels": SPLIT_LABELS,
                 "intensities": list(ActivityIntensity),
                 "months": MONTHS,
@@ -529,6 +543,7 @@ def create_app(
                 "format_clock": format_clock,
                 "thresholds": threshold_fields(settings),
                 "thresholds_note": thresholds_note(settings, weeks),
+                "test_results": test_results_view(settings, threshold_tests.latest(store, weeks, today())),
                 "zones": zones(settings),
                 "deleted": deleted,
             },
@@ -575,6 +590,18 @@ def create_app(
         garmin.remind_later(store, today())
         return RedirectResponse("/", status_code=303)
 
+    @app.post("/settings/thresholds/tests")
+    def use_test_results():
+        """Use the thresholds read from the latest test week's synced tests (`threshold_tests`)."""
+        current = store.settings()
+        results = threshold_tests.latest(store, season(current), today())
+        values = results.new_for(current) if results else {}
+        if values:
+            update = {**values, "thresholds_updated": today(), **history_update(current, values, today())}
+            store.save_settings(current.model_copy(update=update))
+            after_settings_change(store, today())
+        return RedirectResponse("/settings?saved=true#thresholds", status_code=303)
+
     @app.post("/settings")
     async def save_settings(request: Request):
         form = await request.form()
@@ -598,8 +625,9 @@ def create_app(
             draft = settings_with_dates(current, request.query_params, today())
         except (ValueError, ValidationError) as e:
             return JSONResponse({"error": _message(e)}, status_code=422)
-        weaker = weaker_from_form(request.query_params)
-        suggested = race_type(draft).suggested_split(weaker)
+        draft = draft.model_copy(update={"weaker_sports": weaker_from_form(request.query_params)})
+        race = race_type(draft)
+        suggested = race.suggested_split(race.weaker(draft))
         return JSONResponse({group.value: list(percents) for group, percents in suggested.items()})
 
     @app.get("/api/phases")
@@ -916,7 +944,7 @@ def splits_from_form(current: Settings, draft: Settings, form) -> dict:
     if race.sports != TRIATHLON_SPORTS or f"split_{SplitGroup.BASE.value}_swim" not in form:
         return {}
     shown = race_type(current).sport_split(current)
-    suggested = race.suggested_split(draft.weaker_sports)
+    suggested = race.suggested_split(race.weaker(draft))
     update = {}
     for group in SplitGroup:
         try:
@@ -1044,6 +1072,8 @@ def settings_from_form(
 
 
 THRESHOLD_FIELDS = ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m")
+# The thresholds the race estimate reads, kept in `Settings.threshold_history`.
+RECORDED_FIELDS = ("ftp_w", "run_threshold_s_per_km", "swim_css_s_per_100m")
 
 
 def threshold_fields(settings: Settings) -> dict[str, str]:
@@ -1090,7 +1120,30 @@ def thresholds_from_form(current: Settings, form, today: date) -> dict:
     }
     if any(values[k] != getattr(current, k) for k in THRESHOLD_FIELDS):
         values["thresholds_updated"] = today
-    return values
+    return values | history_update(current, values, today)
+
+
+def history_update(current: Settings, values: dict, today: date) -> dict:
+    """The threshold history with today's swim, bike and run thresholds, when `values` changes any of them."""
+    if all(values.get(k, getattr(current, k)) == getattr(current, k) for k in RECORDED_FIELDS):
+        return {}
+    record = current_record(current.model_copy(update={k: values[k] for k in RECORDED_FIELDS if k in values}), today)
+    kept = [r for r in threshold_records(current) if r.day != today]
+    return {"threshold_history": kept + ([record] if record is not None else [])}
+
+
+def test_results_view(settings: Settings, results: threshold_tests.ThresholdResults | None) -> dict | None:
+    """The test results Settings offers to use: the week and the results in words ("FTP 252 W and run threshold
+    4:41 /km"); None when there are none, or none that differ from the thresholds."""
+    values = results.new_for(settings) if results else {}
+    words = []
+    if (ftp := values.get("ftp_w")) is not None:
+        words.append(f"FTP {ftp} W")
+    if (run := values.get("run_threshold_s_per_km")) is not None:
+        words.append(f"run threshold {format_pace(run_pace_shown(settings, run))} {run_pace_unit(settings)}")
+    if (css := values.get("swim_css_s_per_100m")) is not None:
+        words.append(f"CSS {format_pace(css)} /100 m")
+    return {"week": results.week.number, "words": _join(words)} if results and words else None
 
 
 def thresholds_test(settings: Settings, weeks: list[Week]) -> Week | None:
@@ -1111,21 +1164,42 @@ def thresholds_note(settings: Settings, weeks: list[Week]) -> str:
     return f"From week {week.number}'s tests" if week else f"Set {updated:%b} {updated.day}"
 
 
-def race_estimate(settings: Settings, race: RaceType, weeks: list[Week]) -> dict:
+def _leg_pace(settings: Settings, leg: LegTarget | object) -> str:
+    """A leg's pace as the Season page writes it: /100 m, watts and speed (or speed alone), or the run pace."""
+    swim = getattr(leg, "swim_pace_s_per_100m", None)
+    watts = getattr(leg, "watts", None)
+    speed_kmh = getattr(leg, "speed_kmh", None)
+    run = getattr(leg, "run_pace_s_per_km", None)
+    if swim is not None:
+        return f"{format_pace(swim)} /100 m"
+    if speed_kmh is not None:
+        miles = settings.distance_unit is DistanceUnit.MILES
+        speed = f"{speed_kmh / 1.609344:.1f} mph" if miles else f"{speed_kmh:.1f} km/h"
+        return f"{round(watts / 5) * 5} W · {speed}" if watts is not None else speed
+    if run is not None:
+        return f"{format_pace(run_pace_shown(settings, run))} {run_pace_unit(settings)}"
+    return ""
+
+
+def _against_goal(seconds: int, goal: int) -> tuple[str, str]:
+    """The badge for a total against the goal: ("good", "16 min under goal")."""
+    minutes = round((seconds - goal) / 60)
+    if minutes == 0:
+        return ("good", "On goal")
+    if minutes < 0:
+        return ("good", f"{-minutes} min under goal")
+    return ("warn", f"{minutes} min over goal")
+
+
+def race_estimate(settings: Settings, race: RaceType, weeks: list[Week], today: date) -> dict:
     """The Season page's race estimate: a row per leg, the total against the goal, and what it assumes."""
     result = estimate(race, settings)
-    miles = settings.distance_unit is DistanceUnit.MILES
+    check = goal_check(race, settings, weeks, today)
+    goals = {id(g.leg): g for g in check.legs} if check else {}
     rows = []
     for leg in result.legs:
-        if leg.swim_pace_s_per_100m is not None:
-            pace = f"{format_pace(leg.swim_pace_s_per_100m)} /100 m"
-        elif leg.watts is not None and leg.speed_kmh is not None:
-            speed = f"{leg.speed_kmh / 1.609344:.1f} mph" if miles else f"{leg.speed_kmh:.1f} km/h"
-            pace = f"{round(leg.watts / 5) * 5} W · {speed}"
-        elif leg.run_pace_s_per_km is not None:
-            pace = f"{format_pace(run_pace_shown(settings, leg.run_pace_s_per_km))} {run_pace_unit(settings)}"
-        else:
-            pace = "Typical" if leg.leg.sport is not None else ""
+        pace = _leg_pace(settings, leg) or ("Typical" if leg.leg.sport is not None else "")
+        g = goals.get(id(leg.leg))
         rows.append(
             {
                 "name": leg.leg.name,
@@ -1133,18 +1207,12 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week]) -> dict
                 "distance": format_km(leg.leg.km) if leg.leg.sport else "",
                 "pace": pace,
                 "time": format_goal(leg.seconds),
+                "goal": format_goal(g.goal_seconds) if g else "",
+                "behind": bool(g and g.from_threshold and g.gap_seconds > 0),
             }
         )
     total = result.seconds
-    badge = None
-    if settings.goal_seconds:
-        minutes = round((total - settings.goal_seconds) / 60)
-        if minutes == 0:
-            badge = ("good", "On goal")
-        elif minutes < 0:
-            badge = ("good", f"{-minutes} min under goal")
-        else:
-            badge = ("warn", f"{minutes} min over goal")
+    badge = _against_goal(total, settings.goal_seconds) if settings.goal_seconds else None
     known = []
     if settings.swim_css_s_per_100m:
         known.append(f"swim CSS {format_pace(settings.swim_css_s_per_100m)} /100 m")
@@ -1174,7 +1242,99 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week]) -> dict
         "assumes": _join(assumes),
         "missing": _join(missing),
         "missing_count": len(missing),
+        **goal_view(settings, race, weeks, today, check),
     }
+
+
+def goal_view(settings: Settings, race: RaceType, weeks: list[Week], today: date, check: GoalCheck | None) -> dict:
+    """What the race estimate says about the goal: the race-pace targets, the sport the split moves toward, the
+    legs out of reach with a realistic goal, the assumptions behind that, and the estimate at each test week."""
+    if check is None:
+        return {"targets": "", "emphasis": "", "out_of_reach": [], "realistic": "", "improvement": "", "trend": []}
+    targets = [
+        f"{t.leg.name.lower()} {pace}" for t in leg_targets(race, settings, check) if (pace := _leg_pace(settings, t))
+    ]
+    sport = check.emphasis
+    emphasis = ""
+    if sport is not None and sport.value not in settings.weaker_sports and race.own_split(settings) is None:
+        emphasis = f"The {sport.value} is furthest behind its goal, so it gets more of the week."
+    out = [_out_of_reach(settings, race, g, check) for g in check.out_of_reach()]
+    return {
+        "targets": _join(targets),
+        "emphasis": emphasis,
+        "out_of_reach": out,
+        "realistic": format_goal(check.realistic_seconds, short=True) if out else "",
+        "improvement": _improvement_words(),
+        "trend": goal_trend(settings, race, weeks, today),
+    }
+
+
+def _out_of_reach(settings: Settings, race: RaceType, g: LegGoal, check: GoalCheck) -> str:
+    """Why one leg's goal is out of reach: the threshold it needs by race day against the one it can reach."""
+    effort, km, reached = race.effort, g.leg.km, check.reached
+    weeks = f"{check.weeks_left} {'week' if check.weeks_left == 1 else 'weeks'}"
+    start = f"The {g.leg.name.lower()} goal of {format_goal(g.goal_seconds)} needs"
+    if g.leg.sport is Sport.SWIM:
+        need = g.goal_seconds / (km * 10) - effort.swim_css_plus_s
+        now, best = settings.swim_css_s_per_100m or 0, reached.swim_css_s_per_100m or 0
+        return (
+            f"{start} a CSS of {format_pace(need)} /100 m by race day; "
+            f"{format_pace(now)} can reasonably reach about {format_pace(best)} in the {weeks} left."
+        )
+    if g.leg.sport is Sport.BIKE:
+        need = bike_watts(km * 1000 / g.goal_seconds, total_kg(settings)) / effort.bike_ftp
+        return (
+            f"{start} an FTP of about {round(need / 5) * 5} W by race day; "
+            f"{settings.ftp_w} W can reasonably reach about {reached.ftp_w} W in the {weeks} left."
+        )
+    unit = run_pace_unit(settings)
+    need = g.goal_seconds / km * effort.run_threshold
+    now, best = settings.run_threshold_s_per_km or 0, reached.run_threshold_s_per_km or 0
+    return (
+        f"{start} a threshold of {format_pace(run_pace_shown(settings, need))} {unit} by race day; "
+        f"{format_pace(run_pace_shown(settings, now))} can reasonably reach about "
+        f"{format_pace(run_pace_shown(settings, best))} in the {weeks} left."
+    )
+
+
+def _improvement_words() -> str:
+    """The improvement the realism check allows, in words, from `races.IMPROVEMENT`."""
+
+    def per(sport: Sport, phase: Phase) -> str:
+        return f"{IMPROVEMENT[sport][phase] * 100:g}%"
+
+    base, build = Phase.BASE, Phase.BUILD
+    return (
+        f"Reachable assumes thresholds improve by up to {per(Sport.BIKE, base)} a week for FTP, "
+        f"{per(Sport.RUN, base)} for run threshold and {per(Sport.SWIM, base)} for CSS in Prep and Base, "
+        f"{per(Sport.BIKE, build)}, {per(Sport.RUN, build)} and {per(Sport.SWIM, build)} in Build, "
+        "and hold in Peak and Taper."
+    )
+
+
+def goal_trend(settings: Settings, race: RaceType, weeks: list[Week], today: date) -> list[dict]:
+    """The estimate against the goal at each test week that has started, from the thresholds as they were at the
+    end of that week (`Settings.threshold_history`). Thresholds set before the first test week count as the start."""
+    records = threshold_records(settings)
+    if not settings.goal_seconds or not records:
+        return []
+    goal = settings.goal_seconds
+    points: list[tuple[str, date]] = []
+    tests = [w for w in weeks if w.test and w.start <= today]
+    if tests and records[0].day < tests[0].start:
+        points.append(("Start", tests[0].start - timedelta(days=1)))
+    points += [(f"Week {w.number}", min(w.start + timedelta(days=6), today)) for w in tests]
+    out = []
+    for label, until in points:
+        before = [r for r in records if r.day <= until]
+        if not before:
+            continue
+        r = before[-1]
+        values = {k: getattr(r, k) for k in RECORDED_FIELDS}
+        seconds = estimate(race, settings.model_copy(update=values)).seconds
+        tone, words = _against_goal(seconds, goal)
+        out.append({"label": label, "time": format_goal(seconds), "tone": tone, "words": words})
+    return out
 
 
 def _join(parts: list[str]) -> str:
