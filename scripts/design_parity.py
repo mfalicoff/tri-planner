@@ -98,7 +98,7 @@ STATES = [
     State("week", "default", "base", W12),
     State("week", "overfull", "overfull", "/week/2027-03-01"),
     State("session", "upcoming", "base", "/session/2027-02-15/bike-2?from=week"),
-    State("session", "done", "base", "/session/2027-02-15/swim-2?from=week"),
+    State("session", "done", "base", "/session/2027-02-15/swim-2?from=today"),
     State("session", "long", "base", f"/session/{W13}/run-1?from=week"),
     State("session", "watch-failed", "base", "/session/2027-02-15/swim-3?from=week"),
     State("season", "default", "base", "/season"),
