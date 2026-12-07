@@ -2,7 +2,7 @@
 {% set base = "/week/" ~ week.start.isoformat() %}
 {% macro route(text) -%}{% set parts = text.split(" → ") %}<span class="route">{{ parts[0] }}<i class="i i-arrow" aria-hidden="true"></i>{{ parts[1] }}</span>{%- endmacro %}
 <section class="draft{% if phone_view == 'week' %} phone-hidden{% endif %}" id="draft" aria-label="Draft of week {{ week.number }}">
-  <div class="draft-head">
+  <div class="draft-head desktop-only">
     <div>
       <h2><span class="badge badge-outline">Draft</span>Week {{ week.number }}, re-planned around your moves</h2>
       <p class="muted small">This week doesn't change until you apply the draft. {% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }} and the{% else %}The{% endif %} sessions you have done stay as they are.</p>
@@ -42,14 +42,21 @@
   </div>
   {% endfor %}
 
-  <div class="compare">
+  <section class="card phone-only draft-card" aria-labelledby="draft-ph-h">
+    <div class="card-head"><h3 id="draft-ph-h"><span class="badge badge-outline">Draft</span>Re-planned around your moves</h3></div>
+    <p class="small muted">This week doesn't change until you apply it. {% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }} and the{% else %}The{% endif %} sessions you have done stay as they are.</p>
+    <div class="compare"><span><span class="hours num">{{ "%.1f"|format(draft.planned / 60) }} h</span> <span class="muted">{{ draft.vs }}</span></span><span>{{ draft.lost }}</span></div>
+    {% if not confirm %}<div class="panel-actions"><a class="btn btn-primary btn-block" href="{{ base }}?confirm=apply#draft"><i class="i i-check" aria-hidden="true"></i>Apply draft</a><a class="btn btn-block" href="{{ base }}?confirm=discard#draft">Discard</a></div>{% endif %}
+  </section>
+
+  <div class="compare desktop-only">
     <span><span class="hours num">{{ "%.1f"|format(draft.planned / 60) }} h</span> <span class="muted">planned, {{ draft.vs }}</span></span>
     <span><strong>{{ draft.lost }}</strong></span>
     <span class="muted">{{ draft.change_line }}</span>
   </div>
 
-  {{ week_table(draft.grid, draft.schedule, marks=draft.marks, drop=true, menus=true) }}
-  <div class="legend" aria-hidden="true">
+  <div class="desktop-only">{{ week_table(draft.grid, draft.schedule, marks=draft.marks, drop=true, menus=true) }}</div>
+  <div class="legend desktop-only" aria-hidden="true">
     <span><span class="swatch placed"></span>you placed it</span>
     <span><span class="swatch moved"></span>the app moved it to make room</span>
     <span><span class="swatch not-kept"></span>couldn't stay where you put it</span>
@@ -67,7 +74,11 @@
       {% endfor %}
       <div class="card-foot"><form method="post" action="{{ base }}/draft/reset"><button class="btn btn-sm"><i class="i i-refresh" aria-hidden="true"></i>Reset draft</button></form><span class="xsmall muted">Undoes every move; the draft stays open.</span></div>
     </section>
-    <section class="card" aria-labelledby="cmp-h">
+    <div class="phone-only draft-days">
+      {{ week_days(draft.grid, draft.schedule, marks=draft.marks, menus=true, days=draft_days) }}
+      {% if draft_kept %}<p class="small muted">{{ draft_kept }} {{ "doesn't" if first_open == 1 else "don't" }} change.</p>{% endif %}
+    </div>
+    <section class="card desktop-only" aria-labelledby="cmp-h">
       <div class="card-head"><h3 id="cmp-h">Compared with this week</h3></div>
       <table class="table">
         <thead><tr><th>Sport</th><th class="num">This week</th><th class="num">Draft</th></tr></thead>

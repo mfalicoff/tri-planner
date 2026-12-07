@@ -227,7 +227,9 @@ class Row:
 
 
 def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -> list[Row]:
-    """Every change the app made to the week that still stands, weather moves first, each with its reason."""
+    """Every change the app made to the week that still stands, each with its reason: sessions made easier, then
+    weather moves, then the rest (as the Week design lists them)."""
+    easier: list[Row] = []
     out = [
         Row(weather_icon(p.weather_reason), p.weather_change, p.weather_reason, f"weather-{p.session.id}")
         for p in schedule.placements
@@ -240,7 +242,7 @@ def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -
             was = (c.was or "").split(" (")[0]
             now = _lower(p.session.name)
             what = f"{_day(week_start, c.weekday)}: {was} became {'an' if now[:1] in 'aeiou' else 'a'} {now}"
-            out.append(Row("heart", what, c.reason, c.key))
+            easier.append(Row("heart", what, c.reason, c.key))
         elif c.kind is ChangeKind.RETRY and p is not None and c.weekday is not None:
             name = _lower(p.session.name)
             if p.day == c.weekday:
@@ -257,7 +259,7 @@ def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -
                 out.append(Row("heart", f"Hours cut to {c.hours:g}", c.reason, c.key))
             else:
                 out.append(Row("season", f"Hours held at {c.hours:g}", c.reason, c.key))
-    return out
+    return easier + out
 
 
 def _day(week_start: date, day: int) -> str:

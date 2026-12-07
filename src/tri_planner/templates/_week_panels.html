@@ -1,0 +1,78 @@
+{#- The Week page's panels under the grid (docs/design/screens/week.html). Need the Week page's context. -#}
+{% macro changes_panel() %}
+<section class="card changes" aria-labelledby="changes-h">
+  <div class="card-head"><h3 id="changes-h">Changes the app made</h3></div>
+  {% for c in window_changes %}
+    <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div><div class="muted">{{ c.why }}</div></div>
+      <form method="post" action="/week/{{ week.start.isoformat() }}/windows/{{ c.day }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form></div>
+  {% endfor %}
+  {% for c in applied_rows %}
+    <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div><div class="muted">{{ c.why }}</div></div>
+      <form method="post" action="/week/{{ week.start.isoformat() }}/applied/{{ c.index }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form></div>
+  {% endfor %}
+  {% if not (changes or window_changes or applied_rows) %}<p class="small muted">None this week.</p>{% endif %}
+  {% for c in changes %}
+    <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div>{% if c.why %}<div class="muted">{{ c.why }}</div>{% endif %}</div>
+      {%- if c.undo %}<form method="post" action="/week/{{ week.start.isoformat() }}/changes/{{ c.undo }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
+  {% endfor %}
+</section>
+{% endmacro %}
+
+{% macro trade_panel() %}
+<section class="card" aria-labelledby="trade-h">
+  <div class="card-head"><h3 id="trade-h">Trade-offs</h3></div>
+  {% if schedule.tradeoffs %}
+    <ul class="tradeoffs">{% for t in schedule.tradeoffs %}<li>{{ t }}</li>{% endfor %}</ul>
+  {% else %}
+    <p class="small muted">None. Every rule holds this week.</p>
+  {% endif %}
+</section>
+{% endmacro %}
+
+{% macro other_panel() %}
+<section class="card" id="other-activities" aria-labelledby="other-h">
+  <div class="card-head"><h3 id="other-h">Other activities this week</h3></div>
+  {% set base = "/week/" ~ week.start.isoformat() %}
+  {% for r in activity_rows %}
+    <div class="activity-row{% if r.kind == 'removed' %} removed{% endif %}">
+      <div><div class="name strong">{{ r.name }}</div><div class="muted">{{ r.meta }}</div></div>
+      {% if r.kind == "activity" %}
+        <form method="post" action="{{ base }}/activities/{{ r.index }}/remove"><button class="btn btn-sm">Remove</button></form>
+      {% elif r.kind == "removed" %}
+        <form method="post" action="{{ base }}/activities/restore">
+          <input type="hidden" name="activity" value="{{ r.o.activity }}"><input type="hidden" name="weekday" value="{{ r.o.weekday }}"><input type="hidden" name="start" value="{{ format_clock(r.o.start) }}">
+          <button class="btn btn-sm">Restore</button>
+        </form>
+      {% elif r.kind == "windows" %}
+        <a class="btn btn-sm" href="{{ base }}?edit={{ r.day }}#editor">Change</a>
+      {% else %}
+        <form method="post" action="{{ base }}/blocked/{{ r.index }}/remove"><button class="btn btn-sm">Remove</button></form>
+      {% endif %}
+    </div>
+  {% else %}
+    <p class="small muted">Nothing else this week.</p>
+  {% endfor %}
+  <details class="add-week">
+    <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add for this week</summary>
+    {% if activities %}
+    <form class="add-form" method="post" action="{{ base }}/activities/add">
+      <select class="select" name="activity" aria-label="Activity">{% for a in activities %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select>
+      <select class="select" name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
+      <input class="input time" name="start" type="time" value="18:00" required aria-label="Start time">
+      <input class="input" name="minutes" type="number" min="15" max="600" step="5" placeholder="Usual" aria-label="Minutes (empty for the usual length)">
+      <button class="btn btn-sm btn-primary">Add activity</button>
+    </form>
+    {% endif %}
+    <form class="add-form" method="post" action="{{ base }}/blocked/add">
+      <select class="select" name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
+      <input class="input time" name="start" type="time" value="17:00" required aria-label="From">
+      <input class="input time" name="end" type="time" value="19:00" required aria-label="To">
+      <button class="btn btn-sm">Block time</button>
+    </form>
+  </details>
+  <p class="xsmall muted week-note">Changes here apply to this week only. Your usual week is in <a href="/settings#other">Settings</a>.</p>
+  {% if activities_changed %}
+  <form method="post" action="{{ base }}/activities/reset"><button class="btn btn-sm btn-quiet">Go back to your usual week</button></form>
+  {% endif %}
+</section>
+{% endmacro %}

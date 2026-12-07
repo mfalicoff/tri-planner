@@ -412,6 +412,8 @@ class DayForecast:
     icon: str  # sun, cloud, rain, snow, wind or storm (the ``i-`` icons in tokens.css)
     bad: bool
     text: str  # "−2°", "0° freezing rain", "45 km/h"
+    # The phone week's day head: the temperature with its unit ("−2 °C"), or what crosses a limit ("Freezing rain").
+    phone: str = ""
 
 
 def day_forecast(
@@ -437,7 +439,9 @@ def day_forecast(
         text = f"{temp} {CONDITION_WORDS[worst].lower()}".strip()
     else:
         text = temp
-    return DayForecast(icon=icon, bad=worst is not None, text=text)
+    unit = "°F" if settings.temperature_unit is TemperatureUnit.FAHRENHEIT else "°C"
+    phone = CONDITION_WORDS[worst] if worst is not None else f"{temp[:-1]} {unit}" if temp else ""
+    return DayForecast(icon=icon, bad=worst is not None, text=text, phone=phone)
 
 
 def reason_icon(reason: str | None) -> str:
@@ -554,6 +558,7 @@ class SessionForecast:
     hours: str  # "6:00–9:00"
     days_out: int
     condition: str | None  # "Freezing rain" when an hour crosses a limit
+    brief: str = ""  # the phone week's line: "−6 °C · light snow 30%"
 
 
 def session_forecast(settings: Settings, forecast: Forecast | None, d: date, window: TimeRange, today: date):
@@ -586,6 +591,9 @@ def session_forecast(settings: Settings, forecast: Forecast | None, d: date, win
         unit = "cm" if snowing else "mm"
         amount = "" if total <= 0 else f", under 1 {unit}" if total < 1 else f", {round(total)} {unit}"
         rows.append((what.capitalize(), f"{chance}%{amount}"))
+    brief = list(line)
+    if brief:
+        brief[0] = brief[0].split(",")[0]
     line.append(f"wind {wind}")
     rows.append(("Wind", wind))
     return SessionForecast(
@@ -595,4 +603,5 @@ def session_forecast(settings: Settings, forecast: Forecast | None, d: date, win
         hours=str(window),
         days_out=(d - today).days,
         condition=CONDITION_WORDS[worst] if worst else None,
+        brief=" · ".join(brief),
     )

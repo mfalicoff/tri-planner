@@ -1,12 +1,12 @@
 {# A day's windows for this week only (docs/design/screens/week.html: day-menu, edit-windows). Context: editor
    (`app.window_editor`), week, format_clock. Remove and Restore toggle a checkbox; Save posts the whole day. #}
-{% set e = editor %}
-<form class="win-editor" id="editor" method="post" action="/week/{{ week.start.isoformat() }}/windows/{{ e.day }}" aria-labelledby="we-h">
-  <div><h3 id="we-h">{{ e.name }}'s windows</h3><p class="xsmall muted">This week only. Your usual windows stay in <a href="/settings#routine">Settings</a>.</p></div>
+{% set e = editor %}{% set px = editor_px|default("") %}
+<form class="win-editor{% if px %} win-sheet{% endif %}" id="{{ px }}editor" method="post" action="/week/{{ week.start.isoformat() }}/windows/{{ e.day }}" aria-labelledby="{{ px }}we-h">
+  <div><h3 id="{{ px }}we-h">{{ e.name }}'s windows</h3><p class="xsmall muted">This week only. Your usual windows stay in <a href="/settings#routine">Settings</a>.</p></div>
   {% for r in e.rows %}{% set w = r.window %}{% set i = loop.index0 %}
   <div class="we-win">
-    <input type="checkbox" class="sr-only we-removed" id="w-{{ i }}-removed" name="w_{{ i }}_removed"{% if r.removed %} checked{% endif %}>
-    <div class="spread"><span class="name">{{ w.name }}</span><label class="btn btn-sm btn-quiet we-remove" for="w-{{ i }}-removed"><i class="i i-trash" aria-hidden="true"></i>Remove</label><label class="btn btn-sm btn-quiet we-restore" for="w-{{ i }}-removed"><i class="i i-undo" aria-hidden="true"></i>Restore</label></div>
+    <input type="checkbox" class="sr-only we-removed" id="{{ px }}w-{{ i }}-removed" name="w_{{ i }}_removed"{% if r.removed %} checked{% endif %}>
+    <div class="spread"><span class="name">{{ w.name }}</span><label class="btn btn-sm btn-quiet we-remove" for="{{ px }}w-{{ i }}-removed"><i class="i i-trash" aria-hidden="true"></i>Remove</label><label class="btn btn-sm btn-quiet we-restore" for="{{ px }}w-{{ i }}-removed"><i class="i i-undo" aria-hidden="true"></i>Restore</label></div>
     <input type="hidden" name="w_{{ i }}_name" value="{{ w.name }}">
     <span class="was we-gone">{{ w }} · removed this week</span>
     <div class="input-group we-times"><input class="input time" name="w_{{ i }}_start" value="{{ format_clock(w.start) }}" inputmode="numeric" aria-label="{{ w.name }} from"><span class="unit">to</span><input class="input time" name="w_{{ i }}_end" value="{{ format_clock(w.end) }}" inputmode="numeric" aria-label="{{ w.name }} to"></div>
