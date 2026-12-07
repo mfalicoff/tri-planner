@@ -38,25 +38,17 @@ jobs:
           # Every branch, so the base branch's verdicts (origin/<base>) can be read.
           fetch-depth: 0
 
-      # setup-uv publishes no moving major tag, so it is pinned to a release commit.
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          python-version-file: .python-version
-          enable-cache: true
-
-      - name: Install dependencies
-        run: uv sync --locked
-
-      - name: Install Chromium
-        run: uv run playwright install --with-deps chromium
+      # The renders in docs/design/renders/ were drawn with the flake's Chromium. Another build (Playwright's own on
+      # Ubuntu) places glyphs differently, so the comparison runs in the same dev shell (flake.lock pins it).
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
 
       - name: Compare screens with their designs
         env:
           BASE: ${{ github.base_ref || 'master' }}
           # A pull request from the agent pipeline may not accept a deviation; only the owner does.
           ACCEPT_FLAG: ${{ contains(github.event.pull_request.labels.*.name, 'agent') && '--no-new-accepted' || '' }}
-        run: uv run scripts/design_parity.py check --base "origin/${BASE}" $ACCEPT_FLAG
+        run: nix develop --command uv run scripts/design_parity.py check --base "origin/${BASE}" $ACCEPT_FLAG
 
       - name: Upload the side-by-side images
         if: ${{ !cancelled() }}

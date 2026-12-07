@@ -24,7 +24,8 @@ is ``matches`` or ``accepted`` no longer is, when a design state has no verdict 
 when the app serves a page that parity.json doesn't map to a designed screen. It writes the captures, the
 side-by-side images (design, app, difference) and summary.md to ``--out``.
 
-Chromium: TRI_PLANNER_DESIGN_CHROME (the Nix dev shell sets it), else Playwright's own (``playwright install``).
+Chromium: TRI_PLANNER_DESIGN_CHROME, which the Nix dev shell sets to the Chromium the renders were drawn with.
+Playwright's own build places glyphs differently, so measurements made with it don't compare with the renders.
 """
 
 from __future__ import annotations
