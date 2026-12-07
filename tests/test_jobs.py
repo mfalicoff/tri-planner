@@ -10,9 +10,11 @@ from pydantic import ValidationError
 from signin import sign_in
 
 from tri_planner.app import create_app
+from tri_planner.garmin import GarminSyncError
 from tri_planner.jobs import AlreadyRunning, Job, JobRunner, UnknownJob
 from tri_planner.settings import Settings
 from tri_planner.store import JobRun, Store
+from tri_planner.sync_status import error_text
 
 MONTREAL = ZoneInfo("America/Toronto")
 
@@ -227,3 +229,31 @@ def test_a_test_can_turn_the_schedule_on(tmp_path):
         started = datetime.fromisoformat(job["last_run"]["started_at"])
         assert datetime.fromisoformat(job["next_run"]) == started + timedelta(hours=1)
     assert not app.state.jobs.started
+
+
+def test_a_worded_failure_is_logged_with_its_message_and_any_other_without(caplog):
+    def refused() -> None:
+        raise GarminSyncError("Garmin refused the key (401).")
+
+    heart_rate = 140 + 11
+
+    def broken() -> None:
+        raise ValueError(f"unexpected heart rate {heart_rate}")
+
+    runner = runner_with(
+        Job("worded", refused, every=timedelta(hours=1)), Job("other", broken, every=timedelta(hours=1))
+    )
+    asyncio.run(runner.run("worded"))
+    asyncio.run(runner.run("other"))
+    assert "Job worded failed: GarminSyncError: Garmin refused the key (401).\n" in caplog.text
+    assert "Job other failed: ValueError\n" in caplog.text
+    assert "151" not in caplog.text
+
+
+def test_sync_status_words_a_failure_inside_tri_planner_as_its_own():
+    assert error_text("GarminSyncError: Garmin refused the key (401).") == "Garmin refused the key (401)."
+    text = error_text("InterfaceError: bad parameter or other API misuse")
+    assert (
+        text == "Stopped on an error inside Tri Planner (InterfaceError), not at the source. The next run tries again."
+    )
+    assert error_text(None) is None

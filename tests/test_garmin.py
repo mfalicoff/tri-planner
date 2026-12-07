@@ -400,7 +400,10 @@ def test_a_refused_key_fails_with_a_clear_message_and_never_shows_the_key(tmp_pa
     caplog.set_level(logging.DEBUG)
     with pytest.raises(garmin.GarminSyncError) as e:
         garmin.sync(store, box(), lambda key: FakeGarmin(fail_with=401), TODAY, UTC)
-    assert str(e.value) == "Garmin refused the key (401). The key may have been revoked or replaced in Garmin Connect."
+    assert str(e.value) == (
+        "Garmin refused the key (401). Check that it's registered and active in Garmin's developer portal, "
+        "or create a new one."
+    )
     assert KEY not in caplog.text and store.state(garmin.SYNCED_THROUGH) is None
 
 
@@ -476,7 +479,10 @@ def test_a_failing_sync_shows_as_the_design_draws_it(tmp_path):
     # The banner opens the page, above its title, as states.html draws it
     assert page.index("Garmin sync has failed since") < page.index("<h1>Settings</h1>")
     assert "Failing</span>" in page
-    assert "Garmin refused the key (401). The key may have been revoked or replaced in Garmin Connect." in page
+    reason = "Garmin refused the key (401). Check that it&#39;s registered and active in Garmin&#39;s developer portal"
+    # On the Garmin source and in its Sync status row
+    assert page.count(reason) == 2
+    assert page.index(reason, page.index('id="sync-h"')) < page.index("Last good: none yet")
     assert "GarminSyncError" not in page
     assert "1 failed try since 12:00" in page and "Try now" in page
     assert "12:00 failed" in page and "Last good: none yet" in page

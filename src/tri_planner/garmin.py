@@ -189,7 +189,10 @@ def sync(store: Store, box: SecretBox | None, connect: Connect, today: date, tz:
 
 def _http_message(status: int) -> str:
     if status in (401, 403):
-        return f"Garmin refused the key ({status}). The key may have been revoked or replaced in Garmin Connect."
+        return (
+            f"Garmin refused the key ({status}). Check that it's registered and active in Garmin's developer portal, "
+            "or create a new one."
+        )
     if status == 429:
         return "Garmin asked to slow down (429). The next sync tries again."
     if status >= 500:

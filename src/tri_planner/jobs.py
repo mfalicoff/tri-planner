@@ -114,8 +114,7 @@ class JobRunner:
         try:
             await asyncio.to_thread(job.run)
         except Exception as e:  # a failed job must not stop the runner
-            # What failed and where, never the message: it can carry the values the job was working on.
-            log.error("Job %s failed: %s", name, describe_failure(e))
+            log.error("Job %s failed: %s", name, _log_text(e))
             record = JobRun(name, started, self.now(), ok=False, error=_describe(e))
         else:
             record = JobRun(name, started, self.now(), ok=True, error=None)
@@ -183,6 +182,21 @@ class JobRunner:
             except AlreadyRunning:
                 # Started by "Run now"; its record, once saved, sets the next time.
                 await asyncio.sleep(1)
+
+
+# Exceptions whose message is written for the athlete, never with a key or a personal value in it: logged and shown
+# with their message. Any other exception's message can carry the values the job was working on.
+WORDED_ERRORS = ("GarminSyncError", "SecretError", "SendError", "StopSending")
+
+
+def _log_text(e: Exception) -> str:
+    """What failed and where, with the message only when it is one of the worded ones."""
+    text = describe_failure(e)
+    name = type(e).__name__
+    message = str(e).splitlines()[0] if str(e) else ""
+    if name in WORDED_ERRORS and message:
+        return f"{name}: {message}{text[len(name) :]}"
+    return text
 
 
 def _describe(e: Exception) -> str:

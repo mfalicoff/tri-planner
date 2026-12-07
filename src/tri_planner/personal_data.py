@@ -27,7 +27,7 @@ from . import auth as signin
 from . import health_import, load, macrofactor, readiness
 from .logs import quiet_logs
 from .service import after_settings_change
-from .store import Store
+from .store import LockedConnection, Store
 
 EXPORT_FORMAT = "tri-planner-export"
 EXPORT_VERSION = 1
@@ -79,7 +79,7 @@ SYNCED_STATE = (
 )
 
 
-def table_names(db: sqlite3.Connection) -> list[str]:
+def table_names(db: sqlite3.Connection | LockedConnection) -> list[str]:
     rows = db.execute("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name")
     return [r[0] for r in rows]
 
