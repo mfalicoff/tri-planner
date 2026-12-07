@@ -1,0 +1,355 @@
+"""Export and delete all data, and personal values kept out of logs. Every value here is synthetic."""
+
+import base64
+import json
+import logging
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from forecasts import forecast_json
+from signin import PASSWORD, sign_in
+from test_garmin import KEY, SERVER_SECRET, FakeGarmin, activity
+from test_health_import import metric, payload, post
+from test_macrofactor import workbook
+
+from tri_planner import garmin, health_import, macrofactor, personal_data, weather
+from tri_planner.app import create_app
+from tri_planner.logs import NoExceptionMessages, PathOnly
+from tri_planner.secret_box import SecretBox
+from tri_planner.settings import Location, Settings
+
+TODAY = date(2027, 5, 12)
+NOON = datetime(2027, 5, 12, 12, tzinfo=UTC)
+MONDAY = date(2027, 5, 10)
+
+# Distinctive synthetic values: none of them may reach a log.
+HR = 151.37
+POWER = 263.71
+WEIGHT = 71.93
+CARBS = 287.61
+KCAL = 2468.3
+LAT, LON = 47.1234, -8.7654
+PLACE = Location(name="Synthville", latitude=LAT, longitude=LON)
+VALUES = ["151.37", "263.71", "71.93", "287.61", "2468.3", "47.1234", "-8.7654", "Synthville", KEY]
+
+
+class SyntheticGarmin(FakeGarmin):
+    """The Garmin fake, with the distinctive values above in activities and daily health."""
+
+    def get_daily_summaries(self, start_date, end_date):
+        days = super().get_daily_summaries(start_date, end_date)
+        for d in days["data"]:
+            d["restingHeartRate"] = 47
+        return days
+
+
+def garmin_activities() -> list[dict]:
+    return [
+        activity(9001, "running", TODAY - timedelta(days=2), averageHR=HR, maxHR=HR + 20),
+        activity(9002, "cycling", TODAY - timedelta(days=1), averagePower=POWER, maxPower=POWER + 100),
+    ]
+
+
+def make_app(tmp_path, fake=None, fetch=None):
+    app = create_app(
+        tmp_path / "t.db",
+        today=lambda: TODAY,
+        secret_box=lambda: SecretBox(SERVER_SECRET),
+        garmin_connect=lambda key: fake or SyntheticGarmin(garmin_activities()),
+        forecast_fetch=fetch or (lambda lat, lon: forecast_json(MONDAY)),
+    )
+    app.state.jobs.now = lambda: NOON
+    return app
+
+
+def fill(c: TestClient) -> dict:
+    """Every kind of data the app keeps, through the same routes and jobs a real instance uses."""
+    store = c.app.state.store
+    store.save_settings(Settings(location=PLACE, body_weight_kg=WEIGHT))
+    assert c.post("/settings/garmin/key", data={"key": KEY, "expires_on": "2027-11-30"}).status_code == 200
+    token = health_import.new_token(store)
+    day = f"{(TODAY - timedelta(days=1)).isoformat()} 00:00:00 +0000"
+    body = payload(
+        metric("dietary_energy", "kcal", (day, KCAL)),
+        metric("carbohydrates", "g", (day, CARBS)),
+        metric("weight_body_mass", "kg", (day, WEIGHT)),
+    )
+    assert post(c, body, token).status_code == 200
+    d1 = TODAY - timedelta(days=3)
+    book = workbook(
+        [(d1, 2900, WEIGHT, WEIGHT, KCAL, 150, 70, CARBS, 9000)],
+        [(d1, 3600, "Program (Legs #1)", "Back Squat", "Standard Set", 185, 5)],
+        {d1: {"Quads": 2}},
+        {d1: {"Quads": 1850}},
+    )
+    r = c.post("/settings/macrofactor/import", files={"file": ("export.xlsx", book, "application/octet-stream")})
+    assert r.status_code == 200 and "Imported" in r.text
+    for job in (garmin.JOB, weather.FORECAST_JOB, weather.REPLAN_JOB):
+        assert c.post(f"/api/jobs/{job}/run").json()["result"] == "ok", job
+    r = c.post(f"/week/{MONDAY.isoformat()}/blocked/add", data={"weekday": "1", "slot": "pm"})
+    assert r.status_code == 200
+    assert c.get("/season").status_code == 200  # reads the FIT files for training load
+    return {"token": token}
+
+
+@pytest.fixture
+def full(tmp_path):
+    with TestClient(make_app(tmp_path)) as c:
+        sign_in(c)
+        c.extra = fill(c)
+        yield c
+
+
+def table_counts(store) -> dict[str, int]:
+    return {
+        t: store.db.execute(f'select count(*) from "{t}"').fetchone()[0] for t in personal_data.table_names(store.db)
+    }
+
+
+# Every table is accounted for
+
+
+def test_every_table_is_listed_for_export_and_delete(tmp_path):
+    app = make_app(tmp_path)
+    found = set(personal_data.table_names(app.state.store.db))
+    assert found == set(personal_data.TABLES), "list each new table in personal_data.TABLES"
+
+
+def test_the_filled_instance_has_rows_in_every_table(full):
+    counts = table_counts(full.app.state.store)
+    assert all(counts.values()), {t: n for t, n in counts.items() if not n}
+
+
+# Export
+
+
+def test_download_everything_as_one_json_file(full):
+    r = full.get("/settings/data/export")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/json")
+    assert r.headers["content-disposition"] == f'attachment; filename="tri-planner-export-{TODAY.isoformat()}.json"'
+    assert r.headers["cache-control"] == "no-store"
+    data = r.json()
+    assert data["format"] == "tri-planner-export" and data["version"] == 1
+    tables = data["tables"]
+    counts = table_counts(full.app.state.store)
+    for name, spec in personal_data.TABLES.items():
+        if not spec.secret:
+            assert len(tables[name]) == counts[name], name
+    # Settings and plans, readable rather than as strings
+    [settings] = tables["settings"]
+    assert settings["json"]["body_weight_kg"] == WEIGHT and settings["json"]["location"]["name"] == "Synthville"
+    assert tables["schedules"][0]["json"]["placements"]
+    assert any(e["json"] for e in tables["week_edits"])
+    # Activities with their FIT files, health and nutrition
+    runs = {a["source_id"]: a for a in tables["activities"]}
+    assert runs["9001"]["avg_hr"] == HR
+    assert base64.b64decode(runs["9001"]["fit_base64"]) == b"FIT 9001"
+    assert "fit" not in runs["9001"]
+    assert any(h["resting_hr"] == 47 for h in tables["health_days"])
+    assert any(n["carbohydrate_g"] == CARBS for n in tables["nutrition_days"])
+    assert tables["strength_sets"] and tables["strength_days"] and tables["readiness_days"]
+
+
+def test_the_export_says_which_secrets_are_set_and_never_holds_them(full):
+    store = full.app.state.store
+    text = full.get("/settings/data/export").text
+    data = json.loads(text)
+    assert data["secrets"] == {
+        "auth": [{"set": True}],
+        "import_tokens": [{"name": health_import.TOKEN_NAME, "set": True}],
+        "secrets": [{"name": garmin.KEY_NAME, "set": True}],
+    }
+    assert not {"auth", "secrets", "import_tokens"} & set(data["tables"])
+    token_hash = store.db.execute("select token_hash from import_tokens").fetchone()[0]
+    ciphertext = store.secret_ciphertext(garmin.KEY_NAME)
+    for secret in (KEY, KEY[-4:], ciphertext, full.extra["token"], token_hash, store.password_hash(), PASSWORD):
+        assert secret not in text
+
+
+def test_a_table_the_export_doesnt_know_is_left_out(full):
+    store = full.app.state.store
+    store.db.execute("create table future_secret (value text)")
+    store.db.execute("insert into future_secret values ('synthetic-unlisted-value')")
+    store.db.commit()
+    text = full.get("/settings/data/export").text
+    assert "future_secret" not in text and "synthetic-unlisted-value" not in text
+
+
+def test_the_export_needs_a_session(tmp_path):
+    with TestClient(make_app(tmp_path)) as c:
+        sign_in(c)
+        c.cookies.clear()
+        r = c.get("/settings/data/export", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].startswith("/sign-in")
+
+
+# Delete synced data
+
+
+def test_delete_asks_first_with_what_it_deletes(full):
+    page = full.get("/settings/data/delete").text
+    assert "Delete all synced data?" in page
+    assert "This deletes 3 activities, " in page and "days of health data and " in page
+    assert "Type <strong>delete</strong> to confirm" in page
+    assert 'action="/settings/data/delete"' in page and 'href="/settings#data"' in page
+
+
+def test_delete_needs_the_word(full):
+    before = table_counts(full.app.state.store)
+    r = full.post("/settings/data/delete", data={"confirm": "yes"})
+    assert r.status_code == 400 and "Type delete to confirm." in r.text
+    assert table_counts(full.app.state.store) == before
+
+
+def test_delete_synced_data_keeps_the_plan_and_settings(full):
+    store = full.app.state.store
+    synced_through = store.state(garmin.SYNCED_THROUGH)
+    r = full.post("/settings/data/delete", data={"confirm": " Delete "}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/settings?deleted=true#data"
+    counts = table_counts(store)
+    for name, spec in personal_data.TABLES.items():
+        assert (counts[name] == 0) == spec.synced, name
+    for key in personal_data.SYNCED_STATE:
+        assert store.state(key) is None, key
+    assert store.state(garmin.SYNCED_THROUGH) == synced_through  # the sync carries on from today
+    assert store.settings().body_weight_kg == WEIGHT and store.saved_secret(garmin.KEY_NAME)
+    assert macrofactor.last_import(store) is None
+    page = full.get(r.headers["location"]).text
+    assert "Synced data deleted. Your plan and settings stay." in page
+    # FIT files went with their activities, and nothing is left in the file's free pages.
+    raw = (store.path and open(store.path, "rb").read()) or b""
+    assert b"FIT 9001" not in raw and b"Synthetic running" not in raw
+
+
+# Reset
+
+
+def test_reset_asks_first_and_needs_its_word(full):
+    page = full.get("/settings/data/reset").text
+    assert "Reset this instance?" in page and "Type <strong>reset</strong> to confirm" in page
+    assert "deletes your plan, settings, password and keys" in page
+    r = full.post("/settings/data/reset", data={"confirm": "delete"})
+    assert r.status_code == 400 and full.app.state.store.password_hash()
+
+
+def test_reset_deletes_everything_and_starts_the_setup(full):
+    store = full.app.state.store
+    r = full.post("/settings/data/reset", data={"confirm": "reset"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/setup"
+    assert not any(table_counts(store).values())
+    assert not store.is_set_up() and store.password_hash() is None
+    assert full.get("/settings", follow_redirects=False).headers["location"] == "/setup"
+    raw = open(store.path, "rb").read()
+    assert b"Synthville" not in raw and b"FIT 9001" not in raw
+
+
+def test_delete_and_reset_are_refused_from_other_sites(full):
+    for path in ("/settings/data/delete", "/settings/data/reset"):
+        r = full.post(path, data={"confirm": path.rsplit("/", 1)[1]}, headers={"Sec-Fetch-Site": "cross-site"})
+        assert r.status_code == 403
+    assert all(table_counts(full.app.state.store).values())
+
+
+# The Settings section and Sign out
+
+
+def test_settings_shows_export_and_delete_and_sign_out(full):
+    page = full.get("/settings").text
+    assert 'id="data"' in page and "Export and delete" in page
+    assert 'href="/settings/data/export"' in page
+    assert 'href="/settings/data/delete"' in page and 'href="/settings/data/reset"' in page
+    assert '<form method="post" action="/sign-out">' in page
+
+
+def test_sign_out_from_settings(full):
+    r = full.post("/sign-out", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/sign-in"
+    assert full.get("/settings", follow_redirects=False).headers["location"].startswith("/sign-in")
+
+
+# Logs: what ran and whether it worked, never the values
+
+
+def test_syncs_and_imports_keep_values_out_of_the_logs(tmp_path, caplog):
+    caplog.set_level(logging.DEBUG)
+    with TestClient(make_app(tmp_path)) as c:
+        sign_in(c)
+        fill(c)
+    assert "Garmin sync: " in caplog.text  # what ran is logged
+    for value in VALUES:
+        assert value not in caplog.text, value
+
+
+def test_failing_syncs_log_what_failed_without_the_values(tmp_path, caplog):
+    class Broken(SyntheticGarmin):
+        def search_activities(self, **kw):
+            raise ValueError(f"unexpected heart rate {HR} and weight {WEIGHT}")
+
+    def broken_fetch(lat, lon):
+        raise RuntimeError(f"cannot reach https://forecast.invalid/?latitude={lat}&longitude={lon}")
+
+    caplog.set_level(logging.DEBUG)
+    with TestClient(make_app(tmp_path, fake=Broken(), fetch=broken_fetch)) as c:
+        sign_in(c)
+        c.app.state.store.save_settings(Settings(location=PLACE))
+        c.post("/settings/garmin/key", data={"key": KEY})
+        for job in (garmin.JOB, weather.FORECAST_JOB):
+            assert c.post(f"/api/jobs/{job}/run").json()["result"] == "failed"
+    assert "Job garmin failed: ValueError" in caplog.text
+    assert "Job forecast failed: RuntimeError" in caplog.text
+    assert "Traceback" not in caplog.text  # where it failed, as frames, but not the exception's message
+    for value in VALUES:
+        assert value not in caplog.text, value
+
+
+def test_access_logs_drop_query_strings():
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        "",
+        0,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:5", "GET", "/x?w=71.93", "1.1", 200),
+        None,
+    )
+    assert PathOnly().filter(record) and record.getMessage() == '127.0.0.1:5 - "GET /x HTTP/1.1" 200'
+
+
+def test_server_errors_log_the_exception_type_not_its_message():
+    try:
+        raise ValueError(f"weight {WEIGHT}")
+    except ValueError:
+        import sys
+
+        record = logging.LogRecord(
+            "uvicorn.error", logging.ERROR, "", 0, "Exception in ASGI application", None, sys.exc_info()
+        )
+    assert NoExceptionMessages().filter(record)
+    assert record.exc_info is None and "ValueError" in record.getMessage() and "71.93" not in record.getMessage()
+
+
+def test_export_on_an_in_memory_store():
+    app = create_app(":memory:", today=lambda: TODAY)
+    with TestClient(app) as c:
+        sign_in(c)
+        data = c.get("/settings/data/export").json()
+    assert data["tables"]["settings"] == [] and data["secrets"]["auth"] == [{"set": True}]
+
+
+def test_the_export_reads_one_snapshot(tmp_path):
+    app = make_app(tmp_path)
+    store = app.state.store
+    store.save_settings(Settings())
+    response = personal_data.export_response(store, TODAY, NOON)
+    store.save_settings(Settings(body_weight_kg=WEIGHT))  # written after the download started
+
+    async def read() -> bytes:
+        return b"".join([chunk async for chunk in response.body_iterator])
+
+    import asyncio
+
+    data = json.loads(asyncio.run(read()))
+    assert data["tables"]["settings"][0]["json"]["body_weight_kg"] is None
+    assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".export-")] == []
