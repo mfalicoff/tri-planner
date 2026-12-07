@@ -32,6 +32,10 @@ from . import auth as signin
 from . import setup as first_run
 from . import today as today_page
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
+from .hours_chart import DESKTOP as HOURS_DESKTOP
+from .hours_chart import PHONE as HOURS_PHONE
+from .hours_chart import WeekHours
+from .hours_chart import chart as hours_chart
 from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
 from .jobs import add_routes as add_job_routes
 from .load import season_load
@@ -271,6 +275,8 @@ def create_app(
         now = today()
         in_plan = weeks[0].start <= now < weeks[-1].start + timedelta(days=7)
         load = season_load(store, settings, weeks, now)
+        hours = [WeekHours(r["week"], r["planned"], r["done"], r["dropped"]) for r in rows]
+        today_index = (now - weeks[0].start).days // 7 if in_plan else None
         return templates.TemplateResponse(
             request,
             "season.html",
@@ -279,9 +285,8 @@ def create_app(
                 "rows": rows,
                 "phases": phases,
                 # Where Today and Race sit under the timeline: the middle of their week, in %.
-                "today_at": tick((now - weeks[0].start).days // 7, len(weeks)) if in_plan else None,
+                "today_at": tick(today_index, len(weeks)) if today_index is not None else None,
                 "race_at": tick(len(weeks) - 1, len(weeks)),
-                "max_hours": settings.max_hours,
                 "tracked": tracked,
                 "done_past": done_past,
                 "planned_past": planned_past,
@@ -295,7 +300,11 @@ def create_app(
                 "load_desktop": chart(load.days, now, DESKTOP),
                 "load_phone": chart(load.days, now, PHONE),
                 "signed": signed,
-                "tests": [tick(w.index, len(weeks)) for w in weeks if w.test],
+                # A test week's tick; this week's says "Test · Today" in place of a separate Today tick.
+                "tests": [(tick(w.index, len(weeks)), w.index == today_index) for w in weeks if w.test],
+                "today_tested": today_index is not None and weeks[today_index].test,
+                "hours_desktop": hours_chart(hours, now, HOURS_DESKTOP),
+                "hours_phone": hours_chart(hours, now, HOURS_PHONE),
                 "next_test": next_test_week(weeks, now),
                 "estimate": race_estimate(settings, race_type(settings), weeks, now),
             },

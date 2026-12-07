@@ -17,9 +17,6 @@
 </div>
 {% endblock %}
 {% block content %}
-<p class="muted season-lead">{{ rows|length }} weeks from {{ settings.plan_start.strftime("%B %-d, %Y") }}.
-  Weekly triathlon hours, not counting strength and other activities.</p>
-
 <section class="card season-phases" aria-labelledby="phases-h">
   <div class="card-head"><h3 id="phases-h">Phases</h3><span class="muted small">Recovery every 4th week</span></div>
   <div class="timeline desktop-only">
@@ -28,8 +25,8 @@
   {% endfor %}
   </div>
   <div class="timeline-weeks desktop-only" aria-hidden="true">
-    {% for at in tests %}<span class="tick test" style="left: {{ at }}%">Test</span>{% endfor %}
-    {% if today_at is not none %}<span class="tick today" style="left: {{ today_at }}%">Today</span>{% endif %}
+    {% for at, now in tests %}<span class="tick test{% if now %} today{% endif %}" style="left: {{ at }}%">Test{% if now %} · Today{% endif %}</span>{% endfor %}
+    {% if today_at is not none and not today_tested %}<span class="tick today" style="left: {{ today_at }}%">Today</span>{% endif %}
     <span class="tick" style="left: {{ race_at }}%">Race</span>
   </div>
   <ul class="rows phone-only phase-list">
@@ -40,34 +37,18 @@
   {% if next_test %}<p class="small muted phone-only next-test">Next test week: week {{ next_test.number }} ({{ next_test.start.strftime("%B") }} {{ next_test.start.day }}): swim CSS, 20-minute bike, 30-minute run.</p>{% endif %}
 </section>
 
-<section class="card flush season-weeks" aria-labelledby="weeks-h">
-<div class="card-head"><h3 id="weeks-h">Weekly hours</h3>{% if tracked and planned_past %}<span class="muted small">{{ "%.0f"|format(done_past) }} of {{ "%.0f"|format(planned_past) }} h done in past weeks</span>{% endif %}</div>
-{% if tracked %}
-<div class="season-done">
-  <span class="legend muted"><span class="key">Done</span><span class="key planned">Target</span></span>
-</div>
-{% endif %}
-<div class="table-wrap">
-<table class="table season">
-  <thead><tr><th>Week</th><th class="wide">Starts</th><th>Phase</th><th class="num wide">Target</th><th class="num">Planned</th>{% if tracked %}<th class="num">Done</th>{% endif %}<th class="bar-col"></th></tr></thead>
-  <tbody>
-  {% for r in rows %}
-    {% set w = r.week %}
-    <tr class="{% if r.current %}current{% endif %}{% if r.past %} past{% endif %}">
-      <td><a href="/week/{{ w.start.isoformat() }}">{{ w.number }}</a></td>
-      <td class="wide">{{ w.start.strftime("%b %-d") }}</td>
-      <td>{{ w.phase.value }}{% if w.recovery %} <span class="badge">Recovery</span>{% endif %}{% if w.test %} <span class="badge badge-outline">Test</span>{% endif %}{% if w.race_week %} <span class="badge badge-key">Race</span>{% endif %}</td>
-      <td class="num wide">{{ "%g"|format(w.hours) }} h</td>
-      <td class="num">{% if r.planned is not none %}{{ "%.1f"|format(r.planned) }} h{% if r.dropped %} <span class="badge badge-warn">{{ r.dropped }} dropped</span>{% endif %}{% elif r.past %}<span class="muted">Past, not planned</span>{% else %}<span class="muted">–</span>{% endif %}</td>
-      {% if tracked %}<td class="num">{% if r.done is not none %}{{ "%.1f"|format(r.done) }} h{% else %}<span class="muted">–</span>{% endif %}</td>{% endif %}
-      <td class="bar-col"><div class="bar{% if w.recovery %} light{% endif %}{% if w.race_week %} race{% endif %}" style="width: {{ (w.hours / max_hours * 100)|round(1) }}%"></div>
-        {%- if r.done %}<div class="bar-done" style="width: calc((100% - 20px) * {{ [r.done / max_hours, 1]|min|round(3) }})"></div>{% endif %}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
+<section class="card season-weeks" aria-labelledby="hours-h">
+  <div class="card-head"><h3 id="hours-h">Weekly hours</h3>{% if tracked and planned_past %}<span class="muted small num">{{ "%.0f"|format(done_past) }} of {{ "%.0f"|format(planned_past) }} h done in past weeks</span>{% endif %}</div>
+  <div class="desktop-only">{% with c = hours_desktop %}{% include "_hours_chart.html" %}{% endwith %}</div>
+  <div class="phone-only">{% with c = hours_phone %}{% include "_hours_chart.html" %}{% endwith %}</div>
+  <div class="key">
+    {% if tracked %}<span><span class="sw done"></span>Done</span>{% endif %}
+    <span><span class="sw planned"></span>Planned</span>
+    <span><span class="sw ahead"></span>Ahead</span>
+    {% if tests %}<span><span class="tri"></span>Test week</span>{% endif %}
+  </div>
 </section>
+
 <section class="card load-card" aria-labelledby="load-h">
   <div class="card-head"><h3 id="load-h">Fitness, fatigue and form</h3><span class="muted small">Training stress, daily</span></div>
   {% if load.today %}

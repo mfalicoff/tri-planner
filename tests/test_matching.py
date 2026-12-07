@@ -241,4 +241,5 @@ def test_week_and_season_pages_show_planned_against_done(tmp_path):
         if tuesday:
             assert "Missed" in page
         season_page = client.get("/season").text
-        assert '<th class="num">Done</th>' in season_page and "bar-done" in season_page
+        assert '<rect class="done"' in season_page and '<span class="sw done"></span>Done' in season_page
+        assert "Week 5, Jan 4: " in season_page and " h done</title>" in season_page
