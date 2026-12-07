@@ -666,7 +666,9 @@ def _updated(store: Store, now: datetime, settings: Settings) -> str:
 
 
 def _meter(value: float, target: tuple[int, int] | None) -> dict:
-    scale = max(value, target[1] if target else 0) * 1.4 or 1
+    """A meter's widths in %: it runs to the next 200 g above 1.3 times the value or the target, as the design draws
+    carbohydrate to 800 g and protein and fat to 200 g."""
+    scale = math.ceil(max(value, target[1] if target else 0) * 1.3 / 200) * 200 or 1
     return {
         "value": round(value / scale * 100),
         "range": (round(target[0] / scale * 100), round((target[1] - target[0]) / scale * 100)) if target else None,
