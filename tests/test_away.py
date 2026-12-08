@@ -94,6 +94,74 @@ def test_undo_brings_back_the_usual_days(client):
     assert client.post(f"/week/{MONDAY}/away/3/undo").status_code == 400
 
 
+def thursday_changed(client) -> list[Window]:
+    """Thursday's windows changed for the week before any trip: the morning removed, the evening from 17:30."""
+    form = {}
+    for i, w in enumerate(client.app.state.store.settings().windows(3)):
+        form.update({f"w_{i}_name": w.name, f"w_{i}_start": str(w.start), f"w_{i}_end": str(w.end)})
+        if w.name == "Morning":
+            form[f"w_{i}_removed"] = "on"
+        elif w.name == "Evening":
+            form[f"w_{i}_start"] = "17:30"
+    r = client.post(f"/week/{MONDAY}/windows/3", data=form)
+    assert r.status_code == 200
+    windows = client.app.state.store.edits(date(2027, 1, 11)).windows[3]
+    assert [(w.name, str(w.start)) for w in windows] == [("Midday", "12:00:00"), ("Evening", "17:30:00")]
+    return windows
+
+
+def test_undo_of_a_trip_brings_back_a_window_change_made_before_it(client):
+    store = client.app.state.store
+    changed = thursday_changed(client)
+    client.post(f"/week/{MONDAY}/blocked/add", data={"weekday": "4", "start": "18:00", "end": "19:00"})
+    r = client.post(f"/week/{MONDAY}/away/3", data=away_form(client, 3, 3, 5, "run_outdoors", "gym"))
+    assert r.status_code == 200
+    edits = store.edits(date(2027, 1, 11))
+    assert [w.name for w in edits.windows[3]] == ["Hotel"]
+    # The row says Undo brings back Thursday as changed, not the usual week.
+    assert "Undo brings back the days as they were before, with the windows you changed for Thursday." in r.text
+    assert "Undo brings back your usual days" not in r.text
+    r = client.post(f"/week/{MONDAY}/away/3/undo")
+    assert r.status_code == 200 and "You&#39;re away" not in r.text
+    edits = store.edits(date(2027, 1, 11))
+    assert not edits.away and not edits.before_away
+    assert edits.windows == {3: changed}  # Thursday as changed; Friday and Saturday usual
+    assert [(str(b.start), str(b.end)) for b in edits.blocked if b.weekday == 4] == [("18:00:00", "19:00:00")]
+    assert f"/week/{MONDAY}/windows/3/undo" in r.text  # its own Undo row is back
+    # Undo of the window change itself still gives the usual Thursday back.
+    client.post(f"/week/{MONDAY}/windows/3/undo")
+    assert not store.edits(date(2027, 1, 11)).windows
+
+
+def test_undo_of_a_trip_without_an_earlier_change_brings_back_the_usual_days(client):
+    store = client.app.state.store
+    r = client.post(f"/week/{MONDAY}/away/3", data=away_form(client, 3, 3, 5, "treadmill"))
+    assert "Undo brings back your usual days and what they changed." in r.text
+    assert sorted(store.edits(date(2027, 1, 11)).before_away) == [3, 4, 5]
+    client.post(f"/week/{MONDAY}/away/4/undo")
+    edits = store.edits(date(2027, 1, 11))
+    assert not edits.away and not edits.windows and not edits.before_away and not edits.replaced_blocked
+
+
+def test_editing_a_trip_keeps_the_days_as_they_were_before_it(client):
+    store = client.app.state.store
+    changed = thursday_changed(client)
+    client.post(f"/week/{MONDAY}/away/3", data=away_form(client, 3, 3, 5, "run_outdoors"))
+    # Saved again, with other things there and a day less: the trip's own Hotel isn't taken as Thursday's before.
+    r = client.post(f"/week/{MONDAY}/away/3", data=away_form(client, 3, 3, 4, "gym", keep=("Evening",)))
+    assert r.status_code == 200
+    edits = store.edits(date(2027, 1, 11))
+    assert [(a.days, a.there) for a in edits.away] == [([3, 4], [AwayThing.GYM])]
+    assert sorted(edits.windows) == [3, 4] and sorted(edits.before_away) == [3, 4]
+    assert edits.before_away[3].windows == changed
+    # Moved to Friday and Saturday: Thursday is at home again, as changed.
+    client.post(f"/week/{MONDAY}/away/4", data=away_form(client, 4, 4, 5))
+    edits = store.edits(date(2027, 1, 11))
+    assert edits.windows[3] == changed and sorted(edits.before_away) == [4, 5]
+    client.post(f"/week/{MONDAY}/away/4/undo")
+    assert store.edits(date(2027, 1, 11)).windows == {3: changed}
+
+
 def test_switching_away_off_or_saving_other_days_replaces_the_away(client):
     store = client.app.state.store
     client.post(f"/week/{MONDAY}/away/2", data=away_form(client, 2, 2, 4))

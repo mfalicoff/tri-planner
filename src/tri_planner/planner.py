@@ -277,6 +277,17 @@ class Away(BaseModel):
         return [t for t in AwayThing if t in value]
 
 
+class PreTripDay(BaseModel):
+    """A day as it was this week just before a trip took it over (`WeekEdits.before_away`), so Undo of the trip puts
+    it back: its windows for the week (None: the usual ones), its blocked time, the blocked time it had before its
+    windows changed, and whether the athlete kept its commute."""
+
+    windows: list[Window] | None = None
+    blocked: list[BlockedTime] = Field(default_factory=list)
+    replaced_blocked: list[BlockedTime] | None = None
+    commute_kept: bool = False
+
+
 class WeekEdits(BaseModel):
     """Changes to one week. `activities` replaces the usual week's other activities when set.
 
@@ -305,6 +316,8 @@ class WeekEdits(BaseModel):
     commute_kept: list[int] = Field(default_factory=list)
     # Days away from home this week, each with what there is there (`Away`).
     away: list[Away] = Field(default_factory=list)
+    # Each day away as it was just before the trip, by weekday: Undo of the trip restores it (`PreTripDay`).
+    before_away: dict[int, PreTripDay] = Field(default_factory=dict)
     # Sessions the athlete put back as they were after the app swapped them for a day away (Undo): no swap for them.
     unswapped: list[str] = Field(default_factory=list)
 
