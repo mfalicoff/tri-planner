@@ -56,7 +56,8 @@
 {% if draft %}
 <div class="seg full phone-only draft-switch" role="tablist" aria-label="Show"><a role="tab" href="?view=week" aria-selected="{{ 'true' if phone_view == 'week' else 'false' }}">This week</a><a role="tab" href="?view=draft#draft" aria-selected="{{ 'true' if phone_view == 'draft' else 'false' }}">Draft · {{ draft.moves }} move{{ "s" if draft.moves != 1 }}</a></div>
 {% endif %}
-<div class="this-week{% if draft and phone_view == 'draft' %} phone-hidden{% endif %}{% if moving or editor %} phone-hidden{% endif %}">
+<div class="this-week{% if not draft and not editor %} week-body{% endif %}{% if draft and phone_view == 'draft' %} phone-hidden{% endif %}{% if moving or editor %} phone-hidden{% endif %}">
+<div class="week-main">
 {% if draft %}<h2 class="grid-title">This week</h2>{% endif %}
 <div class="desktop-only">{{ week_table(grid, schedule, drop=not draft, menus=not draft) }}</div>
 {% if editor %}
@@ -87,6 +88,8 @@
   {% endfor %}
 </section>
 {% endif %}
+
+</div>
 
 {#- While a day's windows are being changed, the page is the grid and its editor: Save or Cancel finish it. #}
 {% if not draft and not editor %}

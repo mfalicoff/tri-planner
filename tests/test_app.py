@@ -675,3 +675,14 @@ def test_adding_editing_and_removing_a_commute(client):
     assert "Without a shower at work" in r.text
     client.post("/settings", data={**form, "cm_remove": "1"})
     assert store.settings().commute is None
+
+
+def test_the_week_grid_and_its_panels_are_one_body_that_wide_screens_lay_side_by_side(client):
+    """week.css puts .week-body's panels beside .week-main from 2400 px; reading pages keep their width."""
+    page = client.get("/week/2027-01-11").text
+    body = page.index('class="this-week week-body')
+    assert body < page.index('class="week-main"') < page.index('class="panels"')
+    assert "week-body" not in client.get("/week/2027-01-11?edit=2").text
+    css = client.get("/static/week.css").text
+    assert "@media (min-width: 1600px)" in css and "@media (min-width: 2400px)" in css
+    assert "min-width: 1600px" not in client.get("/static/app.css").text
