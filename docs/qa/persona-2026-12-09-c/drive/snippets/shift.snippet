@@ -1,0 +1,13 @@
+import os, time
+days = [int(d) for d in os.environ.get("QA_DAYS", "0,1,2,3,4").split(",")]
+start, end, name = os.environ.get("QA_WIN", "14:45,20:00,After shift").split(",")
+for d in days:
+    daymenu(p, d, "Change this day's windows"); p.wait_for_timeout(300)
+    ed = p.locator("form#sheet-editor:visible, form.win-editor:visible").first
+    ed.locator("label.we-remove:visible").first.click()
+    ed.locator("details.we-add summary").click(); p.wait_for_timeout(200)
+    ed.locator("input[name=new_name]").fill(name); ed.locator("input[name=new_start]").fill(start); ed.locator("input[name=new_end]").fill(end)
+    if d == days[0]: shot(p, os.environ.get("QA_SHOT", "14-shift-editor-filled"), full=False)
+    t = time.time()
+    ed.get_by_role("button", name="Save for this week").click(); p.wait_for_load_state("networkidle")
+    print("day", d, "saved in", round(time.time() - t, 2), "s", p.locator("[role=alert]").all_inner_texts())
