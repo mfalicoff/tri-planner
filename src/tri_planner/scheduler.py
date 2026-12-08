@@ -1516,7 +1516,8 @@ def _pack(req: ScheduleRequest, options: list[_Option], chosen: list[tuple[int, 
     """Start times as early as each window allows, in the order the solver put the sessions.
 
     Taking the earliest start that fits, session by session in the solver's order, never ends one later than the
-    solver had it, so every session still fits.
+    solver had it, so every session still fits. Nothing moves in front of a session the solver put before it that
+    day: the order rules (a test before leg strength, a long or key session before strength) hold as solved.
     """
     gap = req.changeover
     out: dict[int, int] = {}
@@ -1531,15 +1532,22 @@ def _pack(req: ScheduleRequest, options: list[_Option], chosen: list[tuple[int, 
             out[i] = at
             if o.minutes:
                 taken[o.day].append((at, at + o.minutes + gap))
+    floor: dict[int, int] = defaultdict(int)
     for i, at in sorted(chosen, key=lambda c: (options[c[0]].day, c[1])):
         o = options[i]
         if o.session.id in req.locked or not o.minutes:
             continue
         size = o.minutes + gap
         best = next(
-            (st for st in o.starts if st <= at and not any(_overlaps((st, st + size), t) for t in taken[o.day])), at
+            (
+                st
+                for st in o.starts
+                if floor[o.day] <= st <= at and not any(_overlaps((st, st + size), t) for t in taken[o.day])
+            ),
+            at,
         )
         out[i] = best
+        floor[o.day] = best + 1
         taken[o.day].append((best, best + size))
     return out
 

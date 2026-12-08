@@ -215,3 +215,25 @@ def test_switched_workouts_spare_the_tests_muscles():
     lower = EXERCISES["lower body and core"].lower()
     assert not any(word in upper for word in ("squat", "deadlift", "lunge", "jump"))
     assert not any(word in lower for word in ("press", "pull", "row", "push"))
+
+
+def test_packing_keeps_the_solvers_order_within_a_day(settings):
+    # The solver put the swim test at 19:30 (the pool opens then) and strength after it at 20:25. Packing starts
+    # each session as early as it can, but never moves strength in front of the test into the free 17:45.
+    from tri_planner.scheduler import _options, _pack
+    from tri_planner.settings import Facility, FacilityHours, parse_ranges
+
+    settings.facilities[Facility.POOL] = FacilityHours(
+        weekdays=parse_ranges("19:30-21:00"), weekends=parse_ranges("19:30-21:00")
+    )
+    week = next(wk for wk in season(settings) if wk.test)
+    test = next(s for s in sessions_for(settings, week) if s.test and s.sport is Sport.SWIM)
+    lift = strength("lower")
+    windows = [[] for _ in range(7)]
+    windows[THURSDAY] = [w("Evening", "17:45", "21:30")]
+    req = ScheduleRequest(week_start=week.start, sessions=[test, lift], windows=windows)
+    options = _options(settings, req)
+    swim = next(i for i, o in enumerate(options) if o.session.test and 19 * 60 + 30 in o.starts)
+    gym = next(i for i, o in enumerate(options) if o.session is lift and 20 * 60 + 25 in o.starts)
+    starts = _pack(req, options, [(swim, 19 * 60 + 30), (gym, 20 * 60 + 25)])
+    assert starts[swim] == 19 * 60 + 30 and starts[gym] > starts[swim]
