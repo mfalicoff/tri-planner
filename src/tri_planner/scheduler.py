@@ -383,8 +383,10 @@ class ScheduleRequest:
     # The athlete's commute (`Settings.commute` when not given; set `no_commute` to plan without one).
     commute: Commute | None = None
     no_commute: bool = False
-    # Days this week without a commute: skipped by the athlete, or away from home.
+    # Days this week without a commute: skipped by the athlete, away from home, or with every usual window changed.
     commute_off: set[int] = field(default_factory=set)
+    # Sessions that go into a window, never on the commute: taken off a commute the athlete skipped, by session id.
+    window_only: set[str] = field(default_factory=set)
     # Days away from home, each with what there is there (`planner.AwayThing` values): the home facilities and
     # equipment in Settings don't count on them.
     away: dict[int, frozenset[str]] = field(default_factory=dict)
@@ -609,6 +611,8 @@ def _commute_options(
     commute = req.the_commute(settings)
     if commute is None or not commute_eligible(s) or day not in commute.days or day in req.commute_off:
         return []
+    if s.id in req.window_only:
+        return []
     month = (req.week_start + timedelta(days=day)).month
     p = settings.penalties
     out: list[_Option] = []
@@ -766,6 +770,7 @@ def _without_kept(req: ScheduleRequest, s: Session) -> ScheduleRequest:
         commute=req.commute,
         no_commute=req.no_commute,
         commute_off=req.commute_off,
+        window_only=req.window_only,
     )
 
 

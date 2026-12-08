@@ -5,6 +5,7 @@
   {% for c in window_changes %}
     <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div><div class="muted">{{ c.why }}</div></div>
       {%- if c.swap %}<form method="post" action="/week/{{ week.start.isoformat() }}/away/swap/{{ c.swap }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>
+      {%- elif c.keep_commute is defined %}<form method="post" action="/week/{{ week.start.isoformat() }}/commute/{{ c.keep_commute }}/keep"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>
       {%- elif c.day is defined %}<form method="post" action="/week/{{ week.start.isoformat() }}/{{ 'away' if c.away else 'windows' }}/{{ c.day }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
   {% endfor %}
   {% for c in applied_rows %}

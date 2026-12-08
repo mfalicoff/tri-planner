@@ -166,11 +166,17 @@ def leg_times(settings: Settings, direction: Direction) -> str:
 
 
 def leg_cells(
-    settings: Settings, schedule: Schedule, off: set[int], direction: Direction, past: int, away: set[int] = frozenset()
+    settings: Settings,
+    schedule: Schedule,
+    off: set[int],
+    direction: Direction,
+    past: int,
+    away: set[int] = frozenset(),
+    changed: set[int] = frozenset(),
 ) -> list[dict]:
     """A Week commute row's cells, Monday first: the session on the leg, or why there is none ("Transit", "Transit
-    home", "Skipped by you", the weather), "No commute on Fridays" on a weekday it isn't possible, or "Away" on a day
-    away from home."""
+    home", "Skipped by you", the weather), "No commute on Fridays" on a weekday it isn't possible, "Away" on a day
+    away from home, or "No commute this week" on a day ``changed`` (none of its usual windows left this week)."""
     c = settings.commute
     assert c is not None
     cells = []
@@ -186,6 +192,8 @@ def leg_cells(
         elif d in away:
             cell["off"] = "Away" if direction is Direction.TO_WORK else ""
             cell["away"] = True
+        elif d in changed and d not in off:
+            cell["off"] = "No commute this week" if direction is Direction.TO_WORK else ""
         elif d not in c.days:
             cell["off"] = f"No commute on {DAY_FULL[d]}s" if direction is Direction.TO_WORK and d < 5 else ""
         elif d in off and direction is Direction.TO_WORK:
@@ -212,7 +220,12 @@ def weather_word(reason: str | None) -> str:
 
 
 def commute_rows(
-    settings: Settings, schedule: Schedule, off: set[int], past: int, away: set[int] = frozenset()
+    settings: Settings,
+    schedule: Schedule,
+    off: set[int],
+    past: int,
+    away: set[int] = frozenset(),
+    changed: set[int] = frozenset(),
 ) -> list[dict]:
     """The Week grid's two commute rows, each with its start minute for ordering among the windows."""
     c = settings.commute
@@ -226,7 +239,7 @@ def commute_rows(
             "times": leg_times(settings, direction),
             "at": minute_of(c.leaves(direction)),
             "days": c.days,
-            "cells": leg_cells(settings, schedule, off, direction, past, away),
+            "cells": leg_cells(settings, schedule, off, direction, past, away, changed),
         }
         for direction in (Direction.TO_WORK, Direction.HOME)
     ]

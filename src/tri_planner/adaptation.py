@@ -240,7 +240,9 @@ def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -
     weather moves, then the rest (as the Week design lists them)."""
     easier: list[Row] = []
     # The commute days the athlete skipped, and the sessions the weather took off the commute, come first.
-    skipped = [skip_row(week_start, schedule, day) for day in sorted(edits.commute_off)]
+    skipped = [
+        skip_row(week_start, schedule, day, edits.commute_skipped.get(day, [])) for day in sorted(edits.commute_off)
+    ]
     moved = [p for p in schedule.placements if p.weather_change]
 
     def weather_row(p: Placement) -> Row:
@@ -275,16 +277,16 @@ def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -
     return skipped + first + easier + out
 
 
-def skip_row(week_start: date, schedule: Schedule, day: int) -> Row:
-    """ "Tuesday: you skipped the commute", and where the session went whole."""
-    from .scheduler import commute_eligible
-
-    p = next((p for p in schedule.placements if p.day == day and commute_eligible(p.session) and p.minutes), None)
-    where = ""
-    if p is not None:
+def skip_row(week_start: date, schedule: Schedule, day: int, sessions: list[str]) -> Row:
+    """ "Tuesday: you skipped the commute", and where the ``sessions`` that were on it went whole ("The easy run is
+    whole on Wednesday at 6:00, outdoors.")."""
+    placed = {p.session.id: p for p in schedule.placements}
+    said = []
+    for p in (placed[sid] for sid in sessions if sid in placed):
         place = "outdoors" if not p.indoor else ("on the treadmill" if p.session.sport.value == "run" else "indoors")
-        where = f"The {_lower(p.session.name)} is whole at {format_clock(p.start)}, {place}."
-    return Row("commute", f"{_day(week_start, day)}: you skipped the commute", where, f"commute-{day}")
+        when = format_clock(p.start) if p.day == day else f"{_day(week_start, p.day)} at {format_clock(p.start)}"
+        said.append(f"The {_lower(p.session.name)} is whole {'at ' if p.day == day else 'on '}{when}, {place}.")
+    return Row("commute", f"{_day(week_start, day)}: you skipped the commute", " ".join(said), f"commute-{day}")
 
 
 def _day(week_start: date, day: int) -> str:
