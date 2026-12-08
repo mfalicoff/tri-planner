@@ -151,6 +151,7 @@ STATES = [
     State("week", "edit-windows", "base", f"{W13}?edit=3", _thursday_edit),
     State("week", "windows-changed", "windows-changed", W13),
     State("week", "away", "base", f"{W13}?edit=2&away=1", _wednesday_away),
+    State("week", "away-week", "away-week", W13),
     State("week", "drag", "base", W13, _drag_strength),
     State("week", "move", "base", f"{W13}?move=s:strength-2&day=3"),
     State("week", "draft", "draft", W13),

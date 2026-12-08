@@ -87,7 +87,7 @@
     </tr>
     {% else %}
     <tr>
-      <th class="slot">{{ row.name }}</th>
+      <th class="slot">{{ row.name }}{% if row.this_week %}<span class="sub">this week</span>{% endif %}</th>
       {% set row_index = loop.index0 %}
       {% for cell in row.cells %}{% set d = loop.index0 %}
         {% if editor and editor.day == d and marks is none %}{% if row_index == 0 %}<td class="editing" rowspan="{{ grid|length }}">{% include "_window_editor.html" %}</td>{% endif %}{% else %}
@@ -112,7 +112,7 @@
             {{ part_lines(item, cv.part_at(item, none)) }}
             <span class="m"><span>{{ c.duration }}</span><span><i class="i i-{{ c.icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% set m = watch_marker(dates[d], item) %}{% if m and not r.status %}<span class="watch {{ m.css }}" title="{{ m.long }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.short }}{% if not m.short %}<span class="sr-only">{{ m.long }}</span>{% endif %}</span>{% endif %}</span>
             {% if mk %}<span class="mark {{ mk.kind }}"><i class="i i-{{ 'grip' if mk.kind == 'placed' else 'alert' if mk.kind == 'not-kept' else 'move' }}" aria-hidden="true"></i>{{ mk.label }} <span class="from">· {{ mk.from }}</span></span>
-            {% elif item.mark and marks is none %}<span class="mark moved"><i class="i i-move" aria-hidden="true"></i>{{ item.mark }} <span class="from">· {{ item.mark_from }}</span></span>{% endif %}
+            {% elif item.mark and marks is none %}<span class="mark moved"><i class="i i-{{ 'refresh' if item.mark == 'Swapped' else 'move' }}" aria-hidden="true"></i>{{ item.mark }} <span class="from">· {{ item.mark_from }}</span></span>{% endif %}
             {% set wpart = cv.part_at(item, none) %}{{ status(r) }}{% if not r.status and marks is none and s.id == next_session and not (wpart and wpart.n > 1) %}<span class="status status-next">Next</span>{% endif %}
             {{ badges(c, s, item) }}
           </a>
@@ -210,7 +210,7 @@
             {% elif marks is none and item.was_legs and item.weather_change %}<div class="change"><i class="i i-info" aria-hidden="true"></i><span>Was the commute: {{ cv.lower_reason(item.weather_reason) }} <form class="undo-inline" method="post" action="/week/{{ week.start.isoformat() }}/changes/weather-{{ s.id }}/undo"><button class="link-button">Undo</button></form></span></div>{% endif %}
             {% set fc = session_forecast(item) if not res.status and date == today else none %}{% if fc and fc.brief %}<div class="forecast{% if fc.condition %} bad{% endif %}"><i class="i i-{{ fc.icon }}" aria-hidden="true"></i>{{ fc.brief }}</div>{% endif %}
             {% if mk %}<span class="mark {{ mk.kind }}"><i class="i i-{{ 'grip' if mk.kind == 'placed' else 'alert' if mk.kind == 'not-kept' else 'move' }}" aria-hidden="true"></i>{{ mk.label }} <span class="from">· {{ mk.from }}</span></span>
-            {% elif item.mark and marks is none %}<span class="mark moved"><i class="i i-move" aria-hidden="true"></i>{{ item.mark }} <span class="from">· {{ item.mark_from }}</span></span>{% endif %}
+            {% elif item.mark and marks is none %}<span class="mark moved"><i class="i i-{{ 'refresh' if item.mark == 'Swapped' else 'move' }}" aria-hidden="true"></i>{{ item.mark }} <span class="from">· {{ item.mark_from }}</span></span>{% endif %}
             {{ badges(c, s, item, long=True, cls="session-tags") }}
           </div>
           {% if res.status and res.status.value == "done" %}<div class="session-side"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i>Done</span><span class="muted num">{{ res.minutes }} min</span></div>

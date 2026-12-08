@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from tri_planner.plan import Sport
-from tri_planner.scheduler import COMMUTE, DayBefore, FixedKind, Schedule, commute_eligible, minute_of, place_ranges
+from tri_planner.scheduler import COMMUTE, DayBefore, FixedKind, Schedule, commute_eligible, minute_of, session_ranges
 from tri_planner.settings import Settings, Window
 
 
@@ -13,15 +13,19 @@ def assert_hard_rules(
     before: DayBefore | None = None,
     windows: list[list[Window]] | None = None,
     locked: set[str] = frozenset(),
+    away: dict[int, frozenset[str]] | None = None,
 ) -> None:
     """``windows`` are the week's windows (the usual routine when not given); sessions in ``locked`` were done
-    where they happened, so the placement rules don't apply to them."""
+    where they happened, so the placement rules don't apply to them. ``away`` are the week's days away from home
+    with what is there (`ScheduleRequest.away`)."""
     windows = windows or settings.routine.week()
     gap = settings.changeover_minutes
     for p in schedule.placements:
         if p.session.id in locked:
             continue
         name = f"{p.session.name} on day {p.day}"
+        if away and p.day in away:
+            assert not p.legs, f"{name} is on the commute on a day away"
         if p.legs and not p.minutes:
             assert p.window == COMMUTE, f"{name} is wholly on the commute but names a window"
             continue
@@ -32,7 +36,8 @@ def assert_hard_rules(
         assert minute_of(window.start) <= start and end <= minute_of(window.end), f"{name} is outside {window.name}"
         # Pool, gym and track sessions fit inside the place's opening hours; indoors needs a trainer, treadmill,
         # gym or track.
-        ranges = place_ranges(settings, p.day, window.span, p.session.sport, p.indoor)
+        # On a day away, only what is there: no home pool, gym or trainer, and no commute.
+        ranges = session_ranges(settings, away, p.session, p.day, window.span, p.indoor)
         assert ranges, f"{name} placed {'indoors' if p.indoor else 'outdoors'} where it can't happen"
         assert any(minute_of(r.start) <= start and end <= minute_of(r.end) for r in ranges), (
             f"{name} ({p.start}–{p.end}) is not inside the opening hours"

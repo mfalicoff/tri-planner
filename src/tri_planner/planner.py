@@ -21,6 +21,7 @@ from .scheduler import (
     Placement,
     Schedule,
     ScheduleRequest,
+    closed,
     explain,
     leg_penalty,
     minute_of,
@@ -298,6 +299,8 @@ class WeekEdits(BaseModel):
     commute_off: list[int] = Field(default_factory=list)
     # Days away from home this week, each with what there is there (`Away`).
     away: list[Away] = Field(default_factory=list)
+    # Sessions the athlete put back as they were after the app swapped them for a day away (Undo): no swap for them.
+    unswapped: list[str] = Field(default_factory=list)
 
     @field_validator("windows")
     @classmethod
@@ -309,6 +312,10 @@ class WeekEdits(BaseModel):
 
     def away_days(self) -> set[int]:
         return {d for a in self.away for d in a.days}
+
+    def away_map(self) -> dict[int, frozenset[str]]:
+        """What there is on each day away, for the solver (`ScheduleRequest.away`)."""
+        return {d: frozenset(t.value for t in a.there) for a in self.away for d in a.days}
 
     def no_commute(self) -> set[int]:
         """Days without a commute this week: skipped by the athlete, or away from home."""
@@ -566,6 +573,8 @@ def plan_week(
         recover_days={d for d in (recover_days or set()) if d >= first_open},
         changeover=settings.changeover_minutes,
         commute_off=edits.no_commute() if edits else set(),
+        away=edits.away_map() if edits else {},
+        swaps=away_swaps(sessions, edits) if edits else {},
     )
     schedule = solve(settings, request)
     if last_solve is not None:
@@ -579,8 +588,14 @@ def plan_week(
             for p in schedule.placements
         ]
     if last_solve is not None:
-        changed = set(edits.windows) if edits else set()
-        schedule.placements = _window_marks(schedule.placements, last_solve, changed, request.windows)
+        changed = (set(edits.windows) | edits.away_days()) if edits else set()
+
+        def fits(p: Placement, w: Window) -> bool:
+            return closed(settings, p.session, p.day, w, request.away) is None
+
+        schedule.placements = _window_marks(schedule.placements, last_solve, changed, request.windows, fits)
+    if request.away:
+        schedule.placements = [_away_mark(p, request.away) for p in schedule.placements]
     # A retried session that no open day fits stays where it was missed.
     back = [
         _where_missed(s, retries[s.id], retried.get(s.id))
@@ -596,17 +611,21 @@ def plan_week(
 
 
 def _window_marks(
-    placements: list[Placement], last: Schedule, changed: set[int], windows: list[list[Window]]
+    placements: list[Placement],
+    last: Schedule,
+    changed: set[int],
+    windows: list[list[Window]],
+    fits=lambda p, w: True,
 ) -> list[Placement]:
-    """Mark the sessions a change to a day's windows moved ("Moved · was 6:00") or shortened ("Shorter · was 60 min
-    at 19:15"): those whose last place no longer fits that day's windows. A mark stays while the session stays put
-    and the week still changes some day's windows."""
+    """Mark the sessions a change to a day's windows (or a day away from home) moved ("Moved · was 6:00") or
+    shortened ("Shorter · was 60 min at 19:15"): those whose last place no longer fits that day's windows, or what
+    ``fits`` there. A mark stays while the session stays put and the week still changes some day."""
 
     def still_fits(p: Placement) -> bool:
         if not p.minutes:  # wholly on the commute: no window to change
             return True
         w = next((w for w in windows[p.day] if w.name == p.window), None)
-        return w is not None and w.start <= p.start and p.end <= w.end
+        return w is not None and w.start <= p.start and p.end <= w.end and fits(p, w)
 
     if not changed:
         return [replace(p, mark=None, mark_from=None) if p.mark else p for p in placements]
@@ -625,6 +644,49 @@ def _window_marks(
         else:
             out.append(replace(p, mark="Moved", mark_from=f"was {_where(was, p)}"))
     return out
+
+
+def _away_mark(p: Placement, away: dict[int, frozenset[str]]) -> Placement:
+    """A session on a day away says so (`Placement.away`), and a version swapped in for it says what it was."""
+    if p.day in away and not p.away:
+        p = replace(p, away=True)
+    if p.session.swapped_from:
+        p = replace(p, mark="Swapped", mark_from=f"was {p.session.swapped_from}")
+    return p
+
+
+def away_swaps(sessions: list[Session], edits: WeekEdits) -> dict[str, Session]:
+    """The versions of this week's sessions for its days away, by session id: gym strength as body-weight strength
+    where there is no gym, and an easy or moderate ride as an easy run where there is no bike but running. Hard, key
+    and long sessions and tests aren't swapped: they move to days at home. Not for sessions the athlete put back."""
+    if not edits.away:
+        return {}
+    there = [set(a.there) for a in edits.away]
+    no_gym = any(AwayThing.GYM not in t for t in there)
+    runs = any(t & {AwayThing.RUN_OUTDOORS, AwayThing.TREADMILL} for t in there)
+    out: dict[str, Session] = {}
+    for s in sessions:
+        if s.id in edits.unswapped:
+            continue
+        if s.sport is Sport.STRENGTH and no_gym:
+            minutes = max(20, round(s.minutes * BODY_WEIGHT_SHARE / 5) * 5)
+            out[s.id] = replace(s, name=BODY_WEIGHT, minutes=minutes, swapped_from=f"gym, {s.minutes} min")
+        elif s.sport is Sport.BIKE and runs and not (s.hard or s.key or s.long or s.test):
+            minutes = max(20, round(s.minutes * RUN_FOR_RIDE / 5) * 5)
+            what = s.name[:1].lower() + s.name[1:]
+            out[s.id] = Session(
+                s.id, Sport.RUN, "Easy run", minutes, Intensity.EASY, priority=s.priority,
+                swapped_from=f"{what}, {s.minutes} min",
+            )  # fmt: skip
+    return out
+
+
+# A day away without a gym: strength becomes body weight, about two thirds as long (fewer exercises, no setup).
+BODY_WEIGHT = "Strength: body weight"
+BODY_WEIGHT_SHARE = 2 / 3
+# A ride as a run: running costs more per minute (impact, a higher heart rate at the same effort), so three
+# quarters of the time is about the same load (docs/training-science.md).
+RUN_FOR_RIDE = 3 / 4
 
 
 def _where(was: Placement, now: Placement) -> str:

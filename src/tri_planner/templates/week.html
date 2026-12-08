@@ -63,7 +63,7 @@
 {% elif (changed_days or away_days) and not draft %}
 <div class="legend desktop-only" aria-hidden="true">
   <span><span class="swatch moved"></span>changed by the app, with the reason under Changes</span>
-  {% if away_days %}<span><i class="i i-away"></i> away this week: only what's there</span>{% endif %}
+  {% if away_days %}<span><i class="i i-away"></i> away this week: only what's there</span><span><i class="i i-refresh"></i> swapped for what's there, at the same load</span>{% endif %}
   {% if changed_days %}<span><i class="i i-edit"></i> windows changed for this week only</span>{% endif %}
 </div>
 {% elif not draft %}<div class="legend desktop-only" aria-hidden="true">

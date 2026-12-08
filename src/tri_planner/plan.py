@@ -63,6 +63,9 @@ class Session:
     commute: bool = False
     # A threshold test (a test week's swim CSS, 20-minute bike or 30-minute run test): it goes on fresh legs.
     test: bool = False
+    # A version for a day away from home (`planner.away_swap`): what it was instead, "gym, 60 min". A strength swap
+    # is body weight and needs no gym.
+    swapped_from: str = ""
 
     @property
     def endurance(self) -> bool:

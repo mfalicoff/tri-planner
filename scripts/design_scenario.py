@@ -32,7 +32,19 @@ from tri_planner import garmin, health_import, macrofactor, nutrition, readiness
 from tri_planner import setup as first_run
 from tri_planner.health_import import NutritionDay
 from tri_planner.plan import Intensity, Session, Sport, season
-from tri_planner.planner import BlockedTime, Change, ChangeKind, Occurrence, Rule, WeekEdits, easy_version, plan_week
+from tri_planner.planner import (
+    BODY_WEIGHT,
+    Away,
+    AwayThing,
+    BlockedTime,
+    Change,
+    ChangeKind,
+    Occurrence,
+    Rule,
+    WeekEdits,
+    easy_version,
+    plan_week,
+)
 from tri_planner.scheduler import FixedEvent, FixedKind, Leg, Placement, Schedule
 from tri_planner.settings import (
     ActivityIntensity,
@@ -85,6 +97,8 @@ SCENARIOS: dict[str, Scenario] = {
     "low-readiness": Scenario(_at(date(2027, 2, 24), 6, 0)),
     # The design date, after Thursday's windows changed for the week (Week, windows-changed).
     "windows-changed": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date, away Wednesday to Friday with running outdoors and a treadmill (Week, away-week).
+    "away-week": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The design date with a draft week open: strength moved to Thursday after the swim, the long run to Saturday
     # (Week, draft, apply and discard); and a third move the draft couldn't keep (not-kept).
     "draft": Scenario(_at(date(2027, 2, 23), 7, 30)),
@@ -310,6 +324,50 @@ def thursday_windows(schedule: Schedule, edits: WeekEdits) -> None:
         "The threshold swim is on Thursday evening, 11 hours before Friday's hill repeats: no other window this week "
         "has the pool open and room for it.",
         "Sweet-spot intervals are the day after the hockey game: no other evening is free.",
+        "Long ride on the trainer: rides stay indoors until April.",
+    ]
+
+
+def away_days(schedule: Schedule, edits: WeekEdits) -> None:
+    """Week 13 away Wednesday to Friday, running outdoors and a treadmill there, a Hotel window 6:00–7:00: the
+    threshold swim moves home to Saturday at 10:10 (the long ride to 7:00), sweet-spot intervals to Sunday at 16:30,
+    Wednesday's gym strength becomes body-weight strength and Thursday's cadence ride an easy run; Friday's hill
+    repeats stay, on the treadmill there."""
+    days = [2, 3, 4]
+    edits.away = [Away(days=days, there=[AwayThing.RUN_OUTDOORS, AwayThing.TREADMILL])]
+    for d in days:
+        edits.windows[d] = [_w("Hotel", "6:00", "7:00")]
+    edits.replaced_blocked[3] = [b for b in edits.blocked if b.weekday == 3]
+    edits.blocked = [b for b in edits.blocked if b.weekday not in days]
+    schedule.fixed = [f for f in schedule.fixed if not (f.day in days and f.kind is FixedKind.BLOCKED)]
+    hotel = {"window": "Hotel", "start": time(6), "away": True}
+    out = []
+    for p in schedule.placements:
+        sid = p.session.id
+        if sid == "strength-2":
+            body = replace(p.session, name=BODY_WEIGHT, minutes=40, swapped_from="gym, 60 min")
+            p = replace(p, session=body, minutes=40, **hotel, mark="Swapped", mark_from="was gym, 60 min")
+        elif sid == "bike-3":
+            run = Session("bike-3", RUN, "Easy run", 45, swapped_from="cadence and recovery, 60 min")
+            p = replace(p, session=run, day=3, minutes=45, indoor=False, **hotel, mark="Swapped")
+            p = replace(p, mark_from="was cadence and recovery, 60 min")
+        elif sid == "run-2":
+            p = replace(p, **hotel, weather_change=None, weather_reason=None)
+        elif sid == "swim-3":
+            p = replace(p, day=5, start=time(10, 10), mark="Moved", mark_from="was Thu 6:00")
+        elif sid == "bike-1":
+            p = replace(p, start=time(7), mark="Moved", mark_from="was 8:00")
+        elif sid == "bike-2":
+            p = replace(p, day=6, window="Evening", start=time(16, 30), mark="Moved", mark_from="was Wed 18:00")
+        out.append(p)
+    schedule.placements = sorted(out, key=lambda p: (p.day, p.start))
+    schedule.tradeoffs = [
+        "Saturday has the long ride and the threshold swim: the pool is open 8:00–12:00 at weekends, and no other day "
+        "at home has a pool window with room.",
+        "Sweet-spot intervals are on Sunday evening, after the long run: the trainer is at home and no other evening "
+        "is free.",
+        "Bike is 4 h 15 this week instead of 5 h 15: the cadence ride became a run while you're away.",
+        "Hill repeats stay on Friday, on the treadmill where you are.",
         "Long ride on the trainer: rides stay indoors until April.",
     ]
 
@@ -1190,8 +1248,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.close()
         return scenario
     _solve_season(store, {WEEK_13: w13, WEEK_15: w15, WEEK_16: week_16()})
-    if variant in ("low-readiness", "windows-changed"):
-        (red_wednesday if variant == "low-readiness" else thursday_windows)(w13, e13)
+    if variant in ("low-readiness", "windows-changed", "away-week"):
+        {"low-readiness": red_wednesday, "windows-changed": thursday_windows, "away-week": away_days}[variant](w13, e13)
         store.save_schedule(w13)
         store.save_edits(WEEK_13, e13)
     if variant in COMMUTE_VARIANTS:

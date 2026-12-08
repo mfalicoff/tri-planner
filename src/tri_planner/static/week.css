@@ -337,3 +337,4 @@ table.week-grid td.blank { border-color: transparent; height: 0; }
 table.week-grid td.away-preview { border: 1px dashed var(--line-strong); background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 9%, transparent) 6px 12px); }
 table.week-grid td.away-preview .mini { opacity: 0.55; }
 table.week-grid th.away-preview { background: var(--surface-2); }
+table.week-grid th.slot .sub { display: block; font-weight: 400; font-size: var(--text-xs); }

@@ -104,7 +104,7 @@ from .routine import (
     routine_from_form,
     routine_rows,
 )
-from .scheduler import FixedEvent, FixedKind, Placement, clock, minute_of
+from .scheduler import AWAY_NEEDS, FixedEvent, FixedKind, Placement, clock, minute_of
 from .secret_box import SecretBox, SecretError, secret_box_from_env
 from .service import (
     actuals_for,
@@ -500,7 +500,7 @@ def create_app(
         gap = settings.changeover_minutes
         drag = {}
         for key, thing in things.items():
-            found_targets = drafts.targets(settings, active, windows, thing, first_open, gap, opens)
+            found_targets = drafts.targets(settings, active, windows, thing, first_open, gap, opens, edits.away_map())
             drag[key] = {
                 "name": thing.name,
                 "targets": {
@@ -526,7 +526,7 @@ def create_app(
                 settings,
                 week,
                 things[key],
-                drafts.targets(settings, active, windows, things[key], first_open, gap, opens),
+                drafts.targets(settings, active, windows, things[key], first_open, gap, opens, edits.away_map()),
                 request.query_params.get("day"),
                 first_open,
             )
@@ -654,6 +654,16 @@ def create_app(
             if edits.away_on(day) is None:
                 raise ValueError("not away that day")
             remove_away(edits, day)
+
+        return await edit_week(monday, change, request)
+
+    @app.post("/week/{monday}/away/swap/{session_id}/undo")
+    async def undo_swap(request: Request, monday: date, session_id: str):
+        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
+            if not edits.away:
+                raise ValueError("not away this week")
+            if session_id not in edits.unswapped:
+                edits.unswapped = [*edits.unswapped, session_id]
 
         return await edit_week(monday, change, request)
 
@@ -1172,6 +1182,8 @@ def remove_away(edits: WeekEdits, day: int) -> None:
     edits.away = [a for a in edits.away if a is not away]
     for d in away.days:
         _undo_day_windows(edits, d)
+    if not edits.away:
+        edits.unswapped = []
 
 
 def set_away(settings: Settings, edits: WeekEdits, day: int, form: dict, first_open: int) -> None:
@@ -1294,12 +1306,23 @@ def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule)
     rows = []
     away_days = edits.away_days()
     for away in edits.away:
-        moved = [_moved_words(p, away.days) for p in schedule.placements if _moved_by(p, away.days)]
-        names = away_days_name(away.days)
-        what = f"You're away {names}" + (f": {', '.join(moved)}" if moved else "")
         ws = edits.windows.get(away.days[0], settings.windows(away.days[0]))
         why = f"{away_there(away)} there; {_windows_text(ws)}. Undo brings back your usual days and what they changed."
+        what = f"You're away {away_days_name(away.days)}"
         rows.append({"icon": "away", "what": what, "why": why, "day": away.days[0], "away": True})
+        for p in schedule.placements:
+            if p.mark == "Swapped" and p.day in away.days:
+                strength = p.session.sport is Sport.STRENGTH
+                was = "gym strength" if strength else p.session.swapped_from.split(",")[0]
+                now = "body-weight strength" if strength else f"an {lower_first(p.session.name)}"
+                what = f"{DAY_FULL_NAMES[p.day]}: {was} became {now}, {p.minutes} min"
+                need = "gym" if strength else "bike"
+                why = f"No {need} where you are."
+                rows.append({"icon": "refresh", "what": what, "why": why, "swap": p.session.id})
+            elif p.mark in ("Moved", "Shorter") and _moved_by(p, away.days) and p.day not in away.days:
+                need = AWAY_NEEDS.get(p.session.sport, "bike")
+                words = _moved_words(p, away.days)
+                rows.append({"icon": "move", "what": words[:1].upper() + words[1:], "why": f"No {need} where you are."})
     for day, windows in sorted(edits.windows.items()):
         if day in away_days:
             continue
@@ -1398,7 +1421,7 @@ def week_grid(
     past = today_offset.days
     rows = []
     for name in names:
-        row = {"name": name, "cells": []}
+        row = {"name": name, "cells": [], "this_week": usual is not None and name not in usual}
         for d in range(7):
             window = next((w for w in windows[d] if w.name == name), None)
             items = sorted(cells[(name, d)], key=lambda i: minute_of(i.start))
