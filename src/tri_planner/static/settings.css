@@ -31,6 +31,9 @@ fieldset.field > legend.label { float: left; width: 100%; padding: 0; margin: 0;
 fieldset.field > legend.label + * { clear: both; }
 .field > label .muted, .field > .label .muted { font-weight: 600; }
 .field .hint.error { color: var(--bad); font-weight: 500; }
+/* A rejected save's message next to a field outside a .field (a window row, a rule, an activity), as tokens.css draws it in one. */
+.set .error { font-size: var(--text-sm); color: var(--bad); font-weight: 500; display: flex; gap: 4px; align-items: center; --icon: 16px; }
+.set [aria-invalid="true"]:not(.input):not(.select) { outline: 2px solid var(--bad); outline-offset: 1px; }
 .form-grid .full, .form-grid .sweat-test { grid-column: 1 / -1; }
 .input.date { width: auto; align-self: flex-start; }
 .input-group { flex-wrap: nowrap; }
