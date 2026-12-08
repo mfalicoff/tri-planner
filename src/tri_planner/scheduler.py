@@ -501,16 +501,16 @@ def _overlaps(a: tuple[int, int], b: tuple[int, int]) -> bool:
     return a[0] < b[1] and b[0] < a[1]
 
 
-def _ways(
-    settings: Settings, req: ScheduleRequest, s: Session, day: int, span: TimeRange, month: int
+def ways(
+    settings: Settings, away: dict[int, frozenset[str]] | None, s: Session, day: int, span: TimeRange, month: int
 ) -> list[tuple[bool, int]]:
-    """(indoor, extra cost) for each way a session can happen in a window."""
+    """(indoor, extra cost) for each way a session can happen in a window, in a week with days ``away``."""
     p = settings.penalties
     if s.sport in (Sport.SWIM, Sport.STRENGTH):
         return [(True, 0)]
     if s.sport is Sport.RUN:
         return [(False, 0), (True, p.long_run_indoor if s.long else p.indoor)]
-    if settings.ride_outdoors(month) or not session_ranges(settings, req.away, s, day, span, True):
+    if settings.ride_outdoors(month) or not session_ranges(settings, away, s, day, span, True):
         return [(False, 0), (True, p.indoor)]
     return [(True, 0)]
 
@@ -535,7 +535,7 @@ def _window_options(
     month = (req.week_start + timedelta(days=day)).month
     light = day_light(settings, req.week_start, day)
     out: list[_Option] = []
-    for indoor, extra in _ways(settings, req, s, day, w.span, month):
+    for indoor, extra in ways(settings, req.away, s, day, w.span, month):
         starts = _grid_starts(session_ranges(settings, req.away, s, day, w.span, indoor), minutes)
         # Starts in a row with the same forecast, darkness and time of day are one option.
         groups: list[tuple[tuple[int, int], list[int]]] = []
@@ -1189,13 +1189,27 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
         return reason
     if reason := _room(settings, req, session, pin, on_day):
         return reason
-    before = req.before or DayBefore()
+    at = minute_of(pin.start)
+    if session.test and (tired := next((p for p in on_day if tires_legs(p.session) and minute_of(p.start) < at), None)):
+        return f"{tired.session.name} is earlier on {name}, and a test goes before leg strength or a long session"
+    if tires_legs(session) and (test := next((p for p in on_day if p.session.test and minute_of(p.start) > at), None)):
+        return f"{test.session.name} is later on {name}, and a test goes before leg strength or a long session"
+    if reason := across_days(session, day, others, req.fixed, req.before):
+        return reason
+    return "the rest of the week couldn't be planned around it without breaking a rule"
+
+
+def across_days(
+    session: Session, day: int, others: list[Placement], fixed: list[FixedEvent], before: DayBefore | None
+) -> str | None:
+    """The hard rule across days a session would break on ``day`` next to ``others`` (the week's other placements),
+    the week's ``fixed`` events and the last day of the week ``before``: strength days don't follow each other, leg
+    strength doesn't go the day before a long session, and a long session doesn't follow leg strength or a day that
+    loads the legs. None when it fits."""
+    before = before or DayBefore()
 
     def placed(d: int, pred) -> Placement | None:
         return next((p for p in others if p.day == d and pred(p.session)), None)
-
-    def legs_event(d: int) -> FixedEvent | None:
-        return next((f for f in req.fixed if f.day == d and f.legs), None)
 
     if session.sport is Sport.STRENGTH:
         for d in (day - 1, day + 1):
@@ -1205,19 +1219,14 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
             return "strength was on Sunday, and strength days don't follow each other"
         if session.legs and day < 6 and (long := placed(day + 1, lambda s: s.long)):
             return f"{long.session.name} is the next day, and leg strength doesn't go the day before a long session"
-    at = minute_of(pin.start)
-    if session.test and (tired := next((p for p in on_day if tires_legs(p.session) and minute_of(p.start) < at), None)):
-        return f"{tired.session.name} is earlier on {name}, and a test goes before leg strength or a long session"
-    if tires_legs(session) and (test := next((p for p in on_day if p.session.test and minute_of(p.start) > at), None)):
-        return f"{test.session.name} is later on {name}, and a test goes before leg strength or a long session"
     if session.long:
         if day > 0 and (legs := placed(day - 1, lambda s: s.sport is Sport.STRENGTH and s.legs)):
             return f"{legs.session.name} is the day before, and a long session doesn't follow leg strength"
-        if day > 0 and (event := legs_event(day - 1)):
+        if day > 0 and (event := next((f for f in fixed if f.day == day - 1 and f.legs), None)):
             return f"{event.label} is the day before, and a long session doesn't follow a day that loads the legs"
         if day == 0 and before.legs:
             return "last Sunday loaded the legs, and a long session doesn't follow that"
-    return "the rest of the week couldn't be planned around it without breaking a rule"
+    return None
 
 
 def not_kept(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dict[str, str]:

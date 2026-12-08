@@ -2,6 +2,7 @@
 
 import json
 import re
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
@@ -10,12 +11,13 @@ from rules import assert_hard_rules
 from signin import sign_in
 
 from tri_planner import draft as drafts
-from tri_planner.app import create_app
+from tri_planner.app import create_app, move_panel
+from tri_planner.daylight import dark
 from tri_planner.plan import Sport, season
 from tri_planner.planner import Draft, DraftMove, plan_week
-from tri_planner.scheduler import Pin
+from tri_planner.scheduler import Pin, day_light, minute_of
 from tri_planner.service import week_schedule
-from tri_planner.settings import Settings
+from tri_planner.settings import Location, Settings
 from tri_planner.store import Store
 
 TODAY = date(2027, 1, 6)  # a Wednesday: Monday and Tuesday are over
@@ -401,3 +403,168 @@ def test_move_sheet_preselects_where_the_session_is_now(evening_client):
             assert "where it is now" in checked.group(0)
             return
     pytest.fail("no session showed where it is now")
+
+
+# Daylight, the placed time and rules across days while dragging
+
+TOWN = Location(name="Test town", latitude=43.7, longitude=-79.4)
+
+
+@pytest.fixture
+def lit_store(tmp_path):
+    """A town is set: in January the sun rises at about 7:50 there."""
+    s = Store(tmp_path / "lit.db")
+    s.save_settings(Settings(location=TOWN, timezone="America/Toronto"))
+    s.mark_set_up()
+    yield s
+    s.close()
+
+
+@pytest.fixture
+def lit_week(lit_store):
+    w = week_of(lit_store.settings(), TODAY)
+    week_schedule(lit_store, w, TODAY)
+    return w
+
+
+def easy_run(store, week):
+    """An easy run still to come (outdoors, one that can go anywhere)."""
+    schedule = store.schedule(week.start)
+    return next(
+        p
+        for p in schedule.placements
+        if p.session.sport is Sport.RUN and not p.session.long and not p.session.hard and p.day >= 2
+    )
+
+
+def test_an_outdoor_session_is_offered_after_sunrise_or_says_why_not(lit_store, lit_week):
+    settings = lit_store.settings()
+    run = easy_run(lit_store, lit_week)
+    _, found = drafts.target_list(lit_store, lit_week, TODAY, f"s:{run.session.id}")
+    rises = {d: day_light(settings, lit_week.start, d)[0] for d in range(7)}
+    slots = [(t, s) for t in found if t.ok for s in t.slots]
+    assert slots
+    for t, s in slots:
+        start, end = minute_of(s.start), minute_of(s.end)
+        if s.light:  # not in daylight: the slot says so, indoors or outdoors
+            assert "sunrise" in s.light or "dark" in s.light
+        else:
+            assert rises[t.day] <= start and not dark(day_light(settings, lit_week.start, t.day), start, end)
+    # A weekend morning window opens before sunrise: the run is offered from sunrise, not from the window's start.
+    morning = next(t for t in found if t.ok and t.day == 6 and t.window.name == "Morning")
+    assert minute_of(morning.window.start) < rises[6]
+    assert minute_of(morning.slots[-1].start) >= rises[6] and not morning.slots[-1].light
+    # A weekday morning window that ends before sunrise: indoors, and why.
+    dark_morning = next(t for t in found if t.ok and t.window.name == "Morning" and t.day < 5)
+    assert all(s.light.startswith("indoors: outdoors it would be before sunrise") for s in dark_morning.slots)
+
+
+def test_the_draft_puts_the_session_at_the_time_the_target_offered(lit_store, lit_week):
+    run = easy_run(lit_store, lit_week)
+    key = f"s:{run.session.id}"
+    _, found = drafts.target_list(lit_store, lit_week, TODAY, key)
+    t = next(t for t in found if t.ok and t.day == 6 and t.window.name == "Morning")
+    slot = next(s for s in t.slots if not s.light)
+    schedule = drafts.move(lit_store, lit_week, TODAY, key, t.day, t.window.name, slot.position)
+    assert run.session.id not in schedule.not_kept
+    p = placed(schedule, run.session.id)
+    assert (p.day, p.window, p.start, p.indoor) == (6, "Morning", slot.start, False)
+    assert_hard_rules(lit_store.settings(), schedule, locked={q.session.id for q in schedule.placements if q.day < 2})
+
+
+def test_the_change_list_and_apply_show_the_placed_time_not_the_pin(lit_store, lit_week):
+    settings = lit_store.settings()
+    # Indoors costs more than starting later in the window: the run goes outdoors after sunrise.
+    settings.penalties.indoor = 3
+    lit_store.save_settings(settings)
+    run = easy_run(lit_store, lit_week)
+    sunrise = day_light(settings, lit_week.start, 6)[0]
+    # A move saved with a start before sunrise (as targets offered before): the re-plan puts the run after sunrise.
+    move = DraftMove(
+        session=run.session.id,
+        weekday=6,
+        window="Morning",
+        start=time(7),
+        from_weekday=run.day,
+        from_start=run.start,
+    )
+    schedule = drafts._save(lit_store, lit_week, Draft(moves=[move]), TODAY)
+    p = placed(schedule, run.session.id)
+    assert (p.day, p.window) == (6, "Morning") and run.session.id not in schedule.not_kept
+    assert minute_of(p.start) >= sunrise and p.start != time(7)
+    view = drafts.view(settings, lit_week, lit_store.schedule(lit_week.start), Draft(moves=[move]), schedule)
+    row = next(r for r in view["rows"] if r["name"] == run.session.name)
+    assert row["route"].endswith(f"→ {drafts.where(6, p.start)}")
+    assert "Sun 7:00" not in row["route"]
+    drafts.apply(lit_store, lit_week, TODAY)
+    rows = drafts.applied_rows(settings, lit_store.edits(lit_week.start), lit_store.schedule(lit_week.start))
+    assert drafts.where(6, p.start) in rows[0]["what"] and "Sun 7:00" not in rows[0]["what"]
+
+
+def test_move_sheet_shows_why_a_time_is_not_in_daylight(lit_store, lit_week):
+    settings = lit_store.settings()
+    run = easy_run(lit_store, lit_week)
+    thing, found = drafts.target_list(lit_store, lit_week, TODAY, f"s:{run.session.id}")
+    dark_morning = next(t for t in found if t.ok and t.window.name == "Morning" and t.day < 5)
+    panel = move_panel(settings, lit_week, thing, found, str(dark_morning.day), drafts.first_open_day(lit_week, TODAY))
+    morning = [c for c in panel["choices"] if c["ok"] and c["what"].startswith("Morning")]
+    assert morning and all("indoors: outdoors it would be before sunrise" in c["detail"] for c in morning)
+
+
+def test_drag_data_carries_each_slots_daylight_note(client):
+    r = client.get(MONDAY)
+    data = json.loads(re.search(r'<script[^>]*id="drag-data"[^>]*>(.*?)</script>', r.text, re.S).group(1))
+    slots = [s for thing in data.values() for t in thing["targets"].values() for s in t["slots"]]
+    assert slots and all("light" in s for s in slots)
+    # No town set: no daylight to speak of.
+    assert all(s["light"] == "" for s in slots)
+
+
+def movable(p):
+    return drafts.Movable(f"s:{p.session.id}", p.session.name, p.day, p.start, p.minutes, p)
+
+
+def test_a_target_a_rule_across_days_refuses_says_so_while_dragging():
+    settings = Settings()
+    week = season(settings)[8]
+    base = plan_week(settings, week)
+    long_run = next(p for p in base.placements if p.session.long and p.session.sport is Sport.RUN)
+    strength = next(p for p in base.placements if p.session.sport is Sport.STRENGTH and p.day != long_run.day)
+    assert strength.session.legs
+    # Leg strength sits on the day before the long run's day.
+    day = long_run.day
+    moved = replace(strength, day=day - 1)
+    schedule = replace(base, placements=[moved if p is strength else p for p in base.placements])
+    windows = settings.routine.week()
+
+    def on(found, d):
+        return [t for t in found if t.day == d]
+
+    # Where the re-plan may still move the strength, the long run's day stays a target.
+    free = drafts.targets(settings, schedule, windows, movable(long_run), 0, 10, held=drafts.Holds())
+    assert not any("doesn't follow leg strength" in (t.long_reason or "") for t in on(free, day))
+    # Once it stays where it is (done, kept, or put there by the athlete), the target says why not.
+    held = drafts.Holds(sessions={strength.session.id})
+    found = drafts.targets(settings, schedule, windows, movable(long_run), 0, 10, held=held)
+    assert on(found, day) and all(not t.ok for t in on(found, day))
+    assert all(
+        "is the day before, and a long session doesn't follow leg strength" in t.long_reason for t in on(found, day)
+    )
+    assert on(found, day)[0].reason.startswith(strength.session.name)
+    # And the other way: the strength can't go the day before the long run while the long run stays.
+    held = drafts.Holds(sessions={long_run.session.id})
+    found = drafts.targets(settings, base, windows, movable(strength), 0, 10, held=held)
+    before = [t for t in on(found, day - 1) if t.long_reason and "day before a long session" in t.long_reason]
+    assert before or all(not t.ok for t in on(found, day - 1))
+
+
+def test_a_hard_session_target_on_a_day_made_easy_for_readiness_is_refused():
+    settings = Settings()
+    week = season(settings)[8]
+    schedule = plan_week(settings, week)
+    hard = next(p for p in schedule.placements if p.session.endurance and p.session.hard)
+    thing = movable(hard)
+    day = next(d for d in range(7) if d != hard.day)
+    held = drafts.Holds(easy_days={day})
+    found = drafts.targets(settings, schedule, settings.routine.week(), thing, 0, 10, held=held)
+    assert all(not t.ok and "readiness is low" in t.long_reason for t in found if t.day == day)
