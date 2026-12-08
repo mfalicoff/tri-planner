@@ -556,19 +556,48 @@ class SessionForecast:
     """The forecast for one session's own hours, as Today's line and the session page's Forecast card show it."""
 
     icon: str
-    line: str  # "−4 °C, feels −9 · snow 30% · wind 15 km/h"
+    line: str  # "Freezing rain forecast 8:00–9:00 · 0 °C, feels −4 · wind 10 km/h"
     rows: tuple[tuple[str, str], ...]  # ("Temperature", "−2 °C, feels like −7 °C"), …
     hours: str  # "6:00–9:00"
     days_out: int
     condition: str | None  # "Freezing rain" when an hour crosses a limit
     brief: str = ""  # the phone week's line: "−6 °C · light snow 30%"
+    # What crosses a limit in the session's hours and when, as the week's day header says it:
+    # "Freezing rain forecast 8:00–9:00, 0 °C".
+    warning: str | None = None
+    temperature: str = ""  # the coldest hour: "0 °C"
+    precipitation: str = ""  # "light snow 30%"; empty with no chance of rain or snow
+    icy: bool = False  # freezing rain, snow, or rain at or below freezing: the footing may be icy
+    # The evening the re-plan first looks at the day, while a bad forecast is further out than it reaches.
+    replan_on: date | None = None
+
+    @property
+    def replan_note(self) -> str | None:
+        """ "Re-planned Tuesday evening if it holds." while the evening re-plan hasn't reached the day yet."""
+        return f"Re-planned {self.replan_on.strftime('%A')} evening if it holds." if self.replan_on else None
+
+    def at(self, start: time) -> str:
+        """One commute leg's forecast: "−6 °C at 8:30, light snow 30%", "−5 °C at 8:30, dry", or
+        "0 °C at 8:10, freezing rain forecast 8:00–9:00"."""
+        out = f"{self.temperature} at {format_clock(start)}" if self.temperature else f"At {format_clock(start)}"
+        if self.warning:
+            what = self.warning.split(", ")[0]
+            return f"{out}, {what[:1].lower()}{what[1:]}"
+        return f"{out}, {self.precipitation or 'dry'}"
+
+
+def _icy(h: Hour) -> bool:
+    """Freezing rain, snow, or rain at or below freezing."""
+    cold = h.temperature is not None and h.temperature <= 0
+    return h.code in FREEZING_CODES or h.code in SNOW_CODES or h.snowfall > 0 or (cold and h.precipitation > 0)
 
 
 def session_forecast(settings: Settings, forecast: Forecast | None, d: date, window: TimeRange, today: date):
     """The forecast for the hours ``window`` on ``d`` (a session's start to end), or None without a forecast."""
     if forecast is None:
         return None
-    hours = [h for _, h in _hours_in(forecast, settings, d, window.start, window.end)]
+    timed = _hours_in(forecast, settings, d, window.start, window.end)
+    hours = [h for _, h in timed]
     if not hours:
         return None
     unit = "°F" if settings.temperature_unit is TemperatureUnit.FAHRENHEIT else "°C"
@@ -581,15 +610,18 @@ def session_forecast(settings: Settings, forecast: Forecast | None, d: date, win
     snowing = any(h.snowfall > 0 or h.code in SNOW_CODES for h in hours)
     line: list[str] = []
     rows: list[tuple[str, str]] = []
+    coldest = precipitation = ""
     if temps:
         t = _signed(_temperature(settings, min(temps)))
         f = _signed(_temperature(settings, min(feels))) if feels else None
-        line.append(f"{t} {unit}" + (f", feels {f}" if f is not None and f != t else ""))
-        rows.append(("Temperature", f"{t} {unit}" + (f", feels like {f} {unit}" if f is not None and f != t else "")))
+        coldest = f"{t} {unit}"
+        line.append(coldest + (f", feels {f}" if f is not None and f != t else ""))
+        rows.append(("Temperature", coldest + (f", feels like {f} {unit}" if f is not None and f != t else "")))
     if chance:
         what = "snow" if snowing else "rain"
         light = snowing and max(h.snowfall for h in hours) < LIGHT_SNOW_CM_PER_HOUR
-        line.append(f"{'light snow' if light else what} {chance}%")
+        precipitation = f"{'light snow' if light else what} {chance}%"
+        line.append(precipitation)
         total = sum(h.snowfall if snowing else h.precipitation for h in hours)
         unit = "cm" if snowing else "mm"
         amount = "" if total <= 0 else f", under 1 {unit}" if total < 1 else f", {round(total)} {unit}"
@@ -599,12 +631,25 @@ def session_forecast(settings: Settings, forecast: Forecast | None, d: date, win
         brief[0] = brief[0].split(",")[0]
     line.append(f"wind {wind}")
     rows.append(("Wind", wind))
+    warning = None
+    if worst is not None:
+        # The forecast hours that cross a limit, whole hours as the week's day header shows them.
+        bad = [at for at, h in timed if hour_condition(settings, h) is not None]
+        span = f"{format_clock(bad[0].time())}–{format_clock((bad[-1] + timedelta(hours=1)).time())}"
+        warning = f"{CONDITION_WORDS[worst]} forecast {span}" + (f", {coldest}" if coldest else "")
+        line.insert(0, f"{CONDITION_WORDS[worst]} forecast {span}")
+    days_out = (d - today).days
     return SessionForecast(
         icon=_icon(max(h.code for h in hours), worst),
         line=" · ".join(line),
         rows=tuple(rows),
         hours=str(window),
-        days_out=(d - today).days,
+        days_out=days_out,
         condition=CONDITION_WORDS[worst] if worst else None,
         brief=" · ".join(brief),
+        warning=warning,
+        temperature=coldest,
+        precipitation=precipitation,
+        icy=any(_icy(h) for h in hours),
+        replan_on=d - timedelta(days=REPLAN_DAYS) if worst is not None and days_out > REPLAN_DAYS else None,
     )

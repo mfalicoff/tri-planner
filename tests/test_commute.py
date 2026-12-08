@@ -361,6 +361,51 @@ def test_today_and_session_details_on_a_commute_day(commute_client):
     assert "Commute home" in commute_client.get("/today").text
 
 
+def test_a_commute_shows_each_legs_forecast_and_icy_advice_only_when_forecast(commute_client):
+    from dataclasses import replace
+
+    from forecasts import FREEZING_RAIN, forecast_json
+
+    from tri_planner import weather
+    from tri_planner.settings import Location
+
+    store = commute_client.app.state.store
+    s = store.settings()
+    s.location = Location(name="Testville", latitude=10.0, longitude=20.0)
+    store.save_settings(s)
+    today = date(2027, 5, 4)
+    monday = date(2027, 5, 10)  # next week: Monday is 6 days out, past the evening re-plan's 3 days
+    week, schedule = _on_commute(commute_client, monday)
+    run = easy_run(30, "run-9")
+    legs = (Leg(Direction.TO_WORK, time(8, 30), 15), Leg(Direction.HOME, time(17), 15))
+    p = Placement(run, 0, "Commute", time(8, 30), 0, False, False, legs=legs)
+    schedule.placements = [q for q in schedule.placements if q.day != 0] + [p]
+    store.save_schedule(schedule)
+
+    weather.refresh(store, lambda lat, lon: forecast_json(today, bad={(monday, 8): FREEZING_RAIN}))
+    html = commute_client.get(f"/session/{monday}/run-9").text
+    # Each leg's own hours: freezing rain on the way in, dry on the way home.
+    assert "0 °C at 8:30, freezing rain forecast 8:00–9:00; 12 °C at 17:00, dry." in html
+    assert "Re-planned Friday evening if it holds." in html
+    assert "No strides on the way in: the pavement may be icy." in html
+    assert "skip them if it&#39;s dark" in html  # the way home is dry
+
+    weather.refresh(store, lambda lat, lon: forecast_json(today))
+    html = commute_client.get(f"/session/{monday}/run-9").text
+    assert "12 °C at 8:30, dry; 12 °C at 17:00, dry" in html and "Re-planned" not in html
+    assert "icy" not in html and "No strides on the way in: you carry a bag." in html
+
+    # Today, on a commute day with freezing rain on the way in.
+    tuesday = replace(p, day=1)
+    week, schedule = _on_commute(commute_client, date(2027, 5, 3))
+    schedule.placements = [q for q in schedule.placements if q.day != 1] + [tuesday]
+    store.save_schedule(schedule)
+    weather.refresh(store, lambda lat, lon: forecast_json(today, bad={(today, 8): FREEZING_RAIN}))
+    html = commute_client.get("/today").text
+    assert "Freezing rain forecast 8:00–9:00 · 0 °C, feels −4" in html
+    assert "the pavement may be icy" in html
+
+
 def test_the_watch_gets_one_workout_per_part():
     from tri_planner.send_workouts import workouts_for
 
