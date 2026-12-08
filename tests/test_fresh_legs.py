@@ -1,16 +1,17 @@
 """Threshold tests and key interval sessions on fresh legs (`scheduler._fresh_legs`)."""
 
 import time as clock
-from datetime import date, time
+from datetime import date, datetime, time
 
 from rules import assert_hard_rules
 
 from tri_planner.plan import Sport, season, sessions_for
-from tri_planner.planner import day_before, plan_week
-from tri_planner.scheduler import Pin, Placement, Schedule, ScheduleRequest, tires_legs, why_not
+from tri_planner.planner import Away, AwayThing, WeekEdits, day_before, plan_week, week_windows
+from tri_planner.scheduler import DAY_NAMES, Pin, Placement, Schedule, ScheduleRequest, full_day, tires_legs, why_not
 from tri_planner.settings import (
     ActivityIntensity,
     ActivityTime,
+    Commute,
     Facility,
     FacilityHours,
     OtherActivity,
@@ -55,18 +56,21 @@ def leg_strength(p: Placement) -> bool:
 
 
 def assert_fresh(schedule) -> None:
-    """Every test on fresh legs: nothing that tires the legs earlier the same day, no hard activity that day, and for
-    the bike and run tests no leg strength, long session or leg-loading activity the day before."""
+    """Every test on fresh legs: nothing that tires the legs earlier the same day, no hard activity earlier that day,
+    and for the bike and run tests no leg strength, long session or leg-loading activity the day before or earlier
+    that day. What comes later the same day doesn't count."""
     for p in schedule.placements:
         if not p.session.test:
             continue
         name = f"{p.session.name} on day {p.day}"
         same_day = [q for q in schedule.placements if q.day == p.day and q is not p]
         assert not [q for q in same_day if tires_legs(q.session) and q.start < p.start], name
-        assert not [f for f in schedule.fixed if f.day == p.day and f.hard_activity], name
+        earlier = [f for f in schedule.fixed if f.day == p.day and f.start < p.start]
+        assert not [f for f in earlier if f.hard_activity], name
         if p.session.sport in (Sport.BIKE, Sport.RUN):
             assert not [q for q in schedule.placements if q.day == p.day - 1 and tires_legs(q.session)], name
-            assert not [f for f in schedule.fixed if f.day in (p.day, p.day - 1) and f.legs], name
+            assert not [f for f in schedule.fixed if f.day == p.day - 1 and f.legs], name
+            assert not [f for f in earlier if f.legs], name
 
 
 def test_the_qa_test_week_puts_every_test_on_fresh_legs():
@@ -121,25 +125,107 @@ def test_a_test_goes_first_on_a_day_with_strength_and_a_long_session(settings):
             assert all(q.start > p.start for q in later)
 
 
-def test_a_test_that_cant_be_on_fresh_legs_says_so(settings):
-    # Hard hockey every evening: no day is fresh, so each test is placed anyway and a trade-off says why.
-    settings.activities = [
+def hockey_every_day(at: time) -> list[OtherActivity]:
+    return [
         OtherActivity(
             name="Hockey game",
             intensity=ActivityIntensity.HARD,
             legs=True,
             minutes=60,
-            times=[ActivityTime(weekday=d, start=time(21)) for d in range(7)],
+            times=[ActivityTime(weekday=d, start=at) for d in range(7)],
         )
     ]
+
+
+def test_a_test_that_cant_be_on_fresh_legs_says_so(settings):
+    # Hard hockey every day before the first window: no day is fresh, so each test is placed anyway and a trade-off
+    # says why.
+    settings.activities = hockey_every_day(time(4))
     week = next(wk for wk in season(settings) if wk.test)
     schedule = plan_week(settings, week)
     tests = [p for p in schedule.placements if p.session.test]
     assert len(tests) == 3
     for p in tests:
         assert any(
-            p.session.name in t and "isn't on fresh legs: Hockey game is the same day" in t for t in schedule.tradeoffs
+            p.session.name in t and "isn't on fresh legs: Hockey game is earlier the same day" in t
+            for t in schedule.tradeoffs
         )
+
+
+def test_a_game_later_the_same_day_leaves_the_test_fresh(settings):
+    # Hard hockey every evening: a test before it is on fresh legs. The bike and run tests still feel the game the
+    # day before (except on Monday, with no Sunday before it), the swim test doesn't.
+    settings.activities = hockey_every_day(time(21))
+    week = next(wk for wk in season(settings) if wk.test)
+    schedule = plan_week(settings, week)
+    tests = [p for p in schedule.placements if p.session.test]
+    assert len(tests) == 3
+    assert not [t for t in schedule.tradeoffs if "is earlier the same day" in t or "is the same day" in t]
+    for p in tests:
+        tired = [t for t in schedule.tradeoffs if p.session.name in t and "isn't on fresh legs" in t]
+        if p.session.sport is Sport.SWIM or p.day == 0:
+            assert not tired
+        else:
+            assert tired == [
+                f"{p.session.name} on {DAY_NAMES[p.day]} isn't on fresh legs: Hockey game is the day before, so the "
+                "result may read low."
+            ]
+
+
+def trip_week() -> tuple[Settings, Schedule]:
+    """The second persona QA pass's what-if: a trip Thursday to Saturday of the test week (running outdoors and a
+    gym there, a hotel window and the evening from 19:00), re-planned on its Monday before the swim test."""
+    s = persona()
+    s.commute = Commute(
+        run_minutes=40, bike=True, bike_minutes=25, days=[0, 2, 4], leave_home=time(8, 15), leave_work=time(17)
+    )
+    weeks = season(s)
+    previous = plan_week(s, weeks[0])
+    home = plan_week(s, weeks[1], previous_week=previous)
+    trip = [w("Hotel", "6:00", "7:00"), w("Evening", "19:00", "21:30")]
+    edits = WeekEdits(
+        away=[Away(days=[3, 4, 5], there=[AwayThing.RUN_OUTDOORS, AwayThing.GYM])],
+        windows={d: trip for d in (3, 4, 5)},
+    )
+    schedule = plan_week(
+        s,
+        weeks[1],
+        edits,
+        previous_week=previous,
+        last_solve=home,
+        today=weeks[1].start,
+        now=datetime.combine(weeks[1].start, time(5)),
+    )
+    assert_hard_rules(s, schedule, day_before(previous), windows=week_windows(s, edits), away=edits.away_map())
+    return s, schedule
+
+
+def test_a_trip_in_the_test_week_says_what_the_test_day_really_costs():
+    # The FTP test can't go on the trip (no bike). Where it lands, the 20:30 game after it doesn't make it "not
+    # fresh"; a full day says so, and that the test can wait a week.
+    _, schedule = trip_week()
+    bike = next(p for p in schedule.placements if p.session.test and p.session.sport is Sport.BIKE)
+    assert bike.day not in (3, 4, 5)
+    assert_fresh(schedule)
+    assert not [t for t in schedule.tradeoffs if "Hockey game is the same day" in t]
+    # The week is tight (three strength days apart, the trip's days, the long sessions): it lands on Tuesday with
+    # strength after it and the game that evening, as in the QA pass, and the note says that instead.
+    filled = full_day(schedule, bike)
+    assert bike.day == 1 and filled and "Hockey game" in filled
+    notes = [t for t in schedule.tradeoffs if t.startswith(f"{bike.session.name} on Tue")]
+    assert notes == [
+        f"{bike.session.name} on Tue shares a full day with {' and '.join(filled)}: a test goes best on a quiet "
+        "day. If no other day this week suits, it can wait until next week."
+    ]
+
+
+def test_a_test_goes_on_a_quiet_day_when_one_is_fresh():
+    # At home, the test week has room: no test shares its day with two other things.
+    s = persona()
+    weeks = season(s)
+    schedule = plan_week(s, weeks[1], previous_week=plan_week(s, weeks[0]))
+    assert not [p.session.name for p in schedule.placements if full_day(schedule, p)]
+    assert not [t for t in schedule.tradeoffs if "full day" in t]
 
 
 def test_why_a_test_cant_go_after_strength_the_same_day(settings):
