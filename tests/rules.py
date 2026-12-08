@@ -130,3 +130,18 @@ def assert_commute_rules(settings: Settings, schedule: Schedule, locked: set[str
     days = {p.day for p in schedule.placements if p.legs}
     done = {p.day for p in schedule.placements if p.legs and p.session.id in locked}
     assert len(days) <= max(commute.max_days, len(done)), "more commute days than the most a week"
+
+
+def assert_retry_rules(
+    schedule: Schedule, retried: set[str], recover_days: set[int] = frozenset(), first_open: int = 0
+) -> None:
+    """A missed hard session made up (``retried``) on an open day is neither on a day that holds a long session nor
+    on a red readiness day or the day after one (``recover_days``)."""
+    for p in schedule.placements:
+        if p.session.id not in retried or not (p.session.endurance and p.session.hard) or p.day < first_open:
+            continue
+        name = f"{p.session.name} made up on day {p.day}"
+        assert p.day not in recover_days, f"{name}, a red readiness day or the day after"
+        assert not any(q.day == p.day and q.session.long for q in schedule.placements if q is not p), (
+            f"{name}, the long-session day"
+        )

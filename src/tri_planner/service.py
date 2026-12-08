@@ -16,6 +16,7 @@ from .macrofactor import without_duplicates
 from .matching import WeekActuals, counts_as_training, local_day, match_week, tracked_by_sport, tri_minutes_by_week
 from .plan import Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, Keep, WeekEdits, plan_week
+from .readiness import Level, stored
 from .scheduler import Pin, Schedule
 from .settings import ActivityIntensity, Settings, StartingVolume
 from .store import Activity, Store
@@ -183,7 +184,15 @@ def plan(
         weather_reasons=reasons(weather),
         open_through=open_through,
         pinned=pinned,
+        recover_days=recover_days(store, week, today),
     )
+
+
+def recover_days(store: Store, week: Week, today: date) -> set[int]:
+    """The week's days that follow red readiness: each red day up to today, and the day after it (the readiness
+    rule treats red as "recover"). A missed hard session isn't made up on them (`planner.plan_week`)."""
+    red = [d for d, r in stored(store, week.start - timedelta(days=1), today).items() if r.level is Level.RED]
+    return {i for d in red for i in ((d - week.start).days, (d - week.start).days + 1) if 0 <= i <= 6}
 
 
 def unplanned(week: Week) -> Schedule:

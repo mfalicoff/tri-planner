@@ -7,7 +7,8 @@ week page lists them under "Changes the app made" with Undo (`rows`). An undone 
 rule doesn't act again for that week.
 
 - **Missed session**: a key session with no matching activity by the end of its day moves to the first open window
-  that fits; if none fits, it stays missed.
+  that fits; a hard one never onto the long-session day, a red readiness day or the day after one. If none fits,
+  it stays missed (dropped).
 - **Low readiness**: red today, or yellow or red ``yellow_days`` days running, makes today's hard sessions easy.
 - **Deep fatigue**: form under ``form_floor`` cuts next week's hours by ``fatigue_cut_percent``.
 - **Fast ramp**: fitness up more than ``ramp_per_week`` in 7 days holds next week at this week's hours.
@@ -35,6 +36,12 @@ from .scheduler import Placement, Schedule
 from .settings import AdaptationThresholds, Settings, format_clock
 from .store import Store
 
+# Why a missed session stays missed.
+DROPPED = "It was missed and no other window fits."
+DROPPED_HARD = (
+    "It was missed, and no open day fits a hard session: it isn't made up on the long-session day or after red "
+    "readiness."
+)
 COUNT_WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven"}
 
 
@@ -253,7 +260,7 @@ def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -
             name = _lower(p.session.name)
             if p.day == c.weekday:
                 what = f"{_day(week_start, c.weekday)}: {name} dropped"
-                out.append(Row("x", what, "It was missed and no other window fits.", None))
+                out.append(Row("x", what, DROPPED_HARD if p.session.endurance and p.session.hard else DROPPED, None))
             else:
                 where = f"{_day(week_start, p.day)} {format_clock(p.start)}"
                 out.append(Row("refresh", f"{_day(week_start, c.weekday)}: {name} moved to {where}", c.reason, c.key))
