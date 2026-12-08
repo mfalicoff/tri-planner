@@ -7,10 +7,12 @@ from fastapi.testclient import TestClient
 from signin import sign_in
 from test_app import _settings_form
 
+from tri_planner import adaptation
 from tri_planner import health_import as hi
 from tri_planner import nutrition as n
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity
+from tri_planner.plan import Intensity, season
+from tri_planner.planner import ChangeKind, Rule, WeekEdits, plan_week
 from tri_planner.service import ensure_solved
 from tri_planner.settings import Settings, SweatTest
 from tri_planner.store import Activity, Store
@@ -55,7 +57,11 @@ def add_days(store: Store, source: str, rows: dict[date, dict]) -> None:
         ([hard(75), easy(45)], [], n.HIGH),
         ([easy(150), easy(100)], [], n.VERY_HIGH),
         ([long(180)], [], n.VERY_HIGH),
-        ([easy(30)], [long(95, "Long run")], n.VERY_HIGH),
+        ([easy(30)], [long(150, "Long run")], n.VERY_HIGH),
+        # A "long" session under 2.5 h counts by its minutes, on its day and the day before.
+        ([easy(30)], [long(95, "Long run")], n.REST),
+        ([long(60, "Long run")], [], n.MODERATE),
+        ([long(149)], [], n.HIGH),
     ],
 )
 def test_carbohydrate_follows_the_days_training(today, tomorrow, band):
@@ -85,6 +91,75 @@ def test_the_day_before_and_the_day_of_a_long_session():
     assert on.reason == "Today's long ride raises carbohydrate to 8–12 g per kg."
     after = n.day_targets(training, saturday + timedelta(days=1), 74)
     assert not after.long_day and after.band is n.REST
+
+
+def test_a_short_long_session_doesnt_raise_carbohydrate():
+    """The persona QA case: 74 kg, early in the season, a 60-minute long run on Saturday and a 90-minute zone-2
+    ride on a red day (its hard sessions made easy). Neither day, nor the day before, is a long-session day."""
+    monday = date(2027, 2, 15)
+    saturday, ride_day = monday + timedelta(days=5), monday + timedelta(days=12)
+    training = {
+        saturday: [long(60, "Long run")],
+        ride_day: [long(90), easy(30, "Easy swim")],  # the red day: the ride, and a swim made easy
+    }
+    assert n.next_long_note(training, monday) == ""
+    friday = n.day_targets(training, saturday - timedelta(days=1), 74)
+    assert friday.band is n.REST and not friday.long_day and friday.reason == ""
+    run = n.day_targets(training, saturday, 74)
+    assert run.band is n.MODERATE and run.carbs_g == (370, 520) and not run.long_day and run.reason == ""
+    ride = n.day_targets(training, ride_day, 74)
+    assert ride.band is n.HIGH and ride.carbs_g == (440, 740) and not ride.long_day
+    assert ride.during_g == (40, 90)
+    alone = n.day_targets({ride_day: [long(90)]}, ride_day, 74)
+    assert alone.band is n.MODERATE and alone.carbs_g == (370, 520)
+
+
+def test_a_red_day_fuels_for_the_eased_sessions():
+    """Readiness red: the day's hard sessions are made easy and re-planned; its targets follow what's planned now."""
+    settings = Settings()
+    week = season(settings)[0]
+    before = plan_week(settings, week)
+    day = next(
+        d for d in range(7) if any(p.day == d and p.session.endurance and p.session.hard for p in before.placements)
+    )
+    edits = WeekEdits()
+    edits.changes += [
+        adaptation._session_change(Rule.READINESS, ChangeKind.EASIER, p, "Readiness is red.")
+        for p in before.placements
+        if p.day == day and p.session.endurance and p.session.hard
+    ]
+    after = plan_week(settings, week, edits)
+    on = week.start + timedelta(days=day)
+    training = n.training_by_day([after])
+    assert not any(t.intensity is Intensity.HARD and t.sport != "strength" for t in training[on])
+    targets = n.day_targets(training, on, 74)
+    assert targets.band is n.carb_band(training[on], training.get(on + timedelta(days=1), []))
+    assert not targets.long_day or any(
+        n.raises_carbs(t) for t in training[on] + training.get(on + timedelta(days=1), [])
+    )
+
+
+def test_the_long_session_threshold():
+    saturday = date(2027, 2, 20)
+    for minutes, raises in ((n.LONG_DAY_MIN_MINUTES - 1, False), (n.LONG_DAY_MIN_MINUTES, True)):
+        training = {saturday: [long(minutes)]}
+        assert n.day_targets(training, saturday - timedelta(days=1), 74).long_day is raises
+        assert n.day_targets(training, saturday, 74).long_day is raises
+    brick = n.Training("Brick", "brick", 75, Intensity.MODERATE, long=True)
+    assert not n.day_targets({saturday: [brick]}, saturday, 74).long_day
+
+
+def test_the_seasons_long_day_targets_follow_the_sessions_length(client):
+    store = client.app.state.store
+    store.save_settings(store.settings().model_copy(update={"body_weight_kg": 74.0}))
+    ensure_solved(store, TODAY)
+    training = n.training_by_day(store.schedules().values())
+    for day in training:
+        t = n.day_targets(training, day, 74)
+        around = training[day] + training.get(day + timedelta(days=1), [])
+        assert t.long_day == any(x.long and x.minutes >= n.LONG_DAY_MIN_MINUTES for x in around), day
+        if not t.long_day and sum(x.minutes for x in training[day]) <= n.VERY_HIGH_MIN_MINUTES:
+            assert t.band is not n.VERY_HIGH, day
 
 
 # During sessions

@@ -161,7 +161,7 @@ Nutrition supports the training; it never sets volume or prescribes a diet. Word
 
 | Rule | Backing | Evidence |
 | --- | --- | --- |
-| Carbohydrate by the day's planned training: 3–5 (rest or under 1 h easy), 5–7 (about 1 h moderate), 6–10 (1–3 h moderate to hard), 8–12 g/kg (over 4 h, and the day before and of a long session) | Joint position of the Academy of Nutrition and Dietetics, Dietitians of Canada and the ACSM [20]. | Good |
+| Carbohydrate by the day's planned training: 3–5 (rest or under 1 h easy), 5–7 (about 1 h moderate), 6–10 (1–3 h moderate to hard), 8–12 g/kg (over 4 h, and the day before and of a long session or brick of 2.5 h or more). A shorter "long" session, as early in the season, counts by its planned minutes and intensity like any other; so does a session a red day made easy | Joint position of the Academy of Nutrition and Dietetics, Dietitians of Canada and the ACSM [20]: 8–12 g/kg is for very high loads (several hours a day of moderate to high intensity). Glycogen loading (10–12 g/kg for 36–48 h) is for efforts over about 90 minutes that would otherwise run the stores down, and days of easy, lower-intensity training need high carbohydrate availability less [63]. Raising the day before and of a session from 2.5 h, rather than from 90 minutes or only above 4 h, is a judgment call between the two. | Good for the bands; the 2.5 h threshold is judgment |
 | During sessions: water under 1 h; 30–60 g/h for 1–2.5 h; up to 90 g/h beyond, from glucose and fructose | The same position [20]; a single sugar is absorbed at about 60 g/h, mixtures allow about 90 [21]. | Good |
 | Practising race fuelling in long sessions | The gut can be trained to absorb more with fewer problems [22]. | Moderate |
 | Protein 1.6–2.0 g/kg, over 3–5 meals | Resistance-training gains level off around 1.6 g/kg, up to 2.2 suggested [23]. | Good |
@@ -249,3 +249,4 @@ After each sync and import the app checks these rules (`src/tri_planner/adaptati
 60. Watson L. How long should my long run be? LifeSport Coaching. https://lifesportcoaching.com/how-long-should-my-long-run-be/ (Expert opinion.)
 61. Odell N. 5 keys to stepping up to long-course triathlon training. TrainingPeaks. https://www.trainingpeaks.com/blog/5-keys-to-stepping-up-to-long-course-triathlon-training/ (Expert opinion.)
 62. von Känel-Cordoba I, et al. (2026). Performance, physiology, and determinants of success in IRONMAN 70.3: a systematic review. PLoS One 21(7):e0352506. https://doi.org/10.1371/journal.pone.0352506
+63. Burke LM (2015). Re-examining high-fat diets for sports performance: did we call the 'nail in the coffin' too soon? Sports Med 45(Suppl 1):33–49 (Table 1, guidelines for fuel needs in training and competition). https://doi.org/10.1007/s40279-015-0393-9

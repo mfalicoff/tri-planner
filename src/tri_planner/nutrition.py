@@ -6,8 +6,9 @@ whatever the athlete uses) stays in charge of calorie and weight goals; this mod
 the training's demands.
 
 - **Daily targets**: carbohydrate in g per kg of body weight by the day's planned training, higher on the day
-  before and the day of a long session or a brick; protein 1.6–2.0 g/kg. ``day_targets`` and ``fuelling_today``
-  are what the Today screen's Fuelling card shows.
+  before and the day of a long session or a brick of 2.5 h or more (``LONG_DAY_MIN_MINUTES``; a shorter one counts
+  by its planned minutes and intensity like any session, as does one a red day made easy); protein 1.6–2.0 g/kg.
+  ``day_targets`` and ``fuelling_today`` are what the Today screen's Fuelling card shows.
 - **During sessions**: ``session_fuelling`` gives carbohydrate per hour and in all, and fluids per hour (personal
   when the athlete entered a sweat test). ``workout_note`` is the same as one line, sent with the workout.
 - **Energy balance**: intake against expenditure. MacroFactor's daily expenditure when the export has it,
@@ -53,13 +54,17 @@ class CarbBand:
 REST = CarbBand("rest", 3, 5, "Rest or under 1 h easy")
 MODERATE = CarbBand("moderate", 5, 7, "About 1 h of training")
 HIGH = CarbBand("high", 6, 10, "1–4 h of training")
-VERY_HIGH = CarbBand("very-high", 8, 12, "Over 4 h, or around a long session")
+VERY_HIGH = CarbBand("very-high", 8, 12, "Over 4 h, or around a long session of 2.5 h or more")
 
 # A day with less than this, all easy, is a rest-day band; up to MODERATE_MAX_MINUTES it is "about 1 h".
 REST_MAX_MINUTES = 60
 MODERATE_MAX_MINUTES = 90
 # Over this much training in a day is the top band on its own.
 VERY_HIGH_MIN_MINUTES = 240
+# A long session or brick raises the day before and its own day to the top band only from this length. The position
+# stand keeps 8-12 g/kg for very high loads; loading up ahead of a session matters for efforts well past 90 minutes.
+# A shorter "long" session (early in the season) counts by its minutes and intensity like any other.
+LONG_DAY_MIN_MINUTES = 150
 
 PROTEIN_G_PER_KG = (1.6, 2.0)
 PROTEIN_MEALS = (3, 5)
@@ -128,7 +133,7 @@ class DayTargets:
     weight_kg: float
     carbs_g: tuple[int, int]
     protein_g: tuple[int, int]
-    long_day: bool  # the day before or the day of a long session or brick
+    long_day: bool  # the day before or the day of a long session or brick of LONG_DAY_MIN_MINUTES or more
     reason: str  # why the band is what it is, for a note under the targets
     during_g: tuple[int, int] | None  # carbohydrate during today's sessions, part of carbs_g
     # The under-fuelling rule moved the day's carbohydrate to the top of its range.
@@ -175,9 +180,14 @@ def training_by_day(schedules: Iterable[Schedule]) -> dict[date, list[Training]]
     return days
 
 
+def raises_carbs(t: Training) -> bool:
+    """A long session or brick long enough to raise the day before and its own day to the top band."""
+    return t.long and t.minutes >= LONG_DAY_MIN_MINUTES
+
+
 def carb_band(today: list[Training], tomorrow: list[Training]) -> CarbBand:
     minutes = sum(t.minutes for t in today)
-    if minutes > VERY_HIGH_MIN_MINUTES or any(t.long for t in today) or any(t.long for t in tomorrow):
+    if minutes > VERY_HIGH_MIN_MINUTES or any(map(raises_carbs, today)) or any(map(raises_carbs, tomorrow)):
         return VERY_HIGH
     if minutes < REST_MAX_MINUTES and all(t.intensity is Intensity.EASY for t in today):
         return REST
@@ -200,9 +210,9 @@ def day_targets(
     """The day's targets. ``raised`` (the under-fuelling rule) moves carbohydrate to the top of the day's range."""
     today, tomorrow = training.get(day, []), training.get(day + timedelta(days=1), [])
     band = carb_band(today, tomorrow)
-    long_day = any(t.long for t in today) or any(t.long for t in tomorrow)
-    long_today = next((t for t in today if t.long), None)
-    long_tomorrow = next((t for t in tomorrow if t.long), None)
+    long_today = next((t for t in today if raises_carbs(t)), None)
+    long_tomorrow = next((t for t in tomorrow if raises_carbs(t)), None)
+    long_day = long_today is not None or long_tomorrow is not None
     if long_today:
         reason = f"Today's {_long_name(long_today)} raises carbohydrate to {band.low:g}–{band.high:g} g per kg."
     elif long_tomorrow:
@@ -243,7 +253,7 @@ def next_long_note(training: Mapping[date, list[Training]], day: date, days_ahea
     """A note for an ordinary day about the next long session this week, as Today shows it."""
     for ahead in range(1, days_ahead + 1):
         on = day + timedelta(days=ahead)
-        t = next((t for t in training.get(on, []) if t.long), None)
+        t = next((t for t in training.get(on, []) if raises_carbs(t)), None)
         if t is None:
             continue
         if ahead == 1:
