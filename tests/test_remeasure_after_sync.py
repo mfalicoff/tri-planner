@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from test_app import _settings_form
 from test_garmin import KEY, FakeGarmin, activity, box
 from test_setup import NEW_PASSWORD, STEPS, walk
 
@@ -102,11 +103,98 @@ def test_a_first_sync_with_history_measures_the_start_and_re_plans(client, clock
     assert "The plan starts from your recent training" in client.get("/season").text
 
 
-def test_mid_season_the_plan_keeps_the_figure_it_was_made_from(client, clock):
+WEEK_2 = MONDAY + timedelta(days=7)
+
+
+def started(client: TestClient, clock) -> tuple[Store, list]:
+    """The plan set up with no data source and lived into its second week: week 1 is finished and planned."""
     store = set_up(client)
-    clock[0] = MONDAY + timedelta(days=7)  # the second week
-    first_sync(store, clock, FakeGarmin(history(clock[0])))
+    clock[0] = MONDAY
+    client.get(f"/week/{MONDAY.isoformat()}")
+    clock[0] = WEEK_2 + timedelta(days=1)  # Tuesday of week 2
+    client.get(f"/week/{WEEK_2.isoformat()}")
+    return store, season(store.settings())
+
+
+def test_a_first_sync_after_the_plan_started_measures_it_for_the_weeks_still_to_plan(client, clock):
+    store, unmeasured = started(client, clock)
+    assert "No synced training measured." in client.get("/settings").text
+    solved, before = store.schedule(MONDAY), tri_minutes(store, WEEK_2)
+
+    first_sync(store, clock, FakeGarmin(history(WEEK_2)))
+
+    settings = store.settings()
+    volume = settings.starting_volume
+    assert volume is not None and volume.before == WEEK_2 and 4 <= volume.hours <= 6
+    weeks = season(settings)
+    # The finished week stays as it was; the weeks still to plan start from the measured figure, with the late start's
+    # ramp.
+    assert [f.start for f in settings.finished_weeks] == [MONDAY]
+    assert weeks[0].hours == unmeasured[0].hours and store.schedule(MONDAY) == solved
+    assert weeks[1].hours == max(round(volume.hours * 2) / 2, 3.0) < unmeasured[1].hours
+    assert weeks[2].hours > weeks[1].hours
+    assert tri_minutes(store, WEEK_2) < before  # the current week was solved again
+    page = client.get("/settings").text
+    assert "Measured from your synced training" in page and "The weeks from Dec 7 on start from it." in page
+    assert "No synced training measured" not in page
+    assert "The plan starts from your recent training" in client.get("/season").text
+
+    # From then on the plan keeps the figure it was made from.
+    clock[0] = WEEK_2 + timedelta(days=7)
+    first_sync(store, clock, FakeGarmin(history(clock[0]) + [activity(999, "running", WEEK_2, duration=36000.0)]))
+    assert store.settings().starting_volume == volume
+
+
+def test_after_the_plan_started_the_override_wins_until_it_is_cleared(client, clock):
+    store, _ = started(client, clock)
+    store.save_settings(store.settings().model_copy(update={"starting_hours_override": 7}))
+    with_override = season(store.settings())
+
+    first_sync(store, clock, FakeGarmin(history(WEEK_2)))
+
+    settings = store.settings()
+    volume = settings.starting_volume
+    assert volume is not None and settings.starting_hours_override == 7
+    assert season(settings) == with_override
+    assert "Measured from your synced training" in client.get("/settings").text
+
+    # Cleared in Settings: the weeks still to plan start from the measured history, not the finished weeks.
+    form = _settings_form(client)
+    form.update(
+        race_date=settings.race_date.isoformat(),
+        plan_start=settings.plan_start.isoformat(),
+        min_hours=f"{settings.min_hours:g}",
+        max_hours=f"{settings.max_hours:g}",
+        starting_hours_override="",
+    )
+    assert client.post("/settings", data=form, follow_redirects=False).status_code == 303
+    settings = store.settings()
+    assert settings.starting_hours_override is None and settings.starting_volume == volume
+    weeks = season(settings)
+    assert [f.start for f in settings.finished_weeks] == [MONDAY]
+    assert weeks[0].hours == with_override[0].hours
+    assert weeks[1].hours == max(round(volume.hours * 2) / 2, 3.0) < with_override[1].hours
+    assert "The plan starts from your recent training" in client.get("/season").text
+
+
+def test_history_that_starts_with_the_plan_isnt_measured_and_settings_says_why(client, clock):
+    store, unmeasured = started(client, clock)
+    # Only the plan's own first week synced: the finished weeks already stand for it.
+    since_start = [activity(i, "running", MONDAY + timedelta(days=i), duration=3600.0) for i in range(1, 6)]
+    first_sync(store, clock, FakeGarmin(since_start))
     assert store.settings().starting_volume is None
+    assert season(store.settings()) == unmeasured
+    page = client.get("/settings").text
+    assert "Your synced training starts after the plan did, so the plan builds from its finished weeks." in page
+    assert "No synced training measured" not in page
+
+
+def test_too_little_history_says_so(client, clock):
+    store = set_up(client)
+    clock[0] = MONDAY
+    first_sync(store, clock, FakeGarmin(history(MONDAY)[:8]))  # two weeks
+    assert store.settings().starting_volume is None
+    assert "Your synced training covers fewer than 4 weeks: not enough to measure." in client.get("/settings").text
 
 
 def test_the_override_wins_the_figure_is_stored_but_the_weeks_dont_change(client, clock):
