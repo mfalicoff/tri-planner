@@ -10,7 +10,8 @@
 
 Each screen in screens/*.html holds one or more states (<section class="state" data-state="...">).
 Every state is rendered at phone width (390 px, at 2x) and desktop width (1280 px), in light and
-dark, as a full-page PNG in renders/<screen>/<state>-<width>-<appearance>.png.
+dark, as a full-page PNG in renders/<screen>/<state>-<width>-<appearance>.png. A state drawn for
+wide screens names its widths instead (data-widths="1920 2560 3440") and is rendered only at those.
 
 renders/manifest.json records, for each render, a hash of what it was drawn from (the screen's
 HTML, tokens.css, the font and the render settings) and a hash of the PNG. --check recomputes the
@@ -41,24 +42,53 @@ RENDERS = DESIGN / "renders"
 MANIFEST = RENDERS / "manifest.json"
 SHARED = [DESIGN / "tokens.css", DESIGN / "fonts" / "InterVariable.woff2"]
 
-WIDTHS = {"phone": {"width": 390, "height": 844, "scale": 2}, "desktop": {"width": 1280, "height": 800, "scale": 1}}
+WIDTHS = {
+    "phone": {"width": 390, "height": 844, "scale": 2},
+    "desktop": {"width": 1280, "height": 800, "scale": 1},
+    # Wide screens: 1080p, 1440p and ultrawide 1440p, for the states that name them in data-widths.
+    "1920": {"width": 1920, "height": 1080, "scale": 1},
+    "2560": {"width": 2560, "height": 1440, "scale": 1},
+    "3440": {"width": 3440, "height": 1440, "scale": 1},
+}
+DEFAULT_WIDTHS = ("phone", "desktop")
 APPEARANCES = ("light", "dark")
 # Bump when the way renders are made changes, so every render is redone.
 RENDER_VERSION = "1"
 
-STATE = re.compile(r'<section class="state"[^>]*\bdata-state="([a-z0-9-]+)"')
+STATE = re.compile(r'<section class="state"[^>]*>')
+STATE_NAME = re.compile(r'\bdata-state="([a-z0-9-]+)"')
+STATE_WIDTHS = re.compile(r'\bdata-widths="([^"]*)"')
+
+
+def _state_tags(path: Path) -> list[str]:
+    return [tag for tag in STATE.findall(path.read_text(encoding="utf-8")) if STATE_NAME.search(tag)]
 
 
 def screens() -> dict[str, list[str]]:
     """Screen name -> its states, in file order."""
     found = {}
     for path in sorted(SCREENS.glob("*.html")):
-        states = STATE.findall(path.read_text(encoding="utf-8"))
+        states = [STATE_NAME.search(tag).group(1) for tag in _state_tags(path)]
         if not states:
             raise SystemExit(f'{path.relative_to(DESIGN)} has no <section class="state" data-state=...>')
         if len(states) != len(set(states)):
             raise SystemExit(f"{path.relative_to(DESIGN)} repeats a state name")
         found[path.stem] = states
+    return found
+
+
+def state_widths() -> dict[tuple[str, str], tuple[str, ...]]:
+    """(screen, state) -> the widths it is drawn at: phone and desktop, or the wide ones it names."""
+    found = {}
+    for path in sorted(SCREENS.glob("*.html")):
+        for tag in _state_tags(path):
+            state = STATE_NAME.search(tag).group(1)
+            named = STATE_WIDTHS.search(tag)
+            widths = tuple(named.group(1).split()) if named else DEFAULT_WIDTHS
+            unknown = [w for w in widths if w not in WIDTHS]
+            if unknown:
+                raise SystemExit(f"{path.relative_to(DESIGN)} {state}: unknown width {', '.join(unknown)}")
+            found[(path.stem, state)] = widths
     return found
 
 
@@ -79,11 +109,12 @@ def render_path(screen: str, state: str, width: str, appearance: str) -> Path:
 
 
 def expected() -> list[tuple[str, str, str, str]]:
+    widths = state_widths()
     return [
         (screen, state, width, appearance)
         for screen, states in screens().items()
         for state in states
-        for width in WIDTHS
+        for width in widths[(screen, state)]
         for appearance in APPEARANCES
     ]
 
@@ -162,6 +193,8 @@ def render(only: list[str]) -> int:
     with serve_design() as base, sync_playwright() as p:
         browser = p.chromium.launch(executable_path=chrome)
         for width in WIDTHS:
+            if not any(w == width for _, _, w, _ in jobs):
+                continue
             size = WIDTHS[width]
             for appearance in APPEARANCES:
                 context = browser.new_context(

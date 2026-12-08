@@ -74,3 +74,14 @@ def test_text_colours_meet_wcag_aa(appearance):
         if _contrast(tokens[text], tokens[background]) < 4.5
     }
     assert not low, low
+
+
+def test_a_wide_state_renders_only_at_the_widths_it_names():
+    sys.path.insert(0, str(DESIGN))
+    import render
+
+    widths = render.state_widths()
+    assert widths[("week", "wide")] == ("1920", "2560", "3440")
+    assert widths[("week", "default")] == ("phone", "desktop")
+    wide = [job for job in render.expected() if job[:2] == ("week", "wide")]
+    assert {job[2] for job in wide} == {"1920", "2560", "3440"}
