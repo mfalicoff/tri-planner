@@ -320,6 +320,9 @@ class Schedule:
     # Sessions the athlete put somewhere in a draft (`ScheduleRequest.pinned`) that the solve couldn't keep there:
     # why, in plain words, by session id.
     not_kept: dict[str, str] = field(default_factory=dict)
+    # Strength sessions dropped because a threshold test took the day they fit (`_test_drops`): the test's day, by
+    # session id.
+    test_drops: dict[str, int] = field(default_factory=dict)
 
     def on(self, day: int) -> list[Placement | FixedEvent]:
         """Everything on a day, in time order."""
@@ -411,6 +414,12 @@ class ScheduleRequest:
     # A version of a session for the days away (`Session.swapped_from`), by session id: placed there instead of
     # the session itself, at `SWAP_COST`.
     swaps: dict[str, Session] = field(default_factory=dict)
+    # The versions of each strength session for a threshold test (`planner.strength_versions`), by session id: placed
+    # on a test's day or the day before, at `Penalties.test_day_switch`, instead of the session itself.
+    switches: dict[str, list[Session]] = field(default_factory=dict)
+    # Strength sessions the athlete kept as they were on a test's day (Undo of a switch or a drop): the test-day rule
+    # (`_test_day_strength`) doesn't hold them.
+    as_planned: set[str] = field(default_factory=set)
 
     def the_commute(self, settings: Settings) -> Commute | None:
         if self.no_commute:
@@ -757,6 +766,10 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
             if swap is not None and day in req.away and (kept is None or day != kept.day):
                 for w in today:
                     options += _window_options(settings, req, swap, day, w, swap.minutes, SWAP_COST)
+            if kept is None or day != kept.day:
+                for version in req.switches.get(s.id, []):
+                    for w in today:
+                        options += _window_options(settings, req, version, day, w, version.minutes, p.test_day_switch)
             options += _commute_options(settings, req, s, day, today, busy[day])
         pin = req.pinned.get(s.id)
         if pin is not None:
@@ -868,6 +881,8 @@ def _without_kept(req: ScheduleRequest, s: Session) -> ScheduleRequest:
         no_commute=req.no_commute,
         commute_off=req.commute_off,
         window_only=req.window_only,
+        switches=req.switches,
+        as_planned=req.as_planned,
     )
 
 
@@ -1017,6 +1032,7 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
             objective.append(pen.key_after_game * on_day(day + 1, lambda o: o.session.key))
 
     _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, on_day, objective)
+    _test_day_strength(req, model, options, x, by_day)
     _long_first(settings, req, model, options, x, start, by_day, objective)
 
     commute = req.the_commute(settings)
@@ -1073,6 +1089,7 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         optimal=status == cp_model.OPTIMAL,
         before=req.before,
     )
+    schedule.test_drops = _test_drops(req, options, schedule)
     schedule.tradeoffs = explain(settings, schedule)
     schedule.not_kept = not_kept(settings, req, schedule)
     return schedule
@@ -1083,16 +1100,89 @@ def tires_legs(session: Session) -> bool:
     return session.long or (session.sport is Sport.STRENGTH and session.legs)
 
 
+# The muscles a threshold test needs fresh, in a sentence: "it would tire the legs the run test needs fresh".
+MUSCLE_WORDS = {Sport.SWIM: "the arms and shoulders", Sport.BIKE: "the legs", Sport.RUN: "the legs"}
+
+
+def named_test(session: Session) -> str:
+    """ "the run test"."""
+    return f"the {session.sport.value} test"
+
+
+def swim_test(session: Session) -> bool:
+    return session.test and session.sport is Sport.SWIM
+
+
+def loads_test(strength: Session, test: Session) -> bool:
+    """Whether a strength session loads the muscles a threshold test needs fresh: the legs for a bike or run test,
+    the arms, shoulders and back for a swim test."""
+    if strength.sport is not Sport.STRENGTH:
+        return False
+    return (leg_test(test) and strength.legs) or (swim_test(test) and strength.upper)
+
+
+def _test_day_strength(req, model, options, x, by_day) -> None:
+    """Strength on a threshold test's day (hard): none that loads the test's muscles (`loads_test`). The session
+    switches to muscles the test doesn't use (`ScheduleRequest.switches`), goes on another day, or is dropped. A
+    switched version only goes on a test's day or the day before one that needs it: with no test near, the session
+    is as planned. Not for sessions the athlete kept as planned (`as_planned`), nor between two sessions already done
+    or kept where they were."""
+    fixed_place = set(req.locked) | set(req.kept)
+
+    def tests_on(day: int, kind, fixed_too: bool = True) -> cp_model.LinearExpr:
+        if not 0 <= day <= 6:
+            return 0
+        return sum(
+            x[i]
+            for i in by_day.get(day, [])
+            if kind(options[i].session) and (fixed_too or options[i].session.id not in fixed_place)
+        )
+
+    for day in range(7):
+        for i in by_day.get(day, []):
+            s = options[i].session
+            if s.sport is not Sport.STRENGTH:
+                continue
+            if s.switched_from:
+                kind = leg_test if not s.legs else swim_test
+                model.add(x[i] <= tests_on(day, kind) + tests_on(day + 1, kind))
+            if s.id in req.as_planned:
+                continue
+            fixed_too = s.id not in fixed_place
+            for kind, loads in ((leg_test, s.legs), (swim_test, s.upper)):
+                if loads:
+                    model.add(x[i] + tests_on(day, kind, fixed_too) <= 1)
+
+
+def _test_drops(req: ScheduleRequest, options: list[_Option], schedule: Schedule) -> dict[str, int]:
+    """The strength sessions dropped because of a test's day (`_test_day_strength`): it had a place on that day,
+    loads the test's muscles, and no other strength session that day or next to it kept it off (one a day, never
+    on days that follow each other). The test's day, by session id."""
+    out: dict[str, int] = {}
+    tests = [p for p in schedule.placements if p.session.test]
+    lifts = {p.day for p in schedule.placements if p.session.sport is Sport.STRENGTH}
+    for s in schedule.dropped:
+        if s.sport is not Sport.STRENGTH or s.id in req.as_planned:
+            continue
+        days = {o.day for o in options if o.session.id == s.id and not o.session.switched_from}
+        days = {d for d in days if not {d - 1, d, d + 1} & lifts}
+        test = next((p for p in tests if p.day in days and loads_test(s, p.session)), None)
+        if test is not None:
+            out[s.id] = test.day
+    return out
+
+
 def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, on_day, objective) -> None:
     """Tests and key interval sessions on fresh legs (`Session.fresh`, docs/training-science.md).
 
     Hard: a threshold test never comes after leg strength or a long session the same day; it goes first, or on
     another day. Soft (`test_not_fresh`): a test after a hard activity earlier the same day; a bike or run test the
     day after leg strength, a long session or a hard or leg-loading activity, or after a leg-loading one earlier the
-    same day (the swim test needs the arms more than the legs). What comes later the same day doesn't tire the legs
-    the test uses. Soft (`test_day_full`): a test on a full day, with two other things (sessions or activities).
-    Soft (`key_after_strength`): a key interval session after leg strength the same day. Sessions already done, or
-    kept where they were, don't bind each other.
+    same day (the swim test needs the arms more than the legs); a swim test the day after strength that loads the
+    arms, shoulders and back. What comes later the same day doesn't tire the legs the test uses. Soft
+    (`test_day_full`): a test on a full day, with two other things (sessions or activities). Soft
+    (`key_after_strength`): a key interval session after leg strength the same day. Sessions already done, or kept
+    where they were, don't bind each other.
     """
     pen = settings.penalties
     fixed_place = set(req.locked) | set(req.kept)
@@ -1153,6 +1243,11 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
                 both = model.new_bool_var(f"testafter{day}")
                 model.add(both >= on_day(day, lambda o: leg_test(o.session)) + on_day(day - 1, pred) - 1)
                 objective.append(pen.test_not_fresh * both)
+            # A swim test the day after strength that loads the arms, shoulders and back.
+            arms = model.new_bool_var(f"swimafter{day}")
+            upper = on_day(day - 1, lambda o: o.session.sport is Sport.STRENGTH and o.session.upper)
+            model.add(arms >= on_day(day, lambda o: swim_test(o.session)) + upper - 1)
+            objective.append(pen.test_not_fresh * arms)
 
 
 def _long_first(settings, req, model, options, x, start, by_day, objective) -> None:
@@ -1221,6 +1316,10 @@ def not_fresh(schedule: Schedule, p: Placement) -> str | None:
     if leg_test(p.session):
         for q in schedule.placements:
             if q.day == p.day - 1 and tires_legs(q.session):
+                return f"{q.session.name} is the day before"
+    if swim_test(p.session):
+        for q in schedule.placements:
+            if q.day == p.day - 1 and q.session.sport is Sport.STRENGTH and q.session.upper:
                 return f"{q.session.name} is the day before"
     return None
 
@@ -1355,6 +1454,18 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
         return f"{tired.session.name} is earlier on {name}, and a test goes before leg strength or a long session"
     if tires_legs(session) and (test := next((p for p in on_day if p.session.test and minute_of(p.start) > at), None)):
         return f"{test.session.name} is later on {name}, and a test goes before leg strength or a long session"
+    # Strength on a test's day doesn't load the test's muscles (`_test_day_strength`).
+    clash = None
+    if session.id not in req.as_planned:
+        clash = next(((p, p.session) for p in on_day if loads_test(session, p.session)), None)
+    if clash is None:
+        clash = next(
+            ((p, session) for p in on_day if p.session.id not in req.as_planned and loads_test(p.session, session)),
+            None,
+        )
+    if clash is not None:
+        there, test = clash
+        return f"{there.session.name} is on {name}, and strength on a test's day spares {MUSCLE_WORDS[test.sport]}"
     if reason := across_days(session, day, others, req.fixed, req.before):
         return reason
     return "the rest of the week couldn't be planned around it without breaking a rule"
@@ -1451,7 +1562,16 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
     for s in [p.session for p in schedule.placements] + schedule.dropped:
         if s.trade_off:  # the plan folded a session too short to be worth doing into this one (`races.fit_sport`)
             notes.append(s.trade_off)
+    tests = {p.day: p for p in schedule.placements if p.session.test}
     for s in schedule.dropped:
+        if (day := schedule.test_drops.get(s.id)) is not None and day in tests:
+            test = tests[day]
+            needs = f"{MUSCLE_WORDS[test.session.sport]} {named_test(test.session)} on {DAY_NAMES[day]} needs fresh"
+            why = f"it would tire {needs}, and no other day this week fit it"
+            if settings.strength_fixed:
+                why += "; your strength program is fixed, so it doesn't switch to other muscles"
+            notes.append(f"Dropped: {s.name} ({s.minutes} min): {why}.")
+            continue
         notes.append(f"Dropped: {s.name} ({s.minutes} min). No window fit it without breaking a rule.")
     for p in schedule.placements:
         day = DAY_NAMES[p.day]
@@ -1494,12 +1614,15 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
         if p.day > 0 and hard_activity[p.day - 1] and p.session.key and not p.session.test:
             notes.append(f"{p.session.name} on {day} comes the day after {hard_activity[p.day - 1]}, a hard activity.")
         if reason := not_fresh(schedule, p):
-            notes.append(f"{p.session.name} on {day} isn't on fresh legs: {reason}, so the result may read low.")
+            fresh = "on fresh legs" if leg_test(p.session) else "fresh"
+            notes.append(f"{p.session.name} on {day} isn't {fresh}: {reason}, so the result may read low.")
         elif filled := full_day(schedule, p):
-            notes.append(
-                f"{p.session.name} on {day} shares a full day with {_and(filled)}: a test goes best on a quiet day. "
-                "If no other day this week suits, it can wait until next week."
-            )
+            note = f"{p.session.name} on {day} shares a full day with {_and(filled)}: a test goes best on a quiet day."
+            switched = next((q for q in schedule.placements if q.day == p.day and q.session.switched_from), None)
+            if switched is not None:
+                note += f" Strength that day is {switched.session.part} instead of {switched.session.switched_from}"
+                note += f", so it leaves {MUSCLE_WORDS[p.session.sport]} the test needs fresh."
+            notes.append(note)
         if p.session.fresh and not p.session.test:
             earlier = next(
                 (

@@ -172,6 +172,9 @@
       <fieldset class="field"><legend class="label">Split</legend>
         <div class="seg">{% for value, label in strength_splits.items() %}<label><input type="radio" name="strength_split" value="{{ value.value }}"{% if value == s.strength_split %} checked{% endif %}>{{ label }}</label>{% endfor %}</div>
         <span class="hint">Sessions that train legs are never the day before a long session.</span></fieldset>
+      <div class="field"><input type="hidden" name="strength_fixed_shown" value="1">
+        <label class="switch-row"><span>My program is fixed</span><input class="switch" type="checkbox" role="switch" name="strength_fixed"{% if s.strength_fixed %} checked{% endif %}></label>
+        <span class="hint">On a test day the plan switches strength to muscles the test doesn't use. With a fixed program it moves the session or drops it instead.</span></div>
     </div>
     <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
   </section>

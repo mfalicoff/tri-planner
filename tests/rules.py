@@ -26,11 +26,13 @@ def assert_hard_rules(
     locked: set[str] = frozenset(),
     away: dict[int, frozenset[str]] | None = None,
     no_commute: set[int] = frozenset(),
+    as_planned: set[str] = frozenset(),
 ) -> None:
     """``windows`` are the week's windows (the usual routine when not given); sessions in ``locked`` were done
     where they happened, so the placement rules don't apply to them. ``away`` are the week's days away from home
     with what is there (`ScheduleRequest.away`); ``no_commute`` the days without a commute this week
-    (`ScheduleRequest.commute_off`)."""
+    (`ScheduleRequest.commute_off`); ``as_planned`` the strength sessions the athlete kept as planned on a test's day
+    (`ScheduleRequest.as_planned`)."""
     windows = windows or settings.routine.week()
     gap = settings.changeover_minutes
     for p in schedule.placements:
@@ -116,6 +118,18 @@ def assert_hard_rules(
                 assert minute_of(q.start) > minute_of(p.start), (
                     f"{p.session.name} on day {p.day} comes after {q.session.name}"
                 )
+        # On a test's day, no strength that loads the test's muscles: the legs for a bike or run test, the arms,
+        # shoulders and back for a swim test. A version switched for a test goes on a test's day or the day before.
+        for q in schedule.placements:
+            if q.day != p.day or q.session.sport is not Sport.STRENGTH or q.session.id in locked | as_planned:
+                continue
+            legs = p.session.sport in (Sport.BIKE, Sport.RUN) and q.session.legs
+            arms = p.session.sport is Sport.SWIM and q.session.upper
+            assert not (legs or arms), f"{q.session.name} on day {p.day}, the day of the {p.session.sport} test"
+    tests = {p.day for p in schedule.placements if p.session.test}
+    for q in schedule.placements:
+        if q.session.switched_from:
+            assert {q.day, q.day + 1} & tests, f"{q.session.name} on day {q.day}, with no test that day or the next"
     assert_commute_rules(settings, schedule, locked, no_commute)
 
 

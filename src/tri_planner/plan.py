@@ -69,6 +69,19 @@ class Session:
     # Why the plan changed this session's length before scheduling: another session of its sport, too short to be
     # worth doing, went into it (`races.fit_sport`). A line under Trade-offs.
     trade_off: str = ""
+    # A test-day version of a strength session (`planner.strength_versions`): the muscles it trained instead ("full
+    # body"). A row under "Changes the app made", with Undo.
+    switched_from: str = ""
+
+    @property
+    def part(self) -> str:
+        """What a strength session trains ("full body", "upper body and core"); empty for other sports."""
+        return self.name.removeprefix(STRENGTH_PREFIX).strip().lower() if self.sport is Sport.STRENGTH else ""
+
+    @property
+    def upper(self) -> bool:
+        """Strength that loads the arms, shoulders and back: what a swim test needs fresh."""
+        return self.part in UPPER_PARTS
 
     @property
     def endurance(self) -> bool:
@@ -475,7 +488,7 @@ def sessions_for(settings: Settings, week: Week) -> list[Session]:
             Session(
                 id=f"strength-{i + 1}",
                 sport=Sport.STRENGTH,
-                name=f"Strength: {part}",
+                name=f"{STRENGTH_PREFIX}{part}",
                 minutes=minutes,
                 legs=part in LEG_PARTS,
                 priority=35,
@@ -493,6 +506,13 @@ STRENGTH_ROTATION = {
 }
 # Sessions that train legs: never the day before a long session.
 LEG_PARTS = {"full body", "lower", "legs"}
+# Sessions that train the arms, shoulders and back (a swim test's muscles). Body weight (a day away) is full body.
+UPPER_PARTS = {"full body", "upper", "push", "pull", "body weight", "upper body and core"}
+# A strength session's versions for a threshold test (`planner.strength_versions`): no squats, deadlifts, lunges or
+# jumps by a bike or run test, no pulling, pressing or shoulder work by a swim test (docs/training-science.md).
+UPPER_AND_CORE = "upper body and core"
+LOWER_AND_CORE = "lower body and core"
+STRENGTH_PREFIX = "Strength: "
 
 
 def strength_parts(split: StrengthSplit, count: int) -> list[str]:

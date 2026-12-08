@@ -325,7 +325,9 @@ def test_under_fuelling_holds_next_weeks_hours_and_raises_its_carbohydrate(setti
     days = n._join_days(list(low))
     assert c.reason == f"You ate well under what you burned on 3 of the 7 days to {n._day(last)} ({days})."
     next_edits = applied(WeekEdits(), [action], following.start)
-    (row,) = adaptation.rows(following, plan_week(settings, following, next_edits), next_edits, weather.reason_icon)
+    rows = adaptation.rows(following, plan_week(settings, following, next_edits), next_edits, weather.reason_icon)
+    # A test week's strength switched for a test (`adaptation.muscle_rows`) is its own row.
+    (row,) = [r for r in rows if not (r.undo or "").startswith("muscles-")]
     assert row.icon == "nutrition" and row.undo == "fuelling"
 
 
