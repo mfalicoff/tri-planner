@@ -155,6 +155,25 @@ def _reps(available_s: int, rep_s: int, rest_s: int, least: int = 2, most: int =
     return count, rep_s
 
 
+# Before hard work a warm-up is never under 10 minutes, a cool-down never under 5 (docs/training-science.md,
+# "Workouts"). Together they take at most this share of a session: a short one shrinks them before its main set.
+WARM_UP_LEAST = 10
+COOL_DOWN_LEAST = 5
+AROUND_SHARE = 0.45
+
+
+def _shrink(minutes: int, warm: int, cool: int) -> tuple[int, int, bool]:
+    """The warm-up and cool-down of an interval session, shrunk (the warm-up first, then the cool-down, to 10 and 5
+    minutes at least) so they take at most `AROUND_SHARE` of it, and whether they were."""
+    over = warm + cool - math.floor(minutes * AROUND_SHARE)
+    if over <= 0:
+        return warm, cool, False
+    cut = min(over, max(0, warm - WARM_UP_LEAST))
+    warm, over = warm - cut, over - cut
+    cool -= min(over, max(0, cool - COOL_DOWN_LEAST))
+    return warm, cool, True
+
+
 def _intervals(
     sport: Sport,
     minutes: int,
@@ -176,6 +195,7 @@ def _intervals(
     ``work`` (seconds) and ``count``, that many repeats making up that much work instead (another version of a
     session), the rest between them shortened, to a minute at least, when they don't fit."""
     rep_s, rest_s = round(rep * 60), round(rest * 60)
+    warm, cool_least, shrunk = _shrink(minutes, warm, cool_least)
     available = (minutes - warm - cool_least) * 60
     if work is not None and count is not None:
         rep_s = max(60, round(work / count / 60) * 60)
@@ -185,6 +205,8 @@ def _intervals(
             return Workout(())
     else:
         count, rep_s = _reps(available, rep_s, rest_s, least, most)
+        if shrunk:  # a short session: the repeats fill the main set rather than leave a long cool-down
+            rep_s = max(rep_s, (available - (count - 1) * rest_s) // count // 60 * 60)
     main = Step(Part.MAIN, sport, rep_s, target, label, count, rest_s, rest_target, note)
     cool = minutes * 60 - warm * 60 - main.total_seconds
     steps = [*_warm_up(sport, warm * 60), main]

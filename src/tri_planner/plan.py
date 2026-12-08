@@ -66,6 +66,9 @@ class Session:
     # A version for a day away from home (`planner.away_swap`): what it was instead, "gym, 60 min". A strength swap
     # is body weight and needs no gym.
     swapped_from: str = ""
+    # Why the plan changed this session's length before scheduling: another session of its sport, too short to be
+    # worth doing, went into it (`races.fit_sport`). A line under Trade-offs.
+    trade_off: str = ""
 
     @property
     def endurance(self) -> bool:

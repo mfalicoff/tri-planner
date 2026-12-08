@@ -1278,6 +1278,9 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
         hard[p.day] |= p.session.endurance and p.session.hard
         count[p.day] += 1
 
+    for s in [p.session for p in schedule.placements] + schedule.dropped:
+        if s.trade_off:  # the plan folded a session too short to be worth doing into this one (`races.fit_sport`)
+            notes.append(s.trade_off)
     for s in schedule.dropped:
         notes.append(f"Dropped: {s.name} ({s.minutes} min). No window fit it without breaking a rule.")
     for p in schedule.placements:
