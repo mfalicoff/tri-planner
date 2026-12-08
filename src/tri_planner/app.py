@@ -76,6 +76,7 @@ from .planner import (
     Occurrence,
     PreTripDay,
     WeekEdits,
+    adjusted_week,
     describe_windows,
     occurrences_for,
     usual_occurrences,
@@ -436,7 +437,9 @@ def create_app(
                     weather.day_forecast(settings, forecast, d, windows[i]) if d >= today() else None
                     for i, d in enumerate(dates)
                 ],
-                "changes": adaptation.rows(monday, schedule, edits, weather.reason_icon),
+                "changes": adaptation.rows(week, schedule, edits, weather.reason_icon),
+                # The week's target after the hours rules' changes, for the header.
+                "target_hours": adjusted_week(week, edits).hours,
                 "window_changes": window_changes(settings, monday, edits, schedule),
                 "editor": editor,
                 "changed_days": set(edits.windows) - away_days,
@@ -470,7 +473,7 @@ def create_app(
                 "cv": commute_view,
                 "no_commute": lambda d: commute_view.no_commute(settings, d),
                 # Sessions a rule made easier carry the outline every change by the app has.
-                "overfull": None if is_past(week, today()) else overfull(schedule, week),
+                "overfull": None if is_past(week, today()) else overfull(schedule, adjusted_week(week, edits)),
                 "made_easier": {c.session for c in edits.active(ChangeKind.EASIER) if c.session},
                 "next_session": next_session(schedule, actuals, (today() - monday).days),
                 "session_forecast": lambda p: placement_forecast(p),
@@ -1794,11 +1797,15 @@ def starting_note(settings: Settings, weeks: list) -> str | None:
     if start < lo:
         note += f" Running builds by up to {round(RUN_RAMP_PER_WEEK * 100)}% a week"
         note += f" and the whole week by up to {round(RAMP_PER_WEEK * 100)}%"
-        reach = next((w for w in weeks if w.index >= first.index and w.hours >= lo), None)
+        # The ramp runs from the plan's first week through its finished weeks, unless the figure was measured after
+        # the plan started: then it runs from the week it was measured for.
+        fresh = override is None and volume is not None and volume.before > monday_of(settings.plan_start)
+        since = next((w.index for w in weeks if w.start >= volume.before), 0) if fresh and volume else 0
+        reach = next((w for w in weeks if w.index >= since and w.hours >= lo), None)
         if reach is not None:
             note += f", reaching {lo:g} h in week {reach.number}."
         else:
-            top = max((w for w in weeks if w.index >= first.index), key=lambda w: w.hours)
+            top = max((w for w in weeks if w.index >= since), key=lambda w: w.hours)
             note += (
                 f". At that rate the plan reaches {top.hours:g} h in week {top.number}: too few weeks before the"
                 f" taper to reach {lo:g} h."

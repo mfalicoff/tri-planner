@@ -236,9 +236,51 @@ class Row:
     undo: str | None
 
 
-def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -> list[Row]:
+HOLD_NAMES = {
+    Rule.RAMP: "the fast-ramp hold",
+    Rule.FUELLING: "the under-fuelling hold",
+    Rule.FATIGUE: "the fatigue cut",
+}
+
+
+def hours_rows(week: Week, edits: WeekEdits) -> list[Row]:
+    """The week's hours: one row for the outcome of the hours rules acting on it (the change that sets its hours,
+    naming any other that no longer matters), a raise in carbohydrate on its own when under-fuelling doesn't set the
+    hours, and why the season has the week below the week before. A rule that wouldn't lower the week isn't a cut."""
+    out: list[Row] = []
+    changes = [c for c in edits.active(ChangeKind.HOURS) if c.hours is not None]
+    lowering = sorted((c for c in changes if c.hours < week.hours), key=lambda c: c.hours)
+    sets = lowering[0] if lowering else None
+    if sets is not None:
+        hours = sets.hours
+        others = [HOLD_NAMES[c.rule] for c in changes if c is not sets and c.rule in HOLD_NAMES]
+        why = sets.reason
+        if others:
+            why += f" {_join(others).capitalize()} no longer {'matters' if len(others) == 1 else 'matter'}."
+        if sets.rule is Rule.FATIGUE:
+            out.append(Row("heart", f"Hours cut to {hours:g} from {week.hours:g}", why, sets.key))
+        elif sets.rule is Rule.FUELLING:
+            what = f"Carbohydrate targets raised a little; hours held at {hours:g} instead of {week.hours:g}"
+            out.append(Row("nutrition", what, why, sets.key))
+        else:
+            out.append(Row("season", f"Hours held at {hours:g} instead of {week.hours:g}", why, sets.key))
+    for c in changes:
+        if c.rule is Rule.FUELLING and c.carbs and c is not sets:
+            out.append(Row("nutrition", "Carbohydrate targets raised a little", c.reason, c.key))
+    if week.lower_from is not None:
+        what = f"Hours down to {week.hours:g} from {week.lower_from:g} last week"
+        out.append(Row("season", what, week.lower_why, None))
+    return out
+
+
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def rows(week: Week, schedule: Schedule, edits: WeekEdits, weather_icon) -> list[Row]:
     """Every change the app made to the week that still stands, each with its reason: sessions made easier, then
-    weather moves, then the rest (as the Week design lists them)."""
+    weather moves, then the rest (as the Week design lists them), the week's hours last (`hours_rows`)."""
+    week_start = week.start
     easier: list[Row] = []
     # The commute days the athlete skipped, and the sessions the weather took off the commute, come first.
     skipped = [
@@ -267,15 +309,7 @@ def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -
             else:
                 where = f"{_day(week_start, p.day)} {format_clock(p.start)}"
                 out.append(Row("refresh", f"{_day(week_start, c.weekday)}: {name} moved to {where}", c.reason, c.key))
-        elif c.kind is ChangeKind.HOURS and c.hours is not None:
-            if c.rule is Rule.FUELLING:
-                what = f"Carbohydrate targets raised a little; hours held at {c.hours:g}"
-                out.append(Row("nutrition", what, c.reason, c.key))
-            elif c.rule is Rule.FATIGUE:
-                out.append(Row("heart", f"Hours cut to {c.hours:g}", c.reason, c.key))
-            else:
-                out.append(Row("season", f"Hours held at {c.hours:g}", c.reason, c.key))
-    return skipped + first + easier + out
+    return skipped + first + easier + out + hours_rows(week, edits)
 
 
 def skip_row(week_start: date, schedule: Schedule, day: int, sessions: list[str]) -> Row:
