@@ -297,7 +297,14 @@ class SpanWeather:
         """For example "Freezing rain forecast 6:00–9:00."."""
         if self.condition is None or self.first is None or self.last is None:
             return None
-        return f"{CONDITION_WORDS[self.condition]} forecast {format_clock(self.first)}–{format_clock(self.last)}."
+        return f"{CONDITION_WORDS[self.condition]} forecast {format_span(self.first, self.last)}."
+
+
+def format_span(first: time, last: time) -> str:
+    """ "6:00–9:00", or "at 8:15" when the span is a single moment."""
+    if first == last:
+        return f"at {format_clock(first)}"
+    return f"{format_clock(first)}–{format_clock(last)}"
 
 
 def _hours_in(forecast: Forecast, settings: Settings, day: date, start: time, end: time) -> list[tuple[datetime, Hour]]:
@@ -534,16 +541,17 @@ def evening_replan(store, today: date, now: datetime | None = None) -> list[date
         first_day = max(0, (today - monday).days)
         last_day = min(6, (last - monday).days)
         if outdoor_crossed(settings, schedule, weather, first_day, last_day):
-            solve_week(store, week, today, open_through=last_day)
+            # Nothing goes in the part of today that is over, nor onto a red readiness day (`planner.plan_week`).
+            solve_week(store, week, today, open_through=last_day, now=now)
             solved.append(monday)
     if solved:
         log.info("Evening re-plan: re-solved %d week(s) for the forecast", len(solved))
     return solved
 
 
-def replan_job(store, today: Callable[[], date]) -> Job:
+def replan_job(store, today: Callable[[], date], now: Callable[[], datetime] | None = None) -> Job:
     def run() -> None:
-        evening_replan(store, today())
+        evening_replan(store, today(), now() if now else datetime.now(UTC))
 
     return Job(REPLAN_JOB, run, at=REPLAN_AT)
 
@@ -635,7 +643,7 @@ def session_forecast(settings: Settings, forecast: Forecast | None, d: date, win
     if worst is not None:
         # The forecast hours that cross a limit, whole hours as the week's day header shows them.
         bad = [at for at, h in timed if hour_condition(settings, h) is not None]
-        span = f"{format_clock(bad[0].time())}–{format_clock((bad[-1] + timedelta(hours=1)).time())}"
+        span = format_span(bad[0].time(), (bad[-1] + timedelta(hours=1)).time())
         warning = f"{CONDITION_WORDS[worst]} forecast {span}" + (f", {coldest}" if coldest else "")
         line.insert(0, f"{CONDITION_WORDS[worst]} forecast {span}")
     days_out = (d - today).days

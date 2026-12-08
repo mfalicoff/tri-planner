@@ -127,7 +127,7 @@ def test_completing_the_setup_saves_sets_the_password_and_lands_on_today(client)
         "Weaker: swim and bike · 3 full-body strength sessions",
         "Weekdays 6:00–7:30, 17:30–21:00 · weekends 7:00–11:00, 12:00–13:30, 16:00–20:00",
         "Pool, gym · trainer at home",
-        "Hockey game (hard, Tue)",
+        "Hockey game (hard, Tue 19:30)",
         "Springfield · km, °C · weeks start Monday",
         "Choose a password",
     ):
@@ -183,6 +183,8 @@ def test_without_a_town_setup_asks_for_the_time_zone_and_shows_it(client, monkey
     page = client.get("/setup/7").text
     assert 'id="l-tz-field">' in page and "data-guess" in page
     assert "<option selected>Europe/Lisbon</option>" in page
+    # .. and says the town also keeps outdoor sessions in daylight.
+    assert "It also sets your time zone and keeps outdoor runs and rides in daylight." in page
     # The server knows no zone: UTC is shown, never left unseen.
     monkeypatch.setattr(setup, "server_timezone", lambda: None)
     assert "<option selected>UTC</option>" in client.get("/setup/7").text
@@ -797,3 +799,19 @@ def test_in_the_browser_a_pattern_switch_then_typed_times_are_saved(tmp_path, ke
     finally:
         server.should_exit = True
         thread.join()
+
+
+def test_the_summary_keeps_each_activitys_name_and_gives_its_usual_times():
+    from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity
+    from tri_planner.setup import summary_lines
+
+    s = Settings(
+        activities=[
+            OtherActivity(
+                name="Hockey", intensity=ActivityIntensity.HARD, times=[ActivityTime(weekday=1, start=time(20, 30))]
+            ),
+            OtherActivity(name="Hockey (second game)", intensity=ActivityIntensity.HARD),
+        ]
+    )
+    (line,) = [text for _, title, text in summary_lines(s, TODAY) if title == "Other activities"]
+    assert line == "Hockey (hard, Tue 20:30) · Hockey (second game) (hard)"

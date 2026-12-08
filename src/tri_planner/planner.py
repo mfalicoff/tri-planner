@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import zlib
 from dataclasses import replace
-from datetime import date, time
+from datetime import date, datetime, time
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .plan import Intensity, Phase, Session, Sport, Week, race_type, season, sessions_for
 from .scheduler import (
+    GRID,
     LEGACY_WINDOW_NAMES,
     DayBefore,
     FixedEvent,
@@ -277,6 +278,17 @@ class Away(BaseModel):
         return [t for t in AwayThing if t in value]
 
 
+class PreTripDay(BaseModel):
+    """A day as it was this week just before a trip took it over (`WeekEdits.before_away`), so Undo of the trip puts
+    it back: its windows for the week (None: the usual ones), its blocked time, the blocked time it had before its
+    windows changed, and whether the athlete kept its commute."""
+
+    windows: list[Window] | None = None
+    blocked: list[BlockedTime] = Field(default_factory=list)
+    replaced_blocked: list[BlockedTime] | None = None
+    commute_kept: bool = False
+
+
 class WeekEdits(BaseModel):
     """Changes to one week. `activities` replaces the usual week's other activities when set.
 
@@ -305,6 +317,8 @@ class WeekEdits(BaseModel):
     commute_kept: list[int] = Field(default_factory=list)
     # Days away from home this week, each with what there is there (`Away`).
     away: list[Away] = Field(default_factory=list)
+    # Each day away as it was just before the trip, by weekday: Undo of the trip restores it (`PreTripDay`).
+    before_away: dict[int, PreTripDay] = Field(default_factory=dict)
     # Sessions the athlete put back as they were after the app swapped them for a day away (Undo): no swap for them.
     unswapped: list[str] = Field(default_factory=list)
 
@@ -522,6 +536,23 @@ def _where_missed(session: Session, change: Change, p: Placement | None) -> Plac
     return Placement(session, change.weekday, change.window, change.start, session.minutes, bool(change.indoor), False)
 
 
+def opens_at(week: Week, today: date, now: datetime | None) -> int:
+    """The first minute anything new can start on the week's first open day: on today, now (in the athlete's time
+    zone) rounded up to the grid; 0 on a week that hasn't started, or without a clock that agrees with ``today``."""
+    if now is None or now.date() != today or not 0 <= (today - week.start).days < 7:
+        return 0
+    minute = now.hour * 60 + now.minute + (1 if now.second or now.microsecond else 0)
+    return -(-minute // GRID) * GRID
+
+
+def first_minute(p: Placement) -> int:
+    """When a session's first part starts: its first commute leg or its time in a window."""
+    starts = [minute_of(leg.start) for leg in p.legs]
+    if p.minutes or not starts:
+        starts.append(minute_of(p.start))
+    return min(starts)
+
+
 def plan_week(
     settings: Settings,
     week: Week,
@@ -536,6 +567,8 @@ def plan_week(
     open_through: int | None = None,
     pinned: dict[str, Pin] | None = None,
     recover_days: set[int] | None = None,
+    now: datetime | None = None,
+    red_days: set[int] | None = None,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
@@ -554,9 +587,14 @@ def plan_week(
     `recover_days` are the week's red readiness days and the day after each (`service.recover_days`): a missed hard
     session a rule sends back doesn't go there, nor onto the long-session day. If no open day is left for it, it
     stays where it was missed: dropped.
+
+    `now` closes the part of today that is over: nothing new starts before it, and a session that started before it
+    stays where it was (`opens_at`). `red_days` are the open days with red readiness (today, when it's red): no
+    session the last solve had elsewhere goes there, so a re-plan never adds training to a day meant for recovery.
     """
     sessions = week_sessions(settings, week, edits)
     first_open = 0
+    opens = 0
     locked: dict[str, Pin] = {}
     # Missed sessions a rule sends back into the open days, while still where they were missed.
     retries = {c.session: c for c in edits.active(ChangeKind.RETRY)} if edits else {}
@@ -564,6 +602,9 @@ def plan_week(
     retried: dict[str, Placement] = {}
     if today is not None and last_solve is not None:
         first_open = max(0, min(7, (today - week.start).days))
+        if now is not None and now.tzinfo is not None:
+            now = now.astimezone(settings.zone())
+        opens = opens_at(week, today, now)
         ids = {s.id for s in sessions}
         for p in last_solve.placements:
             if p.session.id not in ids:
@@ -571,7 +612,12 @@ def plan_week(
             done = actuals is not None and actuals.session(p).done
             if p.day < first_open and not done and (p.session.id, p.day, p.window) in retry:
                 retried[p.session.id] = p
-            elif p.day < first_open or done or (open_through is not None and p.day > open_through):
+            elif (
+                p.day < first_open
+                or done
+                or (open_through is not None and p.day > open_through)
+                or (p.day == first_open and first_minute(p) < opens)
+            ):
                 locked[p.session.id] = p.pin
     # A session made easy for low readiness stays where the hard one was, and its day takes no other hard session.
     easier = [c for c in edits.active(ChangeKind.EASIER) if c.weekday is not None] if edits else []
@@ -590,6 +636,8 @@ def plan_week(
         previous=previous,
         locked=locked,
         first_open_day=first_open,
+        opens=opens,
+        red_days={d for d in (red_days or set()) if d >= first_open},
         before=day_before(previous_week),
         kept=kept,
         pinned=drags,
@@ -787,7 +835,8 @@ def _weather_move(
 
     if last is None:
         return p
-    if last.legs and last.legs != p.legs:
+    if last.legs and (last.legs != p.legs or last.day != p.day):
+        # Off its legs, or onto the same legs of another day: the legs' own hours say why.
         return _off_commute(week, p, last, weather, reasons, place)
     was, now = (last.day, last.window), (p.day, p.window)
     if was == now and last.indoor == p.indoor and last.legs == p.legs:

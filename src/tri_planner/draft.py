@@ -8,8 +8,9 @@ draft then says which. The week itself changes only on Apply, which keeps the at
 
 While dragging, each window says straight away whether the session can go there, from that day and window alone
 (`targets`): past days and the part of today that is over (`opens_at`), race day, facility hours, room in the window,
-and the rules within a day. Rules across days
-are found by the re-plan, so a move can be accepted and then not kept.
+the rules within a day, and the rules across days next to what the re-plan can't move (`holds`). Each place in a
+window shows the start the re-plan will use: an outdoor session after sunrise and before sunset where the window
+allows, or why not. Other rules across days are found by the re-plan, so a move can be accepted and then not kept.
 """
 
 from __future__ import annotations
@@ -18,9 +19,11 @@ import hashlib
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
-from .plan import Sport, Week, week_for
+from .daylight import dark
+from .plan import Session, Sport, Week, week_for
 from .planner import (
     AppliedDraft,
+    ChangeKind,
     Draft,
     DraftMove,
     Keep,
@@ -30,17 +33,25 @@ from .planner import (
     occurrences_for,
     week_windows,
 )
+from .planner import (
+    opens_at as opens_at,  # the draft targets and the solve share it
+)
 from .scheduler import (
     GRID,
+    LATE,
     FixedEvent,
     FixedKind,
     Placement,
     Schedule,
+    across_days,
     closed,
+    dark_words,
     day_conflict,
+    day_light,
     minute_of,
     session_ranges,
     the,
+    ways,
 )
 from .service import actuals_for, after_week_edit, plan, solve_week
 from .settings import DAY_FULL, DAY_NAMES, Settings, Window, format_clock
@@ -139,6 +150,9 @@ class Slot:
     label: str
     # "the swim moves to 6:55", "the swim stays at 6:00", or "".
     shifts: str
+    # Why an outdoor session can't be in daylight there: "outdoors before sunrise (7:05)", "indoors: outdoors it
+    # would be after dark (sunset 16:43)", or "".
+    light: str = ""
 
     @property
     def times(self) -> str:
@@ -165,23 +179,51 @@ def _in_window(item: Item, w: Window) -> bool:
 
 
 def _fits(
-    settings: Settings, thing: Movable, day: int, w: Window, earliest: int, away: dict | None = None
-) -> int | None:
-    """The earliest start from ``earliest`` where the thing fits the window (and a pool, gym or track's hours, or
-    what there is on a day ``away``)."""
+    settings: Settings,
+    schedule: Schedule,
+    thing: Movable,
+    day: int,
+    w: Window,
+    earliest: int,
+    away: dict | None = None,
+    prefer: bool = True,
+) -> tuple[int, str] | None:
+    """The start from ``earliest`` where the thing goes in the window (and a pool, gym or track's hours, or what there
+    is on a day ``away``), and why it isn't in daylight there ("" when it is, or indoors anyway).
+
+    With ``prefer`` it is the start the re-plan takes for a session pinned there: the cheapest way of doing it (indoors
+    or outdoors, outdoors in daylight, a long session in the morning), then the earliest. The forecast isn't counted.
+    Without, the earliest start any way."""
     minutes = thing.minutes
-    if thing.placement is not None:
-        s = thing.placement.session
-        ranges = [r for indoor in (True, False) for r in session_ranges(settings, away, s, day, w.span, indoor)]
-    else:
-        ranges = [w.span]
-    best = None
-    for r in ranges:
-        lo = max(earliest, minute_of(r.start))
-        lo = -(-lo // GRID) * GRID
-        if lo + minutes <= minute_of(r.end) and (best is None or lo < best):
-            best = lo
-    return best
+    if thing.placement is None:
+        lo = -(-max(earliest, minute_of(w.start)) // GRID) * GRID
+        return (lo, "") if lo + minutes <= minute_of(w.end) else None
+    s = thing.placement.session
+    month = (schedule.week_start + timedelta(days=day)).month
+    light = day_light(settings, schedule.week_start, day)
+    p = settings.penalties
+    best: tuple[int, int, bool] | None = None  # (cost, start, indoor)
+    for indoor, extra in ways(settings, away, s, day, w.span, month):
+        for r in session_ranges(settings, away, s, day, w.span, indoor):
+            lo = -(-max(earliest, minute_of(r.start)) // GRID) * GRID
+            for st in range(lo, minute_of(r.end) - minutes + 1, GRID):
+                cost = 0
+                if prefer:
+                    cost = extra + (p.long_late if s.long and st >= LATE else 0)
+                    if not indoor and light is not None and dark(light, st, st + minutes):
+                        cost += p.outdoors_after_dark
+                if best is None or (cost, st, indoor) < best:
+                    best = (cost, st, indoor)
+                if not prefer:
+                    break
+    if best is None:
+        return None
+    _, st, indoor = best
+    note = ""
+    outdoors = any(not i for i, _ in ways(settings, away, s, day, w.span, month))
+    if light is not None and outdoors and (words := dark_words(light, st, st + minutes)):
+        note = f"indoors: outdoors it would be {words}" if indoor else f"outdoors {words}"
+    return st, note
 
 
 def slots(
@@ -207,36 +249,41 @@ def slots(
     items.sort(key=lambda i: minute_of(i.start))
     out: list[Slot] = []
     seen: set[int] = set()
-    for k in range(len(items) + 1):
+
+    def place(k: int, prefer: bool) -> tuple[int, str, list[str]] | None:
+        """The thing after the first ``k`` items: its start, its daylight note and what shifts, or None."""
         cur = minute_of(w.start)
         new_start: int | None = None
+        note = ""
         shifted: list[str] = []
-        ok = True
         for j, item in enumerate([*items[:k], None, *items[k:]]):
             if item is None:
-                new_start = _fits(settings, thing, day, w, max(cur, earliest), away)
-                if new_start is None:
-                    ok = False
-                    break
+                found = _fits(settings, schedule, thing, day, w, max(cur, earliest), away, prefer)
+                if found is None:
+                    return None
+                new_start, note = found
                 cur = new_start + thing.minutes + gap
             elif j > k and minute_of(item.start) < earliest:
-                ok = False  # it has already started: nothing goes before it now
-                break
+                return None  # it has already started: nothing goes before it now
             elif isinstance(item, FixedEvent):
                 if cur > minute_of(item.start) and j > k:
-                    ok = False
-                    break
+                    return None
                 cur = max(cur, minute_of(item.start) + item.minutes + gap)
             else:
                 st = max(cur, minute_of(item.start)) if j > k else minute_of(item.start)
                 if st + item.minutes > minute_of(w.end):
-                    ok = False
-                    break
+                    return None
                 if st != minute_of(item.start):
                     shifted.append(f"{noun(item)} moves to {format_clock(_clock(st))}")
                 cur = max(cur, st + item.minutes + gap)
-        if not ok or new_start is None or new_start in seen:
+        return (new_start, note, shifted) if new_start is not None else None
+
+    for k in range(len(items) + 1):
+        # The start the re-plan prefers (in daylight); where that leaves no room for what follows, the earliest.
+        found = place(k, True) or place(k, False)
+        if found is None or found[0] in seen:
             continue
+        new_start, note, shifted = found
         seen.add(new_start)
         if not items:
             label = w.name
@@ -251,7 +298,7 @@ def slots(
             shifts = f"{noun(near)} stays at {format_clock(near.start)}"
         else:
             shifts = ""
-        out.append(Slot(k, _clock(new_start), _clock(new_start + thing.minutes), label, shifts))
+        out.append(Slot(k, _clock(new_start), _clock(new_start + thing.minutes), label, shifts, note))
     return out
 
 
@@ -272,6 +319,37 @@ def _occupied(schedule: Schedule, thing: Movable, day: int, w: Window) -> str:
 ALREADY_OVER = "Already over"
 
 
+@dataclass
+class Holds:
+    """What the re-plan of a draft can't move: sessions done, kept by a week edit or put somewhere by the athlete,
+    and the days made easy for low readiness. A rule across days next to one of them is sure to refuse a target."""
+
+    sessions: set[str] = field(default_factory=set)
+    easy_days: set[int] = field(default_factory=set)
+
+    def conflict(self, schedule: Schedule, session: Session, day: int, first_open: int) -> str | None:
+        """The hard rule across days ``session`` breaks on ``day``, next to what stays where it is."""
+        if day in self.easy_days and session.endurance and session.hard:
+            return f"{DAY_FULL[day]} takes no hard session: readiness is low"
+        stay = [
+            p
+            for p in schedule.placements
+            if p.session.id != session.id and (p.session.id in self.sessions or p.day < first_open)
+        ]
+        return across_days(session, day, stay, schedule.fixed, schedule.before)
+
+
+def holds(store: Store, week: Week, today: date, schedule: Schedule, draft: Draft | None) -> Holds:
+    """What stays where it is in ``schedule`` (the draft's, or the week's) when the draft is re-planned."""
+    edits = store.edits(week.start)
+    first_open = first_open_day(week, today)
+    sessions = done_sessions(store, schedule, today) | {k.session for k in edits.keep}
+    sessions |= {m.session for m in draft.moves if m.session} if draft else set()
+    easier = [c for c in edits.active(ChangeKind.EASIER) if c.weekday is not None]
+    sessions |= {c.session for c in easier}
+    return Holds(sessions, {c.weekday for c in easier if c.weekday >= first_open})
+
+
 def targets(
     settings: Settings,
     schedule: Schedule,
@@ -281,9 +359,11 @@ def targets(
     gap: int,
     opens: int = 0,
     away: dict | None = None,
+    held: Holds | None = None,
 ) -> list[Target]:
     """Every window of the week as a drop target for ``thing``. On the first open day (today, in the week under
-    way) nothing starts before minute ``opens`` (`opens_at`): a window over by then is "Already over"."""
+    way) nothing starts before minute ``opens`` (`opens_at`): a window over by then is "Already over". The rules
+    across days are checked against what the re-plan can't move (``held``, `holds`)."""
     out: list[Target] = []
     race_days = {f.day for f in schedule.fixed if f.kind is FixedKind.RACE}
     for day in range(7):
@@ -295,7 +375,10 @@ def targets(
         fixed = [f for f in schedule.fixed if f.day == day and f is not thing.event]
         conflict = None
         if thing.placement is not None:
-            conflict = day_conflict(settings, thing.placement.session, day, others, fixed, long=False)
+            s = thing.placement.session
+            conflict = day_conflict(settings, s, day, others, fixed, long=False)
+            if conflict is None and held is not None:
+                conflict = held.conflict(schedule, s, day, first_open)
         for w in windows[day]:
             if day < first_open:
                 out.append(Target(day, w, False, "Past", f"{DAY_FULL[day]} has passed"))
@@ -361,28 +444,28 @@ def draft_edits(settings: Settings, edits: WeekEdits, draft: Draft) -> WeekEdits
     return out
 
 
-def solve(store: Store, week: Week, draft: Draft, today: date) -> Schedule:
+def solve(store: Store, week: Week, draft: Draft, today: date, now: datetime | None = None) -> Schedule:
     settings = store.settings()
     edits = draft_edits(settings, store.edits(week.start), draft)
     pinned = {m.session: m.pin for m in draft.moves if m.session}
-    return plan(store, week, today, edits=edits, pinned=pinned)
+    return plan(store, week, today, edits=edits, pinned=pinned, now=now)
 
 
-def current(store: Store, week: Week, today: date) -> tuple[Draft, Schedule] | None:
+def current(store: Store, week: Week, today: date, now: datetime | None = None) -> tuple[Draft, Schedule] | None:
     """The week's draft, solved again if the week changed under it. None without a draft."""
     row = store.draft(week.start)
     if row is None:
         return None
     draft, schedule, was = row
-    now = basis(store, week, today)
-    if schedule is None or was != now:
-        schedule = solve(store, week, draft, today)
-        store.save_draft(week.start, draft, schedule, now)
+    is_now = basis(store, week, today)
+    if schedule is None or was != is_now:
+        schedule = solve(store, week, draft, today, now)
+        store.save_draft(week.start, draft, schedule, is_now)
     return draft, schedule
 
 
-def _save(store: Store, week: Week, draft: Draft, today: date) -> Schedule:
-    schedule = solve(store, week, draft, today)
+def _save(store: Store, week: Week, draft: Draft, today: date, now: datetime | None = None) -> Schedule:
+    schedule = solve(store, week, draft, today, now)
     store.save_draft(week.start, draft, schedule, basis(store, week, today))
     return schedule
 
@@ -391,24 +474,17 @@ def first_open_day(week: Week, today: date) -> int:
     return max(0, min(7, (today - week.start).days))
 
 
-def opens_at(week: Week, today: date, now: datetime | None) -> int:
-    """The first minute a move can start on the week's first open day: on today, now (in the athlete's time zone)
-    rounded up to the grid; 0 on a week that hasn't started, or without a clock that agrees with ``today``."""
-    if now is None or now.date() != today or not 0 <= (today - week.start).days < 7:
-        return 0
-    minute = now.hour * 60 + now.minute + (1 if now.second or now.microsecond else 0)
-    return -(-minute // GRID) * GRID
-
-
 def done_sessions(store: Store, schedule: Schedule, today: date) -> set[str]:
     actuals = actuals_for(store, schedule, today)
     return {p.session.id for p in schedule.placements if actuals.session(p).done}
 
 
-def movable_now(store: Store, week: Week, today: date) -> tuple[Schedule, dict[str, Movable]]:
+def movable_now(
+    store: Store, week: Week, today: date, now: datetime | None = None
+) -> tuple[Schedule, dict[str, Movable]]:
     """The schedule moves start from (the draft's, or the week's) and what can be moved in it."""
     settings = store.settings()
-    found = current(store, week, today)
+    found = current(store, week, today, now)
     draft, schedule = found if found else (None, store.schedule(week.start))
     if schedule is None:
         raise ValueError("this week isn't planned")
@@ -417,28 +493,40 @@ def movable_now(store: Store, week: Week, today: date) -> tuple[Schedule, dict[s
     return schedule, movables(settings, schedule, edits, draft, first_open_day(week, today), done)
 
 
-def target_list(store: Store, week: Week, today: date, key: str, opens: int = 0) -> tuple[Movable, list[Target]]:
+def target_list(
+    store: Store, week: Week, today: date, key: str, opens: int = 0, now: datetime | None = None
+) -> tuple[Movable, list[Target]]:
     settings = store.settings()
-    schedule, things = movable_now(store, week, today)
+    schedule, things = movable_now(store, week, today, now)
     thing = things.get(key)
     if thing is None:
         raise ValueError("that can't be moved")
     edits = store.edits(week.start)
     windows = week_windows(settings, edits)
     first_open = first_open_day(week, today)
+    row = store.draft(week.start)
+    held = holds(store, week, today, schedule, row[0] if row else None)
     found = targets(
-        settings, schedule, windows, thing, first_open, settings.changeover_minutes, opens, edits.away_map()
+        settings, schedule, windows, thing, first_open, settings.changeover_minutes, opens, edits.away_map(), held
     )
     return thing, found
 
 
 def move(
-    store: Store, week: Week, today: date, key: str, day: int, window: str, position: int, opens: int = 0
+    store: Store,
+    week: Week,
+    today: date,
+    key: str,
+    day: int,
+    window: str,
+    position: int,
+    opens: int = 0,
+    now: datetime | None = None,
 ) -> Schedule:
     """Put a session or an other activity in a window of the draft, before or after what is there, and re-plan the
     draft around it. Opens the draft on the first move. Nothing goes in the part of today that is over (``opens``,
-    from `opens_at`)."""
-    thing, found = target_list(store, week, today, key, opens)
+    from `opens_at`; ``now`` keeps the re-plan out of it too)."""
+    thing, found = target_list(store, week, today, key, opens, now)
     target = next((t for t in found if t.day == day and t.window.name == window), None)
     if target is None or not target.ok:
         raise ValueError(target.long_reason if target else "no such window")
@@ -446,7 +534,7 @@ def move(
     if slot is None:
         # A place before something that has started since the page was drawn is refused, not silently swapped.
         if opens:
-            _, before_now = target_list(store, week, today, key)
+            _, before_now = target_list(store, week, today, key, now=now)
             was = next(t for t in before_now if t.day == day and t.window.name == window)
             if any(s.position == position for s in was.slots):
                 raise ValueError("that time is already over")
@@ -482,35 +570,35 @@ def move(
     draft.moves = [m for m in draft.moves if m.key != key] + [new]
     if new.session is None and (new.weekday, new.start) == (new.from_weekday, new.from_start):
         draft.moves = [m for m in draft.moves if m.key != key]  # an activity back where it was is no move
-    return _save(store, week, draft, today)
+    return _save(store, week, draft, today, now)
 
 
-def undo_move(store: Store, week: Week, today: date, index: int) -> None:
+def undo_move(store: Store, week: Week, today: date, index: int, now: datetime | None = None) -> None:
     """Undo one of the athlete's moves; what the app moved for it goes back with the re-plan."""
     row = store.draft(week.start)
     if row is None or not 0 <= index < len(row[0].moves):
         raise ValueError("no such move")
     draft = row[0]
     del draft.moves[index]
-    _save(store, week, draft, today)
+    _save(store, week, draft, today, now)
 
 
-def reset(store: Store, week: Week, today: date) -> None:
+def reset(store: Store, week: Week, today: date, now: datetime | None = None) -> None:
     """Undo every move; the draft stays open."""
     if store.draft(week.start) is None:
         raise ValueError("no draft")
-    _save(store, week, Draft(), today)
+    _save(store, week, Draft(), today, now)
 
 
 def discard(store: Store, week: Week) -> None:
     store.delete_draft(week.start)
 
 
-def apply(store: Store, week: Week, today: date) -> Schedule:
+def apply(store: Store, week: Week, today: date, now: datetime | None = None) -> Schedule:
     """Replace the rest of the week with the draft. Past days and done sessions are as they were (the draft never
     moves them). The athlete's placements become week edits (`Keep`), so later re-solves respect them; the week
     keeps what Undo needs."""
-    found = current(store, week, today)
+    found = current(store, week, today, now)
     if found is None:
         raise ValueError("no draft")
     draft, schedule = found
@@ -518,8 +606,15 @@ def apply(store: Store, week: Week, today: date) -> Schedule:
     edits = store.edits(week.start)
     before = store.schedule(week.start)
     was = {p.session.id: p for p in before.placements} if before else {}
+    placed = {p.session.id: p for p in schedule.placements}
     record = AppliedDraft(
-        moves=draft.moves,
+        # Each move at the time the re-plan placed it (an outdoor run after sunrise, not at the pin).
+        moves=[
+            m.model_copy(update={"start": placed[m.session].start})
+            if m.session in placed and m.session not in schedule.not_kept
+            else m
+            for m in draft.moves
+        ],
         keep_before=list(edits.keep),
         activities_before=edits.activities,
     )
@@ -545,12 +640,12 @@ def apply(store: Store, week: Week, today: date) -> Schedule:
     store.save_schedule(schedule)
     following = week_for(settings, week.start + timedelta(days=7))
     if following is not None and store.schedule(following.start) is not None:
-        solve_week(store, following, today)
+        solve_week(store, following, today, now=now)
     store.delete_draft(week.start)
     return schedule
 
 
-def undo_apply(store: Store, week: Week, today: date, index: int) -> Schedule:
+def undo_apply(store: Store, week: Week, today: date, index: int, now: datetime | None = None) -> Schedule:
     """Undo an applied draft: the week's keeps and other activities as they were, and every session the draft
     changed back where it was."""
     edits = store.edits(week.start)
@@ -562,7 +657,7 @@ def undo_apply(store: Store, week: Week, today: date, index: int) -> Schedule:
         edits.keep_session(k)
     edits.activities = record.activities_before
     store.save_edits(week.start, edits)
-    return after_week_edit(store, week, today)
+    return after_week_edit(store, week, today, now)
 
 
 def move_name(settings: Settings, m: DraftMove, names: dict[str, str]) -> str:
@@ -659,6 +754,8 @@ def view(settings: Settings, week: Week, schedule: Schedule, draft: Draft, draft
                 "label": "You placed",
                 "from": f"was {where(m.from_weekday, m.from_start)}",
             }
+            if p is not None:  # where the re-plan placed it: an outdoor run after sunrise, not at the pin
+                route = f"{where(m.from_weekday, m.from_start)} → {where(p.day, p.start)}"
             rows.append({"kind": "by-you", "name": name, "route": route, "note": "You moved it.", "undo": i})
     for sid, p in now.items():
         w = was.get(sid)

@@ -155,11 +155,9 @@ def summary_lines(s: Settings, today: date) -> list[tuple[int, str, str]]:
         facilities += f" · {_and(home)} at home"
     others = []
     for a in s.activities:
-        days = ", ".join(DAY_FULL[t.weekday][:3] for t in a.times)
-        name = a.name
-        if others and len(name) > 1 and name[1].islower():
-            name = name[0].lower() + name[1:]  # "Hockey game (hard, Tue) · hockey practice (…)"
-        others.append(f"{name} ({a.intensity.value}{', ' + days if days else ''})")
+        # "Hockey (hard, Tue 20:30) · Hockey (second game) (hard)": names as typed, each usual time.
+        days = ", ".join(f"{DAY_FULL[t.weekday][:3]} {format_clock(t.start)}" for t in a.times)
+        others.append(f"{a.name} ({a.intensity.value}{', ' + days if days else ''})")
     others_line = " · ".join(others) if others else "None"
     units = f"{'km' if s.distance_unit.value == 'km' else 'miles'}, °{s.temperature_unit.value.upper()}"
     where = [
@@ -337,7 +335,7 @@ def install(
         if new_password is not None:
             auth.set_password(new_password)
             auth.start_session(request, response)
-        after_settings_change(store, today())
+        after_settings_change(store, today(), request.app.state.jobs.now())
         return response
 
     @app.post("/setup/{step}")

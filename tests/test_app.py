@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
@@ -242,6 +243,7 @@ def test_location_and_units_section_shows_the_defaults(geo_client):
     assert 'name="distance_unit" value="km" checked' in r.text
     assert 'name="week_start" value="monday" checked' in r.text
     assert "<option selected>UTC</option>" in r.text
+    assert "Without a town, outdoor runs and rides aren" in r.text and "kept in daylight." in r.text
 
 
 def test_a_place_is_looked_up_once_and_sets_the_time_zone(geo_client):
@@ -690,3 +692,11 @@ def test_the_week_grid_and_its_panels_are_one_body_that_wide_screens_lay_side_by
     css = client.get("/static/week.css").text
     assert "@media (min-width: 1600px)" in css and "@media (min-width: 2400px)" in css
     assert "min-width: 1600px" not in client.get("/static/app.css").text
+
+
+def test_menu_buttons_are_named_for_what_they_open(client):
+    # Screen readers read the label aloud: "Menu for Thursday", not "Thursday's menu".
+    week = client.get("/week/2027-01-04").text
+    assert 'aria-label="Menu for Thursday"' in week
+    assert re.search(r'class="more" aria-label="Menu for [A-Z][^"]+"', week)
+    assert "'s menu\"" not in week

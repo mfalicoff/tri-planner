@@ -10,7 +10,7 @@ from test_fresh_legs import persona
 from tri_planner.daylight import dark, sun_times
 from tri_planner.plan import Session, Sport, season
 from tri_planner.planner import day_before, plan_week
-from tri_planner.scheduler import LATE, Placement, Schedule, day_light, explain, minute_of
+from tri_planner.scheduler import LATE, NO_TOWN, Placement, Schedule, day_light, explain, minute_of
 from tri_planner.settings import Location, Settings
 
 # Invented coordinates in a northern winter (no one's address): sunset before 17:00 in December.
@@ -96,6 +96,8 @@ def test_without_a_location_there_is_no_darkness():
     assert day_light(s, date(2026, 12, 7), 0) is None
     schedule = plan_week(s, season(s)[5])
     assert not [t for t in schedule.tradeoffs if "dark" in t or "sunrise" in t]
+    # .. but the Trade-offs say why: daylight needs a town.
+    assert NO_TOWN in schedule.tradeoffs
 
 
 def session(name: str, sport: Sport, minutes: int, **kw) -> Session:
@@ -138,6 +140,30 @@ def test_the_trade_offs_say_why():
     # The same week without a location says nothing about the dark.
     s.location = None
     assert not [n for n in explain(s, schedule) if "dark" in n or "sunrise" in n]
+    assert NO_TOWN in explain(s, schedule)
+
+
+def test_the_no_town_note_only_comes_with_an_outdoor_run_or_ride():
+    s = qa()
+    s.location = None
+    week = date(2026, 12, 7)
+
+    def notes(*placements: Placement) -> list[str]:
+        week_of = Schedule(
+            week_start=week, placements=list(placements), fixed=[], dropped=[], tradeoffs=[], cost=0, optimal=True
+        )
+        return explain(s, week_of)
+
+    swim = session("Swim", Sport.SWIM, 45)
+    lift = session("Strength", Sport.STRENGTH, 45)
+    run = session("Easy run", Sport.RUN, 45)
+    ride = session("Endurance ride", Sport.BIKE, 60)
+    assert NO_TOWN not in notes(placed(swim, 0, "6:00"), placed(lift, 2, "6:00"))
+    assert NO_TOWN not in notes(placed(run, 0, "6:00", indoor=True), placed(ride, 2, "6:00", indoor=True))
+    assert notes(placed(run, 0, "6:00"), placed(ride, 2, "6:00")).count(NO_TOWN) == 1
+    # With a town the daylight rule speaks for itself.
+    s.location = NORTH
+    assert NO_TOWN not in notes(placed(run, 0, "6:00"))
 
 
 def test_a_dark_morning_moves_the_long_run_later_in_the_window():
