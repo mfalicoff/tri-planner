@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from collections.abc import Callable, Sequence
-from datetime import UTC, date, datetime, timedelta
+from contextlib import contextmanager
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Protocol
 from zoneinfo import available_timezones
@@ -19,6 +21,7 @@ from pydantic import ValidationError
 from . import (
     adaptation,
     commute_view,
+    form_refill,
     garmin,
     health,
     health_import,
@@ -123,6 +126,8 @@ from .settings import (
     ActivityTime,
     AdaptationThresholds,
     DistanceUnit,
+    Facility,
+    FieldError,
     Location,
     OtherActivity,
     Penalties,
@@ -840,9 +845,16 @@ def create_app(
         health_token: str | None = None,
         edit: str | None = None,
         deleted: bool = False,
+        posted=None,
+        problem: form_refill.Problem | None = None,
     ):
+        """The Settings page. With `posted` (a rejected save), the page shows what was posted, nothing saved, with
+        the error next to its field (`form_refill`)."""
         settings = store.settings()
-        return templates.TemplateResponse(
+        if posted is not None:
+            # A facility whose hours were being edited stays in its edit row.
+            edit = next((f.value for f in Facility if f"fac_{f.value}_weekdays" in posted), edit)
+        response = templates.TemplateResponse(
             request,
             "settings.html",
             {
@@ -879,6 +891,10 @@ def create_app(
                 "deleted": deleted,
             },
         )
+        if posted is None:
+            return response
+        page = form_refill.refill(response.body.decode(), "settings-form", posted, problem)
+        return HTMLResponse(page, status_code=400)
 
     @app.post("/settings/garmin/key")
     async def save_garmin_key(request: Request):
@@ -943,8 +959,12 @@ def create_app(
             settings = keep_finished_weeks(current, settings, today(), store.schedules().keys())
             settings = with_starting_volume(store, current, settings, today())
             season(settings)
+        except Rejected as e:
+            # Shown again as it was posted, with the error next to its field; nothing is saved.
+            return render_settings(request, error=str(e), posted=form, problem=e.problem())
         except (ValueError, ValidationError, KeyError, GeocodingError) as e:
-            return RedirectResponse(f"/settings?error={_short(e)}", status_code=303)
+            problem = form_refill.Problem(_message(e), section="training")
+            return render_settings(request, error=_message(e), posted=form, problem=problem)
         store.save_settings(settings)
         after_settings_change(store, today())
         return RedirectResponse("/settings?saved=true", status_code=303)
@@ -1692,7 +1712,7 @@ def adaptation_from_form(current: Settings, form) -> AdaptationThresholds:
     for key in ADAPT_LABELS:
         raw = (form.get(f"ad_{key}") or "").strip()
         if raw:
-            values[key] = float(raw)
+            values[key] = _number(form, f"ad_{key}")
     return AdaptationThresholds.model_validate(
         {k: int(v) if isinstance(getattr(current.adaptation, k), int) else v for k, v in values.items()}
     )
@@ -1782,7 +1802,7 @@ def weather_from_form(current: Settings, form) -> WeatherThresholds:
             values[key] = getattr(current.weather, key)
         else:
             _, to_metric = _weather_converters(current, key)
-            values[key] = to_metric(float(form[name]))
+            values[key] = to_metric(_number(form, name))
     return WeatherThresholds(**values)
 
 
@@ -1801,7 +1821,10 @@ def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
         if not place:
             update["location"] = None
         elif current.location is None or place != current.location.name:
-            found = geocode(place)
+            try:
+                found = geocode(place)
+            except GeocodingError as e:
+                raise FieldError(_message(e), "place") from e
             update["location"] = Location(name=place, latitude=found.latitude, longitude=found.longitude)
             if timezone == current.timezone and found.timezone in available_timezones():
                 timezone = found.timezone
@@ -1815,7 +1838,7 @@ def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
             update[name] = kind(form[name])
     if "body_weight" in form:
         weight = form["body_weight"].strip()
-        update["body_weight_kg"] = float(weight) if weight else None
+        update["body_weight_kg"] = _number(form, "body_weight", what="a weight") if weight else None
     return update
 
 
@@ -1854,12 +1877,16 @@ def splits_from_form(current: Settings, draft: Settings, form) -> dict:
     suggested = race.suggested_split(race.weaker(draft))
     update = {}
     for group in SplitGroup:
-        try:
-            values = tuple(int(form[f"split_{group.value}_{sport.value}"]) for sport in TRIATHLON_SPORTS)
-        except (KeyError, ValueError) as e:
-            raise ValueError("Write each sport's share as a whole percent.") from e
+        names = [f"split_{group.value}_{sport.value}" for sport in TRIATHLON_SPORTS]
+        values = []
+        for name in names:
+            try:
+                values.append(int(form[name]))
+            except (KeyError, ValueError) as e:
+                raise FieldError("Write each sport's share as a whole percent.", name) from e
+        values = tuple(values)
         if min(values) < 0 or sum(values) != 100:
-            raise ValueError(f"The {SPLIT_LABELS[group]} split must add up to 100%.")
+            raise FieldError(f"The {SPLIT_LABELS[group]} split must add up to 100%.", names[0])
         if values == suggested[group] and values != shown[group]:
             update[f"split_{group.value}"] = None
         elif values != shown[group]:
@@ -1901,86 +1928,288 @@ def settings_with_dates(current: Settings, form, today: date) -> Settings:
     kind = form.get("race_type") or current.race_type
     custom_legs = dict(current.custom_legs_km)
     if kind == CUSTOM:
-        custom_legs = {leg: float(form.get(f"custom_{leg}_km") or custom_legs[leg]) for leg in ("swim", "bike", "run")}
-    race_day = (form.get("race_date") or "").strip()
-    start = (form.get("plan_start") or "").strip()
+        custom_legs = {
+            leg: _number(form, f"custom_{leg}_km", custom_legs[leg], "a distance") for leg in ("swim", "bike", "run")
+        }
+        for leg, km in custom_legs.items():
+            if km <= 0:
+                raise FieldError(f"The {leg} distance must be more than 0 km.", f"custom_{leg}_km")
     draft = current.model_copy(
         update={
             "race_type": kind,
             "custom_legs_km": custom_legs,
-            "race_date": date.fromisoformat(race_day) if race_day else current.race_date,
-            "plan_start": date.fromisoformat(start) if start else next_monday(today),
+            "race_date": _date(form, "race_date") or current.race_date,
+            "plan_start": _date(form, "plan_start") or next_monday(today),
         }
     )
     draft = Settings.model_validate(draft.model_dump())
     if draft.race_date <= draft.plan_start:
-        raise ValueError("The race must be after the training start.")
+        raise FieldError("The race must be after the training start.", "race_date")
     return draft
+
+
+def _date(form, name: str) -> date | None:
+    text = str(form.get(name) or "").strip()
+    try:
+        return date.fromisoformat(text) if text else None
+    except ValueError as e:
+        raise FieldError(f"{text} is not a date.", name) from e
+
+
+def _number(form, name: str, default: float | None = None, what: str = "a number") -> float:
+    """The field `name` as a number; empty gives `default`, or is refused without one."""
+    text = str(form.get(name) or "").strip()
+    if not text and default is not None:
+        return default
+    try:
+        return float(text.replace(",", "."))
+    except ValueError as e:
+        raise FieldError(f"{text} is not {what}." if text else f"Give {what} here.", name) from e
+
+
+def _whole(form, name: str, default: int | None = None) -> int:
+    """The field `name` as a whole number; empty gives `default`, or is refused without one."""
+    text = str(form.get(name) or "").strip()
+    if not text and default is not None:
+        return default
+    try:
+        return int(text)
+    except ValueError as e:
+        raise FieldError(f"{text} is not a whole number." if text else "Give a whole number here.", name) from e
+
+
+class Rejected(ValueError):
+    """A Settings save that was refused: the message, the section of the page it concerns and, when known, the
+    field (Settings shows the message next to it)."""
+
+    def __init__(self, message: str, section: str | None, field: str | None) -> None:
+        super().__init__(message)
+        self.section = section
+        self.field = field
+
+    def problem(self) -> form_refill.Problem:
+        return form_refill.Problem(str(self), self.field, self.section)
+
+
+class _ReadForm:
+    """The posted form, noting the fields read in each section of the page, to tell which one an error is about."""
+
+    def __init__(self, form) -> None:
+        self.form = form
+        self.read: list[str] = []
+
+    def _note(self, name: str) -> None:
+        if name in self.form:
+            self.read.append(name)
+
+    def get(self, name: str, default=None):
+        self._note(name)
+        return self.form.get(name, default)
+
+    def __getitem__(self, name: str):
+        self._note(name)
+        return self.form[name]
+
+    def getlist(self, name: str) -> list:
+        self._note(name)
+        return _values(self.form, name)
+
+    def __contains__(self, name: object) -> bool:
+        return name in self.form
+
+    def __iter__(self):
+        return iter(self.form)
+
+    def __len__(self) -> int:
+        return len(self.form)
+
+    def keys(self):
+        return self.form.keys()
+
+    def items(self):
+        return self.form.items()
+
+    @contextmanager
+    def section(self, section: str | None, field: str | None = None, loc: Callable[[tuple], str] | None = None):
+        """Errors inside become `Rejected` in `section`: about `field`, the field the error names (`FieldError`, or
+        through `loc` a Pydantic error's location), or the field read here whose value the message quotes."""
+        self.read = []
+        try:
+            yield
+        except Rejected:
+            raise
+        except (ValueError, ValidationError, KeyError, GeocodingError) as e:
+            raise Rejected(_message(e), section, field or self._field_of(e, loc)) from e
+
+    def _field_of(self, e: Exception, loc: Callable[[tuple], str] | None) -> str | None:
+        if isinstance(e, FieldError):
+            return e.field
+        if isinstance(e, ValidationError) and loc and e.errors() and e.errors()[0]["loc"]:
+            return loc(e.errors()[0]["loc"])
+        if isinstance(e, KeyError) and e.args:
+            return str(e.args[0])
+        return form_refill.quoted_field(_message(e), _Values(self.form), list(reversed(self.read)))
+
+
+class _Values:
+    """A form, plain or posted, as `form_refill` reads it."""
+
+    def __init__(self, form) -> None:
+        self.form = form
+
+    def __contains__(self, name: object) -> bool:
+        return name in self.form
+
+    def getlist(self, name: str) -> list:
+        return _values(self.form, name)
+
+
+def _values(form, name: str) -> list:
+    if hasattr(form, "getlist"):
+        return form.getlist(name)
+    value = form.get(name, [])
+    return [value] if isinstance(value, str) else list(value)
+
+
+# The section of the Settings page and the form field of each setting, for an error about a whole setting.
+SETTING_SECTIONS = {
+    "race": ("race_name", "race_type", "race_date", "custom_legs_km", "goal_seconds"),
+    "training": ("plan_start", "min_hours", "max_hours", "starting_hours_override", "weaker_sports"),
+    "thresholds": ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m"),
+    "strength": ("strength_sessions", "strength_split"),
+    "routine": ("routine", "commute", "max_sessions_per_day", "changeover_minutes"),
+    "facilities": ("facilities", "home_trainer", "home_treadmill", "outdoor_ride_months"),
+    "other": ("activities",),
+    "location": ("location", "timezone", "distance_unit", "temperature_unit", "week_start", "body_weight_kg"),
+    "rules": ("penalties", "weather", "adaptation"),
+}
+SETTING_FIELDS = {
+    "goal_seconds": "goal_time",
+    "ftp_w": "ftp",
+    "run_threshold_s_per_km": "run_pace",
+    "swim_css_s_per_100m": "css",
+    "location": "place",
+    "body_weight_kg": "body_weight",
+    "body_fat_percent": "body_fat",
+    "outdoor_ride_months": "outdoor_from",
+}
 
 
 def settings_from_form(
     current: Settings, form, geocode: Geocoder = open_meteo_geocode, today: date | None = None
 ) -> Settings:
+    """The settings as submitted. A form that can't be saved raises `Rejected`, naming the section of the page
+    and, when it can tell, the field."""
     today = today or date.today()
+    form = _ReadForm(form)
 
-    routine = routine_from_form(current.routine, form) or current.routine
-
-    activities = activities_from_form(current, form)
-
-    if "rules_reset" in form:  # Rules' Reset to defaults: the penalties, weather limits and adaptation thresholds
-        penalties, weather, adapt = Penalties(), WeatherThresholds(), AdaptationThresholds()
-    else:
-        penalties = Penalties(**{k: int(form[f"pen_{k}"]) for k in PENALTY_LABELS})
-        weather = weather_from_form(current, form)
-        adapt = adaptation_from_form(current, form)
-
-    dated = settings_with_dates(current, form, today)
-    kind, custom_legs = dated.race_type, dated.custom_legs_km
-    min_hours, max_hours = float(form["min_hours"]), float(form["max_hours"])
-    if kind != current.race_type:
-        # Hours the athlete left at the old distance's suggestion follow the new distance.
-        old = race_type(current).hours
-        if (min_hours, max_hours) == old:
-            draft = current.model_copy(update={"race_type": kind, "custom_legs_km": custom_legs})
-            min_hours, max_hours = race_type(Settings.model_validate(draft.model_dump())).hours
-
-    settings = current.model_copy(
-        update={
+    with form.section("race"):
+        dated = settings_with_dates(current, form, today)
+        kind, custom_legs = dated.race_type, dated.custom_legs_km
+        race = {
             "race_name": form["race_name"].strip() or current.race_name,
             "race_type": kind,
             "custom_legs_km": custom_legs,
-            "goal_seconds": parse_goal(form.get("goal_time", "")),
             "race_date": dated.race_date,
             "plan_start": dated.plan_start,
+        }
+    with form.section("race", field="goal_time"):
+        race["goal_seconds"] = parse_goal(form.get("goal_time", ""))
+
+    with form.section("training"):
+        min_hours, max_hours = _number(form, "min_hours"), _number(form, "max_hours")
+        if kind != current.race_type:
+            # Hours the athlete left at the old distance's suggestion follow the new distance.
+            old = race_type(current).hours
+            if (min_hours, max_hours) == old:
+                draft = current.model_copy(update={"race_type": kind, "custom_legs_km": custom_legs})
+                min_hours, max_hours = race_type(Settings.model_validate(draft.model_dump())).hours
+        training = {
             "min_hours": min_hours,
             "max_hours": max_hours,
             "starting_hours_override": starting_override_from_form(current, form),
             "weaker_sports": weaker_from_form(form) if "weaker_shown" in form else current.weaker_sports,
-            "strength_sessions": int(form.get("strength_sessions") or current.strength_sessions),
+        }
+
+    with form.section("thresholds"):
+        thresholds = thresholds_from_form(current, form, today)
+
+    with form.section("strength"):
+        strength = {
+            "strength_sessions": _whole(form, "strength_sessions", current.strength_sessions),
             "strength_split": StrengthSplit(form.get("strength_split") or current.strength_split),
-            "outdoor_ride_months": (int(form["outdoor_from"]), int(form["outdoor_to"])),
-            **equipment_from_form(current, form),
-            "max_sessions_per_day": int(form.get("max_sessions_per_day") or current.max_sessions_per_day),
-            "changeover_minutes": int(form.get("changeover_minutes") or current.changeover_minutes),
-            "routine": routine,
+        }
+
+    with form.section("routine"):
+        routine = {
+            "routine": routine_from_form(current.routine, form) or current.routine,
             "commute": commute_from_form(current, form),
+            "max_sessions_per_day": _whole(form, "max_sessions_per_day", current.max_sessions_per_day),
+            "changeover_minutes": _whole(form, "changeover_minutes", current.changeover_minutes),
+        }
+
+    with form.section("facilities"):
+        facilities = {
+            "outdoor_ride_months": (_whole(form, "outdoor_from"), _whole(form, "outdoor_to")),
+            **equipment_from_form(current, form),
             "facilities": facilities_from_form(current, form),
+        }
+
+    with form.section("other", loc=lambda loc: _activity_field(form, loc)):
+        activities = activities_from_form(current, form)
+
+    with form.section("location"):
+        location = {**location_from_form(current, form, geocode), **nutrition.settings_from_form(form)}
+
+    if "rules_reset" in form:  # Rules' Reset to defaults: the penalties, weather limits and adaptation thresholds
+        rules = {"penalties": Penalties(), "weather": WeatherThresholds(), "adaptation": AdaptationThresholds()}
+    else:
+        with form.section("rules", loc=lambda loc: f"pen_{loc[0]}"):
+            penalties = Penalties(**{k: _whole(form, f"pen_{k}") for k in PENALTY_LABELS})
+        with form.section("rules", loc=lambda loc: f"wx_{loc[0]}"):
+            weather = weather_from_form(current, form)
+        with form.section("rules", loc=lambda loc: f"ad_{loc[0]}"):
+            adapt = adaptation_from_form(current, form)
+        rules = {"penalties": penalties, "weather": weather, "adaptation": adapt}
+
+    settings = current.model_copy(
+        update={
+            **race,
+            **training,
+            **strength,
+            **routine,
+            **facilities,
             "activities": activities,
-            "penalties": penalties,
-            "weather": weather,
-            "adaptation": adapt,
-            **location_from_form(current, form, geocode),
-            **nutrition.settings_from_form(form),
-            **thresholds_from_form(current, form, today),
+            **rules,
+            **location,
+            **thresholds,
         }
     )
     # Re-validate the whole model, since model_copy does not.
-    settings = Settings.model_validate(settings.model_dump())
-    settings = settings.model_copy(update=splits_from_form(current, settings, form))
+    try:
+        settings = Settings.model_validate(settings.model_dump())
+    except ValidationError as e:
+        loc = e.errors()[0]["loc"] if e.errors() else ()
+        name = str(loc[0]) if loc else ""
+        section = next((k for k, names in SETTING_SECTIONS.items() if name in names), None)
+        if name in ("penalties", "weather", "adaptation") and len(loc) > 1:
+            field = f"{dict(penalties='pen', weather='wx', adaptation='ad')[name]}_{loc[1]}"
+        else:
+            field = SETTING_FIELDS.get(name, name if name in form else None)
+        raise Rejected(_message(e), section, field) from e
+    with form.section("training"):
+        settings = settings.model_copy(update=splits_from_form(current, settings, form))
     if settings.min_hours > settings.max_hours:
-        raise ValueError("Minimum hours must not be above maximum hours.")
-    check_length(settings)
+        raise Rejected("Minimum hours must not be above maximum hours.", "training", "min_hours")
+    with form.section("training", field="plan_start"):
+        check_length(settings)
     return settings
+
+
+def _activity_field(form: _ReadForm, loc: tuple) -> str | None:
+    """The field of the activity being read when its check failed (``act_0_name``, ``act_new_minutes``)."""
+    prefix = next((m.group(1) for n in reversed(form.read) if (m := re.match(r"(act_(?:\d+|new))_", n))), None)
+    return f"{prefix}_{loc[0]}" if prefix and loc[0] in ("name", "intensity", "minutes") else None
 
 
 def starting_override_from_form(current: Settings, form) -> float | None:
@@ -1988,7 +2217,7 @@ def starting_override_from_form(current: Settings, form) -> float | None:
     if "starting_hours_override" not in form:
         return current.starting_hours_override
     value = form["starting_hours_override"].strip()
-    return float(value) if value else None
+    return _number(form, "starting_hours_override", what="a number of hours") if value else None
 
 
 THRESHOLD_FIELDS = ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m")
@@ -2022,21 +2251,27 @@ def thresholds_from_form(current: Settings, form, today: date) -> dict:
         if not text:
             return None
         if not text.isdigit():
-            raise ValueError("Write FTP and threshold heart rate as whole numbers.")
+            raise FieldError("Write FTP and threshold heart rate as whole numbers.", name)
         return int(text)
+
+    def pace(name: str) -> int | None:
+        try:
+            return parse_pace(str(form.get(name) or "").strip())
+        except ValueError as e:
+            raise FieldError(str(e), name) from e
 
     run_text = str(form.get("run_pace") or "").strip()
     if run_text == shown["run_pace"]:
         run = current.run_threshold_s_per_km
     else:
-        run = parse_pace(run_text)
+        run = pace("run_pace")
         run = run_pace_stored(current, run) if run else None
     css_text = str(form.get("css") or "").strip()
     values = {
         "ftp_w": number("ftp"),
         "threshold_hr": number("threshold_hr"),
         "run_threshold_s_per_km": run,
-        "swim_css_s_per_100m": current.swim_css_s_per_100m if css_text == shown["css"] else parse_pace(css_text),
+        "swim_css_s_per_100m": current.swim_css_s_per_100m if css_text == shown["css"] else pace("css"),
     }
     if any(values[k] != getattr(current, k) for k in THRESHOLD_FIELDS):
         values["thresholds_updated"] = today
@@ -2289,11 +2524,11 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
         j = 0
         while f"{prefix}_time_{j}_weekday" in form:
             if f"{prefix}_time_{j}_remove" not in form:
-                start = parse_clock(str(form.get(f"{prefix}_time_{j}_start") or "18:00"))
+                start = _clock(form, f"{prefix}_time_{j}_start")
                 result.append(ActivityTime(weekday=int(form[f"{prefix}_time_{j}_weekday"]), start=start))
             j += 1
         if form.get(f"{prefix}_newtime_weekday"):
-            start = parse_clock(str(form.get(f"{prefix}_newtime_start") or "18:00"))
+            start = _clock(form, f"{prefix}_newtime_start")
             result.append(ActivityTime(weekday=int(form[f"{prefix}_newtime_weekday"]), start=start))
         return result
 
@@ -2308,7 +2543,7 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
                     name=form[f"{prefix}_name"],
                     intensity=ActivityIntensity(form[f"{prefix}_intensity"]),
                     legs=f"{prefix}_legs" in form,
-                    minutes=int(form[f"{prefix}_minutes"]),
+                    minutes=_whole(form, f"{prefix}_minutes"),
                     times=times(prefix),
                 )
             )
@@ -2319,11 +2554,19 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
                 name=form["act_new_name"],
                 intensity=ActivityIntensity(form.get("act_new_intensity") or "moderate"),
                 legs="act_new_legs" in form,
-                minutes=int(form.get("act_new_minutes") or 60),
+                minutes=_whole(form, "act_new_minutes", 60),
                 times=times("act_new"),
             )
         )
     return activities
+
+
+def _clock(form, name: str) -> time:
+    """An activity's usual start time; empty is 18:00."""
+    try:
+        return parse_clock(str(form.get(name) or "18:00"))
+    except ValueError as e:
+        raise FieldError(str(e), name) from e
 
 
 def default_db_path() -> str:

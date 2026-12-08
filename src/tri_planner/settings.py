@@ -60,6 +60,15 @@ def format_ranges(ranges: list[TimeRange]) -> str:
     return ", ".join(str(r) for r in ranges) or "Closed"
 
 
+class FieldError(ValueError):
+    """A value from a form that can't be used, with the name of the field it came from (Settings shows the message
+    next to that field)."""
+
+    def __init__(self, message: str, field: str) -> None:
+        super().__init__(message)
+        self.field = field
+
+
 def parse_clock(text: str) -> time:
     """ "6", "6:30", "06:30", "06:30:00" (a time field) or "6h30" as a time of day."""
     cleaned = text.strip().lower().replace("h", ":").replace(".", ":")

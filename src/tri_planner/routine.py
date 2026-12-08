@@ -17,6 +17,7 @@ from .settings import (
     DistanceUnit,
     Facility,
     FacilityHours,
+    FieldError,
     Routine,
     Settings,
     Window,
@@ -201,13 +202,17 @@ def _read_windows(form, prefix: str, where: str, removed: str) -> list[Window]:
 
 
 def _window(form, row: str, where: str) -> Window:
-    try:
-        start = parse_clock(str(form.get(f"{row}_start") or ""))
-        end = parse_clock(str(form.get(f"{row}_end") or ""))
-    except ValueError as e:
-        raise ValueError(f"{where}: {e}") from e
+    times = []
+    for part in ("start", "end"):
+        try:
+            times.append(parse_clock(str(form.get(f"{row}_{part}") or "")))
+        except ValueError as e:
+            raise FieldError(f"{where}: {e}", f"{row}_{part}") from e
+    start, end = times
     if end <= start:
-        raise ValueError(f"{where}: a window ends after it starts ({format_clock(start)} to {format_clock(end)}).")
+        raise FieldError(
+            f"{where}: a window ends after it starts ({format_clock(start)} to {format_clock(end)}).", f"{row}_end"
+        )
     name = str(form.get(f"{row}_name") or "").strip() or _default_name(start)
     return Window(name=name[:30], start=start, end=end)
 
@@ -300,23 +305,26 @@ def facilities_from_form(current: Settings, form) -> dict[Facility, FacilityHour
         if "fac_switches" in form and f"{p}_on" not in form:
             facilities[place] = FacilityHours()
             continue
-        try:
-            if f"{p}_all" in form:
-                both = parse_ranges(form[f"{p}_all"])
-                hours = FacilityHours(weekdays=both, weekends=both)
-            elif f"{p}_weekdays" in form or f"{p}_weekends" in form:
-                hours = FacilityHours(
-                    weekdays=parse_ranges(form.get(f"{p}_weekdays", "")),
-                    weekends=parse_ranges(form.get(f"{p}_weekends", "")),
-                )
-            else:
-                continue
-        except ValueError as e:
-            raise ValueError(f"{name}: {_first_line(e)}") from e
+        if f"{p}_all" in form:
+            both = _ranges(form, f"{p}_all", name)
+            hours = FacilityHours(weekdays=both, weekends=both)
+        elif f"{p}_weekdays" in form or f"{p}_weekends" in form:
+            hours = FacilityHours(
+                weekdays=_ranges(form, f"{p}_weekdays", name), weekends=_ranges(form, f"{p}_weekends", name)
+            )
+        else:
+            continue
         if "fac_switches" in form and not hours.used:
             raise ValueError(f"Give the {name.lower()}'s hours, or switch it off.")
         facilities[place] = hours
     return facilities
+
+
+def _ranges(form, field: str, name: str) -> list:
+    try:
+        return parse_ranges(str(form.get(field) or ""))
+    except ValueError as e:
+        raise FieldError(f"{name}: {_first_line(e)}", field) from e
 
 
 KM_PER_MILE = 1.609344
@@ -408,23 +416,34 @@ def _given(form, name: str) -> bool:
     return bool(str(form.get(name) or "").strip())
 
 
-def _missing_from_new(form, days: list) -> list[str]:
-    """What a half-filled new commute still needs, in the order of its fields."""
+def _missing_from_new(form, days: list) -> list[tuple[str, str]]:
+    """What a half-filled new commute still needs, in the order of its fields: the words and the field."""
     missing = []
     if not _given(form, "cm_route"):
-        missing.append("the route")
+        missing.append(("the route", "cm_route"))
     if "cm_run" not in form and "cm_bike" not in form:
-        missing.append("running or biking (tick one)")
+        missing.append(("running or biking (tick one)", "cm_run"))
     for key, words in (("run", "running"), ("bike", "biking")):
         if f"cm_{key}" in form and not _given(form, f"cm_{key}_minutes"):
-            missing.append(f"the minutes {words} each way")
+            missing.append((f"the minutes {words} each way", f"cm_{key}_minutes"))
     if not _given(form, "cm_leave_home"):
-        missing.append("when you leave home")
+        missing.append(("when you leave home", "cm_leave_home"))
     if not _given(form, "cm_leave_work"):
-        missing.append("when you leave work")
+        missing.append(("when you leave work", "cm_leave_work"))
     if not days:
-        missing.append("the days it's possible")
+        missing.append(("the days it's possible", "cm_days"))
     return missing
+
+
+# The field a commute's own check is about, by a word in its message (`Commute`'s validator).
+COMMUTE_FIELDS = (
+    ("shower", "cm_legs"),
+    ("leave work", "cm_leave_work"),
+    ("leg home", "cm_leave_work"),
+    ("run or a ride", "cm_run"),
+    ("route", "cm_route"),
+    ("day", "cm_days"),
+)
 
 
 def _join(items: list[str]) -> str:
@@ -446,7 +465,7 @@ def commute_from_form(current: Settings, form) -> Commute | None:
             return None
         missing = _missing_from_new(form, days)
         if missing:
-            raise ValueError(f"Commute: to add it, give {_join(missing)}.")
+            raise FieldError(f"Commute: to add it, give {_join([words for words, _ in missing])}.", missing[0][1])
     base = current.commute or Commute()
 
     def number(name: str, default: int) -> int:
@@ -454,14 +473,14 @@ def commute_from_form(current: Settings, form) -> Commute | None:
         if not text:
             return default
         if not text.isdigit():
-            raise ValueError("Write a commute leg's minutes and the commute days as whole numbers.")
+            raise FieldError("Write a commute leg's minutes and the commute days as whole numbers.", name)
         return int(text)
 
     km_text = str(form.get("cm_km") or "").strip().replace(",", ".")
     try:
         km = float(km_text) if km_text else None
     except ValueError as e:
-        raise ValueError(f"{km_text} is not a distance.") from e
+        raise FieldError(f"{km_text} is not a distance.", "cm_km") from e
     if km is not None and current.distance_unit is DistanceUnit.MILES:
         km = km * KM_PER_MILE
     if km_text and km_text == _distance(current, base.km):
@@ -474,8 +493,8 @@ def commute_from_form(current: Settings, form) -> Commute | None:
             run_minutes=number("cm_run_minutes", base.run_minutes),
             bike="cm_bike" in form,
             bike_minutes=number("cm_bike_minutes", base.bike_minutes),
-            leave_home=parse_clock(str(form.get("cm_leave_home") or format_clock(base.leave_home))),
-            leave_work=parse_clock(str(form.get("cm_leave_work") or format_clock(base.leave_work))),
+            leave_home=_clock(form, "cm_leave_home", base.leave_home),
+            leave_work=_clock(form, "cm_leave_work", base.leave_work),
             days=[int(d) for d in days if str(d).isdigit()],
             max_days=number("cm_max_days", base.max_days),
             legs=CommuteLegs(form.get("cm_legs") or base.legs),
@@ -483,8 +502,23 @@ def commute_from_form(current: Settings, form) -> Commute | None:
             bad_weather="cm_bad_weather" in form,
             min_remainder=base.min_remainder,
         )
+    except FieldError:
+        raise
     except ValueError as e:
-        raise ValueError(f"Commute: {_first_line(e)}") from e
+        message = _first_line(e)
+        errors = e.errors() if callable(getattr(e, "errors", None)) else []
+        if errors and errors[0]["loc"]:  # a field's own limit: its name is the form field's
+            field = f"cm_{errors[0]['loc'][0]}"
+        else:
+            field = next((f for word, f in COMMUTE_FIELDS if word in message), "cm_route")
+        raise FieldError(f"Commute: {message}", field) from e
+
+
+def _clock(form, name: str, default: time) -> time:
+    try:
+        return parse_clock(str(form.get(name) or format_clock(default)))
+    except ValueError as e:
+        raise FieldError(f"Commute: {e}", name) from e
 
 
 def _first_line(e: Exception) -> str:

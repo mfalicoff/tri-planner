@@ -31,13 +31,14 @@ from datetime import date, datetime, timedelta
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 
 from . import health_import
 from .health_import import NutritionDay
 from .plan import Intensity, Sport, monday_of
 from .planner import ChangeKind, Rule
 from .scheduler import FixedKind, Schedule
-from .settings import AdaptationThresholds, Settings, SweatTest
+from .settings import AdaptationThresholds, FieldError, Settings, SweatTest
 from .store import Activity, Store
 
 # --- The table: every figure in one place (docs/training-science.md, Nutrition) -------------------------------
@@ -996,19 +997,38 @@ def settings_from_form(form) -> dict:
     update: dict = {}
     if "body_fat" in form:
         fat = form["body_fat"].strip()
-        update["body_fat_percent"] = float(fat) if fat else None
+        update["body_fat_percent"] = _number(fat, "body_fat") if fat else None
     names = ("sweat_before", "sweat_after", "sweat_drunk", "sweat_minutes")
     if any(n in form for n in names):
         values = {n: (form.get(n) or "").strip() for n in names}
+        needed = ("sweat_before", "sweat_after", "sweat_minutes")
         if not any(values.values()):
             update["sweat_test"] = None
-        elif not (values["sweat_before"] and values["sweat_after"] and values["sweat_minutes"]):
-            raise ValueError("For the sweat test, enter your weight before and after, and how long the session was.")
-        else:
-            update["sweat_test"] = SweatTest(
-                before_kg=float(values["sweat_before"]),
-                after_kg=float(values["sweat_after"]),
-                drunk_ml=int(float(values["sweat_drunk"] or 0)),
-                minutes=int(values["sweat_minutes"]),
+        elif missing := [n for n in needed if not values[n]]:
+            raise FieldError(
+                "For the sweat test, enter your weight before and after, and how long the session was.", missing[0]
             )
+        else:
+            numbers = {n: _number(values[n] or "0", n) for n in names}
+            try:
+                update["sweat_test"] = SweatTest(
+                    before_kg=numbers["sweat_before"],
+                    after_kg=numbers["sweat_after"],
+                    drunk_ml=int(numbers["sweat_drunk"]),
+                    minutes=int(numbers["sweat_minutes"]),
+                )
+            except ValidationError as e:
+                field = {"before_kg": "sweat_before", "after_kg": "sweat_after", "drunk_ml": "sweat_drunk"}
+                loc = e.errors()[0]["loc"]
+                raise FieldError(
+                    e.errors()[0]["msg"].removeprefix("Value error, "),
+                    field.get(str(loc[0]), "sweat_minutes") if loc else "sweat_after",
+                ) from e
     return update
+
+
+def _number(text: str, field: str) -> float:
+    try:
+        return float(text)
+    except ValueError as e:
+        raise FieldError(f"{text} is not a number.", field) from e
