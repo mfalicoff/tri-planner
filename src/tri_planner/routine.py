@@ -167,6 +167,7 @@ def routine_rows(settings: Settings) -> dict:
         "free_days": [(d, DAY_FULL[d]) for d in range(7) if d not in taken],
         "strip": week_strip(r, settings.commute),
         "commute": commute_rows(settings),
+        "new_commute": None if settings.commute else new_commute_rows(settings),
         "strip_from": STRIP_FROM,
         "strip_hours": STRIP_HOURS,
         "scale": [(h, f"{h}:00") for h in range(6, 22, 3)],
@@ -376,15 +377,76 @@ MONTHS = [
 ]
 
 
+def new_commute_rows(settings: Settings) -> dict:
+    """The Commute subsection's fields before there is a commute (behind Add a commute): empty, with the usual
+    values as examples. Nothing is added until the athlete fills them in and saves."""
+    usual = Commute()
+    rows = commute_rows(settings.model_copy(update={"commute": usual}))
+    return rows | {
+        "title": "New commute",
+        "route": "",
+        "distance": "",
+        "sports": [(key, label, False, "") for key, label, _on, _minutes in rows["sports"]],
+        "leave_home": "",
+        "leave_work": "",
+        "days": [(d, name, False) for d, name, _on in rows["days"]],
+        "examples": {
+            "route": usual.route,
+            "run": usual.run_minutes,
+            "bike": usual.bike_minutes,
+            "leave_home": format_clock(usual.leave_home),
+            "leave_work": format_clock(usual.leave_work),
+        },
+    }
+
+
+# The new commute's fields that count as filling it in; the stepper, Both legs and the switches start with values.
+NEW_COMMUTE_FIELDS = ("cm_route", "cm_km", "cm_run_minutes", "cm_bike_minutes", "cm_leave_home", "cm_leave_work")
+
+
+def _given(form, name: str) -> bool:
+    return bool(str(form.get(name) or "").strip())
+
+
+def _missing_from_new(form, days: list) -> list[str]:
+    """What a half-filled new commute still needs, in the order of its fields."""
+    missing = []
+    if not _given(form, "cm_route"):
+        missing.append("the route")
+    if "cm_run" not in form and "cm_bike" not in form:
+        missing.append("running or biking (tick one)")
+    for key, words in (("run", "running"), ("bike", "biking")):
+        if f"cm_{key}" in form and not _given(form, f"cm_{key}_minutes"):
+            missing.append(f"the minutes {words} each way")
+    if not _given(form, "cm_leave_home"):
+        missing.append("when you leave home")
+    if not _given(form, "cm_leave_work"):
+        missing.append("when you leave work")
+    if not days:
+        missing.append("the days it's possible")
+    return missing
+
+
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
 def commute_from_form(current: Settings, form) -> Commute | None:
-    """The commute as submitted. ``cm_add`` adds one with the usual defaults, ``cm_remove`` removes it; a form
-    without the Commute subsection (``cm_shown``) keeps the current one."""
-    if "cm_add" in form:
-        return current.commute or Commute()
+    """The commute as submitted. ``cm_remove`` removes it; a form without the Commute subsection (``cm_shown``)
+    keeps the current one. Without a commute, the subsection's new commute is added once it's filled in (left
+    empty, there is still none); a half-filled one names what it still needs."""
     if "cm_remove" in form or "cm_shown" not in form:
         return None if "cm_remove" in form else current.commute
-    if current.commute is None and "cm_route" not in form:
-        return None
+    days = form.getlist("cm_days") if hasattr(form, "getlist") else form.get("cm_days", [])
+    if isinstance(days, str):
+        days = [days]
+    if current.commute is None:
+        filled = any(_given(form, f) for f in NEW_COMMUTE_FIELDS) or days or "cm_run" in form or "cm_bike" in form
+        if not filled:
+            return None
+        missing = _missing_from_new(form, days)
+        if missing:
+            raise ValueError(f"Commute: to add it, give {_join(missing)}.")
     base = current.commute or Commute()
 
     def number(name: str, default: int) -> int:
@@ -404,9 +466,6 @@ def commute_from_form(current: Settings, form) -> Commute | None:
         km = km * KM_PER_MILE
     if km_text and km_text == _distance(current, base.km):
         km = base.km
-    days = form.getlist("cm_days") if hasattr(form, "getlist") else form.get("cm_days", [])
-    if isinstance(days, str):
-        days = [days]
     try:
         return Commute(
             route=str(form.get("cm_route") or base.route),
