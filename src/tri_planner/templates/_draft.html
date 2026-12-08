@@ -4,7 +4,7 @@
 <section class="draft{% if phone_view == 'week' %} phone-hidden{% endif %}" id="draft" aria-label="Draft of week {{ week.number }}">
   <div class="draft-head desktop-only">
     <div>
-      <h2><span class="badge badge-outline">Draft</span>Week {{ week.number }}, re-planned around your moves</h2>
+      <h2><span class="badge badge-outline">Draft</span>Week {{ week.number }}, re-planned around your move{{ "s" if draft.moves != 1 }}</h2>
       <p class="muted small">This week doesn't change until you apply the draft. {% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }} and the{% else %}The{% endif %} sessions you have done stay as they are.</p>
     </div>
     {% if not confirm %}<div class="draft-actions"><a class="btn btn-primary" href="{{ base }}?confirm=apply#draft"><i class="i i-check" aria-hidden="true"></i>Apply draft</a><a class="btn" href="{{ base }}?confirm=discard#draft">Discard</a></div>{% endif %}
@@ -23,7 +23,7 @@
   {% elif confirm == "discard" %}
   <section class="card confirm confirm-discard" role="alertdialog" aria-labelledby="discard-h">
     <h3 id="discard-h">Discard the draft?</h3>
-    <p class="small">Your {{ draft.moves }} move{{ "s" if draft.moves != 1 }} and the re-plan around them are thrown away. Week {{ week.number }} stays exactly as it is now, and nothing is sent to your watch.</p>
+    <p class="small">Your {{ draft.moves }} move{{ "s" if draft.moves != 1 }} and the re-plan around {{ "them" if draft.moves != 1 else "it" }} are thrown away. Week {{ week.number }} stays exactly as it is now, and nothing is sent to your watch.</p>
     <div class="panel-actions"><form method="post" action="{{ base }}/draft/discard"><button class="btn btn-danger"><i class="i i-trash" aria-hidden="true"></i>Discard draft</button></form><a class="btn" href="{{ base }}#draft">Keep editing</a></div>
   </section>
   {% endif %}
@@ -43,7 +43,7 @@
   {% endfor %}
 
   <section class="card phone-only draft-card" aria-labelledby="draft-ph-h">
-    <div class="card-head"><h3 id="draft-ph-h"><span class="badge badge-outline">Draft</span>Re-planned around your moves</h3></div>
+    <div class="card-head"><h3 id="draft-ph-h"><span class="badge badge-outline">Draft</span>Re-planned around your move{{ "s" if draft.moves != 1 }}</h3></div>
     <p class="small muted">This week doesn't change until you apply it. {% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }} and the{% else %}The{% endif %} sessions you have done stay as they are.</p>
     <div class="compare"><span><span class="hours num">{{ "%.1f"|format(draft.planned / 60) }} h</span> <span class="muted">{{ draft.vs }}</span></span><span>{{ draft.lost }}</span></div>
     {% if not confirm %}<div class="panel-actions"><a class="btn btn-primary btn-block" href="{{ base }}?confirm=apply#draft"><i class="i i-check" aria-hidden="true"></i>Apply draft</a><a class="btn btn-block" href="{{ base }}?confirm=discard#draft">Discard</a></div>{% endif %}

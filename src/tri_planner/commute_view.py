@@ -41,8 +41,8 @@ class PartView:
 
     @property
     def label(self) -> str:
-        """ "Part 1 of 2"."""
-        return f"Part {self.n} of {self.of}"
+        """ "Part 1 of 2", or "On the commute" for a session wholly on one leg."""
+        return f"Part {self.n} of {self.of}" if self.of > 1 else "On the commute"
 
     @property
     def icon(self) -> str | None:

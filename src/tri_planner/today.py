@@ -838,10 +838,19 @@ def commute_details(
     name = p.session.name[:1].lower() + p.session.name[1:]
     legs = " and ".join(f"the leg {v.leg.label.lower()}" for v in views if v.leg)
     if commute_view.whole_commute(p):
-        why = (
-            f"The {name} fits on the commute: {leg.minutes} minutes each way. The legs are fixed length: the plan "
-            "never stretches them."
-        )
+        each = "each way" if len(p.legs) > 1 else leg.label.lower()
+        if p.total_minutes > p.session.minutes:
+            # The legs are longer than the session: it grows to their length rather than being cut short.
+            why = (
+                f"The {name} is {p.session.minutes} minutes and goes on the commute: {leg.minutes} minutes {each}. "
+                f"A leg always takes its usual time, so it is {p.total_minutes} minutes, "
+                f"{p.total_minutes - p.session.minutes} more than planned: keep the extra easy."
+            )
+        else:
+            why = (
+                f"The {name} fits on the commute: {leg.minutes} minutes {each}. The legs are fixed length: the "
+                "plan never stretches them."
+            )
     else:
         why = (
             f"Your commute is a fixed {leg.minutes}-minute {word} each way. Today's {name} is {p.session.minutes} "

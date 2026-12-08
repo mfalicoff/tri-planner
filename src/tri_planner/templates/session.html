@@ -54,7 +54,7 @@
   <div>
     <h1>{{ c.name }}</h1>
     {% if commute %}
-    <div class="session-meta"><span>{{ day }}</span><span>{{ commute.total }} min in {{ commute.count }} parts</span><span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ commute.starts }}</span></div>
+    <div class="session-meta"><span>{{ day }}</span><span>{{ commute.total }} min{% if commute.count > 1 %} in {{ commute.count }} parts{% endif %}</span><span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ commute.starts }}</span></div>
     {% else %}
     <div class="session-meta"><span>{{ day }}</span><span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span>{% if not c.result.done %}<span>{{ c.duration }}</span>{% endif %}<span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span></div>
     {% endif %}
@@ -96,7 +96,7 @@
       <ol class="parts-list">
         {% for r in commute.parts %}
         {% if r.between %}<li class="between"><span class="when">{{ r.when }}</span><div><div class="what"><i class="i i-{{ r.icon }}" aria-hidden="true"></i>{{ r.what }}</div>{% if r.target %}<div class="target">{{ r.target }}</div>{% endif %}</div><span></span></li>
-        {% else %}<li><span class="when">{{ r.when }}</span><div><div class="what">Part {{ r.part.n }} · {% if r.part.leg %}<span class="leg-tag"><i class="i i-{{ r.part.icon }}" aria-hidden="true"></i>{{ r.part.where }}</span>{% else %}{{ r.part.window }} window{% endif %}</div><div class="target">{{ r.target }}</div></div><span class="mins">{{ r.minutes }} min</span></li>{% endif %}
+        {% else %}<li><span class="when">{{ r.when }}</span><div><div class="what">{% if commute.count > 1 %}Part {{ r.part.n }} · {% endif %}{% if r.part.leg %}<span class="leg-tag"><i class="i i-{{ r.part.icon }}" aria-hidden="true"></i>{{ r.part.where }}</span>{% else %}{{ r.part.window }} window{% endif %}</div><div class="target">{{ r.target }}</div></div><span class="mins">{{ r.minutes }} min</span></li>{% endif %}
         {% endfor %}
       </ol>
     </section>

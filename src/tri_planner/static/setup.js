@@ -37,7 +37,8 @@
         phases.replaceChildren();
         return;
       }
-      startHint.textContent = `${body.weeks} weeks before the race ${startHint.dataset.limits}.`;
+      const word = body.start_word ? `${body.start_word}. ` : "";
+      startHint.textContent = `${word}${body.weeks} weeks before the race ${startHint.dataset.limits}.`;
       phases.replaceChildren(
         ...body.phases.map((p) => {
           const span = document.createElement("span");

@@ -126,6 +126,15 @@ def activity_time(t: ActivityTime) -> str:
     return f"{DAY_FULL[t.weekday][:3]} {format_clock(t.start)}"
 
 
+def start_word(start: date, today: date) -> str | None:
+    """The start date's hint: "Today" when the plan starts today, "Next Monday" when on the coming Monday."""
+    if start == today:
+        return "Today"
+    if start == next_monday(today):
+        return "Next Monday"
+    return None
+
+
 def summary_lines(s: Settings, today: date) -> list[tuple[int, str, str]]:
     from .app import STRENGTH_LABELS
 
@@ -222,7 +231,8 @@ def install(
             "format_km": format_km,
             "custom": CUSTOM,
             "limits": (MIN_WEEKS, MAX_WEEKS),
-            "is_next_monday": s.plan_start == next_monday(today()),
+            # "Today." when today is the Monday the plan starts, "Next Monday." when it starts on the coming one.
+            "start_word": start_word(s.plan_start, today()),
             "preview": preview(s),
             "base_split": race.sport_split(s)[SplitGroup.BASE] if race.sports == TRIATHLON_SPORTS else None,
             "strength_splits": STRENGTH_LABELS,
@@ -284,6 +294,7 @@ def install(
             {
                 "weeks": shown["weeks"],
                 "error": shown["error"],
+                "start_word": start_word(s.plan_start, today()),
                 "phases": [{"phase": p["phase"].value, "weeks": p["count"]} for p in shown["phases"]],
                 "split": list(split) if split else None,
             }
