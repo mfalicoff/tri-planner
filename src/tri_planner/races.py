@@ -333,7 +333,7 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
         bike_left = bike - brick_ride if race.bricks else bike
     sessions = b.sessions
     for sport, minutes in ((Sport.SWIM, swim), (Sport.BIKE, bike_left), (Sport.RUN, run_left)):
-        sessions = fit_sport(sessions, sport, minutes)
+        sessions = fit_sport(sessions, sport, minutes, lambda s: _longest(race, s))
     return _longest_run_is_long(sessions)
 
 
@@ -346,6 +346,15 @@ SHORTEST_KEY = {Sport.RUN: 40, Sport.BIKE: 45}
 SHORTEST_EASY = {Sport.RUN: 20, Sport.BIKE: 30}
 _SPORT_WORDS = {Sport.SWIM: "swimming", Sport.BIKE: "cycling", Sport.RUN: "running"}
 _SPORT_NOUNS = {Sport.SWIM: "swims", Sport.BIKE: "rides", Sport.RUN: "runs"}
+
+
+def _longest(race: RaceType, s: Session) -> float:
+    """The race's cap on a session that minutes freed by a dropped one may grow."""
+    if s.long:
+        return race.caps.long_run if s.sport is Sport.RUN else race.caps.long_ride
+    if s.name == "Endurance swim":
+        return race.caps.endurance_swim
+    return math.inf
 
 
 def _first_lower(name: str) -> str:
@@ -363,13 +372,16 @@ def shortest(session: Session) -> int:
     return SHORTEST_EASY[session.sport]
 
 
-def fit_sport(sessions: list[Session], sport: Sport, budget: float) -> list[Session]:
+def fit_sport(
+    sessions: list[Session], sport: Sport, budget: float, longest: Callable[[Session], float] = lambda s: math.inf
+) -> list[Session]:
     """Each of `sport`'s sessions at least its shortest useful length, within the sport's minutes this week.
 
     When the minutes can't hold every session at its shortest, the least important one goes (the lowest priority, the
     shorter of two) and its minutes go to the others, saying so under Trade-offs; never a long session or a test. Then
     a session still under its shortest takes minutes the sport has spare, then from the others' room above their own
-    shortest. Minutes freed and not needed go to the sessions that are neither long nor tests, in proportion.
+    shortest. Minutes freed and not needed go to the sessions that are neither long nor tests, in proportion, none
+    past its `longest` (the race's caps); what none can take is left out of the week.
     """
     mine = [s for s in sessions if s.sport is sport]
     if not mine:
@@ -409,10 +421,14 @@ def fit_sport(sessions: list[Session], sport: Sport, budget: float) -> list[Sess
         or [s for s in kept if s.long and not s.test]
         or [s for s in kept if not s.test]
     )
-    if gone and spare > 0 and takers:
+    while gone and spare > 0.5 and (takers := [s for s in takers if minutes[s.id] < longest(s)]):
         whole = sum(minutes[s.id] for s in takers)
+        given = 0.0
         for s in takers:
-            minutes[s.id] += spare * minutes[s.id] / whole
+            more = min(spare * minutes[s.id] / whole, longest(s) - minutes[s.id])
+            minutes[s.id] += more
+            given += more
+        spare -= given
     out = {s.id: replace(s, minutes=_five(minutes[s.id])) for s in kept}
     if gone:
         gainers = sorted((s for s in kept if minutes[s.id] - s.minutes >= 2.5), key=lambda s: s.minutes - minutes[s.id])
