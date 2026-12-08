@@ -334,7 +334,7 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     sessions = b.sessions
     for sport, minutes in ((Sport.SWIM, swim), (Sport.BIKE, bike_left), (Sport.RUN, run_left)):
         sessions = fit_sport(sessions, sport, minutes, lambda s: _longest(race, s))
-    return _longest_run_is_long(sessions)
+    return to_target(_longest_run_is_long(sessions), total, lambda s: _longest(race, s))
 
 
 # The shortest length each kind of session is worth doing (docs/training-science.md, "Shortest sessions"). A pool
@@ -456,6 +456,57 @@ def _longest_run_is_long(sessions: list[Session]) -> list[Session]:
         return sessions
     longest = max(s.minutes for s in runs)
     return [replace(s, minutes=longest) if s is long else s for s in sessions]
+
+
+def to_target(
+    sessions: list[Session], target: float, longest: Callable[[Session], float] = lambda s: math.inf
+) -> list[Session]:
+    """The week's swim, bike and run sessions adding up to its target minutes (to the nearest 5) after each was
+    rounded to 5 minutes: the difference comes off, or goes onto, the longest easy session, 5 minutes at a time.
+
+    Off: an easy session (not long, key or a test) above its shortest useful length; when none is left, a key
+    session that isn't a test. On: an easy swim or ride below its `longest` (the race's caps), never a run, which
+    ramps more slowly than the week. What can't come off (a small week's tests and long sessions keep their own
+    lengths) stays, and Trade-offs says so.
+    """
+    goal = int(round(target / 5) * 5)
+    minutes = {s.id: s.minutes for s in sessions}
+    endurance = [s for s in sessions if s.endurance]
+    easy = [s for s in endurance if not (s.long or s.key or s.test)]
+    key = [s for s in endurance if s.key and not (s.long or s.test)]
+
+    def biggest(pool: list[Session], fits: Callable[[Session], bool]) -> Session | None:
+        able = [s for s in pool if fits(s)]
+        return max(able, key=lambda s: minutes[s.id], default=None)
+
+    diff = sum(minutes[s.id] for s in endurance) - goal
+    while diff > 0:
+        s = biggest(easy, lambda s: minutes[s.id] - 5 >= shortest(s)) or biggest(
+            key, lambda s: minutes[s.id] - 5 >= shortest(s)
+        )
+        if s is None:
+            break
+        minutes[s.id] -= 5
+        diff -= 5
+    while diff < 0:
+        s = biggest(easy, lambda s: s.sport in (Sport.SWIM, Sport.BIKE) and minutes[s.id] + 5 <= longest(s))
+        if s is None:
+            break
+        minutes[s.id] += 5
+        diff += 5
+    out = [replace(s, minutes=minutes[s.id]) if minutes[s.id] != s.minutes else s for s in sessions]
+    if diff > 0:
+        # Said under Trade-offs, on the first test or long session without a note of its own.
+        note = (
+            f"This week's sessions come to {diff} min over its {goal / 60:g} h: tests and long sessions keep the "
+            "shortest lengths worth doing."
+        )
+        firm = [s for s in out if s.endurance and (s.test or s.long)]
+        holder = next((s for s in firm if not s.trade_off), firm[0] if firm else None)
+        if holder is not None:
+            joined = f"{holder.trade_off} {note}".strip()
+            out = [replace(s, trade_off=joined) if s is holder else s for s in out]
+    return out
 
 
 # A test week's threshold sessions become tests (see `plan.tested_weeks`): hard and key even in a recovery week,
