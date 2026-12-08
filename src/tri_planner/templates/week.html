@@ -39,8 +39,8 @@
 {% endif %}
 {% if moving %}{% include "_move_panel.html" %}{% endif %}
 {% if editor %}
-{% if editor.away %}
 <script src="/static/week-away.js" defer></script>
+{% if editor.away %}
 <div class="banner banner-info drag-hint desktop-only away-banner"><i class="i i-away" aria-hidden="true"></i><div class="banner-body"><strong>Away from home {{ editor.away.days_name }}</strong><span>Only {{ "these days" if editor.away['from'] != editor.away.to else "this day" }} of this week change{{ "" if editor.away['from'] != editor.away.to else "s" }}. Your usual weekly routine and facilities stay in Settings.</span></div></div>
 {% else %}
 <div class="banner banner-info drag-hint desktop-only"><i class="i i-edit" aria-hidden="true"></i><div class="banner-body"><strong>Changing {{ editor.name }}'s windows for this week</strong><span>Only {{ day_title(dates[editor.day]) }} changes. Your usual weekly routine stays in Settings.</span></div></div>

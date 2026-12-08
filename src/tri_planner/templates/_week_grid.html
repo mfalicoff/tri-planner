@@ -71,7 +71,8 @@
       {%- set r = readiness.get(d) %}{% if r %}<span class="readiness-row" title="{{ r.title }}. {{ r.reason }}"><span class="dot dot-{{ r.level.value }}" aria-hidden="true"></span>{{ r.level.value|capitalize }}</span>
       {%- elif f %}<span class="wx"><i class="i i-{{ f.icon }}{% if f.bad %} bad{% endif %}" aria-hidden="true"></i>{{ f.text }}</span>{% endif %}
       {%- if loop.index0 in changed_days and marks is none %}<span class="changed-tag"><i class="i i-edit" aria-hidden="true"></i>Windows this week</span>{% endif %}
-      {%- if loop.index0 in away_days %}<span class="away-tag"><i class="i i-away" aria-hidden="true"></i>Away</span>{% endif %}
+      {%- if loop.index0 in away_days %}<span class="away-tag"><i class="i i-away" aria-hidden="true"></i>Away</span>
+      {%- elif editor and editor.away and marks is none %}<span class="away-tag preview-tag"><i class="i i-away" aria-hidden="true"></i>Away</span>{% endif %}
       {%- if loop.index0 >= first_open and marks is none %}{% set base = "/week/" ~ week.start.isoformat() %}
       <details class="day-more"><summary class="more" aria-label="{{ day_full[loop.index0] }}'s menu"><i class="i i-more" aria-hidden="true"></i></summary>
         <div class="menu" role="menu"><a role="menuitem" href="{{ base }}?edit={{ loop.index0 }}#editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="{{ base }}?edit={{ loop.index0 }}&amp;block=1#editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="{{ base }}?edit={{ loop.index0 }}&amp;away=1#editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
@@ -106,7 +107,7 @@
           {% set href = "/session/" ~ week.start.isoformat() ~ "/" ~ s.id %}
           {% if menus and key in movable %}<div class="card-slot">{% endif %}
           {% set c = card_info(item) %}
-          <a class="mini s-{{ s.sport.value }}{% if c.hard %} is-hard{% endif %}{% if r.status and r.status.value == "done" %} is-done{% elif r.status and r.status.value == "missed" %} is-missed{% endif %}{% if changed %} is-changed{% endif %}{% if mk %} is-{{ mk.kind }}{% endif %}" href="{{ href }}"{% if drop and key in movable %} draggable="true" data-move="{{ key }}"{% endif %}>
+          <a class="mini s-{{ s.sport.value }}{% if c.hard %} is-hard{% endif %}{% if r.status and r.status.value == "done" %} is-done{% elif r.status and r.status.value == "missed" %} is-missed{% endif %}{% if changed %} is-changed{% endif %}{% if mk %} is-{{ mk.kind }}{% endif %}" href="{{ href }}" data-needs="{{ c.needs }}"{% if drop and key in movable %} draggable="true" data-move="{{ key }}"{% endif %}>
             <span class="when">{{ format_clock(item.start) }}</span>
             <span class="t">{{ s.name }}</span>
             {{ part_lines(item, cv.part_at(item, none)) }}

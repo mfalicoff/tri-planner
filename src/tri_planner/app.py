@@ -1062,7 +1062,20 @@ def week_card(settings: Settings, p: Placement) -> dict:
         "hard": s.endurance and s.intensity is Intensity.HARD,
         "moderate": s.intensity is Intensity.MODERATE,
         "fuel": fuel,
+        "needs": away_need(p),
     }
+
+
+def away_need(p: Placement) -> str:
+    """What a session needs on a day away (an `AwayThing` value), or "" when nothing: body-weight strength."""
+    sport = p.session.sport
+    if sport is Sport.SWIM:
+        return "pool"
+    if sport is Sport.STRENGTH:
+        return "" if p.session.swapped_from else "gym"
+    if sport is Sport.RUN:
+        return "treadmill" if p.indoor else "run_outdoors"
+    return "indoor_bike" if p.indoor else "bike"
 
 
 def overfull(schedule, week: Week) -> dict | None:

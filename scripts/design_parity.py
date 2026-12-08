@@ -107,9 +107,12 @@ def _wednesday_away(page) -> None:
     """Away from home Wednesday to Friday, with running outdoors and a treadmill: the usual windows removed and a
     Hotel window 6:00–7:00 added, in the grid on desktop and the sheet on phone."""
     editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".week-grid .win-editor"
-    page.select_option(f"{editor} select[name=to]", "4")
     for name in ("there_run_outdoors", "there_treadmill", "w_0_removed", "w_1_removed"):
-        page.evaluate(f"document.querySelector('{editor} input[name={name}]').checked = true")
+        page.evaluate(
+            f"(() => {{ const i = document.querySelector('{editor} input[name={name}]'); i.checked = true;"
+            " i.dispatchEvent(new Event('change', {bubbles: true})); })()"
+        )
+    page.select_option(f"{editor} select[name=to]", "4")
     page.evaluate(f"document.querySelector('{editor} .we-add').open = true")
     page.fill(f"{editor} input[name=new_name]", "Hotel")
     page.fill(f"{editor} input[name=new_start]", "6:00")

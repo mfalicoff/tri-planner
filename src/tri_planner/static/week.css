@@ -338,3 +338,20 @@ table.week-grid td.away-preview { border: 1px dashed var(--line-strong); backgro
 table.week-grid td.away-preview .mini { opacity: 0.55; }
 table.week-grid th.away-preview { background: var(--surface-2); }
 table.week-grid th.slot .sub { display: block; font-weight: 400; font-size: var(--text-xs); }
+/* The new window: a card above Add a window, as the design draws it */
+.we-add[open] { flex-direction: column-reverse; align-items: stretch; gap: var(--s3); }
+.we-add[open] > summary { align-self: flex-start; }
+.we-add .we-win.added { border-color: var(--accent); }
+.we-add .we-win .input.name { width: auto; flex: 1; min-width: 0; min-height: 36px; padding: 0 var(--s2); font-weight: 650; }
+.we-win .new { font-size: var(--text-xs); font-weight: 650; color: var(--accent-ink); }
+/* While choosing the days away: their heads tagged, and what can happen there */
+table.week-grid th .preview-tag { display: none; }
+table.week-grid th.away-preview .preview-tag { display: inline-flex; }
+table.week-grid th.away-preview .wx { display: none; }
+td.away-preview .cell { position: relative; }
+td.away-preview .away-label { margin-top: auto; display: flex; gap: 4px; align-items: flex-start; padding: 2px 4px; font-size: var(--text-xs); font-weight: 600; color: var(--muted); --icon: 14px; }
+.we-add[open] > .we-win { min-width: 0; }
+.we-add .we-win .spread > .input.name { width: 0; }
+table.week-grid thead th > span.away-tag { display: inline-flex; margin-top: 4px; font-size: var(--text-xs); font-weight: 650; color: var(--ink); line-height: inherit; }
+table.week-grid thead th > span.away-tag.preview-tag { display: none; }
+table.week-grid thead th.away-preview > span.away-tag.preview-tag { display: inline-flex; }
