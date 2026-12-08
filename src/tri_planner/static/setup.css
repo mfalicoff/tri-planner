@@ -41,6 +41,7 @@
 .summary-list .k { font-size: var(--text-xs); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 
 /* Form controls */
+.field[hidden] { display: none; }
 fieldset.field { margin: 0; padding: 0; border: 0; min-width: 0; }
 fieldset.field > legend { padding: 0; margin-bottom: 6px; }
 .seg > label { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 var(--s3); border-radius: 8px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); cursor: pointer; }

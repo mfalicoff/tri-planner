@@ -182,6 +182,7 @@
   <div class="card">
     <div class="field"><label for="l-place">Town or city</label><input class="input" id="l-place" name="place" maxlength="120" value="{{ s.location.name if s.location else '' }}" autocomplete="off">
       <span class="hint">{% if s.location %}<i class="i i-pin" aria-hidden="true"></i> {{ s.location.name }}, {{ s.location.coordinates().replace(', ', ' ') }} · {{ s.timezone }}{% else %}Looked up when you press Next. It also sets your time zone.{% endif %}</span></div>
+    <div class="field" id="l-tz-field"{% if s.location %} hidden{% endif %}><label for="l-tz">Time zone</label><select class="select" id="l-tz" name="timezone"{% if guess_timezone %} data-guess{% endif %}>{% for z in timezones %}<option{% if z == s.timezone %} selected{% endif %}>{{ z }}</option>{% endfor %}</select><span class="hint">Decides what “today” is when no town is set.</span></div>
     <div class="form-grid">
       {% for name, label, options, current in [
         ("distance_unit", "Distance", [("km", "km"), ("mi", "miles")], s.distance_unit.value),

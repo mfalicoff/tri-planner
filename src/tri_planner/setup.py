@@ -9,8 +9,11 @@ summary also sets the password, and until one exists the setup needs no session 
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable
 from datetime import date, time, timedelta
+from pathlib import Path
+from zoneinfo import available_timezones
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -149,7 +152,11 @@ def summary_lines(s: Settings, today: date) -> list[tuple[int, str, str]]:
         others.append(f"{name} ({a.intensity.value}{', ' + days if days else ''})")
     others_line = " · ".join(others) if others else "None"
     units = f"{'km' if s.distance_unit.value == 'km' else 'miles'}, °{s.temperature_unit.value.upper()}"
-    where = [s.location.name if s.location else "No place set", units, f"weeks start {s.week_start.value.title()}"]
+    where = [
+        s.location.name if s.location else f"No place set · {s.timezone} time",
+        units,
+        f"weeks start {s.week_start.value.title()}",
+    ]
     if s.body_weight_kg:
         where.append(f"{s.body_weight_kg:g} kg")
     return [
@@ -175,7 +182,7 @@ def install(
     today: Callable[[], date],
     geocode: Geocoder,
 ) -> None:
-    from .app import STRENGTH_LABELS, _message, location_from_form, phase_rows, weaker_from_form
+    from .app import STRENGTH_LABELS, _message, phase_rows, timezone_choices, weaker_from_form
 
     def draft() -> dict:
         found = load_draft(store)
@@ -197,6 +204,11 @@ def install(
 
     def page(request: Request, step: int, error: str | None = None, status: int = 200, **extra):
         s = current_draft()
+        # Until step 7 is answered, a time zone left at UTC is only the default: the browser's replaces it
+        # (setup.js), and without the script the server's own zone does, so it never stays at UTC unseen.
+        guess_timezone = "timezone" not in draft() and s.timezone == "UTC" and s.location is None
+        if guess_timezone and step == 7:
+            s = s.model_copy(update={"timezone": server_timezone() or s.timezone})
         race = race_type(s)
         context = {
             "step": step,
@@ -223,6 +235,8 @@ def install(
             "needs_password": not auth.has_password(),
             "rerun": store.is_set_up(),
             "min_password": MIN_PASSWORD_LENGTH,
+            "timezones": timezone_choices(s.timezone),
+            "guess_timezone": guess_timezone,
             **extra,
         }
         if step == SUMMARY:
@@ -343,8 +357,32 @@ def install(
         4: read_routine,
         5: read_facilities,
         6: read_activities,
-        7: lambda s, form, today, geocode: _valid(s, location_from_form(s, form, geocode)),
+        7: read_location,
     }
+
+
+def server_timezone() -> str | None:
+    """The server's own IANA time zone (``TZ``, or what ``/etc/localtime`` links to), when it names one."""
+    names = available_timezones()
+    zone = os.environ.get("TZ", "").removeprefix(":").strip()
+    if zone not in names:
+        try:
+            zone = str(Path("/etc/localtime").resolve()).partition("/zoneinfo/")[2]
+        except OSError:
+            return None
+    return zone if zone in names else None
+
+
+def read_location(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
+    """Step 7. The time zone field is the athlete's (or their browser's) choice when no town is set; a newly
+    found town sets its own time zone over it."""
+    from .app import location_from_form
+
+    chosen = str(form.get("timezone") or "").strip()
+    if chosen:
+        s = _valid(s, {"timezone": chosen})
+    fields = {k: v for k, v in form.items() if k != "timezone"}
+    return _valid(s, location_from_form(s, fields, geocode))
 
 
 def _valid(current: Settings, update: dict) -> Settings:
