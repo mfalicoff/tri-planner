@@ -17,7 +17,7 @@ from tri_planner.scheduler import ScheduleRequest, _options
 from tri_planner.service import solve_week
 from tri_planner.settings import Facility, FacilityHours, Location, Settings, TimeRange, parse_ranges
 from tri_planner.store import Store
-from tri_planner.weather import Condition, Forecast, hour_weather, parse_open_meteo, span_weather
+from tri_planner.weather import Condition, Forecast, format_span, hour_weather, parse_open_meteo, span_weather
 
 MAY = date(2027, 5, 10)  # a Monday, in the months rides go outdoors
 PLACE = Location(name="Testville", latitude=10.0, longitude=20.0)
@@ -322,3 +322,13 @@ def test_settings_show_the_weather_source(weather_client):
     c.post("/api/jobs/forecast/run")
     section = c.get("/settings").text.split('id="weather"')[1].split("</section>")[0]
     assert "Working" in section
+
+
+def test_a_span_that_is_one_moment_says_at_that_time():
+    # A commute leg's forecast within one hour: "at 8:15", never "8:15–8:15".
+    settings = located()
+    hours = hour_weather(settings, forecast(bad={(MAY, 8): RAIN}), MAY, MAY)
+    assert span_weather(hours, 0, 8 * 60 + 15, 8 * 60 + 15).reason == "Rain forecast at 8:15."
+    assert span_weather(hours, 0, 8 * 60 + 15, 8 * 60 + 55).reason == "Rain forecast 8:15–8:55."
+    assert format_span(time(8, 15), time(8, 15)) == "at 8:15"
+    assert format_span(time(8), time(9)) == "8:00–9:00"

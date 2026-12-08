@@ -297,7 +297,14 @@ class SpanWeather:
         """For example "Freezing rain forecast 6:00–9:00."."""
         if self.condition is None or self.first is None or self.last is None:
             return None
-        return f"{CONDITION_WORDS[self.condition]} forecast {format_clock(self.first)}–{format_clock(self.last)}."
+        return f"{CONDITION_WORDS[self.condition]} forecast {format_span(self.first, self.last)}."
+
+
+def format_span(first: time, last: time) -> str:
+    """ "6:00–9:00", or "at 8:15" when the span is a single moment."""
+    if first == last:
+        return f"at {format_clock(first)}"
+    return f"{format_clock(first)}–{format_clock(last)}"
 
 
 def _hours_in(forecast: Forecast, settings: Settings, day: date, start: time, end: time) -> list[tuple[datetime, Hour]]:
@@ -636,7 +643,7 @@ def session_forecast(settings: Settings, forecast: Forecast | None, d: date, win
     if worst is not None:
         # The forecast hours that cross a limit, whole hours as the week's day header shows them.
         bad = [at for at, h in timed if hour_condition(settings, h) is not None]
-        span = f"{format_clock(bad[0].time())}–{format_clock((bad[-1] + timedelta(hours=1)).time())}"
+        span = format_span(bad[0].time(), (bad[-1] + timedelta(hours=1)).time())
         warning = f"{CONDITION_WORDS[worst]} forecast {span}" + (f", {coldest}" if coldest else "")
         line.insert(0, f"{CONDITION_WORDS[worst]} forecast {span}")
     days_out = (d - today).days

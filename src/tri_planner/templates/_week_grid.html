@@ -55,7 +55,7 @@
 {%- endmacro %}
 
 {% macro card_menu(key, href, label) -%}
-<details class="card-more" data-key="{{ key }}"><summary class="more" aria-label="{{ label }}'s menu"><i class="i i-more" aria-hidden="true"></i></summary>
+<details class="card-more" data-key="{{ key }}"><summary class="more" aria-label="Menu for {{ label }}"><i class="i i-more" aria-hidden="true"></i></summary>
   <div class="menu" role="menu">{% if href %}<a role="menuitem" href="{{ href }}"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a>{% endif %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?move={{ key|urlencode }}#move"><i class="i i-move" aria-hidden="true"></i>Move…</a></div>
 </details>
 {%- endmacro %}
@@ -74,7 +74,7 @@
       {%- if loop.index0 in away_days %}<span class="away-tag"><i class="i i-away" aria-hidden="true"></i>Away</span>
       {%- elif editor and editor.away and marks is none %}<span class="away-tag preview-tag"><i class="i i-away" aria-hidden="true"></i>Away</span>{% endif %}
       {%- if loop.index0 >= first_open and marks is none %}{% set base = "/week/" ~ week.start.isoformat() %}
-      <details class="day-more"><summary class="more" aria-label="{{ day_full[loop.index0] }}'s menu"><i class="i i-more" aria-hidden="true"></i></summary>
+      <details class="day-more"><summary class="more" aria-label="Menu for {{ day_full[loop.index0] }}"><i class="i i-more" aria-hidden="true"></i></summary>
         <div class="menu" role="menu"><a role="menuitem" href="{{ base }}?edit={{ loop.index0 }}#editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="{{ base }}?edit={{ loop.index0 }}&amp;block=1#editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="{{ base }}?edit={{ loop.index0 }}&amp;away=1#editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
       </details>{% endif %}</th>{% endfor %}
     </tr>
@@ -160,7 +160,7 @@
       {%- if r %}<span class="cluster small muted" title="{{ r.title }}. {{ r.reason }}"><span class="dot dot-{{ r.level.value }}" aria-hidden="true"></span>{{ r.level.value|capitalize }}</span>
       {%- elif f %}<span class="forecast{% if f.bad %} bad{% endif %}"><i class="i i-{{ f.icon }}" aria-hidden="true"></i>{{ f.phone }}</span>{% endif %}
       {%- if d >= first_open and marks is none and menus %}{% set base = "/week/" ~ week.start.isoformat() %}
-      <details class="day-more"><summary class="more" aria-label="{{ day_full[d] }}'s menu"><i class="i i-more" aria-hidden="true"></i></summary>
+      <details class="day-more"><summary class="more" aria-label="Menu for {{ day_full[d] }}"><i class="i i-more" aria-hidden="true"></i></summary>
         <div class="menu" role="menu"><a role="menuitem" href="{{ base }}?edit={{ d }}#sheet-editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="{{ base }}?edit={{ d }}&amp;block=1#sheet-editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="{{ base }}?edit={{ d }}&amp;away=1#sheet-editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
       </details>{% endif %}</span>
     </div>

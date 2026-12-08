@@ -99,10 +99,10 @@ def _passwords(page) -> None:
 
 def _thursday_menu(page) -> None:
     if page.viewport_size["width"] < 900:
-        page.click('.days summary[aria-label="Thursday\'s menu"]')
+        page.click('.days summary[aria-label="Menu for Thursday"]')
         return
     page.hover(".week-grid thead th:nth-child(5)")
-    page.click('.week-grid summary[aria-label="Thursday\'s menu"]')
+    page.click('.week-grid summary[aria-label="Menu for Thursday"]')
 
 
 def _thursday_edit(page) -> None:
