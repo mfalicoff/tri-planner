@@ -380,3 +380,19 @@ def test_fuelling_on_today_and_on_a_long_sessions_details(tmp_path):
 def test_no_fuelling_card_without_a_weight(tmp_path):
     with client_on(tmp_path, date(2027, 1, 6)) as c:
         assert "Fuelling today" not in c.get("/today").text
+
+
+def test_stored_readiness_does_not_ask_for_garmin(tmp_path):
+    # Readiness from synced data, with no key saved (an import, or a key removed): the page reads it, and the
+    # Readiness card doesn't say it needs Garmin.
+    today = date(2027, 1, 6)
+    app = create_app(tmp_path / "r.db", today=lambda: today)
+    store = app.state.store
+    for i in range(1, 29):
+        store.save_health(HealthDay("garmin", today - timedelta(days=i), (58.0, 66.0)[i % 2], 27000, 80, 50, 80, 20))
+    store.save_health(HealthDay("garmin", today, 40.0, 3 * 3600, 95, 10, 80, 20))
+    readiness.refresh(store, today - timedelta(days=7), today)
+    view = today_view(store, today)
+    assert view["readiness"].level is not None and not view["needs_garmin"]
+    with sign_in(TestClient(app)) as c:
+        assert "Needs Garmin" not in c.get("/today").text

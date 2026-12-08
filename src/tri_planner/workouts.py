@@ -1113,8 +1113,9 @@ def _at(words: str) -> str:
 
 
 def per_repeat(step: Step, settings: Settings, effort: RaceEffort) -> str:
-    """A hard swim repeat's time from its pace: "3:40–3:50 per 200 m"; empty for easier swims and other sports."""
-    if step.sport is not Sport.SWIM or not step.distance_m or step.target is None:
+    """A hard swim repeat's time from its pace: "3:40–3:50 per 200 m"; empty for easier swims, other sports and
+    100 m repeats, whose time is the pace itself."""
+    if step.sport is not Sport.SWIM or step.distance_m in (None, 0, 100) or step.target is None:
         return ""
     if not step.target.race and step.target.low < 3:
         return ""

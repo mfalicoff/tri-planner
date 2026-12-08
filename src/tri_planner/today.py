@@ -336,7 +336,7 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
         "slots": [],
         "rest": False,
         "missed": [],
-        "readiness": readiness.for_day(store, today),
+        "readiness": (ready := readiness.for_day(store, today)),
         "fuel": None,
         "fuel_note": "",
         "tomorrow": [],
@@ -348,7 +348,8 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
         "made_easy": False,
         "during_what": "training",
         "sources_hint": no_sources(store) and store.state(SOURCES_HINT_DISMISSED) is None,
-        "needs_garmin": store.saved_secret(garmin.KEY_NAME) is None,
+        # Readiness stored from synced data counts even without a saved key: the card reads it, not the key.
+        "needs_garmin": store.saved_secret(garmin.KEY_NAME) is None and (ready is None or ready.level is None),
         "weight_from_settings": False,
     }
     if found is None:

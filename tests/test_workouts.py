@@ -257,3 +257,18 @@ def test_a_swim_too_short_for_its_set_holds_its_intensity(name, minutes):
 def test_a_short_swim_still_fits_in_metres():
     w = workout("Short swim", Sport.SWIM, Intensity.EASY, 8, 112)
     assert [s.distance_m for s in w.steps] == [100, 200, 50] and w.total_seconds == 8 * 60
+
+
+def test_a_100_m_repeat_gives_its_pace_once():
+    # On 100 m repeats the repeat's time is the pace: "1:50–1:55 /100 m", not that twice over.
+    from dataclasses import replace
+
+    from tri_planner.workouts import Workout
+
+    settings = Settings(**ATHLETE)
+    base = workout("Threshold intervals (CSS)", Sport.SWIM, Intensity.HARD, 60, 112)
+    steps = tuple(replace(s, distance_m=100, repeats=6) if s.part is Part.MAIN else s for s in base.steps)
+    d = describe(Workout(steps), Sport.SWIM, settings)
+    main = next(s for s in d.steps if s.main)
+    assert main.target == "1:50–1:55 /100 m"
+    assert "per 100 m" not in d.summary and d.summary.startswith("6 × 100 m at CSS: 1:50–1:55 /100 m,")
