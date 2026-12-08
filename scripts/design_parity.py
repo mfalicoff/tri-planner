@@ -8,7 +8,8 @@
 For each screen and state in docs/design/screens/ (the renders in docs/design/renders/), STATES says which
 scenario of scripts/design_scenario.py the app is seeded with and which page shows it. The app runs in this
 process on a free port, with a throwaway database and its clock frozen at the scenario's date, and Chromium
-captures the page at the design's widths (390 px at 2x, 1280 px) in light and dark, like docs/design/render.py.
+captures the page at the design's widths (390 px at 2x, 1280 px, or the wide widths a state names) in light and
+dark, like docs/design/render.py.
 
 Each capture is compared with its render: both are padded to the same size, softened a little so
 anti-aliasing doesn't count, and the share of pixels that differ clearly is the difference. docs/design/parity.json
@@ -53,7 +54,6 @@ import render as design_render  # noqa: E402  docs/design/render.py: screens, wi
 
 WIDTHS = design_render.WIDTHS
 APPEARANCES = design_render.APPEARANCES
-VARIANTS = [f"{w}-{a}" for w in WIDTHS for a in APPEARANCES]
 VERDICTS = ("matches", "deviates", "accepted", "not-built")
 # A pixel differs when a channel moves more than this (of 255) after softening.
 PIXEL_THRESHOLD = 40
@@ -72,6 +72,15 @@ class State:
     @property
     def key(self) -> str:
         return f"{self.screen}/{self.state}"
+
+    @property
+    def widths(self) -> tuple[str, ...]:
+        """The widths its design is drawn at: phone and desktop, or the wide ones the state names."""
+        return design_render.state_widths()[(self.screen, self.state)]
+
+    @property
+    def variants(self) -> list[str]:
+        return [f"{w}-{a}" for w in self.widths for a in APPEARANCES]
 
 
 def _wrong_password(page) -> None:
@@ -328,6 +337,9 @@ def capture(states: list[State], out: Path) -> dict[str, Path]:
                 design_scenario.seed(db, name)
                 with _Server(db) as base:
                     for width, size in WIDTHS.items():
+                        at_width = [s for s in group if width in s.widths]
+                        if not at_width:
+                            continue
                         for appearance in APPEARANCES:
                             context = browser.new_context(
                                 viewport={"width": size["width"], "height": size["height"]},
@@ -339,7 +351,7 @@ def capture(states: list[State], out: Path) -> dict[str, Path]:
                             )
                             page = context.new_page()
                             signed_in = False
-                            for s in group:
+                            for s in at_width:
                                 if s.screen not in SIGNED_OUT and scenario.set_up and not signed_in:
                                     page.goto(f"{base}/sign-in")
                                     page.fill("input[name=password]", design_scenario.PASSWORD)
@@ -413,7 +425,7 @@ def measure(states: list[State], out: Path) -> dict[str, dict[str, float]]:
     shots = capture(states, out)
     results: dict[str, dict[str, float]] = {}
     for s in states:
-        for variant in VARIANTS:
+        for variant in s.variants:
             width, appearance = variant.split("-")
             app = shots[f"{s.key}/{variant}"]
             render = design_render.render_path(s.screen, s.state, width, appearance)
