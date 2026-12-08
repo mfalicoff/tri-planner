@@ -117,6 +117,7 @@ from .service import (
     done_minutes_by_week,
     ensure_solved,
     undo,
+    unmeasured_reason,
     week_schedule,
     with_starting_volume,
 )
@@ -939,6 +940,7 @@ def create_app(
                 "format_clock": format_clock,
                 "thresholds": threshold_fields(settings),
                 "thresholds_note": thresholds_note(settings, weeks),
+                "starting_hint": starting_hint(store, settings, today()),
                 "test_results": test_results_view(settings, threshold_tests.latest(store, weeks, today())),
                 "zones": zones(settings),
                 "deleted": deleted,
@@ -1700,6 +1702,19 @@ def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str
         "notes": notes,
         "choices": choices,
     }
+
+
+def starting_hint(store: Store, settings: Settings, today: date) -> str:
+    """Settings' line on the measured starting fitness: the figure (with the week it applies from, if the plan had
+    already started), or why there is none (`service.unmeasured_reason`)."""
+    volume = settings.starting_volume
+    if volume is None:
+        return unmeasured_reason(store, settings, today)
+    hint = f"Measured from your synced training: {volume.hours:g} h a week"
+    hint += f", {volume.other_hours:g} h of it other cardio at a reduced weight." if volume.other_hours else "."
+    if volume.before > monday_of(settings.plan_start):
+        hint += f" The weeks from {volume.before:%b %-d} on start from it."
+    return hint
 
 
 def starting_note(settings: Settings, weeks: list) -> str | None:
