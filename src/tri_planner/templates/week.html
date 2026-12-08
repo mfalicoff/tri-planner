@@ -39,7 +39,12 @@
 {% endif %}
 {% if moving %}{% include "_move_panel.html" %}{% endif %}
 {% if editor %}
+{% if editor.away %}
+<script src="/static/week-away.js" defer></script>
+<div class="banner banner-info drag-hint desktop-only away-banner"><i class="i i-away" aria-hidden="true"></i><div class="banner-body"><strong>Away from home {{ editor.away.days_name }}</strong><span>Only {{ "these days" if editor.away['from'] != editor.away.to else "this day" }} of this week change{{ "" if editor.away['from'] != editor.away.to else "s" }}. Your usual weekly routine and facilities stay in Settings.</span></div></div>
+{% else %}
 <div class="banner banner-info drag-hint desktop-only"><i class="i i-edit" aria-hidden="true"></i><div class="banner-body"><strong>Changing {{ editor.name }}'s windows for this week</strong><span>Only {{ day_title(dates[editor.day]) }} changes. Your usual weekly routine stays in Settings.</span></div></div>
+{% endif %}
 <div class="phone-only">{% with editor_px = "sheet-" %}{% include "_window_editor.html" %}{% endwith %}</div>
 {% endif %}
 {% if drag and not unplanned %}
@@ -55,10 +60,11 @@
 {% if draft %}<h2 class="grid-title">This week</h2>{% endif %}
 <div class="desktop-only">{{ week_table(grid, schedule, drop=not draft, menus=not draft) }}</div>
 {% if editor %}
-{% elif changed_days and not draft %}
+{% elif (changed_days or away_days) and not draft %}
 <div class="legend desktop-only" aria-hidden="true">
   <span><span class="swatch moved"></span>changed by the app, with the reason under Changes</span>
-  <span><i class="i i-edit"></i> windows changed for this week only</span>
+  {% if away_days %}<span><i class="i i-away"></i> away this week: only what's there</span>{% endif %}
+  {% if changed_days %}<span><i class="i i-edit"></i> windows changed for this week only</span>{% endif %}
 </div>
 {% elif not draft %}<div class="legend desktop-only" aria-hidden="true">
   <span><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span>

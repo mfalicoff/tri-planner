@@ -1,14 +1,31 @@
-{# A day's windows for this week only (docs/design/screens/week.html: day-menu, edit-windows). Context: editor
-   (`app.window_editor`), week, format_clock. Remove and Restore toggle a checkbox; Save posts the whole day. #}
-{% set e = editor %}{% set px = editor_px|default("") %}
-<form class="win-editor{% if px %} win-sheet{% endif %}" id="{{ px }}editor" method="post" action="/week/{{ week.start.isoformat() }}/windows/{{ e.day }}" aria-labelledby="{{ px }}we-h">
-  <div><h3 id="{{ px }}we-h">{{ e.name }}'s windows</h3><p class="xsmall muted">This week only. Your usual windows stay in <a href="/settings#routine">Settings</a>.</p></div>
+{# A day's windows for this week only (docs/design/screens/week.html: day-menu, edit-windows, away). Context: editor
+   (`app.window_editor`, with `away` from `app.away_editor` on a day away or from Away from home…), week,
+   format_clock. Remove and Restore toggle a checkbox; Save posts the whole day, or with Away the days away. #}
+{% set e = editor %}{% set px = editor_px|default("") %}{% set a = e.away %}
+<form class="win-editor{% if px %} win-sheet{% endif %}" id="{{ px }}editor" method="post" action="/week/{{ week.start.isoformat() }}/{{ 'away' if a else 'windows' }}/{{ e.day }}" aria-labelledby="{{ px }}we-h">
+  <div><h3 id="{{ px }}we-h">{% if a and px %}Away from home{% else %}{{ e.name }}'s windows{% endif %}</h3><p class="{{ 'small' if px else 'xsmall' }} muted">This week only. Your usual windows{% if a %} and facilities{% endif %} stay in <a href="/settings#routine">Settings</a>.</p></div>
+  {% if a %}
+  <div class="we-away">
+    <label class="switch-row"><span><i class="i i-away" aria-hidden="true"></i>Away from home</span><input type="checkbox" class="switch" role="switch" name="away" value="1" checked aria-label="Away from home"></label>
+    <div class="field"><span class="label">Days</span><div class="input-group">
+      <select class="select" name="from" aria-label="From">{% for d in a.starts %}<option value="{{ d }}" data-short="{{ DAY_NAMES[d] }}" data-full="{{ day_full[d] }}"{% if d == a['from'] %} selected{% endif %}>{{ day_option(d, px) }}</option>{% endfor %}</select><span class="unit">to</span>
+      <select class="select" name="to" aria-label="To">{% for d in a.ends %}<option value="{{ d }}" data-short="{{ DAY_NAMES[d] }}" data-full="{{ day_full[d] }}"{% if d == a.to %} selected{% endif %}>{{ day_option(d, px) }}</option>{% endfor %}</select>
+    </div></div>
+    <div class="field"><span class="label">What's there</span>
+      <div class="chips" role="group" aria-label="What's there">
+        {% for thing, label in a.things %}<label class="chip"><input type="checkbox" class="sr-only" name="there_{{ thing.value }}" value="1"{% if thing in a.there %} checked{% endif %}><i class="i i-{{ away_icons[thing.value] }}" aria-hidden="true"></i>{{ label }}</label>{% endfor %}
+      </div>
+      <span class="hint">Your pool, gym and trainer at home aren't there. Pick nothing for no training.</span>
+    </div>
+  </div>
+  <span class="we-group">Windows {{ a.group }}</span>
+  {% endif %}
   {% for r in e.rows %}{% set w = r.window %}{% set i = loop.index0 %}
   <div class="we-win">
     <input type="checkbox" class="sr-only we-removed" id="{{ px }}w-{{ i }}-removed" name="w_{{ i }}_removed"{% if r.removed %} checked{% endif %}>
     <div class="spread"><span class="name">{{ w.name }}</span><label class="btn btn-sm btn-quiet we-remove" for="{{ px }}w-{{ i }}-removed"><i class="i i-trash" aria-hidden="true"></i>Remove</label><label class="btn btn-sm btn-quiet we-restore" for="{{ px }}w-{{ i }}-removed"><i class="i i-undo" aria-hidden="true"></i>Restore</label></div>
     <input type="hidden" name="w_{{ i }}_name" value="{{ w.name }}">
-    <span class="was we-gone">{{ w }} · removed this week</span>
+    <span class="was we-gone">{{ w }} · removed {{ 'while away' if a else 'this week' }}</span>
     <div class="input-group we-times"><input class="input time" name="w_{{ i }}_start" value="{{ format_clock(w.start) }}" inputmode="numeric" aria-label="{{ w.name }} from"><span class="unit">to</span><input class="input time" name="w_{{ i }}_end" value="{{ format_clock(w.end) }}" inputmode="numeric" aria-label="{{ w.name }} to"></div>
     {% if r.usual and (r.usual.start, r.usual.end) != (w.start, w.end) %}<span class="was we-times">Usually {{ r.usual }}</span>{% endif %}
     {% for j, b in r.blocked %}
@@ -27,6 +44,7 @@
     <summary class="btn btn-sm btn-quiet"><i class="i i-plus" aria-hidden="true"></i>Add a window</summary>
     <div class="input-group"><input class="input name" name="new_name" placeholder="Name" aria-label="Name of the new window"><input class="input time" name="new_start" placeholder="12:00" inputmode="numeric" aria-label="New window from"><span class="unit">to</span><input class="input time" name="new_end" placeholder="13:00" inputmode="numeric" aria-label="New window to"></div>
   </details>
-  <p class="we-note"><i class="i i-info" aria-hidden="true"></i><span>Blocking the start or end of a window changes its times. A block in the middle stays blocked time.</span></p>
+  {% if a %}<p class="we-note"><i class="i i-move" aria-hidden="true"></i><span>Sessions that need the pool, a gym or the trainer move to days at home, or become what's there: a run, body-weight strength. No commute on days away.</span></p>
+  {% else %}<p class="we-note"><i class="i i-info" aria-hidden="true"></i><span>Blocking the start or end of a window changes its times. A block in the middle stays blocked time.</span></p>{% endif %}
   <div class="we-actions"><button class="btn btn-sm btn-primary">Save for this week</button><a class="btn btn-sm" href="/week/{{ week.start.isoformat() }}">Cancel</a></div>
 </form>

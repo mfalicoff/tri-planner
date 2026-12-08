@@ -103,6 +103,19 @@ def _thursday_edit(page) -> None:
     page.fill(f"{editor} input[name=w_1_start]", "19:00")
 
 
+def _wednesday_away(page) -> None:
+    """Away from home Wednesday to Friday, with running outdoors and a treadmill: the usual windows removed and a
+    Hotel window 6:00–7:00 added, in the grid on desktop and the sheet on phone."""
+    editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".week-grid .win-editor"
+    page.select_option(f"{editor} select[name=to]", "4")
+    for name in ("there_run_outdoors", "there_treadmill", "w_0_removed", "w_1_removed"):
+        page.evaluate(f"document.querySelector('{editor} input[name={name}]').checked = true")
+    page.evaluate(f"document.querySelector('{editor} .we-add').open = true")
+    page.fill(f"{editor} input[name=new_name]", "Hotel")
+    page.fill(f"{editor} input[name=new_start]", "6:00")
+    page.fill(f"{editor} input[name=new_end]", "7:00")
+
+
 def _drag_strength(page) -> None:
     """Pick up Wednesday's strength and hold it over Thursday morning, after the swim (the desktop grid); on phone,
     open its menu on the day list."""
@@ -137,6 +150,7 @@ STATES = [
     State("week", "day-menu", "base", W13, _thursday_menu),
     State("week", "edit-windows", "base", f"{W13}?edit=3", _thursday_edit),
     State("week", "windows-changed", "windows-changed", W13),
+    State("week", "away", "base", f"{W13}?edit=2&away=1", _wednesday_away),
     State("week", "drag", "base", W13, _drag_strength),
     State("week", "move", "base", f"{W13}?move=s:strength-2&day=3"),
     State("week", "draft", "draft", W13),

@@ -4,7 +4,7 @@
   <div class="card-head"><h3 id="changes-h">Changes the app made</h3></div>
   {% for c in window_changes %}
     <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div><div class="muted">{{ c.why }}</div></div>
-      <form method="post" action="/week/{{ week.start.isoformat() }}/windows/{{ c.day }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form></div>
+      <form method="post" action="/week/{{ week.start.isoformat() }}/{{ 'away' if c.away else 'windows' }}/{{ c.day }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form></div>
   {% endfor %}
   {% for c in applied_rows %}
     <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div><div class="muted">{{ c.why }}</div></div>
@@ -43,6 +43,8 @@
           <input type="hidden" name="activity" value="{{ r.o.activity }}"><input type="hidden" name="weekday" value="{{ r.o.weekday }}"><input type="hidden" name="start" value="{{ format_clock(r.o.start) }}">
           <button class="btn btn-sm">Restore</button>
         </form>
+      {% elif r.kind == "away" %}
+        <a class="btn btn-sm" href="{{ base }}?edit={{ r.day }}&amp;away=1#editor">Change</a>
       {% elif r.kind == "windows" %}
         <a class="btn btn-sm" href="{{ base }}?edit={{ r.day }}#editor">Change</a>
       {% else %}

@@ -231,6 +231,51 @@ class AppliedDraft(BaseModel):
     back: list[Keep] = Field(default_factory=list)
 
 
+class AwayThing(StrEnum):
+    """What there is on days away from home: the home facilities and equipment in Settings don't count there."""
+
+    RUN_OUTDOORS = "run_outdoors"
+    TREADMILL = "treadmill"
+    GYM = "gym"
+    POOL = "pool"
+    INDOOR_BIKE = "indoor_bike"
+    BIKE = "bike"
+
+
+# The Week page's words for each, in the editor's order.
+AWAY_LABELS = {
+    AwayThing.RUN_OUTDOORS: "Running outdoors",
+    AwayThing.TREADMILL: "Treadmill",
+    AwayThing.GYM: "Gym",
+    AwayThing.POOL: "Pool",
+    AwayThing.INDOOR_BIKE: "Indoor bike",
+    AwayThing.BIKE: "Your bike",
+}
+
+
+class Away(BaseModel):
+    """Days of one week away from home (consecutive weekdays, Monday 0), and what there is there. Their windows
+    this week are in `WeekEdits.windows`, like any day's."""
+
+    days: list[int]
+    there: list[AwayThing] = Field(default_factory=list)
+
+    @field_validator("days")
+    @classmethod
+    def _days(cls, value: list[int]) -> list[int]:
+        days = sorted({d for d in value if 0 <= d <= 6})
+        if not days:
+            raise ValueError("an away needs a day")
+        if days != list(range(days[0], days[-1] + 1)):
+            raise ValueError("away days follow each other")
+        return days
+
+    @field_validator("there")
+    @classmethod
+    def _there(cls, value: list[AwayThing]) -> list[AwayThing]:
+        return [t for t in AwayThing if t in value]
+
+
 class WeekEdits(BaseModel):
     """Changes to one week. `activities` replaces the usual week's other activities when set.
 
@@ -251,11 +296,23 @@ class WeekEdits(BaseModel):
     applied: list[AppliedDraft] = Field(default_factory=list)
     # Days this week the athlete skipped the commute: their sessions go whole into a window.
     commute_off: list[int] = Field(default_factory=list)
+    # Days away from home this week, each with what there is there (`Away`).
+    away: list[Away] = Field(default_factory=list)
 
     @field_validator("windows")
     @classmethod
     def _ordered_windows(cls, value: dict[int, list[Window]]) -> dict[int, list[Window]]:
         return {d: check_windows(w) for d, w in sorted(value.items()) if 0 <= d <= 6}
+
+    def away_on(self, day: int) -> Away | None:
+        return next((a for a in self.away if day in a.days), None)
+
+    def away_days(self) -> set[int]:
+        return {d for a in self.away for d in a.days}
+
+    def no_commute(self) -> set[int]:
+        """Days without a commute this week: skipped by the athlete, or away from home."""
+        return set(self.commute_off) | self.away_days()
 
     def active(self, kind: ChangeKind | None = None) -> list[Change]:
         return [c for c in self.changes if not c.undone and (kind is None or c.kind is kind)]
@@ -508,7 +565,7 @@ def plan_week(
         retried={sid for sid in retries if sid not in locked and sid not in kept and sid not in drags},
         recover_days={d for d in (recover_days or set()) if d >= first_open},
         changeover=settings.changeover_minutes,
-        commute_off=set(edits.commute_off) if edits else set(),
+        commute_off=edits.no_commute() if edits else set(),
     )
     schedule = solve(settings, request)
     if last_solve is not None:

@@ -81,7 +81,7 @@
   "week/day-menu": {"verdict": "deviates", "note": "The day's menu (…) on the desktop grid and the phone list. The designs draw Thursday alone on phone and no legend or panels on desktop.", "difference": {"phone-light": 10.37, "phone-dark": 10.34, "desktop-light": 3.22, "desktop-dark": 3.7}},
   "week/edit-windows": {"verdict": "deviates", "note": "The day's windows in the grid on desktop and a sheet on phone, the rest of the page set aside. The designs' editor notes and the week as week/default.", "difference": {"phone-light": 12.15, "phone-dark": 12.02, "desktop-light": 7.13, "desktop-dark": 6.97}},
   "week/windows-changed": {"verdict": "deviates", "note": "The change with its Moved and Shorter marks, Windows this week on the day, the change legend and one row under Changes with Undo. Differs as week/default does; the phone design draws the changed days only.", "difference": {"phone-light": 12.03, "phone-dark": 12.19, "desktop-light": 5.1, "desktop-dark": 4.95}},
-  "week/away": {"verdict": "not-built", "note": "Away from home in the day's editor: the days, what's there and the windows while away. Built with the away days."},
+  "week/away": {"verdict": "deviates", "note": "Away from home in the day's editor: the days, what's there and the windows while away. Built with the away days.", "difference": {"phone-light": 12.91, "phone-dark": 12.97, "desktop-light": 7.55, "desktop-dark": 7.39}},
   "week/away-week": {"verdict": "not-built", "note": "The week after marking days away: Away on the days, the one-week window only on its days, sessions moved home or swapped, each change with Undo. Built with the away days."}
  }
 }
