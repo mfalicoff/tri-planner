@@ -544,16 +544,22 @@ def create_app(
         done = drafts.done_sessions(store, active, now)
         things = drafts.movables(settings, active, active_edits, found[0] if found else None, first_open, done)
         gap = settings.changeover_minutes
+        held = drafts.holds(store, week, now, active, found[0] if found else None)
         drag = {}
         for key, thing in things.items():
-            found_targets = drafts.targets(settings, active, windows, thing, first_open, gap, opens, edits.away_map())
+            found_targets = drafts.targets(
+                settings, active, windows, thing, first_open, gap, opens, edits.away_map(), held
+            )
             drag[key] = {
                 "name": thing.name,
                 "targets": {
                     f"{t.day}|{t.window.name}": {
                         "ok": t.ok,
                         "reason": t.reason,
-                        "slots": [{"p": sl.position, "label": sl.label, "times": sl.times} for sl in t.slots],
+                        "slots": [
+                            {"p": sl.position, "label": sl.label, "times": sl.times, "light": sl.light}
+                            for sl in t.slots
+                        ],
                     }
                     for t in found_targets
                 },
@@ -572,7 +578,7 @@ def create_app(
                 settings,
                 week,
                 things[key],
-                drafts.targets(settings, active, windows, things[key], first_open, gap, opens, edits.away_map()),
+                drafts.targets(settings, active, windows, things[key], first_open, gap, opens, edits.away_map(), held),
                 params.get("day"),
                 first_open,
             )
@@ -1717,7 +1723,7 @@ def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str
             label = (
                 t.window.name if sl.label == t.window.name else f"{t.window.name}, {sl.label[:1].lower()}{sl.label[1:]}"
             )
-            detail = sl.times + (f" · {sl.shifts}" if sl.shifts else "")
+            detail = " · ".join(x for x in (sl.times, sl.shifts, sl.light) if x)
             current = thing.day == t.day and thing.start == sl.start
             choices.append(
                 {"ok": True, "what": label, "detail": detail, "value": f"{t.window.name}|{sl.position}", "now": current}
