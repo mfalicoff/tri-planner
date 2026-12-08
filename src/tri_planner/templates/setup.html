@@ -92,7 +92,7 @@
   <p class="lead">Pick the pattern closest to your week, then set the times. The plan puts sessions inside these windows. You can change single days later in Settings.</p>
   <div class="card">
     <input type="hidden" name="rt" value="1">
-    <input type="hidden" name="rt_pattern_was" value="{{ routine.pattern }}">
+    <input type="hidden" name="rt_pattern_was" id="rt-pattern-was" value="{{ routine.pattern }}">
     <fieldset class="field"><legend class="label">Your usual week</legend>
       <div class="patterns">
         {% for p in routine.patterns %}
@@ -101,7 +101,7 @@
       </div>
     </fieldset>
     {% for g in routine.groups %}
-    <div class="field"><span class="label">{{ g.label }}</span>
+    <div class="field"><span class="label">{{ g.label }}</span><input type="hidden" name="rt_{{ g.key }}_shown" value="1">
       <div class="win-list" id="rt-{{ g.key }}">{{ setup_rows(g.windows) }}</div>
     </div>
     {% endfor %}

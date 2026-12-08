@@ -93,9 +93,12 @@
     place.addEventListener("input", shown);
   }
 
-  // Step 4: a pattern fills in its windows.
+  // Step 4: a pattern fills in its windows. The page now shows that pattern's times, so the server reads the
+  // times on screen (typed over or not) instead of starting again from the pattern.
+  const patternWas = document.getElementById("rt-pattern-was");
   for (const radio of form.querySelectorAll('input[name="rt_pattern"]')) {
     radio.addEventListener("change", () => {
+      if (patternWas) patternWas.value = radio.value;
       for (const group of ["wd", "we"]) {
         const list = document.getElementById(`rt-${group}`);
         const template = document.getElementById(`pattern-${radio.value}-${group}`);

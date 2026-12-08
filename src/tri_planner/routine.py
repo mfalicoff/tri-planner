@@ -217,19 +217,28 @@ def _window(form, row: str, where: str) -> Window:
     return Window(name=name[:30], start=start, end=end)
 
 
+def pattern_switched(form) -> bool:
+    """Whether the setup's form picked another pattern than the page was drawn with, so its times are stale."""
+    pattern = str(form.get("rt_pattern") or "")
+    return pattern in PATTERNS and pattern != form.get("rt_pattern_was")
+
+
 def routine_from_form(current: Routine, form) -> Routine | None:
     """The routine as submitted, or None when the form has no routine.
 
     ``rt_mode`` picks how windows are set; switching to each day starts every day from its current windows.
     ``rt_remove`` (a row's prefix) drops a window, ``rt_use_group`` (a weekday) drops a day's own windows, and
-    ``rt_new_day`` adjusts a single day, starting from its group's windows. In the setup, ``rt_pattern`` starts
-    from a pattern when it changed (``rt_pattern_was``).
+    ``rt_new_day`` adjusts a single day, starting from its group's windows. ``rt_wd_shown`` and ``rt_we_shown`` mark
+    a group whose rows were on the page, so a group left with none (My own times) saves none.
+
+    In the setup, ``rt_pattern`` starts from a pattern when it changed since the page was drawn (``rt_pattern_was``):
+    the posted times are the old pattern's. The setup's script fills in a pattern's times on the page and moves
+    ``rt_pattern_was`` with it, so the times on screen, typed over or not, are the ones read.
     """
     if "rt" not in form:
         return None
-    pattern = str(form.get("rt_pattern") or "")
-    if pattern in PATTERNS and pattern != form.get("rt_pattern_was"):
-        return pattern_routine(pattern).model_copy(update={"days": current.days})
+    if pattern_switched(form):
+        return pattern_routine(str(form["rt_pattern"])).model_copy(update={"days": current.days})
     group = str(form.get("rt_new_group") or "")
     if group in ("wd", "we"):  # the setup's one Add a window row, for weekdays or weekends
         form = {**dict(form), **{f"rt_{group}_new_{k}": form.get(f"rt_new_{k}", "") for k in ("name", "start", "end")}}
@@ -237,12 +246,12 @@ def routine_from_form(current: Routine, form) -> Routine | None:
     removed = str(form.get("rt_remove") or "")
     weekdays = (
         _read_windows(form, "rt_wd", "Weekdays", removed)
-        if "rt_wd_0_start" in form or "rt_wd_new_start" in form
+        if "rt_wd_0_start" in form or "rt_wd_new_start" in form or "rt_wd_shown" in form
         else current.weekdays
     )
     weekends = (
         _read_windows(form, "rt_we", "Weekends", removed)
-        if "rt_we_0_start" in form or "rt_we_new_start" in form
+        if "rt_we_0_start" in form or "rt_we_new_start" in form or "rt_we_shown" in form
         else current.weekends
     )
     if current.mode is WindowMode.EVERY_DAY and "rt_we_0_start" not in form:
