@@ -61,9 +61,11 @@ def place(settings: Settings, p: Placement) -> tuple[str, str]:
     if sport is Sport.SWIM:
         return "Pool", "pool"
     if sport is Sport.STRENGTH:
-        return "Gym", "indoor"
+        return ("Your room" if p.session.swapped_from else "Gym"), "indoor"
     if not p.indoor:
         return "Outdoors", "outdoor"
+    if p.away:  # what is there on a day away from home
+        return ("Treadmill" if sport is Sport.RUN else "Indoor bike"), "indoor"
     if sport is Sport.RUN:
         return ("Treadmill" if settings.home_treadmill else "Indoors"), "indoor"
     return ("Indoor trainer" if settings.home_trainer else "Gym"), "indoor"

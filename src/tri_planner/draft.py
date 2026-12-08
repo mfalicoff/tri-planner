@@ -39,7 +39,7 @@ from .scheduler import (
     closed,
     day_conflict,
     minute_of,
-    place_ranges,
+    session_ranges,
     the,
 )
 from .service import actuals_for, after_week_edit, plan, solve_week
@@ -164,12 +164,15 @@ def _in_window(item: Item, w: Window) -> bool:
     return item.start < w.end and item.end > w.start
 
 
-def _fits(settings: Settings, thing: Movable, day: int, w: Window, earliest: int) -> int | None:
-    """The earliest start from ``earliest`` where the thing fits the window (and a pool, gym or track's hours)."""
+def _fits(
+    settings: Settings, thing: Movable, day: int, w: Window, earliest: int, away: dict | None = None
+) -> int | None:
+    """The earliest start from ``earliest`` where the thing fits the window (and a pool, gym or track's hours, or
+    what there is on a day ``away``)."""
     minutes = thing.minutes
     if thing.placement is not None:
         s = thing.placement.session
-        ranges = [r for indoor in (True, False) for r in place_ranges(settings, day, w.span, s.sport, indoor)]
+        ranges = [r for indoor in (True, False) for r in session_ranges(settings, away, s, day, w.span, indoor)]
     else:
         ranges = [w.span]
     best = None
@@ -182,7 +185,14 @@ def _fits(settings: Settings, thing: Movable, day: int, w: Window, earliest: int
 
 
 def slots(
-    settings: Settings, schedule: Schedule, thing: Movable, day: int, w: Window, gap: int, earliest: int = 0
+    settings: Settings,
+    schedule: Schedule,
+    thing: Movable,
+    day: int,
+    w: Window,
+    gap: int,
+    earliest: int = 0,
+    away: dict | None = None,
 ) -> list[Slot]:
     """Each place in the window the thing can go, before or after what is there, with what shifts to make room.
     Nothing starts before ``earliest`` (now, on today), and nothing goes before what has already started."""
@@ -204,7 +214,7 @@ def slots(
         ok = True
         for j, item in enumerate([*items[:k], None, *items[k:]]):
             if item is None:
-                new_start = _fits(settings, thing, day, w, max(cur, earliest))
+                new_start = _fits(settings, thing, day, w, max(cur, earliest), away)
                 if new_start is None:
                     ok = False
                     break
@@ -270,6 +280,7 @@ def targets(
     first_open: int,
     gap: int,
     opens: int = 0,
+    away: dict | None = None,
 ) -> list[Target]:
     """Every window of the week as a drop target for ``thing``. On the first open day (today, in the week under
     way) nothing starts before minute ``opens`` (`opens_at`): a window over by then is "Already over"."""
@@ -299,12 +310,12 @@ def targets(
             if conflict:
                 out.append(Target(day, w, False, conflict[:1].upper() + conflict[1:], conflict))
                 continue
-            shut = closed(settings, thing.placement.session, day, w) if thing.placement is not None else None
+            shut = closed(settings, thing.placement.session, day, w, away) if thing.placement is not None else None
             if shut:
                 out.append(Target(day, w, False, shut[:1].upper() + shut[1:], shut))
                 continue
-            found = slots(settings, schedule, thing, day, w, gap, earliest)
-            if not found and earliest and slots(settings, schedule, thing, day, w, gap):
+            found = slots(settings, schedule, thing, day, w, gap, earliest, away)
+            if not found and earliest and slots(settings, schedule, thing, day, w, gap, away=away):
                 long = f"too late: the {w} window ends at {format_clock(w.end)}"
                 out.append(Target(day, w, False, f"Too late for {thing.minutes} min", long))
                 continue
@@ -412,9 +423,12 @@ def target_list(store: Store, week: Week, today: date, key: str, opens: int = 0)
     thing = things.get(key)
     if thing is None:
         raise ValueError("that can't be moved")
-    windows = week_windows(settings, store.edits(week.start))
+    edits = store.edits(week.start)
+    windows = week_windows(settings, edits)
     first_open = first_open_day(week, today)
-    found = targets(settings, schedule, windows, thing, first_open, settings.changeover_minutes, opens)
+    found = targets(
+        settings, schedule, windows, thing, first_open, settings.changeover_minutes, opens, edits.away_map()
+    )
     return thing, found
 
 

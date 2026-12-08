@@ -47,6 +47,9 @@ DAY_MINUTES = 24 * 60
 # What it costs not to keep a session where the athlete put it in a draft week (`ScheduleRequest.pinned`): above
 # every soft-rule penalty Settings allows (50) and above dropping any one session, so only a hard rule stops it.
 DRAG_PIN = 100
+# Placing a session's version for a day away (a ride as a run, gym strength as body weight) instead of the session:
+# above moving a session home, below dropping it.
+SWAP_COST = 4
 # A long session starting at this minute of the day or later is late (`Penalties.long_late`).
 LATE = 12 * 60
 # The window name of a session the commute legs cover whole: it has no part in a training window.
@@ -217,6 +220,8 @@ class Placement:
     # "Moved" or "Shorter", and from what ("was 6:00", "was 60 min at 19:15").
     mark: str | None = None
     mark_from: str | None = None
+    # On a day away from home (`ScheduleRequest.away`): an indoor run or ride is on what is there.
+    away: bool = False
     # The commute legs the session is done on, in time order (`settings.Commute`). ``window``, ``start`` and
     # ``minutes`` are then the rest of it in a window that day; with no rest, ``window`` is `COMMUTE`, ``minutes`` 0
     # and ``start`` the first leg's.
@@ -378,8 +383,14 @@ class ScheduleRequest:
     # The athlete's commute (`Settings.commute` when not given; set `no_commute` to plan without one).
     commute: Commute | None = None
     no_commute: bool = False
-    # Days this week without a commute: skipped by the athlete.
+    # Days this week without a commute: skipped by the athlete, or away from home.
     commute_off: set[int] = field(default_factory=set)
+    # Days away from home, each with what there is there (`planner.AwayThing` values): the home facilities and
+    # equipment in Settings don't count on them.
+    away: dict[int, frozenset[str]] = field(default_factory=dict)
+    # A version of a session for the days away (`Session.swapped_from`), by session id: placed there instead of
+    # the session itself, at `SWAP_COST`.
+    swaps: dict[str, Session] = field(default_factory=dict)
 
     def the_commute(self, settings: Settings) -> Commute | None:
         if self.no_commute:
@@ -404,9 +415,22 @@ def _merged(ranges: list[TimeRange]) -> list[TimeRange]:
     return out
 
 
-def place_ranges(settings: Settings, day: int, span: TimeRange, sport: Sport, indoor: bool) -> list[TimeRange]:
+def place_ranges(
+    settings: Settings,
+    day: int,
+    span: TimeRange,
+    sport: Sport,
+    indoor: bool,
+    away: frozenset[str] | None = None,
+    body_weight: bool = False,
+) -> list[TimeRange]:
     """Where in ``span`` a session can happen: outdoors anywhere in it; at a pool, gym or track only while open;
-    at home (trainer, treadmill) anywhere. Empty: it can't happen there that way."""
+    at home (trainer, treadmill) anywhere. Empty: it can't happen there that way.
+
+    On a day ``away`` from home only what is there counts, at any time in the window: a pool, a gym, a treadmill,
+    an indoor bike, running outdoors, the athlete's own bike. Body-weight strength needs nothing."""
+    if away is not None:
+        return [span] if _away_can(away, sport, indoor, body_weight) else []
     if sport is Sport.SWIM:
         return settings.open_ranges(day, span, Facility.POOL) if indoor else []
     if sport is Sport.STRENGTH:
@@ -420,6 +444,29 @@ def place_ranges(settings: Settings, day: int, span: TimeRange, sport: Sport, in
     if settings.home_trainer:  # bike and brick
         return [span]
     return settings.open_ranges(day, span, Facility.GYM)
+
+
+def _away_can(there: frozenset[str], sport: Sport, indoor: bool, body_weight: bool) -> bool:
+    if not there:  # nothing to train with: no training
+        return False
+    if sport is Sport.SWIM:
+        return indoor and "pool" in there
+    if sport is Sport.STRENGTH:
+        return indoor and (body_weight or "gym" in there)
+    run = ("treadmill" in there) if indoor else ("run_outdoors" in there)
+    bike = ("indoor_bike" in there) if indoor else ("bike" in there)
+    if sport is Sport.RUN:
+        return run
+    if sport is Sport.BIKE:
+        return bike
+    return bike and (run or "run_outdoors" in there)  # a brick: the ride, then the run (outdoors after an indoor ride)
+
+
+def session_ranges(
+    settings: Settings, away: dict[int, frozenset[str]] | None, s: Session, day: int, span: TimeRange, indoor: bool
+) -> list[TimeRange]:
+    """`place_ranges` for a session on a day of a week with days ``away`` (`ScheduleRequest.away`)."""
+    return place_ranges(settings, day, span, s.sport, indoor, (away or {}).get(day), bool(s.swapped_from))
 
 
 def span_penalty(weather: dict[tuple[int, int], int], day: int, start: int, end: int) -> int:
@@ -452,14 +499,16 @@ def _overlaps(a: tuple[int, int], b: tuple[int, int]) -> bool:
     return a[0] < b[1] and b[0] < a[1]
 
 
-def _ways(settings: Settings, s: Session, day: int, span: TimeRange, month: int) -> list[tuple[bool, int]]:
+def _ways(
+    settings: Settings, req: ScheduleRequest, s: Session, day: int, span: TimeRange, month: int
+) -> list[tuple[bool, int]]:
     """(indoor, extra cost) for each way a session can happen in a window."""
     p = settings.penalties
     if s.sport in (Sport.SWIM, Sport.STRENGTH):
         return [(True, 0)]
     if s.sport is Sport.RUN:
         return [(False, 0), (True, p.long_run_indoor if s.long else p.indoor)]
-    if settings.ride_outdoors(month) or not place_ranges(settings, day, span, s.sport, True):
+    if settings.ride_outdoors(month) or not session_ranges(settings, req.away, s, day, span, True):
         return [(False, 0), (True, p.indoor)]
     return [(True, 0)]
 
@@ -484,8 +533,8 @@ def _window_options(
     month = (req.week_start + timedelta(days=day)).month
     light = day_light(settings, req.week_start, day)
     out: list[_Option] = []
-    for indoor, extra in _ways(settings, s, day, w.span, month):
-        starts = _grid_starts(place_ranges(settings, day, w.span, s.sport, indoor), minutes)
+    for indoor, extra in _ways(settings, req, s, day, w.span, month):
+        starts = _grid_starts(session_ranges(settings, req.away, s, day, w.span, indoor), minutes)
         # Starts in a row with the same forecast, darkness and time of day are one option.
         groups: list[tuple[tuple[int, int], list[int]]] = []
         for st in starts:
@@ -600,6 +649,10 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
     for s in req.sessions:
         if s.id in req.locked:
             pin = req.locked[s.id]
+            swap = req.swaps.get(s.id)
+            here = next((w for w in windows[pin.day] if w.name == pin.window), None) if pin.day < len(windows) else None
+            if swap is not None and here is not None and closed(settings, s, pin.day, here, req.away) is not None:
+                s = swap  # done or over on a day away: the version that was there
             options.append(
                 _Option(
                     s,
@@ -646,6 +699,10 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     if prev is not None and prev != (day, w.name):
                         cost += p.moved
                     options += _window_options(settings, req, s, day, w, minutes, cost, shortened=shortened)
+            swap = req.swaps.get(s.id)
+            if swap is not None and day in req.away and (kept is None or day != kept.day):
+                for w in today:
+                    options += _window_options(settings, req, swap, day, w, swap.minutes, SWAP_COST)
             options += _commute_options(settings, req, s, day, today, busy[day])
         pin = req.pinned.get(s.id)
         if pin is not None:
@@ -1026,6 +1083,8 @@ SPORT_WORDS = {
     Sport.STRENGTH: "strength",
     Sport.BRICK: "brick",
 }
+# What a session needs that a day away may not have, in "no pool where you are".
+AWAY_NEEDS = {Sport.SWIM: "pool", Sport.STRENGTH: "gym", Sport.RUN: "treadmill or running", Sport.BIKE: "bike"}
 FACILITY_NAMES = {Facility.POOL: "pool", Facility.GYM: "gym", Facility.TRACK: "track"}
 
 
@@ -1070,11 +1129,15 @@ def day_conflict(
     return None
 
 
-def closed(settings: Settings, session: Session, day: int, window: Window) -> str | None:
+def closed(
+    settings: Settings, session: Session, day: int, window: Window, away: dict[int, frozenset[str]] | None = None
+) -> str | None:
     """Why a session can't happen in a window at all, whatever else is there: "the pool is closed", "the gym
-    closes at 16:00". None when some way of doing it is open then."""
-    if any(place_ranges(settings, day, window.span, session.sport, indoor) for indoor in (True, False)):
+    closes at 16:00", or on a day away "no pool where you are". None when some way of doing it is open then."""
+    if any(session_ranges(settings, away, session, day, window.span, indoor) for indoor in (True, False)):
         return None
+    if away and day in away:
+        return f"no {AWAY_NEEDS.get(session.sport, 'bike')} where you are"
     place = {Sport.SWIM: Facility.POOL, Sport.STRENGTH: Facility.GYM}.get(session.sport, Facility.GYM)
     hours = settings.facilities.get(place)
     ranges = hours.on(day) if hours is not None else []
@@ -1091,7 +1154,7 @@ def _room(settings: Settings, req: ScheduleRequest, session: Session, pin: Pin, 
     w = next((w for w in windows[pin.day] if w.name == pin.window), None)
     if w is None:
         return f"{DAY_FULL[pin.day]} has no {pin.window.lower()} window this week"
-    if reason := closed(settings, session, pin.day, w):
+    if reason := closed(settings, session, pin.day, w, req.away):
         return reason
     gap = req.changeover
     busy = [(minute_of(f.start), minute_of(f.start) + max(f.minutes, 1) + gap) for f in req.fixed if f.day == pin.day]
@@ -1099,7 +1162,7 @@ def _room(settings: Settings, req: ScheduleRequest, session: Session, pin: Pin, 
     lengths = [session.minutes] + ([int(round(session.minutes * SHORT_FACTOR / 5) * 5)] if session.long else [])
     for minutes in lengths:
         for indoor in (True, False):
-            for st in _grid_starts(place_ranges(settings, pin.day, w.span, session.sport, indoor), minutes):
+            for st in _grid_starts(session_ranges(settings, req.away, session, pin.day, w.span, indoor), minutes):
                 if not any(_overlaps((st, st + minutes + gap), b) for b in busy):
                     return None
     return f"the {w.name.lower()} window ({w}) has no room for {session.minutes} minutes"

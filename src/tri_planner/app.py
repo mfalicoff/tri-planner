@@ -64,6 +64,9 @@ from .plan import (
     week_for,
 )
 from .planner import (
+    AWAY_LABELS,
+    Away,
+    AwayThing,
     BlockedTime,
     ChangeKind,
     Occurrence,
@@ -101,7 +104,7 @@ from .routine import (
     routine_from_form,
     routine_rows,
 )
-from .scheduler import FixedEvent, FixedKind, Placement, clock, minute_of
+from .scheduler import AWAY_NEEDS, FixedEvent, FixedKind, Placement, clock, minute_of
 from .secret_box import SecretBox, SecretError, secret_box_from_env
 from .service import (
     actuals_for,
@@ -366,13 +369,17 @@ def create_app(
         actuals = actuals_for(store, schedule, today())
         windows = week_windows(settings, edits)
         first_open = max(0, (today() - monday).days)
-        legs = commute_view.commute_rows(settings, schedule, set(edits.commute_off), first_open)
-        grid, unplanned_list = week_grid(windows, schedule, actuals.unplanned, today() - monday, legs)
+        away_days = edits.away_days()
+        legs = commute_view.commute_rows(settings, schedule, set(edits.commute_off), first_open, away_days)
+        grid, unplanned_list = week_grid(
+            windows, schedule, actuals.unplanned, today() - monday, legs, away_days, usual_window_names(settings)
+        )
         editing = request.query_params.get("edit")
         editor = None
         if editing is not None and editing.isdigit() and first_open <= int(editing) <= 6:
             editor = window_editor(settings, edits, windows, int(editing))
             editor["block"] = request.query_params.get("block") == "1"
+            editor["away"] = away_editor(edits, int(editing), first_open, request.query_params.get("away") == "1")
         weeks = season(settings)
         dates = [monday + timedelta(days=d) for d in range(7)]
         forecast = weather.current_forecast(store, settings, runner.now())
@@ -404,7 +411,15 @@ def create_app(
                 "changes": adaptation.rows(monday, schedule, edits, weather.reason_icon),
                 "window_changes": window_changes(settings, monday, edits, schedule),
                 "editor": editor,
-                "changed_days": set(edits.windows),
+                "changed_days": set(edits.windows) - away_days,
+                "away_days": away_days,
+                "away_line": lambda d: away_line(edits, windows, d),
+                "away_icons": AWAY_ICONS,
+                "day_option": lambda d, phone: (
+                    (monday + timedelta(days=d)).strftime("%a, %b %-d")
+                    if phone
+                    else f"{DAY_NAMES[d]} {(monday + timedelta(days=d)).day}"
+                ),
                 "day_full": DAY_FULL_NAMES,
                 "first_open": first_open,
                 "activity_rows": activity_rows(settings, edits),
@@ -485,7 +500,7 @@ def create_app(
         gap = settings.changeover_minutes
         drag = {}
         for key, thing in things.items():
-            found_targets = drafts.targets(settings, active, windows, thing, first_open, gap, opens)
+            found_targets = drafts.targets(settings, active, windows, thing, first_open, gap, opens, edits.away_map())
             drag[key] = {
                 "name": thing.name,
                 "targets": {
@@ -511,7 +526,7 @@ def create_app(
                 settings,
                 week,
                 things[key],
-                drafts.targets(settings, active, windows, things[key], first_open, gap, opens),
+                drafts.targets(settings, active, windows, things[key], first_open, gap, opens, edits.away_map()),
                 request.query_params.get("day"),
                 first_open,
             )
@@ -623,6 +638,32 @@ def create_app(
             del edits.windows[day]
             if day in edits.replaced_blocked:
                 edits.blocked = [b for b in edits.blocked if b.weekday != day] + edits.replaced_blocked.pop(day)
+
+        return await edit_week(monday, change, request)
+
+    @app.post("/week/{monday}/away/{day}")
+    async def change_away(request: Request, monday: date, day: int):
+        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
+            set_away(settings, edits, day, form, max(0, (today() - monday).days))
+
+        return await edit_week(monday, change, request)
+
+    @app.post("/week/{monday}/away/{day}/undo")
+    async def undo_away(request: Request, monday: date, day: int):
+        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
+            if edits.away_on(day) is None:
+                raise ValueError("not away that day")
+            remove_away(edits, day)
+
+        return await edit_week(monday, change, request)
+
+    @app.post("/week/{monday}/away/swap/{session_id}/undo")
+    async def undo_swap(request: Request, monday: date, session_id: str):
+        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
+            if not edits.away:
+                raise ValueError("not away this week")
+            if session_id not in edits.unswapped:
+                edits.unswapped = [*edits.unswapped, session_id]
 
         return await edit_week(monday, change, request)
 
@@ -1021,7 +1062,20 @@ def week_card(settings: Settings, p: Placement) -> dict:
         "hard": s.endurance and s.intensity is Intensity.HARD,
         "moderate": s.intensity is Intensity.MODERATE,
         "fuel": fuel,
+        "needs": away_need(p),
     }
+
+
+def away_need(p: Placement) -> str:
+    """What a session needs on a day away (an `AwayThing` value), or "" when nothing: body-weight strength."""
+    sport = p.session.sport
+    if sport is Sport.SWIM:
+        return "pool"
+    if sport is Sport.STRENGTH:
+        return "" if p.session.swapped_from else "gym"
+    if sport is Sport.RUN:
+        return "treadmill" if p.indoor else "run_outdoors"
+    return "indoor_bike" if p.indoor else "bike"
 
 
 def overfull(schedule, week: Week) -> dict | None:
@@ -1126,6 +1180,118 @@ def _editor_window(form: dict, row: str, where: str) -> Window:
     return Window(name=name[:30], start=start, end=end)
 
 
+def _undo_day_windows(edits: WeekEdits, day: int) -> None:
+    """A day's usual windows back, with the blocked time it had before they changed."""
+    edits.windows.pop(day, None)
+    if day in edits.replaced_blocked:
+        edits.blocked = [b for b in edits.blocked if b.weekday != day] + edits.replaced_blocked.pop(day)
+
+
+def remove_away(edits: WeekEdits, day: int) -> None:
+    """No longer away on the days of the away that holds ``day``: their usual windows come back."""
+    away = edits.away_on(day)
+    if away is None:
+        return
+    edits.away = [a for a in edits.away if a is not away]
+    for d in away.days:
+        _undo_day_windows(edits, d)
+    if not edits.away:
+        edits.unswapped = []
+
+
+def set_away(settings: Settings, edits: WeekEdits, day: int, form: dict, first_open: int) -> None:
+    """Days away from home this week, from the day editor's Away section.
+
+    ``away`` on: the days ``from`` to ``to`` (a range that holds ``day``), what's there (``there_<thing>``) and the
+    editor's windows (as `set_day_windows` reads them), which every away day gets; blocked time is kept per day,
+    except the editor's own day's. Off: the away holding ``day`` ends. Either way, an away that overlaps the new
+    days ends first, and its days go back to their usual windows.
+    """
+    if not first_open <= day <= 6:
+        raise ValueError("no such day")
+    remove_away(edits, day)
+    if not form.get("away"):
+        return
+    start, end = int(str(form.get("from", day))), int(str(form.get("to", day)))
+    if not first_open <= start <= day <= end <= 6:
+        raise ValueError("the days away hold the day and are not over yet")
+    for d in range(start, end + 1):
+        remove_away(edits, d)
+    there = [t for t in AwayThing if form.get(f"there_{t.value}")]
+    away = Away(days=list(range(start, end + 1)), there=there)
+    own = {k: v for k, v in form.items() if not k.startswith("b_")}
+    for d in away.days:
+        set_day_windows(settings, edits, d, form if d == day else own)
+    edits.away.append(away)
+    edits.away.sort(key=lambda a: a.days[0])
+
+
+def away_editor(edits: WeekEdits, day: int, first_open: int, asked: bool) -> dict | None:
+    """The day editor's Away section: shown on a day away, or when the day's menu asked for it (Away from home…)."""
+    away = edits.away_on(day)
+    if away is None and not asked:
+        return None
+    days = away.days if away is not None else [day]
+    return {
+        "from": days[0],
+        "to": days[-1],
+        "starts": list(range(first_open, day + 1)),
+        "ends": list(range(day, 7)),
+        "there": set(away.there) if away is not None else set(),
+        "things": list(AWAY_LABELS.items()),
+        "group": away_days_name(days, short=True),
+        "days_name": away_days_name(days),
+    }
+
+
+AWAY_ICONS = {
+    "run_outdoors": "outdoor",
+    "treadmill": "indoor",
+    "gym": "indoor",
+    "pool": "pool",
+    "indoor_bike": "indoor",
+    "bike": "bike",
+}
+
+
+def away_days_name(days: list[int], *, short: bool = False) -> str:
+    """ "Wednesday to Friday", "Wednesday", or with ``short`` "Wed to Fri"."""
+    names = DAY_NAMES if short else DAY_FULL_NAMES
+    first, last = names[days[0]], names[days[-1]]
+    return first if first == last else f"{first} to {last}"
+
+
+def away_there(away: Away) -> str:
+    """ "Running outdoors, treadmill", or "Nothing" when nothing is there."""
+    words = [AWAY_LABELS[t] for t in away.there]
+    if not words:
+        return "Nothing to train with"
+    return ", ".join(words[:1] + [w.lower() for w in words[1:]])
+
+
+def _windows_text(windows: list[Window]) -> str:
+    return ", ".join(f"{w.name} {w}" for w in windows) or "no windows"
+
+
+def away_line(edits: WeekEdits, windows: list[list[Window]], day: int) -> str:
+    """The phone day's line on a day away: "Away: running outdoors, treadmill. Hotel is 6:00–7:00 this week." """
+    away = edits.away_on(day)
+    if away is None:
+        return ""
+    there = away_there(away)
+    there = there[:1].lower() + there[1:]
+    ws = windows[day]
+    if not ws:
+        return f"Away: {there}. No window this week."
+    times = ", ".join(f"{w.name} is {w}" for w in ws)
+    return f"Away: {there}. {times} this week."
+
+
+def usual_window_names(settings: Settings) -> set[str]:
+    """The names of the usual windows of any day: a row of the Week grid that isn't one is this week's only."""
+    return {w.name for d in range(7) for w in settings.windows(d)}
+
+
 def window_editor(settings: Settings, edits: WeekEdits, windows: list[list[Window]], day: int) -> dict:
     """What the day's window editor shows: the day's windows this week, the usual ones it removed (to restore), and
     the blocked time in each."""
@@ -1151,7 +1317,28 @@ def window_editor(settings: Settings, edits: WeekEdits, windows: list[list[Windo
 def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule) -> list[dict]:
     """Changes the app made: one row per day whose windows changed this week, with what it moved or shortened."""
     rows = []
+    away_days = edits.away_days()
+    for away in edits.away:
+        ws = edits.windows.get(away.days[0], settings.windows(away.days[0]))
+        why = f"{away_there(away)} there; {_windows_text(ws)}. Undo brings back your usual days and what they changed."
+        what = f"You're away {away_days_name(away.days)}"
+        rows.append({"icon": "away", "what": what, "why": why, "day": away.days[0], "away": True})
+        for p in schedule.placements:
+            if p.mark == "Swapped" and p.day in away.days:
+                strength = p.session.sport is Sport.STRENGTH
+                was = "gym strength" if strength else p.session.swapped_from.split(",")[0]
+                now = "body-weight strength" if strength else f"an {lower_first(p.session.name)}"
+                what = f"{DAY_FULL_NAMES[p.day]}: {was} became {now}, {p.minutes} min"
+                need = "gym" if strength else "bike"
+                why = f"No {need} where you are."
+                rows.append({"icon": "refresh", "what": what, "why": why, "swap": p.session.id})
+            elif p.mark in ("Moved", "Shorter") and _moved_by(p, away.days) and p.day not in away.days:
+                need = AWAY_NEEDS.get(p.session.sport, "bike")
+                words = _moved_words(p, away.days)
+                rows.append({"icon": "move", "what": words[:1].upper() + words[1:], "why": f"No {need} where you are."})
     for day, windows in sorted(edits.windows.items()):
+        if day in away_days:
+            continue
         name = DAY_FULL_NAMES[day]
         moved = []
         for p in schedule.placements:
@@ -1166,6 +1353,19 @@ def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule)
         why = f"You changed {name}'s windows for this week: {describe_windows(settings, day, windows)}."
         rows.append({"icon": "edit", "what": what, "why": why, "day": day})
     return rows
+
+
+def _moved_by(p: Placement, days: list[int]) -> bool:
+    return p.mark is not None and (
+        p.day in days or any((p.mark_from or "").startswith(f"was {DAY_NAMES[d]} ") for d in days)
+    )
+
+
+def _moved_words(p: Placement, days: list[int]) -> str:
+    what = p.session.name[:1].lower() + p.session.name[1:]
+    if p.mark == "Shorter":
+        return f"{what} shortened to {p.minutes} min"
+    return f"{what} moved to {DAY_NAMES[p.day]} {format_clock(p.start)}"
 
 
 def _busy(event: FixedEvent, window) -> str:
@@ -1188,12 +1388,20 @@ def _covers(event: FixedEvent, window) -> bool:
 
 
 def week_grid(
-    windows: list[list], schedule, unplanned: list, today_offset: timedelta, legs: list[dict] | None = None
+    windows: list[list],
+    schedule,
+    unplanned: list,
+    today_offset: timedelta,
+    legs: list[dict] | None = None,
+    away: set[int] = frozenset(),
+    usual: set[str] | None = None,
 ) -> tuple[list[dict], list]:
     """The Week grid: one row per window name (in time order), a cell per day with the window's own times and what
     is in it, in time order. A day without that window says so. Unplanned activities go in the window they started
     in; those on a day without windows are listed under the grid. ``legs`` are the commute's rows
-    (`commute_view.commute_rows`), placed among the windows at their times."""
+    (`commute_view.commute_rows`), placed among the windows at their times. A day ``away`` from home reads "Away" in
+    the rows it has no window in; a row that is no ``usual`` window (one added for some days of this week) is empty
+    on the other days."""
     names: list[str] = []
     first: dict[str, int] = {}
     for day in windows:
@@ -1226,7 +1434,7 @@ def week_grid(
     past = today_offset.days
     rows = []
     for name in names:
-        row = {"name": name, "cells": []}
+        row = {"name": name, "cells": [], "this_week": usual is not None and name not in usual}
         for d in range(7):
             window = next((w for w in windows[d] if w.name == name), None)
             items = sorted(cells[(name, d)], key=lambda i: minute_of(i.start))
@@ -1249,7 +1457,13 @@ def week_grid(
                 else:
                     cell["items"].append({"kind": "item", "item": i})
             if window is None and not items:
-                cell["none"] = f"No {name.lower()} window on {DAY_FULL_NAMES[d]}s"
+                if d in away:
+                    cell["none"] = "Away"
+                    cell["away"] = True
+                elif usual is not None and name not in usual:
+                    cell["blank"] = True
+                else:
+                    cell["none"] = f"No {name.lower()} window on {DAY_FULL_NAMES[d]}s"
             row["cells"].append(cell)
         rows.append(row)
     if legs:
@@ -1391,7 +1605,20 @@ def activity_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
             meta = f"{DAY_NAMES[u.weekday]} {format_clock(u.start)} · removed this week"
             rows.append({"kind": "removed", "name": a.name, "meta": meta, "o": u})
     rows.sort(key=lambda r: (r["o"].weekday, r["o"].start))
+    away_days = edits.away_days()
+    for away in edits.away:
+        ws = edits.windows.get(away.days[0], settings.windows(away.days[0]))
+        rows.append(
+            {
+                "kind": "away",
+                "name": f"Away {away_days_name(away.days)}",
+                "meta": f"{away_there(away)} · {_windows_text(ws)}",
+                "day": away.days[0],
+            }
+        )
     for day, windows in sorted(edits.windows.items()):
+        if day in away_days:
+            continue
         meta = describe_windows(settings, day, windows)
         rows.append(
             {
