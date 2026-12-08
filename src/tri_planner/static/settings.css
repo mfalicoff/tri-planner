@@ -204,3 +204,8 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
   #training .phase-preview { overflow: hidden; }
 }
+/* Add a commute: the button opens the commute's fields in place of "None set" (nothing is saved until Save). */
+.add-commute > summary { list-style: none; display: inline-flex; margin-top: var(--s3); }
+.add-commute > summary::-webkit-details-marker { display: none; }
+.add-commute[open] > summary { display: none; }
+#commute:has(.add-commute[open]) .commute-none { display: none; }

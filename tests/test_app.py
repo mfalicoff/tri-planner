@@ -632,11 +632,23 @@ def test_adding_editing_and_removing_a_commute(client):
     form = {**_settings_form(client), "cm_shown": "1"}
     r = client.get("/settings")
     assert "Add a commute" in r.text and "None set." in r.text
-    r = client.post("/settings", data={**form, "cm_add": "1"})
-    assert r.status_code == 200
+    # Add a commute opens empty fields with the usual values as examples; saving them empty adds nothing.
+    assert 'class="add-commute"' in r.text and "New commute" in r.text and 'placeholder="8:30"' in r.text
     store = client.app.state.store
-    assert store.settings().commute is not None
-    assert "Usual time, door to door" in client.get("/settings").text
+    r = client.post("/settings", data={**form, "cm_max_days": "2", "cm_legs": "either", "cm_shower": "on"})
+    assert r.status_code == 200 and "Saved." in r.text
+    assert store.settings().commute is None and "None set." in r.text
+    # Half filled: nothing is saved, and the message names what's still needed.
+    r = client.post("/settings", data={**form, "cm_route": "Home to office", "cm_run": "on", "cm_days": ["0"]})
+    assert "Commute: to add it, give the minutes running each way, when you leave home and when you leave work." in (
+        r.text
+    )
+    assert store.settings().commute is None
+    r = client.post("/settings", data={**form, "cm_leave_home": "8:00"})
+    assert (
+        "Commute: to add it, give the route, running or biking (tick one), when you leave work and the days "
+        "it&#39;s possible." in r.text
+    )
     edited = {
         **form,
         "cm_route": "Home to office",
