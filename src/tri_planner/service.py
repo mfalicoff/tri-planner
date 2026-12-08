@@ -14,7 +14,7 @@ from datetime import date, timedelta
 from . import adaptation
 from .macrofactor import without_duplicates
 from .matching import WeekActuals, counts_as_training, local_day, match_week, tracked_by_sport, tri_minutes_by_week
-from .plan import Week, is_past, monday_of, season, week_for
+from .plan import Week, is_past, keep_finished_weeks, monday_of, season, week_for
 from .planner import ChangeKind, Keep, WeekEdits, plan_week
 from .readiness import Level, stored
 from .scheduler import Pin, Schedule
@@ -98,6 +98,18 @@ def routine_cardio_hours(settings: Settings) -> float:
     return sum(len(a.times) * a.minutes / 60 * ROUTINE_WEIGHT[a.intensity] for a in settings.activities)
 
 
+def _counts(a: Activity) -> bool:
+    """Whether a synced activity counts toward recent training."""
+    return counts_as_training(a) or cardio_weight(a) > 0
+
+
+def first_synced_week(store: Store, settings: Settings) -> date | None:
+    """The Monday of the first week with a synced activity that counts toward recent training, if any."""
+    tz = settings.zone()
+    days = [local_day(a, tz) for a in store.activities() if _counts(a)]
+    return monday_of(min(days)) if days else None
+
+
 def recent_volume(store: Store, before: date, settings: Settings | None = None) -> StartingVolume | None:
     """Average weekly training in the full weeks before the Monday ``before``, counted from the first week with a synced
     activity that counts: swim, bike and run hours, plus other cardio at its weight. Other cardio in a week is the
@@ -107,14 +119,10 @@ def recent_volume(store: Store, before: date, settings: Settings | None = None) 
     tz = settings.zone()
     first = before - timedelta(weeks=RECENT_WEEKS)
 
-    def counts(a: Activity) -> bool:
-        return counts_as_training(a) or cardio_weight(a) > 0
-
-    activities = [a for a in store.activities_between(first - timedelta(days=1), before) if counts(a)]
-    ever = [a for a in store.activities() if counts(a)]
-    if not ever:
+    since = first_synced_week(store, settings)
+    if since is None:
         return None
-    since = monday_of(min(local_day(a, tz) for a in ever))
+    activities = [a for a in store.activities_between(first - timedelta(days=1), before) if _counts(a)]
     weeks = [first + timedelta(weeks=i) for i in range(RECENT_WEEKS) if first + timedelta(weeks=i) >= since]
     if len(weeks) < MIN_RECENT_WEEKS:
         return None
@@ -138,16 +146,36 @@ def recent_volume(store: Store, before: date, settings: Settings | None = None) 
 
 
 def with_starting_volume(store: Store, old: Settings | None, new: Settings, today: date) -> Settings:
-    """``new`` with the athlete's recent training measured again when the plan is new, its start or race date
-    changed, or it has none yet and hasn't started. Otherwise the plan keeps the figure it was made from."""
+    """``new`` with the athlete's recent training measured again when the plan is new (before the end of its first
+    week) or its start or race date changed. A plan that started without a figure measures history that first
+    arrives later (Garmin connected in week 3) if it reaches back before the plan's start, and the weeks still to
+    plan start from it. Otherwise the plan keeps the figure it was made from (`unmeasured_reason` says why there is
+    none)."""
     dates = old is None or (old.plan_start, old.race_date) != (new.plan_start, new.race_date)
     first = monday_of(new.plan_start)
     # Before the plan starts, the figure follows the latest history and other activities.
     unstarted = today < first + timedelta(days=7)
     if not dates and not unstarted:
-        return new
+        if new.starting_volume is not None:
+            return new
+        # A plan that started without a figure measures history only once it reaches back before the plan: training
+        # synced since then is the plan's own, which its finished weeks already stand for.
+        since = first_synced_week(store, new)
+        if since is None or since >= first:
+            return new
     before = max(first, monday_of(today))
     return new.model_copy(update={"starting_volume": recent_volume(store, before, new)})
+
+
+def unmeasured_reason(store: Store, settings: Settings, today: date) -> str:
+    """Why Settings shows no measured starting figure, in a sentence."""
+    since = first_synced_week(store, settings)
+    if since is None:
+        return "No synced training measured."
+    first = monday_of(settings.plan_start)
+    if today >= first + timedelta(days=7) and since >= first:
+        return "Your synced training starts after the plan did, so the plan builds from its finished weeks."
+    return f"Your synced training covers fewer than {MIN_RECENT_WEEKS} weeks: not enough to measure."
 
 
 def solve_week(store: Store, week: Week, today: date, open_through: int | None = None) -> Schedule:
@@ -284,18 +312,22 @@ def adapt(store: Store, today: date) -> list[date]:
 
 def remeasure_after_sync(store: Store, today: date) -> bool:
     """Measure the athlete's recent training again after a sync or import, while the plan hasn't started or is in
-    its first week (as a settings save does, `with_starting_volume`), and re-plan if the weeks change. Mid-season the
-    plan keeps the figure it was made from. An override in Settings always wins: the new figure is stored, for
-    Settings to show, but the weeks don't change. Returns whether the figure changed."""
+    its first week, or once when the plan has started without a figure (as a settings save does,
+    `with_starting_volume`), and re-plan if the weeks change. Finished weeks stay as they were; the weeks still to
+    plan start from the figure. After that the plan keeps it. An override in Settings always wins: the new figure is
+    stored, for Settings to show, but the weeks don't change. Returns whether the figure changed."""
     if not store.is_set_up():
         return False
     current = store.settings()
     measured = with_starting_volume(store, current, current, today)
     if measured.starting_volume == current.starting_volume:
         return False
+    replan = season(measured) != season(current)
+    if replan:
+        measured = keep_finished_weeks(current, measured, today, store.schedules().keys())
     store.save_settings(measured)
     log.info("Recent training measured again after a sync: %s", measured.starting_volume)
-    if season(measured) != season(current):
+    if replan:
         after_settings_change(store, today)
     return True
 

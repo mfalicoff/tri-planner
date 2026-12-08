@@ -74,6 +74,7 @@ from .planner import (
     BlockedTime,
     ChangeKind,
     Occurrence,
+    PreTripDay,
     WeekEdits,
     describe_windows,
     occurrences_for,
@@ -117,6 +118,7 @@ from .service import (
     done_minutes_by_week,
     ensure_solved,
     undo,
+    unmeasured_reason,
     week_schedule,
     with_starting_volume,
 )
@@ -945,6 +947,7 @@ def create_app(
                 "format_clock": format_clock,
                 "thresholds": threshold_fields(settings),
                 "thresholds_note": thresholds_note(settings, weeks),
+                "starting_hint": starting_hint(store, settings, today()),
                 "test_results": test_results_view(settings, threshold_tests.latest(store, weeks, today())),
                 "zones": zones(settings),
                 "deleted": deleted,
@@ -1345,14 +1348,45 @@ def _undo_day_windows(edits: WeekEdits, day: int) -> None:
         edits.blocked = [b for b in edits.blocked if b.weekday != day] + edits.replaced_blocked.pop(day)
 
 
+def _pre_trip_day(edits: WeekEdits, day: int) -> PreTripDay:
+    """The day as it is now this week, to put back when a trip that takes it over ends."""
+    windows = edits.windows.get(day)
+    return PreTripDay(
+        windows=list(windows) if windows is not None else None,
+        blocked=[b for b in edits.blocked if b.weekday == day],
+        replaced_blocked=edits.replaced_blocked.get(day),
+        commute_kept=day in edits.commute_kept,
+    )
+
+
+def _restore_day(edits: WeekEdits, day: int) -> None:
+    """The day as it was just before the trip (`WeekEdits.before_away`): its windows for the week, blocked time and
+    kept commute. A trip saved before days were kept gives the usual day back."""
+    before = edits.before_away.pop(day, None)
+    if before is None:
+        _undo_day_windows(edits, day)
+        return
+    edits.blocked = [b for b in edits.blocked if b.weekday != day] + before.blocked
+    if before.windows is None:
+        edits.windows.pop(day, None)
+    else:
+        edits.windows[day] = before.windows
+    if before.replaced_blocked is None:
+        edits.replaced_blocked.pop(day, None)
+    else:
+        edits.replaced_blocked[day] = before.replaced_blocked
+    edits.commute_kept = sorted({d for d in edits.commute_kept if d != day} | ({day} if before.commute_kept else set()))
+
+
 def remove_away(edits: WeekEdits, day: int) -> None:
-    """No longer away on the days of the away that holds ``day``: their usual windows come back."""
+    """No longer away on the days of the away that holds ``day``: each comes back as it was just before the trip,
+    with a change to its windows made for this week."""
     away = edits.away_on(day)
     if away is None:
         return
     edits.away = [a for a in edits.away if a is not away]
     for d in away.days:
-        _undo_day_windows(edits, d)
+        _restore_day(edits, d)
     if not edits.away:
         edits.unswapped = []
 
@@ -1379,6 +1413,7 @@ def set_away(settings: Settings, edits: WeekEdits, day: int, form: dict, first_o
     away = Away(days=list(range(start, end + 1)), there=there)
     own = {k: v for k, v in form.items() if not k.startswith("b_")}
     for d in away.days:
+        edits.before_away[d] = _pre_trip_day(edits, d)
         set_day_windows(settings, edits, d, form if d == day else own)
     edits.away.append(away)
     edits.away.sort(key=lambda a: a.days[0])
@@ -1445,6 +1480,16 @@ def away_line(edits: WeekEdits, windows: list[list[Window]], day: int) -> str:
     return f"Away: {there}. {times} this week."
 
 
+def _away_undo_words(edits: WeekEdits, away: Away) -> str:
+    """What Undo of a trip brings back: the usual days, or the days as they were before it when the athlete had
+    changed a day's windows for this week ("with the windows you changed for Thursday")."""
+    changed = [DAY_FULL_NAMES[d] for d in away.days if (b := edits.before_away.get(d)) and b.windows is not None]
+    if not changed:
+        return "Undo brings back your usual days and what they changed."
+    names = changed[0] if len(changed) == 1 else f"{', '.join(changed[:-1])} and {changed[-1]}"
+    return f"Undo brings back the days as they were before, with the windows you changed for {names}."
+
+
 def usual_window_names(settings: Settings) -> set[str]:
     """The names of the usual windows of any day: a row of the Week grid that isn't one is this week's only."""
     return {w.name for d in range(7) for w in settings.windows(d)}
@@ -1478,7 +1523,7 @@ def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule)
     away_days = edits.away_days()
     for away in edits.away:
         ws = edits.windows.get(away.days[0], settings.windows(away.days[0]))
-        why = f"{away_there(away)} there; {_windows_text(ws)}. Undo brings back your usual days and what they changed."
+        why = f"{away_there(away)} there; {_windows_text(ws)}. {_away_undo_words(edits, away)}"
         what = f"You're away {away_days_name(away.days)}"
         rows.append({"icon": "away", "what": what, "why": why, "day": away.days[0], "away": True})
         for p in schedule.placements:
@@ -1706,6 +1751,19 @@ def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str
         "notes": notes,
         "choices": choices,
     }
+
+
+def starting_hint(store: Store, settings: Settings, today: date) -> str:
+    """Settings' line on the measured starting fitness: the figure (with the week it applies from, if the plan had
+    already started), or why there is none (`service.unmeasured_reason`)."""
+    volume = settings.starting_volume
+    if volume is None:
+        return unmeasured_reason(store, settings, today)
+    hint = f"Measured from your synced training: {volume.hours:g} h a week"
+    hint += f", {volume.other_hours:g} h of it other cardio at a reduced weight." if volume.other_hours else "."
+    if volume.before > monday_of(settings.plan_start):
+        hint += f" The weeks from {volume.before:%b %-d} on start from it."
+    return hint
 
 
 def starting_note(settings: Settings, weeks: list) -> str | None:

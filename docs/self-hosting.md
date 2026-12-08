@@ -160,9 +160,9 @@ sport for the Health page. A metric your watch doesn't record is simply absent.
 
 ![Settings, Data sources: Garmin connected, workouts sent through intervals.icu, Health Auto Export receiving](images/data-sources.png)
 
-From then on only the key's last 4 characters show. The first sync goes back 8 weeks; until the end of the
-plan's first week, the plan then starts from the training that history shows (as Settings → Hours and sports says),
-unless you set your own figure there. After that the app syncs every hour. **Settings → Sync status** lists each background job's last and next run, with **Run now**.
+From then on only the key's last 4 characters show. The first sync goes back 8 weeks; the plan then starts from the training that history shows (as Settings → Hours
+and sports says), unless you set your own figure there. Connected after the plan's first week, the finished weeks
+stay as they were and the weeks still to plan start from that history. After that the app syncs every hour. **Settings → Sync status** lists each background job's last and next run, with **Run now**.
 
 **When the key expires.** Two weeks before, a banner on every page says when, with **Remind me in 3 days**, and
 the Garmin row shows **Key expires soon**. Create a new key in Garmin Connect and paste it over the old one;
