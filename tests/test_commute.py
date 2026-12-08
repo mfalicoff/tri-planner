@@ -498,3 +498,33 @@ def test_only_a_day_with_none_of_its_usual_windows_loses_the_commute():
     assert edits.no_commute(s) == {0, 1, 2}
     s.commute = None
     assert edits.windows_off_commute(s) == set()
+
+
+def test_a_session_wholly_on_one_leg_is_not_counted_in_parts_and_says_it_grew(commute_client):
+    from dataclasses import replace
+
+    from tri_planner.commute_view import parts
+
+    monday = date(2027, 5, 3)
+    week, schedule = _on_commute(commute_client, monday)
+    store = commute_client.app.state.store
+    # A 30-minute easy run wholly on a 40-minute leg to work: one part, and the session grows by 10 minutes.
+    leg = Leg(Direction.TO_WORK, time(8, 0), 40)
+    p = Placement(easy_run(30, "run-9"), 1, "Commute", time(8, 0), 0, False, False, legs=(leg,))
+    schedule.placements = [q for q in schedule.placements if q.day != 1] + [p]
+    store.save_schedule(schedule)
+    assert [v.label for v in parts(p)] == ["On the commute"]
+    week_page = commute_client.get(f"/week/{monday}").text
+    assert "Part 1 of 1" not in week_page and "On the commute" in week_page
+    r = commute_client.get(f"/session/{monday}/run-9")
+    assert r.status_code == 200
+    assert "in 1 parts" not in r.text and "40 min</span>" in r.text and "Part 1 ·" not in r.text
+    assert "never stretches" not in r.text
+    assert "40 minutes to work. A leg always takes its usual time, so it is 40 minutes, 10 more than planned" in r.text
+    # Two parts still count them.
+    two = replace(p, legs=(leg, Leg(Direction.HOME, time(17), 40)), session=easy_run(80, "run-9"))
+    schedule.placements = [q for q in schedule.placements if q.session.id != "run-9"] + [two]
+    store.save_schedule(schedule)
+    r = commute_client.get(f"/session/{monday}/run-9")
+    assert "80 min in 2 parts" in r.text and "Part 1 ·" in r.text and "40 minutes each way" in r.text
+    assert "never stretches" in r.text

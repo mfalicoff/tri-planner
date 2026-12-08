@@ -246,13 +246,17 @@ def test_week_page_drag_data_move_dialog_draft_apply_and_undo(client):
     r = client.post(f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": where}, follow_redirects=False)
     assert r.status_code == 303
     r = client.get(MONDAY)
-    assert "re-planned around your moves" in r.text and "Changes in the draft" in r.text
+    assert "re-planned around your move<" in r.text and "Changes in the draft" in r.text
+    # One move: singular everywhere it is counted.
+    assert "1 move by you" in r.text and "around your moves" not in r.text
+    discard = client.get(MONDAY, params={"confirm": "discard"}).text
+    assert "Your 1 move and the re-plan around it are thrown away" in discard
     assert "Compared with this week" in r.text and "This week" in r.text
     assert "Apply the draft" in client.get(MONDAY, params={"confirm": "apply"}).text
     assert "Discard the draft?" in client.get(MONDAY, params={"confirm": "discard"}).text
     assert client.post(f"{MONDAY}/draft/apply", follow_redirects=False).status_code == 303
     r = client.get(MONDAY)
-    assert "re-planned around your moves" not in r.text and "You applied a draft" in r.text
+    assert "re-planned around your move" not in r.text and "You applied a draft" in r.text
     assert client.post(f"{MONDAY}/applied/0/undo", follow_redirects=False).status_code == 303
     assert "You applied a draft" not in client.get(MONDAY).text
 
@@ -266,7 +270,7 @@ def test_week_page_refuses_a_move_into_a_past_day_and_discards(client):
     day = re.search(r'name="day" value="(\d)"', r.text).group(1)
     client.post(f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": where})
     assert client.post(f"{MONDAY}/draft/discard", follow_redirects=False).status_code == 303
-    assert "re-planned around your moves" not in client.get(MONDAY).text
+    assert "re-planned around your move" not in client.get(MONDAY).text
 
 
 # Today: nothing goes in the part of the day that is over

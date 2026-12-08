@@ -23,7 +23,7 @@
 {% if tracked and actuals.done_minutes and not editor %}
 <div class="card done-summary{% if draft and phone_view == 'draft' %} phone-hidden{% endif %}">
   <span><span class="hours num">{{ "%.1f"|format(actuals.done_minutes / 60) }}</span> <span class="muted">of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done</span></span>
-  {% for sport, label, minutes in sport_minutes %}<span class="sport s-{{ sport }}"><span class="sport-dot"></span>{{ label }} {{ hm(minutes) }}{% if sport == "strength" %}, not counted{% endif %}</span>{% endfor %}
+  {% if sport_minutes %}<span class="muted">Planned</span>{% endif %}{% for sport, label, minutes in sport_minutes %}<span class="sport s-{{ sport }}"><span class="sport-dot"></span>{{ label }} {{ hm(minutes) }}{% if sport == "strength" %}, not counted{% endif %}</span>{% endfor %}
 </div>
 {% endif %}
 {% if overfull and not draft %}

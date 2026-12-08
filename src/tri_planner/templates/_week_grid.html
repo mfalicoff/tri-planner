@@ -31,7 +31,7 @@
 
 {#- A session in parts: "Part 1 of 2", and on its first part the whole ("40 min: 15 to work · 25 at 17:30"). -#}
 {% macro part_lines(item, part, whole_cls="whole") -%}
-{% if part %}<span class="part"><i class="i i-link" aria-hidden="true"></i>{{ part.label }}</span>{% if part.n == 1 %}<{{ 'div' if whole_cls == 'whole-line' else 'span' }} class="{{ whole_cls }}">{{ cv.whole_line(item) }}{% if whole_cls == 'whole-line' and cv.whole_commute(item) %}. The commute is the whole run.{% endif %}</{{ 'div' if whole_cls == 'whole-line' else 'span' }}>{% endif %}{% endif %}
+{% if part %}<span class="part"><i class="i i-link" aria-hidden="true"></i>{{ part.label }}</span>{% if part.n == 1 %}<{{ 'div' if whole_cls == 'whole-line' else 'span' }} class="{{ whole_cls }}">{{ cv.whole_line(item) }}{% if whole_cls == 'whole-line' and cv.whole_commute(item) %}. The commute is the whole {{ cv.sport_word(item.session) }}.{% endif %}</{{ 'div' if whole_cls == 'whole-line' else 'span' }}>{% endif %}{% endif %}
 {%- endmacro %}
 
 {#- A commute row's cell on the desktop grid: the session on the leg, or why there is none. -#}

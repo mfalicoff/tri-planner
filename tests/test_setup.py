@@ -102,6 +102,17 @@ def test_a_new_instance_opens_on_the_setup(client):
     assert "Hockey" not in client.get("/setup/6").text
     # Training starts next Monday by default.
     assert 'value="2026-11-30"' in client.get("/setup/2").text and "Next Monday." in client.get("/setup/2").text
+    assert client.get("/setup/preview", params={"plan_start": "2026-11-30"}).json()["start_word"] == "Next Monday"
+    assert client.get("/setup/preview", params={"plan_start": "2026-12-07"}).json()["start_word"] is None
+
+
+def test_the_start_hint_says_today_on_a_monday():
+    from tri_planner.setup import start_word
+
+    monday = date(2026, 11, 30)
+    assert start_word(monday, monday) == "Today"
+    assert start_word(monday, date(2026, 11, 26)) == "Next Monday"
+    assert start_word(date(2026, 12, 7), monday) is None
 
 
 def test_completing_the_setup_saves_sets_the_password_and_lands_on_today(client):

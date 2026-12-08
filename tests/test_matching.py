@@ -243,7 +243,7 @@ def test_week_and_season_pages_show_planned_against_done(tmp_path):
         page = client.get("/week/2027-01-04").text
         assert "Partly ·" in page  # half the planned time
         assert "Yoga flow" in page
-        assert "h done" in page
+        assert "h done" in page and '<span class="muted">Planned</span>' in page  # the sport figures are planned
         tuesday = [p for p in schedule.placements if p.day == 1]
         if tuesday:
             assert "Missed" in page
