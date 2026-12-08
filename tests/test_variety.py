@@ -171,3 +171,11 @@ def test_try_another_version_changes_only_that_session(tmp_path):
         assert store.edits(week.start).variants == {p.session.id: after[p.session.id]}
         # A session that isn't in the week has no other version.
         assert c.post(f"/session/{week.start.isoformat()}/strength-99/version").status_code == 404
+
+
+def test_too_short_for_the_base_a_version_that_fits_is_the_only_one():
+    """10 minutes leaves no room for the strides, but the progression finish fits: that is the one version."""
+    assert variant_count("Easy run with strides", Sport.RUN, Intensity.EASY, 10) == 1
+    for v in range(3):
+        w = workout("Easy run with strides", Sport.RUN, Intensity.EASY, 10, None, v)
+        assert w.total_seconds == 600 and structure(w) == (("easy", 1), ("progressing to steady", 1))
