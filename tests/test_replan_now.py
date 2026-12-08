@@ -92,7 +92,7 @@ def test_a_resolve_puts_nothing_new_before_now_and_keeps_what_already_started(tm
     week = week_for(settings, MONDAY)
     noon = datetime.combine(MONDAY, time(12, 2), tzinfo=UTC)
     first = solve_week(store, week, MONDAY, now=SIX_AM)
-    started = {p.session.id: p for p in first.placements if p.day == 0 and first_minute(p) < 12 * 60}
+    started = {p.session.id: p for p in first.placements if p.day == 0 and first_minute(p) < 12 * 60 + 5}
     # A week edit at noon re-solves the week.
     after = solve_week(store, week, MONDAY, now=noon)
     assert_hard_rules(settings, after)

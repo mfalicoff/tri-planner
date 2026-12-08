@@ -567,7 +567,9 @@ def test_a_hard_session_target_on_a_day_made_easy_for_readiness_is_refused():
     schedule = plan_week(settings, week)
     hard = next(p for p in schedule.placements if p.session.endurance and p.session.hard)
     thing = movable(hard)
-    day = next(d for d in range(7) if d != hard.day)
+    # A day the move would otherwise be allowed on.
+    free = drafts.targets(settings, schedule, settings.routine.week(), thing, 0, 10)
+    day = next(t.day for t in free if t.ok and t.day != hard.day)
     held = drafts.Holds(easy_days={day})
     found = drafts.targets(settings, schedule, settings.routine.week(), thing, 0, 10, held=held)
     assert all(not t.ok and "readiness is low" in t.long_reason for t in found if t.day == day)
