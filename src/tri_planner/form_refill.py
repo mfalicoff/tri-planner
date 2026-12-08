@@ -29,13 +29,14 @@ class Problem:
     section: str | None = None
 
 
-def refill(html: str, form_id: str, posted, problem: Problem | None = None) -> str:
+def refill(html: str, form_id: str, posted, problem: Problem | None = None, error_id: str = ERROR_ID) -> str:
     """`html` with the fields of the form `form_id` (inside it, or naming it with ``form=``) set to `posted`.
 
     `posted` is the submitted form (``getlist``). A field it lacks keeps its value, except a checkbox, which is
     unticked when unticked boxes were posted with the fields next to it (a disabled box posts nothing at all).
+    `error_id` is the error's id, for a page holding the same form twice.
     """
-    parser = _Refill(html, form_id, posted, problem)
+    parser = _Refill(html, form_id, posted, problem, error_id)
     parser.feed(html)
     parser.close()
     return parser.result()
@@ -73,8 +74,9 @@ class _Select:
 
 
 class _Refill(HTMLParser):
-    def __init__(self, html: str, form_id: str, posted, problem: Problem | None) -> None:
+    def __init__(self, html: str, form_id: str, posted, problem: Problem | None, error_id: str = ERROR_ID) -> None:
         super().__init__(convert_charrefs=True)
+        self.error_id = error_id
         self.html = html
         self.lines = [0]
         for line in html.split("\n"):  # lines as the parser counts them
@@ -280,7 +282,7 @@ class _Refill(HTMLParser):
         attrs = [(k, v) for k, v in attrs if k not in ("class", "aria-invalid", "autofocus")]
         if classes or el.tag in ("input", "select"):
             attrs.append(("class", " ".join([*classes, "invalid"])))
-        described = " ".join(filter(None, [el.get("aria-describedby"), ERROR_ID]))
+        described = " ".join(filter(None, [el.get("aria-describedby"), self.error_id]))
         attrs = [(k, v) for k, v in attrs if k != "aria-describedby"]
         attrs += [("aria-invalid", "true"), ("aria-describedby", described), ("autofocus", None)]
         if replace:
@@ -301,14 +303,21 @@ class _Refill(HTMLParser):
             if {"win-row", "row", "switch-row"} & classes:
                 el.slot = "after"
                 return
+            if "we-win" in classes:  # a window in the Week page's day editor
+                el.slot = "inside"
+                return
         for el in reversed(self.stack):
             if el.tag in ("td", "label"):
+                el.slot = "inside"
+                return
+        for el in reversed(self.stack):  # else at the end of its form
+            if el.tag == "form":
                 el.slot = "inside"
                 return
 
     def _error_html(self) -> str:
         message = escape(self.problem.message if self.problem else "")
-        return f'<span class="error" id="{ERROR_ID}"><i class="i i-alert" aria-hidden="true"></i>{message}</span>'
+        return f'<span class="error" id="{self.error_id}"><i class="i i-alert" aria-hidden="true"></i>{message}</span>'
 
 
 def quoted_field(message: str, posted, names) -> str | None:
