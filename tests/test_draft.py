@@ -326,15 +326,23 @@ def test_a_window_with_no_time_left_today_is_too_late(store, week):
 
 def test_nothing_goes_before_something_that_has_already_started(store, week):
     settings, schedule = store.settings(), store.schedule(week.start)
-    started = next(p for p in schedule.placements if p.day == 2 and p.window == "Midday")  # at 12:00
-    midday = next(w for w in settings.windows(2) if w.name == "Midday").model_copy(update={"end": time(16)})
-    thing = drafts.movable_now(store, week, TODAY)[1][short_session(store, week)]
+    gap = settings.changeover_minutes
+    # Any session on a day still open, in its window widened to leave room before and after it; the thing moved is
+    # an other activity, so no facility hours or daylight narrow where it fits.
+    started = next(p for p in schedule.placements if p.day >= 2)
+    thing = next(t for t in drafts.movable_now(store, week, TODAY)[1].values() if t.event is not None)
+    at = started.start.hour * 60 + started.start.minute
+    window = next(w for w in settings.windows(started.day) if w.name == started.window)
+    lo, hi = max(0, at - thing.minutes - gap - 60), min(23 * 60 + 55, at + started.minutes + gap + thing.minutes + 60)
+    window = window.model_copy(update={"start": time(lo // 60, lo % 60), "end": time(hi // 60, hi % 60)})
+    before = f"Before {drafts.noun(started)}"
     assert any(  # before it, while it hasn't started
-        s.label.startswith("Before")
-        for s in drafts.slots(settings, schedule, thing, 2, midday, settings.changeover_minutes)
+        s.label == before for s in drafts.slots(settings, schedule, thing, started.day, window, gap)
     )
-    for s in drafts.slots(settings, schedule, thing, 2, midday, settings.changeover_minutes, NOON):
-        assert s.start >= time(12, 5) and not s.label.startswith(f"Before {drafts.noun(started)}")
+    found = drafts.slots(settings, schedule, thing, started.day, window, gap, at + 1)
+    assert found  # after it is still fine
+    for s in found:
+        assert s.start.hour * 60 + s.start.minute > at and s.label != before
 
 
 def test_the_server_refuses_a_move_into_time_that_is_over(store, week):
