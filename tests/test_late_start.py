@@ -8,7 +8,7 @@ from rules import assert_hard_rules
 from signin import sign_in
 
 from tri_planner.app import create_app
-from tri_planner.plan import RAMP_PER_WEEK, Phase, season
+from tri_planner.plan import RAMP_MIN_STEP, RAMP_PER_WEEK, Phase, season
 from tri_planner.planner import day_before, plan_week
 from tri_planner.service import recent_volume, with_starting_volume
 from tri_planner.settings import FinishedWeek, Settings, StartingVolume
@@ -96,9 +96,9 @@ def test_a_mid_season_change_starts_the_rest_from_recent_training():
     weeks = season(settings)
     assert [w.hours for w in weeks[:2]] == [14, 14.5]  # finished weeks are kept
     assert weeks[2].hours == 5
-    # Without history, the rest goes on from the last finished week.
+    # Without history, the rest ramps on from the last finished week: no higher than the ramp allows, no dip.
     weeks = season(settings.model_copy(update={"starting_volume": None}))
-    assert weeks[2].hours <= 14.5
+    assert 14.5 <= weeks[2].hours <= max(14.5 * (1 + RAMP_PER_WEEK), 14.5 + RAMP_MIN_STEP)
 
 
 # Recent volume from synced activities
