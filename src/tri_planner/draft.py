@@ -30,6 +30,9 @@ from .planner import (
     occurrences_for,
     week_windows,
 )
+from .planner import (
+    opens_at as opens_at,  # the draft targets and the solve share it
+)
 from .scheduler import (
     GRID,
     FixedEvent,
@@ -361,28 +364,28 @@ def draft_edits(settings: Settings, edits: WeekEdits, draft: Draft) -> WeekEdits
     return out
 
 
-def solve(store: Store, week: Week, draft: Draft, today: date) -> Schedule:
+def solve(store: Store, week: Week, draft: Draft, today: date, now: datetime | None = None) -> Schedule:
     settings = store.settings()
     edits = draft_edits(settings, store.edits(week.start), draft)
     pinned = {m.session: m.pin for m in draft.moves if m.session}
-    return plan(store, week, today, edits=edits, pinned=pinned)
+    return plan(store, week, today, edits=edits, pinned=pinned, now=now)
 
 
-def current(store: Store, week: Week, today: date) -> tuple[Draft, Schedule] | None:
+def current(store: Store, week: Week, today: date, now: datetime | None = None) -> tuple[Draft, Schedule] | None:
     """The week's draft, solved again if the week changed under it. None without a draft."""
     row = store.draft(week.start)
     if row is None:
         return None
     draft, schedule, was = row
-    now = basis(store, week, today)
-    if schedule is None or was != now:
-        schedule = solve(store, week, draft, today)
-        store.save_draft(week.start, draft, schedule, now)
+    is_now = basis(store, week, today)
+    if schedule is None or was != is_now:
+        schedule = solve(store, week, draft, today, now)
+        store.save_draft(week.start, draft, schedule, is_now)
     return draft, schedule
 
 
-def _save(store: Store, week: Week, draft: Draft, today: date) -> Schedule:
-    schedule = solve(store, week, draft, today)
+def _save(store: Store, week: Week, draft: Draft, today: date, now: datetime | None = None) -> Schedule:
+    schedule = solve(store, week, draft, today, now)
     store.save_draft(week.start, draft, schedule, basis(store, week, today))
     return schedule
 
@@ -391,24 +394,17 @@ def first_open_day(week: Week, today: date) -> int:
     return max(0, min(7, (today - week.start).days))
 
 
-def opens_at(week: Week, today: date, now: datetime | None) -> int:
-    """The first minute a move can start on the week's first open day: on today, now (in the athlete's time zone)
-    rounded up to the grid; 0 on a week that hasn't started, or without a clock that agrees with ``today``."""
-    if now is None or now.date() != today or not 0 <= (today - week.start).days < 7:
-        return 0
-    minute = now.hour * 60 + now.minute + (1 if now.second or now.microsecond else 0)
-    return -(-minute // GRID) * GRID
-
-
 def done_sessions(store: Store, schedule: Schedule, today: date) -> set[str]:
     actuals = actuals_for(store, schedule, today)
     return {p.session.id for p in schedule.placements if actuals.session(p).done}
 
 
-def movable_now(store: Store, week: Week, today: date) -> tuple[Schedule, dict[str, Movable]]:
+def movable_now(
+    store: Store, week: Week, today: date, now: datetime | None = None
+) -> tuple[Schedule, dict[str, Movable]]:
     """The schedule moves start from (the draft's, or the week's) and what can be moved in it."""
     settings = store.settings()
-    found = current(store, week, today)
+    found = current(store, week, today, now)
     draft, schedule = found if found else (None, store.schedule(week.start))
     if schedule is None:
         raise ValueError("this week isn't planned")
@@ -417,9 +413,11 @@ def movable_now(store: Store, week: Week, today: date) -> tuple[Schedule, dict[s
     return schedule, movables(settings, schedule, edits, draft, first_open_day(week, today), done)
 
 
-def target_list(store: Store, week: Week, today: date, key: str, opens: int = 0) -> tuple[Movable, list[Target]]:
+def target_list(
+    store: Store, week: Week, today: date, key: str, opens: int = 0, now: datetime | None = None
+) -> tuple[Movable, list[Target]]:
     settings = store.settings()
-    schedule, things = movable_now(store, week, today)
+    schedule, things = movable_now(store, week, today, now)
     thing = things.get(key)
     if thing is None:
         raise ValueError("that can't be moved")
@@ -433,12 +431,20 @@ def target_list(store: Store, week: Week, today: date, key: str, opens: int = 0)
 
 
 def move(
-    store: Store, week: Week, today: date, key: str, day: int, window: str, position: int, opens: int = 0
+    store: Store,
+    week: Week,
+    today: date,
+    key: str,
+    day: int,
+    window: str,
+    position: int,
+    opens: int = 0,
+    now: datetime | None = None,
 ) -> Schedule:
     """Put a session or an other activity in a window of the draft, before or after what is there, and re-plan the
     draft around it. Opens the draft on the first move. Nothing goes in the part of today that is over (``opens``,
-    from `opens_at`)."""
-    thing, found = target_list(store, week, today, key, opens)
+    from `opens_at`; ``now`` keeps the re-plan out of it too)."""
+    thing, found = target_list(store, week, today, key, opens, now)
     target = next((t for t in found if t.day == day and t.window.name == window), None)
     if target is None or not target.ok:
         raise ValueError(target.long_reason if target else "no such window")
@@ -446,7 +452,7 @@ def move(
     if slot is None:
         # A place before something that has started since the page was drawn is refused, not silently swapped.
         if opens:
-            _, before_now = target_list(store, week, today, key)
+            _, before_now = target_list(store, week, today, key, now=now)
             was = next(t for t in before_now if t.day == day and t.window.name == window)
             if any(s.position == position for s in was.slots):
                 raise ValueError("that time is already over")
@@ -482,35 +488,35 @@ def move(
     draft.moves = [m for m in draft.moves if m.key != key] + [new]
     if new.session is None and (new.weekday, new.start) == (new.from_weekday, new.from_start):
         draft.moves = [m for m in draft.moves if m.key != key]  # an activity back where it was is no move
-    return _save(store, week, draft, today)
+    return _save(store, week, draft, today, now)
 
 
-def undo_move(store: Store, week: Week, today: date, index: int) -> None:
+def undo_move(store: Store, week: Week, today: date, index: int, now: datetime | None = None) -> None:
     """Undo one of the athlete's moves; what the app moved for it goes back with the re-plan."""
     row = store.draft(week.start)
     if row is None or not 0 <= index < len(row[0].moves):
         raise ValueError("no such move")
     draft = row[0]
     del draft.moves[index]
-    _save(store, week, draft, today)
+    _save(store, week, draft, today, now)
 
 
-def reset(store: Store, week: Week, today: date) -> None:
+def reset(store: Store, week: Week, today: date, now: datetime | None = None) -> None:
     """Undo every move; the draft stays open."""
     if store.draft(week.start) is None:
         raise ValueError("no draft")
-    _save(store, week, Draft(), today)
+    _save(store, week, Draft(), today, now)
 
 
 def discard(store: Store, week: Week) -> None:
     store.delete_draft(week.start)
 
 
-def apply(store: Store, week: Week, today: date) -> Schedule:
+def apply(store: Store, week: Week, today: date, now: datetime | None = None) -> Schedule:
     """Replace the rest of the week with the draft. Past days and done sessions are as they were (the draft never
     moves them). The athlete's placements become week edits (`Keep`), so later re-solves respect them; the week
     keeps what Undo needs."""
-    found = current(store, week, today)
+    found = current(store, week, today, now)
     if found is None:
         raise ValueError("no draft")
     draft, schedule = found
@@ -545,12 +551,12 @@ def apply(store: Store, week: Week, today: date) -> Schedule:
     store.save_schedule(schedule)
     following = week_for(settings, week.start + timedelta(days=7))
     if following is not None and store.schedule(following.start) is not None:
-        solve_week(store, following, today)
+        solve_week(store, following, today, now=now)
     store.delete_draft(week.start)
     return schedule
 
 
-def undo_apply(store: Store, week: Week, today: date, index: int) -> Schedule:
+def undo_apply(store: Store, week: Week, today: date, index: int, now: datetime | None = None) -> Schedule:
     """Undo an applied draft: the week's keeps and other activities as they were, and every session the draft
     changed back where it was."""
     edits = store.edits(week.start)
@@ -562,7 +568,7 @@ def undo_apply(store: Store, week: Week, today: date, index: int) -> Schedule:
         edits.keep_session(k)
     edits.activities = record.activities_before
     store.save_edits(week.start, edits)
-    return after_week_edit(store, week, today)
+    return after_week_edit(store, week, today, now)
 
 
 def move_name(settings: Settings, m: DraftMove, names: dict[str, str]) -> str:

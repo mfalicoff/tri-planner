@@ -156,3 +156,21 @@ def assert_retry_rules(
         assert not any(q.day == p.day and q.session.long for q in schedule.placements if q is not p), (
             f"{name}, the long-session day"
         )
+
+
+def assert_replan_rules(
+    schedule: Schedule, before: Schedule, first_open: int, opens: int = 0, red_days: set[int] = frozenset()
+) -> None:
+    """A re-solve puts nothing in the part of today that is over (before minute ``opens`` on ``first_open``), and
+    adds nothing to a red readiness day (``red_days``): what was already there stays, at its own time if it had
+    started. ``before`` is the solve it re-planned."""
+    from tri_planner.planner import first_minute
+
+    was = {p.session.id: p for p in before.placements}
+    for p in schedule.placements:
+        last = was.get(p.session.id)
+        same = last is not None and (last.day, last.window, last.start, last.legs) == (p.day, p.window, p.start, p.legs)
+        if p.day == first_open and not same:
+            assert first_minute(p) >= opens, f"{p.session.name} placed on day {p.day} before now"
+        if p.day in red_days:
+            assert last is not None and last.day == p.day, f"{p.session.name} added to red day {p.day}"

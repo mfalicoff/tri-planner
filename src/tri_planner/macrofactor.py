@@ -691,5 +691,5 @@ def install(app: FastAPI, store: Store) -> None:
             return back("macrofactor_error=" + quote(str(e)[:200]))
         from .service import adapt_after_sync
 
-        adapt_after_sync(store, store.settings().today())
+        adapt_after_sync(store, store.settings().today(), request.app.state.jobs.now())
         return back("macrofactor=imported")

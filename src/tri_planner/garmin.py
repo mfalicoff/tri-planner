@@ -473,7 +473,11 @@ def _body_battery_range(row: dict) -> tuple[int | None, int | None]:
 
 
 def sync_job(
-    store: Store, secret_box: Callable[[], SecretBox | None], connect: Connect, today: Callable[[], date]
+    store: Store,
+    secret_box: Callable[[], SecretBox | None],
+    connect: Connect,
+    today: Callable[[], date],
+    now: Callable[[], datetime] | None = None,
 ) -> Job:
     def run() -> None:
         if store.saved_secret(KEY_NAME) is None:
@@ -484,7 +488,7 @@ def sync_job(
             from .service import adapt_after_sync
 
             # The rules that change the plan read what the sync brought (`adaptation.py`).
-            adapt_after_sync(store, today())
+            adapt_after_sync(store, today(), now() if now else None)
 
     return Job(JOB, run, every=EVERY)
 

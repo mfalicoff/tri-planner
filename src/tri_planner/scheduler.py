@@ -376,6 +376,12 @@ class ScheduleRequest:
     recover_days: set[int] = field(default_factory=set)
     # Days before this one are in the past: nothing new is placed there.
     first_open_day: int = 0
+    # On ``first_open_day`` (today, in the week under way), nothing new starts before this minute (now): neither a
+    # session in a window nor a commute leg.
+    opens: int = 0
+    # Red readiness days that are still open (today, when it's red): a session goes there only if the last solve
+    # already had it there (`previous`) or the athlete put it there (`pinned`). A re-plan adds no training to them.
+    red_days: set[int] = field(default_factory=set)
     # The last day of the previous week, so rules hold across the boundary.
     before: DayBefore | None = None
     # Minutes between two things in a day.
@@ -537,6 +543,8 @@ def _window_options(
     out: list[_Option] = []
     for indoor, extra in _ways(settings, req, s, day, w.span, month):
         starts = _grid_starts(session_ranges(settings, req.away, s, day, w.span, indoor), minutes)
+        if day == req.first_open_day and req.opens:
+            starts = [st for st in starts if st >= req.opens]
         # Starts in a row with the same forecast, darkness and time of day are one option.
         groups: list[tuple[tuple[int, int], list[int]]] = []
         for st in starts:
@@ -620,6 +628,8 @@ def _commute_options(
         spans = [(minute_of(leg.start), minute_of(leg.start) + leg.minutes) for leg in legs]
         if any(_overlaps(a, b) for a in spans for b in busy):
             continue
+        if day == req.first_open_day and any(a < req.opens for a, _ in spans):
+            continue  # a leg already under way or over
         weather = leg_penalty(req.weather, day, legs)
         if weather and not commute.bad_weather:
             continue
@@ -691,6 +701,8 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     continue
                 if day in req.recover_days and _retried_hard(req, s):
                     continue
+                if day in req.red_days and _new_on(req, s, day):
+                    continue
             today = windows[day] if day < len(windows) else []
             for w in today:
                 for minutes, shortened in lengths:
@@ -737,7 +749,10 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 and o.legs == kept.legs
                 and (at in o.starts or (kept.legs and not o.minutes))
             ]
-            if there or kept.day < req.first_open_day:
+            over = kept.day < req.first_open_day or (
+                kept.day == req.first_open_day and minute_of(kept.start) < req.opens
+            )
+            if there or over:
                 del options[first:]
                 rest = _rest(s, kept.legs)
                 indoor = bool(kept.indoor)
@@ -746,6 +761,14 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 del options[first:]
                 options += [o for o in _options(settings, _without_kept(req, s)) if o.session.id == s.id]
     return options
+
+
+def _new_on(req: ScheduleRequest, s: Session, day: int) -> bool:
+    """Whether placing the session on ``day`` adds it there: the last solve had it on another day (or nowhere), and
+    the athlete didn't put it there."""
+    prev = req.previous.get(s.id)
+    pin = req.pinned.get(s.id)
+    return (prev is None or prev[0] != day) and (pin is None or pin.day != day)
 
 
 def _retried_hard(req: ScheduleRequest, s: Session) -> bool:
@@ -765,6 +788,8 @@ def _without_kept(req: ScheduleRequest, s: Session) -> ScheduleRequest:
         retried=req.retried,
         recover_days=req.recover_days,
         first_open_day=req.first_open_day,
+        opens=req.opens,
+        red_days=req.red_days,
         before=req.before,
         changeover=req.changeover,
         commute=req.commute,
@@ -1179,6 +1204,8 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
     name = DAY_FULL[day]
     if day < req.first_open_day:
         return f"{name} is over"
+    if day == req.first_open_day and minute_of(pin.start) < req.opens:
+        return f"{format_clock(pin.start)} on {name} is already over"
     if any(f.day == day and f.kind is FixedKind.RACE for f in req.fixed):
         return f"{name} is race day"
     if day in req.easy_days and session.endurance and session.hard:

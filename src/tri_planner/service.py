@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from . import adaptation
 from .macrofactor import without_duplicates
@@ -178,10 +178,12 @@ def unmeasured_reason(store: Store, settings: Settings, today: date) -> str:
     return f"Your synced training covers fewer than {MIN_RECENT_WEEKS} weeks: not enough to measure."
 
 
-def solve_week(store: Store, week: Week, today: date, open_through: int | None = None) -> Schedule:
+def solve_week(
+    store: Store, week: Week, today: date, open_through: int | None = None, now: datetime | None = None
+) -> Schedule:
     """Solve the week with the latest forecast and store it. With ``open_through``, only sessions up to that day
-    may move."""
-    schedule = plan(store, week, today, open_through=open_through)
+    may move. With ``now``, nothing new goes in the part of today that is over (`planner.plan_week`)."""
+    schedule = plan(store, week, today, open_through=open_through, now=now)
     store.save_schedule(schedule)
     return schedule
 
@@ -194,12 +196,13 @@ def plan(
     open_through: int | None = None,
     edits: WeekEdits | None = None,
     pinned: dict[str, Pin] | None = None,
+    now: datetime | None = None,
 ) -> Schedule:
     """The week solved from its stored state, without storing it. A draft week passes its own ``edits`` and the
-    sessions the athlete put somewhere (``pinned``)."""
+    sessions the athlete put somewhere (``pinned``). ``now`` closes the part of today that is over."""
     settings = store.settings()
     last_solve = store.schedule(week.start)
-    weather = hour_weather(settings, current_forecast(store, settings), week.start, today)
+    weather = hour_weather(settings, current_forecast(store, settings, now), week.start, today)
     return plan_week(
         settings,
         week,
@@ -213,6 +216,8 @@ def plan(
         open_through=open_through,
         pinned=pinned,
         recover_days=recover_days(store, week, today),
+        now=now,
+        red_days=red_days(store, week, today),
     )
 
 
@@ -223,53 +228,60 @@ def recover_days(store: Store, week: Week, today: date) -> set[int]:
     return {i for d in red for i in ((d - week.start).days, (d - week.start).days + 1) if 0 <= i <= 6}
 
 
+def red_days(store: Store, week: Week, today: date) -> set[int]:
+    """Today, if its readiness is red and it is in the week: a re-plan adds no training to it (`planner.plan_week`)."""
+    day = (today - week.start).days
+    found = stored(store, today, today).get(today)
+    return {day} if 0 <= day <= 6 and found is not None and found.level is Level.RED else set()
+
+
 def unplanned(week: Week) -> Schedule:
     """What a past week that was never planned shows: nothing."""
     return Schedule(week_start=week.start, placements=[], fixed=[], dropped=[], tradeoffs=[], cost=0, optimal=True)
 
 
-def week_schedule(store: Store, week: Week, today: date) -> Schedule:
+def week_schedule(store: Store, week: Week, today: date, now: datetime | None = None) -> Schedule:
     """The stored week, solving it (and any unsolved weeks before it, in order) if needed.
 
     A past week that was never planned is not solved: it comes back empty.
     """
-    ensure_solved(store, today, through=week.start)
+    ensure_solved(store, today, through=week.start, now=now)
     return store.schedule(week.start) or unplanned(week)
 
 
-def ensure_solved(store: Store, today: date, through: date | None = None) -> None:
+def ensure_solved(store: Store, today: date, through: date | None = None, now: datetime | None = None) -> None:
     for week in season(store.settings()):
         if through is not None and week.start > through:
             break
         if not is_past(week, today) and store.schedule(week.start) is None:
-            solve_week(store, week, today)
+            solve_week(store, week, today, now=now)
 
 
-def after_week_edit(store: Store, week: Week, today: date) -> Schedule:
+def after_week_edit(store: Store, week: Week, today: date, now: datetime | None = None) -> Schedule:
     """Re-solve the edited week, then the next one, whose Monday depends on this Sunday.
 
     A past week that was never planned keeps its edits but is not solved.
     """
     if is_past(week, today) and store.schedule(week.start) is None:
         return unplanned(week)
-    schedule = solve_week(store, week, today)
+    schedule = solve_week(store, week, today, now=now)
     following = week_for(store.settings(), week.start + timedelta(days=7))
     if following is not None and store.schedule(following.start) is not None:
-        solve_week(store, following, today)
+        solve_week(store, following, today, now=now)
     return schedule
 
 
-def after_settings_change(store: Store, today: date) -> None:
+def after_settings_change(store: Store, today: date, now: datetime | None = None) -> None:
     """Re-plan from the current week: re-solve every week that is not over yet, in order."""
     for week in season(store.settings()):
         if not is_past(week, today):
-            solve_week(store, week, today)
+            solve_week(store, week, today, now=now)
 
 
 # Rules that change the plan (`adaptation.py`)
 
 
-def adapt(store: Store, today: date) -> list[date]:
+def adapt(store: Store, today: date, now: datetime | None = None) -> list[date]:
     """Run the rules on this week and the next, and re-plan the weeks they change. Returns those Mondays.
 
     Runs after every sync and import. Each rule acts at most once per week and session.
@@ -304,13 +316,13 @@ def adapt(store: Store, today: date) -> list[date]:
         store.save_edits(monday, changed)
         log.info("Plan adapted for the week of %s: %s", monday, ", ".join(c.key for c in changes))
     if week.start in by_week:
-        after_week_edit(store, week, today)
+        after_week_edit(store, week, today, now)
     elif following is not None and store.schedule(following.start) is not None:
-        solve_week(store, following, today)
+        solve_week(store, following, today, now=now)
     return sorted(by_week)
 
 
-def remeasure_after_sync(store: Store, today: date) -> bool:
+def remeasure_after_sync(store: Store, today: date, now: datetime | None = None) -> bool:
     """Measure the athlete's recent training again after a sync or import, while the plan hasn't started or is in
     its first week, or once when the plan has started without a figure (as a settings save does,
     `with_starting_volume`), and re-plan if the weeks change. Finished weeks stay as they were; the weeks still to
@@ -328,24 +340,24 @@ def remeasure_after_sync(store: Store, today: date) -> bool:
     store.save_settings(measured)
     log.info("Recent training measured again after a sync: %s", measured.starting_volume)
     if replan:
-        after_settings_change(store, today)
+        after_settings_change(store, today, now)
     return True
 
 
-def adapt_after_sync(store: Store, today: date) -> None:
+def adapt_after_sync(store: Store, today: date, now: datetime | None = None) -> None:
     """After every sync and import: the starting fitness measured again while the plan is new
     (`remeasure_after_sync`), then `adapt`, logging instead of failing the sync or import that ran it."""
     try:
-        remeasure_after_sync(store, today)
+        remeasure_after_sync(store, today, now)
     except Exception:
         log.exception("Measuring recent training after a sync failed")
     try:
-        adapt(store, today)
+        adapt(store, today, now)
     except Exception:
         log.exception("The rules that adapt the plan failed")
 
 
-def undo(store: Store, week: Week, key: str, today: date) -> Schedule:
+def undo(store: Store, week: Week, key: str, today: date, now: datetime | None = None) -> Schedule:
     """Undo one change the app made to the week (a row of "Changes the app made"), then re-plan.
 
     A weather move or a missed session moved elsewhere goes back where it was, and stays there through later
@@ -390,4 +402,4 @@ def undo(store: Store, week: Week, key: str, today: date) -> Schedule:
                 )
             )
     store.save_edits(week.start, edits)
-    return after_week_edit(store, week, today)
+    return after_week_edit(store, week, today, now)

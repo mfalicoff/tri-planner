@@ -179,7 +179,7 @@ Nutrition supports the training; it never sets volume or prescribes a diet. Word
 
 ## Adapting the plan
 
-After each sync and import the app checks these rules (`src/tri_planner/adaptation.py`) and re-plans the rest of the week, or next week, when one fires. Every change shows under "Changes the app made" on the week page with its reason, and the athlete can undo it; an undone change stays undone. Rules never change a day that is over. Every threshold is a setting (`Settings.adaptation`, "When the plan adapts" in Settings).
+After each sync and import the app checks these rules (`src/tri_planner/adaptation.py`) and re-plans the rest of the week, or next week, when one fires. Every change shows under "Changes the app made" on the week page with its reason, and the athlete can undo it; an undone change stays undone. Rules never change a day that is over, nor the part of today that is: a re-plan (after a sync, a week edit or the evening weather re-plan) starts nothing before now, and a session that already started today stays where it was. No re-plan adds a session to a red readiness day: what was already there stays (made easy by the low readiness rule), and a session moving for any reason goes to another day, or is dropped with the reason, so the day readiness said to recover doesn't gain training. Only the athlete can put one there. Every threshold is a setting (`Settings.adaptation`, "When the plan adapts" in Settings).
 
 | Rule | When | What the plan does | Backing | Evidence |
 | --- | --- | --- | --- | --- |

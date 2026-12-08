@@ -381,7 +381,7 @@ def install(app: FastAPI, store: Store) -> None:
         save_days(store, days, fields)
         from .service import adapt_after_sync
 
-        adapt_after_sync(store, store.settings().today())
+        adapt_after_sync(store, store.settings().today(), request.app.state.jobs.now())
         return JSONResponse({"days": len(days)})
 
 
