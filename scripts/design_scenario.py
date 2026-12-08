@@ -517,6 +517,84 @@ class _OneWorker(cp_model.CpSolver):
 
 _SOLVED: dict[tuple, list[Schedule]] = {}
 
+# Weeks 1 to 12 as the scheduler placed them when the Health and Season mockups were matched: their activities give
+# the metric chart's daily load and hard days, so a scheduler change mustn't move them. One string per week:
+# "session:day:window+start", window M (Morning) or E (Evening). A week whose solved sessions differ (another
+# scenario's settings) keeps the solver's placements.
+PAST_WEEKS = (
+    (
+        "bike-1:0:M0545 strength-1:0:E1730 swim-3:1:M0600 swim-1:2:M0600 bike-3:2:M0640 bike-2:3:M0545 "
+        "strength-2:3:M0655 run-3:4:M0545 run-2:5:M0700 swim-2:5:M0800 strength-3:6:M0700 run-1:6:E1600"
+    ),
+    (
+        "bike-3:0:M0545 strength-1:1:M0545 swim-3:1:M0655 swim-2:2:M0600 run-3:2:E1730 strength-3:3:M0545 "
+        "bike-1:3:E1730 bike-2:4:M0545 strength-2:5:M0700 run-1:5:M0810 swim-1:6:M0800 run-2:6:E1600"
+    ),
+    (
+        "strength-1:0:M0545 bike-1:0:E1730 run-2:1:M0545 swim-1:2:M0600 run-3:2:M0645 strength-2:3:M0545 "
+        "bike-2:3:M0655 swim-2:4:M0600 strength-3:5:E1600 run-1:5:E1710 swim-3:6:M0800 bike-3:6:M0900"
+    ),
+    (
+        "swim-2:0:M0600 bike-2:0:E1730 strength-1:1:M0545 swim-1:2:M0600 run-2:2:E1730 swim-3:3:M0600 "
+        "run-3:4:M0545 run-1:5:E1600 bike-3:5:E1710 bike-1:6:E1600 strength-2:6:E1750"
+    ),
+    (
+        "bike-3:0:M0545 swim-2:0:M0705 swim-3:1:M0600 strength-1:1:M0705 run-3:2:M0545 bike-1:3:M0545 "
+        "strength-3:3:E1730 bike-2:4:M0545 run-1:5:M0700 strength-2:5:M0815 run-2:6:M0700 swim-1:6:M0800"
+    ),
+    (
+        "swim-2:0:M0600 run-3:0:M0705 swim-3:1:M0600 strength-1:1:E1730 swim-1:2:M0600 run-4:2:M0650 "
+        "bike-1:3:M0545 strength-2:3:E1730 bike-2:4:M0545 run-1:5:M0700 strength-3:5:E1600 run-2:6:M0700 "
+        "bike-3:6:E1600"
+    ),
+    (
+        "swim-1:0:M0600 strength-1:0:M0655 bike-1:0:E1730 run-2:1:E1730 swim-2:2:M0600 run-4:2:E1730 "
+        "strength-2:3:M0545 bike-2:3:E1730 run-3:4:M0545 run-1:5:M0700 strength-3:5:M0825 swim-3:6:M0800 "
+        "bike-3:6:M0910"
+    ),
+    (
+        "strength-1:0:E1730 bike-1:0:E1840 swim-3:1:M0600 swim-2:2:M0600 bike-2:3:E1730 swim-1:4:M0600 "
+        "run-1:5:E1600 strength-2:5:E1710 run-2:6:M0700 bike-3:6:E1600"
+    ),
+    (
+        "swim-2:0:M0600 run-3:0:M0705 swim-3:1:M0600 strength-1:1:E1730 swim-1:2:M0600 run-4:2:M0650 "
+        "bike-1:3:M0545 strength-2:3:E1730 bike-2:4:M0545 run-1:5:M0700 strength-3:5:E1600 run-2:6:M0700 "
+        "bike-3:6:E1600"
+    ),
+    (
+        "swim-1:0:M0600 strength-1:0:M0655 bike-1:0:E1730 run-2:1:E1730 swim-2:2:M0600 run-4:2:E1730 "
+        "strength-2:3:M0545 bike-2:3:E1730 run-3:4:M0545 run-1:5:M0700 strength-3:5:M0825 swim-3:6:M0800 "
+        "bike-3:6:M0910"
+    ),
+    (
+        "bike-3:0:M0545 swim-2:0:M0720 strength-1:1:M0545 run-2:1:E1730 swim-1:2:M0600 run-4:2:M0655 "
+        "run-1:3:M0545 strength-2:3:E1730 swim-3:4:M0600 strength-3:5:M0700 bike-1:5:E1600 bike-2:6:E1600 "
+        "run-3:6:E1735"
+    ),
+    (
+        "run-1:0:E1730 strength-1:0:E1840 swim-3:1:M0600 swim-2:2:M0600 run-3:2:M0650 bike-2:3:E1730 "
+        "swim-1:4:M0600 run-2:5:M0700 bike-3:5:E1600 strength-2:6:M0700 bike-1:6:M0810"
+    ),
+)
+WINDOW_NAMES = {"M": "Morning", "E": "Evening"}
+
+
+def _as_drawn(schedule: Schedule, week: int) -> Schedule:
+    """``schedule`` (week ``week``, 0-based, solved) with its sessions where ``PAST_WEEKS`` puts them."""
+    if week >= len(PAST_WEEKS):
+        return schedule
+    where = {}
+    for item in PAST_WEEKS[week].split():
+        sid, day, at = item.split(":")
+        where[sid] = (int(day), WINDOW_NAMES[at[0]], time(int(at[1:3]), int(at[3:])))
+    if set(where) != {p.session.id for p in schedule.placements} or any(p.legs for p in schedule.placements):
+        return schedule
+    placements = [
+        replace(p, day=where[p.session.id][0], window=where[p.session.id][1], start=where[p.session.id][2])
+        for p in schedule.placements
+    ]
+    return replace(schedule, placements=placements)
+
 
 def _solve_season(store: Store, drawn: dict[date, Schedule]) -> None:
     """Every week of the plan, oldest first: the drawn ones as drawn, the others solved as of their Monday.
@@ -539,6 +617,8 @@ def _solve_season(store: Store, drawn: dict[date, Schedule]) -> None:
                 schedule = drawn[week.start]
             else:
                 schedule = plan_week(s, week, store.edits(week.start), previous_week=previous)
+                if week.start < WEEK_13:
+                    schedule = _as_drawn(schedule, week.index)
             store.save_schedule(schedule)
             solved.append(schedule)
             previous = schedule
