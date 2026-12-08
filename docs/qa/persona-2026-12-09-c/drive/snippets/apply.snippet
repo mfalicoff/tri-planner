@@ -1,0 +1,8 @@
+import time
+p.get_by_role("link", name="Apply draft").first.click(); p.wait_for_load_state("networkidle"); p.wait_for_timeout(300)
+print("after click url", p.url); print(p.get_by_role("button").all_inner_texts())
+shot(p, "22-apply-confirm", full=False)
+t = time.time()
+p.get_by_role("button", name="Apply").last.click(); p.wait_for_load_state("networkidle")
+print("apply", round(time.time() - t, 2), "s", p.url)
+print(p.locator("main").inner_text()[-1500:])

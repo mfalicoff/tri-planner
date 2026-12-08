@@ -1,0 +1,21 @@
+import time, json, re
+from datetime import date, timedelta
+out = []
+m = date(2026, 12, 14)
+for wk in range(1, 31):
+    t = time.time()
+    p.goto(f"/week/{m}"); p.wait_for_load_state("networkidle")
+    dt = round(time.time() - t, 2)
+    head = p.locator("main h1").first.inner_text() + " | " + p.locator("main h1 + p, main .sub, main header p").first.inner_text()
+    cards = p.evaluate("""() => [...document.querySelectorAll('[data-day] .session, .session-card, article.session')].length""")
+    days = {}
+    for th in p.locator("th[data-day]").all():
+        pass
+    sessions = p.evaluate("""() => [...document.querySelectorAll('td[data-day]')].map(td => [td.dataset.day, [...td.querySelectorAll('a, .card, article')].map(a=>a.innerText.replace(/\\n+/g,' / ')).filter(t=>/\\d:\\d\\d/.test(t))])""")
+    by = {}
+    for d, items in sessions:
+        by.setdefault(d, []).extend(items)
+    out.append({"wk": wk, "monday": str(m), "load_s": dt, "head": head, "days": by})
+    print(wk, m, dt, head.replace("\n", " "))
+    m += timedelta(weeks=1)
+json.dump(out, open("/tmp/qa355c/season.json", "w"), indent=1)
