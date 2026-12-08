@@ -757,7 +757,9 @@ def session_view(
     if c.result.done:
         compare = _comparison(c, settings, pace, planned_tss, _done_tss(store, settings, c, today))
     why = purpose(p.session.name, p.session.sport, p.session.intensity)
-    count = variant_count(p.session.name, p.session.sport, p.session.intensity)
+    # The versions distinct at the session's placed length (a short session may have fewer).
+    css = settings.swim_css_s_per_100m
+    count = variant_count(p.session.name, p.session.sport, p.session.intensity, c.minutes, css)
     # "Try another version": an upcoming session whose workout has other versions, in a week that varies.
     varies = count > 1 and not fixed_week(week) and not c.result.status and c.day >= today
     return {
