@@ -1,7 +1,8 @@
 """Draft weeks: drags as strong soft pins, the reasons a pin isn't kept, apply, discard and undo."""
 
+import json
 import re
-from datetime import date, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -266,3 +267,125 @@ def test_week_page_refuses_a_move_into_a_past_day_and_discards(client):
     client.post(f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": where})
     assert client.post(f"{MONDAY}/draft/discard", follow_redirects=False).status_code == 303
     assert "re-planned around your moves" not in client.get(MONDAY).text
+
+
+# Today: nothing goes in the part of the day that is over
+
+
+def test_opens_at_is_now_rounded_up_on_today_and_zero_otherwise(store, week):
+    assert drafts.opens_at(week, TODAY, datetime(2027, 1, 6, 19, 30)) == 19 * 60 + 30
+    assert drafts.opens_at(week, TODAY, datetime(2027, 1, 6, 19, 31)) == 19 * 60 + 35
+    assert drafts.opens_at(week, TODAY, datetime(2027, 1, 6, 19, 30, 1)) == 19 * 60 + 35
+    # A week that hasn't started, a clock on another day, no clock.
+    assert drafts.opens_at(week, week.start - timedelta(days=1), datetime(2027, 1, 3, 19, 30)) == 0
+    assert drafts.opens_at(week, TODAY, datetime(2027, 1, 5, 19, 30)) == 0
+    assert drafts.opens_at(week, TODAY, None) == 0
+
+
+def short_session(store, week, day_after=2):
+    """A movable session short enough for most windows, on a day after today."""
+    things = drafts.movable_now(store, week, TODAY)[1]
+    return next(k for k, t in things.items() if k.startswith("s:") and t.minutes <= 45 and t.day > day_after)
+
+
+NOON = 12 * 60 + 5  # Wednesday, 12:05
+
+
+def test_todays_windows_start_from_now_and_past_ones_are_already_over(store, week):
+    open_today = 0
+    for key in drafts.movable_now(store, week, TODAY)[1]:
+        _, found = drafts.target_list(store, week, TODAY, key, NOON)
+        today = {t.window.name: t for t in found if t.day == 2}
+        assert not today["Morning"].ok and today["Morning"].reason == "Already over"
+        assert today["Morning"].long_reason == "already over"
+        assert all(s.start >= time(12, 5) for t in today.values() for s in t.slots)
+        open_today += any(t.ok for t in today.values())
+        # Tomorrow and the rest of the week are as before.
+        _, before = drafts.target_list(store, week, TODAY, key)
+        later = [(t.day, t.window.name, t.ok, [s.start for s in t.slots]) for t in found if t.day > 2]
+        assert later == [(t.day, t.window.name, t.ok, [s.start for s in t.slots]) for t in before if t.day > 2]
+    assert open_today
+
+
+def test_a_window_with_no_time_left_today_is_too_late(store, week):
+    things = drafts.movable_now(store, week, TODAY)[1]
+    key = next(
+        k
+        for k in things
+        if next(
+            t for t in drafts.target_list(store, week, TODAY, k, NOON)[1] if (t.day, t.window.name) == (2, "Midday")
+        ).ok
+    )
+    thing = things[key]
+    opens = 13 * 60 - thing.minutes + 5  # the midday window ends at 13:00
+    _, found = drafts.target_list(store, week, TODAY, key, opens)
+    midday = next(t for t in found if t.day == 2 and t.window.name == "Midday")
+    assert not midday.ok and midday.reason == f"Too late for {thing.minutes} min"
+    assert midday.long_reason.endswith("ends at 13:00")
+
+
+def test_nothing_goes_before_something_that_has_already_started(store, week):
+    settings, schedule = store.settings(), store.schedule(week.start)
+    started = next(p for p in schedule.placements if p.day == 2 and p.window == "Midday")  # at 12:00
+    midday = next(w for w in settings.windows(2) if w.name == "Midday").model_copy(update={"end": time(16)})
+    thing = drafts.movable_now(store, week, TODAY)[1][short_session(store, week)]
+    assert any(  # before it, while it hasn't started
+        s.label.startswith("Before")
+        for s in drafts.slots(settings, schedule, thing, 2, midday, settings.changeover_minutes)
+    )
+    for s in drafts.slots(settings, schedule, thing, 2, midday, settings.changeover_minutes, NOON):
+        assert s.start >= time(12, 5) and not s.label.startswith(f"Before {drafts.noun(started)}")
+
+
+def test_the_server_refuses_a_move_into_time_that_is_over(store, week):
+    for key in drafts.movable_now(store, week, TODAY)[1]:
+        _, found = drafts.target_list(store, week, TODAY, key, NOON)
+        t = next((t for t in found if t.day == 2 and t.ok), None)
+        if t is not None:
+            break
+    with pytest.raises(ValueError, match="already over"):
+        drafts.move(store, week, TODAY, key, 2, "Morning", 0, NOON)
+    assert store.draft(week.start) is None
+    drafts.move(store, week, TODAY, key, 2, t.window.name, t.slots[0].position, NOON)
+    m = store.draft(week.start)[0].moves[0]
+    assert m.weekday == 2 and m.start >= time(12, 5)
+
+
+@pytest.fixture
+def evening_client(tmp_path):
+    """Wednesday at 12:02 (the athlete's time zone is UTC by default)."""
+    app = create_app(tmp_path / "test.db", today=lambda: TODAY, now=lambda: datetime(2027, 1, 6, 12, 2, tzinfo=UTC))
+    with TestClient(app) as c:
+        yield sign_in(c)
+
+
+def test_move_sheet_and_drag_targets_start_today_from_now(evening_client):
+    client = evening_client
+    r = client.get(MONDAY)
+    drag = json.loads(re.search(r'<script[^>]*id="drag-data"[^>]*>(.*?)</script>', r.text, re.S).group(1))
+    key = next(k for k, v in drag.items() if k.startswith("s:") and v["targets"]["2|Midday"]["ok"])
+    assert drag[key]["targets"]["2|Morning"] == {"ok": False, "reason": "Already over", "slots": []}
+    assert all(s["times"] >= "12:05" for s in drag[key]["targets"]["2|Midday"]["slots"])
+    r = client.get(MONDAY, params={"move": key, "day": 2})
+    assert "Time on Wednesday" in r.text
+    assert re.search(r'<span class="what">Morning</span><span>Already over</span>', r.text)
+    panel = r.text[r.text.index('id="move"') :]
+    times = re.findall(r'<span class="num">(\d+:\d\d)–', panel[: panel.index("</section>")])
+    assert times and all(t >= "12:05" for t in times)
+    # Moving into the morning is refused with the reason; the evening is fine.
+    r = client.post(f"{MONDAY}/draft/move", data={"key": key, "day": 2, "window": "Morning", "position": 0})
+    assert r.status_code == 400 and "already over" in r.text
+    r = client.post(f"{MONDAY}/draft/move", data={"key": key, "day": 2, "where": "Midday|0"}, follow_redirects=False)
+    assert r.status_code == 303
+
+
+def test_move_sheet_preselects_where_the_session_is_now(evening_client):
+    client = evening_client
+    r = client.get(MONDAY)
+    for key in re.findall(r'data-move="(s:[^"]+)"', r.text):
+        page = client.get(MONDAY, params={"move": key}).text
+        checked = re.search(r'<input[^>]*name="where"[^>]*checked>.*?</label>', page, re.S)
+        if checked and "where it is now" in page:
+            assert "where it is now" in checked.group(0)
+            return
+    pytest.fail("no session showed where it is now")

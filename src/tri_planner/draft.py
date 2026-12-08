@@ -7,7 +7,8 @@ draft then says which. The week itself changes only on Apply, which keeps the at
 (`Keep`, the same edit Undo of the app's changes uses), so later re-solves respect them; Discard deletes the draft.
 
 While dragging, each window says straight away whether the session can go there, from that day and window alone
-(`targets`): past days, race day, facility hours, room in the window, and the rules within a day. Rules across days
+(`targets`): past days and the part of today that is over (`opens_at`), race day, facility hours, room in the window,
+and the rules within a day. Rules across days
 are found by the re-plan, so a move can be accepted and then not kept.
 """
 
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from .plan import Sport, Week, week_for
 from .planner import (
@@ -180,8 +181,11 @@ def _fits(settings: Settings, thing: Movable, day: int, w: Window, earliest: int
     return best
 
 
-def slots(settings: Settings, schedule: Schedule, thing: Movable, day: int, w: Window, gap: int) -> list[Slot]:
-    """Each place in the window the thing can go, before or after what is there, with what shifts to make room."""
+def slots(
+    settings: Settings, schedule: Schedule, thing: Movable, day: int, w: Window, gap: int, earliest: int = 0
+) -> list[Slot]:
+    """Each place in the window the thing can go, before or after what is there, with what shifts to make room.
+    Nothing starts before ``earliest`` (now, on today), and nothing goes before what has already started."""
     items: list[Item] = [
         i
         for i in schedule.on(day)
@@ -200,11 +204,14 @@ def slots(settings: Settings, schedule: Schedule, thing: Movable, day: int, w: W
         ok = True
         for j, item in enumerate([*items[:k], None, *items[k:]]):
             if item is None:
-                new_start = _fits(settings, thing, day, w, cur)
+                new_start = _fits(settings, thing, day, w, max(cur, earliest))
                 if new_start is None:
                     ok = False
                     break
                 cur = new_start + thing.minutes + gap
+            elif j > k and minute_of(item.start) < earliest:
+                ok = False  # it has already started: nothing goes before it now
+                break
             elif isinstance(item, FixedEvent):
                 if cur > minute_of(item.start) and j > k:
                     ok = False
@@ -252,10 +259,20 @@ def _occupied(schedule: Schedule, thing: Movable, day: int, w: Window) -> str:
     return ", then ".join(parts)
 
 
+ALREADY_OVER = "Already over"
+
+
 def targets(
-    settings: Settings, schedule: Schedule, windows: list[list[Window]], thing: Movable, first_open: int, gap: int
+    settings: Settings,
+    schedule: Schedule,
+    windows: list[list[Window]],
+    thing: Movable,
+    first_open: int,
+    gap: int,
+    opens: int = 0,
 ) -> list[Target]:
-    """Every window of the week as a drop target for ``thing``."""
+    """Every window of the week as a drop target for ``thing``. On the first open day (today, in the week under
+    way) nothing starts before minute ``opens`` (`opens_at`): a window over by then is "Already over"."""
     out: list[Target] = []
     race_days = {f.day for f in schedule.fixed if f.kind is FixedKind.RACE}
     for day in range(7):
@@ -272,6 +289,10 @@ def targets(
             if day < first_open:
                 out.append(Target(day, w, False, "Past", f"{DAY_FULL[day]} has passed"))
                 continue
+            earliest = opens if day == first_open else 0
+            if minute_of(w.end) <= earliest:
+                out.append(Target(day, w, False, ALREADY_OVER, lower_first(ALREADY_OVER)))
+                continue
             if day in race_days:
                 out.append(Target(day, w, False, "Race day", f"{DAY_FULL[day]} is race day"))
                 continue
@@ -282,7 +303,11 @@ def targets(
             if shut:
                 out.append(Target(day, w, False, shut[:1].upper() + shut[1:], shut))
                 continue
-            found = slots(settings, schedule, thing, day, w, gap)
+            found = slots(settings, schedule, thing, day, w, gap, earliest)
+            if not found and earliest and slots(settings, schedule, thing, day, w, gap):
+                long = f"too late: the {w} window ends at {format_clock(w.end)}"
+                out.append(Target(day, w, False, f"Too late for {thing.minutes} min", long))
+                continue
             if not found:
                 busy = _occupied(schedule, thing, day, w)
                 long = f"no room: {busy}" if busy else f"the {w} window has no room for {thing.minutes} minutes"
@@ -355,6 +380,15 @@ def first_open_day(week: Week, today: date) -> int:
     return max(0, min(7, (today - week.start).days))
 
 
+def opens_at(week: Week, today: date, now: datetime | None) -> int:
+    """The first minute a move can start on the week's first open day: on today, now (in the athlete's time zone)
+    rounded up to the grid; 0 on a week that hasn't started, or without a clock that agrees with ``today``."""
+    if now is None or now.date() != today or not 0 <= (today - week.start).days < 7:
+        return 0
+    minute = now.hour * 60 + now.minute + (1 if now.second or now.microsecond else 0)
+    return -(-minute // GRID) * GRID
+
+
 def done_sessions(store: Store, schedule: Schedule, today: date) -> set[str]:
     actuals = actuals_for(store, schedule, today)
     return {p.session.id for p in schedule.placements if actuals.session(p).done}
@@ -372,25 +406,37 @@ def movable_now(store: Store, week: Week, today: date) -> tuple[Schedule, dict[s
     return schedule, movables(settings, schedule, edits, draft, first_open_day(week, today), done)
 
 
-def target_list(store: Store, week: Week, today: date, key: str) -> tuple[Movable, list[Target]]:
+def target_list(store: Store, week: Week, today: date, key: str, opens: int = 0) -> tuple[Movable, list[Target]]:
     settings = store.settings()
     schedule, things = movable_now(store, week, today)
     thing = things.get(key)
     if thing is None:
         raise ValueError("that can't be moved")
     windows = week_windows(settings, store.edits(week.start))
-    found = targets(settings, schedule, windows, thing, first_open_day(week, today), settings.changeover_minutes)
+    first_open = first_open_day(week, today)
+    found = targets(settings, schedule, windows, thing, first_open, settings.changeover_minutes, opens)
     return thing, found
 
 
-def move(store: Store, week: Week, today: date, key: str, day: int, window: str, position: int) -> Schedule:
+def move(
+    store: Store, week: Week, today: date, key: str, day: int, window: str, position: int, opens: int = 0
+) -> Schedule:
     """Put a session or an other activity in a window of the draft, before or after what is there, and re-plan the
-    draft around it. Opens the draft on the first move."""
-    thing, found = target_list(store, week, today, key)
+    draft around it. Opens the draft on the first move. Nothing goes in the part of today that is over (``opens``,
+    from `opens_at`)."""
+    thing, found = target_list(store, week, today, key, opens)
     target = next((t for t in found if t.day == day and t.window.name == window), None)
     if target is None or not target.ok:
         raise ValueError(target.long_reason if target else "no such window")
-    slot = next((s for s in target.slots if s.position == position), target.slots[0])
+    slot = next((s for s in target.slots if s.position == position), None)
+    if slot is None:
+        # A place before something that has started since the page was drawn is refused, not silently swapped.
+        if opens:
+            _, before_now = target_list(store, week, today, key)
+            was = next(t for t in before_now if t.day == day and t.window.name == window)
+            if any(s.position == position for s in was.slots):
+                raise ValueError("that time is already over")
+        slot = target.slots[0]
     row = store.draft(week.start)
     draft = row[0] if row else Draft()
     earlier = draft.move(key)

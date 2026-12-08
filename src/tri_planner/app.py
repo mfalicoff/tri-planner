@@ -154,6 +154,7 @@ def create_app(
     garmin_connect: garmin.Connect | None = None,
     forecast_fetch: weather.Fetch = weather.open_meteo_fetch,
     watch_connect: send_workouts.Connect | None = None,
+    now: Callable[[], datetime] | None = None,
 ) -> FastAPI:
     """``run_jobs`` starts the background job schedule; by default it follows ``TRI_PLANNER_JOBS``.
 
@@ -163,7 +164,8 @@ def create_app(
     ``forecast_fetch`` gets the hourly forecast for coordinates (Open-Meteo by default); ``watch_connect`` turns an
     intervals.icu key into the calendar workouts are sent to.
 
-    ``today`` is today in the athlete's time zone (``Settings.timezone``) unless a test passes its own.
+    ``today`` is today in the athlete's time zone (``Settings.timezone``) unless a test passes its own; ``now`` is
+    the clock (UTC, the jobs' too) unless a test passes its own.
     """
     db_path = db_path or default_db_path()
     store = Store(db_path)
@@ -173,7 +175,7 @@ def create_app(
             return store.settings().today()
 
     watch_connect = watch_connect or send_workouts.connector()
-    now_utc: Callable[[], datetime] = lambda: datetime.now(UTC)  # noqa: E731
+    now_utc: Callable[[], datetime] = now or (lambda: datetime.now(UTC))
     if jobs is None:
         jobs = [
             garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today),
@@ -446,11 +448,16 @@ def create_app(
             },
         )
 
+    def opens_at(settings: Settings, week: Week) -> int:
+        """The first minute a move can start on today (0 on a week that hasn't started)."""
+        return drafts.opens_at(week, today(), runner.now().astimezone(settings.zone()))
+
     def draft_page(settings, week, schedule, edits, windows, actuals, request) -> dict:
         """The draft week under the grid (if one is open), what can be dragged where, and Move…"""
         now = today()
         found = drafts.current(store, week, now)
         first_open = drafts.first_open_day(week, now)
+        opens = opens_at(settings, week)
         out: dict = {}
         active = schedule
         active_edits = edits
@@ -478,7 +485,7 @@ def create_app(
         gap = settings.changeover_minutes
         drag = {}
         for key, thing in things.items():
-            found_targets = drafts.targets(settings, active, windows, thing, first_open, gap)
+            found_targets = drafts.targets(settings, active, windows, thing, first_open, gap, opens)
             drag[key] = {
                 "name": thing.name,
                 "targets": {
@@ -504,7 +511,7 @@ def create_app(
                 settings,
                 week,
                 things[key],
-                drafts.targets(settings, active, windows, things[key], first_open, gap),
+                drafts.targets(settings, active, windows, things[key], first_open, gap, opens),
                 request.query_params.get("day"),
                 first_open,
             )
@@ -671,7 +678,12 @@ def create_app(
         except (KeyError, ValueError) as e:
             raise HTTPException(400, "Choose a day and a time.") from e
         key = str(form.get("key", ""))
-        return await draft_action(monday, lambda week: drafts.move(store, week, today(), key, day, window, pos))
+
+        def move(week: Week) -> object:
+            opens = opens_at(store.settings(), week)
+            return drafts.move(store, week, today(), key, day, window, pos, opens)
+
+        return await draft_action(monday, move)
 
     @app.post("/week/{monday}/draft/moves/{index}/undo")
     async def draft_undo_move(monday: date, index: int):
@@ -1293,7 +1305,8 @@ def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str
             choices.append(
                 {"ok": True, "what": label, "detail": detail, "value": f"{t.window.name}|{sl.position}", "now": current}
             )
-    first = next((c for c in choices if c["ok"] and not c.get("now")), next((c for c in choices if c["ok"]), None))
+    # Where it is now, if that is still to come; otherwise the first time open.
+    first = next((c for c in choices if c.get("now")), next((c for c in choices if c["ok"]), None))
     if first is not None:
         first["checked"] = True
     where = ""
