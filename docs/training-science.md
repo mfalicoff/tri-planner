@@ -75,14 +75,14 @@ Each session's structure (`src/tri_planner/workouts.py`): a warm-up, a main set 
 | CSS repeats of 200 m at CSS (zone 4) with 20 s rest, about 40% of the session (6 × 200 m in 60 minutes), each repeat's time shown from the CSS pace | Swimming at CSS with short rests is how CSS sets are usually given [10, 11]. The share is the app's. | Convention; the share is judgment |
 | Tempo: 8-minute repeats in zone 3 with 2 minutes easy, or the same efforts uphill | Coaching practice [36]. | Convention |
 | Race pace: with a goal time, each leg's share of the goal (see "Goal time"); without one, the race type's effort (the table below); ±2% of FTP or threshold speed, ±2 s per 100 m | The same race efforts as the estimate. | Judgment |
-| Strides: 6 × 20 s fast and relaxed after an easy run, with a minute's walk between | Common running practice. | Convention |
+| Strides: 6 × 20 s fast and relaxed after an easy run, with a minute's walk between; hill strides 8 × 15 s up a gentle hill, walking back down | Common running practice. | Convention |
 | Tests: the protocols in the table above, between a warm-up and a cool-down | As above. | As above |
 | A recovery week's hard session, made easy by the plan, is held steady in zone 2 | Recovery weeks drop intensity. | Convention |
 
 
 ### Variety
 
-Interval sessions, swims and easy runs with strides come in versions with the same purpose and about the same load, so training isn't the same sessions every week (`variants` in `workouts.py`; the choice in `planner.variant_of`). Sweet spot as 3 × 12, 4 × 9 or 2 × 18 minutes; race-pace intervals in 15-, 10- or 20-minute repeats; tempo as 8-, 12- or 6-minute repeats; CSS sets as 200, 100 or 400 m repeats; endurance swims as 500, 300 or 1,000 m repeats; easy runs with strides, hill strides or a progression finish. A version keeps the base version's work time or metres (its repeats adjusted to the minute), so the stimulus stays the same.
+Interval sessions, swims and easy runs with strides come in versions with the same purpose and about the same load, so training isn't the same sessions every week (`variants` in `workouts.py`; the choice in `planner.variant_of`). Sweet spot as 3 × 12, 4 × 9 or 2 × 18 minutes; race-pace intervals in 15-, 10- or 20-minute repeats; tempo as 8-, 12- or 6-minute repeats; CSS sets as 200, 100 or 400 m repeats; endurance swims as 500, 300 or 1,000 m repeats; easy runs with strides, hill strides or a progression finish. A version keeps the base version's work time or metres (its repeats adjusted to the minute, or to a pool distance), so the stimulus stays the same, and splits it into a different number of repeats: more, shorter ones or fewer, longer ones (one continuous block at the shortest lengths), with rest in proportion to the repeat. Versions that differ only in a repeat's length or its rest (2 × 11 minutes with 3 or 4 minutes easy) feel like the same session, so a version that would come out with the same structure as another at a session's length, or doesn't fit it, isn't offered there.
 
 | Part | Backing | Evidence |
 | --- | --- | --- |

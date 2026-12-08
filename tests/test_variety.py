@@ -18,6 +18,7 @@ from tri_planner.workouts import (
     VARIANT_TOLERANCE_TSS,
     describe,
     stress,
+    structure,
     variant_count,
     workout,
 )
@@ -39,16 +40,52 @@ def test_sessions_that_vary_and_those_that_dont():
 
 
 @pytest.mark.parametrize("name", VARYING)
-@pytest.mark.parametrize("minutes", [30, 45, 60, 75, 90, 120, 150])
+@pytest.mark.parametrize("minutes", [25, 30, 35, 40, 45, 50, 60, 75, 90, 120, 150])
 def test_every_version_keeps_the_load_of_the_base(name, minutes):
     sport = _sport(name)
     base_tss, base_hard = stress(workout(name, sport, Intensity.HARD, minutes, 112))
-    for v in range(1, variant_count(name, sport)):
+    for v in range(1, variant_count(name, sport, Intensity.HARD, minutes, 112)):
         w = workout(name, sport, Intensity.HARD, minutes, 112, v)
         assert w.total_seconds == minutes * 60
         tss, hard = stress(w)
         assert abs(tss - base_tss) <= max(VARIANT_TOLERANCE * base_tss, VARIANT_TOLERANCE_TSS), (v, tss, base_tss)
         assert abs(hard - base_hard) <= max(VARIANT_TOLERANCE * base_hard, VARIANT_TOLERANCE_MINUTES), (v, hard)
+
+
+def _planned_lengths() -> dict[tuple[str, Sport], set[int]]:
+    """Every length the default season plans each varying session at."""
+    settings = Settings()
+    out: dict[tuple[str, Sport], set[int]] = {}
+    for week in season(settings):
+        for s in week_sessions(settings, week, None):
+            if variant_count(s.name, s.sport, s.intensity) > 1:
+                out.setdefault((s.name, s.sport), set()).add(s.minutes)
+    return out
+
+
+def test_every_version_is_a_different_workout_at_every_planned_length():
+    """Not the same set with other rests (2 × 11 min with 3 or 4 minutes easy): each version offered at a length
+    has its own structure, and every version the rotation picks is one of them."""
+    planned = _planned_lengths()
+    assert {"Sweet-spot intervals", "Tempo or hills", "Endurance swim"} <= {name for name, _ in planned}
+    for (name, sport), lengths in planned.items():
+        # The planned lengths, and the shorter and longer ones a placed or edited session can take.
+        for minutes in sorted(lengths | set(range(25, 155, 5))):
+            for css in (None, 85, 112, 150):
+                n = variant_count(name, sport, Intensity.HARD, minutes, css)
+                offered = [workout(name, sport, Intensity.HARD, minutes, css, v) for v in range(n)]
+                shapes = [structure(w) for w in offered]
+                assert len(set(shapes)) == n, (name, minutes, css, shapes)
+                if minutes in lengths and css in (None, 112):
+                    assert n == variant_count(name, sport), (name, minutes, css, shapes)  # all of them fit
+                for v in range(variant_count(name, sport)):
+                    assert structure(workout(name, sport, Intensity.HARD, minutes, css, v)) in shapes
+
+
+def test_a_short_sweet_spot_session_offers_different_sets():
+    """45 minutes: 2 × 11, 3 × 7 and 22 minutes straight, at the same work."""
+    shapes = [structure(workout("Sweet-spot intervals", Sport.BIKE, Intensity.HARD, 45, None, v)) for v in range(3)]
+    assert shapes == [(("sweet spot", 2),), (("sweet spot", 3),), (("sweet spot", 1),)]
 
 
 def test_versions_read_differently():
