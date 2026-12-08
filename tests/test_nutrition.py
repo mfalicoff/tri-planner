@@ -396,3 +396,98 @@ def test_todays_fuelling_comes_from_the_solved_week(client):
     assert any(t.long for t in training[sunday - timedelta(days=1)] + training.get(sunday, []))
     t = n.fuelling_today(store, TODAY)
     assert t is not None and t.weight_kg == 74.0 and t.protein_g == (120, 150)
+
+
+# Under-fuelling on the days logged, and stale intake
+
+
+def test_only_the_days_logged_count_and_the_reason_names_them(client):
+    store = client.app.state.store
+    ensure_solved(store, TODAY)
+    rows = four_weeks(low_days={2, 4, 6})
+    for ago in (1, 3, 5, 7):  # nothing logged on four of the last 7 days
+        del rows[TODAY - timedelta(days=ago)]
+    add_days(store, "macrofactor", rows)
+    low = n.under_fuelled(store, TODAY)
+    assert low is not None and low.low == low.logged == (date(2027, 2, 10), date(2027, 2, 12), date(2027, 2, 14))
+    assert low.share() == "3 of the 3 days logged in the last 7"
+    assert low.dated() == "3 of the 3 days logged in the 7 to Feb 15 (Feb 10, 12 and 14)"
+    text = client.get("/nutrition").text
+    assert "You ate well under what you burned on 3 of the 3 days logged in the last 7" in text
+    assert "No intake logged since" not in text
+
+
+def test_too_few_low_days_among_those_logged_do_nothing(client):
+    store = client.app.state.store
+    rows = four_weeks(low_days={2, 4})
+    del rows[TODAY - timedelta(days=6)]
+    add_days(store, "macrofactor", rows)
+    assert n.under_fuelled(store, TODAY) is None
+
+
+def _export_ending(last: date, under_days: int) -> dict[date, dict]:
+    """A MacroFactor export of 8 weeks ending ``last``, its last ``under_days`` days about 1,000 kcal under."""
+    rows = {}
+    for ago in range(56):
+        day = last - timedelta(days=ago)
+        rows[day] = {
+            "calories_kcal": 2000 if ago < under_days else 3000,
+            "expenditure_kcal": 3000,
+            "carbohydrate_g": 270,
+            "protein_g": 130,
+            "fat_g": 80,
+            "weight_kg": 74.0,
+        }
+    return rows
+
+
+def test_stale_intake_doesnt_act_and_the_page_asks_for_an_import(client):
+    """The persona QA case: one export, uploaded the day after its last day, then nothing for a week."""
+    store = client.app.state.store
+    store.save_settings(store.settings().model_copy(update={"timezone": "UTC"}))
+    ensure_solved(store, TODAY, through=TODAY + timedelta(days=7))
+    last = TODAY - timedelta(days=8)  # Feb 8
+    add_days(store, "macrofactor", _export_ending(last, under_days=10))
+
+    # The day after the export, its last 7 days count, and the reason names them.
+    fresh = n.under_fuelled(store, last + timedelta(days=1))
+    assert fresh is not None and fresh.dated() == "7 of the 7 days to Feb 8 (Feb 2 – Feb 8)"
+    # Three days on, still recent enough; four days on, too old to act on.
+    assert n.under_fuelled(store, last + timedelta(days=n.STALE_INTAKE_DAYS)) is not None
+    assert n.under_fuelled(store, last + timedelta(days=n.STALE_INTAKE_DAYS + 1)) is None
+
+    # A week later nothing in the last 7 days is logged: the rule doesn't act on the week-old days.
+    assert n.under_fuelled(store, TODAY) is None
+    assert adaptation.signals(store, TODAY).fuelling is None
+    text = client.get("/nutrition").text
+    assert "You ate well under" not in text
+    assert "No intake logged since Feb 8" in text
+    assert "Upload a new MacroFactor export to bring it up to date." in text
+    assert 'href="/settings#macrofactor"' in text
+
+
+def test_stale_apple_health_points_to_its_sources(client):
+    store = client.app.state.store
+    add_days(store, "health-auto-export", _export_ending(TODAY - timedelta(days=5), under_days=0))
+    text = client.get("/nutrition").text
+    assert "No intake logged since Feb 11" in text and "Check that Health Auto Export is still sending" in text
+    assert 'href="/settings#sources"' in text
+
+
+def test_the_carbohydrate_card_and_the_daily_table_agree_on_a_target(client):
+    store = client.app.state.store
+    # Intake logged on days with no planned week (before the plan): neither has a target.
+    add_days(store, "macrofactor", four_weeks(low_days=set()))
+    text = client.get("/nutrition").text
+    assert "No target on the days logged" in text
+    page = n.page(store, TODAY)
+    carbs_row = next(m for m in page.macros if m["name"] == "Carbohydrate")
+    assert not carbs_row["target"] and carbs_row["text"].endswith("no target")
+    assert next(s for s in page.stats if s["label"] == "Carbohydrate")["note"] == "No target on the days logged"
+
+    # With the days planned, both have one.
+    ensure_solved(store, TODAY)
+    page = n.page(store, TODAY)
+    carbs_row = next(m for m in page.macros if m["name"] == "Carbohydrate")
+    assert carbs_row["target"]
+    assert next(s for s in page.stats if s["label"] == "Carbohydrate")["note"].startswith("Target ")

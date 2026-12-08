@@ -273,8 +273,31 @@ def adapt(store: Store, today: date) -> list[date]:
     return sorted(by_week)
 
 
+def remeasure_after_sync(store: Store, today: date) -> bool:
+    """Measure the athlete's recent training again after a sync or import, while the plan hasn't started or is in
+    its first week (as a settings save does, `with_starting_volume`), and re-plan if the weeks change. Mid-season the
+    plan keeps the figure it was made from. An override in Settings always wins: the new figure is stored, for
+    Settings to show, but the weeks don't change. Returns whether the figure changed."""
+    if not store.is_set_up():
+        return False
+    current = store.settings()
+    measured = with_starting_volume(store, current, current, today)
+    if measured.starting_volume == current.starting_volume:
+        return False
+    store.save_settings(measured)
+    log.info("Recent training measured again after a sync: %s", measured.starting_volume)
+    if season(measured) != season(current):
+        after_settings_change(store, today)
+    return True
+
+
 def adapt_after_sync(store: Store, today: date) -> None:
-    """`adapt`, logging instead of failing the sync or import that ran it."""
+    """After every sync and import: the starting fitness measured again while the plan is new
+    (`remeasure_after_sync`), then `adapt`, logging instead of failing the sync or import that ran it."""
+    try:
+        remeasure_after_sync(store, today)
+    except Exception:
+        log.exception("Measuring recent training after a sync failed")
     try:
         adapt(store, today)
     except Exception:

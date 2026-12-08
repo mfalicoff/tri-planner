@@ -11,8 +11,9 @@ rule doesn't act again for that week.
 - **Low readiness**: red today, or yellow or red ``yellow_days`` days running, makes today's hard sessions easy.
 - **Deep fatigue**: form under ``form_floor`` cuts next week's hours by ``fatigue_cut_percent``.
 - **Fast ramp**: fitness up more than ``ramp_per_week`` in 7 days holds next week at this week's hours.
-- **Under-fuelling**: more than ``low_balance_kcal`` under expenditure on ``low_days`` of the last 7 holds next week
-  at this week's hours and puts its carbohydrate targets at the top of each day's range.
+- **Under-fuelling**: more than ``low_balance_kcal`` under expenditure on ``low_days`` of the days logged in the last 7
+  holds next week at this week's hours and puts its carbohydrate targets at the top of each day's range. Days with
+  nothing logged don't count, and intake not logged for ``nutrition.STALE_INTAKE_DAYS`` days doesn't act.
 
 Weight dropping only warns (the Nutrition page). Thresholds are `Settings.adaptation`. Rules never touch a day that
 is over: a missed session only moves into open days, readiness only changes today, and the hours rules change
@@ -26,7 +27,7 @@ from datetime import date, timedelta
 
 from .load import FITNESS_DAYS, actual_by_day, load_series
 from .matching import Status, WeekActuals
-from .nutrition import under_fuelled
+from .nutrition import LowIntake, under_fuelled
 from .plan import Week
 from .planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week
 from .readiness import Level, stored
@@ -48,8 +49,9 @@ class Signals:
     # enough days of synced training for them to mean something.
     form: float | None = None
     ramp: float | None = None
-    # The days of the last 7 that were well under expenditure, when there are enough of them for the warning.
-    low_fuel_days: tuple[date, ...] = ()
+    # The last 7 days' intake (the days logged, and those well under expenditure) when enough of them were well
+    # under for the warning, and the intake is recent (`nutrition.under_fuelled`).
+    fuelling: LowIntake | None = None
 
 
 @dataclass(frozen=True)
@@ -162,11 +164,11 @@ def fast_ramp(
 def under_fuelling(
     this_week: Week, next_week: Week | None, next_edits: WeekEdits | None, signals: Signals
 ) -> list[Action]:
-    """Well under expenditure on enough of the last 7 days: next week's hours don't go up, its carbohydrate does."""
-    if not signals.low_fuel_days:
+    """Well under expenditure on enough of the days logged in the last 7: next week's hours don't go up, its
+    carbohydrate does. The reason names the days, as it stays on next week."""
+    if signals.fuelling is None:
         return []
-    n = len(signals.low_fuel_days)
-    reason = f"You ate well under what you burned on {n} of the last 7 days."
+    reason = f"You ate well under what you burned on {signals.fuelling.dated()}."
     return _hours_action(Rule.FUELLING, next_week, next_edits, this_week.hours, reason, carbs=True)
 
 
@@ -211,7 +213,7 @@ def signals(store: Store, today: date) -> Signals:
         if len(series) >= FITNESS_DAYS:
             form = series[-1].form
             ramp = series[-1].fitness - series[-8].fitness
-    return Signals(today, readiness, form, ramp, tuple(under_fuelled(store, today)))
+    return Signals(today, readiness, form, ramp, under_fuelled(store, today))
 
 
 # --- The week page's "Changes the app made" --------------------------------------------------------------------
