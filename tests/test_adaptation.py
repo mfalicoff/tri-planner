@@ -313,13 +313,16 @@ def test_under_fuelling_holds_next_weeks_hours_and_raises_its_carbohydrate(setti
     week, following = weeks[i], weeks[i + 1]
     first = plan_week(settings, week)
     today = week.start + timedelta(days=3)
-    low = (today - timedelta(days=1), today - timedelta(days=3), today - timedelta(days=5))
+    last = today - timedelta(days=1)
+    week_days = tuple(last - timedelta(days=i) for i in range(6, -1, -1))
+    low = (today - timedelta(days=5), today - timedelta(days=3), today - timedelta(days=1))
     actuals = match_week(first, [], UTC, today, None)
-    signals = quiet(today, low_fuel_days=low)
+    signals = quiet(today, fuelling=n.LowIntake(last, week_days, low))
     (action,) = evaluate(settings, week, first, actuals, WeekEdits(), following, WeekEdits(), signals)
     c = action.change
     assert c.rule is Rule.FUELLING and c.carbs and c.hours == week.hours
-    assert c.reason == "You ate well under what you burned on 3 of the last 7 days."
+    days = n._join_days(list(low))
+    assert c.reason == f"You ate well under what you burned on 3 of the 7 days to {n._day(last)} ({days})."
     next_edits = applied(WeekEdits(), [action], following.start)
     (row,) = adaptation.rows(
         following.start, plan_week(settings, following, next_edits), next_edits, weather.reason_icon
@@ -342,7 +345,7 @@ def test_the_hours_rules_never_touch_race_week(settings):
     week, race = weeks[-2], weeks[-1]
     first = plan_week(settings, week)
     today = week.start + timedelta(days=2)
-    signals = quiet(today, form=-50.0, ramp=20.0, low_fuel_days=(today, today, today))
+    signals = quiet(today, form=-50.0, ramp=20.0, fuelling=n.LowIntake(today, (today,) * 3, (today,) * 3))
     actions = evaluate(
         settings, week, first, match_week(first, [], UTC, today, None), WeekEdits(), race, WeekEdits(), signals
     )

@@ -56,6 +56,17 @@
   </div>
 {% else %}
 
+  {% if p.stale %}
+  <div class="banner banner-info" role="status">
+    <i class="i i-info" aria-hidden="true"></i>
+    <div class="banner-body">
+      <strong>{{ p.stale.title }}</strong>
+      <span>{{ p.stale.body }}</span>
+      <div class="banner-actions"><a class="btn btn-sm" href="{{ p.stale.href }}">{{ p.stale.action }}</a></div>
+    </div>
+  </div>
+  {% endif %}
+
   {% for w in [p.warning, p.weight_warning] if w %}
   <div class="banner banner-warn" role="status">
     <i class="i i-alert"></i>
