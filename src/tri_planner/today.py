@@ -845,7 +845,15 @@ def commute_details(
             why = (
                 f"The {name} is {p.session.minutes} minutes and goes on the commute: {leg.minutes} minutes {each}. "
                 f"A leg always takes its usual time, so it is {p.total_minutes} minutes, "
-                f"{p.total_minutes - p.session.minutes} more than planned: keep the extra easy."
+                f"{p.total_minutes - p.session.minutes} more than planned: keep the extra easy. Another "
+                f"{word} this week is that much shorter."
+            )
+        elif p.total_minutes < p.session.minutes:
+            # Legs a little short of the session carry it alone, rather than leaving minutes too few for a window.
+            why = (
+                f"The {name} is {p.session.minutes} minutes and goes on the commute: {leg.minutes} minutes {each}. "
+                f"A leg always takes its usual time, so it is {p.total_minutes} minutes, "
+                f"{p.session.minutes - p.total_minutes} less than planned: too few to be worth a session of their own."
             )
         else:
             why = (
