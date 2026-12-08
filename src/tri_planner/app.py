@@ -1440,6 +1440,8 @@ PENALTY_LABELS = {
     "hard_with_long": "Hard session on the same day as a long one",
     "shortened": "Long session shortened to 80%",
     "commute_bonus": "Session on a commute (taken off: it frees a window)",
+    "test_not_fresh": "Threshold test on tired legs (after leg strength, a long session or a hard activity)",
+    "key_after_strength": "Key session after leg strength the same day",
 }
 
 WEATHER_LABELS = {
