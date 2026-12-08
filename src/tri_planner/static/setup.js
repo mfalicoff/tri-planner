@@ -76,6 +76,22 @@
       if (text) text.textContent = `Swim ${body.split[0]}%, bike ${body.split[1]}%, run ${body.split[2]}%.`;
     });
   }
+  // Step 7: without a town, the time zone field, first set to the browser's zone. A town sets its own.
+  const place = form.querySelector('input[name="place"]');
+  const zone = document.getElementById("l-tz");
+  const zoneField = document.getElementById("l-tz-field");
+  if (place && zone && zoneField) {
+    if ("guess" in zone.dataset) {
+      let browser = "";
+      try {
+        browser = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      } catch {}
+      if ([...zone.options].some((o) => o.value === browser)) zone.value = browser;
+    }
+    const shown = () => (zoneField.hidden = place.value.trim() !== "");
+    place.addEventListener("input", shown);
+  }
+
   // Step 4: a pattern fills in its windows.
   for (const radio of form.querySelectorAll('input[name="rt_pattern"]')) {
     radio.addEventListener("change", () => {

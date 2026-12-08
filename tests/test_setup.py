@@ -2,6 +2,7 @@
 
 import json
 from datetime import date, time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -159,6 +160,62 @@ def test_completing_the_setup_saves_sets_the_password_and_lands_on_today(client)
     assert client.get("/today").status_code == 200
     assert client.get("/week", follow_redirects=False).headers["location"] == "/week/2026-11-30"
     assert client.get("/week/2026-11-30").status_code == 200
+
+
+def test_without_a_town_setup_asks_for_the_time_zone_and_shows_it(client, monkeypatch):
+    from tri_planner import setup
+
+    walk(client, {n: d for n, d in STEPS.items() if n < 7})
+    # No town yet: the field is shown, marked for the browser's zone, and starts at the server's own.
+    monkeypatch.setattr(setup, "server_timezone", lambda: "Europe/Lisbon")
+    page = client.get("/setup/7").text
+    assert 'id="l-tz-field">' in page and "data-guess" in page
+    assert "<option selected>Europe/Lisbon</option>" in page
+    # The server knows no zone: UTC is shown, never left unseen.
+    monkeypatch.setattr(setup, "server_timezone", lambda: None)
+    assert "<option selected>UTC</option>" in client.get("/setup/7").text
+
+    no_town = {**STEPS[7], "place": "", "timezone": "America/Chicago"}
+    r = client.post("/setup/7", data=no_town, follow_redirects=False)
+    assert r.headers["location"] == "/setup/summary"
+    assert "No place set · America/Chicago time · km, °C · weeks start Monday" in client.get("/setup/summary").text
+    # Once answered, the choice is kept and not guessed again.
+    page = client.get("/setup/7").text
+    assert "<option selected>America/Chicago</option>" in page and "data-guess" not in page
+    r = client.post("/setup/7", data={**no_town, "timezone": "Not/AZone"})
+    assert r.status_code == 400
+
+    client.post("/setup/summary", data={"password": NEW_PASSWORD, "password_again": NEW_PASSWORD})
+    s = client.app.state.store.settings()
+    assert s.location is None and s.timezone == "America/Chicago"
+
+
+def test_a_town_sets_its_own_time_zone_and_hides_the_field(client):
+    walk(client, {n: d for n, d in STEPS.items() if n < 7})
+    # The browser's zone was submitted with the town: the town's zone wins.
+    client.post("/setup/7", data={**STEPS[7], "timezone": "Europe/Lisbon"})
+    summary = client.get("/setup/summary").text
+    assert "Springfield · km, °C · weeks start Monday" in summary and " time ·" not in summary
+    page = client.get("/setup/7").text
+    assert 'id="l-tz-field" hidden>' in page and "data-guess" not in page
+    assert "· America/Toronto" in page
+    # The town kept, its hidden field submitted as it was: nothing changes.
+    client.post("/setup/7", data={**STEPS[7], "timezone": "America/Toronto"})
+    client.post("/setup/summary", data={"password": NEW_PASSWORD, "password_again": NEW_PASSWORD})
+    assert client.app.state.store.settings().timezone == "America/Toronto"
+
+
+def test_the_server_time_zone_comes_from_tz_when_it_names_a_zone(monkeypatch):
+    from tri_planner.setup import server_timezone
+
+    monkeypatch.setenv("TZ", ":Asia/Tokyo")
+    assert server_timezone() == "Asia/Tokyo"
+    # Not a zone name: what /etc/localtime links to, or nothing.
+    monkeypatch.setenv("TZ", "Nowhere/Here")
+    monkeypatch.setattr("tri_planner.setup.Path", lambda _: Path("/no-such-dir/zoneinfo/America/Halifax"))
+    assert server_timezone() == "America/Halifax"
+    monkeypatch.setattr("tri_planner.setup.Path", lambda _: Path("/etc/localtime-not-a-link"))
+    assert server_timezone() is None
 
 
 def test_the_setup_is_open_only_until_a_password_exists(client):
