@@ -172,6 +172,7 @@ STATES = [
     State("week", "discard", "draft", f"{W13}?confirm=discard"),
     State("week", "commute", "commute", W13),
     State("week", "commute-off", "commute-off", W13),
+    State("week", "wide", "base", W13),
     State("session", "upcoming", "base", "/session/2027-02-22/bike-2?from=week"),
     State("session", "done", "base", "/session/2027-02-22/swim-2?from=today"),
     State("session", "long", "base", f"/session/{W14}/run-1?from=week"),
