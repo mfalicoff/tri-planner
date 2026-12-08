@@ -1910,6 +1910,7 @@ PENALTY_LABELS = {
     "shortened": "Long session shortened to 80%",
     "commute_bonus": "Session on a commute (taken off: it frees a window)",
     "test_not_fresh": "Threshold test on tired legs (after leg strength, a long session or a hard activity)",
+    "test_day_full": "Threshold test on a full day (two other sessions or activities)",
     "key_after_strength": "Key session after leg strength the same day",
     "outdoors_after_dark": "Outdoor session before sunrise or after sunset",
     "long_late": "Long session starting at noon or later",
