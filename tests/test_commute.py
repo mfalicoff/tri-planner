@@ -8,7 +8,7 @@ from rules import assert_hard_rules
 
 from tri_planner.matching import Status, match_week
 from tri_planner.plan import Intensity, Session, Sport, season
-from tri_planner.planner import Keep, WeekEdits, day_before, plan_week
+from tri_planner.planner import Keep, WeekEdits, day_before, plan_week, week_windows
 from tri_planner.scheduler import (
     COMMUTE,
     Leg,
@@ -21,7 +21,7 @@ from tri_planner.scheduler import (
     minute_of,
     solve,
 )
-from tri_planner.settings import Commute, CommuteLegs, Direction, Routine, Settings, Window, parse_clock
+from tri_planner.settings import Commute, CommuteLegs, Direction, Routine, Settings, Window, format_clock, parse_clock
 from tri_planner.store import Activity, Store
 
 MONDAY = date(2027, 2, 15)  # February: rides stay indoors
@@ -416,3 +416,85 @@ def test_the_watch_gets_one_workout_per_part():
     assert [w.name for w in works] == ["Easy run 1/2: to work", "Easy run 2/2: evening"]
     assert [w.part for w in works] == ["to_work", "window"]
     assert [round(w.seconds / 60) for w in works] == [15, 25]
+
+
+def _trip_form(usual: list[Window]) -> dict:
+    """A day's editor form with every usual window removed and a hotel window 6:00–7:00 added."""
+    form = {"new_name": "Hotel", "new_start": "6:00", "new_end": "7:00"}
+    for i, x in enumerate(usual):
+        form |= {f"w_{i}_name": x.name, f"w_{i}_start": str(x.start), f"w_{i}_end": str(x.end), f"w_{i}_removed": "on"}
+    return form
+
+
+def test_a_trip_day_has_no_commute_and_a_skipped_commute_goes_into_a_window(commute_client):
+    """The persona QA case: a work trip changes two commute days' windows (no usual window left, only a hotel
+    window), then the athlete skips another day's commute. The trip days have no commute, the skipped session goes
+    whole into a window (not onto a trip day's commute home), and the change names it and where it went."""
+    monday = date(2027, 5, 3)
+    store = commute_client.app.state.store
+    settings = store.settings()
+    for day in (2, 3):
+        r = commute_client.post(f"/week/{monday}/windows/{day}", data=_trip_form(settings.windows(day)))
+        assert r.status_code == 200
+    assert "Wednesday: no commute" in r.text and "Thursday: no commute" in r.text
+    assert "No commute this week" in r.text
+    schedule = store.schedule(monday)
+    assert not [p for p in schedule.placements if p.legs and p.day in (2, 3)]
+    edits = store.edits(monday)
+    assert edits.no_commute(settings) == {2, 3}
+    assert_hard_rules(settings, schedule, windows=week_windows(settings, edits), no_commute={2, 3})
+
+    # Skip Tuesday's commute: its session goes whole into a window, never on a trip day's commute.
+    on_tuesday = [p for p in schedule.placements if p.day == 1 and p.legs]
+    assert on_tuesday, "Tuesday's easy session should be on the commute"
+    moved = on_tuesday[0].session
+    r = commute_client.post(f"/week/{monday}/commute/1/skip")
+    assert r.status_code == 200
+    schedule = store.schedule(monday)
+    p = next(p for p in schedule.placements if p.session.id == moved.id)
+    assert not p.legs and p.minutes == moved.minutes
+    assert p.window in {w.name for w in week_windows(settings, store.edits(monday))[p.day]}
+    assert not [q for q in schedule.placements if q.legs and q.day in (1, 2, 3)]
+    # The change names the sessions that were on the commute and where they went (not some other session).
+    from tri_planner.adaptation import skip_row
+
+    was_on = [q.session.id for q in on_tuesday]
+    assert store.edits(monday).commute_skipped == {1: was_on}
+    row = skip_row(monday, schedule, 1, was_on)
+    assert row.what == "Tuesday: you skipped the commute"
+    name = moved.name[0].lower() + moved.name[1:]
+    when = format_clock(p.start) if p.day == 1 else f"{(monday + timedelta(days=p.day)):%A} at {format_clock(p.start)}"
+    assert row.why.startswith(f"The {name} is whole {'at' if p.day == 1 else 'on'} {when}, ")
+    assert row.why.count("is whole") == len(was_on)
+    assert row.why in r.text
+    assert_hard_rules(settings, schedule, windows=week_windows(settings, store.edits(monday)), no_commute={1, 2, 3})
+
+    # Undo on "Wednesday: no commute" keeps the commute that day.
+    r = commute_client.post(f"/week/{monday}/commute/2/keep")
+    assert r.status_code == 200 and "Wednesday: no commute" not in r.text and "Thursday: no commute" in r.text
+    assert store.edits(monday).commute_kept == [2]
+    assert store.edits(monday).no_commute(settings) == {1, 3}
+    # Changing Wednesday's windows again lets the rule decide again.
+    commute_client.post(f"/week/{monday}/windows/2/undo")
+    assert store.edits(monday).commute_kept == []
+
+
+def test_only_a_day_with_none_of_its_usual_windows_loses_the_commute():
+    """A day partly changed (a usual window still there, at any hours) keeps its commute; a day with every usual
+    window gone, or none at all, has none unless the athlete keeps it; days without a commute aren't counted."""
+    s = design_settings()
+    edits = WeekEdits(
+        windows={
+            0: [w("Morning", "6:00", "7:00")],  # the evening removed, the morning shorter: still a work day
+            1: [w("Hotel", "6:00", "7:00")],  # a trip
+            2: [],  # nothing at all
+            3: [w("Hotel", "6:00", "7:00")],  # a trip, but the athlete keeps the commute
+            4: [w("Hotel", "6:00", "7:00")],  # Friday: no commute anyway
+        },
+        commute_kept=[3],
+        commute_off=[0],
+    )
+    assert edits.windows_off_commute(s) == {1, 2}
+    assert edits.no_commute(s) == {0, 1, 2}
+    s.commute = None
+    assert edits.windows_off_commute(s) == set()

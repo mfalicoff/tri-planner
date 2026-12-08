@@ -370,7 +370,9 @@ def create_app(
         windows = week_windows(settings, edits)
         first_open = max(0, (today() - monday).days)
         away_days = edits.away_days()
-        legs = commute_view.commute_rows(settings, schedule, set(edits.commute_off), first_open, away_days)
+        legs = commute_view.commute_rows(
+            settings, schedule, set(edits.commute_off), first_open, away_days, edits.windows_off_commute(settings)
+        )
         grid, unplanned_list = week_grid(
             windows, schedule, actuals.unplanned, today() - monday, legs, away_days, usual_window_names(settings)
         )
@@ -438,7 +440,7 @@ def create_app(
                 "sport_minutes": sport_minutes(schedule),
                 "card_info": lambda p: week_card(settings, p),
                 "commute": settings.commute,
-                "commute_off": set(edits.commute_off),
+                "commute_skipped": edits.skipped_sessions(),
                 "cv": commute_view,
                 "no_commute": lambda d: commute_view.no_commute(settings, d),
                 # Sessions a rule made easier carry the outline every change by the app has.
@@ -481,7 +483,12 @@ def create_app(
             active, active_edits = draft_schedule, drafts.draft_edits(settings, edits, draft)
             view = drafts.view(settings, week, schedule, draft, draft_schedule)
             draft_legs = commute_view.commute_rows(
-                settings, draft_schedule, set(active_edits.commute_off), drafts.first_open_day(week, now)
+                settings,
+                draft_schedule,
+                set(active_edits.commute_off),
+                drafts.first_open_day(week, now),
+                active_edits.away_days(),
+                active_edits.windows_off_commute(settings),
             )
             grid, _ = week_grid(windows, draft_schedule, [], now - week.start, draft_legs)
             for g in view["ghosts"]:
@@ -636,8 +643,20 @@ def create_app(
             if day not in edits.windows:
                 raise ValueError("no change to undo")
             del edits.windows[day]
+            edits.commute_kept = [d for d in edits.commute_kept if d != day]
             if day in edits.replaced_blocked:
                 edits.blocked = [b for b in edits.blocked if b.weekday != day] + edits.replaced_blocked.pop(day)
+
+        return await edit_week(monday, change, request)
+
+    @app.post("/week/{monday}/commute/{day}/keep")
+    async def keep_commute(request: Request, monday: date, day: int):
+        """Undo "no commute" on a day whose usual windows were all changed: the commute stays that day."""
+
+        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
+            if day not in edits.windows_off_commute(settings):
+                raise ValueError("no change to undo")
+            edits.commute_kept = sorted([*edits.commute_kept, day])
 
         return await edit_week(monday, change, request)
 
@@ -689,6 +708,11 @@ def create_app(
         edits = store.edits(monday)
         if day not in edits.commute_off:
             edits.commute_off = sorted([*edits.commute_off, day])
+            # The sessions on that day's commute: they go into a window, and the change names them.
+            schedule = store.schedule(monday)
+            on_legs = [p.session.id for p in (schedule.placements if schedule else []) if p.day == day and p.legs]
+            if on_legs:
+                edits.commute_skipped[day] = on_legs
             store.save_edits(monday, edits)
             after_week_edit(store, week, today())
         back = form.get("back")
@@ -1159,6 +1183,7 @@ def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict) 
     blocked = [BlockedTime(weekday=day, start=clock(a), end=clock(b)) for a, b in sorted(set(kept_blocks))]
     if day not in edits.replaced_blocked and day not in edits.windows:
         edits.replaced_blocked[day] = old
+    edits.commute_kept = [d for d in edits.commute_kept if d != day]  # new windows, the rule decides again
     edits.blocked = [b for b in edits.blocked if b.weekday != day] + blocked
     if windows == settings.windows(day):  # the usual windows: any block in the middle stays as blocked time
         edits.windows.pop(day, None)
@@ -1183,6 +1208,7 @@ def _editor_window(form: dict, row: str, where: str) -> Window:
 def _undo_day_windows(edits: WeekEdits, day: int) -> None:
     """A day's usual windows back, with the blocked time it had before they changed."""
     edits.windows.pop(day, None)
+    edits.commute_kept = [d for d in edits.commute_kept if d != day]
     if day in edits.replaced_blocked:
         edits.blocked = [b for b in edits.blocked if b.weekday != day] + edits.replaced_blocked.pop(day)
 
@@ -1336,6 +1362,7 @@ def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule)
                 need = AWAY_NEEDS.get(p.session.sport, "bike")
                 words = _moved_words(p, away.days)
                 rows.append({"icon": "move", "what": words[:1].upper() + words[1:], "why": f"No {need} where you are."})
+    off_commute = edits.windows_off_commute(settings)
     for day, windows in sorted(edits.windows.items()):
         if day in away_days:
             continue
@@ -1352,6 +1379,9 @@ def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule)
         what = f"{name}: {', '.join(moved)}" if moved else f"{name}'s windows changed"
         why = f"You changed {name}'s windows for this week: {describe_windows(settings, day, windows)}."
         rows.append({"icon": "edit", "what": what, "why": why, "day": day})
+        if day in off_commute:
+            why = f"None of your usual {name} windows is left, so you're not commuting. Undo keeps the commute."
+            rows.append({"icon": "commute", "what": f"{name}: no commute", "why": why, "keep_commute": day})
     return rows
 
 

@@ -14,10 +14,12 @@ def assert_hard_rules(
     windows: list[list[Window]] | None = None,
     locked: set[str] = frozenset(),
     away: dict[int, frozenset[str]] | None = None,
+    no_commute: set[int] = frozenset(),
 ) -> None:
     """``windows`` are the week's windows (the usual routine when not given); sessions in ``locked`` were done
     where they happened, so the placement rules don't apply to them. ``away`` are the week's days away from home
-    with what is there (`ScheduleRequest.away`)."""
+    with what is there (`ScheduleRequest.away`); ``no_commute`` the days without a commute this week
+    (`ScheduleRequest.commute_off`)."""
     windows = windows or settings.routine.week()
     gap = settings.changeover_minutes
     for p in schedule.placements:
@@ -103,10 +105,12 @@ def assert_hard_rules(
                 assert minute_of(q.start) > minute_of(p.start), (
                     f"{p.session.name} on day {p.day} comes after {q.session.name}"
                 )
-    assert_commute_rules(settings, schedule, locked)
+    assert_commute_rules(settings, schedule, locked, no_commute)
 
 
-def assert_commute_rules(settings: Settings, schedule: Schedule, locked: set[str] = frozenset()) -> None:
+def assert_commute_rules(
+    settings: Settings, schedule: Schedule, locked: set[str] = frozenset(), no_commute: set[int] = frozenset()
+) -> None:
     """Sessions on the commute: only easy runs and rides, on the commute's days and in its outdoor months, on legs of
     the commute's fixed length and times, with the legs the athlete allows (both when the trip home is always active,
     the leg home only without a shower), and the legs plus the rest in a window adding up to the session."""
@@ -119,6 +123,8 @@ def assert_commute_rules(settings: Settings, schedule: Schedule, locked: set[str
         name = f"{p.session.name} on day {p.day}"
         assert commute_eligible(p.session), f"{name} is on the commute but isn't an easy run or ride"
         assert p.day in commute.days, f"{name} is on the commute on a day it isn't possible"
+        # Not on a day without a commute this week: skipped, away, or with every usual window changed.
+        assert p.day not in no_commute, f"{name} is on the commute on a day without one this week"
         month = (schedule.week_start + timedelta(days=p.day)).month
         assert p.session.sport is not Sport.BIKE or settings.ride_outdoors(month), f"{name}: bike leg out of season"
         directions = tuple(leg.direction for leg in p.legs)

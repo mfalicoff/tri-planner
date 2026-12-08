@@ -297,6 +297,12 @@ class WeekEdits(BaseModel):
     applied: list[AppliedDraft] = Field(default_factory=list)
     # Days this week the athlete skipped the commute: their sessions go whole into a window.
     commute_off: list[int] = Field(default_factory=list)
+    # The sessions that were on each skipped day's commute when the athlete skipped it, by weekday: they go into a
+    # window, not onto another day's commute, and "Changes the app made" names them.
+    commute_skipped: dict[int, list[str]] = Field(default_factory=dict)
+    # Days whose windows changed for the week with none of the usual ones left, where the athlete kept the commute
+    # anyway (Undo on "no commute": see `windows_off_commute`).
+    commute_kept: list[int] = Field(default_factory=list)
     # Days away from home this week, each with what there is there (`Away`).
     away: list[Away] = Field(default_factory=list)
     # Sessions the athlete put back as they were after the app swapped them for a day away (Undo): no swap for them.
@@ -317,9 +323,29 @@ class WeekEdits(BaseModel):
         """What there is on each day away, for the solver (`ScheduleRequest.away`)."""
         return {d: frozenset(t.value for t in a.there) for a in self.away for d in a.days}
 
-    def no_commute(self) -> set[int]:
-        """Days without a commute this week: skipped by the athlete, or away from home."""
-        return set(self.commute_off) | self.away_days()
+    def windows_off_commute(self, settings: Settings) -> set[int]:
+        """Days with no commute because their windows changed for the week: none of the day's usual windows is left
+        (by name), so the day isn't the usual work day (a trip, a day off). A day partly changed, with at least one
+        usual window still there at any hours, keeps its commute. The athlete can keep it anyway (`commute_kept`);
+        days away from home have none either way."""
+        commute = settings.commute
+        if commute is None:
+            return set()
+        out = set()
+        for day, now in self.windows.items():
+            usual = {w.name for w in settings.windows(day)}
+            if day in commute.days and usual and not usual & {w.name for w in now} and day not in self.commute_kept:
+                out.add(day)
+        return out - self.away_days()
+
+    def no_commute(self, settings: Settings) -> set[int]:
+        """Days without a commute this week: skipped by the athlete, away from home, or with every usual window
+        changed (`windows_off_commute`)."""
+        return set(self.commute_off) | self.away_days() | self.windows_off_commute(settings)
+
+    def skipped_sessions(self) -> set[str]:
+        """Sessions taken off a skipped commute: they go into a window this week."""
+        return {sid for d in self.commute_off for sid in self.commute_skipped.get(d, [])}
 
     def active(self, kind: ChangeKind | None = None) -> list[Change]:
         return [c for c in self.changes if not c.undone and (kind is None or c.kind is kind)]
@@ -572,7 +598,11 @@ def plan_week(
         retried={sid for sid in retries if sid not in locked and sid not in kept and sid not in drags},
         recover_days={d for d in (recover_days or set()) if d >= first_open},
         changeover=settings.changeover_minutes,
-        commute_off=edits.no_commute() if edits else set(),
+        commute_off=edits.no_commute(settings) if edits else set(),
+        # A session taken off a skipped commute goes into a window, unless the athlete put it somewhere.
+        window_only={sid for sid in edits.skipped_sessions() if sid not in kept and sid not in drags}
+        if edits
+        else set(),
         away=edits.away_map() if edits else {},
         swaps=away_swaps(sessions, edits) if edits else {},
     )
