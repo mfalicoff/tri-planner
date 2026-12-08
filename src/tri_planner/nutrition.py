@@ -96,6 +96,9 @@ LOW_BALANCE_KCAL = -500
 LOW_DAYS_IN_WEEK = 3
 # Weeks in a row with the warning before it suggests a sports dietitian more firmly.
 LOW_WEEKS_FOR_PROFESSIONAL = 3
+# Intake is stale when the newest day logged is more than this many days before today: the under-fuelling warning
+# and rule wait for an import instead of acting on old days, and the page asks for one.
+STALE_INTAKE_DAYS = 3
 # "About even" when the daily average is within this of zero.
 EVEN_KCAL = 150
 
@@ -479,17 +482,61 @@ def energy_days(
 
 def low_days(energy: Mapping[date, EnergyDay], last: date) -> list[date]:
     """The days of the 7 ending ``last`` when intake was well under expenditure."""
+    return list(low_intake(energy, last).low)
+
+
+@dataclass(frozen=True)
+class LowIntake:
+    """The 7 days ending ``last``: the days with intake logged, and those of them well under expenditure."""
+
+    last: date
+    logged: tuple[date, ...]
+    low: tuple[date, ...]
+
+    def share(self) -> str:
+        """ "3 of the last 7 days", or with days missing "3 of the 5 days logged in the last 7"."""
+        n, m = len(self.low), len(self.logged)
+        return f"{n} of the last 7 days" if m == 7 else f"{n} of the {m} days logged in the last 7"
+
+    def dated(self) -> str:
+        """For the rule's reason, which stays on a later week, so it names its days: "3 of the 7 days to Feb 15
+        (Feb 10, 12 and 14)", or with days missing "3 of the 5 days logged in the 7 to Feb 15 (…)"."""
+        to = _day(self.last)
+        m = len(self.logged)
+        days = f"7 days to {to}" if m == 7 else f"{m} days logged in the 7 to {to}"
+        low = list(self.low)
+        if len(low) > 2 and (low[-1] - low[0]).days == len(low) - 1:
+            which = f"{_day(low[0])} – {_day(low[-1])}"
+        else:
+            which = _join_days(low)
+        return f"{len(low)} of the {days} ({which})"
+
+
+def low_intake(energy: Mapping[date, EnergyDay], last: date) -> LowIntake:
+    """Only days with intake logged count: a day with nothing logged is neither low nor fine."""
     week = [last - timedelta(days=i) for i in range(6, -1, -1)]
-    return [d for d in week if d in energy and energy[d].low]
+    logged = tuple(d for d in week if d in energy)
+    return LowIntake(last, logged, tuple(d for d in logged if energy[d].low))
 
 
-def under_fuelled(store: Store, today: date) -> list[date]:
-    """The low days of the last 7 (up to yesterday) when there are enough of them for the warning, else []."""
+def stale_since(rows: Iterable[NutritionDay], today: date) -> date | None:
+    """The newest day with intake logged, when it is more than ``STALE_INTAKE_DAYS`` before today; else None."""
+    newest = max((r.day for r in rows if r.calories_kcal is not None), default=None)
+    if newest is not None and newest < today - timedelta(days=STALE_INTAKE_DAYS):
+        return newest
+    return None
+
+
+def under_fuelled(store: Store, today: date) -> LowIntake | None:
+    """The 7 days up to yesterday when enough of the days logged were well under expenditure, else None.
+
+    None too when the intake is stale (`stale_since`): the rule doesn't act on days a week old.
+    """
     settings = store.settings()
     health_import.ensure_tables(store)
     rows = health_import.daily(store)
-    if not rows:
-        return []
+    if not rows or stale_since(rows, today) is not None:
+        return None
     last = today - timedelta(days=1)
     first = last - timedelta(days=6)
     trend = weight_trend(rows)
@@ -497,8 +544,8 @@ def under_fuelled(store: Store, today: date) -> list[date]:
     energy = energy_days(
         window, training_kcal_by_day(store.activities_between(first, today), settings), trend, settings
     )
-    low = low_days(energy, last)
-    return low if len(low) >= settings.adaptation.low_days else []
+    low = low_intake(energy, last)
+    return low if len(low.low) >= settings.adaptation.low_days else None
 
 
 def energy_availability(
@@ -645,6 +692,11 @@ def weight_chart(days: list[date], weighed: Mapping[date, float], trend: Mapping
     return {"f": f, "grid": grid, "dots": dots, "trend": " ".join(path), "labels": labels}
 
 
+def _day(d: date) -> str:
+    """ "Nov 1"."""
+    return f"{d.strftime('%b')} {d.day}"
+
+
 def _join_days(days: list[date]) -> str:
     """ "Feb 10, 12 and 14", or across months "Jan 30, Feb 2 and 4"."""
     parts, month = [], None
@@ -668,6 +720,7 @@ class Page:
     sources: str = ""
     updated: str = ""
     warning: dict | None = None
+    stale: dict | None = None  # no intake logged for days: what to do
     weight_warning: dict | None = None
     weight_rule: str = ""  # when the weight warning shows
     stats: list[dict] = field(default_factory=list)
@@ -737,9 +790,26 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
     p.sources = f"From {sources}"
     p.updated = _updated(store, now, settings)
 
-    # Under-fuelling: well under expenditure on 3 or more of the last 7 days.
-    low = low_days(energy, last)
-    if len(low) >= rules.low_days:
+    # Intake not logged for days: the warning and the rule wait for new data instead of judging old days.
+    stale = stale_since(rows, today)
+    if stale is not None:
+        macrofactor_only = used == {"macrofactor"}
+        p.stale = {
+            "title": f"No intake logged since {_day(stale)}",
+            "body": "The under-fuelling check reads the last 7 days, so it waits for newer data. "
+            + (
+                "Upload a new MacroFactor export to bring it up to date."
+                if macrofactor_only
+                else "Check that Health Auto Export is still sending, or upload a new MacroFactor export."
+            ),
+            "action": "Upload" if macrofactor_only else "Sources",
+            "href": "/settings#macrofactor" if macrofactor_only else "/settings#sources",
+        }
+
+    # Under-fuelling: well under expenditure on 3 or more of the days logged in the last 7.
+    week = low_intake(energy, last)
+    low = list(week.low)
+    if stale is None and len(low) >= rules.low_days:
         low_weeks = 0
         for k in range(1, 4):
             if len(low_days(energy, last - timedelta(days=7 * k))) >= rules.low_days:
@@ -748,7 +818,7 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
                 break
         weeks_low = low_weeks + 1 >= LOW_WEEKS_FOR_PROFESSIONAL
         p.warning = {
-            "title": f"You ate well under what you burned on {len(low)} of the last 7 days",
+            "title": f"You ate well under what you burned on {week.share()}",
             "body": f"More than {rules.low_balance_kcal} kcal under on {_join_days(low)}. "
             + fuelling_plan_change(store, today)
             + (
@@ -777,9 +847,10 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
     if carbs:
         per_kg = [carbs[d] / (trend.get(d) or weight) for d in carbs if trend.get(d) or weight]
         if per_kg:
-            bands = [t.band for d, t in targets.items()]
+            # The days logged that have a target, as in the daily table below: the two agree on whether there is one.
+            bands = [targets[d].band for d in carbs if d in targets]
             usual = [b for b in bands if b is not VERY_HIGH]
-            note = ""
+            note = "No target on the days logged"
             if usual:
                 common = max(set(usual), key=usual.count)
                 note = f"Target {common.low:g}–{common.high:g}"
