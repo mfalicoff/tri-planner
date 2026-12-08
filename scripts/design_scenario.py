@@ -189,6 +189,8 @@ def settings() -> Settings:
             third_session=2,
             indoor=1,
             moved=1,
+            # The mockups' athlete runs in the dark (the designs predate daylight): Tuesday's 7:15 run in February.
+            outdoors_after_dark=0,
         ),
         timezone="America/Toronto",
         location=Location(name="Springfield", latitude=44.6, longitude=-79.4),

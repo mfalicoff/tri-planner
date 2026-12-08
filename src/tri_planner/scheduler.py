@@ -21,6 +21,7 @@ from enum import StrEnum
 
 from ortools.sat.python import cp_model
 
+from .daylight import dark, sun_times
 from .plan import Session, Sport
 from .settings import (
     DAY_FULL,
@@ -46,6 +47,8 @@ DAY_MINUTES = 24 * 60
 # What it costs not to keep a session where the athlete put it in a draft week (`ScheduleRequest.pinned`): above
 # every soft-rule penalty Settings allows (50) and above dropping any one session, so only a hard rule stops it.
 DRAG_PIN = 100
+# A long session starting at this minute of the day or later is late (`Penalties.long_late`).
+LATE = 12 * 60
 # The window name of a session the commute legs cover whole: it has no part in a training window.
 COMMUTE = "Commute"
 
@@ -473,22 +476,39 @@ def _window_options(
     """The ways ``minutes`` of a session fit a window, each at ``cost`` plus its own: indoors, and outdoors one option
     per stretch of starts with the same forecast. ``legs`` and ``weather`` are the commute legs it comes with and
     their forecast's penalty."""
+    p = settings.penalties
     month = (req.week_start + timedelta(days=day)).month
+    light = day_light(settings, req.week_start, day)
     out: list[_Option] = []
     for indoor, extra in _ways(settings, s, day, w.span, month):
         starts = _grid_starts(place_ranges(settings, day, w.span, s.sport, indoor), minutes)
-        groups: list[tuple[int, list[int]]] = []
+        # Starts in a row with the same forecast, darkness and time of day are one option.
+        groups: list[tuple[tuple[int, int], list[int]]] = []
         for st in starts:
             pen = 0 if indoor else span_penalty(req.weather, day, st, st + minutes)
-            if groups and groups[-1][0] == pen and groups[-1][1][-1] == st - GRID:
+            own = 0
+            if not indoor and light is not None and dark(light, st, st + minutes):
+                own += p.outdoors_after_dark
+            if s.long and st >= LATE:
+                own += p.long_late
+            key = (pen, own)
+            if groups and groups[-1][0] == key and groups[-1][1][-1] == st - GRID:
                 groups[-1][1].append(st)
             else:
-                groups.append((pen, [st]))
-        for pen, sts in groups:
+                groups.append((key, [st]))
+        for (pen, own), sts in groups:
             total = max(pen, weather)
-            price = cost + extra + pen + weather
+            price = cost + extra + pen + weather + own
             out.append(_Option(s, day, w.name, minutes, indoor, shortened, total, price, tuple(sts), legs))
     return out
+
+
+def day_light(settings: Settings, week_start: date, day: int) -> tuple[int, int] | None:
+    """Sunrise and sunset on a day of the week, in minutes after midnight; None without a location."""
+    loc = settings.location
+    if loc is None:
+        return None
+    return sun_times(week_start + timedelta(days=day), loc.latitude, loc.longitude, settings.zone())
 
 
 def commute_eligible(session: Session) -> bool:
@@ -818,6 +838,7 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
             objective.append(pen.key_after_game * on_day(day + 1, lambda o: o.session.key))
 
     _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, on_day, objective)
+    _long_first(settings, req, model, options, x, start, by_day, objective)
 
     commute = req.the_commute(settings)
     if commute is not None:
@@ -912,6 +933,26 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
                 both = model.new_bool_var(f"testafter{day}")
                 model.add(both >= on_day(day, lambda o: leg_test(o.session)) + on_day(day - 1, pred) - 1)
                 objective.append(pen.test_not_fresh * both)
+
+
+def _long_first(settings, req, model, options, x, start, by_day, objective) -> None:
+    """A long session before strength the same day (soft, `long_after_strength`): strength after it, or on another
+    day, so the long session isn't done on legs that just lifted (docs/training-science.md). A day holds at most one
+    of each. Sessions already done, or kept where they were, don't bind each other."""
+    fixed_place = set(req.locked) | set(req.kept)
+    for day in range(7):
+        idx = by_day.get(day, [])
+        longs = [i for i in idx if options[i].session.long and options[i].minutes]
+        lifts = [i for i in idx if options[i].session.sport is Sport.STRENGTH and options[i].minutes]
+        after = None
+        for j in longs:
+            for i in lifts:
+                if options[i].session.id in fixed_place and options[j].session.id in fixed_place:
+                    continue
+                if after is None:
+                    after = model.new_bool_var(f"longafterstr{day}")
+                    objective.append(settings.penalties.long_after_strength * after)
+                model.add(start[j] < start[i]).only_enforce_if([x[i], x[j], after.Not()])
 
 
 def leg_test(session: Session) -> bool:
@@ -1159,10 +1200,33 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
             notes.append(f"{p.session.name} is on a weekday ({day}).")
         if p.weather_penalty:
             notes.append(f"{p.session.name} on {day} is outdoors despite a poor forecast.")
+        light = day_light(settings, schedule.week_start, p.day)
+        after_dark = None
+        if light is not None and p.minutes and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
+            after_dark = dark_words(light, minute_of(p.start), minute_of(p.start) + p.minutes)
         if p.indoor and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
             month = (schedule.week_start + timedelta(days=p.day)).month
             if p.session.sport is Sport.RUN or settings.ride_outdoors(month):
-                notes.append(f"{p.session.name} on {day} moved indoors.")
+                why = f": outdoors it would be {after_dark}" if after_dark else ""
+                notes.append(f"{p.session.name} on {day} moved indoors{why}.")
+        elif after_dark:
+            notes.append(f"{p.session.name} on {day} is outdoors {after_dark}.")
+        if p.session.long and p.minutes and minute_of(p.start) >= LATE:
+            notes.append(f"{p.session.name} on {day} starts at {format_clock(p.start)}, not in the morning.")
+        if p.session.long and p.minutes:
+            lifted = next(
+                (
+                    q
+                    for q in schedule.placements
+                    if q.day == p.day
+                    and q.session.sport is Sport.STRENGTH
+                    and q.minutes
+                    and minute_of(q.start) < minute_of(p.start)
+                ),
+                None,
+            )
+            if lifted is not None:
+                notes.append(f"{p.session.name} on {day} comes after {lifted.session.name} the same day.")
         long_day = any(q.session.long for q in schedule.placements if q.day == p.day)
         if p.session.sport is Sport.STRENGTH and not hard[p.day] and not long_day:
             notes.append(f"Strength on {day} falls on an easy day.")
@@ -1202,6 +1266,18 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
             notes.append(f"{DAY_NAMES[day]} has {count[day]} sessions.")
     notes += commute_notes(settings, schedule)
     return notes
+
+
+def dark_words(light: tuple[int, int], start: int, end: int) -> str | None:
+    """ "after dark (sunset 16:43)", "before sunrise (7:48)": when ``start``–``end`` isn't in daylight, or None."""
+    rise, set_ = light
+    if rise == set_:
+        return "in the dark (the sun doesn't rise)"
+    if start < rise:
+        return f"before sunrise ({format_clock(clock(rise))})"
+    if end > set_:
+        return f"after dark (sunset {format_clock(clock(set_))})"
+    return None
 
 
 def describe_parts(p: Placement) -> str:

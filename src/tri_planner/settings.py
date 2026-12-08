@@ -571,6 +571,13 @@ class Penalties(BaseModel):
     test_not_fresh: int = 12
     # A key interval session after leg strength earlier the same day: strength goes after it, or on another day.
     key_after_strength: int = 4
+    # An outdoor run or ride (or the part of it in a window) before sunrise or after sunset at the athlete's location
+    # (`daylight.py`); nothing without a location. Commute legs are at the commute's own times and don't count.
+    outdoors_after_dark: int = 2
+    # A long session starting at noon or later: long sessions go in the morning when a window there is free.
+    long_late: int = 2
+    # A long session after strength the same day: strength goes after it, or on another day.
+    long_after_strength: int = 3
 
 
 class WeatherThresholds(BaseModel):
