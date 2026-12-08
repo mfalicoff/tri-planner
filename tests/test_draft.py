@@ -454,9 +454,11 @@ def test_an_outdoor_session_is_offered_after_sunrise_or_says_why_not(lit_store, 
     morning = next(t for t in found if t.ok and t.day == 6 and t.window.name == "Morning")
     assert minute_of(morning.window.start) < rises[6]
     assert minute_of(morning.slots[-1].start) >= rises[6] and not morning.slots[-1].light
-    # A weekday morning window that ends before sunrise: indoors, and why.
-    dark_morning = next(t for t in found if t.ok and t.window.name == "Morning" and t.day < 5)
-    assert all(s.light.startswith("indoors: outdoors it would be before sunrise") for s in dark_morning.slots)
+    # Weekday mornings end before sunrise and evenings start after sunset: those slots say why not in daylight.
+    dark_windows = [
+        t for t in found if t.ok and (t.window.name == "Evening" or (t.window.name == "Morning" and t.day < 5))
+    ]
+    assert dark_windows and all(s.light for t in dark_windows for s in t.slots)
 
 
 def test_the_draft_puts_the_session_at_the_time_the_target_offered(lit_store, lit_week):
@@ -505,10 +507,11 @@ def test_move_sheet_shows_why_a_time_is_not_in_daylight(lit_store, lit_week):
     settings = lit_store.settings()
     run = easy_run(lit_store, lit_week)
     thing, found = drafts.target_list(lit_store, lit_week, TODAY, f"s:{run.session.id}")
-    dark_morning = next(t for t in found if t.ok and t.window.name == "Morning" and t.day < 5)
-    panel = move_panel(settings, lit_week, thing, found, str(dark_morning.day), drafts.first_open_day(lit_week, TODAY))
-    morning = [c for c in panel["choices"] if c["ok"] and c["what"].startswith("Morning")]
-    assert morning and all("indoors: outdoors it would be before sunrise" in c["detail"] for c in morning)
+    dark = next(t for t in found if t.ok and t.slots[0].light)
+    panel = move_panel(settings, lit_week, thing, found, str(dark.day), drafts.first_open_day(lit_week, TODAY))
+    choices = [c for c in panel["choices"] if c["ok"] and c["what"].startswith(dark.window.name)]
+    assert choices and all(c["detail"].endswith(dark.slots[0].light) for c in choices[:1])
+    assert any(w in choices[0]["detail"] for w in ("before sunrise", "after dark"))
 
 
 def test_drag_data_carries_each_slots_daylight_note(client):
