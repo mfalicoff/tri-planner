@@ -491,3 +491,41 @@ def test_the_carbohydrate_card_and_the_daily_table_agree_on_a_target(client):
     carbs_row = next(m for m in page.macros if m["name"] == "Carbohydrate")
     assert carbs_row["target"]
     assert next(s for s in page.stats if s["label"] == "Carbohydrate")["note"].startswith("Target ")
+
+
+def test_a_range_with_both_ends_the_same_prints_one_number():
+    assert n.span((700, 740)) == "700–740"
+    assert n.span((740, 740)) == "740"
+    assert n.span((5.0, 5.0), "%g") == "5"
+    assert n.span((400, 400), sep="-") == "400"
+    flat = n.SessionFuelling(120, (60, 60), (120, 120), (500, 500), True)
+    assert flat.headline == "60 g carbohydrate an hour, 120 g in all."
+    assert "drink about 500 ml an hour" in flat.detail and "–" not in flat.detail
+    assert flat.advice.endswith("about 500 ml an hour, from your sweat test.")
+
+
+def test_the_pages_print_a_collapsed_range_once(client, monkeypatch):
+    """Today, session details and Nutrition print "740 g", never "740–740 g"."""
+    store = client.app.state.store
+    store.save_settings(store.settings().model_copy(update={"body_weight_kg": 74.0}))
+    ensure_solved(store, TODAY)
+    flat = n.CarbBand("flat", 10, 10, "A one-number band")
+    monkeypatch.setattr(n, "carb_band", lambda today, tomorrow: flat)
+    monkeypatch.setattr(n, "CARBS_PER_HOUR", (60, 60))
+    monkeypatch.setattr(n, "LONG_CARBS_PER_HOUR", (60, 60))
+
+    today = client.get("/today").text
+    assert "740 <small>g</small>" in today and "740–740" not in today
+
+    week = n.monday_of(TODAY)
+    long = max(store.schedule(week).placements, key=lambda p: p.total_minutes)
+    assert long.total_minutes > n.FUELLING_CARD_MINUTES
+    session = client.get(f"/session/{week.isoformat()}/{long.session.id}").text
+    total = n.session_fuelling(long.total_minutes).carbs_total_g
+    assert total[0] == total[1]
+    assert f"{total[0]} <small>g carbs</small>" in session and f"{total[0]}–{total[0]}" not in session
+    assert "740 <small>g carbs</small>" in session and "740–740" not in session
+    assert "10 g per kg" in session and "10–10" not in session
+
+    nutrition = client.get("/nutrition").text
+    assert "740–740" not in nutrition

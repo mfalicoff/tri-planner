@@ -628,7 +628,7 @@ class AdaptationThresholds(BaseModel):
     # Fast ramp: fitness rising more than this in 7 days holds next week at this week's hours.
     ramp_per_week: float = Field(default=7.0, ge=1, le=30)
     # Under-fuelling: more than `low_balance_kcal` under expenditure on `low_days` of the last 7 days holds next
-    # week's hours and raises its carbohydrate targets to the top of each day's range.
+    # week's hours and raises its carbohydrate targets a little.
     low_balance_kcal: int = Field(default=500, ge=100, le=2000)
     low_days: int = Field(default=3, ge=1, le=7)
     # Weight dropping: the 7-day average falling more than this share of body weight a week, `fast_loss_weeks`
