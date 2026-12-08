@@ -575,10 +575,13 @@ class Penalties(BaseModel):
     moved: int = 1
     # Taken off for each session on a commute: it frees a window (`scheduler._commute_options`).
     commute_bonus: int = 2
-    # A threshold test the day after leg strength, a long session or a hard or leg-loading activity, or on the same
-    # day as such an activity: a test on tired legs reads low and sets every zone too easy (docs/training-science.md).
-    # Above the other soft rules, below dropping the test or a strength session.
+    # A threshold test the day after leg strength, a long session or a hard or leg-loading activity, or after such
+    # an activity earlier the same day: a test on tired legs reads low and sets every zone too easy
+    # (docs/training-science.md). Above the other soft rules, below dropping the test or a strength session.
     test_not_fresh: int = 12
+    # A threshold test on a full day, with two other things (sessions or other activities):
+    # a max effort goes best on a quiet day. Below `test_not_fresh`: fresh legs matter more than a quiet day.
+    test_day_full: int = 6
     # A key interval session after leg strength earlier the same day: strength goes after it, or on another day.
     key_after_strength: int = 4
     # An outdoor run or ride (or the part of it in a window) before sunrise or after sunset at the athlete's location

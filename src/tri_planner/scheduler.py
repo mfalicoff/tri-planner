@@ -1087,10 +1087,12 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
     """Tests and key interval sessions on fresh legs (`Session.fresh`, docs/training-science.md).
 
     Hard: a threshold test never comes after leg strength or a long session the same day; it goes first, or on
-    another day. Soft (`test_not_fresh`): a test on the same day as a hard activity; a bike or run test the day after
-    leg strength, a long session or a hard or leg-loading activity, or on the same day as a leg-loading one (the swim
-    test needs the arms more than the legs). Soft (`key_after_strength`): a key interval session after leg
-    strength the same day. Sessions already done, or kept where they were, don't bind each other.
+    another day. Soft (`test_not_fresh`): a test after a hard activity earlier the same day; a bike or run test the
+    day after leg strength, a long session or a hard or leg-loading activity, or after a leg-loading one earlier the
+    same day (the swim test needs the arms more than the legs). What comes later the same day doesn't tire the legs
+    the test uses. Soft (`test_day_full`): a test on a full day, with two other things (sessions or activities).
+    Soft (`key_after_strength`): a key interval session after leg strength the same day. Sessions already done, or
+    kept where they were, don't bind each other.
     """
     pen = settings.penalties
     fixed_place = set(req.locked) | set(req.kept)
@@ -1116,8 +1118,33 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
                         objective.append(pen.key_after_strength * after_strength)
                     model.add(start[j] < start[i]).only_enforce_if([x[i], x[j], after_strength.Not()])
 
-        # A test on a hard-activity day; a bike or run test on a leg-loading day or the day after one.
-        objective.append(pen.test_not_fresh * on_day(day, lambda o, d=day: _tired_by_activity(o.session, d, req)))
+        # A test after a hard activity earlier the same day; a bike or run test after a leg-loading one earlier
+        # the same day or the day before. An activity later the same day doesn't count.
+        for i in idx:
+            o = options[i]
+            if not (o.session.test and o.minutes):
+                continue
+            if _activity_reason(o.session, day, req.fixed, req.before, after=None) is not None:
+                objective.append(pen.test_not_fresh * x[i])
+                continue
+            earliest = min((minute_of(f.start) for f in fixed_by_day[day] if _tires_test(o.session, f)), default=None)
+            if earliest is None or max(o.starts) < earliest:
+                continue
+            if min(o.starts) >= earliest:
+                objective.append(pen.test_not_fresh * x[i])
+                continue
+            late = model.new_bool_var(f"testlate{i}")
+            model.add(start[i] < earliest).only_enforce_if([x[i], late.Not()])
+            objective.append(pen.test_not_fresh * late)
+
+        # A test on a full day: two other things that day (sessions or activities).
+        if any(options[i].session.test and options[i].minutes for i in idx):
+            tests = on_day(day, lambda o: o.session.test and bool(o.minutes))
+            count = on_day(day, lambda o: True) + sum(1 for f in fixed_by_day[day] if f.counts_as_session)
+            full = model.new_bool_var(f"testfull{day}")
+            # A day holds at most one test (one hard session), and fewer than ten things.
+            model.add(count <= 2 + 10 * full + 10 * (1 - tests))
+            objective.append(pen.test_day_full * full)
         if day > 0:
             for pred in (
                 lambda o: o.session.sport is Sport.STRENGTH and o.session.legs,
@@ -1157,38 +1184,59 @@ def _loads_legs(f: FixedEvent) -> bool:
     return f.kind is FixedKind.ACTIVITY and (f.hard or f.legs)
 
 
-def _activity_reason(session: Session, day: int, fixed: list[FixedEvent], before: DayBefore | None) -> str | None:
-    """What other activity keeps a test from fresh legs on ``day``: a hard activity that day (any test), a
-    leg-loading one that day or the day before (a bike or run test)."""
+def _tires_test(session: Session, f: FixedEvent) -> bool:
+    """Whether activity ``f``, earlier the same day, keeps ``session`` (a test) from fresh legs: a hard activity for
+    any test, a leg-loading one for a bike or run test."""
+    return session.test and (f.hard_activity or (leg_test(session) and _loads_legs(f)))
+
+
+def _activity_reason(
+    session: Session, day: int, fixed: list[FixedEvent], before: DayBefore | None, *, after: int | None
+) -> str | None:
+    """What other activity keeps a test from fresh legs on ``day``: one earlier the same day that tires it
+    (`_tires_test`; only those that start before minute ``after``, the test's start, and none with ``after`` None),
+    a leg-loading one the day before or last Sunday (a bike or run test). An activity later the same day doesn't
+    count: the test is done by then."""
     if not session.test:
         return None
-    for f in fixed:
-        if f.day == day and f.hard_activity:
-            return f"{f.label} is the same day"
+    if after is not None:
+        for f in fixed:
+            if f.day == day and minute_of(f.start) < after and _tires_test(session, f):
+                return f"{f.label} is earlier the same day"
     if not leg_test(session):
         return None
     for f in fixed:
-        if _loads_legs(f) and f.day in (day, day - 1):
-            return f"{f.label} is {'the same day' if f.day == day else 'the day before'}"
+        if _loads_legs(f) and f.day == day - 1:
+            return f"{f.label} is the day before"
     before = before or DayBefore()
     if day == 0 and (before.legs or before.hard_activity or before.long):
         return "last Sunday tired the legs"
     return None
 
 
-def _tired_by_activity(session: Session, day: int, req: ScheduleRequest) -> bool:
-    return _activity_reason(session, day, req.fixed, req.before) is not None
-
-
 def not_fresh(schedule: Schedule, p: Placement) -> str | None:
     """Why a test isn't on fresh legs (what tired them, and when), or None."""
-    if reason := _activity_reason(p.session, p.day, schedule.fixed, schedule.before):
+    if reason := _activity_reason(p.session, p.day, schedule.fixed, schedule.before, after=minute_of(p.start)):
         return reason
     if leg_test(p.session):
         for q in schedule.placements:
             if q.day == p.day - 1 and tires_legs(q.session):
                 return f"{q.session.name} is the day before"
     return None
+
+
+def _and(parts: list[str]) -> str:
+    """ "a, b and c"."""
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+
+
+def full_day(schedule: Schedule, p: Placement) -> list[str] | None:
+    """What fills a test's day (`test_day_full`): two other things, sessions or activities. None otherwise."""
+    if not p.session.test:
+        return None
+    others = [q.session.name for q in schedule.placements if q.day == p.day and q is not p]
+    others += [f.label for f in schedule.fixed if f.day == p.day and f.counts_as_session]
+    return others if len(others) >= 2 else None
 
 
 # What a session is called in a sentence: "the swim is already on Sunday".
@@ -1447,6 +1495,11 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
             notes.append(f"{p.session.name} on {day} comes the day after {hard_activity[p.day - 1]}, a hard activity.")
         if reason := not_fresh(schedule, p):
             notes.append(f"{p.session.name} on {day} isn't on fresh legs: {reason}, so the result may read low.")
+        elif filled := full_day(schedule, p):
+            notes.append(
+                f"{p.session.name} on {day} shares a full day with {_and(filled)}: a test goes best on a quiet day. "
+                "If no other day this week suits, it can wait until next week."
+            )
         if p.session.fresh and not p.session.test:
             earlier = next(
                 (
