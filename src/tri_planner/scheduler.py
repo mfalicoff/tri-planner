@@ -365,6 +365,10 @@ class ScheduleRequest:
     pinned: dict[str, Pin] = field(default_factory=dict)
     # Days that take no hard session (low readiness), unless one is already done there.
     easy_days: set[int] = field(default_factory=set)
+    # Missed sessions a rule sends back into the open days (`adaptation.missed_sessions`). A hard one goes neither on
+    # a day that holds a long session nor on a day in ``recover_days`` (a red readiness day and the day after it).
+    retried: set[str] = field(default_factory=set)
+    recover_days: set[int] = field(default_factory=set)
     # Days before this one are in the past: nothing new is placed there.
     first_open_day: int = 0
     # The last day of the previous week, so rules hold across the boundary.
@@ -628,6 +632,8 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     continue
                 if day in req.easy_days and s.endurance and s.hard:
                     continue
+                if day in req.recover_days and _retried_hard(req, s):
+                    continue
             today = windows[day] if day < len(windows) else []
             for w in today:
                 for minutes, shortened in lengths:
@@ -681,6 +687,11 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
     return options
 
 
+def _retried_hard(req: ScheduleRequest, s: Session) -> bool:
+    """A missed hard session a rule sends back into the open days."""
+    return s.id in req.retried and s.endurance and s.hard
+
+
 def _without_kept(req: ScheduleRequest, s: Session) -> ScheduleRequest:
     return ScheduleRequest(
         week_start=req.week_start,
@@ -690,6 +701,8 @@ def _without_kept(req: ScheduleRequest, s: Session) -> ScheduleRequest:
         weather=req.weather,
         previous=req.previous,
         easy_days=req.easy_days,
+        retried=req.retried,
+        recover_days=req.recover_days,
         first_open_day=req.first_open_day,
         before=req.before,
         changeover=req.changeover,
@@ -788,6 +801,13 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
             model.add(h <= sum(hard_sessions))
         hard_day.append(h)
         strength.append(on_day(day, lambda o: o.session.sport is Sport.STRENGTH))
+
+        # A missed hard session made up never lands on the long-session day.
+        for i in by_day.get(day, []):
+            o = options[i]
+            if _retried_hard(req, o.session):
+                others = on_day(day, lambda q, sid=o.session.id: q.session.long and q.session.id != sid)
+                model.add(x[i] + others <= 1)
 
         hard_and_long = model.new_bool_var(f"hardlong{day}")
         model.add(hard_and_long >= sum(hard_sessions) + on_day(day, lambda o: o.session.long) - 1)

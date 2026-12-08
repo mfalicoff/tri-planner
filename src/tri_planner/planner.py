@@ -425,6 +425,13 @@ def day_before(previous_week: Schedule | None) -> DayBefore | None:
     )
 
 
+def _where_missed(session: Session, change: Change, p: Placement | None) -> Placement:
+    """A missed session put back where it was missed, as the last solve had it there or as the change recorded it."""
+    if p is not None:
+        return p
+    return Placement(session, change.weekday, change.window, change.start, session.minutes, bool(change.indoor), False)
+
+
 def plan_week(
     settings: Settings,
     week: Week,
@@ -438,6 +445,7 @@ def plan_week(
     actuals: WeekActuals | None = None,
     open_through: int | None = None,
     pinned: dict[str, Pin] | None = None,
+    recover_days: set[int] | None = None,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
@@ -452,12 +460,17 @@ def plan_week(
 
     `pinned` holds where the athlete put sessions in a draft week (`draft.py`): soft pins that override a session's
     earlier keep, and that only a hard rule breaks (`Schedule.not_kept` says which).
+
+    `recover_days` are the week's red readiness days and the day after each (`service.recover_days`): a missed hard
+    session a rule sends back doesn't go there, nor onto the long-session day. If no open day is left for it, it
+    stays where it was missed: dropped.
     """
     sessions = week_sessions(settings, week, edits)
     first_open = 0
     locked: dict[str, Pin] = {}
     # Missed sessions a rule sends back into the open days, while still where they were missed.
-    retry = {(c.session, c.weekday, c.window) for c in edits.active(ChangeKind.RETRY)} if edits else set()
+    retries = {c.session: c for c in edits.active(ChangeKind.RETRY)} if edits else {}
+    retry = {(c.session, c.weekday, c.window) for c in retries.values()}
     retried: dict[str, Placement] = {}
     if today is not None and last_solve is not None:
         first_open = max(0, min(7, (today - week.start).days))
@@ -491,6 +504,9 @@ def plan_week(
         kept=kept,
         pinned=drags,
         easy_days={c.weekday for c in easier if c.weekday is not None and c.weekday >= first_open},
+        # Where the athlete put or kept a session, it goes there.
+        retried={sid for sid in retries if sid not in locked and sid not in kept and sid not in drags},
+        recover_days={d for d in (recover_days or set()) if d >= first_open},
         changeover=settings.changeover_minutes,
         commute_off=set(edits.commute_off) if edits else set(),
     )
@@ -508,8 +524,12 @@ def plan_week(
     if last_solve is not None:
         changed = set(edits.windows) if edits else set()
         schedule.placements = _window_marks(schedule.placements, last_solve, changed, request.windows)
-    # A retried session that no open window fits stays where it was missed.
-    back = [retried[s.id] for s in schedule.dropped if s.id in retried]
+    # A retried session that no open day fits stays where it was missed.
+    back = [
+        _where_missed(s, retries[s.id], retried.get(s.id))
+        for s in schedule.dropped
+        if s.id in retried or (s.id in retries and (retries[s.id].weekday or 0) < first_open)
+    ]
     if back:
         ids = {p.session.id for p in back}
         schedule.placements = sorted(schedule.placements + back, key=lambda p: (p.day, minute_of(p.start)))

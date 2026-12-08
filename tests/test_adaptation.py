@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from rules import assert_hard_rules
+from rules import assert_hard_rules, assert_retry_rules
 from signin import sign_in
 from test_nutrition import add_days, four_weeks
 
@@ -17,6 +17,7 @@ from tri_planner.matching import Status, match_week, tracked_by_sport
 from tri_planner.plan import Sport, season, week_for
 from tri_planner.planner import BlockedTime, ChangeKind, Keep, Rule, WeekEdits, day_before, plan_week
 from tri_planner.readiness import Level, Readiness, Signal, SignalName
+from tri_planner.scheduler import Pin
 from tri_planner.service import adapt, ensure_solved, solve_week, undo
 from tri_planner.settings import AdaptationThresholds, Location, Settings
 from tri_planner.store import Activity, Store
@@ -95,7 +96,7 @@ def test_a_missed_key_session_moves_into_the_open_days(settings):
     dropped = [r for r in rows if r.what.endswith(" dropped")]
     assert len(moved) + len(dropped) == len(key_missed) and moved
     assert all(r.undo and r.why == "It was missed." and r.icon == "refresh" for r in moved)
-    assert all(r.undo is None and r.why == "It was missed and no other window fits." for r in dropped)
+    assert all(r.undo is None and r.why in (adaptation.DROPPED, adaptation.DROPPED_HARD) for r in dropped)
 
 
 def test_a_session_that_no_window_fits_stays_missed():
@@ -579,3 +580,92 @@ def test_rules_never_touch_past_days_end_to_end(tmp_path):
     assert {p.session.id for p in after.placements if p.day < first_open} <= {
         p.session.id for p in first.placements if p.day < first_open
     }
+
+
+# A missed hard session after red readiness (the persona QA run)
+
+
+def synced_from(store: Store, day: date) -> None:
+    """Something synced at the start of ``day``, so every sport is tracked from then: nothing since is a miss."""
+    start = datetime.combine(day, datetime.min.time(), UTC)
+    store.save_activity(Activity("garmin", "1", "other", "walking", None, start, 600))
+
+
+def retried(store: Store, week) -> set[str]:
+    return {c.session for c in store.edits(week.start).active(ChangeKind.RETRY)}
+
+
+def test_a_missed_hard_session_isnt_made_up_after_red_readiness_or_on_the_long_session_day(tmp_path):
+    # Week 3: nothing done since Monday, two poor nights, a sync on Saturday morning.
+    store = Store(tmp_path / "db")
+    store.save_settings(Settings())
+    settings = store.settings()
+    week = season(settings)[2]
+    solve_week(store, week, week.start)
+    first = store.schedule(week.start)
+    saturday = week.start + timedelta(days=5)
+    synced_from(store, week.start)
+    red(store, saturday - timedelta(days=1))
+    red(store, saturday)
+    assert adapt(store, saturday) == [week.start]
+    after = store.schedule(week.start)
+    assert_hard_rules(settings, after, locked={p.session.id for p in after.placements if p.day < 5})
+    missed = retried(store, week)
+    assert missed and all(p.session.hard for p in first.placements if p.session.id in missed)
+    assert_retry_rules(after, missed, {4, 5, 6}, first_open=5)
+    # Saturday and Sunday hold the long sessions and follow red readiness: no open day is left, so each missed
+    # hard session stays where it was missed, dropped, and says why.
+    was = {p.session.id: (p.day, p.window, p.start) for p in first.placements}
+    for p in after.placements:
+        if p.session.id in missed:
+            assert (p.day, p.window, p.start) == was[p.session.id]
+    rows = adaptation.rows(week.start, after, store.edits(week.start), weather.reason_icon)
+    dropped = [r for r in rows if r.what.endswith(" dropped")]
+    assert len(dropped) == len(missed)
+    assert all(r.why == adaptation.DROPPED_HARD and r.icon == "x" for r in dropped)
+    assert not [r for r in rows if " moved to " in r.what]
+    # Today's hard session is still made easy.
+    assert any(r.why == "Readiness is red." for r in rows)
+
+
+def test_red_readiness_after_a_missed_session_was_moved_takes_it_off_that_day(settings):
+    week, first, friday, actuals = missed_week(settings)
+    edits = applied(
+        WeekEdits(), evaluate(settings, week, first, actuals, WeekEdits(), None, None, quiet(friday)), week.start
+    )
+    second = plan_week(settings, week, edits, last_solve=first, today=friday, actuals=actuals)
+    missed = {c.session for c in edits.active(ChangeKind.RETRY)}
+    moved = [p for p in second.placements if p.session.id in missed and p.session.hard and p.day >= 4]
+    assert moved, "a missed hard session needs an open day to move to"
+    # Then readiness is red the day before it, or that day: it doesn't stay there.
+    for p in moved:
+        recover = {p.day}
+        third = plan_week(settings, week, edits, last_solve=second, today=friday, actuals=actuals, recover_days=recover)
+        assert_hard_rules(settings, third, locked={q.session.id for q in third.placements if q.day < 4})
+        assert_retry_rules(third, missed, recover, first_open=4)
+        now = next(q for q in third.placements if q.session.id == p.session.id)
+        change = edits.change(f"missed-{p.session.id}")
+        # Elsewhere in the open days, or back where it was missed (dropped): never lost.
+        assert now.day != p.day and (
+            now.day >= 4 or (now.day, now.window, now.start) == (change.weekday, change.window, change.start)
+        )
+        assert p.session not in third.dropped
+
+
+def test_a_missed_hard_session_never_goes_onto_the_long_session_day(settings):
+    week, first, friday, actuals = missed_week(settings)
+    edits = applied(
+        WeekEdits(), evaluate(settings, week, first, actuals, WeekEdits(), None, None, quiet(friday)), week.start
+    )
+    second = plan_week(settings, week, edits, last_solve=first, today=friday, actuals=actuals)
+    missed = {c.session for c in edits.active(ChangeKind.RETRY)}
+    assert_retry_rules(second, missed, first_open=4)
+    # Where the athlete puts it themselves, it goes, even on the long-session day.
+    long = next(p for p in second.placements if p.session.long and p.day >= 4)
+    hard = next(p for p in first.placements if p.session.id in missed and p.session.hard)
+    window = next(w for w in settings.windows(long.day) if w.name != long.window)
+    pin = Pin(long.day, window.name, window.start, None, hard.indoor)
+    third = plan_week(
+        settings, week, edits, last_solve=second, today=friday, actuals=actuals, pinned={hard.session.id: pin}
+    )
+    assert next(p for p in third.placements if p.session.id == hard.session.id).day == long.day
