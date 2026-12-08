@@ -67,6 +67,10 @@ VERY_HIGH_MIN_MINUTES = 240
 # A shorter "long" session (early in the season) counts by its minutes and intensity like any other.
 LONG_DAY_MIN_MINUTES = 150
 
+# The under-fuelling rule raises the bottom of the day's band by this much, never past its top: a little more, not a
+# jump to the band's ceiling. About 300 kcal a day at 75 kg, within the 300–600 kcal the IOC REDs consensus suggests.
+RAISED_CARBS_G_PER_KG = 1
+
 PROTEIN_G_PER_KG = (1.6, 2.0)
 PROTEIN_MEALS = (3, 5)
 
@@ -140,18 +144,31 @@ class DayTargets:
     long_day: bool  # the day before or the day of a long session or brick of LONG_DAY_MIN_MINUTES or more
     reason: str  # why the band is what it is, for a note under the targets
     during_g: tuple[int, int] | None  # carbohydrate during today's sessions, part of carbs_g
-    # The under-fuelling rule moved the day's carbohydrate to the top of its range.
+    # The under-fuelling rule raised the bottom of the day's carbohydrate range (``raised_carbs``).
     raised: bool = False
 
     @property
+    def carbs_g_per_kg(self) -> tuple[float, float]:
+        return raised_carbs(self.band) if self.raised else (self.band.low, self.band.high)
+
+    @property
     def carbs_per_kg(self) -> str:
-        if self.raised:
-            return f"{self.band.high:g} g per kg"
-        return f"{self.band.low:g}–{self.band.high:g} g per kg"
+        return f"{span(self.carbs_g_per_kg, '%g')} g per kg"
 
     @property
     def protein_per_kg(self) -> str:
         return f"{PROTEIN_G_PER_KG[0]:.1f}–{PROTEIN_G_PER_KG[1]:.1f} g per kg"
+
+
+def span(r: tuple[float, float], fmt: str = "%s", sep: str = "–") -> str:
+    """A range as the pages print it: "700–740", or one number when both ends are the same ("740")."""
+    lo, hi = fmt % r[0], fmt % r[1]
+    return lo if lo == hi else f"{lo}{sep}{hi}"
+
+
+def raised_carbs(band: CarbBand) -> tuple[float, float]:
+    """A band as the under-fuelling rule raises it: the bottom up by ``RAISED_CARBS_G_PER_KG``, capped at the top."""
+    return min(band.low + RAISED_CARBS_G_PER_KG, band.high), band.high
 
 
 def _round(x: float, step: int = 10) -> int:
@@ -204,6 +221,9 @@ def _long_name(t: Training) -> str:
     return t.name[0].lower() + t.name[1:] if t.name[:1].isupper() and not t.name[1:2].isupper() else t.name
 
 
+RAISED_NOTE = "Raised a little this week, since intake was well under what you burned."
+
+
 def day_targets(
     training: Mapping[date, list[Training]],
     day: date,
@@ -211,7 +231,8 @@ def day_targets(
     settings: Settings | None = None,
     raised: bool = False,
 ) -> DayTargets:
-    """The day's targets. ``raised`` (the under-fuelling rule) moves carbohydrate to the top of the day's range."""
+    """The day's targets. ``raised`` (the under-fuelling rule) raises the bottom of the day's carbohydrate range a
+    little (``raised_carbs``)."""
     today, tomorrow = training.get(day, []), training.get(day + timedelta(days=1), [])
     band = carb_band(today, tomorrow)
     long_today = next((t for t in today if raises_carbs(t)), None)
@@ -227,7 +248,7 @@ def day_targets(
     else:
         reason = ""
     if raised:
-        note = "Raised to the top of the range this week, since intake was well under what you burned."
+        note = RAISED_NOTE
         reason = f"{reason} {note}" if reason else note
     during = [session_fuelling(t.minutes, weight_kg, settings) for t in today if t.sport != "other"]
     during_g = [f.carbs_total_g for f in during if f.carbs_total_g]
@@ -235,7 +256,7 @@ def day_targets(
         day=day,
         band=band,
         weight_kg=weight_kg,
-        carbs_g=grams((band.high if raised else band.low, band.high), weight_kg),
+        carbs_g=grams(raised_carbs(band) if raised else (band.low, band.high), weight_kg),
         protein_g=grams(PROTEIN_G_PER_KG, weight_kg),
         long_day=long_day,
         reason=reason,
@@ -290,20 +311,19 @@ class SessionFuelling:
     def summary(self) -> str:
         if self.carbs_per_hour_g is None:
             return "Under 1 h: water is enough"
-        lo, hi = self.carbs_per_hour_g
-        return f"{lo}–{hi} g carbohydrate an hour"
+        return f"{span(self.carbs_per_hour_g)} g carbohydrate an hour"
 
     @property
     def detail(self) -> str:
         """The sentence under a session's fuelling: when to start and how much to drink."""
-        lo, hi = self.fluid_ml_per_hour
-        drink = f"drink about {lo}–{hi} ml an hour" + (", from your sweat test" if self.personal_fluid else "")
+        sweat = ", from your sweat test" if self.personal_fluid else ""
+        drink = f"drink about {span(self.fluid_ml_per_hour)} ml an hour{sweat}"
         if self.carbs_per_hour_g is None:
             return f"Water is enough; {drink}."
-        tlo, thi = self.carbs_total_g or (0, 0)
         mix = " Above 60 g an hour, use a glucose and fructose mix." if self.carbs_per_hour_g[1] > 60 else ""
         return (
-            f"{self.summary}, {tlo}–{thi} g in all. Start in the first {START_FUELLING_BY_MINUTES} minutes "
+            f"{self.summary}, {span(self.carbs_total_g or (0, 0))} g in all. "
+            f"Start in the first {START_FUELLING_BY_MINUTES} minutes "
             f"and {drink}.{mix}"
         )
 
@@ -312,14 +332,13 @@ class SessionFuelling:
         """Today's fuel box, in bold: "60–90 g carbohydrate an hour, 180–270 g in all." """
         if self.carbs_per_hour_g is None:
             return "Water is enough."
-        tlo, thi = self.carbs_total_g or (0, 0)
-        return f"{self.summary}, {tlo}–{thi} g in all."
+        return f"{self.summary}, {span(self.carbs_total_g or (0, 0))} g in all."
 
     @property
     def advice(self) -> str:
         """Today's fuel box, after the headline: when to start and how much to drink."""
-        lo, hi = self.fluid_ml_per_hour
-        drink = f"about {lo}–{hi} ml an hour" + (", from your sweat test" if self.personal_fluid else "")
+        sweat = ", from your sweat test" if self.personal_fluid else ""
+        drink = f"about {span(self.fluid_ml_per_hour)} ml an hour{sweat}"
         if self.carbs_per_hour_g is None:
             return f"Drink {drink}."
         return f"Start in the first {START_FUELLING_BY_MINUTES} minutes and keep drinking, {drink}."
@@ -351,14 +370,13 @@ def session_fuelling(minutes: int, weight_kg: float | None = None, settings: Set
 def workout_note(minutes: int, weight_kg: float | None = None, settings: Settings | None = None) -> str:
     """The fuelling line sent with a workout to the watch."""
     f = session_fuelling(minutes, weight_kg, settings)
-    lo, hi = f.fluid_ml_per_hour
+    drink = span(f.fluid_ml_per_hour, sep="-")
     if f.carbs_per_hour_g is None:
-        return f"Fuel: water is enough. Drink about {lo}-{hi} ml an hour."
-    clo, chi = f.carbs_per_hour_g
-    tlo, thi = f.carbs_total_g or (0, 0)
+        return f"Fuel: water is enough. Drink about {drink} ml an hour."
+    carbs, total = span(f.carbs_per_hour_g, sep="-"), span(f.carbs_total_g or (0, 0), sep="-")
     return (
-        f"Fuel: {clo}-{chi} g carbs an hour ({tlo}-{thi} g in all), from {START_FUELLING_BY_MINUTES} min in. "
-        f"Drink about {lo}-{hi} ml an hour."
+        f"Fuel: {carbs} g carbs an hour ({total} g in all), from {START_FUELLING_BY_MINUTES} min in. "
+        f"Drink about {drink} ml an hour."
     )
 
 
@@ -928,7 +946,7 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
         value = average(key)
         if value is None:
             continue
-        text = f"{value:,.0f} g · " + (f"target {target[0]}–{target[1]}" if target else "no target")
+        text = f"{value:,.0f} g · " + (f"target {span(target)}" if target else "no target")
         p.macros.append({"name": name, "text": text, "target": target is not None, **_meter(value, target)})
 
     ea = energy_availability(energy, weight, settings, last)
@@ -971,7 +989,8 @@ def fuelling_today(store: Store, today: date) -> DayTargets | None:
 
 
 def install(app: FastAPI, store: Store, templates: Jinja2Templates, today: Callable[[], date]) -> None:
-    """Add ``GET /nutrition``."""
+    """Add ``GET /nutrition``, and the ``span`` filter the fuelling templates print ranges with."""
+    templates.env.filters["span"] = span
     health_import.ensure_tables(store)
 
     @app.get("/nutrition", response_class=HTMLResponse)

@@ -46,8 +46,8 @@
       {% if p.today %}
       <p class="small">With your weight from Settings ({{ "%g"|format(p.weight_kg) }} kg), the app still shows daily targets on Today and fuelling on long sessions.</p>
       <div class="stats targets">
-        <div class="stat"><span class="label">Carbohydrate</span><span class="value num">{{ p.today.carbs_g[0] }}–{{ p.today.carbs_g[1] }} <small>g</small></span></div>
-        <div class="stat"><span class="label">Protein</span><span class="value num">{{ p.today.protein_g[0] }}–{{ p.today.protein_g[1] }} <small>g</small></span></div>
+        <div class="stat"><span class="label">Carbohydrate</span><span class="value num">{{ p.today.carbs_g|span }} <small>g</small></span></div>
+        <div class="stat"><span class="label">Protein</span><span class="value num">{{ p.today.protein_g|span }} <small>g</small></span></div>
       </div>
       {% else %}
       <p class="small">Add your body weight in <a href="/settings#location">Settings</a> and the app shows daily carbohydrate and protein targets and fuelling on long sessions.</p>
