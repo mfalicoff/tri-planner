@@ -1,0 +1,68 @@
+"""Run Tri Planner with intervals.icu and the forecast stubbed, for the persona QA run. No network: the
+intervals.icu calendar is a local HTTP server on port 8356 that records what it was sent in /tmp/qa355/icu.jsonl,
+and the forecast fetch refuses to run (the seed script's stubbed forecast is used instead).
+
+    TRI_PLANNER_DB=/tmp/qa/tri.db TRI_PLANNER_PORT=8355 uv run python docs/qa/persona-2026-12-07/serve_with_stubs.py
+"""
+
+import json
+import os
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import uvicorn
+
+from tri_planner import send_workouts
+from tri_planner.app import create_app
+
+LOG = "/tmp/qa355/icu.jsonl"
+STUB_PORT = 8356
+
+
+class Calendar(BaseHTTPRequestHandler):
+    next_id = 1
+
+    def _answer(self, status: int, body: dict | None = None) -> None:
+        data = json.dumps(body or {}).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _record(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(length) or b"{}")
+        with open(LOG, "a") as f:
+            f.write(json.dumps({"verb": self.command, "path": self.path, "body": body}) + "\n")
+        return body
+
+    def do_POST(self):  # noqa: N802
+        self._record()
+        Calendar.next_id += 1
+        self._answer(200, {"id": Calendar.next_id})
+
+    def do_PUT(self):  # noqa: N802
+        self._record()
+        self._answer(200, {})
+
+    def do_DELETE(self):  # noqa: N802
+        self._record()
+        self._answer(200, {})
+
+    def log_message(self, *args):
+        pass
+
+
+def no_forecast(latitude: float, longitude: float) -> dict:
+    raise RuntimeError("forecast fetch is stubbed out in the QA run")
+
+
+if __name__ == "__main__":
+    server = HTTPServer(("127.0.0.1", STUB_PORT), Calendar)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    app = create_app(
+        watch_connect=send_workouts.connector(f"http://127.0.0.1:{STUB_PORT}"),
+        forecast_fetch=no_forecast,
+    )
+    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("TRI_PLANNER_PORT", "8355")))
