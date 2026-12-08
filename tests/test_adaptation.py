@@ -91,7 +91,7 @@ def test_a_missed_key_session_moves_into_the_open_days(settings):
     }
     assert old == {p.session.id: (p.day, p.window, p.start) for p in rest if p.session.id not in key_missed}
 
-    rows = adaptation.rows(week.start, second, edits, weather.reason_icon)
+    rows = adaptation.rows(week, second, edits, weather.reason_icon)
     moved = [r for r in rows if " moved to " in r.what]
     dropped = [r for r in rows if r.what.endswith(" dropped")]
     assert len(moved) + len(dropped) == len(key_missed) and moved
@@ -114,7 +114,7 @@ def test_a_session_that_no_window_fits_stays_missed():
     assert key.session not in second.dropped
     day = (week.start + timedelta(days=key.day)).strftime("%A")
     name = adaptation._lower(key.session.name)
-    rows = adaptation.rows(week.start, second, edits, weather.reason_icon)
+    rows = adaptation.rows(week, second, edits, weather.reason_icon)
     row = next(r for r in rows if r.what == f"{day}: {name} dropped")
     assert row.undo is None and row.icon == "x"
 
@@ -234,7 +234,7 @@ def test_low_readiness_makes_todays_hard_session_easy(settings, levels, fires, r
     assert (now.day, now.window, now.start) == (hard.day, hard.window, hard.start)
     assert not [p for p in second.placements if p.day == day and p.session.endurance and p.session.hard]
     same_past(first, second, day)
-    row = next(r for r in adaptation.rows(week.start, second, edits, weather.reason_icon) if r.icon == "heart")
+    row = next(r for r in adaptation.rows(week, second, edits, weather.reason_icon) if r.icon == "heart")
     day_name = today.strftime("%A")
     assert row.what.startswith(f"{day_name}: ") and " became an easy " in row.what and row.why == reason
     assert row.undo == f"readiness-{hard.session.id}"
@@ -283,8 +283,8 @@ def test_deep_fatigue_cuts_next_weeks_hours(settings):
     cut = plan_week(settings, following, next_edits, previous_week=first)
     assert cut.planned_minutes < planned.planned_minutes
     assert_hard_rules(settings, cut, day_before(first))
-    (row,) = adaptation.rows(following.start, cut, next_edits, weather.reason_icon)
-    assert row.what == f"Hours cut to {c.hours:g}" and row.undo == "fatigue"
+    (row,) = adaptation.rows(following, cut, next_edits, weather.reason_icon)
+    assert row.what == f"Hours cut to {c.hours:g} from {following.hours:g}" and row.undo == "fatigue"
 
 
 def test_a_fast_ramp_holds_next_week_at_this_weeks_hours():
@@ -325,9 +325,7 @@ def test_under_fuelling_holds_next_weeks_hours_and_raises_its_carbohydrate(setti
     days = n._join_days(list(low))
     assert c.reason == f"You ate well under what you burned on 3 of the 7 days to {n._day(last)} ({days})."
     next_edits = applied(WeekEdits(), [action], following.start)
-    (row,) = adaptation.rows(
-        following.start, plan_week(settings, following, next_edits), next_edits, weather.reason_icon
-    )
+    (row,) = adaptation.rows(following, plan_week(settings, following, next_edits), next_edits, weather.reason_icon)
     assert row.icon == "nutrition" and row.undo == "fuelling"
 
 
@@ -550,7 +548,8 @@ def test_under_fuelling_after_an_import_restores_the_banners_sentence(client):
         "week&#39;s hours won&#39;t go up. If intake stays low for weeks, a sports dietitian can help." in text
     )
     page = client.get(f"/week/{following.isoformat()}").text
-    assert "Carbohydrate targets raised a little; hours held at" in page
+    # Next week is no bigger than this one, so the hold doesn't lower it: only the carbohydrate shows.
+    assert "Carbohydrate targets raised a little" in page and "hours held at" not in page
 
     # The QA case: Today on a day of the raised week shows a range a step above the usual one, never "740–740".
     store.save_settings(store.settings().model_copy(update={"body_weight_kg": 74.0}))
@@ -647,7 +646,7 @@ def test_a_missed_hard_session_isnt_made_up_after_red_readiness_or_on_the_long_s
     for p in after.placements:
         if p.session.id in missed:
             assert (p.day, p.window, p.start) == was[p.session.id]
-    rows = adaptation.rows(week.start, after, store.edits(week.start), weather.reason_icon)
+    rows = adaptation.rows(week, after, store.edits(week.start), weather.reason_icon)
     dropped = [r for r in rows if r.what.endswith(" dropped")]
     assert len(dropped) == len(missed)
     assert all(r.why == adaptation.DROPPED_HARD and r.icon == "x" for r in dropped)
@@ -697,3 +696,24 @@ def test_a_missed_hard_session_never_goes_onto_the_long_session_day(settings):
         settings, week, edits, last_solve=second, today=friday, actuals=actuals, pinned={hard.session.id: pin}
     )
     assert next(p for p in third.placements if p.session.id == hard.session.id).day == long.day
+
+
+def test_the_week_header_and_rows_give_the_target_after_the_hours_rules(client):
+    """The QA case: "6.9 h planned of 7 h" under "Hours cut to 6.3", and a cut and a hold as two rows."""
+    store = client.app.state.store
+    today = client.state["today"]
+    following = today - timedelta(days=today.weekday())
+    week = week_for(store.settings(), following)
+    assert week is not None and not week.recovery
+    cut, held = round(week.hours * 0.8, 1), round(week.hours * 0.9, 1)
+    edits = store.edits(following)
+    edits.changes += [
+        adaptation.Change(rule=Rule.RAMP, kind=ChangeKind.HOURS, reason="Fitness rose 8.0.", hours=held),
+        adaptation.Change(rule=Rule.FATIGUE, kind=ChangeKind.HOURS, reason="Fatigue is deep.", hours=cut),
+    ]
+    store.save_edits(following, edits)
+    page = client.get(f"/week/{following.isoformat()}").text
+    assert f"h planned of {cut:g} h" in page and f"of {week.hours:g} h<" not in page
+    assert f"Hours cut to {cut:g} from {week.hours:g}" in page
+    assert "Fatigue is deep. The fast-ramp hold no longer matters." in page
+    assert "Hours held at" not in page

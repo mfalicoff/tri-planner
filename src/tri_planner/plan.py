@@ -97,6 +97,10 @@ class Week:
     # The most running this week, in hours, while running ramps up more slowly than the week (`season`). None: the
     # run gets its share.
     run_hours: float | None = None
+    # A week below the week before it that isn't a recovery, taper or race week: the week before's hours, and why
+    # this one is lower, for the Week page.
+    lower_from: float | None = None
+    lower_why: str | None = None
 
     @property
     def number(self) -> int:
@@ -199,12 +203,29 @@ def season(settings: Settings) -> list[Week]:
         phases = _phases(race, total, total)
 
     lo, hi = settings.min_hours, settings.max_hours
-    start = starting_hours(settings, [kept[m] for m in mondays[:done] if m in kept])
+    finished = [kept[m] for m in mondays[:done] if m in kept]
+    start = starting_hours(settings, finished)
+    # A figure measured after the plan started (Garmin connected in week 3) is where the weeks from then on start,
+    # while none of them is finished. Otherwise finished weeks stand for the athlete's training since the start, and
+    # the ramp continues from them.
+    volume = settings.starting_volume
+    fresh = (
+        bool(done)
+        and settings.starting_hours_override is None
+        and volume is not None
+        and first < volume.before
+        and first + timedelta(weeks=done) <= volume.before
+    )
     measured = settings.starting_hours_override is not None or settings.starting_volume is not None
+    # The week the starting figure stands for: the plan's first, or the week a figure measured later was measured for.
+    since = volume.before if settings.starting_hours_override is None and volume is not None else first
     if measured and start < lo * WELL_BELOW:
         phases = phases[:done] + _base_first(phases[done:], start, lo)
     # Running climbs from the athlete's own running, more slowly than the week, until it reaches its share.
-    run_cap = _run_start(settings, race, phases[done], start) if measured and start < lo and done < total else None
+    run_cap = None
+    if measured and start < lo and done < total:
+        ramp_from = done if fresh else next((i for i, m in enumerate(mondays[:done]) if m >= since), done)
+        run_cap = _run_start(settings, race, phases[ramp_from], start)
     weeks: list[Week] = []
     position = {p: 0 for p in Phase}
     previous = lo
@@ -216,9 +237,25 @@ def season(settings: Settings) -> list[Week]:
         position[phase] += 1
         race_week = i == total - 1
         if (f := kept.get(mondays[i])) is not None:
+            lower_from = lower_why = None
+            if i and f.hours < previous and not f.recovery and phase is not Phase.TAPER and not race_week:
+                measured_here = mondays[i] == since and since > first
+                lower_from, lower_why = previous, _lower_why(settings, phase, max(previous, load or 0), measured_here)
             previous = f.hours
-            weeks.append(Week(i, mondays[i], phase, f.hours, f.recovery, race_week))
+            weeks.append(
+                Week(i, mondays[i], phase, f.hours, f.recovery, race_week, lower_from=lower_from, lower_why=lower_why)
+            )
+            if not f.recovery and phase is not Phase.TAPER:
+                load = f.hours
+                top = max(top, f.hours)
+                if run_cap is not None and not fresh and mondays[i] >= since:
+                    # Running ramped through the finished weeks as it would have been planned.
+                    run_cap = _next_run_cap(run_cap, f.hours * race.shares(settings, phase)[Sport.RUN])
             continue
+        if i == done and fresh:
+            load = None  # the measured figure, not the finished weeks, is where the weeks still to plan start
+        before = previous if i else None  # the week before's hours
+        loaded = load  # the last loading week's hours, before this week
         recovery = phase in (Phase.PREP, Phase.BASE, Phase.BUILD) and k % 4 == 3
         if recovery:
             hours = lo - 3 if phase is Phase.PREP else _round_half(previous * 0.7)
@@ -262,6 +299,9 @@ def season(settings: Settings) -> list[Week]:
             if run_cap is not None and not recovery and phase is not Phase.TAPER:
                 run_cap = max(run_cap * (1 + RUN_RAMP_PER_WEEK), run_cap + RUN_RAMP_MIN_STEP)
         previous = hours
+        lower_from = lower_why = None
+        if before is not None and hours < before and not recovery and phase is not Phase.TAPER and not race_week:
+            lower_from, lower_why = before, _lower_why(settings, phase, max(before, loaded or 0), i == done and fresh)
         weeks.append(
             Week(
                 index=i,
@@ -271,6 +311,8 @@ def season(settings: Settings) -> list[Week]:
                 recovery=recovery,
                 race_week=race_week,
                 run_hours=run_hours,
+                lower_from=lower_from,
+                lower_why=lower_why,
             )
         )
     tests = tested_weeks(weeks)
@@ -287,6 +329,29 @@ def starting_hours(settings: Settings, finished: list[FinishedWeek] | None = Non
     if finished:
         return finished[-1].hours
     return settings.min_hours
+
+
+def _next_run_cap(run_cap: float, run: float) -> float | None:
+    """The run cap after a finished loading week with ``run`` hours of its share: None once running has caught up."""
+    if run <= run_cap:
+        return None
+    return max(run_cap * (1 + RUN_RAMP_PER_WEEK), run_cap + RUN_RAMP_MIN_STEP)
+
+
+def _lower_why(settings: Settings, phase: Phase, before: float, measured: bool) -> str:
+    """Why a week that isn't a recovery, taper or race week is below the week before: the figure measured after the
+    plan started, Peak's second week, or the hours range in Settings."""
+    if measured and settings.starting_volume is not None:
+        v = settings.starting_volume
+        return (
+            f"Your synced training measured {v.hours:g} h a week before {v.before:%b %-d}: the weeks still to plan "
+            "start from it and build again."
+        )
+    if phase is Phase.PEAK:
+        return "Peak's second week eases off ahead of the taper."
+    if before > settings.max_hours:
+        return f"Your weekly hours in Settings go up to {settings.max_hours:g} h."
+    return f"{phase.value} weeks follow your hours range in Settings ({settings.min_hours:g}–{settings.max_hours:g} h)."
 
 
 def _run_start(settings: Settings, race: RaceType, phase: Phase, start: float) -> float:
