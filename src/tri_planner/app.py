@@ -189,9 +189,9 @@ def create_app(
     now_utc: Callable[[], datetime] = now or (lambda: datetime.now(UTC))
     if jobs is None:
         jobs = [
-            garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today),
+            garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today, now_utc),
             weather.forecast_job(store, forecast_fetch),
-            weather.replan_job(store, today),
+            weather.replan_job(store, today, now_utc),
             send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
         ]
     runner = JobRunner(store, jobs, tz=lambda: store.settings().zone(), now=now_utc)
@@ -298,7 +298,7 @@ def create_app(
         edits = store.edits(monday)
         edits.variants[session.id] = (session.variant + 1) % view["versions"][1]
         store.save_edits(monday, edits)
-        after_week_edit(store, view["week"], today())
+        after_week_edit(store, view["week"], today(), runner.now())
         query = "?from=today" if back == "today" else ""
         return RedirectResponse(f"/session/{monday.isoformat()}/{session_id}{query}", status_code=303)
 
@@ -308,7 +308,7 @@ def create_app(
             return redirect
         settings = store.settings()
         weeks = season(settings)
-        ensure_solved(store, today())
+        ensure_solved(store, today(), now=runner.now())
         solved = store.schedules()
         tracked_from = store.tracked_from()
         tracked = tracked_from is not None
@@ -386,7 +386,7 @@ def create_app(
         the error at the top of the page when no field is known (`form_refill`)."""
         settings = store.settings()
         week = plan_week_of(monday)
-        schedule = week_schedule(store, week, today())
+        schedule = week_schedule(store, week, today(), runner.now())
         edits = store.edits(monday)
         actuals = actuals_for(store, schedule, today())
         windows = week_windows(settings, edits)
@@ -511,7 +511,7 @@ def create_app(
     def draft_page(settings, week, schedule, edits, windows, actuals, params) -> dict:
         """The draft week under the grid (if one is open), what can be dragged where, and Move…"""
         now = today()
-        found = drafts.current(store, week, now)
+        found = drafts.current(store, week, now, runner.now())
         first_open = drafts.first_open_day(week, now)
         opens = opens_at(settings, week)
         out: dict = {}
@@ -603,7 +603,7 @@ def create_app(
         except (ValueError, ValidationError, KeyError) as e:
             return render_week(request, monday, params or {}, WeekRejected.of(e, forms), posted)
         store.save_edits(monday, edits)
-        after_week_edit(store, week, today())
+        after_week_edit(store, week, today(), runner.now())
         return to_week(monday)
 
     def refused(request: Request, monday: date, e: Exception, params: dict | None = None):
@@ -752,7 +752,7 @@ def create_app(
         week = plan_week_of(monday)
         form = await request.form()
         try:
-            undo(store, week, key, today())
+            undo(store, week, key, today(), runner.now())
         except ValueError as e:
             return refused(request, monday, e)
         if form.get("back") == "today":
@@ -775,7 +775,7 @@ def create_app(
             if on_legs:
                 edits.commute_skipped[day] = on_legs
             store.save_edits(monday, edits)
-            after_week_edit(store, week, today())
+            after_week_edit(store, week, today(), runner.now())
         back = form.get("back")
         if back == "today":
             return RedirectResponse("/today", status_code=303)
@@ -812,23 +812,25 @@ def create_app(
 
         def move(week: Week) -> object:
             opens = opens_at(store.settings(), week)
-            return drafts.move(store, week, today(), key, day, window, pos, opens)
+            return drafts.move(store, week, today(), key, day, window, pos, opens, runner.now())
 
         return await draft_action(request, monday, move, {"move": key, "day": str(day)})
 
     @app.post("/week/{monday}/draft/moves/{index}/undo")
     async def draft_undo_move(request: Request, monday: date, index: int):
-        return await draft_action(request, monday, lambda week: drafts.undo_move(store, week, today(), index))
+        return await draft_action(
+            request, monday, lambda week: drafts.undo_move(store, week, today(), index, runner.now())
+        )
 
     @app.post("/week/{monday}/draft/reset")
     async def draft_reset(request: Request, monday: date):
-        return await draft_action(request, monday, lambda week: drafts.reset(store, week, today()))
+        return await draft_action(request, monday, lambda week: drafts.reset(store, week, today(), runner.now()))
 
     @app.post("/week/{monday}/draft/apply")
     async def draft_apply(request: Request, monday: date):
         week = plan_week_of(monday)
         try:
-            drafts.apply(store, week, today())
+            drafts.apply(store, week, today(), runner.now())
         except ValueError as e:
             return refused(request, monday, e)
         return to_week(monday)
@@ -842,7 +844,7 @@ def create_app(
     async def undo_applied(request: Request, monday: date, index: int):
         week = plan_week_of(monday)
         try:
-            drafts.undo_apply(store, week, today(), index)
+            drafts.undo_apply(store, week, today(), index, runner.now())
         except ValueError as e:
             return refused(request, monday, e)
         return to_week(monday)
@@ -1008,7 +1010,7 @@ def create_app(
         if values:
             update = {**values, "thresholds_updated": today(), **history_update(current, values, today())}
             store.save_settings(current.model_copy(update=update))
-            after_settings_change(store, today())
+            after_settings_change(store, today(), runner.now())
         return RedirectResponse("/settings?saved=true#thresholds", status_code=303)
 
     @app.post("/settings")
@@ -1028,7 +1030,7 @@ def create_app(
             problem = form_refill.Problem(_message(e), section="training")
             return render_settings(request, error=_message(e), posted=form, problem=problem)
         store.save_settings(settings)
-        after_settings_change(store, today())
+        after_settings_change(store, today(), runner.now())
         return RedirectResponse("/settings?saved=true", status_code=303)
 
     @app.get("/api/split")
