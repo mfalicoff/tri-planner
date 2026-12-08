@@ -744,4 +744,5 @@ def _schedule_from_json(text: str) -> Schedule:
         optimal=d["optimal"],
         before=DayBefore.from_dict(d["before"]) if d.get("before") else None,
         not_kept=d.get("not_kept") or {},
+        test_drops=d.get("test_drops") or {},
     )

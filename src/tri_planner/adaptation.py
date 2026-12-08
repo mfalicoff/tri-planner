@@ -25,7 +25,7 @@ next week. The science and evidence for each is in docs/training-science.md (Ada
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 from .load import FITNESS_DAYS, actual_by_day, load_series
 from .matching import Status, WeekActuals
@@ -33,7 +33,7 @@ from .nutrition import LowIntake, under_fuelled
 from .plan import Week
 from .planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week
 from .readiness import Level, stored
-from .scheduler import Placement, Schedule
+from .scheduler import MUSCLE_WORDS, Placement, Schedule, leg_test, swim_test
 from .settings import AdaptationThresholds, Settings, format_clock
 from .store import Store
 
@@ -277,9 +277,10 @@ def _join(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
-def rows(week: Week, schedule: Schedule, edits: WeekEdits, weather_icon) -> list[Row]:
+def rows(week: Week, schedule: Schedule, edits: WeekEdits, weather_icon, strength_fixed: bool = False) -> list[Row]:
     """Every change the app made to the week that still stands, each with its reason: sessions made easier, then
-    weather moves, then the rest (as the Week design lists them), the week's hours last (`hours_rows`)."""
+    weather moves, then the rest (as the Week design lists them, strength changed for a threshold test among them),
+    the week's hours last (`hours_rows`)."""
     week_start = week.start
     easier: list[Row] = []
     # The commute days the athlete skipped, and the sessions the weather took off the commute, come first.
@@ -309,7 +310,58 @@ def rows(week: Week, schedule: Schedule, edits: WeekEdits, weather_icon) -> list
             else:
                 where = f"{_day(week_start, p.day)} {format_clock(p.start)}"
                 out.append(Row("refresh", f"{_day(week_start, c.weekday)}: {name} moved to {where}", c.reason, c.key))
+    out += muscle_rows(week_start, schedule, strength_fixed)
     return skipped + first + easier + out + hours_rows(week, edits)
+
+
+def muscle_rows(week_start: date, schedule: Schedule, strength_fixed: bool = False) -> list[Row]:
+    """Strength the plan changed for a threshold test (`planner.strength_versions`), each with Undo (it then stays
+    as planned): switched to muscles the test doesn't use on the test's day or the day before, or dropped when a
+    switch didn't fit. "Thursday: strength switched to upper body and core", "The run test is that morning, and
+    full-body strength would tire the legs it needs fresh." """
+    out: list[Row] = []
+    tests = {p.day: p for p in schedule.placements if p.session.test}
+    for p in schedule.placements:
+        if not p.session.switched_from:
+            continue
+        # Upper body and core spares a bike or run test's legs, lower body and core a swim test's arms.
+        kind = swim_test if p.session.legs else leg_test
+        test, when = tests.get(p.day), "that"
+        if test is None or not kind(test.session):
+            test, when = tests.get(p.day + 1), "the next"
+        if test is None or not kind(test.session):
+            continue
+        when = f"{when} {_part_of_day(test.start)}"
+        what = f"{_day(week_start, p.day)}: strength switched to {p.session.part}"
+        why = f"The {test.session.sport.value} test is {when}, and {_strength_words(p.session.switched_from)} would "
+        why += f"tire {MUSCLE_WORDS[test.session.sport]} it needs fresh."
+        out.append(Row("refresh", what, why, f"muscles-{p.session.id}"))
+    for s in schedule.dropped:
+        day = schedule.test_drops.get(s.id)
+        if day is None or day not in tests:
+            continue
+        test = tests[day].session
+        what = f"{_day(week_start, day)}: strength dropped"
+        why = f"The {test.sport.value} test is that day, and {_strength_words(s.part)} would tire "
+        why += f"{MUSCLE_WORDS[test.sport]} it needs fresh. No other day this week fits it"
+        why += ", and your strength program is fixed (Settings)." if strength_fixed else "."
+        out.append(Row("x", what, why, f"muscles-{s.id}"))
+    return out
+
+
+def _strength_words(part: str) -> str:
+    """ "full-body strength", "lower-body strength", "strength on the legs"."""
+    return {
+        "full body": "full-body strength",
+        "lower": "lower-body strength",
+        "upper": "upper-body strength",
+        "legs": "leg strength",
+        "body weight": "body-weight strength",
+    }.get(part, f"{part} strength")
+
+
+def _part_of_day(at: time) -> str:
+    return "morning" if at.hour < 12 else "afternoon" if at.hour < 17 else "evening"
 
 
 def skip_row(week_start: date, schedule: Schedule, day: int, sessions: list[str]) -> Row:

@@ -600,6 +600,10 @@ EXERCISES = {
     "upper": "Bench press or push-up, row, overhead press, pull-up, plank",
     "push": "Bench press or push-up, overhead press, dips, plank",
     "pull": "Row, pull-up, face pull, back extension, side plank",
+    # A threshold test's versions (`planner.strength_versions`): no squats, deadlifts, lunges or jumps by a bike or
+    # run test, no pulling, pressing or shoulder work by a swim test.
+    "upper body and core": "Bench press or push-up, row, pull-up, plank, dead bug, side plank",
+    "lower body and core": "Squat, Romanian deadlift, split squat, calf raise, dead bug, side plank",
 }
 
 

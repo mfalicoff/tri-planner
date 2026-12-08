@@ -357,6 +357,12 @@ def adapt_after_sync(store: Store, today: date, now: datetime | None = None) -> 
         log.exception("The rules that adapt the plan failed")
 
 
+def _changed_for_test(schedule: Schedule, session: str) -> bool:
+    """Whether the plan switched or dropped strength ``session`` for a threshold test."""
+    placed = any(p.session.id == session and p.session.switched_from for p in schedule.placements)
+    return placed or session in schedule.test_drops
+
+
 def undo(store: Store, week: Week, key: str, today: date, now: datetime | None = None) -> Schedule:
     """Undo one change the app made to the week (a row of "Changes the app made"), then re-plan.
 
@@ -371,6 +377,12 @@ def undo(store: Store, week: Week, key: str, today: date, now: datetime | None =
             raise ValueError("no such change")
         edits.commute_off = [d for d in edits.commute_off if d != int(day)]
         edits.commute_skipped.pop(int(day), None)
+    elif key.startswith("muscles-"):
+        # Strength switched or dropped for a threshold test: it stays as planned (`planner.strength_versions`).
+        session = key.removeprefix("muscles-")
+        if schedule is None or not _changed_for_test(schedule, session) or session in edits.as_planned:
+            raise ValueError("no such change")
+        edits.as_planned = [*edits.as_planned, session]
     elif key.startswith("weather-") and schedule is not None:
         session = key.removeprefix("weather-")
         p = next((p for p in schedule.placements if p.session.id == session and p.weather_change), None)

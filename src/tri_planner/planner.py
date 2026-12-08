@@ -10,7 +10,19 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from .plan import Intensity, Phase, Session, Sport, Week, race_type, season, sessions_for
+from .plan import (
+    LOWER_AND_CORE,
+    STRENGTH_PREFIX,
+    UPPER_AND_CORE,
+    Intensity,
+    Phase,
+    Session,
+    Sport,
+    Week,
+    race_type,
+    season,
+    sessions_for,
+)
 from .scheduler import (
     GRID,
     LEGACY_WINDOW_NAMES,
@@ -321,6 +333,9 @@ class WeekEdits(BaseModel):
     before_away: dict[int, PreTripDay] = Field(default_factory=dict)
     # Sessions the athlete put back as they were after the app swapped them for a day away (Undo): no swap for them.
     unswapped: list[str] = Field(default_factory=list)
+    # Strength sessions the athlete kept as planned on a threshold test's day (Undo of the switch or the drop, see
+    # `strength_versions`): no other muscles for them, and the test-day rule doesn't move them.
+    as_planned: list[str] = Field(default_factory=list)
 
     @field_validator("windows")
     @classmethod
@@ -619,6 +634,9 @@ def plan_week(
                 or (p.day == first_open and first_minute(p) < opens)
             ):
                 locked[p.session.id] = p.pin
+                if p.session.switched_from:
+                    # Done, or over, as its test-day version: it stays that.
+                    sessions = [p.session if s.id == p.session.id else s for s in sessions]
     # A session made easy for low readiness stays where the hard one was, and its day takes no other hard session.
     easier = [c for c in edits.active(ChangeKind.EASIER) if c.weekday is not None] if edits else []
     pins = {c.session: c.pin for c in easier if c.pin is not None}
@@ -653,6 +671,8 @@ def plan_week(
         else set(),
         away=edits.away_map() if edits else {},
         swaps=away_swaps(sessions, edits) if edits else {},
+        switches=strength_versions(settings, [s for s in sessions if s.id not in locked], edits),
+        as_planned=set(edits.as_planned) if edits else set(),
     )
     schedule = solve(settings, request)
     if last_solve is not None:
@@ -674,6 +694,7 @@ def plan_week(
         schedule.placements = _window_marks(schedule.placements, last_solve, changed, request.windows, fits)
     if request.away:
         schedule.placements = [_away_mark(p, request.away) for p in schedule.placements]
+    schedule.placements = [_switch_mark(p) for p in schedule.placements]
     # A retried session that no open day fits stays where it was missed.
     back = [
         _where_missed(s, retries[s.id], retried.get(s.id))
@@ -724,6 +745,13 @@ def _window_marks(
     return out
 
 
+def _switch_mark(p: Placement) -> Placement:
+    """A strength session switched to other muscles for a threshold test says what it was (`strength_versions`)."""
+    if p.session.switched_from:
+        return replace(p, mark="Switched", mark_from=f"was {p.session.switched_from}")
+    return p
+
+
 def _away_mark(p: Placement, away: dict[int, frozenset[str]]) -> Placement:
     """A session on a day away says so (`Placement.away`), and a version swapped in for it says what it was."""
     if p.day in away and not p.away:
@@ -756,6 +784,30 @@ def away_swaps(sessions: list[Session], edits: WeekEdits) -> dict[str, Session]:
                 s.id, Sport.RUN, "Easy run", minutes, Intensity.EASY, priority=s.priority,
                 swapped_from=f"{what}, {s.minutes} min",
             )  # fmt: skip
+    return out
+
+
+def strength_versions(settings: Settings, sessions: list[Session], edits: WeekEdits | None) -> dict[str, list[Session]]:
+    """The versions of this week's strength sessions for its threshold tests, by session id: upper body and core
+    for a session that loads the legs (by a bike or run test), lower body and core for one that loads the arms,
+    shoulders and back (by a swim test). The scheduler places one on a test's day or the day before
+    (`scheduler._test_day_strength`). None with a fixed strength program, nor for sessions the athlete kept as
+    planned (docs/training-science.md)."""
+    tests = {s.sport for s in sessions if s.test}
+    if not tests or settings.strength_fixed:
+        return {}
+    kept = set(edits.as_planned) if edits else set()
+    out: dict[str, list[Session]] = {}
+    for s in sessions:
+        if s.sport is not Sport.STRENGTH or s.id in kept or s.switched_from:
+            continue
+        versions = []
+        if s.legs and tests & {Sport.BIKE, Sport.RUN}:
+            versions.append(replace(s, name=STRENGTH_PREFIX + UPPER_AND_CORE, legs=False, switched_from=s.part))
+        if s.upper and Sport.SWIM in tests:
+            versions.append(replace(s, name=STRENGTH_PREFIX + LOWER_AND_CORE, legs=True, switched_from=s.part))
+        if versions:
+            out[s.id] = versions
     return out
 
 

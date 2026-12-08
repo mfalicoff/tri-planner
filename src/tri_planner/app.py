@@ -437,7 +437,7 @@ def create_app(
                     weather.day_forecast(settings, forecast, d, windows[i]) if d >= today() else None
                     for i, d in enumerate(dates)
                 ],
-                "changes": adaptation.rows(week, schedule, edits, weather.reason_icon),
+                "changes": adaptation.rows(week, schedule, edits, weather.reason_icon, settings.strength_fixed),
                 # The week's target after the hours rules' changes, for the header.
                 "target_hours": adjusted_week(week, edits).hours,
                 "window_changes": window_changes(settings, monday, edits, schedule),
@@ -1551,7 +1551,9 @@ def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule)
         name = DAY_FULL_NAMES[day]
         moved = []
         for p in schedule.placements:
-            if p.mark is None or not (p.day == day or (p.mark_from or "").startswith(f"was {DAY_NAMES[day]} ")):
+            if p.mark in (None, "Switched"):
+                continue
+            if not (p.day == day or (p.mark_from or "").startswith(f"was {DAY_NAMES[day]} ")):
                 continue
             what = p.session.name[:1].lower() + p.session.name[1:]
             if p.mark == "Shorter":
@@ -2256,7 +2258,7 @@ SETTING_SECTIONS = {
     "race": ("race_name", "race_type", "race_date", "custom_legs_km", "goal_seconds"),
     "training": ("plan_start", "min_hours", "max_hours", "starting_hours_override", "weaker_sports"),
     "thresholds": ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m"),
-    "strength": ("strength_sessions", "strength_split"),
+    "strength": ("strength_sessions", "strength_split", "strength_fixed"),
     "routine": ("routine", "commute", "max_sessions_per_day", "changeover_minutes"),
     "facilities": ("facilities", "home_trainer", "home_treadmill", "outdoor_ride_months"),
     "other": ("activities",),
@@ -2318,6 +2320,7 @@ def settings_from_form(
         strength = {
             "strength_sessions": _whole(form, "strength_sessions", current.strength_sessions),
             "strength_split": StrengthSplit(form.get("strength_split") or current.strength_split),
+            "strength_fixed": "strength_fixed" in form if "strength_fixed_shown" in form else current.strength_fixed,
         }
 
     with form.section("routine"):

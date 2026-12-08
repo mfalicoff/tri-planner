@@ -582,6 +582,9 @@ class Penalties(BaseModel):
     # A threshold test on a full day, with two other things (sessions or other activities):
     # a max effort goes best on a quiet day. Below `test_not_fresh`: fresh legs matter more than a quiet day.
     test_day_full: int = 6
+    # A strength session switched to muscles a threshold test doesn't use, on the test's day or the day before:
+    # below `test_not_fresh`, so a session the day before a test switches rather than tiring it, and below dropping.
+    test_day_switch: int = 4
     # A key interval session after leg strength earlier the same day: strength goes after it, or on another day.
     key_after_strength: int = 4
     # An outdoor run or ride (or the part of it in a window) before sunrise or after sunset at the athlete's location
@@ -777,6 +780,9 @@ class Settings(BaseModel):
     # Strength sessions in a full week; the phases lower it (see `plan._strength`).
     strength_sessions: int = Field(default=3, ge=0, le=6)
     strength_split: StrengthSplit = StrengthSplit.FULL_BODY
+    # A fixed strength program (a coach's, a class): the app never switches a session to other muscles on a
+    # threshold test's day; it moves the session or drops it instead (`planner.strength_versions`).
+    strength_fixed: bool = False
     # Rides default to indoors outside these months (1 = January).
     outdoor_ride_months: tuple[int, int] = (5, 10)
     # Home equipment. With a trainer, rides can go indoors in any slot; without one they need a gym
