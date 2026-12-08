@@ -29,6 +29,7 @@ from .routine import (
     facilities_from_form,
     facility_rows,
     pattern_routine,
+    pattern_switched,
     routine_from_form,
     routine_rows,
     routine_summary,
@@ -347,6 +348,8 @@ def install(
         go = str(form.get("go") or "next")
         if form.get("remove"):
             go = "stay"
+        if step == 4 and go == "next" and pattern_switched(form):
+            go = "stay"  # without the script, a pattern picked shows its times before the setup moves on
         current = current_draft()
         try:
             updated = READERS[step](current, form, today(), geocode)

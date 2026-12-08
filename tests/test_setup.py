@@ -1,6 +1,7 @@
 """First-run setup, opening hours and training windows. Synthetic data only."""
 
 import json
+import re
 from datetime import date, time
 from pathlib import Path
 
@@ -660,3 +661,139 @@ def test_a_store_saved_with_slots_moves_to_windows_once_with_its_slot_times(tmp_
     # Opened again, nothing changes: the rows were converted once.
     before = _stored_rows(path)
     assert _stored_rows(path) == before
+
+
+# The pattern a page shows, and the windows each pattern fills in (setup step 4).
+PATTERN_TIMES = {
+    "work": "Weekdays 5:45–8:30, 17:30–21:00 · weekends 7:00–12:00, 16:00–20:00",
+    "mornings": "Weekdays 5:45–8:30 · weekends 7:00–12:00",
+    "lunch": "Weekdays 11:30–13:30, 17:30–21:00 · weekends 7:00–12:00, 16:00–20:00",
+    "own": "Weekdays no windows · weekends no windows",
+}
+
+
+def shown_pattern(client: TestClient) -> str:
+    """The pattern step 4 shows picked."""
+    return re.search(r'name="rt_pattern" value="(\w+)" checked', client.get("/setup/4").text).group(1)
+
+
+def pattern_form(key: str, was: str, **times: str) -> dict:
+    """Step 4 as posted: ``times`` like ``wd_0="6:00-7:30"`` replace the pattern's own times in its rows."""
+    from tri_planner.routine import PATTERNS
+
+    _, _, weekdays, weekends = PATTERNS[key]
+    data = {"rt": "1", "rt_pattern_was": was, "rt_pattern": key, "rt_wd_shown": "1", "rt_we_shown": "1"}
+    for group, windows in (("wd", weekdays), ("we", weekends)):
+        for i, w in enumerate(windows):
+            start, end = times.get(f"{group}_{i}", f"{w.start:%-H:%M}-{w.end:%-H:%M}").split("-")
+            data |= {f"rt_{group}_{i}_name": w.name, f"rt_{group}_{i}_start": start, f"rt_{group}_{i}_end": end}
+    return data | {"max_sessions_per_day": "2"}
+
+
+@pytest.mark.parametrize("start", ["work", "mornings", "lunch", "own"])
+@pytest.mark.parametrize("key", ["work", "mornings", "lunch", "own"])
+def test_with_the_script_the_times_on_screen_after_a_pattern_switch_are_saved(client, start, key):
+    # The page is drawn with `start`; the script fills in `key`'s times and moves rt_pattern_was with it.
+    if start != "work":
+        client.post("/setup/4", data=pattern_form(start, "work"))
+        client.post("/setup/4", data=pattern_form(start, start))
+    assert shown_pattern(client) == start
+    r = client.post("/setup/4", data=pattern_form(key, key), follow_redirects=False)
+    assert r.headers["location"] == "/setup/5"
+    assert PATTERN_TIMES[key] in client.get("/setup/summary").text
+    assert shown_pattern(client) == key
+
+
+@pytest.mark.parametrize("key", ["mornings", "lunch"])
+def test_with_the_script_times_typed_over_a_new_pattern_are_saved(client, key):
+    typed = pattern_form(key, key, wd_0="6:00-7:30", we_0="7:00-10:00")
+    r = client.post("/setup/4", data=typed, follow_redirects=False)
+    assert r.headers["location"] == "/setup/5"
+    summary = client.get("/setup/summary").text
+    assert "Weekdays 6:00–7:30" in summary and "weekends 7:00–10:00" in summary
+    page = client.get("/setup/4").text
+    assert 'name="rt_pattern" value="own" checked' in page and 'name="rt_wd_0_start" value="6:00"' in page
+
+
+def test_with_the_script_my_own_times_with_one_new_window_saves_just_that_window(client):
+    data = pattern_form("own", "own") | {
+        **{"rt_new_group": "wd", "rt_new_name": "", "rt_new_start": "6:00", "rt_new_end": "7:00"},
+    }
+    r = client.post("/setup/4", data=data, follow_redirects=False)
+    assert r.headers["location"] == "/setup/5"
+    assert "Weekdays 6:00–7:00 · weekends no windows" in client.get("/setup/summary").text
+
+
+@pytest.mark.parametrize("key", ["mornings", "lunch", "own"])
+def test_without_the_script_a_new_pattern_stays_on_step_4_with_its_times(client, key):
+    # The page was drawn with Before and after work, so the posted times are that pattern's.
+    r = client.post("/setup/4", data={**pattern_form("work", "work"), "rt_pattern": key}, follow_redirects=False)
+    assert r.headers["location"] == "/setup/4"
+    assert shown_pattern(client) == key
+    assert PATTERN_TIMES[key] in client.get("/setup/summary").text
+    # Times typed over the pattern now shown are the ones kept, and Next moves on.
+    if key != "own":
+        typed = pattern_form(key, key, wd_0="6:00-7:30")
+        r = client.post("/setup/4", data=typed, follow_redirects=False)
+        assert r.headers["location"] == "/setup/5"
+        assert "Weekdays 6:00–7:30" in client.get("/setup/summary").text
+    # Back with a new pattern goes back, keeping the pattern's times.
+    r = client.post("/setup/4", data={**pattern_form("mornings", "own"), "go": "back"}, follow_redirects=False)
+    assert r.headers["location"] == "/setup/3"
+    assert PATTERN_TIMES["mornings"] in client.get("/setup/summary").text
+
+
+def _chromium(playwright):
+    import os
+
+    try:
+        return playwright.chromium.launch(executable_path=os.environ.get("TRI_PLANNER_DESIGN_CHROME") or None)
+    except Exception as e:  # noqa: BLE001 - no browser on this machine
+        pytest.skip(f"no Chromium: {str(e).splitlines()[0]}")
+
+
+@pytest.mark.parametrize("key", ["mornings", "lunch", "own", "work"])
+def test_in_the_browser_a_pattern_switch_then_typed_times_are_saved(tmp_path, key):
+    """The setup's script: pick a pattern, type over its times, press Next; the typed times are saved."""
+    import socket
+    import threading
+
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+
+    app = create_app(tmp_path / "t.db", today=lambda: TODAY, run_jobs=False, geocode=lambda name: None)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as p:
+            browser = _chromium(p)
+            page = browser.new_page()
+            base = f"http://127.0.0.1:{port}"
+            page.goto(f"{base}/setup/4")
+            if key == "work":  # away and back again
+                page.locator('label.pattern:has(input[value="mornings"])').click()
+            page.locator(f'label.pattern:has(input[value="{key}"])').click()
+            if key == "own":
+                page.locator("details.add-window summary").click()
+                page.fill('input[name="rt_new_start"]', "6:15")
+                page.fill('input[name="rt_new_end"]', "7:15")
+                expected = "Weekdays 6:15–7:15 · weekends no windows"
+            else:
+                page.fill('input[name="rt_wd_0_start"]', "6:00")
+                page.fill('input[name="rt_wd_0_end"]', "7:30")
+                page.fill('input[name="rt_we_0_end"]', "10:00")
+                expected = "Weekdays 6:00–7:30"
+            page.locator('footer button[value="next"]').click()
+            page.wait_for_url(f"{base}/setup/5")
+            page.goto(f"{base}/setup/summary")
+            assert expected in page.content()
+            if key != "own":
+                assert "weekends 7:00–10:00" in page.content()
+            browser.close()
+    finally:
+        server.should_exit = True
+        thread.join()
