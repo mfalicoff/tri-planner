@@ -1356,7 +1356,21 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
         if count[day] >= 3:
             notes.append(f"{DAY_NAMES[day]} has {count[day]} sessions.")
     notes += commute_notes(settings, schedule)
+    if settings.location is None and any(outdoors(p) for p in schedule.placements):
+        notes.append(NO_TOWN)
     return notes
+
+
+# Daylight needs coordinates (`day_light`): without a town, outdoor sessions can land in the dark unremarked.
+NO_TOWN = (
+    "Outdoor runs and rides aren't kept in daylight this week: no town is set. "
+    "Set one in Settings (Location and units) and they will be."
+)
+
+
+def outdoors(p: Placement) -> bool:
+    """Whether a placement has an outdoor run or ride in a window: the part the daylight rule looks at."""
+    return bool(p.minutes) and not p.indoor and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK)
 
 
 def dark_words(light: tuple[int, int], start: int, end: int) -> str | None:

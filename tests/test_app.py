@@ -242,6 +242,7 @@ def test_location_and_units_section_shows_the_defaults(geo_client):
     assert 'name="distance_unit" value="km" checked' in r.text
     assert 'name="week_start" value="monday" checked' in r.text
     assert "<option selected>UTC</option>" in r.text
+    assert "Without a town, outdoor runs and rides aren" in r.text and "kept in daylight." in r.text
 
 
 def test_a_place_is_looked_up_once_and_sets_the_time_zone(geo_client):

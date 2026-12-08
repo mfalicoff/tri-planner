@@ -284,7 +284,7 @@
     <div class="card-head"><h2 id="loc-h">Location and units</h2></div>
     <div class="form-grid">
       <div class="field"><label for="place">Place, for the forecast</label><input class="input" id="place" name="place" maxlength="120" value="{{ s.location.name if s.location else '' }}" placeholder="Town or city" autocomplete="off">
-        <span class="hint">{% if s.location %}Found: {{ s.location.coordinates() }}. Only these coordinates go to the forecast service.{% else %}Looked up once when you save. Only its coordinates go to the forecast service.{% endif %}</span></div>
+        <span class="hint">{% if s.location %}Found: {{ s.location.coordinates() }}. Only these coordinates go to the forecast service.{% else %}Looked up once when you save. Only its coordinates go to the forecast service. Without a town, outdoor runs and rides aren't kept in daylight.{% endif %}</span></div>
       <div class="field"><label for="tz">Time zone</label><select class="select" id="tz" name="timezone">{% for z in timezones %}<option{% if z == s.timezone %} selected{% endif %}>{{ z }}</option>{% endfor %}</select><span class="hint">Decides what "today" is.</span></div>
       {% for name, label, options, current in [
         ("distance_unit", "Distance", [("km", "km"), ("mi", "miles")], s.distance_unit.value),

@@ -183,6 +183,8 @@ def test_without_a_town_setup_asks_for_the_time_zone_and_shows_it(client, monkey
     page = client.get("/setup/7").text
     assert 'id="l-tz-field">' in page and "data-guess" in page
     assert "<option selected>Europe/Lisbon</option>" in page
+    # .. and says the town also keeps outdoor sessions in daylight.
+    assert "It also sets your time zone and keeps outdoor runs and rides in daylight." in page
     # The server knows no zone: UTC is shown, never left unseen.
     monkeypatch.setattr(setup, "server_timezone", lambda: None)
     assert "<option selected>UTC</option>" in client.get("/setup/7").text
