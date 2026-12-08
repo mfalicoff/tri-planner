@@ -3,7 +3,18 @@
 from datetime import timedelta
 
 from tri_planner.plan import Sport
-from tri_planner.scheduler import COMMUTE, DayBefore, FixedKind, Schedule, commute_eligible, minute_of, session_ranges
+from tri_planner.races import shortest
+from tri_planner.scheduler import (
+    COMMUTE,
+    DayBefore,
+    FixedKind,
+    Schedule,
+    commute_eligible,
+    commute_slack,
+    minute_of,
+    session_ranges,
+    trimmable,
+)
 from tri_planner.settings import Settings, Window
 
 
@@ -113,7 +124,8 @@ def assert_commute_rules(
 ) -> None:
     """Sessions on the commute: only easy runs and rides, on the commute's days and in its outdoor months, on legs of
     the commute's fixed length and times, with the legs the athlete allows (both when the trip home is always active,
-    the leg home only without a shower), and the legs plus the rest in a window adding up to the session."""
+    the leg home only without a shower), and the legs plus the rest in a window adding up to the session, or the legs
+    alone within `commute_slack` of it, with any minutes over taken off other easy sessions of the sport."""
     commute = settings.commute
     on_commute = [p for p in schedule.placements if p.legs and p.session.id not in locked]
     if commute is None:
@@ -137,7 +149,21 @@ def assert_commute_rules(
             assert p.minutes >= commute.min_remainder, f"{name}: the rest in a window is too short"
             assert legs + p.minutes == p.session.minutes, f"{name}: legs and the rest don't add up to the session"
         else:
-            assert legs >= p.session.minutes, f"{name}: the legs don't cover the session"
+            # Legs alone carry a session only when they come close to its length, over or under.
+            slack = commute_slack(p.session)
+            assert abs(legs - p.session.minutes) <= slack, f"{name}: {legs} min of legs for {p.session.minutes}"
+    # Legs over a session take their extra from other easy sessions of the sport, each still worth doing: the
+    # sport's planned minutes never grow.
+    unlocked = [p for p in schedule.placements if p.session.id not in locked]
+    for p in unlocked:
+        if p.trimmed:
+            name = f"{p.session.name} on day {p.day}"
+            assert trimmable(p.session) and not p.legs, f"{name} is trimmed but isn't an easy run or ride in a window"
+            assert p.minutes == p.session.minutes - p.trimmed >= shortest(p.session), f"{name}: trimmed too short"
+    for sport in (Sport.RUN, Sport.BIKE):
+        over = sum(max(p.total_minutes - p.session.minutes, 0) for p in on_commute if p.session.sport is sport)
+        given = sum(p.trimmed for p in unlocked if p.session.sport is sport)
+        assert over <= given, f"commute legs {over} min over the {sport.value} sessions, only {given} taken off"
     days = {p.day for p in schedule.placements if p.legs}
     done = {p.day for p in schedule.placements if p.legs and p.session.id in locked}
     assert len(days) <= max(commute.max_days, len(done)), "more commute days than the most a week"

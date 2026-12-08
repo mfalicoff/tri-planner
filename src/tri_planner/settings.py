@@ -373,7 +373,8 @@ class Commute(BaseModel):
 
     A leg always takes the usual time door to door (``run_minutes``, ``bike_minutes``): the plan never stretches
     one. An easy session is covered by the legs as far as they go, and the rest goes in a window that day, at
-    least ``min_remainder`` minutes (`scheduler._commute_options`).
+    least ``min_remainder`` minutes (`scheduler._commute_options`). Legs alone carry a session only when they come
+    close to its length (`scheduler.commute_slack`); minutes over come off another easy session of the sport.
     """
 
     route: str = Field(default="Home to work", min_length=1, max_length=60)

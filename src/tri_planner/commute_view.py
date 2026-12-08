@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import time
 
 from .plan import Session, Sport
-from .scheduler import Leg, Placement, Schedule, commute_eligible, minute_of
+from .scheduler import Leg, Placement, Schedule, commute_eligible, commute_misfit, minute_of
 from .settings import DAY_FULL, Commute, CommuteLegs, Direction, Settings, format_clock
 
 LEG_ICONS = {Direction.TO_WORK: "commute", Direction.HOME: "home"}
@@ -91,16 +91,15 @@ def missing_leg(p: Placement) -> Direction | None:
 
 
 def transit_reason(commute: Commute | None, p: Placement) -> str | None:
-    """Why a session on one leg has no leg the other way: "a leg home would leave 10 min, too short on its own"."""
+    """Why a session on one leg has no leg the other way: "a leg home would make it 80 min, 35 more than planned"."""
     other = missing_leg(p)
     if commute is None or other is None:
         return None
     word = "home" if other is Direction.HOME else "to work"
     if not commute.shower and other is Direction.TO_WORK:
         return "no shower at work"
-    left = p.session.minutes - 2 * p.legs[0].minutes
-    if commute.legs is CommuteLegs.EITHER and 0 < left < commute.min_remainder:
-        return f"a leg {word} would leave {left} min, too short on its own"
+    if commute.legs is CommuteLegs.EITHER and (misfit := commute_misfit(commute, p.session, 2)):
+        return f"a leg {word} {misfit}"
     return None
 
 

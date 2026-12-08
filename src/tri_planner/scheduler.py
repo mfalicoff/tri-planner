@@ -23,6 +23,7 @@ from ortools.sat.python import cp_model
 
 from .daylight import dark, sun_times
 from .plan import Session, Sport
+from .races import shortest
 from .settings import (
     DAY_FULL,
     DAY_NAMES,
@@ -54,6 +55,12 @@ SWAP_COST = 4
 LATE = 12 * 60
 # The window name of a session the commute legs cover whole: it has no part in a training window.
 COMMUTE = "Commute"
+# A set of commute legs carries a session only when the legs come close to its length: within the shorter of these
+# minutes and this share of it, over or under (docs/training-science.md, commutes). Further off, the session goes in a
+# window. Legs over the session take the extra from another easy session of the sport that week (`_trims`), so the
+# sport's planned minutes never grow; legs under it leave the session that much shorter.
+COMMUTE_SLACK = 10
+COMMUTE_SLACK_SHARE = 0.2
 
 
 def minute_of(t: time) -> int:
@@ -228,6 +235,8 @@ class Placement:
     legs: tuple[Leg, ...] = ()
     # Where the commute legs were before the weather took the session off them, so Undo can put it back.
     was_legs: tuple[Leg, ...] = ()
+    # Minutes taken off this session to make room for commute legs longer than another session of the sport.
+    trimmed: int = 0
 
     @property
     def end(self) -> time:
@@ -345,6 +354,9 @@ class _Option:
     starts: tuple[int, ...]
     # The commute legs it is partly or wholly done on; ``minutes`` is then the rest in the window (0: none).
     legs: tuple[Leg, ...] = ()
+    # Minutes the legs run over the session (`commute_legs`), and minutes taken off a session to make up for that.
+    over: int = 0
+    trim: int = 0
 
 
 @dataclass
@@ -591,11 +603,18 @@ def leg_penalty(weather: dict[tuple[int, int], int], day: int, legs: tuple[Leg, 
     )
 
 
+def commute_slack(session: Session) -> int:
+    """How far a session's commute legs may be from its length, over or under (`COMMUTE_SLACK`)."""
+    return min(COMMUTE_SLACK, round(session.minutes * COMMUTE_SLACK_SHARE))
+
+
 def commute_legs(commute: Commute, session: Session, month_outdoors: bool) -> list[tuple[tuple[Leg, ...], int]]:
-    """Each set of legs a session can be done on, with the minutes left for a window (0: the legs cover it).
+    """Each set of legs a session can be done on, with the minutes left for a window (0: the legs carry it).
 
     Legs have a fixed length. A set uses only the legs the session needs (unless every commute day has both), and
-    leaves nothing or at least the commute's ``min_remainder``. Bike legs follow the outdoor months.
+    leaves nothing or at least the commute's ``min_remainder``. Legs that come within `commute_slack` of the session
+    carry it alone, a little longer or shorter than planned; further over, the set isn't offered. Bike legs follow
+    the outdoor months.
     """
     leg = commute.minutes(session.sport.value)
     if leg is None or (session.sport is Sport.BIKE and not month_outdoors):
@@ -605,11 +624,26 @@ def commute_legs(commute: Commute, session: Session, month_outdoors: bool) -> li
         legs = tuple(Leg(d, commute.leaves(d), leg) for d in directions)
         if len(legs) > 1 and leg * (len(legs) - 1) >= session.minutes and len(commute.leg_sets()) > 1:
             continue  # one leg already covers it
-        rest = max(session.minutes - leg * len(legs), 0)
-        if 0 < rest < commute.min_remainder:
+        if commute_misfit(commute, session, len(legs)):
             continue
-        out.append((legs, rest))
+        rest = session.minutes - leg * len(legs)
+        out.append((legs, rest if rest >= commute.min_remainder else 0))
     return out
+
+
+def commute_misfit(commute: Commute, session: Session, legs: int) -> str | None:
+    """Why ``legs`` legs don't carry the session (`commute_legs`): "would make it 80 min, 35 more than planned",
+    "would leave 15 min, too short on its own". None when they do, or with no leg for the sport."""
+    leg = commute.minutes(session.sport.value)
+    if leg is None:
+        return None
+    rest = session.minutes - leg * legs
+    slack = commute_slack(session)
+    if -rest > slack:
+        return f"would make it {leg * legs} min, {-rest} more than planned"
+    if slack < rest < commute.min_remainder:
+        return f"would leave {rest} min, too short on its own"
+    return None
 
 
 def _commute_options(
@@ -638,8 +672,12 @@ def _commute_options(
         if not rest:
             if prev is not None and prev != (day, COMMUTE):
                 cost += p.moved
+            total = sum(leg.minutes for leg in legs)
+            if total < s.minutes:
+                cost += p.moved  # short of the planned length (legs over it pay for a trim): exact legs are better
             first = minute_of(legs[0].start)
-            out.append(_Option(s, day, COMMUTE, 0, False, False, weather, cost + weather, (first,), legs))
+            over = max(total - s.minutes, 0)
+            out.append(_Option(s, day, COMMUTE, 0, False, False, weather, cost + weather, (first,), legs, over=over))
             continue
         for w in windows:
             extra = p.moved if prev is not None and prev != (day, w.name) else 0
@@ -755,12 +793,46 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
             if there or over:
                 del options[first:]
                 rest = _rest(s, kept.legs)
+                trim = 0
+                if not kept.legs and kept.minutes is not None and kept.minutes < s.minutes and trimmable(s):
+                    # Trimmed for commute legs (`_trims`): it stays as short, so the sport's minutes don't grow.
+                    trim, rest = s.minutes - kept.minutes, kept.minutes
                 indoor = bool(kept.indoor)
-                options.append(_Option(s, kept.day, kept.window, rest, indoor, False, 0, 0, (at,), kept.legs))
+                options.append(
+                    _Option(s, kept.day, kept.window, rest, indoor, False, 0, 0, (at,), kept.legs, trim=trim)
+                )
             else:
                 del options[first:]
                 options += [o for o in _options(settings, _without_kept(req, s)) if o.session.id == s.id]
-    return options
+    return options + _trims(req, options)
+
+
+def trimmable(session: Session) -> bool:
+    """An easy run or ride that may give minutes to commute legs over another session (`_trims`)."""
+    return session.sport in (Sport.RUN, Sport.BIKE) and not (
+        session.hard or session.key or session.long or session.test
+    )
+
+
+def _trims(req: ScheduleRequest, options: list[_Option]) -> list[_Option]:
+    """Shorter versions of the easy runs and rides in a window, 5 minutes at a time down to their shortest useful
+    length, for each sport whose commute legs can run over a session: the legs' extra comes off one of them."""
+    over: dict[Sport, int] = defaultdict(int)
+    for o in options:
+        over[o.session.sport] = max(over[o.session.sport], o.over)
+    sessions = {s.id: s for s in req.sessions}
+    out = []
+    for o in options:
+        s = o.session
+        if not over[s.sport] or o.legs or o.shortened or o.trim or o.minutes != s.minutes:
+            continue
+        if sessions.get(s.id) is not s or s.id in req.locked or s.id in req.kept or not trimmable(s):
+            continue
+        for trim in range(GRID, over[s.sport] + GRID, GRID):
+            if s.minutes - trim < shortest(s):
+                break
+            out.append(replace(o, minutes=s.minutes - trim, cost=o.cost + 1, trim=trim))
+    return out
 
 
 def _new_on(req: ScheduleRequest, s: Session, day: int) -> bool:
@@ -954,6 +1026,11 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         done = sum(1 for o in options if o.legs and o.session.id in req.locked)
         if on_commute:
             model.add(sum(on_commute) <= max(commute.max_days, done))
+    # Legs over a session take their extra from another session of the sport: the sport's minutes never grow.
+    for sport in {o.session.sport for o in options if o.over}:
+        extra = sum(o.over * x[i] for i, o in enumerate(options) if o.over and o.session.sport is sport)
+        given = sum(o.trim * x[i] for i, o in enumerate(options) if o.trim and o.session.sport is sport)
+        model.add(extra <= given)
 
     objective.extend(o.cost * x[i] for i, o in enumerate(options) if o.cost)
     model.minimize(sum(objective))
@@ -969,7 +1046,16 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
     starts = _pack(req, options, chosen)
     placements = [
         Placement(
-            o.session, o.day, o.window, clock(starts[i]), o.minutes, o.indoor, o.shortened, o.weather, legs=o.legs
+            o.session,
+            o.day,
+            o.window,
+            clock(starts[i]),
+            o.minutes,
+            o.indoor,
+            o.shortened,
+            o.weather,
+            legs=o.legs,
+            trimmed=o.trim,
         )
         for i, _ in chosen
         for o in [options[i]]
@@ -1443,8 +1529,14 @@ def commute_notes(settings: Settings, schedule: Schedule) -> list[str]:
             continue
         day = DAY_NAMES[p.day]
         note = f"{p.session.name} on {day} goes on the commute: {describe_parts(p)}."
-        if p.total_minutes > p.session.minutes:
-            note += f" That is {p.total_minutes} min for {p.session.minutes}: a leg always takes its usual time."
+        if p.total_minutes != p.session.minutes:
+            note += f" That is {p.total_minutes} min for {p.session.minutes}: a leg always takes its usual time"
+            gave = [q for q in schedule.placements if q.trimmed and q.session.sport is p.session.sport]
+            if p.total_minutes > p.session.minutes and gave:
+                note += ", so " + " and ".join(
+                    f"{q.session.name} on {DAY_NAMES[q.day]} is {q.trimmed} min shorter" for q in gave
+                )
+            note += "."
         notes.append(note)
     if commute.bike:
         months = [(schedule.week_start + timedelta(days=d)).month for d in commute.days]

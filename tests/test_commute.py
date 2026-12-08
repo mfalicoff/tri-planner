@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from rules import assert_hard_rules
 
 from tri_planner.matching import Status, match_week
-from tri_planner.plan import Intensity, Session, Sport, season
+from tri_planner.plan import Intensity, Session, Sport, season, sessions_for
 from tri_planner.planner import Keep, WeekEdits, day_before, plan_week, week_windows
 from tri_planner.scheduler import (
     COMMUTE,
@@ -17,6 +17,8 @@ from tri_planner.scheduler import (
     ScheduleRequest,
     commute_eligible,
     commute_legs,
+    commute_misfit,
+    commute_slack,
     describe_parts,
     minute_of,
     solve,
@@ -528,3 +530,105 @@ def test_a_session_wholly_on_one_leg_is_not_counted_in_parts_and_says_it_grew(co
     r = commute_client.get(f"/session/{monday}/run-9")
     assert "80 min in 2 parts" in r.text and "Part 1 ·" in r.text and "40 minutes each way" in r.text
     assert "never stretches" in r.text
+
+
+def qa_settings(**commute) -> Settings:
+    """A long run commute: 40 minutes each way, one leg is fine, Monday, Wednesday and Friday."""
+    return design_settings(**{"run_minutes": 40, "bike": False, "days": [0, 2, 4], "max_days": 3, **commute})
+
+
+@pytest.mark.parametrize(
+    ("minutes", "carried"),
+    [
+        (45, [((Direction.TO_WORK,), 0), ((Direction.HOME,), 0)]),  # one leg, 5 min short: close enough
+        (25, []),  # one leg would be 15 min over: a window
+        (55, []),  # one leg leaves 15, too short on its own and too far under; both legs 25 over
+        (60, [((Direction.TO_WORK,), 20), ((Direction.HOME,), 20)]),  # one leg and 20 in a window
+        (20, []),  # one leg would double it
+        (50, [((Direction.TO_WORK,), 0), ((Direction.HOME,), 0)]),  # 10 min short: the most it may be
+    ],
+)
+def test_a_commute_carries_an_easy_run_only_when_its_legs_come_close(minutes, carried):
+    sets = commute_legs(qa_settings().commute, easy_run(minutes), True)
+    assert [(tuple(leg.direction for leg in legs), rest) for legs, rest in sets] == carried
+
+
+def test_both_legs_always_never_almost_double_a_run():
+    commute = qa_settings(legs=CommuteLegs.BOTH).commute
+    assert commute_legs(commute, easy_run(45), True) == []
+    assert commute_misfit(commute, easy_run(45), 2) == "would make it 80 min, 35 more than planned"
+    assert [rest for _, rest in commute_legs(commute, easy_run(75), True)] == [0]  # 5 over, within 10
+
+
+def test_the_slack_is_the_shorter_of_10_minutes_and_a_fifth():
+    assert [commute_slack(easy_run(m)) for m in (20, 25, 35, 45, 50, 90)] == [4, 5, 7, 9, 10, 10]
+
+
+def test_legs_over_a_run_take_the_extra_from_another_easy_run():
+    settings = qa_settings(days=[0])
+    # A 35-minute run on a 40-minute leg is 5 over: the other easy run gives 5 minutes, the week stays at 65.
+    schedule = solve_one(settings, easy_run(35, "run-1"), easy_run(30, "run-2"))
+    by_id = {p.session.id: p for p in schedule.placements}
+    assert by_id["run-1"].legs and by_id["run-1"].total_minutes == 40
+    assert (by_id["run-2"].legs, by_id["run-2"].minutes, by_id["run-2"].trimmed) == ((), 25, 5)
+    assert sum(p.total_minutes for p in schedule.placements) == 65
+    assert_hard_rules(settings, schedule)
+    note = next(t for t in schedule.tradeoffs if "goes on the commute" in t)
+    day = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][by_id["run-2"].day]
+    assert note.endswith(
+        f"That is 40 min for 35: a leg always takes its usual time, so Easy run with strides on {day} is 5 min shorter."
+    )
+
+
+def test_legs_over_a_run_with_nothing_to_give_put_it_in_a_window():
+    settings = qa_settings(days=[0])
+    # The only other run is at its shortest useful length (20 min): nothing comes off it, so no leg 5 min over.
+    schedule = solve_one(settings, easy_run(35, "run-1"), easy_run(20, "run-2"))
+    assert not any(p.legs for p in schedule.placements)
+    assert all(p.minutes == p.session.minutes and not p.trimmed for p in schedule.placements)
+    alone = solve_one(settings, easy_run(35, "run-1"))
+    assert not alone.placements[0].legs
+
+
+def test_a_kept_trimmed_run_stays_trimmed():
+    settings = qa_settings(days=[0])
+    runs = easy_run(35, "run-1"), easy_run(30, "run-2")
+    first = solve_one(settings, *runs)
+    trimmed = next(p for p in first.placements if p.trimmed)
+    again = solve_one(settings, *runs, kept={trimmed.session.id: trimmed.pin})
+    q = next(p for p in again.placements if p.session.id == trimmed.session.id)
+    assert (q.day, q.minutes, q.trimmed) == (trimmed.day, 25, 5)
+    assert_hard_rules(settings, again)
+
+
+def test_a_long_commute_keeps_run_volume_to_the_plan_all_season():
+    # The second persona QA pass: 40-minute legs used to turn a 45-minute run into 80 minutes, longer than the
+    # week's long run, and ran the week over its hours and the run ramp.
+    settings = qa_settings(days=[0, 2, 4], max_days=3, bad_weather=True)
+    previous = None
+    for week in season(settings):
+        sessions = sessions_for(settings, week)
+        schedule = plan_week(settings, week, previous_week=previous)
+        assert_hard_rules(settings, schedule, day_before(previous))
+        runs = [p for p in schedule.placements if p.session.sport is Sport.RUN]
+        planned_run = sum(s.minutes for s in sessions if s.sport is Sport.RUN)
+        assert sum(p.total_minutes for p in runs) <= planned_run, week.number
+        assert schedule.planned_minutes <= sum(s.minutes for s in sessions if s.endurance), week.number
+        long_run = next((p for p in runs if p.session.long), None)
+        for p in runs:
+            if p.legs and long_run is not None:
+                assert p.total_minutes < long_run.total_minutes, (week.number, p.session.name)
+        previous = schedule
+
+
+def test_today_says_when_one_leg_is_a_little_short_of_the_run(commute_client):
+    monday = date(2027, 5, 3)
+    week, schedule = _on_commute(commute_client, monday)
+    store = commute_client.app.state.store
+    leg = Leg(Direction.TO_WORK, time(8, 0), 40)
+    p = Placement(easy_run(45, "run-9"), 1, "Commute", time(8, 0), 0, False, False, legs=(leg,))
+    schedule.placements = [q for q in schedule.placements if q.day != 1] + [p]
+    store.save_schedule(schedule)
+    r = commute_client.get(f"/session/{monday}/run-9")
+    assert r.status_code == 200
+    assert "so it is 40 minutes, 5 less than planned" in r.text
