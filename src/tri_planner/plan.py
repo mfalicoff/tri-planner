@@ -61,6 +61,8 @@ class Session:
     # Easy aerobic work (endurance and recovery runs and rides, strides at most) that can go on a commute. Never
     # intervals, tempo, long sessions or bricks: traffic, stops and a backpack make paces and power unreliable.
     commute: bool = False
+    # A threshold test (a test week's swim CSS, 20-minute bike or 30-minute run test): it goes on fresh legs.
+    test: bool = False
 
     @property
     def endurance(self) -> bool:
@@ -69,6 +71,11 @@ class Session:
     @property
     def hard(self) -> bool:
         return self.intensity is Intensity.HARD
+
+    @property
+    def fresh(self) -> bool:
+        """A session that needs fresh legs: a threshold test, or a key hard session (intervals)."""
+        return self.endurance and (self.test or (self.key and self.hard and not self.long))
 
 
 @dataclass(frozen=True)

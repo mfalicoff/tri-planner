@@ -347,7 +347,7 @@ BIKE_TEST = "Bike test: 20-minute time trial (FTP)"
 RUN_TEST = "Run test: 30-minute time trial (threshold pace)"
 TESTS = {Sport.SWIM: SWIM_TEST, Sport.BIKE: BIKE_TEST, Sport.RUN: RUN_TEST}
 TEST_MINUTES = {Sport.SWIM: 45, Sport.BIKE: 60, Sport.RUN: 50}
-_TEST = {"intensity": Intensity.HARD, "key": True, "priority": 60}
+_TEST = {"intensity": Intensity.HARD, "key": True, "priority": 60, "test": True}
 
 
 def _hard_or_test(

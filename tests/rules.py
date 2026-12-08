@@ -88,6 +88,16 @@ def assert_hard_rules(
         assert d + 1 not in long_days, f"legs loaded on day {d}, the day before a long session"
     if before is not None and before.legs:
         assert 0 not in long_days, "long session on Monday after loading the legs on Sunday"
+    # A threshold test never comes after leg strength or a long session the same day.
+    for p in schedule.placements:
+        if not p.session.test or p.session.id in locked:
+            continue
+        for q in schedule.placements:
+            tires = q.session.long or (q.session.sport is Sport.STRENGTH and q.session.legs)
+            if q.day == p.day and q is not p and tires and q.session.id not in locked:
+                assert minute_of(q.start) > minute_of(p.start), (
+                    f"{p.session.name} on day {p.day} comes after {q.session.name}"
+                )
     assert_commute_rules(settings, schedule, locked)
 
 

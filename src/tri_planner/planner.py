@@ -353,8 +353,10 @@ EASY_NAMES = {
 
 
 def easy_version(session: Session) -> Session:
-    """The same session at easy intensity: same sport, length and slot rules, no longer a key session."""
-    return replace(session, name=EASY_NAMES.get(session.sport, session.name), intensity=Intensity.EASY, key=False)
+    """The same session at easy intensity: same sport, length and slot rules, no longer a key session or a test."""
+    return replace(
+        session, name=EASY_NAMES.get(session.sport, session.name), intensity=Intensity.EASY, key=False, test=False
+    )
 
 
 def adjusted_week(week: Week, edits: WeekEdits | None) -> Week:
@@ -419,6 +421,7 @@ def day_before(previous_week: Schedule | None) -> DayBefore | None:
         strength=any(p.session.sport is Sport.STRENGTH for p in sunday),
         hard_activity=any(f.hard_activity for f in fixed),
         legs=any(p.session.sport is Sport.STRENGTH and p.session.legs for p in sunday) or any(f.legs for f in fixed),
+        long=any(p.session.long for p in sunday),
     )
 
 
