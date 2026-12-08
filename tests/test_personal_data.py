@@ -110,13 +110,17 @@ def fill(c: TestClient) -> dict:
         assert c.post(f"/api/jobs/{job}/run").json()["result"] == "ok", job
     r = c.post(f"/week/{MONDAY.isoformat()}/blocked/add", data={"weekday": "1", "start": "17:00", "end": "19:00"})
     assert r.status_code == 200
-    # A draft week: one session moved through Move…
+    # A draft week: one session moved through Move…, the first whose sheet offers a time. Which sessions the solver
+    # puts where varies with the machine's load, and a session may have nowhere left to go this late in the week.
     week = c.get(f"/week/{MONDAY.isoformat()}").text
-    key = re.findall(r'data-move="(s:[^"]+)"', week)[0]
-    move = c.get(f"/week/{MONDAY.isoformat()}", params={"move": key}).text
-    where = re.search(r'name="where" value="([^"]+)"', move).group(1)
+    for key in dict.fromkeys(re.findall(r'data-move="(s:[^"]+)"', week)):
+        move = c.get(f"/week/{MONDAY.isoformat()}", params={"move": key}).text
+        if where := re.search(r'name="where" value="([^"]+)"', move):
+            break
+    else:
+        pytest.fail("no session's Move… sheet offers a time")
     day = re.search(r'name="day" value="(\d)"', move).group(1)
-    r = c.post(f"/week/{MONDAY.isoformat()}/draft/move", data={"key": key, "day": day, "where": where})
+    r = c.post(f"/week/{MONDAY.isoformat()}/draft/move", data={"key": key, "day": day, "where": where.group(1)})
     assert r.status_code == 200
     assert c.get("/season").status_code == 200  # reads the FIT files for training load
     return {"token": token}
