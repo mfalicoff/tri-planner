@@ -230,20 +230,23 @@ def no_commute(settings: Settings, day: int) -> bool:
     return c is not None and day < 5 and day not in c.days
 
 
-def leg_target(p: Placement, leg: Leg, commute: Commute | None) -> str:
-    """What to do on a leg: easy and conversational; no strides on the way to work (a bag, possibly icy pavement),
-    and on the way home only in daylight on a dry, quiet stretch."""
+def leg_target(p: Placement, leg: Leg, commute: Commute | None, icy: bool = False) -> str:
+    """What to do on a leg: easy and conversational; no strides on the way to work (a bag), none when the leg's
+    forecast is icy, and on the way home only in daylight on a dry, quiet stretch."""
     shower = " Shower at work." if commute is not None and commute.shower and leg.direction is Direction.TO_WORK else ""
     if p.session.sport is Sport.BIKE:
         return f"{leg.minutes} min easy, conversational. Ride it as transport: no efforts in traffic.{shower}"
     if leg.direction is Direction.TO_WORK:
+        why = "the pavement may be icy" if icy else "you carry a bag"
         return (
-            f"{leg.minutes} min easy, conversational: you can talk in full sentences. No strides on the way in: the "
-            f"pavement may be icy.{shower}"
+            f"{leg.minutes} min easy, conversational: you can talk in full sentences. No strides on the way in: "
+            f"{why}.{shower}"
         )
+    if icy:
+        return f"{leg.minutes} min easy. No strides: the pavement may be icy."
     return (
-        f"{leg.minutes} min easy. In daylight on a dry, quiet stretch you may add 4 × 20 s strides; skip them if it's "
-        "icy or dark."
+        f"{leg.minutes} min easy. In daylight on a dry, quiet stretch you may add 4 × 20 s strides; skip them if "
+        "it's dark."
     )
 
 
@@ -284,10 +287,13 @@ def strides(session: Session) -> bool:
     return "strides" in session.name.lower()
 
 
-def leg_step_target(p: Placement, leg: Leg) -> str:
+def leg_step_target(p: Placement, leg: Leg, icy: bool = False) -> str:
     """A leg as a workout step's target: easy, and why there are no strides on it."""
     if p.session.sport is Sport.BIKE:
         return "Easy: you can talk in full sentences. Ride it as transport: no efforts in traffic."
     if leg.direction is Direction.TO_WORK:
-        return "Easy: you can talk in full sentences. No strides: the pavement may be icy, and you carry a bag."
-    return "Easy. In daylight on a dry, quiet stretch you may add 4 × 20 s strides; skip them if it's icy or dark."
+        why = "the pavement may be icy, and you carry a bag" if icy else "you carry a bag"
+        return f"Easy: you can talk in full sentences. No strides: {why}."
+    if icy:
+        return "Easy. No strides: the pavement may be icy."
+    return "Easy. In daylight on a dry, quiet stretch you may add 4 × 20 s strides; skip them if it's dark."

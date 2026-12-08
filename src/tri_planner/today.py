@@ -473,7 +473,12 @@ def leg_slots(
         part = commute_view.part_at(p, leg)
         c = card(settings, monday, p, actuals.session(p), "today", forecast, today, weight)
         day = monday + timedelta(days=weekday)
-        span = TimeRange(start=leg.start, end=leg.end)
+        leg_forecast = (
+            session_forecast(settings, forecast, day, TimeRange(start=leg.start, end=leg.end), today)
+            if day >= today
+            else None
+        )
+        icy = leg_forecast is not None and leg_forecast.icy
         c = replace(
             c,
             minutes=leg.minutes,
@@ -482,11 +487,9 @@ def leg_slots(
             start=format_clock(leg.start),
             place=commute_view.route(commute, direction, settings),
             place_icon="outdoor",
-            workout=replace(c.workout, summary=commute_view.leg_target(p, leg, commute)),
+            workout=replace(c.workout, summary=commute_view.leg_target(p, leg, commute, icy)),
             # The forecast once, on the first part.
-            forecast=session_forecast(settings, forecast, day, span, today)
-            if day >= today and part is not None and part.n == 1
-            else None,
+            forecast=leg_forecast if part is not None and part.n == 1 else None,
             fuel=None,
             metres=None,
             part=part,
@@ -790,11 +793,23 @@ def commute_details(
     them, why it is in parts, and Skip commute today."""
     commute = settings.commute
     views = commute_view.parts(p)
+    day = c.day
+    # Each leg's forecast for its own hours, while the day is still ahead.
+    forecasts = {
+        v.leg.direction: session_forecast(settings, forecast, day, TimeRange(start=v.start, end=v.end), today)
+        for v in views
+        if v.leg is not None and day >= today
+    }
+
+    def icy(leg) -> bool:
+        f = forecasts.get(leg.direction)
+        return f is not None and f.icy
+
     rows = []
     for a, b in zip(views, [*views[1:], None], strict=True):
         if a.leg is not None:
             target = (
-                commute_view.leg_target(p, a.leg, commute)
+                commute_view.leg_target(p, a.leg, commute, icy(a.leg))
                 if commute_view.whole_commute(p)
                 else f"{commute_view.route(commute, a.leg.direction, settings)}, outdoors. Fixed length: the route "
                 f"takes {a.minutes} minutes."
@@ -830,14 +845,13 @@ def commute_details(
             f"{sum(v.minutes for v in views if v.leg)} and the rest goes in the {p.window.lower()} window. The legs "
             "never stretch: if you arrive early, walk the rest."
         )
-    day = c.day
     when_parts = ", ".join(f"{v.times} {v.leg.label.lower() if v.leg else 'in the ' + v.window.lower()}" for v in views)
-    leg_forecast = None
-    if day >= today:
-        first = views[0] if views[0].leg else next(v for v in views if v.leg)
-        f = session_forecast(settings, forecast, day, TimeRange(start=first.start, end=first.end), today)
-        if f is not None:
-            leg_forecast = f"{f.line.split(' · ')[0].split(',')[0]} at {format_clock(first.start)}"
+    # "0 °C at 8:10, freezing rain forecast 8:00–9:00; 2 °C at 17:00, dry. Re-planned Tuesday evening if it holds."
+    legs_ahead = [(v, f) for v in views if v.leg is not None and (f := forecasts.get(v.leg.direction)) is not None]
+    leg_forecast = "; ".join(f.at(v.start) for v, f in legs_ahead) or None
+    note = next((f.replan_note for _, f in legs_ahead if f.replan_note), None)
+    if leg_forecast and note:
+        leg_forecast = f"{leg_forecast}. {note}"
     return {
         "parts": rows,
         "count": len(views),
@@ -859,7 +873,7 @@ def commute_details(
             {
                 "part": v.leg.label,
                 "what": f"{v.minutes} min easy, conversational",
-                "target": commute_view.leg_step_target(p, v.leg),
+                "target": commute_view.leg_step_target(p, v.leg, icy(v.leg)),
             }
             for v in views
             if v.leg is not None
