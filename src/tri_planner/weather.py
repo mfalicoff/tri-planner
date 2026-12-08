@@ -541,16 +541,17 @@ def evening_replan(store, today: date, now: datetime | None = None) -> list[date
         first_day = max(0, (today - monday).days)
         last_day = min(6, (last - monday).days)
         if outdoor_crossed(settings, schedule, weather, first_day, last_day):
-            solve_week(store, week, today, open_through=last_day)
+            # Nothing goes in the part of today that is over, nor onto a red readiness day (`planner.plan_week`).
+            solve_week(store, week, today, open_through=last_day, now=now)
             solved.append(monday)
     if solved:
         log.info("Evening re-plan: re-solved %d week(s) for the forecast", len(solved))
     return solved
 
 
-def replan_job(store, today: Callable[[], date]) -> Job:
+def replan_job(store, today: Callable[[], date], now: Callable[[], datetime] | None = None) -> Job:
     def run() -> None:
-        evening_replan(store, today())
+        evening_replan(store, today(), now() if now else datetime.now(UTC))
 
     return Job(REPLAN_JOB, run, at=REPLAN_AT)
 

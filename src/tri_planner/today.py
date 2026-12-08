@@ -738,7 +738,7 @@ def session_view(
     week = week_for(settings, monday)
     if week is None:
         return None
-    schedule = week_schedule(store, week, today)
+    schedule = week_schedule(store, week, today, now)
     p = next((p for p in schedule.placements if p.session.id == session_id), None)
     if p is None:
         return None

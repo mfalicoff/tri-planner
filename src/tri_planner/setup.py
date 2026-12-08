@@ -335,7 +335,7 @@ def install(
         if new_password is not None:
             auth.set_password(new_password)
             auth.start_session(request, response)
-        after_settings_change(store, today())
+        after_settings_change(store, today(), request.app.state.jobs.now())
         return response
 
     @app.post("/setup/{step}")

@@ -39,11 +39,13 @@ from tri_planner.planner import (
     BlockedTime,
     Change,
     ChangeKind,
+    DraftMove,
     Occurrence,
     Rule,
     WeekEdits,
     easy_version,
     plan_week,
+    week_windows,
 )
 from tri_planner.scheduler import FixedEvent, FixedKind, Leg, Placement, Schedule
 from tri_planner.settings import (
@@ -1333,10 +1335,33 @@ def _draft(store: Store, today: date, variant: str) -> None:
 
     week = next(w for w in season(store.settings()) if w.start == WEEK_13)
     moves = [("s:strength-2", 3, "Morning", 1), ("s:run-1", 5, "Morning", 0)]
-    if variant == "not-kept":
-        moves.append(("s:strength-3", 2, "Morning", 1))
     for key, day, window, position in moves:
         draft.move(store, week, today, key, day, window, position)
+    if variant == "not-kept":
+        # Strength on Wednesday, next to the strength placed on Thursday. Dragging refuses it straight away (the
+        # placed strength stays where it is), so the move is written into the draft as it was offered before.
+        settings = store.settings()
+        schedule, things = draft.movable_now(store, week, today)
+        thing = things["s:strength-3"]
+        wednesday = next(w for w in week_windows(settings, store.edits(week.start))[2] if w.name == "Morning")
+        slot = next(
+            sl
+            for sl in draft.slots(settings, schedule, thing, 2, wednesday, settings.changeover_minutes)
+            if sl.position == 1
+        )
+        was = next(p for p in store.schedule(week.start).placements if p.session.id == "strength-3")
+        current, _ = draft.current(store, week, today)
+        current.moves.append(
+            DraftMove(
+                session="strength-3",
+                weekday=2,
+                window="Morning",
+                start=slot.start,
+                from_weekday=was.day,
+                from_start=was.start,
+            )
+        )
+        draft._save(store, week, current, today)
 
 
 def describe() -> str:

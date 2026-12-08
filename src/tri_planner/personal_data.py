@@ -287,7 +287,7 @@ def install(app: FastAPI, store: Store, templates: Jinja2Templates, today) -> No
             return confirm_page(request, "delete", "Type delete to confirm.", status=400)
         delete_synced(store)
         # Readiness and leg sets were part of the plan's inputs: re-plan the weeks not done yet without them.
-        after_settings_change(store, today())
+        after_settings_change(store, today(), request.app.state.jobs.now())
         return RedirectResponse("/settings?deleted=true#data", status_code=303)
 
     @app.post("/settings/data/reset")
