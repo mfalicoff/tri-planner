@@ -59,7 +59,7 @@
   <details class="add-week">
     <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add for this week</summary>
     {% if activities %}
-    <form class="add-form" method="post" action="{{ base }}/activities/add">
+    <form class="add-form" id="add-activity" method="post" action="{{ base }}/activities/add">
       <select class="select" name="activity" aria-label="Activity">{% for a in activities %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select>
       <select class="select" name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
       <input class="input time" name="start" type="time" value="18:00" required aria-label="Start time">
@@ -67,7 +67,7 @@
       <button class="btn btn-sm btn-primary">Add activity</button>
     </form>
     {% endif %}
-    <form class="add-form" method="post" action="{{ base }}/blocked/add">
+    <form class="add-form" id="add-blocked" method="post" action="{{ base }}/blocked/add">
       <select class="select" name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
       <input class="input time" name="start" type="time" value="17:00" required aria-label="From">
       <input class="input time" name="end" type="time" value="19:00" required aria-label="To">

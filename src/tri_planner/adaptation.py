@@ -13,7 +13,8 @@ rule doesn't act again for that week.
 - **Deep fatigue**: form under ``form_floor`` cuts next week's hours by ``fatigue_cut_percent``.
 - **Fast ramp**: fitness up more than ``ramp_per_week`` in 7 days holds next week at this week's hours.
 - **Under-fuelling**: more than ``low_balance_kcal`` under expenditure on ``low_days`` of the days logged in the last 7
-  holds next week at this week's hours and puts its carbohydrate targets at the top of each day's range. Days with
+  holds next week at this week's hours and raises its carbohydrate targets a little
+  (``nutrition.raised_carbs``). Days with
   nothing logged don't count, and intake not logged for ``nutrition.STALE_INTAKE_DAYS`` days doesn't act.
 
 Weight dropping only warns (the Nutrition page). Thresholds are `Settings.adaptation`. Rules never touch a day that
@@ -268,7 +269,7 @@ def rows(week_start: date, schedule: Schedule, edits: WeekEdits, weather_icon) -
                 out.append(Row("refresh", f"{_day(week_start, c.weekday)}: {name} moved to {where}", c.reason, c.key))
         elif c.kind is ChangeKind.HOURS and c.hours is not None:
             if c.rule is Rule.FUELLING:
-                what = f"Carbohydrate targets at the top of each day's range; hours held at {c.hours:g}"
+                what = f"Carbohydrate targets raised a little; hours held at {c.hours:g}"
                 out.append(Row("nutrition", what, c.reason, c.key))
             elif c.rule is Rule.FATIGUE:
                 out.append(Row("heart", f"Hours cut to {c.hours:g}", c.reason, c.key))

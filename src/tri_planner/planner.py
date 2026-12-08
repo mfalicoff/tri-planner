@@ -133,8 +133,8 @@ class Change(BaseModel):
     indoor: bool | None = None
     # What the session was: "sweet-spot intervals (75 min, hard)".
     was: str | None = None
-    # HOURS: the most hours the week may hold. With `carbs`, the week's carbohydrate targets go to the top of
-    # each day's range.
+    # HOURS: the most hours the week may hold. With `carbs`, the week's carbohydrate targets are raised a little
+    # (`nutrition.raised_carbs`).
     hours: float | None = None
     carbs: bool = False
     undone: bool = False

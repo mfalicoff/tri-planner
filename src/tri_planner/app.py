@@ -7,6 +7,7 @@ import os
 import re
 from collections.abc import Callable, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Protocol
@@ -221,14 +222,22 @@ def create_app(
         # A new instance asks a few questions before showing anyone else's plan.
         return None if store.is_set_up() else RedirectResponse("/setup", status_code=303)
 
-    def find_week(monday: date):
-        week = week_for(store.settings(), monday)
-        if week is None:
-            raise HTTPException(404, "That week is not in the plan.")
-        return week
-
     def to_week(monday: date) -> RedirectResponse:
         return RedirectResponse(f"/week/{monday.isoformat()}", status_code=303)
+
+    class NotInPlan(Exception):
+        """A week page or edit for a week the plan no longer has (an old link, or the season changed)."""
+
+    @app.exception_handler(NotInPlan)
+    async def not_in_plan(request: Request, e: NotInPlan) -> RedirectResponse:
+        # The nearest week of the plan, rather than an error page.
+        return RedirectResponse("/week", status_code=303)
+
+    def plan_week_of(monday: date) -> Week:
+        week = week_for(store.settings(), monday)
+        if week is None:
+            raise NotInPlan
+        return week
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
@@ -367,8 +376,14 @@ def create_app(
             return redirect
         if monday.weekday() != 0:
             return to_week(monday_of(monday))
+        return render_week(request, monday, request.query_params)
+
+    def render_week(request: Request, monday: date, params, rejected: WeekRejected | None = None, posted=None):
+        """The Week page, with `params` as its query (which editor or Move… is open). With `rejected` (an edit that
+        was refused, nothing saved), the forms it names show what was `posted`, with the error next to its field, or
+        the error at the top of the page when no field is known (`form_refill`)."""
         settings = store.settings()
-        week = find_week(monday)
+        week = plan_week_of(monday)
         schedule = week_schedule(store, week, today())
         edits = store.edits(monday)
         actuals = actuals_for(store, schedule, today())
@@ -381,12 +396,16 @@ def create_app(
         grid, unplanned_list = week_grid(
             windows, schedule, actuals.unplanned, today() - monday, legs, away_days, usual_window_names(settings)
         )
-        editing = request.query_params.get("edit")
+        editing = params.get("edit")
         editor = None
         if editing is not None and editing.isdigit() and first_open <= int(editing) <= 6:
             editor = window_editor(settings, edits, windows, int(editing))
-            editor["block"] = request.query_params.get("block") == "1"
-            editor["away"] = away_editor(edits, int(editing), first_open, request.query_params.get("away") == "1")
+            editor["block"] = params.get("block") == "1"
+            editor["away"] = away_editor(edits, int(editing), first_open, params.get("away") == "1")
+            if editor["away"] is not None and edits.away_on(int(editing)) is None:
+                # A trip rarely keeps the home routine: a new away starts with the usual windows removed.
+                for r in editor["rows"]:
+                    r["removed"] = r["removed"] or r["usual"] is not None
         weeks = season(settings)
         dates = [monday + timedelta(days=d) for d in range(7)]
         forecast = weather.current_forecast(store, settings, runner.now())
@@ -399,8 +418,8 @@ def create_app(
                 return None
             return weather.session_forecast(settings, forecast, d, p.span, today())
 
-        draft_context = draft_page(settings, week, schedule, edits, windows, actuals, request) if planned else {}
-        return templates.TemplateResponse(
+        draft_context = draft_page(settings, week, schedule, edits, windows, actuals, params) if planned else {}
+        response = templates.TemplateResponse(
             request,
             "week.html",
             {
@@ -466,15 +485,28 @@ def create_app(
                 "activity_keys": {},
                 "confirm": None,
                 "phone_view": None,
+                "not_saved": rejected.message if rejected and not (rejected.field and rejected.forms) else None,
                 **draft_context,
             },
         )
+        if rejected is None:
+            return response
+        page = response.body.decode()
+        if rejected.forms and f'id="{rejected.forms[0]}"' not in page:
+            # The form isn't on the page (a day that is over has no editor): the error goes at the top.
+            return render_week(request, monday, params, WeekRejected(rejected.message), posted)
+        problem = form_refill.Problem(rejected.message, rejected.field) if rejected.field else None
+        for i, form_id in enumerate(rejected.forms):
+            # The editor is on the page twice (desktop and phone): each copy has its own error.
+            error_id = form_refill.ERROR_ID if i == 0 else f"{form_id}-error"
+            page = form_refill.refill(page, form_id, posted or {}, problem, error_id=error_id)
+        return HTMLResponse(page, status_code=400)
 
     def opens_at(settings: Settings, week: Week) -> int:
         """The first minute a move can start on today (0 on a week that hasn't started)."""
         return drafts.opens_at(week, today(), runner.now().astimezone(settings.zone()))
 
-    def draft_page(settings, week, schedule, edits, windows, actuals, request) -> dict:
+    def draft_page(settings, week, schedule, edits, windows, actuals, params) -> dict:
         """The draft week under the grid (if one is open), what can be dragged where, and Move…"""
         now = today()
         found = drafts.current(store, week, now)
@@ -504,9 +536,9 @@ def create_app(
                     cell.pop("none", None)
             view["grid"] = grid
             out["draft"] = view
-            confirm = request.query_params.get("confirm")
+            confirm = params.get("confirm")
             out["confirm"] = confirm if confirm in ("apply", "discard") else None
-            out["phone_view"] = "week" if request.query_params.get("view") == "week" else "draft"
+            out["phone_view"] = "week" if params.get("view") == "week" else "draft"
         done = drafts.done_sessions(store, active, now)
         things = drafts.movables(settings, active, active_edits, found[0] if found else None, first_open, done)
         gap = settings.changeover_minutes
@@ -532,30 +564,44 @@ def create_app(
         out["activity_keys"] = {
             (t.event.day, t.event.start, t.event.label): k for k, t in things.items() if t.event is not None
         }
-        key = request.query_params.get("move")
+        key = params.get("move")
         if key in things:
             out["moving"] = move_panel(
                 settings,
                 week,
                 things[key],
                 drafts.targets(settings, active, windows, things[key], first_open, gap, opens, edits.away_map()),
-                request.query_params.get("day"),
+                params.get("day"),
                 first_open,
             )
         return out
 
-    async def edit_week(monday: date, change: Callable[[WeekEdits, Settings, dict], None], request: Request):
-        week = find_week(monday)
-        form = dict(await request.form())
+    async def edit_week(
+        monday: date,
+        change: Callable[[WeekEdits, Settings, dict], None],
+        request: Request,
+        forms: tuple[str, ...] = (),
+        params: dict | None = None,
+    ):
+        """Applies `change` to the week's edits and re-plans. A change that is refused saves nothing: the Week page
+        comes back (with `params` as its query) and the `forms` it came from hold what was posted, the error next to
+        its field."""
+        week = plan_week_of(monday)
+        posted = await request.form()
         settings = store.settings()
         edits = store.edits(monday)
         try:
-            change(edits, settings, form)
-        except (ValueError, ValidationError) as e:
-            raise HTTPException(400, f"Invalid change: {e}") from e
+            change(edits, settings, dict(posted))
+        except (ValueError, ValidationError, KeyError) as e:
+            return render_week(request, monday, params or {}, WeekRejected.of(e, forms), posted)
         store.save_edits(monday, edits)
         after_week_edit(store, week, today())
         return to_week(monday)
+
+    def refused(request: Request, monday: date, e: Exception, params: dict | None = None):
+        """The Week page again, the reason the action was refused at its top."""
+        plan_week_of(monday)
+        return render_week(request, monday, params or {}, WeekRejected.of(e))
 
     def known_activity(settings: Settings, activity_id: str) -> str:
         if settings.activity(activity_id) is None:
@@ -566,17 +612,18 @@ def create_app(
     async def add_activity(request: Request, monday: date):
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
             current = occurrences_for(settings, edits)
-            current.append(
-                Occurrence(
-                    activity=known_activity(settings, str(form["activity"])),
-                    weekday=int(form["weekday"]),
-                    start=parse_clock(str(form["start"])),
-                    minutes=int(form["minutes"]) if form.get("minutes") else None,
-                )
-            )
+            with field_named("activity"):
+                activity = known_activity(settings, str(form.get("activity") or ""))
+            with field_named("weekday"):
+                weekday = int(str(form.get("weekday")))
+            with field_named("start"):
+                start = parse_clock(str(form.get("start") or ""))
+            with field_named("minutes"):
+                minutes = int(str(form["minutes"])) if form.get("minutes") else None
+                current.append(Occurrence(activity=activity, weekday=weekday, start=start, minutes=minutes))
             edits.activities = current
 
-        return await edit_week(monday, change, request)
+        return await edit_week(monday, change, request, forms=("add-activity",))
 
     @app.post("/week/{monday}/activities/{index}/remove")
     async def remove_activity(request: Request, monday: date, index: int):
@@ -614,15 +661,15 @@ def create_app(
     @app.post("/week/{monday}/blocked/add")
     async def add_blocked(request: Request, monday: date):
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
-            edits.blocked.append(
-                BlockedTime(
-                    weekday=int(form["weekday"]),
-                    start=parse_clock(str(form["start"])),
-                    end=parse_clock(str(form["end"])),
-                )
-            )
+            with field_named("weekday"):
+                weekday = int(str(form.get("weekday")))
+            with field_named("start"):
+                start = parse_clock(str(form.get("start") or ""))
+            with field_named("end"):
+                end = parse_clock(str(form.get("end") or ""))
+                edits.blocked.append(BlockedTime(weekday=weekday, start=start, end=end))
 
-        return await edit_week(monday, change, request)
+        return await edit_week(monday, change, request, forms=("add-blocked",))
 
     @app.post("/week/{monday}/blocked/{index}/remove")
     async def remove_blocked(request: Request, monday: date, index: int):
@@ -640,7 +687,7 @@ def create_app(
                 raise ValueError("no such day")
             set_day_windows(settings, edits, day, form)
 
-        return await edit_week(monday, change, request)
+        return await edit_week(monday, change, request, forms=EDITOR_FORMS, params={"edit": str(day)})
 
     @app.post("/week/{monday}/windows/{day}/undo")
     async def undo_windows(request: Request, monday: date, day: int):
@@ -670,7 +717,8 @@ def create_app(
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
             set_away(settings, edits, day, form, max(0, (today() - monday).days))
 
-        return await edit_week(monday, change, request)
+        params = {"edit": str(day), "away": "1"}
+        return await edit_week(monday, change, request, forms=EDITOR_FORMS, params=params)
 
     @app.post("/week/{monday}/away/{day}/undo")
     async def undo_away(request: Request, monday: date, day: int):
@@ -693,12 +741,12 @@ def create_app(
 
     @app.post("/week/{monday}/changes/{key}/undo")
     async def undo_change(request: Request, monday: date, key: str):
-        week = find_week(monday)
+        week = plan_week_of(monday)
         form = await request.form()
         try:
             undo(store, week, key, today())
         except ValueError as e:
-            raise HTTPException(400, f"Invalid change: {e}") from e
+            return refused(request, monday, e)
         if form.get("back") == "today":
             return RedirectResponse("/today", status_code=303)
         return to_week(monday)
@@ -706,10 +754,10 @@ def create_app(
     @app.post("/week/{monday}/commute/{day}/skip")
     async def skip_commute(request: Request, monday: date, day: int):
         """Skip commute today: the day's session goes whole into a window. Undo is a row under Changes."""
-        week = find_week(monday)
+        week = plan_week_of(monday)
         form = await request.form()
         if not 0 <= day <= 6 or store.settings().commute is None:
-            raise HTTPException(400, "No commute that day")
+            return refused(request, monday, ValueError("There is no commute that day."))
         edits = store.edits(monday)
         if day not in edits.commute_off:
             edits.commute_off = sorted([*edits.commute_off, day])
@@ -730,60 +778,65 @@ def create_app(
     def to_draft(monday: date) -> RedirectResponse:
         return RedirectResponse(f"/week/{monday.isoformat()}#draft", status_code=303)
 
-    async def draft_action(monday: date, action: Callable[[Week], object]) -> RedirectResponse:
-        week = find_week(monday)
+    async def draft_action(
+        request: Request, monday: date, action: Callable[[Week], object], params: dict | None = None
+    ):
+        """Changes the draft; refused, the Week page comes back (Move… open, with `params`) with the reason."""
+        week = plan_week_of(monday)
         try:
             action(week)
         except ValueError as e:
-            raise HTTPException(400, f"Invalid move: {e}") from e
+            return refused(request, monday, e, params)
         return to_draft(monday)
 
     @app.post("/week/{monday}/draft/move")
     async def draft_move(request: Request, monday: date):
         form = await request.form()
         where = str(form.get("where", ""))
+        key = str(form.get("key", ""))
         try:
             window, position = where.rsplit("|", 1) if where else (str(form["window"]), str(form.get("position", 0)))
             day, pos = int(str(form["day"])), int(position)
-        except (KeyError, ValueError) as e:
-            raise HTTPException(400, "Choose a day and a time.") from e
-        key = str(form.get("key", ""))
+        except (KeyError, ValueError):
+            chosen = str(form.get("day", ""))
+            params = {"move": key, **({"day": chosen} if chosen else {})}
+            return refused(request, monday, ValueError("Choose a day and a time."), params)
 
         def move(week: Week) -> object:
             opens = opens_at(store.settings(), week)
             return drafts.move(store, week, today(), key, day, window, pos, opens)
 
-        return await draft_action(monday, move)
+        return await draft_action(request, monday, move, {"move": key, "day": str(day)})
 
     @app.post("/week/{monday}/draft/moves/{index}/undo")
-    async def draft_undo_move(monday: date, index: int):
-        return await draft_action(monday, lambda week: drafts.undo_move(store, week, today(), index))
+    async def draft_undo_move(request: Request, monday: date, index: int):
+        return await draft_action(request, monday, lambda week: drafts.undo_move(store, week, today(), index))
 
     @app.post("/week/{monday}/draft/reset")
-    async def draft_reset(monday: date):
-        return await draft_action(monday, lambda week: drafts.reset(store, week, today()))
+    async def draft_reset(request: Request, monday: date):
+        return await draft_action(request, monday, lambda week: drafts.reset(store, week, today()))
 
     @app.post("/week/{monday}/draft/apply")
-    async def draft_apply(monday: date):
-        week = find_week(monday)
+    async def draft_apply(request: Request, monday: date):
+        week = plan_week_of(monday)
         try:
             drafts.apply(store, week, today())
         except ValueError as e:
-            raise HTTPException(400, f"Invalid change: {e}") from e
+            return refused(request, monday, e)
         return to_week(monday)
 
     @app.post("/week/{monday}/draft/discard")
     async def draft_discard(monday: date):
-        drafts.discard(store, find_week(monday))
+        drafts.discard(store, plan_week_of(monday))
         return to_week(monday)
 
     @app.post("/week/{monday}/applied/{index}/undo")
-    async def undo_applied(monday: date, index: int):
-        week = find_week(monday)
+    async def undo_applied(request: Request, monday: date, index: int):
+        week = plan_week_of(monday)
         try:
             drafts.undo_apply(store, week, today(), index)
         except ValueError as e:
-            raise HTTPException(400, f"Invalid change: {e}") from e
+            return refused(request, monday, e)
         return to_week(monday)
 
     @app.post("/week/{monday}/resolve")
@@ -1157,6 +1210,37 @@ def week_dates(first: date, last: date) -> str:
     return f"{first:%B} {first.day} – {last:%B} {last.day}"
 
 
+# The day editor's form, on desktop and in the phone's sheet.
+EDITOR_FORMS = ("editor", "sheet-editor")
+
+
+@dataclass(frozen=True)
+class WeekRejected:
+    """A Week page edit that was refused: the message, the field it is about (when known) and the forms on the page
+    that show what was posted."""
+
+    message: str
+    field: str | None = None
+    forms: tuple[str, ...] = ()
+
+    @classmethod
+    def of(cls, e: Exception, forms: tuple[str, ...] = ()) -> WeekRejected:
+        if isinstance(e, KeyError):
+            return cls(f"Fill in {e.args[0] if e.args else 'every field'}.", None, forms)
+        return cls(_message(e), e.field if isinstance(e, FieldError) else None, forms)
+
+
+@contextmanager
+def field_named(name: str):
+    """Errors inside are about the form field `name`."""
+    try:
+        yield
+    except FieldError:
+        raise
+    except (ValueError, ValidationError) as e:
+        raise FieldError(_message(e), name) from e
+
+
 def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict) -> None:
     """A day's windows for one week, from the Week page's editor.
 
@@ -1173,21 +1257,23 @@ def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict) 
         if f"b_{j}_remove" not in form:
             blocks.append((minute_of(b.start), minute_of(b.end)))
     i = 0
-    rows = []
+    rows: list[tuple[Window, str]] = []  # each window and its row in the editor
     while f"w_{i}_start" in form:
         if f"w_{i}_removed" not in form:
-            rows.append(_editor_window(form, f"w_{i}", where))
+            rows.append((_editor_window(form, f"w_{i}", where), f"w_{i}"))
             bs, be = str(form.get(f"w_{i}_block_start") or "").strip(), str(form.get(f"w_{i}_block_end") or "").strip()
             if bs and be:
-                start, end = minute_of(parse_clock(bs)), minute_of(parse_clock(be))
+                start = _editor_clock(form, f"w_{i}_block_start", where)
+                end = _editor_clock(form, f"w_{i}_block_end", where)
                 if end <= start:
-                    raise ValueError(f"{where}: blocked time ends after it starts.")
+                    raise FieldError(f"{where}: blocked time ends after it starts.", f"w_{i}_block_end")
                 blocks.append((start, end))
         i += 1
-    if str(form.get("new_start") or "").strip() and str(form.get("new_end") or "").strip():
-        rows.append(_editor_window(form, "new", where))
+    if str(form.get("new_start") or "").strip() or str(form.get("new_end") or "").strip():
+        rows.append((_editor_window(form, "new", where), "new"))
+    _check_editor_windows(rows, where)
     kept_blocks: list[tuple[int, int]] = []
-    for w in rows:
+    for w, _ in rows:
         a, b = minute_of(w.start), minute_of(w.end)
         for bs, be in blocks:
             if bs <= a < be:
@@ -1212,13 +1298,33 @@ def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict) 
         edits.windows[day] = windows
 
 
-def _editor_window(form: dict, row: str, where: str) -> Window:
+def _editor_clock(form: dict, name: str, where: str) -> int:
+    """The minute of the day in the editor's field `name`; a time that can't be read is an error about that field."""
     try:
-        start, end = parse_clock(str(form.get(f"{row}_start") or "")), parse_clock(str(form.get(f"{row}_end") or ""))
+        return minute_of(parse_clock(str(form.get(name) or "")))
     except ValueError as e:
-        raise ValueError(f"{where}: {e}") from e
+        raise FieldError(f"{where}: {e}", name) from e
+
+
+def _check_editor_windows(rows: list[tuple[Window, str]], where: str) -> None:
+    """Two of the editor's windows that overlap or share a name: the error is about the one added (or the later)."""
+    ordered = sorted(rows, key=lambda r: r[0].start)
+    for (earlier, a), (later, b) in zip(ordered, ordered[1:], strict=False):
+        if later.start < earlier.end:
+            row = "new" if "new" in (a, b) else b
+            raise FieldError(f"{where}: {earlier.name} and {later.name} overlap.", f"{row}_start")
+    names: dict[str, str] = {}
+    for w, row in rows:
+        if w.name.lower() in names:
+            raise FieldError(f"{where}: two windows are called {w.name}.", "new_name")
+        names[w.name.lower()] = row
+
+
+def _editor_window(form: dict, row: str, where: str) -> Window:
+    start = clock(_editor_clock(form, f"{row}_start", where))
+    end = clock(_editor_clock(form, f"{row}_end", where))
     if end <= start:
-        raise ValueError(f"{where}: a window ends after it starts.")
+        raise FieldError(f"{where}: a window ends after it starts.", f"{row}_end")
     name = str(form.get(f"{row}_name") or "").strip() or (
         "Morning" if start.hour < 11 else "Midday" if start.hour < 15 else "Evening"
     )

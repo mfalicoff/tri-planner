@@ -85,6 +85,8 @@ table.week-grid td.none { border-color: transparent; }
 .add-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s2); }
 .add-form .select, .add-form .input { width: auto; font-size: var(--text-sm); }
 .add-form .input { width: 7em; }
+.add-form .error, .we-win .error { font-size: var(--text-sm); color: var(--bad); font-weight: 500; display: flex; gap: 4px; align-items: center; --icon: 16px; }
+.add-form .error { flex-basis: 100%; }
 .week-note { margin-top: var(--s2); }
 .change-item .change-body { flex: 1; }
 

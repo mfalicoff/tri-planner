@@ -331,14 +331,27 @@ def test_under_fuelling_holds_next_weeks_hours_and_raises_its_carbohydrate(setti
     assert row.icon == "nutrition" and row.undo == "fuelling"
 
 
-def test_raised_targets_sit_at_the_top_of_the_days_range():
+def test_raised_targets_go_up_a_little_within_the_days_range():
     day = date(2027, 2, 16)
     training = {day: [n.Training("Tempo", "run", 60, n.Intensity.HARD)]}
     usual = n.day_targets(training, day, 74)
     raised = n.day_targets(training, day, 74, raised=True)
-    assert usual.carbs_per_kg == "5–7 g per kg" and raised.carbs_per_kg == "7 g per kg"
-    assert raised.carbs_g == (usual.carbs_g[1], usual.carbs_g[1])
-    assert "Raised to the top of the range" in raised.reason
+    assert usual.carbs_per_kg == "5–7 g per kg" and raised.carbs_per_kg == "6–7 g per kg"
+    assert raised.carbs_g == (440, 520) and usual.carbs_g == (370, 520)
+    assert "Raised a little this week" in raised.reason
+
+
+@pytest.mark.parametrize(
+    ("band", "raised"),
+    [(n.REST, (4, 5)), (n.MODERATE, (6, 7)), (n.HIGH, (7, 10)), (n.VERY_HIGH, (9, 12))],
+)
+def test_the_raise_is_one_g_per_kg_on_the_bottom_of_each_band(band, raised):
+    assert n.raised_carbs(band) == raised
+
+
+def test_the_raise_never_passes_the_bands_top():
+    narrow = n.CarbBand("narrow", 5, 5.5, "A narrow band")
+    assert n.raised_carbs(narrow) == (5.5, 5.5)
 
 
 def test_the_hours_rules_never_touch_race_week(settings):
@@ -537,7 +550,22 @@ def test_under_fuelling_after_an_import_restores_the_banners_sentence(client):
         "week&#39;s hours won&#39;t go up. If intake stays low for weeks, a sports dietitian can help." in text
     )
     page = client.get(f"/week/{following.isoformat()}").text
-    assert "Carbohydrate targets at the top of each day" in page
+    assert "Carbohydrate targets raised a little; hours held at" in page
+
+    # The QA case: Today on a day of the raised week shows a range a step above the usual one, never "740–740".
+    store.save_settings(store.settings().model_copy(update={"body_weight_kg": 74.0}))
+    for offset in range(7):
+        day = following + timedelta(days=offset)
+        client.state["today"] = day
+        raised = n.fuelling_today(store, day)
+        assert raised is not None and raised.raised
+        lo, hi = raised.carbs_g
+        assert lo < hi
+        assert raised.carbs_g_per_kg == n.raised_carbs(raised.band)
+        html = client.get("/today").text
+        assert f"{lo}–{hi} <small>g</small>" in html and raised.carbs_per_kg in html
+        assert f"{hi}–{hi}" not in html
+    client.state["today"] = n_today
 
     undo(store, week_for(store.settings(), following), "fuelling", n_today)
     assert "Carbohydrate targets are raised a little" not in client.get("/nutrition").text

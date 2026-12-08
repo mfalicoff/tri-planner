@@ -26,18 +26,18 @@
   {% if weight_from_settings and not f.long_day %}
   {#- The weight in Settings, nothing synced (states.html, no-sources): the grams only, and where the weight is from. #}
   <div class="stats">
-    <div class="stat"><span class="label">Carbohydrate</span><span class="value num">{{ f.carbs_g[0] }}–{{ f.carbs_g[1] }} <small>g</small></span></div>
-    <div class="stat"><span class="label">Protein</span><span class="value num">{{ f.protein_g[0] }}–{{ f.protein_g[1] }} <small>g</small></span></div>
+    <div class="stat"><span class="label">Carbohydrate</span><span class="value num">{{ f.carbs_g|span }} <small>g</small></span></div>
+    <div class="stat"><span class="label">Protein</span><span class="value num">{{ f.protein_g|span }} <small>g</small></span></div>
   </div>
   {% set note = "From the weight in Settings." %}
   {% else %}
   <div class="fuel-grid">
-    <div class="stat"><span class="label">Carbohydrate</span><span class="value num">{{ f.carbs_g[0] }}–{{ f.carbs_g[1] }} <small>g</small></span><span class="muted small">{{ f.carbs_per_kg }}</span></div>
-    <div class="stat"><span class="label">Protein</span><span class="value num">{{ f.protein_g[0] }}–{{ f.protein_g[1] }} <small>g</small></span><span class="muted small">{{ f.protein_per_kg }}</span></div>
+    <div class="stat"><span class="label">Carbohydrate</span><span class="value num">{{ f.carbs_g|span }} <small>g</small></span><span class="muted small">{{ f.carbs_per_kg }}</span></div>
+    <div class="stat"><span class="label">Protein</span><span class="value num">{{ f.protein_g|span }} <small>g</small></span><span class="muted small">{{ f.protein_per_kg }}</span></div>
   </div>
   {% endif %}
   {% set line = ("" if f.long_day else note) %}
-  {% if f.long_day and f.during_g %}{% set line = "Includes the " ~ f.during_g[0] ~ "–" ~ f.during_g[1] ~ " g during the " ~ during_what ~ "." %}{% if f.raised %}{% set line = line ~ " Raised to the top of the range this week, since intake was well under what you burned." %}{% endif %}{% elif f.long_day %}{% set line = f.reason %}{% endif %}
+  {% if f.long_day and f.during_g %}{% set line = "Includes the " ~ f.during_g|span ~ " g during the " ~ during_what ~ "." %}{% if f.raised %}{% set line = line ~ " Raised a little this week, since intake was well under what you burned." %}{% endif %}{% elif f.long_day %}{% set line = f.reason %}{% endif %}
   {% if line %}<p class="small muted" style="margin-top: {{ 'var(--s2)' if weight_from_settings and not f.long_day else 'var(--s3)' }}">{{ line }}</p>{% endif %}
 </section>
 {%- endmacro %}

@@ -32,8 +32,12 @@ def test_pages_load(client):
         assert client.get(path).status_code == 200, path
 
 
-def test_unknown_week_is_404(client):
-    assert client.get("/week/2030-01-07").status_code == 404
+def test_a_week_outside_the_plan_goes_to_the_nearest_week(client):
+    # An old link, or a season that changed: the Week page, not an error page.
+    r = client.get("/week/2030-01-07", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/week"
+    r = client.post("/week/2030-01-07/blocked/add", data={"weekday": "1", "start": "17:00", "end": "19:00"})
+    assert r.status_code == 200 and r.url.path.startswith("/week/")
 
 
 def test_adding_removing_and_restoring_other_activities(client):
