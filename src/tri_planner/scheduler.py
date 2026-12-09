@@ -25,6 +25,7 @@ from .daylight import dark, sun_times
 from .plan import Session, Sport
 from .races import BODY_WEIGHT, shortest
 from .settings import (
+    COUNTS_AS,
     DAY_FULL,
     DAY_NAMES,
     DIRECTION_LABELS,
@@ -136,6 +137,14 @@ class FixedEvent:
     label: str
     intensity: ActivityIntensity | None = None
     legs: bool = False
+    # An activity that counts as a swim, ride or run (`OtherActivity.sport`): that sport's value, and the planned
+    # session it takes the place of ("Long ride"; empty when it replaced none, `planner.count_activities`).
+    sport: str | None = None
+    counts_as: str = ""
+    # It took the place of the week's long session of its sport: the long-session rules apply to its day.
+    long: bool = False
+    # Its activity's id, for skipping it this week.
+    activity: str = ""
 
     @property
     def end(self) -> time:
@@ -384,6 +393,9 @@ class Schedule:
     # Strength sessions dropped because a threshold test took the day they fit (`_test_drops`): the test's day, by
     # session id.
     test_drops: dict[str, int] = field(default_factory=dict)
+    # Long sessions dropped because an other activity left no day for them (`blocked_by`): the activity's day and
+    # start ("5@06:00"), by session id. The week says so and offers to skip that activity this week.
+    blocked_by: dict[str, str] = field(default_factory=dict)
 
     def on(self, day: int) -> list[Placement | FixedEvent]:
         """Everything on a day, in time order."""
@@ -401,7 +413,10 @@ class Schedule:
 
     @property
     def planned_minutes(self) -> int:
-        return sum(p.total_minutes for p in self.placements if p.session.endurance)
+        """Swim, bike and run minutes planned: the sessions placed, and the other activities that count as one of
+        those sports (a club ride), as done hours count them."""
+        counted = sum(f.minutes for f in self.fixed if f.kind is FixedKind.ACTIVITY and f.sport)
+        return sum(p.total_minutes for p in self.placements if p.session.endurance) + counted
 
 
 @dataclass(frozen=True)
@@ -1062,11 +1077,20 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
     hard_day = []
     strength = []
     for day in range(7):
-        # One session per sport per day; a brick counts as a ride and a run.
+        # One session per sport per day; a brick counts as a ride and a run, and an other activity that counts as a
+        # sport (a club ride) as a session of it (sessions already done stay).
+        counted = {f.sport for f in fixed_by_day[day] if f.kind is FixedKind.ACTIVITY and f.sport}
         for sport in (Sport.SWIM, Sport.BIKE, Sport.RUN, Sport.STRENGTH):
             model.add(on_day(day, lambda o, sp=sport: sp in _uses(o.session)) <= 1)
+            if sport.value in counted:
+                model.add(
+                    on_day(day, lambda o, sp=sport: sp in _uses(o.session) and o.session.id not in req.locked) == 0
+                )
         model.add(on_day(day, lambda o: o.session.endurance and o.session.hard) <= 1)
         model.add(on_day(day, lambda o: o.session.long) <= 1)
+        if any(f.long for f in fixed_by_day[day]):
+            # An activity that is the week's long session (a club ride): no other long session that day.
+            model.add(on_day(day, lambda o: o.session.long and o.session.id not in req.locked) == 0)
 
         fixed_count = sum(1 for f in fixed_by_day[day] if f.counts_as_session)
         count = on_day(day, lambda o: True) + fixed_count
@@ -1136,6 +1160,15 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         legs_today = on_day(day, lambda o: o.session.sport is Sport.STRENGTH and o.session.legs)
         long_tomorrow = on_day(day + 1, lambda o: o.session.long)
         model.add(legs_today + long_tomorrow <= 1)
+        if any(f.long for f in fixed_by_day[day + 1]):
+            # An activity that is the long session follows the leg-strength rule too.
+            model.add(
+                on_day(
+                    day,
+                    lambda o: o.session.sport is Sport.STRENGTH and o.session.legs and o.session.id not in req.locked,
+                )
+                == 0
+            )
 
         both = model.new_bool_var(f"bb{day}")
         model.add(both >= hard_day[day] + hard_day[day + 1] - 1)
@@ -1222,15 +1255,61 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         before=req.before,
     )
     schedule.test_drops = _test_drops(req, options, schedule)
+    schedule.blocked_by = blocked_by(req, schedule)
     schedule.tradeoffs = explain(settings, schedule, elsewhere=req.elsewhere)
     schedule.not_kept = not_kept(settings, req, schedule)
     return schedule
+
+
+def _free_stretch(req: ScheduleRequest, day: int, events: list[FixedEvent]) -> int:
+    """The longest stretch free of ``events`` in one of the day's windows, in minutes."""
+    taken = _union([(minute_of(f.start), minute_of(f.start) + max(f.minutes, 1) + req.changeover) for f in events])
+    best = 0
+    for w in req.windows[day] if day < len(req.windows) else []:
+        at, end = minute_of(w.start), minute_of(w.end)
+        for a, b in taken:
+            if b <= at or a >= end:
+                continue
+            best = max(best, a - at)
+            at = max(at, b)
+        best = max(best, end - at)
+    return best
+
+
+def blocked_by(req: ScheduleRequest, schedule: Schedule) -> dict[str, str]:
+    """The dropped long sessions an other activity left no day for (MAZ-433): one that would fit on the activity's
+    own day without it, or the day after it, which a leg-loading activity rules out (never the day before a long
+    session). By session id, the activity's day and start ("5@06:00"); the first such activity, in time order."""
+    out: dict[str, str] = {}
+    activities = sorted(
+        (f for f in req.fixed if f.kind is FixedKind.ACTIVITY), key=lambda f: (f.day, minute_of(f.start))
+    )
+    for s in schedule.dropped:
+        if not (s.long and s.endurance) or s.id in req.locked:
+            continue
+        for f in activities:
+            days = [f.day] + ([f.day + 1] if f.legs and f.day < 6 else [])
+            for d in days:
+                if d < req.first_open_day:
+                    continue
+                others = [g for g in req.fixed if g.day == d and g is not f]
+                if d == f.day + 1 and any(g.legs for g in req.fixed if g.day == d - 1 and g is not f):
+                    continue  # another leg-loading activity rules it out too
+                if _free_stretch(req, d, others) >= s.minutes:
+                    out[s.id] = f"{f.day}@{format_clock(f.start)}"
+                    break
+            if s.id in out:
+                break
+    return out
 
 
 def tires_legs(session: Session) -> bool:
     """Leg strength or a long session: what a session that needs fresh legs doesn't follow."""
     return session.long or (session.sport is Sport.STRENGTH and session.legs)
 
+
+# An other activity's sport in words, for "counts as".
+SPORT_NOUNS = {"swim": "swimming", "bike": "riding", "run": "running"}
 
 # The muscles a threshold test needs fresh, in a sentence: "it would tire the legs the run test needs fresh".
 MUSCLE_WORDS = {Sport.SWIM: "the arms and shoulders", Sport.BIKE: "the legs", Sport.RUN: "the legs"}
@@ -1584,6 +1663,12 @@ def day_conflict(
                 if session.sport is not Sport.STRENGTH
                 else (f"strength is already on {name}")
             )
+    for f in fixed:
+        # An other activity that counts as a sport (a club ride, a swim squad) is the day's session of it.
+        if f.kind is FixedKind.ACTIVITY and f.sport and Sport(f.sport) in _uses(session):
+            return f"{f.label} on {name} counts as {COUNTS_AS[f.sport]}"
+        if f.long and session.long and long:
+            return f"{f.label} on {name} is the week's long session"
     if session.endurance and session.hard:
         hard = next((o for o in others if o.session.endurance and o.session.hard), None)
         if hard is not None:
@@ -1756,6 +1841,42 @@ def _pack(req: ScheduleRequest, options: list[_Option], chosen: list[tuple[int, 
     return out
 
 
+def blocking_event(schedule: Schedule, session_id: str) -> FixedEvent | None:
+    """The other activity that left no day for a dropped long session (`Schedule.blocked_by`), if any."""
+    at = schedule.blocked_by.get(session_id)
+    if at is None:
+        return None
+    day, start = at.split("@")
+    return next(
+        (
+            f
+            for f in schedule.fixed
+            if f.kind is FixedKind.ACTIVITY and f.day == int(day) and format_clock(f.start) == start
+        ),
+        None,
+    )
+
+
+def blocked_words(f: FixedEvent) -> str:
+    """Why an activity left no day for a long session, in a phrase."""
+    day = DAY_NAMES[f.day]
+    if f.legs and f.day < 6:
+        return (
+            f"the {f.label} on {day} leaves no day for it: it tires the legs, so {DAY_NAMES[f.day + 1]} can't hold a"
+            f" long session, and {day} has no room for it around the {f.label}"
+        )
+    return f"the {f.label} on {day} takes the only window long enough for it"
+
+
+def race_eve_events(settings: Settings, schedule: Schedule) -> list[FixedEvent]:
+    """Other activities the day before the race that are hard or tire the legs (MAZ-433): the week says so and
+    offers to skip them, so the race starts on fresh legs (docs/training-science.md, "Taper")."""
+    eve = (settings.race_date - timedelta(days=1) - schedule.week_start).days
+    if not 0 <= eve < 7:
+        return []
+    return [f for f in schedule.fixed if f.kind is FixedKind.ACTIVITY and f.day == eve and (f.hard or f.legs)]
+
+
 def explain(settings: Settings, schedule: Schedule, *, elsewhere: set[int] | frozenset[int] = frozenset()) -> list[str]:
     """Plain-language list of every soft rule the week breaks. ``elsewhere``: days away in another time zone, where
     home's daylight doesn't apply (`ScheduleRequest.elsewhere`)."""
@@ -1775,6 +1896,23 @@ def explain(settings: Settings, schedule: Schedule, *, elsewhere: set[int] | fro
     for s in [p.session for p in schedule.placements] + schedule.dropped:
         if s.trade_off:  # the plan folded a session too short to be worth doing into this one (`races.fit_sport`)
             notes.append(s.trade_off)
+    for f in schedule.fixed:
+        if f.kind is FixedKind.ACTIVITY and f.sport:
+            noun = SPORT_NOUNS[f.sport]
+            if f.counts_as:
+                what = "the week's long session" if f.long else f.counts_as[:1].lower() + f.counts_as[1:]
+                notes.append(f"{f.label} on {DAY_NAMES[f.day]} counts as {what}: {f.minutes} min of {noun}.")
+            else:
+                notes.append(
+                    f"{f.label} on {DAY_NAMES[f.day]} adds {f.minutes} min of {noun}: no planned session was left for"
+                    " it to take the place of."
+                )
+    for f in race_eve_events(settings, schedule):
+        why = "hard and tires the legs" if f.hard and f.legs else "hard" if f.hard else "tires the legs"
+        notes.append(
+            f"{f.label} on {DAY_NAMES[f.day]} is the day before the race, and {why}: remove it for this week under"
+            " Other activities this week to race on fresh legs."
+        )
     tests = {p.day: p for p in schedule.placements if p.session.test}
     for s in schedule.dropped:
         if (day := schedule.test_drops.get(s.id)) is not None and day in tests:
@@ -1788,6 +1926,12 @@ def explain(settings: Settings, schedule: Schedule, *, elsewhere: set[int] | fro
         if settings.run_limit is not None and s.sport is Sport.RUN:
             why = "running is limited, so runs need a rest day between them, and no other day fit it"
             notes.append(f"Dropped: {s.name} ({s.minutes} min): {why}.")
+            continue
+        if (f := blocking_event(schedule, s.id)) is not None:
+            notes.append(
+                f"Dropped: {s.name} ({s.minutes} min): {blocked_words(f)}. Remove the {f.label} for this week under"
+                " Other activities this week and it comes back."
+            )
             continue
         notes.append(f"Dropped: {s.name} ({s.minutes} min). No window fit it without breaking a rule.")
     for p in schedule.placements:

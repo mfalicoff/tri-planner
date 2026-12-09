@@ -183,8 +183,16 @@ def assert_hard_rules(
                 s for s in todays if s.sport is sport or (s.sport is Sport.BRICK and sport in (Sport.BIKE, Sport.RUN))
             ]
             assert len(uses) <= 1, f"{sport} twice on day {day}"
+            # An other activity that counts as this sport (a club ride, a swim squad) is that day's session of it.
+            if any(f.kind is FixedKind.ACTIVITY and f.sport == sport.value for f in fixed):
+                open_uses = [s for s in uses if s.id not in locked]
+                assert not open_uses, f"{sport} on day {day}, which already has an activity that counts as {sport}"
         assert sum(s.endurance and s.hard for s in todays) <= 1, f"two hard sessions on day {day}"
         assert sum(s.long for s in todays) <= 1, f"two long sessions on day {day}"
+        if any(f.long for f in fixed):
+            assert not [s for s in todays if s.long and s.id not in locked], (
+                f"a long session on day {day}, whose activity is already the long session"
+            )
         assert len(todays) + len(fixed) <= max(settings.max_sessions_per_day, len(fixed))
 
     strength_days = sorted({p.day for p in schedule.placements if p.session.sport is Sport.STRENGTH})
@@ -196,6 +204,15 @@ def assert_hard_rules(
     legs_days = {p.day for p in schedule.placements if p.session.sport is Sport.STRENGTH and p.session.legs}
     legs_days |= {f.day for f in schedule.fixed if f.kind is FixedKind.ACTIVITY and f.legs}
     long_days = {p.day for p in schedule.placements if p.session.long}
+    # An activity that is the week's long session (a club ride) counts as one, for leg strength the day before.
+    strength_legs = {
+        p.day
+        for p in schedule.placements
+        if p.session.sport is Sport.STRENGTH and p.session.legs and p.session.id not in locked
+    }
+    for f in schedule.fixed:
+        if f.long:
+            assert f.day - 1 not in strength_legs, f"leg strength on day {f.day - 1}, the day before {f.label}"
     for d in legs_days:
         assert d + 1 not in long_days, f"legs loaded on day {d}, the day before a long session"
     if before is not None and before.legs:

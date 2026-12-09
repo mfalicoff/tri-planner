@@ -117,7 +117,17 @@ from .routine import (
     routine_from_form,
     routine_rows,
 )
-from .scheduler import AWAY_NEEDS, FixedEvent, FixedKind, Placement, Schedule, clock, minute_of
+from .scheduler import (
+    AWAY_NEEDS,
+    FixedEvent,
+    FixedKind,
+    Placement,
+    Schedule,
+    blocking_event,
+    clock,
+    minute_of,
+    race_eve_events,
+)
 from .secret_box import SecretBox, SecretError, secret_box_from_env
 from .service import (
     NotApplied,
@@ -1396,6 +1406,10 @@ def sport_minutes(schedule) -> list[tuple[str, str, int]]:
     totals = {"swim": 0, "bike": 0, "run": 0, "brick": 0, "strength": 0}
     for p in schedule.placements:
         totals[p.session.sport.value] += p.total_minutes
+    # An other activity that counts as a sport (a club ride) is part of that sport's week.
+    for f in schedule.fixed:
+        if f.kind is FixedKind.ACTIVITY and f.sport in totals:
+            totals[f.sport] += f.minutes
     return [(sport, SPORT_LABELS[sport], m) for sport, m in totals.items() if m]
 
 
@@ -1466,6 +1480,34 @@ def overfull(schedule, week: Week) -> dict | None:
         return None
     planned = f"{schedule.planned_minutes / 60:.1f}"
     return {"lines": lines, "text": f"What else is on this week leaves {planned} h of the {week.hours:g} h planned."}
+
+
+def activity_skips(settings: Settings, edits: WeekEdits | None, schedule) -> list[dict]:
+    """Other activities the week offers to skip this week (MAZ-433): one that left no day for a long session
+    (``blocks``, in the overfull banner) and a hard or leg-loading one the day before the race (``eve``, under
+    Trade-offs). Each with its index among the week's activities, for the remove route."""
+    current = occurrences_for(settings, edits)
+
+    def index(f: FixedEvent) -> int | None:
+        return next(
+            (
+                i
+                for i, o in enumerate(current)
+                if o.activity == f.activity and o.weekday == f.day and o.start == f.start
+            ),
+            None,
+        )
+
+    out: list[dict] = []
+    seen: set[int] = set()
+    blocking = [blocking_event(schedule, s.id) for s in schedule.dropped]
+    for kind, events in (("blocks", blocking), ("eve", race_eve_events(settings, schedule))):
+        for f in events:
+            if f is None or (i := index(f)) is None or i in seen:
+                continue
+            seen.add(i)
+            out.append({"kind": kind, "index": i, "label": f"Skip the {lower_first(f.label)} on {DAY_FULL[f.day]}"})
+    return out
 
 
 def lower_first(name: str) -> str:
@@ -3382,6 +3424,7 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
                     name=form[f"{prefix}_name"],
                     intensity=ActivityIntensity(form[f"{prefix}_intensity"]),
                     legs=f"{prefix}_legs" in form,
+                    sport=_sport(current, form, prefix),
                     minutes=_whole(form, f"{prefix}_minutes", setting="OtherActivity.minutes"),
                     times=times(prefix),
                 )
@@ -3393,11 +3436,20 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
                 name=form["act_new_name"],
                 intensity=ActivityIntensity(form.get("act_new_intensity") or "moderate"),
                 legs="act_new_legs" in form,
+                sport=form.get("act_new_sport") or None,
                 minutes=_whole(form, "act_new_minutes", 60, "OtherActivity.minutes"),
                 times=times("act_new"),
             )
         )
     return activities
+
+
+def _sport(current: Settings, form, prefix: str) -> str | None:
+    """What an activity counts as: the form's choice, or what it counted as before when the form has no such field."""
+    if f"{prefix}_sport" in form:
+        return form.get(f"{prefix}_sport") or None
+    before = current.activity(str(form.get(f"{prefix}_id")))
+    return before.sport.value if before is not None and before.sport is not None else None
 
 
 def _clock(form, name: str) -> time:

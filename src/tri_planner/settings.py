@@ -551,6 +551,20 @@ class ActivityIntensity(StrEnum):
     HARD = "hard"
 
 
+class ActivitySport(StrEnum):
+    """What an other activity counts as: a club ride as riding, a swim squad as swimming (`OtherActivity.sport`)."""
+
+    SWIM = "swim"
+    BIKE = "bike"
+    RUN = "run"
+
+
+# "Counts as" in Settings and setup: each choice's value and label; "" is Nothing.
+ACTIVITY_SPORTS = (("", "Nothing"), ("swim", "Swim"), ("bike", "Bike"), ("run", "Run"))
+# The badge on an activity that counts as a sport: "Counts as a swim".
+COUNTS_AS = {"swim": "a swim", "bike": "a ride", "run": "a run"}
+
+
 class ActivityTime(BaseModel):
     """A usual time for an other activity: a weekday and its start time."""
 
@@ -574,6 +588,10 @@ class OtherActivity(BaseModel):
 
     Hard ones count as hard days, and a key session the day after one costs a penalty. Ones that
     load the legs follow the leg-strength rule: never the day before a long session.
+
+    With a ``sport`` (a club ride, a swim squad), it counts as a session of that sport at its length and intensity:
+    toward the week's and the sport's hours, in place of the planned session of that sport it is closest to
+    (`planner.count_activities`). None: it counts as nothing, as hockey or climbing.
     """
 
     id: str = Field(default_factory=lambda: uuid4().hex[:12], min_length=1, max_length=40)
@@ -582,6 +600,7 @@ class OtherActivity(BaseModel):
     legs: bool = False
     minutes: int = Field(default=60, ge=15, le=600)
     times: list[ActivityTime] = Field(default_factory=list)
+    sport: ActivitySport | None = None
 
     @field_validator("name")
     @classmethod

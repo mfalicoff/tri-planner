@@ -723,3 +723,14 @@ def test_menu_buttons_are_named_for_what_they_open(client):
     assert 'aria-label="Menu for Thursday"' in week
     assert re.search(r'class="more" aria-label="Menu for [A-Z][^"]+"', week)
     assert "'s menu\"" not in week
+
+
+def test_saving_settings_keeps_what_an_activity_counts_as(client):
+    store = client.app.state.store
+    s = store.settings()
+    store.save_settings(s.model_copy(update={"activities": [s.activities[0].model_copy(update={"sport": "bike"})]}))
+    form = _settings_form(client)
+    assert "act_0_sport" not in form
+    r = client.post("/settings", data=form)
+    assert "Saved." in r.text
+    assert store.settings().activities[0].sport == "bike"
