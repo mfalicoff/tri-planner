@@ -53,6 +53,9 @@ DRAG_PIN = 100
 SWAP_COST = 4
 # A long session starting at this minute of the day or later is late (`Penalties.long_late`).
 LATE = 12 * 60
+# Race week: a key session (the race-pace ride and run) in the last two days before the race, or the openers and the
+# shakeout on another day than the one before it, costs this much (docs/training-science.md, "Taper").
+RACE_WEEK_COST = 3
 # The window name of a session the commute legs cover whole: it has no part in a training window.
 COMMUTE = "Commute"
 # A set of commute legs carries a session only when the legs come close to its length: within the shorter of these
@@ -758,6 +761,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                         cost += p.shortened
                     if s.long and day < 5:
                         cost += p.long_on_weekday
+                    cost += race_week_cost(s, day, race_days)
                     prev = req.previous.get(s.id)
                     if prev is not None and prev != (day, w.name):
                         cost += p.moved
@@ -818,6 +822,19 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 del options[first:]
                 options += [o for o in _options(settings, _without_kept(req, s)) if o.session.id == s.id]
     return options + _trims(req, options)
+
+
+def race_week_cost(session: Session, day: int, race_days: set[int]) -> int:
+    """Race week keeps the last days before the race light: the race-pace sessions early, the openers and the
+    shakeout the day before."""
+    race = min(race_days, default=None)
+    if race is None or day > race:
+        return 0
+    if session.eve and day != race - 1:
+        return RACE_WEEK_COST
+    if session.key and day >= race - 2:
+        return RACE_WEEK_COST
+    return 0
 
 
 def trimmable(session: Session) -> bool:
@@ -1030,6 +1047,19 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
 
         if any(f.hard_activity for f in fixed_by_day[day]):
             objective.append(pen.key_after_game * on_day(day + 1, lambda o: o.session.key))
+
+    # The race rehearsal goes on fresh legs: no hard session and no long one the day before it (done sessions stay).
+    def open_rehearsal(day: int) -> cp_model.LinearExpr:
+        return on_day(day, lambda o: o.session.rehearsal and o.session.id not in req.locked)
+
+    if before.hard or before.long:
+        model.add(open_rehearsal(0) == 0)
+    for day in range(6):
+        rehearsal = open_rehearsal(day + 1)
+        for i in by_day.get(day, []):
+            o = options[i]
+            if o.session.id not in req.locked and (o.session.long or (o.session.endurance and o.session.hard)):
+                model.add(x[i] + rehearsal <= 1)
 
     _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, on_day, objective)
     _test_day_strength(req, model, options, x, by_day)
@@ -1652,9 +1682,11 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
         if p.day == 0 and before.hard_activity and p.session.key and not p.session.test:
             notes.append(f"{p.session.name} on Mon comes the day after a hard activity.")
     for day in range(7):
-        todays = [p.session for p in schedule.placements if p.day == day]
-        if any(s.long for s in todays) and any(s.endurance and s.hard for s in todays):
-            notes.append(f"{DAY_NAMES[day]} has a hard session on the same day as a long one.")
+        todays = [p for p in schedule.placements if p.day == day]
+        long = next((p for p in todays if p.session.long), None)
+        stacked = next((p for p in todays if p.session.endurance and p.session.hard and not p.session.long), None)
+        if long is not None and stacked is not None:
+            notes.append(hard_with_long_note(schedule, stacked, long))
     for day in range(6):
         if hard[day] and hard[day + 1]:
             notes.append(f"Hard days back to back: {DAY_NAMES[day]} and {DAY_NAMES[day + 1]}.")
@@ -1665,6 +1697,45 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
     if settings.location is None and any(outdoors(p) for p in schedule.placements):
         notes.append(NO_TOWN)
     return notes
+
+
+def hard_with_long_note(schedule: Schedule, p: Placement, long: Placement) -> str:
+    """Why a hard session shares the long session's day: what keeps it off each other day of the week."""
+    before = schedule.before or DayBefore()
+    hard = [False] * 7
+    for f in schedule.fixed:
+        hard[f.day] |= f.hard
+    for q in schedule.placements:
+        if q is not p:
+            hard[q.day] |= q.session.endurance and q.session.hard
+    race_days = {f.day for f in schedule.fixed if f.kind is FixedKind.RACE}
+    rehearsal = {q.day for q in schedule.placements if q.session.rehearsal}
+    word = SPORT_WORDS[p.session.sport]
+    # Each reason, singular and plural, with the days it keeps the session off.
+    reasons: dict[tuple[str, str], list[int]] = {}
+    for day in range(7):
+        if day == p.day or day in race_days:
+            continue
+        here = [q for q in schedule.placements if q.day == day]
+        if hard[day]:
+            why = ("already has a hard session", "already have a hard session")
+        elif any(_uses(p.session) & _uses(q.session) for q in here):
+            why = (f"already has a {word}", f"already have a {word}")
+        elif day + 1 in rehearsal:
+            why = ("is the day before the race rehearsal brick", "are the day before the race rehearsal brick")
+        elif (day > 0 and hard[day - 1]) or (day == 0 and before.hard) or (day < 6 and hard[day + 1]):
+            why = ("is next to a hard day", "are next to a hard day")
+        else:
+            why = ("has no window it fits without breaking another rule", "have no window it fits")
+        reasons.setdefault(why, []).append(day)
+    parts = [
+        f"{_and([DAY_NAMES[d] for d in days])} {one if len(days) == 1 else many}"
+        for (one, many), days in reasons.items()
+    ]
+    name = p.session.name[:1].lower() + p.session.name[1:]
+    other = long.session.name[:1].lower() + long.session.name[1:]
+    note = f"{DAY_NAMES[p.day]} has {name} on the same day as the {other}"
+    return f"{note}: {'; '.join(parts)}." if parts else f"{note}."
 
 
 # Daylight needs coordinates (`day_light`): without a town, outdoor sessions can land in the dark unremarked.
