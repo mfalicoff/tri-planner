@@ -3,7 +3,6 @@ import re
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
-import html
 import pytest
 from fastapi.testclient import TestClient
 from signin import sign_in
