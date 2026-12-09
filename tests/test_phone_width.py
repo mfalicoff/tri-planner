@@ -1,4 +1,4 @@
-"""No page is wider than a phone: at 390 px nothing scrolls sideways.
+"""No page is wider than a phone: at 390 px, and on a small phone at 360 px, nothing scrolls sideways.
 
 Every page the app serves as a screen (``docs/design/parity.json``'s ``pages``) is opened in Chromium at 390 px with
 the default settings (a pool open twice on weekdays, two other activities), and in the states that widened pages
@@ -21,6 +21,8 @@ from signin import PASSWORD
 from tri_planner.app import create_app
 
 PHONE = 390
+# The widths measured: the designs' phone and a small Android phone.
+PHONES = (PHONE, 360)
 TODAY = date(2026, 11, 25)  # a Wednesday
 MONDAY = "2026-11-23"
 PAGE_WIDTH = "Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0)"
@@ -91,16 +93,16 @@ def phone(tmp_path_factory):
         thread.join()
 
 
-def _too_wide(page) -> str | None:
+def _too_wide(page, width: int = PHONE) -> str | None:
     """None when the page fits the screen, else its width and the elements that stick out."""
     wide = page.evaluate(PAGE_WIDTH)
-    if wide <= PHONE:
+    if wide <= width:
         return None
     out = page.evaluate(
         f"""[...document.querySelectorAll("body *")].filter(e => {{
               const r = e.getBoundingClientRect();
-              return r.right > {PHONE} + 1 && r.width > 0
-                && ![...e.children].some(c => c.getBoundingClientRect().right > {PHONE} + 1);
+              return r.right > {width} + 1 && r.width > 0
+                && ![...e.children].some(c => c.getBoundingClientRect().right > {width} + 1);
             }}).slice(0, 5).map(e => e.tagName.toLowerCase() + (e.className ? "." + e.className : ""))"""
     )
     return f"{wide} px wide ({', '.join(out)})"
@@ -112,20 +114,27 @@ def test_no_page_is_wider_than_a_phone(phone):
     paths = [path for paths in PAGES.values() for path in paths]
     page.goto(f"{base}/week/{MONDAY}")
     session = page.locator('a[href^="/session/"]').first.get_attribute("href")
-    for path in [*paths, session]:
-        page.goto(base + path)
-        if problem := _too_wide(page):
-            wide[path] = problem
+    for width in PHONES:
+        page.set_viewport_size({"width": width, "height": 844})
+        for path in [*paths, session]:
+            page.goto(base + path)
+            if path.startswith("/settings"):  # the Advanced split table open, as Settings shows it
+                page.evaluate("document.getElementById('split-advanced')?.setAttribute('open', '')")
+            if problem := _too_wide(page, width):
+                wide[f"{path} at {width} px"] = problem
+    page.set_viewport_size({"width": PHONE, "height": 844})
     assert not wide, wide
 
 
-def test_setup_forms_fit_a_phone_when_open_or_rejected(phone):
+@pytest.mark.parametrize("width", PHONES)
+def test_setup_forms_fit_a_phone_when_open_or_rejected(phone, width):
     page, base = phone
+    page.set_viewport_size({"width": width, "height": 844})
     wide = {}
     # Step 6 with every activity and the Add an activity form open.
     page.goto(f"{base}/setup/6")
     page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
-    if problem := _too_wide(page):
+    if problem := _too_wide(page, width):
         wide["step 6, open"] = problem
     # Step 4 rejected: an emptied time.
     page.goto(f"{base}/setup/4")
@@ -133,6 +142,7 @@ def test_setup_forms_fit_a_phone_when_open_or_rejected(phone):
     page.locator('footer button[value="next"]').click()
     page.wait_for_load_state("networkidle")
     assert "not a time of day" in page.content()
-    if problem := _too_wide(page):
+    if problem := _too_wide(page, width):
         wide["step 4, rejected"] = problem
+    page.set_viewport_size({"width": PHONE, "height": 844})
     assert not wide, wide

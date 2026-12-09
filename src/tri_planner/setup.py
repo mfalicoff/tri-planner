@@ -317,7 +317,7 @@ def install(
 
     def rejected(request: Request, step: int, form, e: Exception):
         """The step as it was posted, with the error next to its field (at the top when no field is known)."""
-        field = e.field if isinstance(e, FieldError) else None
+        field = e.field if isinstance(e, FieldError) else field_of(e, form)
         extra = {"routine": posted_routine(routine_rows(current_draft()), form)} if step == 4 else {}
         problem = form_refill.Problem(_message(e), field) if field else None
         html = page(request, step, status=400, **extra).body.decode()
@@ -327,8 +327,10 @@ def install(
             html = form_refill.refill(html, "setup-form", form)
         return HTMLResponse(html, status_code=400, headers={"Cache-Control": "no-store"})
 
-    def to_step(step: int) -> RedirectResponse:
-        return RedirectResponse(f"/setup/{step}" if step <= len(STEPS) else "/setup/summary", status_code=303)
+    def to_step(step: int, at: str = "") -> RedirectResponse:
+        """The step, or the summary after the last; `at` is the part of the page to come back to."""
+        to = f"/setup/{step}" if step <= len(STEPS) else "/setup/summary"
+        return RedirectResponse(f"{to}#{at}" if at else to, status_code=303)
 
     @app.get("/setup")
     def setup_start() -> RedirectResponse:
@@ -433,7 +435,7 @@ def install(
         if go == "back":
             return to_step(step - 1)
         if go == "stay":
-            return to_step(step)
+            return to_step(step, stay_at(step, form, updated))
         return to_step(step + 1)
 
     READERS: dict[int, Callable[[Settings, object, date, Geocoder], Settings]] = {
@@ -471,8 +473,45 @@ def read_location(s: Settings, form, today: date, geocode: Geocoder) -> Settings
     return _valid(s, location_from_form(s, fields, geocode))
 
 
+def stay_at(step: int, form, updated: Settings) -> str:
+    """Where a step that stays (Add, Remove) comes back to, so focus isn't lost at the top: in step 6 the activity
+    just added, or the next one after a removal (else Add an activity)."""
+    if step != 6:
+        return ""
+    if form.get("remove"):
+        index = int(str(form.get("remove"))) if str(form.get("remove")).isdigit() else 0
+        return f"act-{min(index, len(updated.activities) - 1)}" if updated.activities else "act-new"
+    if str(form.get("act_new_name") or "").strip():
+        return f"act-{len(updated.activities) - 1}"
+    return ""
+
+
+def field_of(e: Exception, form) -> str | None:
+    """The field on the step a refused setting came from (``strength_sessions``, ``act_0_minutes``), if any."""
+    from .app import SETTING_FIELDS
+
+    if not isinstance(e, ValidationError) or not e.errors() or not e.errors()[0]["loc"]:
+        return None
+    loc = e.errors()[0]["loc"]
+    name = str(loc[0])
+    if e.title == "OtherActivity":  # the new activity, checked on its own
+        names = [f"act_new_{name}"]
+    elif name == "activities" and len(loc) >= 3:
+        names = [f"act_{loc[1]}_{loc[2]}", f"act_new_{loc[2]}"]
+    else:
+        names = [SETTING_FIELDS.get(name, name)]
+    return next((n for n in names if n in form), None)
+
+
 def _valid(current: Settings, update: dict) -> Settings:
     return Settings.model_validate({**current.model_dump(), **update})
+
+
+def _iso_date(text: str, name: str, label: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError as e:
+        raise FieldError(f"{label}: write a date, for example 2027-06-13.", name) from e
 
 
 def read_race(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
@@ -482,7 +521,12 @@ def read_race(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
         for leg in ("swim", "bike", "run"):
             value = str(form.get(f"custom_{leg}_km") or "").strip()
             if value:
-                legs[leg] = float(value)
+                try:
+                    legs[leg] = float(value.replace(",", "."))
+                except ValueError as e:
+                    raise FieldError(f"{leg.capitalize()} distance: a number of km.", f"custom_{leg}_km") from e
+                if legs[leg] <= 0:
+                    raise FieldError(f"{leg.capitalize()} distance: more than 0 km.", f"custom_{leg}_km")
     race_day = str(form.get("race_date") or "").strip()
     if not race_day:
         raise ValueError("Pick the race date.")
@@ -490,7 +534,7 @@ def read_race(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
         "race_type": kind,
         "custom_legs_km": legs,
         "race_name": str(form.get("race_name") or "").strip(),
-        "race_date": date.fromisoformat(race_day),
+        "race_date": _iso_date(race_day, "race_date", "Race date"),
         "goal_seconds": parse_goal(str(form.get("goal_time") or "")),
     }
     new = _valid(s, update)
@@ -504,14 +548,15 @@ def read_race(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
 
 def read_start(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
     start = str(form.get("plan_start") or "").strip()
-    try:
-        low, high = float(form["min_hours"]), float(form["max_hours"])
-    except (KeyError, ValueError) as e:
-        raise ValueError("Write the hours as numbers, for example 8 to 12.") from e
-    new = _valid(
-        s,
-        {"plan_start": date.fromisoformat(start) if start else next_monday(today), "min_hours": low, "max_hours": high},
-    )
+    hours = []
+    for name in ("min_hours", "max_hours"):
+        try:
+            hours.append(float(str(form.get(name) or "").replace(",", ".")))
+        except ValueError as e:
+            raise FieldError(form_refill.not_a_number(f"Settings.{name}"), name) from e
+    low, high = hours
+    plan_start = _iso_date(start, "plan_start", "Training start") if start else next_monday(today)
+    new = _valid(s, {"plan_start": plan_start, "min_hours": low, "max_hours": high})
     if new.min_hours > new.max_hours:
         raise ValueError("The fewest hours must not be more than the most.")
     if new.race_date <= new.plan_start:
@@ -528,7 +573,7 @@ def read_sports(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
         s,
         {
             "weaker_sports": weaker_from_form(form),
-            "strength_sessions": int(form.get("strength_sessions") or 0),
+            "strength_sessions": str(form.get("strength_sessions") or 0),
             "strength_split": StrengthSplit(form.get("strength_split") or s.strength_split),
         },
     )
@@ -584,7 +629,7 @@ def read_routine(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
         return s
     update: dict = {"routine": routine}
     if form.get("max_sessions_per_day"):
-        update["max_sessions_per_day"] = int(form["max_sessions_per_day"])
+        update["max_sessions_per_day"] = str(form["max_sessions_per_day"])
     return _valid(s, update)
 
 
@@ -623,7 +668,7 @@ def read_activities(s: Settings, form, today: date, geocode: Geocoder) -> Settin
                 update={
                     "intensity": ActivityIntensity(form[f"{p}_intensity"]),
                     "legs": f"{p}_legs" in form,
-                    "minutes": int(form.get(f"{p}_minutes") or a.minutes),
+                    "minutes": str(form.get(f"{p}_minutes") or a.minutes),
                     # Setup edits the first usual time; any others stay as they are.
                     "times": first_time(p, a.times[1:]),
                 }
@@ -636,7 +681,7 @@ def read_activities(s: Settings, form, today: date, geocode: Geocoder) -> Settin
                 name=name,
                 intensity=ActivityIntensity(form.get("act_new_intensity") or "moderate"),
                 legs="act_new_legs" in form,
-                minutes=int(form.get("act_new_minutes") or 60),
+                minutes=str(form.get("act_new_minutes") or 60),
                 times=first_time("act_new", []),
             )
         )

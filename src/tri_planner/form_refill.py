@@ -106,7 +106,8 @@ class _Refill(HTMLParser):
     def result(self) -> str:
         html = self.html
         if self.problem and not self.placed and self.notice_at is not None:
-            notice = f'<p class="notice bad" role="alert">Not saved: {escape(self.problem.message)}</p>'
+            message = escape(self.problem.message)
+            notice = f'<p class="notice bad" role="alert" id="{self.error_id}">Not saved: {message}</p>'
             self.edits.append((self.notice_at, self.notice_at, notice))
         # From the end, so earlier offsets hold; at one offset a replaced tag goes before an insertion.
         for start, end, text in sorted(self.edits, key=lambda e: (e[0], e[1] > e[0]), reverse=True):
@@ -328,3 +329,190 @@ def quoted_field(message: str, posted, names) -> str | None:
             if len(value) > 1 and re.search(rf"(?<![\w:.]){re.escape(value)}(?![\w:])", message):
                 return name
     return None
+
+
+# --- Errors in the app's own words ------------------------------------------------------------------------------
+
+# The label a setting has on the page and its unit, by model and field, for a message that names them. A setting
+# not listed here is named by the field the message sits next to.
+LABELS: dict[str, tuple[str, str]] = {
+    "Settings.min_hours": ("Hours a week", "h"),
+    "Settings.max_hours": ("Hours a week", "h"),
+    "Settings.starting_hours_override": ("Starting fitness", "h a week"),
+    "Settings.strength_sessions": ("Strength sessions", ""),
+    "Settings.max_sessions_per_day": ("Most sessions in a day", ""),
+    "Settings.changeover_minutes": ("Changeover", "min"),
+    "Settings.body_weight_kg": ("Body weight", "kg"),
+    "Settings.body_fat_percent": ("Body fat", "%"),
+    "Settings.ftp_w": ("FTP", "W"),
+    "Settings.threshold_hr": ("Threshold heart rate", "bpm"),
+    "Settings.race_name": ("Race name", ""),
+    "Settings.race_date": ("Race date", ""),
+    "Settings.plan_start": ("Training start", ""),
+    "OtherActivity.name": ("Activity name", ""),
+    "OtherActivity.minutes": ("Usual length", "min"),
+    "Window.name": ("Window name", ""),
+    "Commute.route": ("Route name", ""),
+    "Commute.km": ("Route distance", "km"),
+    "Commute.run_minutes": ("Run leg", "min"),
+    "Commute.bike_minutes": ("Ride leg", "min"),
+    "Commute.max_days": ("Commute days a week", ""),
+    "Commute.min_remainder": ("Shortest rest of a session", "min"),
+    "SweatTest.before_kg": ("Weight before", "kg"),
+    "SweatTest.after_kg": ("Weight after", "kg"),
+    "SweatTest.drunk_ml": ("Drank", "ml"),
+    "SweatTest.minutes": ("Session length", "min"),
+}
+
+NUMBER_TYPES = {
+    "int_parsing",
+    "int_from_float",
+    "int_type",
+    "float_parsing",
+    "float_type",
+    "finite_number",
+    "greater_than",
+    "greater_than_equal",
+    "less_than",
+    "less_than_equal",
+    "multiple_of",
+}
+
+
+@dataclass(frozen=True)
+class Limits:
+    """What a number setting takes: its bounds (`low_open`: more than `low`, not equal), and whole numbers only."""
+
+    low: float | None = None
+    high: float | None = None
+    low_open: bool = False
+    high_open: bool = False
+    whole: bool = False
+    min_length: int | None = None
+    max_length: int | None = None
+
+
+def in_words(e: Exception) -> str:
+    """One line for the athlete about a value the app refused, naming the field and what it takes, as in
+    "Strength sessions: a whole number from 0 to 6." A message the app wrote itself (a ValueError) is kept."""
+    from pydantic import ValidationError
+
+    if not isinstance(e, ValidationError) or not e.errors():
+        return str(e).splitlines()[0] if str(e) else "That can't be saved."
+    error = e.errors()[0]
+    kind = error["type"]
+    if kind in ("value_error", "assertion_error"):
+        return error["msg"].removeprefix("Value error, ").removeprefix("Assertion failed, ")
+    key, limits = setting_of(e.title, error["loc"])
+    label, unit = LABELS.get(key or "", (None, ""))
+    if kind in NUMBER_TYPES:
+        if kind.startswith("int"):
+            limits = Limits(**{**limits.__dict__, "whole": True})
+        what = number_words(limits, unit)
+    elif kind == "string_too_short":
+        what = "can't be empty" if (limits.min_length or 1) <= 1 else f"at least {limits.min_length} characters"
+    elif kind == "string_too_long":
+        what = f"at most {error.get('ctx', {}).get('max_length', limits.max_length)} characters"
+    elif kind == "missing":
+        what = "fill this in"
+    elif kind in ("enum", "literal_error"):
+        what = "pick one of the choices"
+    elif kind.startswith("date"):
+        what = "write a date, for example 2027-06-13"
+    elif kind.startswith("time"):
+        what = "write a time of day, for example 6:30"
+    else:
+        what = "this value can't be used"
+    if label:
+        return f"{label} {what}." if what == "can't be empty" else f"{label}: {what}."
+    return f"{what[0].upper()}{what[1:]}."
+
+
+def not_a_number(key: str | None, whole: bool = False) -> str:
+    """The message for a number field that holds no number: "Body weight: 20 to 300 kg." `key` is the setting
+    ("Settings.body_weight_kg"); without one, what the field takes in general."""
+    limits = Limits(whole=whole)
+    label, unit = LABELS.get(key or "", (None, ""))
+    if key:
+        model, _, name = key.partition(".")
+        _, limits = setting_of(model, (name,))
+        limits = Limits(**{**limits.__dict__, "whole": whole or limits.whole})
+    what = number_words(limits, unit)
+    return f"{label}: {what}." if label else f"Write {what} here."
+
+
+def number_words(limits: Limits, unit: str = "") -> str:
+    """ "a whole number from 0 to 6", "20 to 300 kg", "more than 0 and at most 200 km", "a number"."""
+    u = f" {unit}" if unit else ""
+    low, high = _figure(limits.low), _figure(limits.high)
+    if low is not None and high is not None and not limits.low_open and not limits.high_open:
+        return f"a whole number from {low} to {high}{u}" if limits.whole else f"{low} to {high}{u}"
+    parts = []
+    if low is not None:
+        parts.append(f"{'more than' if limits.low_open else 'at least'} {low}")
+    if high is not None:
+        parts.append(f"{'under' if limits.high_open else 'at most'} {high}")
+    if not parts:
+        return f"a whole number{u and ' of' + u}" if limits.whole else f"a number{u and ' of' + u}"
+    bounds = " and ".join(parts) + u
+    return f"a whole number, {bounds}" if limits.whole else bounds
+
+
+def _figure(value: float | None) -> str | None:
+    if value is None:
+        return None
+    return f"{value:g}"
+
+
+def setting_of(model_name: str, loc: tuple) -> tuple[str | None, Limits]:
+    """The setting a Pydantic error's location names ("OtherActivity.minutes", for ``activities, 0, minutes`` in
+    Settings) and its limits, read from the model's own field constraints."""
+    from . import settings as models
+
+    model = getattr(models, model_name, None)
+    key, info = None, None
+    for part in loc:
+        fields = getattr(model, "model_fields", None)
+        if isinstance(part, str) and fields and part in fields:
+            key, info = f"{model.__name__}.{part}", fields[part]
+            model = _model_in(info.annotation)
+    return key, _limits(info)
+
+
+def _model_in(annotation) -> type | None:
+    """The model a field holds: itself, or inside a list, a dict or an optional."""
+    from typing import get_args
+
+    from pydantic import BaseModel
+
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return annotation
+    for arg in get_args(annotation):
+        if (found := _model_in(arg)) is not None:
+            return found
+    return None
+
+
+def _limits(info) -> Limits:
+    if info is None:
+        return Limits()
+    from typing import get_args
+
+    found: dict = {}
+    for m in info.metadata:
+        for attr, (name, open_) in {
+            "ge": ("low", False),
+            "gt": ("low", True),
+            "le": ("high", False),
+            "lt": ("high", True),
+        }.items():
+            if getattr(m, attr, None) is not None:
+                found[name] = getattr(m, attr)
+                found[f"{name}_open"] = open_
+        if getattr(m, "min_length", None) is not None:
+            found["min_length"] = m.min_length
+        if getattr(m, "max_length", None) is not None:
+            found["max_length"] = m.max_length
+    types = {info.annotation, *get_args(info.annotation)}
+    found["whole"] = int in types and float not in types
+    return Limits(**found)

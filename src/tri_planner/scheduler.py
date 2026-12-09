@@ -1164,7 +1164,7 @@ def _test_day_strength(req, model, options, x, by_day) -> None:
     switches to muscles the test doesn't use (`ScheduleRequest.switches`), goes on another day, or is dropped. A
     switched version only goes on a test's day or the day before one that needs it: with no test near, the session
     is as planned. Not for sessions the athlete kept as planned (`as_planned`), nor between two sessions already done
-    or kept where they were."""
+    or kept where they were, nor for a switched version already done or started."""
     fixed_place = set(req.locked) | set(req.kept)
 
     def tests_on(day: int, kind, fixed_too: bool = True) -> cp_model.LinearExpr:
@@ -1181,7 +1181,9 @@ def _test_day_strength(req, model, options, x, by_day) -> None:
             s = options[i].session
             if s.sport is not Sport.STRENGTH:
                 continue
-            if s.switched_from:
+            if s.switched_from and s.id not in req.locked:
+                # A switched version already done or started stays, even once the week holds no test near it (the
+                # race moved and the week is no longer a test week).
                 kind = leg_test if not s.legs else swim_test
                 model.add(x[i] <= tests_on(day, kind) + tests_on(day + 1, kind))
             if s.id in req.as_planned:

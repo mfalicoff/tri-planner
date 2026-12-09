@@ -211,7 +211,8 @@ def _window(form, row: str, where: str) -> Window:
     start, end = times
     if end <= start:
         raise FieldError(
-            f"{where}: a window ends after it starts ({format_clock(start)} to {format_clock(end)}).", f"{row}_end"
+            f"{where}: a window has to end after it starts ({format_clock(start)} to {format_clock(end)}).",
+            f"{row}_end",
         )
     name = str(form.get(f"{row}_name") or "").strip() or _default_name(start)
     return Window(name=name[:30], start=start, end=end)

@@ -159,8 +159,6 @@ MAX_WEEKS = 52
 MAX_PREP_WEEKS = 6
 BLOCK_WEEKS = 4
 
-_ORDER = list(Phase)
-
 # A plan that starts below its hours ramps up by this share a week at most, and at least half an hour; running alone
 # by a smaller share, at least a quarter of an hour (docs/training-science.md, "Starting volume"). Most of the week's
 # hours are swim and bike, which load the body less than running.
@@ -188,18 +186,32 @@ def check_length(settings: Settings) -> int:
     return total
 
 
-def _phases(race: RaceType, total: int, count: int, after: Phase | None = None) -> list[Phase]:
+def _phases(race: RaceType, total: int, count: int, head: list[Phase] | None = None) -> list[Phase]:
     """Phases for the last `count` weeks of a `total`-week plan.
 
     Taper and Peak come from the race type. A short lead time trims Prep, then Base, and keeps
     Build; Build gets shorter only when there is no Base left. A long lead time adds Prep weeks
-    and repeats 4-week Base blocks. `after` is the phase of the week before these: none of them
-    goes back to an earlier phase.
+    and repeats 4-week Base blocks.
+
+    `head` holds the phases of the finished weeks before these. Once Base has started, Prep doesn't come back: its
+    weeks are Base. Build the finished weeks began goes on into these weeks, so the whole Build stays within the
+    race's longest; the weeks left over are Base, between the two. With room for a whole Base block (BLOCK_WEEKS)
+    and a Build at least as long, these weeks start again from Base instead (the race moved later, or changed for a
+    longer one) and get a full Build of their own.
     """
     taper = min(race.taper(total), count)
     peak = min(race.peak(total), count - taper)
     rest = count - taper - peak
     build = min(race.max_build_weeks, rest)
+    built = _trailing(head or [], Phase.BUILD)
+    if built:
+        going_on = min(max(race.max_build_weeks - built, 0), rest)
+        afresh = min(race.max_build_weeks, rest - BLOCK_WEEKS) if rest > BLOCK_WEEKS else 0
+        if going_on > afresh:
+            build = going_on
+            rest -= build
+            return [Phase.BASE] * rest + [Phase.BUILD] * build + [Phase.PEAK] * peak + [Phase.TAPER] * taper
+        build = afresh
     rest -= build
     base = min(race.max_base_weeks, rest)
     prep = rest - base
@@ -209,9 +221,19 @@ def _phases(race: RaceType, total: int, count: int, after: Phase | None = None) 
         prep -= blocks * BLOCK_WEEKS
     phases = [Phase.PREP] * prep + [Phase.BASE] * base + [Phase.BUILD] * build
     phases += [Phase.PEAK] * peak + [Phase.TAPER] * taper
-    if after is not None:
-        phases = [max(p, after, key=_ORDER.index) for p in phases]
+    if head and head[-1] is not Phase.PREP:
+        phases = [Phase.BASE if p is Phase.PREP else p for p in phases]
     return phases
+
+
+def _trailing(phases: list[Phase], phase: Phase) -> int:
+    """How many of the last `phases` in a row are `phase`."""
+    n = 0
+    for p in reversed(phases):
+        if p is not phase:
+            break
+        n += 1
+    return n
 
 
 def season(settings: Settings) -> list[Week]:
@@ -230,7 +252,7 @@ def season(settings: Settings) -> list[Week]:
     if done:
         whole = _phases(race, total, total)
         head = [Phase(kept[m].phase) if m in kept else whole[i] for i, m in enumerate(mondays[:done])]
-        phases = head + _phases(race, total, total - done, after=head[-1])
+        phases = head + _phases(race, total, total - done, head)
     else:
         phases = _phases(race, total, total)
 
@@ -253,9 +275,11 @@ def season(settings: Settings) -> list[Week]:
     since = volume.before if settings.starting_hours_override is None and volume is not None else first
     if measured and start < lo * WELL_BELOW:
         phases = phases[:done] + _base_first(phases[done:], start, lo)
-    # Running climbs from the athlete's own running, more slowly than the week, until it reaches its share.
+    # Running climbs from the athlete's own running, more slowly than the week, until it reaches its share: from their
+    # measured running whatever their total hours (a swimmer at the top of the range may run little), else from the
+    # run's share of a start below the range.
     run_cap = None
-    if measured and start < lo and done < total:
+    if measured and done < total and (start < lo or measured_running(settings) is not None):
         ramp_from = done if fresh else next((i for i, m in enumerate(mondays[:done]) if m >= since), done)
         run_cap = _run_start(settings, race, phases[ramp_from], start)
     weeks: list[Week] = []
@@ -265,6 +289,8 @@ def season(settings: Settings) -> list[Week]:
     load: float | None = None
     top = 0.0  # the most hours any loading week reached
     for i, phase in enumerate(phases):
+        if i and phases[i - 1] is not phase:
+            position[phase] = 0  # a phase that comes back (Build, Base, Build after a race change) starts over
         k = position[phase]
         position[phase] += 1
         race_week = i == total - 1
@@ -441,11 +467,19 @@ def _lower_why(settings: Settings, phase: Phase, before: float, measured: bool) 
     return f"{phase.value} weeks follow your hours range in Settings ({settings.min_hours:g}–{settings.max_hours:g} h)."
 
 
+def measured_running(settings: Settings) -> float | None:
+    """The athlete's recent weekly running in hours, measured from their synced training, which the run ramp starts
+    from; None without it, or when their own starting figure in Settings stands in for the measured one."""
+    volume = settings.starting_volume
+    if settings.starting_hours_override is None and volume is not None:
+        return volume.run_hours
+    return None
+
+
 def _run_start(settings: Settings, race: RaceType, phase: Phase, start: float) -> float:
     """The running the run ramp starts from: the athlete's recent running, else the run's share of the start."""
-    volume = settings.starting_volume
-    if settings.starting_hours_override is None and volume is not None and volume.run_hours is not None:
-        return volume.run_hours
+    if (run := measured_running(settings)) is not None:
+        return run
     return start * race.shares(settings, phase)[Sport.RUN]
 
 
@@ -492,13 +526,51 @@ def last_test_week(weeks: list[Week], day: date) -> Week | None:
 
 
 def phase_lengths(weeks: list[Week]) -> list[tuple[Phase, int, date, date]]:
-    """(phase, weeks, first day, last day) for each phase in the season, in order."""
+    """(phase, weeks, first day, last day) for each run of weeks in one phase, in order. A phase comes twice when a
+    race change took the weeks still to plan back to an earlier one (Build, Base, then Build again)."""
     lengths: list[tuple[Phase, int, date, date]] = []
-    for phase in Phase:
-        mine = [w for w in weeks if w.phase is phase]
-        if mine:
-            lengths.append((phase, len(mine), mine[0].start, mine[-1].start + timedelta(days=6)))
+    for w in weeks:
+        end = w.start + timedelta(days=6)
+        if lengths and lengths[-1][0] is w.phase:
+            phase, count, first, _ = lengths[-1]
+            lengths[-1] = (phase, count + 1, first, end)
+        else:
+            lengths.append((w.phase, 1, w.start, end))
     return lengths
+
+
+def phase_notes(settings: Settings, weeks: list[Week]) -> list[str]:
+    """The Season page's lines on a phase cut short: the finished weeks were planned for another race date or
+    distance, and the weeks still to plan went back to an earlier phase (`_phases`)."""
+    race = race_type(settings)
+    runs = phase_lengths(weeks)
+    order = list(Phase)
+    notes = []
+    for i, (phase, count, _, _) in enumerate(runs[:-1]):
+        after = runs[i + 1][0]
+        if order.index(after) >= order.index(phase):
+            continue
+        weeks_word = "week" if count == 1 else "weeks"
+        later = runs[i + 2] if i + 2 < len(runs) else None
+        if phase is Phase.BUILD and after is Phase.BASE and later is not None and later[0] is Phase.BUILD:
+            base = runs[i + 1][1]
+            if base < BLOCK_WEEKS:
+                notes.append(
+                    f"Build pauses for {base} Base {'week' if base == 1 else 'weeks'} after the {count} Build "
+                    f"{weeks_word} done for your earlier race: the whole Build stays within the {race.label}'s "
+                    f"longest, {race.max_build_weeks} weeks."
+                )
+                continue
+            notes.append(
+                f"Build stopped after {count} {weeks_word} when your race changed: the weeks still to plan start "
+                f"again from Base, then {later[1]} weeks of Build for the {race.label}."
+            )
+            continue
+        notes.append(
+            f"{phase.value} stopped after {count} {weeks_word} when your race changed: the weeks still to plan "
+            f"follow the {race.label} from {after.value}."
+        )
+    return notes
 
 
 def is_past(week: Week, today: date) -> bool:
@@ -557,6 +629,7 @@ def sessions_for(settings: Settings, week: Week) -> list[Session]:
     if week.race_week:
         return sessions
     minutes = _strength_minutes(week)
+    note = strength_note(settings, week)
     for i, part in enumerate(strength_parts(settings.strength_split, strength_count(settings, week))):
         sessions.append(
             Session(
@@ -566,9 +639,28 @@ def sessions_for(settings: Settings, week: Week) -> list[Session]:
                 minutes=minutes,
                 legs=part in LEG_PARTS,
                 priority=35,
+                trade_off=note if i == 0 else "",
             )
         )
     return sessions
+
+
+def strength_note(settings: Settings, week: Week) -> str:
+    """The Trade-offs line of a week that holds fewer strength sessions than Settings asks (`strength_count`), with
+    why; empty otherwise, and in race week, which holds none."""
+    n, held = settings.strength_sessions, strength_count(settings, week)
+    if held >= n or week.race_week:
+        return ""
+    fewer = f"{held} strength {'session' if held == 1 else 'sessions'} of the {n} in Settings"
+    if week.recovery:
+        why = "a recovery week lightens the load"
+    elif week.phase is Phase.BUILD:
+        why = f"a Build week at your most hours ({settings.max_hours:g} h) holds one fewer, to leave room to absorb it"
+    elif week.phase is Phase.PEAK:
+        why = "Peak holds one fewer, at most two, to keep what you built while the race nears"
+    else:
+        why = "the taper keeps one, enough to hold your strength"
+    return f"This week holds {fewer}: {why}."
 
 
 # What each strength session trains, in the order a week fills them: legs first, since the legs

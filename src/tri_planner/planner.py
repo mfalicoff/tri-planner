@@ -90,7 +90,7 @@ class BlockedTime(BaseModel):
     @model_validator(mode="after")
     def _ends_after_start(self) -> BlockedTime:
         if self.end <= self.start:
-            raise ValueError("Blocked time ends after it starts.")
+            raise ValueError("Blocked time has to end after it starts.")
         return self
 
     @property
@@ -706,7 +706,12 @@ def plan_week(
         switches=strength_versions(settings, [s for s in sessions if s.id not in locked], edits),
         as_planned=set(edits.as_planned) if edits else set(),
     )
-    schedule = solve(settings, request)
+    try:
+        schedule = solve(settings, request)
+    except RuntimeError:
+        if not locked or last_solve is None:
+            raise
+        schedule = _solve_around(settings, request, [p for p in last_solve.placements if p.session.id in locked])
     schedule.dropped += left_out
     if last_solve is not None:
         before = {p.session.id: p for p in last_solve.placements}
@@ -739,6 +744,32 @@ def plan_week(
         schedule.placements = sorted(schedule.placements + back, key=lambda p: (p.day, minute_of(p.start)))
         schedule.dropped = [s for s in schedule.dropped if s.id not in ids]
         schedule.tradeoffs = explain(settings, schedule)
+    return schedule
+
+
+def _solve_around(settings: Settings, request: ScheduleRequest, held: list[Placement]) -> Schedule:
+    """The week solved around ``held``, the placements that are done, over or already started, when holding them in
+    the model leaves no week: the week's sessions changed under them (the race moved, and a test week's session became
+    a Prep week's). Each stays exactly as it was, outside the model, and its time is taken; the rest of the week is
+    placed around it, and a session of the same id isn't placed again."""
+    ids = {p.session.id for p in held}
+    taken = [
+        FixedEvent(p.day, part_start, part_minutes, FixedKind.BLOCKED, "")
+        for p in held
+        for part_start, part_minutes in [(p.start, p.minutes), *((leg.start, leg.minutes) for leg in p.legs)]
+        if part_minutes
+    ]
+    around = replace(
+        request,
+        sessions=[s for s in request.sessions if s.id not in ids],
+        locked={},
+        fixed=[*request.fixed, *taken],
+        switches={sid: s for sid, s in request.switches.items() if sid not in ids},
+    )
+    schedule = solve(settings, around)
+    schedule.fixed = [f for f in schedule.fixed if not any(f is t for t in taken)]
+    schedule.placements = sorted([*schedule.placements, *held], key=lambda p: (p.day, minute_of(p.start)))
+    schedule.tradeoffs = explain(settings, schedule)
     return schedule
 
 

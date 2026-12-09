@@ -60,10 +60,12 @@ from .plan import (
     is_past,
     keep_finished_weeks,
     last_test_week,
+    measured_running,
     monday_of,
     next_monday,
     next_test_week,
     phase_lengths,
+    phase_notes,
     season,
     week_for,
 )
@@ -115,12 +117,13 @@ from .routine import (
 from .scheduler import AWAY_NEEDS, FixedEvent, FixedKind, Placement, Schedule, clock, minute_of
 from .secret_box import SecretBox, SecretError, secret_box_from_env
 from .service import (
+    NotApplied,
     actuals_for,
     adapt_after_log,
-    after_settings_change,
     after_week_edit,
     done_minutes_by_week,
     ensure_solved,
+    save_and_replan,
     undo,
     unmeasured_reason,
     week_schedule,
@@ -457,6 +460,7 @@ def create_app(
                 "next_test": next_test_week(weeks, now),
                 "estimate": race_estimate(settings, race_type(settings), weeks, now),
                 "start_note": starting_note(settings, weeks),
+                "phase_notes": phase_notes(settings, weeks),
             },
         )
 
@@ -1005,6 +1009,7 @@ def create_app(
     ):
         replanned = request.query_params.get("replanned") != "0"
         token = health_tokens.shown(store, health_token, runner.now()) if health_token else None
+        section = request.query_params.get("section")
         response = render_settings(
             request,
             saved,
@@ -1015,6 +1020,7 @@ def create_app(
             edit=edit,
             deleted=deleted,
             replanned=replanned,
+            saved_section=section if section in SAVE_SECTIONS else None,
         )
         if token:
             response.headers["Cache-Control"] = "no-store"
@@ -1032,6 +1038,7 @@ def create_app(
         posted=None,
         problem: form_refill.Problem | None = None,
         replanned: bool = True,
+        saved_section: str | None = None,
     ):
         """The Settings page. With `posted` (a rejected save), the page shows what was posted, nothing saved, with
         the error next to its field (`form_refill`)."""
@@ -1052,6 +1059,8 @@ def create_app(
                 "format_goal": format_goal,
                 "saved": saved,
                 "replanned": replanned,
+                "saved_section": saved_section,
+                "save_sections": SAVE_SECTIONS,
                 "error": error,
                 "penalty_fields": PENALTY_LABELS,
                 "adapt_fields": ADAPT_LABELS,
@@ -1082,6 +1091,12 @@ def create_app(
         if posted is None:
             return response
         page = form_refill.refill(response.body.decode(), "settings-form", posted, problem)
+        if problem is not None and form_refill.ERROR_ID in page:
+            # Shown once, where it is about; the top of the page only says so and links to it.
+            pointer = f'Not saved. <a href="#{form_refill.ERROR_ID}">See what to change</a>.'
+            page = re.sub(
+                r'(<p class="notice bad" role="alert" id="not-saved">).*?(</p>)', rf"\1{pointer}\2", page, count=1
+            )
         return HTMLResponse(page, status_code=400)
 
     @app.post("/settings/garmin/key")
@@ -1127,17 +1142,23 @@ def create_app(
         return RedirectResponse("/", status_code=303)
 
     @app.post("/settings/thresholds/tests")
-    def use_test_results(background: BackgroundTasks):
+    def use_test_results(request: Request, background: BackgroundTasks):
         """Use the thresholds read from the latest test week's synced tests (`threshold_tests`)."""
         current = store.settings()
         results = threshold_tests.latest(store, season(current), today())
         values = results.new_for(current) if results else {}
         if values:
             update = {**values, "thresholds_updated": today(), **history_update(current, values, today())}
-            store.save_settings(current.model_copy(update=update))
-            n = after_settings_change(store, today(), runner.now(), old=current, later=background.add_task)
-            return RedirectResponse(f"/settings?saved=true{'' if n else '&replanned=0'}#thresholds", status_code=303)
-        return RedirectResponse("/settings?saved=true#thresholds", status_code=303)
+            try:
+                n = save_and_replan(
+                    store, current, current.model_copy(update=update), today(), runner.now(), later=background.add_task
+                )
+            except NotApplied:
+                return render_settings(request, error=NOT_APPLIED)
+            return RedirectResponse(
+                f"/settings?saved=true{'' if n else '&replanned=0'}&section=thresholds#thresholds", status_code=303
+            )
+        return RedirectResponse("/settings?saved=true&section=thresholds#thresholds", status_code=303)
 
     @app.post("/settings")
     async def save_settings(request: Request, background: BackgroundTasks):
@@ -1155,10 +1176,17 @@ def create_app(
         except (ValueError, ValidationError, KeyError, GeocodingError) as e:
             problem = form_refill.Problem(_message(e), section="training")
             return render_settings(request, error=_message(e), posted=form, problem=problem)
-        store.save_settings(settings)
-        # The next weeks re-plan now; the rest of the season after the page is back (`service.replan_rest`).
-        n = after_settings_change(store, today(), runner.now(), old=current, later=background.add_task)
-        return RedirectResponse("/settings?saved=true" if n else "/settings?saved=true&replanned=0", status_code=303)
+        # The next weeks re-plan now; the rest of the season after the page is back (`service.replan_rest`). If they
+        # can't, nothing is saved.
+        section = str(form.get("section") or "")
+        try:
+            n = save_and_replan(store, current, settings, today(), runner.now(), later=background.add_task)
+        except NotApplied:
+            problem = form_refill.Problem(NOT_APPLIED, section=section if section in SAVE_SECTIONS else "training")
+            return render_settings(request, error=NOT_APPLIED, posted=form, problem=problem)
+        # Back to the section whose Save was pressed, its Saved message beside that Save (focus starts there).
+        to = f"&section={section}#{section}" if section in SAVE_SECTIONS else ""
+        return RedirectResponse(f"/settings?saved=true{'' if n else '&replanned=0'}{to}", status_code=303)
 
     @app.get("/api/split")
     def split_preview(request: Request) -> JSONResponse:
@@ -1192,6 +1220,12 @@ def create_app(
 
     return app
 
+
+# A settings save whose re-plan failed (`service.save_and_replan`): nothing was saved.
+NOT_APPLIED = (
+    "the plan couldn't be re-made with this change, so your settings and weeks stay as they were. "
+    "Try again in a minute, or change something else first."
+)
 
 MAIN_TABS = (
     ("today", "Today", "/today", "today"),
@@ -1412,7 +1446,7 @@ def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict) 
                 start = _editor_clock(form, f"w_{i}_block_start", where)
                 end = _editor_clock(form, f"w_{i}_block_end", where)
                 if end <= start:
-                    raise FieldError(f"{where}: blocked time ends after it starts.", f"w_{i}_block_end")
+                    raise FieldError(f"{where}: blocked time has to end after it starts.", f"w_{i}_block_end")
                 blocks.append((start, end))
         i += 1
     if str(form.get("new_start") or "").strip() or str(form.get("new_end") or "").strip():
@@ -1470,7 +1504,7 @@ def _editor_window(form: dict, row: str, where: str) -> Window:
     start = clock(_editor_clock(form, f"{row}_start", where))
     end = clock(_editor_clock(form, f"{row}_end", where))
     if end <= start:
-        raise FieldError(f"{where}: a window ends after it starts.", f"{row}_end")
+        raise FieldError(f"{where}: a window has to end after it starts.", f"{row}_end")
     name = str(form.get(f"{row}_name") or "").strip() or (
         "Morning" if start.hour < 11 else "Midday" if start.hour < 15 else "Evening"
     )
@@ -1970,8 +2004,20 @@ def starting_note(settings: Settings, weeks: list) -> str | None:
         # Prep eases in below the figure: say so, so no week seems to ignore it.
         note += f" Prep eases in at {first.hours:g} h in week {first.number}"
         note += f" and builds to {lo:g} h." if start >= lo else "."
+    run = measured_running(settings)
+    ramped = [w for w in weeks if w.run_hours is not None]
+    if start >= lo and run is not None and ramped:
+        # Running ramps from the athlete's own running even when the week starts in the hours range.
+        note += f" Running builds from your {hours_minutes(round(run * 60))} a week by up to"
+        note += f" {round(RUN_RAMP_PER_WEEK * 100)}% a week"
+        loading = [w for w in weeks if not (w.recovery or w.race_week or w.phase is Phase.TAPER)]
+        caught = next((w for w in loading if w.index > ramped[-1].index), None)
+        note += f", reaching its share of the week in week {caught.number}." if caught else "."
     if start < lo:
-        note += f" Running builds by up to {round(RUN_RAMP_PER_WEEK * 100)}% a week"
+        note += " Running builds"
+        if run is not None:
+            note += f" from your {hours_minutes(round(run * 60))} a week"
+        note += f" by up to {round(RUN_RAMP_PER_WEEK * 100)}% a week"
         note += f" and the whole week by up to {round(RAMP_PER_WEEK * 100)}%"
         # The ramp runs from the plan's first week through its finished weeks, unless the figure was measured after
         # the plan started: then it runs from the week it was measured for.
@@ -2194,7 +2240,7 @@ def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
             update[name] = kind(form[name])
     if "body_weight" in form:
         weight = form["body_weight"].strip()
-        update["body_weight_kg"] = _number(form, "body_weight", what="a weight") if weight else None
+        update["body_weight_kg"] = _number(form, "body_weight", setting="Settings.body_weight_kg") if weight else None
     return update
 
 
@@ -2267,10 +2313,8 @@ MONTHS = [
 
 
 def _message(e: Exception) -> str:
-    """One line for the athlete: a validation error's own message, not Pydantic's heading."""
-    if isinstance(e, ValidationError) and e.errors():
-        return e.errors()[0]["msg"].removeprefix("Value error, ")
-    return str(e).splitlines()[0]
+    """One line for the athlete, in the app's words: the field and what it takes (`form_refill.in_words`)."""
+    return form_refill.in_words(e)
 
 
 def _short(e: Exception) -> str:
@@ -2312,25 +2356,31 @@ def _date(form, name: str) -> date | None:
         raise FieldError(f"{text} is not a date.", name) from e
 
 
-def _number(form, name: str, default: float | None = None, what: str = "a number") -> float:
-    """The field `name` as a number; empty gives `default`, or is refused without one."""
+def _number(form, name: str, default: float | None = None, what: str = "a number", setting: str | None = None) -> float:
+    """The field `name` as a number; empty gives `default`, or is refused without one. With `setting`
+    ("Settings.body_weight_kg"), the refusal names it and its range."""
     text = str(form.get(name) or "").strip()
     if not text and default is not None:
         return default
     try:
         return float(text.replace(",", "."))
     except ValueError as e:
+        if setting:
+            raise FieldError(form_refill.not_a_number(setting), name) from e
         raise FieldError(f"{text} is not {what}." if text else f"Give {what} here.", name) from e
 
 
-def _whole(form, name: str, default: int | None = None) -> int:
-    """The field `name` as a whole number; empty gives `default`, or is refused without one."""
+def _whole(form, name: str, default: int | None = None, setting: str | None = None) -> int:
+    """The field `name` as a whole number; empty gives `default`, or is refused without one. With `setting`, the
+    refusal names it and its range."""
     text = str(form.get(name) or "").strip()
     if not text and default is not None:
         return default
     try:
         return int(text)
     except ValueError as e:
+        if setting:
+            raise FieldError(form_refill.not_a_number(setting, whole=True), name) from e
         raise FieldError(f"{text} is not a whole number." if text else "Give a whole number here.", name) from e
 
 
@@ -2427,6 +2477,18 @@ def _values(form, name: str) -> list:
     return [value] if isinstance(value, str) else list(value)
 
 
+# The Settings sections with a Save, by id, and the name each Save button carries ("Save Race").
+SAVE_SECTIONS = {
+    "race": "Race",
+    "training": "Hours and sports",
+    "thresholds": "Thresholds and zones",
+    "strength": "Strength",
+    "routine": "Weekly routine",
+    "facilities": "Facilities and equipment",
+    "location": "Location and units",
+    "rules": "Rules",
+}
+
 # The section of the Settings page and the form field of each setting, for an error about a whole setting.
 SETTING_SECTIONS = {
     "race": ("race_name", "race_type", "race_date", "custom_legs_km", "goal_seconds"),
@@ -2473,7 +2535,10 @@ def settings_from_form(
         race["goal_seconds"] = parse_goal(form.get("goal_time", ""))
 
     with form.section("training"):
-        min_hours, max_hours = _number(form, "min_hours"), _number(form, "max_hours")
+        min_hours, max_hours = (
+            _number(form, "min_hours", setting="Settings.min_hours"),
+            _number(form, "max_hours", setting="Settings.max_hours"),
+        )
         if kind != current.race_type:
             # Hours the athlete left at the old distance's suggestion follow the new distance.
             old = race_type(current).hours
@@ -2492,7 +2557,9 @@ def settings_from_form(
 
     with form.section("strength"):
         strength = {
-            "strength_sessions": _whole(form, "strength_sessions", current.strength_sessions),
+            "strength_sessions": _whole(
+                form, "strength_sessions", current.strength_sessions, "Settings.strength_sessions"
+            ),
             "strength_split": StrengthSplit(form.get("strength_split") or current.strength_split),
             "strength_fixed": "strength_fixed" in form if "strength_fixed_shown" in form else current.strength_fixed,
         }
@@ -2501,8 +2568,12 @@ def settings_from_form(
         routine = {
             "routine": routine_from_form(current.routine, form) or current.routine,
             "commute": commute_from_form(current, form),
-            "max_sessions_per_day": _whole(form, "max_sessions_per_day", current.max_sessions_per_day),
-            "changeover_minutes": _whole(form, "changeover_minutes", current.changeover_minutes),
+            "max_sessions_per_day": _whole(
+                form, "max_sessions_per_day", current.max_sessions_per_day, "Settings.max_sessions_per_day"
+            ),
+            "changeover_minutes": _whole(
+                form, "changeover_minutes", current.changeover_minutes, "Settings.changeover_minutes"
+            ),
         }
 
     with form.section("facilities"):
@@ -2574,7 +2645,7 @@ def starting_override_from_form(current: Settings, form) -> float | None:
     if "starting_hours_override" not in form:
         return current.starting_hours_override
     value = form["starting_hours_override"].strip()
-    return _number(form, "starting_hours_override", what="a number of hours") if value else None
+    return _number(form, "starting_hours_override", setting="Settings.starting_hours_override") if value else None
 
 
 THRESHOLD_FIELDS = ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m")
@@ -2920,7 +2991,7 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
                     name=form[f"{prefix}_name"],
                     intensity=ActivityIntensity(form[f"{prefix}_intensity"]),
                     legs=f"{prefix}_legs" in form,
-                    minutes=_whole(form, f"{prefix}_minutes"),
+                    minutes=_whole(form, f"{prefix}_minutes", setting="OtherActivity.minutes"),
                     times=times(prefix),
                 )
             )
@@ -2931,7 +3002,7 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
                 name=form["act_new_name"],
                 intensity=ActivityIntensity(form.get("act_new_intensity") or "moderate"),
                 legs="act_new_legs" in form,
-                minutes=_whole(form, "act_new_minutes", 60),
+                minutes=_whole(form, "act_new_minutes", 60, "OtherActivity.minutes"),
                 times=times("act_new"),
             )
         )

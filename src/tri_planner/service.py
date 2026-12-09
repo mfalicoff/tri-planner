@@ -490,6 +490,40 @@ def after_settings_change(
     return len(weeks)
 
 
+class NotApplied(Exception):
+    """A settings save whose re-plan failed: the settings and the weeks went back to how they were."""
+
+
+def save_and_replan(
+    store: Store, old: Settings, new: Settings, today: date, now: datetime | None = None, later=None
+) -> int:
+    """Store ``new`` and re-plan the weeks it changes (`after_settings_change`), or nothing at all: if a week fails
+    to solve, the settings, every week already re-solved and the background re-plan go back to how they were, and
+    `NotApplied` is raised. A save never leaves settings stored with weeks solved for the old ones. Returns how many
+    weeks it re-solves."""
+    with _solving:
+        schedules = store.schedules()
+        state = _replans.setdefault(store, _Replan())
+        latest, pending = state.latest, set(state.pending)
+        store.save_settings(new)
+        try:
+            return after_settings_change(store, today, now, old=old, later=later)
+        except Exception as e:
+            log.exception("Re-planning after a settings change failed: the change is undone")
+            store.save_settings(old)
+            for monday, schedule in store.schedules().items():
+                if monday not in schedules:
+                    store.delete_schedule(monday)
+                elif schedule != schedules[monday]:
+                    store.save_schedule(schedules[monday])
+            state.latest, state.pending = latest, pending
+            if pending and later is not None:
+                # The earlier save's background re-plan stopped when this one started: it picks up again.
+                state.latest = generation = next(_generation)
+                later(replan_rest, store, sorted(pending), today, now, generation)
+            raise NotApplied(str(e)) from e
+
+
 def replan_rest(store: Store, mondays: list[date], today: date, now: datetime | None, generation: int) -> None:
     """Re-solve the rest of the season after a settings save, in order. A later save takes over: this one stops, and
     the later one re-solves from its own first week on."""

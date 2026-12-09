@@ -287,12 +287,15 @@ def test_steps_check_their_answers(client):
 
 
 def test_activities_are_added_and_removed_in_step_6(client):
+    # Add and Remove come back to the list, not the top of the page: focus starts at the activity added, or at
+    # Add an activity when none is left.
     r = client.post("/setup/6", data={**STEPS[6], "go": "stay"}, follow_redirects=False)
-    assert r.headers["location"] == "/setup/6"
+    assert r.headers["location"] == "/setup/6#act-0"
     page = client.get("/setup/6").text
     assert "Hockey game" in page and "Tue 19:30" in page
+    assert 'id="act-0"' in page and 'aria-label="Remove Hockey game"' in page
     r = client.post("/setup/6", data={"act_0_intensity": "hard", "remove": "0"}, follow_redirects=False)
-    assert r.headers["location"] == "/setup/6"
+    assert r.headers["location"] == "/setup/6#act-new"
     assert "Hockey game" not in client.get("/setup/6").text
 
 
@@ -377,7 +380,7 @@ def test_picking_a_pattern_replaces_the_windows(client):
 
 def test_a_window_that_ends_before_it_starts_is_refused_in_step_4(client):
     r = client.post("/setup/4", data={**STEPS[4], "rt_wd_0_end": "5:00"})
-    assert r.status_code == 400 and "Weekdays: a window ends after it starts" in r.text
+    assert r.status_code == 400 and "Weekdays: a window has to end after it starts" in r.text
 
 
 def test_a_rejected_step_4_keeps_every_time_typed_with_the_error_at_its_field(client):
@@ -931,3 +934,31 @@ def test_the_split_shown_is_the_one_the_plan_starts_with():
     short = Settings(race_type="sprint", plan_start=date(2027, 3, 1), race_date=date(2027, 5, 9))
     assert season(short)[0].phase.value == "Build"
     assert first_split(short) == (SplitGroup.BUILD, "Build")
+
+
+@pytest.mark.parametrize(
+    ("step", "change", "field", "message"),
+    [
+        (3, {"strength_sessions": "1.5"}, "strength_sessions", "Strength sessions: a whole number from 0 to 6."),
+        (3, {"strength_sessions": "99"}, "strength_sessions", "Strength sessions: a whole number from 0 to 6."),
+        (3, {"strength_sessions": "-1"}, "strength_sessions", "Strength sessions: a whole number from 0 to 6."),
+        (2, {"min_hours": "0", "max_hours": "0"}, "min_hours", "Hours a week: 3 to 30 h."),
+        (2, {"min_hours": "-1", "max_hours": "0"}, "min_hours", "Hours a week: 3 to 30 h."),
+        (2, {"min_hours": "x"}, "min_hours", "Hours a week: 3 to 30 h."),
+        (2, {"plan_start": "soon"}, "plan_start", "Training start: write a date, for example 2027-06-13."),
+        (1, {"race_date": "June"}, "race_date", "Race date: write a date, for example 2027-06-13."),
+        (1, {"race_type": "custom", "custom_swim_km": "far"}, "custom_swim_km", "Swim distance: a number of km."),
+        (7, {"body_weight": "0"}, "body_weight", "Body weight: 20 to 300 kg."),
+        (7, {"body_weight": "500"}, "body_weight", "Body weight: 20 to 300 kg."),
+        (6, {"act_new_minutes": "5"}, "act_new_minutes", "Usual length: a whole number from 15 to 600 min."),
+    ],
+)
+def test_a_refused_answer_is_in_the_apps_words_next_to_its_field(client, step, change, field, message):
+    # Never Python's or Pydantic's words ("invalid literal for int()", "Input should be ..."): the field, and the
+    # range it takes.
+    r = client.post(f"/setup/{step}", data={**STEPS[step], **change})
+    assert r.status_code == 400
+    assert "Input should" not in r.text and "invalid literal" not in r.text and "isoformat" not in r.text
+    error = re.search(r'<span class="error" id="form-error">.*?</i>(.*?)</span>', r.text)
+    assert error and error.group(1).replace("&#39;", "'") == message
+    assert re.search(rf'name="{field}"[^>]*aria-invalid="true"|aria-invalid="true"[^>]*name="{field}"', r.text)

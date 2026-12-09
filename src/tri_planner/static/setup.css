@@ -99,3 +99,11 @@ details.activity[open] .when-closed, details.activity:not([open]) .when-open { d
 details.activity:not([open]) { gap: 0; }
 /* An open activity's rows sit inside the details' content box: space them as the card's rows. */
 details.activity[open]::details-content { display: flex; flex-direction: column; gap: var(--s3); }
+
+/* A small phone (360 px): step 4's window rows close up and wrap, so a row with its error fits. At 390 px and up
+   the page stays as designed. */
+@media (max-width: 380px) {
+  .win-row { flex-wrap: wrap; gap: var(--s2); }
+  .win-row .input.time { width: 4.5em; }
+  .win-row .error { flex-basis: 100%; }
+}
