@@ -725,15 +725,12 @@ def test_menu_buttons_are_named_for_what_they_open(client):
     assert "'s menu\"" not in week
 
 
-def test_an_activity_counts_as_a_sport_from_settings(client):
+def test_saving_settings_keeps_what_an_activity_counts_as(client):
+    store = client.app.state.store
+    s = store.settings()
+    store.save_settings(s.model_copy(update={"activities": [s.activities[0].model_copy(update={"sport": "bike"})]}))
     form = _settings_form(client)
-    form.update({"act_new_name": "Swim squad", "act_new_intensity": "moderate", "act_new_minutes": "75"})
-    form.update({"act_new_sport": "swim", "act_new_newtime_weekday": "1", "act_new_newtime_start": "05:30"})
+    assert "act_0_sport" not in form
     r = client.post("/settings", data=form)
-    assert "Saved." in r.text and "Counts as a swim" in r.text
-    s = client.app.state.store.settings()
-    assert [(a.name, a.sport) for a in s.activities][-1] == ("Swim squad", "swim")
-    assert all(a.sport is None for a in s.activities[:-1])
-    # The Week page says what it counts as, and its hours count it.
-    week = client.get("/week/2027-01-11").text
-    assert "Counts as a swim" in week
+    assert "Saved." in r.text
+    assert store.settings().activities[0].sport == "bike"

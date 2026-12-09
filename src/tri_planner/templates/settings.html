@@ -235,8 +235,6 @@
             <label>Intensity <select name="{{ p }}_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v == a.intensity %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
             <label>Usual length (min) <input type="number" min="15" max="600" step="5" name="{{ p }}_minutes" value="{{ a.minutes }}"></label>
             <label class="check"><input type="checkbox" name="{{ p }}_legs"{% if a.legs %} checked{% endif %}> Loads legs (never the day before a long session)</label>
-            <label>Counts as <select name="{{ p }}_sport">{% for v, label in activity_sports %}<option value="{{ v }}"{% if v == (a.sport.value if a.sport else "") %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-            <span class="hint small muted">A session of that sport at its length and intensity: it counts toward the week's hours of that sport, and the plan's other sessions fit around it. As long as the week's long session, it counts as the long session.</span>
             <div class="act-times">
               <span class="small muted">Usual times</span>
               {% for t in a.times %}
@@ -256,7 +254,6 @@
           </div>
         </details>
         <div class="cluster">
-          {% if a.sport %}<span class="badge badge-sport s-{{ a.sport.value }}"><i class="i i-{{ a.sport.value }}" aria-hidden="true"></i>Counts as {{ counts_as[a.sport.value] }}</span>{% endif %}
           {% if a.intensity.value == "hard" %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>
           {% elif a.intensity.value == "moderate" %}<span class="badge badge-moderate">Moderate</span>
           {% else %}<span class="badge">Easy</span>{% endif %}
@@ -280,7 +277,6 @@
         <label>Intensity <select name="act_new_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v.value == "moderate" %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
         <label>Usual length (min) <input type="number" min="15" max="600" step="5" name="act_new_minutes" value="60"></label>
         <label class="check"><input type="checkbox" name="act_new_legs"> Loads legs (never the day before a long session)</label>
-        <label>Counts as <select name="act_new_sport">{% for v, label in activity_sports %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label>
         <div class="row">
           <select name="act_new_newtime_weekday" aria-label="Usual day"><option value="">No usual time</option>{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
           <input class="input time" type="time" name="act_new_newtime_start" value="18:00" aria-label="Start time">

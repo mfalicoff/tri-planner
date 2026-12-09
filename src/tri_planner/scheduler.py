@@ -1861,8 +1861,8 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
     for f in race_eve_events(settings, schedule):
         why = "hard and tires the legs" if f.hard and f.legs else "hard" if f.hard else "tires the legs"
         notes.append(
-            f"{f.label} on {DAY_NAMES[f.day]} is the day before the race, and {why}: skip it this week to race on"
-            " fresh legs."
+            f"{f.label} on {DAY_NAMES[f.day]} is the day before the race, and {why}: remove it for this week under"
+            " Other activities this week to race on fresh legs."
         )
     tests = {p.day: p for p in schedule.placements if p.session.test}
     for s in schedule.dropped:
@@ -1879,7 +1879,10 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
             notes.append(f"Dropped: {s.name} ({s.minutes} min): {why}.")
             continue
         if (f := blocking_event(schedule, s.id)) is not None:
-            notes.append(f"Dropped: {s.name} ({s.minutes} min): {blocked_words(f)}.")
+            notes.append(
+                f"Dropped: {s.name} ({s.minutes} min): {blocked_words(f)}. Remove the {f.label} for this week under"
+                " Other activities this week and it comes back."
+            )
             continue
         notes.append(f"Dropped: {s.name} ({s.minutes} min). No window fit it without breaking a rule.")
     for p in schedule.placements:

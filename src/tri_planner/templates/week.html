@@ -35,7 +35,7 @@
     <strong>This week doesn't fit everything</strong>
     <span>{{ overfull.text }}</span>
     <ul class="tradeoffs">{% for kind, what in overfull.lines %}<li><strong>{{ kind }}:</strong> {{ what }}.</li>{% endfor %}</ul>
-    <div class="banner-actions">{% for k in skips if k.kind == "blocks" %}<form method="post" action="/week/{{ week.start.isoformat() }}/activities/{{ k.index }}/remove"><button class="btn btn-sm">{{ k.label }} this week</button></form>{% endfor %}<a class="btn btn-sm" href="#other-activities">Change other activities</a><a class="btn btn-sm" href="/settings#routine">Add time in Settings</a></div>
+    <div class="banner-actions"><a class="btn btn-sm" href="#other-activities">Change other activities</a><a class="btn btn-sm" href="/settings#routine">Add time in Settings</a></div>
   </div>
 </div>
 {% endif %}

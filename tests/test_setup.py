@@ -962,22 +962,3 @@ def test_a_refused_answer_is_in_the_apps_words_next_to_its_field(client, step, c
     error = re.search(r'<span class="error" id="form-error">.*?</i>(.*?)</span>', r.text)
     assert error and error.group(1).replace("&#39;", "'") == message
     assert re.search(rf'name="{field}"[^>]*aria-invalid="true"|aria-invalid="true"[^>]*name="{field}"', r.text)
-
-
-def test_an_activity_can_count_as_a_sport_in_step_6(client):
-    data = {
-        **STEPS[6],
-        "act_new_name": "Club ride",
-        "act_new_sport": "bike",
-        "act_new_day": "5",
-        "act_new_start": "6:00",
-    }
-    client.post("/setup/6", data={**data, "go": "stay"})
-    page = client.get("/setup/6").text
-    assert 'name="act_0_sport" value="bike" checked' in page and "Counts as" in page
-    assert "badge-sport s-bike" in page
-    # Nothing, as before, when the athlete leaves it.
-    client.post(
-        "/setup/6", data={"act_0_intensity": "hard", "act_0_day": "5", "act_0_start": "6:00", "act_0_sport": ""}
-    )
-    assert 'name="act_0_sport" value="" checked' in client.get("/setup/6").text

@@ -140,8 +140,6 @@ from .service import (
     with_starting_volume,
 )
 from .settings import (
-    ACTIVITY_SPORTS,
-    COUNTS_AS,
     DAY_FULL,
     DAY_NAMES,
     ActivityIntensity,
@@ -224,7 +222,7 @@ def create_app(
     app.state.jobs = runner
     add_job_routes(app, runner)
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.globals.update(DAY_NAMES=DAY_NAMES, format_clock=format_clock, COUNTS_AS=COUNTS_AS)
+    templates.env.globals.update(DAY_NAMES=DAY_NAMES, format_clock=format_clock)
     # The key-expiring banner, on every page with the main navigation.
     templates.env.globals["garmin_expiry"] = lambda: garmin.show_expiry_banner(store, today())
     templates.env.globals["main_tabs"] = main_tabs
@@ -598,7 +596,6 @@ def create_app(
                 "no_commute": lambda d: commute_view.no_commute(settings, d),
                 # Sessions a rule made easier carry the outline every change by the app has.
                 "overfull": None if is_past(week, today()) else overfull(schedule, adjusted_week(week, edits)),
-                "skips": [] if is_past(week, today()) else activity_skips(settings, edits, schedule),
                 "made_easier": {c.session for c in edits.active(ChangeKind.EASIER) if c.session},
                 "next_session": next_session(
                     schedule,
@@ -1137,8 +1134,6 @@ def create_app(
                 "split_labels": SPLIT_LABELS,
                 "first_split": first_run.first_split(settings),
                 "intensities": list(ActivityIntensity),
-                "activity_sports": ACTIVITY_SPORTS,
-                "counts_as": COUNTS_AS,
                 "months": MONTHS,
                 **sources_context(request, garmin_saved, garmin_error, health_token),
                 "facilities": facility_rows(settings),
@@ -3152,7 +3147,7 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
                     name=form[f"{prefix}_name"],
                     intensity=ActivityIntensity(form[f"{prefix}_intensity"]),
                     legs=f"{prefix}_legs" in form,
-                    sport=form.get(f"{prefix}_sport") or None,
+                    sport=_sport(current, form, prefix),
                     minutes=_whole(form, f"{prefix}_minutes", setting="OtherActivity.minutes"),
                     times=times(prefix),
                 )
@@ -3170,6 +3165,14 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
             )
         )
     return activities
+
+
+def _sport(current: Settings, form, prefix: str) -> str | None:
+    """What an activity counts as: the form's choice, or what it counted as before when the form has no such field."""
+    if f"{prefix}_sport" in form:
+        return form.get(f"{prefix}_sport") or None
+    before = current.activity(str(form.get(f"{prefix}_id")))
+    return before.sport.value if before is not None and before.sport is not None else None
 
 
 def _clock(form, name: str) -> time:
