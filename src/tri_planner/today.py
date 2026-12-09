@@ -227,8 +227,10 @@ def card(
         result=result,
         workout=describe(workout, sport_of_targets, settings, effort),
         metres=_swim_metres(workout, settings, effort) if s.sport is Sport.SWIM else None,
-        forecast=_forecast(settings, forecast, p, monday + timedelta(days=p.day), today),
-        fuel=nutrition.session_fuelling(p.total_minutes, weight, settings) if s.endurance else None,
+        forecast=(f := _forecast(settings, forecast, p, monday + timedelta(days=p.day), today)),
+        fuel=nutrition.session_fuelling(p.total_minutes, weight, settings, f is not None and f.hot)
+        if s.endurance
+        else None,
         part=(part := commute_view.part_at(p, None)),
         whole=commute_view.whole_line(p) if part is not None and part.n == 1 else None,
         log_url=f"/session/{monday.isoformat()}/{s.id}/log",
@@ -264,6 +266,40 @@ class Event:
     # Its clock time: "19:30–21:00".
     times: str | None = None
     start: str = ""
+    # The race on its day: fuelling during it (hot when its hours feel as hot as the heat limit), the pre-race
+    # meal's carbohydrate, and the forecast for its hours.
+    fuel: nutrition.SessionFuelling | None = None
+    pre_race_g: tuple[int, int] | None = None
+    forecast: SessionForecast | None = None
+
+    @property
+    def fuel_line(self) -> str:
+        """The race card's fuel box after its headline: the pre-race meal, drinking and sodium."""
+        f = self.fuel
+        if f is None:
+            return ""
+        meal = ""
+        if self.pre_race_g:
+            meal = f"Eat {nutrition.span(self.pre_race_g)} g carbohydrate 1–4 h before the start. "
+        return f"{meal}{f.advice}{f.sodium}{f.heat}"
+
+
+def race_event(
+    e: FixedEvent,
+    result: Result,
+    settings: Settings,
+    day: date,
+    forecast: Forecast | None,
+    today: date,
+    weight: float | None,
+) -> Event:
+    """The race on its day: fuelling during it, the pre-race meal and the forecast for its hours."""
+    out = event(e, result, settings)
+    out.forecast = session_forecast(settings, forecast, day, e.span, today)
+    hot = out.forecast is not None and out.forecast.hot
+    out.fuel = nutrition.session_fuelling(e.minutes, weight, settings, hot)
+    out.pre_race_g = nutrition.pre_race_g(weight) if weight is not None else None
+    return out
 
 
 def event(e: FixedEvent, result: Result, settings: Settings | None = None) -> Event:
@@ -436,7 +472,13 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
             for p in inside
             if isinstance(p, Placement)
         ]
-        events = [event(f, actuals.event(f), settings) for f in inside if isinstance(f, FixedEvent)]
+        events = [
+            race_event(f, actuals.event(f), settings, today, forecast, today, weight)
+            if f.kind is FixedKind.RACE
+            else event(f, actuals.event(f), settings)
+            for f in inside
+            if isinstance(f, FixedEvent)
+        ]
         slots.append(Slot(f"{window.name} window", str(window), cards, events, at=minute_of(window.start)))
     slots += leg_slots(settings, week.start, schedule, weekday, actuals, forecast, today, weight)
     slots.sort(key=lambda s: s.at)
@@ -481,6 +523,8 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
     view["weight_from_settings"] = nutrition.current_weight(trend, unweighed, today) is None
     fuelled = [c for s in slots for c in s.cards if c.fuel and c.fuel.carbs_total_g]
     view["during_what"] = DURING_WHAT.get(fuelled[0].sport, "training") if len(fuelled) == 1 else "training"
+    if view["fuel"] is not None and view["fuel"].race_day:
+        view["during_what"] = "race"
     if view["fuel"] is not None and not view["fuel"].long_day:
         view["fuel_note"] = nutrition.next_long_note(nutrition.training_by_day(store.schedules().values()), today)
 

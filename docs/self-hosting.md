@@ -236,7 +236,7 @@ workout counts 3 minutes a set.
 ## Weather, and what leaves the server
 
 The weather forecast comes from [Open-Meteo](https://open-meteo.com/), with no key and no account. It moves
-outdoor rides and runs away from rain, storms, strong wind, snow, cold and freezing rain, and at 6 pm re-plans the
+outdoor rides and runs away from rain, storms, strong wind, snow, cold, freezing rain and heat, and at 6 pm re-plans the
 next 3 days if the forecast for a planned outdoor session got worse.
 
 Everything the server sends out:

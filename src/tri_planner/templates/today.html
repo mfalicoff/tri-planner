@@ -23,7 +23,7 @@
 
 {% macro fuel_card(f, note) -%}
 <section class="card" aria-labelledby="fuel-h">
-  <div class="card-head"><h3 id="fuel-h" aria-level="2"><i class="i i-fuel" aria-hidden="true"></i>Fuelling today</h3>{% if f.long_day %}<span class="badge badge-key">Long-session day</span>{% else %}<span class="muted small">at {{ f.weight_kg|round|int }} kg</span>{% endif %}</div>
+  <div class="card-head"><h3 id="fuel-h" aria-level="2"><i class="i i-fuel" aria-hidden="true"></i>Fuelling today</h3>{% if f.long_day %}<span class="badge badge-key">{{ f.badge }}</span>{% else %}<span class="muted small">at {{ f.weight_kg|round|int }} kg</span>{% endif %}</div>
   {% if weight_from_settings and not f.long_day %}
   {#- The weight in Settings, nothing synced (states.html, no-sources): the grams only, and where the weight is from. #}
   <div class="stats">

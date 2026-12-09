@@ -157,7 +157,10 @@ def test_the_seasons_long_day_targets_follow_the_sessions_length(client):
     for day in training:
         t = n.day_targets(training, day, 74)
         around = training[day] + training.get(day + timedelta(days=1), [])
-        assert t.long_day == any(x.long and x.minutes >= n.LONG_DAY_MIN_MINUTES for x in around), day
+        # The race over 90 minutes makes a long day of itself and of its 2 loading days before it.
+        race = training[day] + [x for ahead in (1, 2) for x in training.get(day + timedelta(days=ahead), [])]
+        loading = any(n.loads_for(x) for x in race)
+        assert t.long_day == (loading or any(x.long and x.minutes >= n.LONG_DAY_MIN_MINUTES for x in around)), day
         if not t.long_day and sum(x.minutes for x in training[day]) <= n.VERY_HIGH_MIN_MINUTES:
             assert t.band is not n.VERY_HIGH, day
 

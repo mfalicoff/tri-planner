@@ -538,6 +538,12 @@ def session_ranges(
     return place_ranges(settings, day, span, s.sport, indoor, (away or {}).get(day), body_weight)
 
 
+# A threshold test outdoors weighs the forecast's penalty this many times: a test in heat, wind or rain reads low and
+# sets every zone for the next block too easy (docs/training-science.md, Heat), so it goes to better hours or indoors
+# before any other session would.
+TEST_WEATHER = 2
+
+
 def span_penalty(weather: dict[tuple[int, int], int], day: int, start: int, end: int) -> int:
     """The worst outdoor penalty of the hours ``start``–``end`` (minutes after midnight) touch on a day."""
     if not weather:
@@ -609,7 +615,7 @@ def _window_options(
         # Starts in a row with the same forecast, darkness and time of day are one option.
         groups: list[tuple[tuple[int, int], list[int]]] = []
         for st in starts:
-            pen = 0 if indoor else span_penalty(req.weather, day, st, st + minutes)
+            pen = 0 if indoor else span_penalty(req.weather, day, st, st + minutes) * (TEST_WEATHER if s.test else 1)
             own = 0
             if not indoor and light is not None and dark(light, st, st + minutes):
                 own += p.outdoors_after_dark

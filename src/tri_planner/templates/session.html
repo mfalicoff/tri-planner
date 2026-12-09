@@ -112,7 +112,7 @@
     {% if not (commute and commute.whole) %}{{ workout_card() }}{% endif %}
     {% if c.fuel and c.fuel.card and not c.result.status %}{% set f = c.fuel %}
     <section class="card" aria-labelledby="fuel-h">
-      <div class="card-head"><h3 id="fuel-h"><i class="i i-fuel" aria-hidden="true"></i>Fuelling</h3><span class="badge badge-key">Over 90 min</span></div>
+      <div class="card-head"><h3 id="fuel-h"><i class="i i-fuel" aria-hidden="true"></i>Fuelling</h3><span class="badge badge-key">{{ "Over 90 min" if f.minutes > 90 else "Hot" }}</span></div>
       <div class="stats">
         <div class="stat"><span class="label">During</span><span class="value num">{{ f.carbs_total_g|span }} <small>g carbs</small></span><span class="muted small">{{ f.summary }}</span></div>
         {% if day_targets %}<div class="stat"><span class="label">{{ "Day before and on the day" if day_targets.long_day else "On the day" }}</span><span class="value num">{{ day_targets.carbs_g|span }} <small>g carbs</small></span><span class="muted small">{{ day_targets.carbs_per_kg }}</span></div>{% endif %}
