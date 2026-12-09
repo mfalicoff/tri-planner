@@ -258,6 +258,66 @@
 </div>
 </section>
 
+<section class="state" data-state="step-3-running" data-title="Setup step 3: running limited after an injury">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span><span></span><span></span><span></span></div>
+  <p class="eyebrow">Step 3 of 7 · Sports and strength</p>
+  <h1>Which sports need the most work?</h1>
+  <p class="lead">Weaker sports get a bigger share of the week.</p>
+  <div class="card">
+      <div class="field"><span class="label">Weaker sports <span class="muted">(any)</span></span>
+        <div class="chips"><span class="chip" aria-checked="true"><i class="i i-swim"></i>Swim</span><span class="chip" aria-checked="true"><i class="i i-bike"></i>Bike</span><span class="chip"><i class="i i-run"></i>Run</span><span class="chip">None</span></div>
+      </div>
+      <div class="field"><span class="label">Your split in Base</span>
+        <div class="split-bar"><span class="s-swim" style="flex: 24">Swim 24%</span><span class="s-bike" style="flex: 58">Bike 58%</span><span class="s-run" style="flex: 18">Run 18%</span></div>
+      </div>
+      <div class="field"><span class="label">Running</span>
+        <div class="seg seg-wide" role="radiogroup"><span>Normal</span><span aria-checked="true">Limited, back from injury</span></div>
+        <span class="hint">Every run is easy run-walk. No run test and no hard runs until you switch back in Settings.</span>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label for="s3-longest">Longest run now</label><div class="input-group"><input class="input short" id="s3-longest" value="20"><span class="unit">min</span></div><span class="hint">Grows about 10% a week.</span></div>
+        <div class="field"><span class="label">Run-walk</span><div class="cluster"><div class="input-group"><input class="input short" value="4" aria-label="Minutes running"><span class="unit">min run</span></div><div class="input-group"><input class="input short" value="1" aria-label="Minutes walking"><span class="unit">min walk</span></div></div></div>
+      </div>
+      <hr>
+      <div class="form-grid">
+        <div class="field"><span class="label">Strength sessions a week</span><div class="stepper"><span><i class="i i-minus"></i></span><span class="value">3</span><span><i class="i i-plus"></i></span></div></div>
+        <div class="field"><span class="label">Strength split</span><div class="seg"><span aria-checked="true">Full body</span><span>Upper / lower</span><span>Push / pull / legs</span></div></div>
+      </div>
+  </div>
+</main>
+<footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
+</div>
+</section>
+
+<section class="state" data-state="step-5-days" data-title="Setup step 5: a pool open some days, no gym, home training hours">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span><span></span></div>
+  <p class="eyebrow">Step 5 of 7 · Facilities</p>
+  <h1>Where can you train?</h1>
+  <p class="lead">Swims only go when the pool is open. Indoor runs need a track, a gym or a treadmill.</p>
+  <div class="card">
+      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-pool"></i> Pool</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Weekdays</span><input class="input" value="Mon, Wed, Fri 6:00–7:30"></div><div class="input-group"><span class="unit">Weekends</span><input class="input" value="Sat 8:00–10:00"></div><span class="small muted">Name the days when it isn't open every day. Days not named are closed.</span></div>
+      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-indoor"></i> Gym</span><span class="switch"></span></div><span class="small muted">No gym: strength sessions are body weight at home.</span></div>
+      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-run"></i> Indoor track</span><span class="switch"></span></div></div>
+      <h4 style="margin-top: var(--s2)">At home</h4>
+      <div class="switch-row"><span>Indoor bike trainer</span><span class="switch" aria-checked="true"></span></div>
+      <div class="switch-row"><span>Treadmill</span><span class="switch" aria-checked="true"></span></div>
+      <div class="field"><span class="label">Home training hours <span class="muted">(optional)</span></span>
+        <div class="input-group"><span class="unit">Weekdays</span><input class="input" value="7:00–21:00"></div>
+        <div class="input-group"><span class="unit">Weekends</span><input class="input" value="8:00–21:00"></div>
+        <span class="hint">For quiet hours: the trainer and treadmill are only used inside these hours. Empty: any time.</span>
+      </div>
+  </div>
+</main>
+<footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
+</div>
+</section>
+
 <script>
   // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
   const only = new URLSearchParams(location.search).get("state");

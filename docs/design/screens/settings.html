@@ -86,6 +86,9 @@
   .box { width: 22px; height: 22px; flex: none; border-radius: 6px; border: 2px solid var(--line-strong); display: inline-flex; align-items: center; justify-content: center; color: var(--on-accent); --icon: 16px; }
   .box[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
   .sport-time .input.short { width: 4em; }
+  /* Opening hours typed as text, with day names when a place is open some days only. */
+  .table .input.hours { width: 100%; min-width: 9em; }
+  .input-group .input.hours { width: 11em; min-width: 0; }
 </style>
 </head>
 <body>
@@ -627,6 +630,160 @@
         <div class="form-grid sub">
           <div class="field"><span class="label">Most sessions in a day</span><div class="stepper"><span><i class="i i-minus"></i></span><span class="value">3</span><span><i class="i i-plus"></i></span></div><span class="hint">1 to 4. Other activities count, like a hockey game. A session in parts counts once.</span></div>
           <div class="field"><label for="c-changeover">Changeover</label><div class="input-group"><input class="input short" id="c-changeover" value="10"><span class="unit">min between sessions</span></div><span class="hint">Time to change and get from one place to the next when a window holds two sessions.</span></div>
+        </div>
+        <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="facilities" data-title="Facilities open some days only, no gym, and home training hours">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-current="page" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Settings</h1>
+      <p>Changing a setting re-plans the weeks not done yet. Finished weeks stay as they were.</p>
+    </div>
+    <div class="cluster"><a class="btn btn-sm" href="setup.html"><i class="i i-refresh"></i>Run setup again</a><a class="btn btn-sm btn-quiet" href="sign-in.html">Sign out</a></div>
+  </div>
+
+  <div class="settings-layout">
+    <nav class="side-nav" aria-label="Settings sections">
+      <ul>
+        <li class="group">Plan</li>
+        <li><a href="#race">Race</a></li>
+        <li><a href="#training">Hours and sports</a></li>
+        <li><a href="#thresholds">Thresholds and zones</a></li>
+        <li><a href="#strength">Strength</a></li>
+        <li class="group">Your week</li>
+        <li><a href="#routine">Weekly routine</a></li>
+        <li><a href="#facilities" aria-current="true">Facilities and equipment</a></li>
+        <li><a href="#other">Other activities</a></li>
+        <li><a href="#location">Location and units</a></li>
+        <li class="group">Data</li>
+        <li><a href="#sources">Data sources</a></li>
+        <li><a href="#sync">Sync status</a></li>
+        <li><a href="#rules">Rules (Advanced)</a></li>
+        <li><a href="#data">Export and delete</a></li>
+      </ul>
+    </nav>
+
+      <section class="card set" id="facilities-days" aria-labelledby="fd-h">
+        <div class="card-head"><h2 id="fd-h">Facilities and equipment</h2></div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>Place</th><th>Weekdays</th><th>Weekends</th><th></th></tr></thead>
+            <tbody>
+              <tr><td class="strong"><i class="i i-pool"></i> Pool</td><td class="num"><input class="input hours" value="Mon, Wed, Fri 6:00–7:30" aria-label="Pool, weekday hours"></td><td class="num"><input class="input hours" value="Sat 8:00–10:00" aria-label="Pool, weekend hours"></td><td class="num"><button class="btn btn-sm btn-quiet">Cancel</button></td></tr>
+              <tr><td class="strong"><i class="i i-indoor"></i> Gym</td><td class="num">Closed</td><td class="num">Closed</td><td class="num"><button class="btn btn-sm btn-quiet">Edit</button></td></tr>
+              <tr><td class="strong"><i class="i i-run"></i> Indoor track</td><td class="num">Tue, Thu 17:00–21:00</td><td class="num">Closed</td><td class="num"><button class="btn btn-sm btn-quiet">Edit</button></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small muted" style="margin-top: var(--s2)">Write hours like 6:00–8:30, 11:30–13:30. Name the days when a place isn't open every day: Mon, Wed, Fri 6:00–7:30. Days not named are closed. Leave a day group empty when the place is closed then.</p>
+        <p class="small muted" style="margin-top: var(--s3)">No gym: strength sessions are body weight at home, in your windows.</p>
+        <div class="sub">
+          <h4>At home</h4>
+          <div class="switch-row"><span>Indoor bike trainer</span><span class="switch" aria-checked="true" role="switch"></span></div>
+          <div class="switch-row"><span>Treadmill</span><span class="switch" aria-checked="true" role="switch"></span></div>
+          <div class="field" style="margin-top: var(--s3)"><span class="label">Home training hours <span class="muted">(optional)</span></span>
+            <div class="cluster"><div class="input-group"><span class="unit">Weekdays</span><input class="input hours" value="7:00–21:00" aria-label="Home training hours, weekdays"></div><div class="input-group"><span class="unit">Weekends</span><input class="input hours" value="8:00–21:00" aria-label="Home training hours, weekends"></div></div>
+            <span class="hint">When the trainer and treadmill can be used, for quiet hours in an apartment. Sessions on them start and end inside these hours. Empty: any time in your windows.</span>
+          </div>
+          <div class="field" style="margin-top: var(--s3)"><span class="label">Rides go outdoors</span><div class="input-group"><select class="select" style="width: auto"><option>April</option></select><span class="unit">to</span><select class="select" style="width: auto"><option>October</option></select></div><span class="hint">Outside these months, rides default to the trainer.</span></div>
+        </div>
+        <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="running-limit" data-title="Hours and sports with running limited after an injury">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-current="page" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Settings</h1>
+      <p>Changing a setting re-plans the weeks not done yet. Finished weeks stay as they were.</p>
+    </div>
+    <div class="cluster"><a class="btn btn-sm" href="setup.html"><i class="i i-refresh"></i>Run setup again</a><a class="btn btn-sm btn-quiet" href="sign-in.html">Sign out</a></div>
+  </div>
+
+  <div class="settings-layout">
+    <nav class="side-nav" aria-label="Settings sections">
+      <ul>
+        <li class="group">Plan</li>
+        <li><a href="#race">Race</a></li>
+        <li><a href="#training" aria-current="true">Hours and sports</a></li>
+        <li><a href="#thresholds">Thresholds and zones</a></li>
+        <li><a href="#strength">Strength</a></li>
+        <li class="group">Your week</li>
+        <li><a href="#routine">Weekly routine</a></li>
+        <li><a href="#facilities">Facilities and equipment</a></li>
+        <li><a href="#other">Other activities</a></li>
+        <li><a href="#location">Location and units</a></li>
+        <li class="group">Data</li>
+        <li><a href="#sources">Data sources</a></li>
+        <li><a href="#sync">Sync status</a></li>
+        <li><a href="#rules">Rules (Advanced)</a></li>
+        <li><a href="#data">Export and delete</a></li>
+      </ul>
+    </nav>
+
+      <section class="card set" id="training-limited" aria-labelledby="tl-h">
+        <div class="card-head"><h2 id="tl-h">Hours and sports</h2></div>
+        <div class="form-grid">
+          <div class="field"><label for="tl-start">Training starts</label><input class="input" id="tl-start" value="2026-11-30"><span class="hint">6 to 52 weeks before the race. This plan: 28 weeks.</span></div>
+          <div class="field"><span class="label">Weekly hours</span>
+            <div class="input-group"><input class="input short" value="10"><span class="unit">to</span><input class="input short" value="15"><span class="unit">hours</span></div>
+            <span class="hint">Suggested for a 70.3: 8–14 hours. Strength is not counted.</span>
+          </div>
+          <div class="field full"><span class="label">Resulting phases</span>
+            <div class="phase-preview">
+              <span style="flex: 4"><strong>Prep</strong>4 wk</span><span style="flex: 12"><strong>Base</strong>12 wk</span><span style="flex: 8"><strong>Build</strong>8 wk</span><span style="flex: 2"><strong>Peak</strong>2</span><span style="flex: 2"><strong>Taper</strong>2</span>
+            </div>
+          </div>
+          <div class="field full"><span class="label">Weaker sports</span>
+            <div class="chips" role="group"><span class="chip" aria-checked="true"><i class="i i-swim"></i>Swim</span><span class="chip" aria-checked="true"><i class="i i-bike"></i>Bike</span><span class="chip"><i class="i i-run"></i>Run</span><span class="chip">None</span></div>
+            <span class="hint">Weaker sports get more of the week. The split below follows from this and the race distance.</span>
+          </div>
+          <div class="field full"><span class="label">Running</span>
+            <div class="seg" role="radiogroup"><span>Normal</span><span aria-checked="true">Limited, back from injury</span></div>
+            <span class="hint">Every run is easy run-walk, written as intervals for your watch. No run test, no race-pace or hard runs; the time they would take goes to the bike. Switch back to Normal when you run without pain.</span>
+          </div>
+          <div class="field"><label for="tl-longest">Longest run now</label><div class="input-group"><input class="input short" id="tl-longest" value="20"><span class="unit">min</span></div><span class="hint">Grows about 10% a week from here: 29 min by week 17.</span></div>
+          <div class="field"><span class="label">Run-walk</span><div class="cluster"><div class="input-group"><input class="input short" value="4" aria-label="Minutes running"><span class="unit">min run</span></div><div class="input-group"><input class="input short" value="1" aria-label="Minutes walking"><span class="unit">min walk</span></div></div><span class="hint">Repeated through each run: 4 × (4 min run, 1 min walk) in 20 minutes.</span></div>
+          <div class="field full"><span class="label">Sport split, Base</span>
+            <div class="split-bar"><span class="s-swim" style="flex: 24">Swim 24%</span><span class="s-bike" style="flex: 58">Bike 58%</span><span class="s-run" style="flex: 18">Run 18%</span></div>
+            <span class="hint">Running's share follows the longest run while running is limited.</span>
+          </div>
         </div>
         <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
       </section>
