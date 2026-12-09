@@ -23,7 +23,9 @@
 The run was done in a real browser (Playwright on Chromium) on throwaway instances with synthetic data only.
 Screenshots and scripts are in [`persona-2026-12-08-loop2/`](persona-2026-12-08-loop2/).
 
-The run was against master at `023c273` (with #103 and #104 merged).
+The run was against master at `023c273` (with #103 and #104 merged). After #106 (Settings saves re-plan less, the rest
+in the background) and #107 (logging a session by hand) merged, the crash ([MAZ-424]) and the save times were checked
+again on `9045463`.
 
 ## How it was run
 
@@ -79,7 +81,7 @@ What this athlete runs into:
 | Cosmetic | 1 | [MAZ-429] |
 
 Evidence added to [MAZ-390] (a test week "85 min over its 3.58333 h"), [MAZ-423] ("Invalid isoformat string:
-'12027-02-02'"), [MAZ-409] (saves still 4–20 s with no progress shown) and [MAZ-407] (re-test, below).
+'12027-02-02'"), [MAZ-409] (save times before and after #106, still no progress shown) and [MAZ-407] (re-test, below).
 
 ### Issues filed
 
@@ -110,6 +112,7 @@ Each was checked against every open Tri Planner issue (to MAZ-423) and the fixes
 | MAZ-404, evening re-plan | #104 | **Fixed** | Tuesday 18:00, snow forecast Friday 15:05–15:30 and a red day: only Friday's easy run moved (indoors), with the row "Friday: Easy run moved indoors · Heavy snow forecast"; nothing moved onto the day after the red day. |
 | MAZ-399, starting fitness | #104 | **Not contradicted** | Set up on a Sunday and on a Monday: 6.1 h measured, matching the seeded 6.1 h. A Tuesday setup wasn't repeated. |
 | MAZ-405, override at the range | #104 | **Fixed** | Override 15 h on a 9–13 h Ironman: "The plan starts from the 15 h a week you set in Settings; your synced training measured 6.1 h. Prep eases in at 8 h in week 1 and builds to 9 h." |
+| MAZ-409, slow saves | #106 | **Faster, no progress shown** | 13.2 s for a race change before #106; 2.5–3.4 s after. The Save button still shows nothing while it runs. |
 | MAZ-403, sodium | #104 | **Fixed** | The 4-hour race rehearsal: "Take about 300–600 mg of sodium an hour, from drinks or salt tabs; more if you're a salty sweater." |
 
 ## What happened, in order
@@ -170,7 +173,8 @@ Each was checked against every open Tri Planner issue (to MAZ-423) and the fixes
 ### Week 4: from the sprint to the Olympic
 
 - Settings › Race by keyboard: Olympic, May 30, goal 3:20 ([32](persona-2026-12-08-loop2/32-settings-race-switch.png)).
-  Saved in **13.2 s** with nothing shown (evidence on [MAZ-409]).
+  Saved in **13.2 s** with nothing shown on `023c273`; on `9045463`, after #106, a race-date save takes 2.7 s and a
+  goal-time save 2.5–3.4 s (evidence on [MAZ-409]).
 - Season: "Week 4 of 24 · Build 21 wk" with no Base ([MAZ-426], [33](persona-2026-12-08-loop2/33-season-after-switch.png));
   a fresh plan for the same race on instance F has Base 10 and Build 8. Finished weeks kept their sessions and marks.
 - Week 4 became a recovery test week: "5.0 h planned of 3.6 h" and "85 min over its 3.58333 h" (evidence on [MAZ-390]).
@@ -183,7 +187,7 @@ Each was checked against every open Tri Planner issue (to MAZ-423) and the fixes
 | January 4 (the start date) | 0 | "Not saved: The race must be after the training start." |
 | January 10 | 1 | "Not saved: Training must start 6 to 52 weeks before the race. This plan would be 1 weeks." ("1 weeks") |
 | January 24 | 3 | The same, "3 weeks" |
-| November 7 | 44 | **500**, stuck until the date is put back ([MAZ-424], [45](persona-2026-12-08-loop2/45-f-500.png), [46](persona-2026-12-08-loop2/46-f-week-after-500.png)) |
+| November 7 | 44 | **500**, stuck until the date is put back; still on `9045463` ([MAZ-424], [45](persona-2026-12-08-loop2/45-f-500.png), [46](persona-2026-12-08-loop2/46-f-week-after-500.png)) |
 
 A fresh setup with the same 44-week race works (Prep 5 weeks, Base 28, Build 8), but "Create my plan" took more than 15
 seconds. Settings shows each refusal twice (already [MAZ-423]).
