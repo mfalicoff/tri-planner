@@ -104,9 +104,9 @@ def test_a_new_away_starts_with_the_usual_windows_removed(client):
     ("change", "name", "message"),
     [
         ({"w_0_end": "25:00"}, "w_0_end", "Wednesday: 25:00 is not a time of day."),
-        ({"w_1_end": "11:00"}, "w_1_end", "Wednesday: a window ends after it starts."),
+        ({"w_1_end": "11:00"}, "w_1_end", "Wednesday: a window has to end after it starts."),
         ({"new_start": "20:00"}, "new_end", "Wednesday: An empty time is not a time of day."),
-        ({"w_2_block_start": "18:00", "w_2_block_end": "17:30"}, "w_2_block_end", "blocked time ends after"),
+        ({"w_2_block_start": "18:00", "w_2_block_end": "17:30"}, "w_2_block_end", "blocked time has to end after"),
         ({"w_0_block_start": "6:30", "w_0_block_end": "7h7h"}, "w_0_block_end", "7h7h is not a time of day"),
     ],
 )
@@ -142,7 +142,7 @@ def test_another_activity_that_cant_be_added_keeps_what_was_typed(client):
 
 def test_blocked_time_that_ends_before_it_starts_keeps_what_was_typed(client):
     r = client.post(f"/week/{MONDAY}/blocked/add", data={"weekday": "4", "start": "19:00", "end": "18:00"})
-    assert r.status_code == 400 and "Blocked time ends after it starts." in r.text
+    assert r.status_code == 400 and "Blocked time has to end after it starts." in r.text
     assert_not_saved(client)
     form = form_html(r.text, "add-blocked")
     assert 'value="19:00"' in field(form, "start") and "invalid" in field(form, "end")
@@ -187,4 +187,4 @@ def test_skipping_the_commute_without_one(client):
 def test_a_refused_change_to_a_day_that_is_over_says_why_at_the_top(client):
     # Monday is over: it has no editor to show the error in.
     r = client.post(f"/week/{MONDAY}/windows/0", data=windows_form(client, 0, w_0_end="5:00"))
-    assert r.status_code == 400 and "Not saved: Monday: a window ends after it starts." in r.text
+    assert r.status_code == 400 and "Not saved: Monday: a window has to end after it starts." in r.text

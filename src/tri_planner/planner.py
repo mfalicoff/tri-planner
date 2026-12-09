@@ -90,7 +90,7 @@ class BlockedTime(BaseModel):
     @model_validator(mode="after")
     def _ends_after_start(self) -> BlockedTime:
         if self.end <= self.start:
-            raise ValueError("Blocked time ends after it starts.")
+            raise ValueError("Blocked time has to end after it starts.")
         return self
 
     @property

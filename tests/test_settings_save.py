@@ -125,3 +125,22 @@ def test_the_page_says_whether_the_weeks_were_re_planned(client):
     page = client.get(r.headers["location"]).text
     assert "The remaining weeks were re-solved." in page
     assert '<script src="/static/save-progress.js" defer></script>' in page
+
+
+def test_a_save_comes_back_to_its_section_with_saved_beside_its_save(client):
+    # Each section's Save names it ("Save Strength") and brings the page back there, so focus isn't lost at the
+    # top; the Saved message is beside that Save, not at the top of the page.
+    page = client.get("/settings").text
+    assert 'name="section" value="strength" aria-label="Save Strength"' in page
+    assert page.count('name="section"') == 8
+    form = _settings_form(client)
+    form.update(strength_sessions="2", section="strength")
+    r = client.post("/settings", data=form, follow_redirects=False)
+    assert r.headers["location"] == "/settings?saved=true&section=strength#strength"
+    page = client.get(r.headers["location"]).text
+    section = page[page.index('id="strength"') : page.index('id="routine"')]
+    assert '<p class="saved-note" role="status">' in section and "Saved." in section
+    assert page.count("Saved. The remaining weeks") + page.count("Saved. Nothing you changed") == 1
+    # An unknown section is ignored.
+    form.update(strength_sessions="3", section="nowhere")
+    assert client.post("/settings", data=form, follow_redirects=False).headers["location"] == "/settings?saved=true"

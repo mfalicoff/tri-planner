@@ -38,8 +38,10 @@
   </nav>
 
 <div class="stack">
-{% if saved %}<p class="notice good" role="status">{{ "Saved. The remaining weeks were re-solved." if replanned else "Saved. Nothing you changed moves a session, so the weeks stay as they were." }}</p>{% endif %}
-{% if error %}<p class="notice bad" role="alert">Not saved: {{ error }}</p>{% endif %}
+{% set saved_text = "Saved. The remaining weeks were re-solved." if replanned else "Saved. Nothing you changed moves a session, so the weeks stay as they were." %}
+{% if saved and not saved_section %}<p class="notice good" role="status">{{ saved_text }}</p>{% endif %}
+{% macro save(section, form=none) %}{% if saved and saved_section == section %}<p class="saved-note" role="status"><i class="i i-check" aria-hidden="true"></i>{{ saved_text }}</p>{% endif %}<button class="btn btn-primary btn-sm"{% if form %} form="{{ form }}"{% endif %} name="section" value="{{ section }}" aria-label="Save {{ save_sections[section] }}">Save</button>{% endmacro %}
+{% if error %}<p class="notice bad" role="alert" id="not-saved">Not saved: {{ error }}</p>{% endif %}
 <form method="post" action="/settings" class="settings" id="settings-form">
   <section class="card set" id="race" aria-labelledby="race-h">
     <div class="card-head"><h2 id="race-h">Race</h2></div>
@@ -63,7 +65,7 @@
       <div class="field"><label for="race-date">Date</label><input class="input" id="race-date" type="date" name="race_date" value="{{ s.race_date.isoformat() }}"></div>
       <div class="field"><label for="race-goal">Goal time <span class="muted">(optional)</span></label><input class="input short" id="race-goal" name="goal_time" placeholder="h:mm:ss" value="{{ format_goal(s.goal_seconds) }}"></div>
     </div>
-    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+    <div class="set-foot">{{ save("race") }}</div>
   </section>
 
   <section class="card set" id="training" aria-labelledby="training-h">
@@ -119,7 +121,7 @@
         </div>
       </details>
     </div>
-    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+    <div class="set-foot">{{ save("training") }}</div>
   </section>
   <script src="/static/phases.js" defer></script>
 
@@ -156,7 +158,7 @@
     {% else %}
     <p class="hint sub">Enter your test results to see your zones. The plan's test weeks hold a CSS swim test, a 20-minute bike test and a 30-minute run test.</p>
     {% endif %}
-    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+    <div class="set-foot">{{ save("thresholds") }}</div>
   </section>
 
   <section class="card set" id="strength" aria-labelledby="str-h">
@@ -176,7 +178,7 @@
         <label class="switch-row"><span>My program is fixed</span><input class="switch" type="checkbox" role="switch" name="strength_fixed"{% if s.strength_fixed %} checked{% endif %}></label>
         <span class="hint">On a test day the plan switches strength to muscles the test doesn't use. With a fixed program it moves the session or drops it instead.</span></div>
     </div>
-    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+    <div class="set-foot">{{ save("strength") }}</div>
   </section>
   <script src="/static/split.js" defer></script>
 
@@ -184,7 +186,7 @@
     <div class="card-head"><h2 id="rt-h">Weekly routine</h2></div>
     <p class="small muted card-lead">The times you can train in a usual week. The plan puts sessions inside these windows, one after another, each with a start time. Each week can still change on the Week page.</p>
     {% include "_routine.html" %}
-    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+    <div class="set-foot">{{ save("routine") }}</div>
   </section>
 
   <section class="card set" id="facilities" aria-labelledby="fac-h">
@@ -200,7 +202,7 @@
             <td class="num" data-label="Weekends"><input class="input hours" name="fac_{{ f.key }}_weekends" value="{{ f.weekends if f.weekends != 'Closed' else '' }}" placeholder="Closed" aria-label="{{ f.name }}, weekend hours"></td>
             <td class="num"><a class="btn btn-sm btn-quiet" href="/settings#facilities">Cancel</a></td></tr>
           {% else %}
-          <tr><td class="strong"><i class="i {{ f.icon }}" aria-hidden="true"></i> {{ f.name }}</td><td class="num" data-label="Weekdays">{{ f.weekdays }}</td><td class="num" data-label="Weekends">{{ f.weekends }}</td><td class="num"><a class="btn btn-sm btn-quiet" href="/settings?edit={{ f.key }}#facilities">Edit</a></td></tr>
+          <tr><td class="strong"><i class="i {{ f.icon }}" aria-hidden="true"></i> {{ f.name }}</td><td class="num" data-label="Weekdays">{{ f.weekdays }}</td><td class="num" data-label="Weekends">{{ f.weekends }}</td><td class="num"><a class="btn btn-sm btn-quiet" href="/settings?edit={{ f.key }}#facilities" aria-label="Edit {{ f.name }}">Edit</a></td></tr>
           {% endif %}
         {% endfor %}
         </tbody>
@@ -214,7 +216,7 @@
       <label class="switch-row"><span>Treadmill</span><input class="switch" type="checkbox" role="switch" name="home_treadmill"{% if s.home_treadmill %} checked{% endif %}></label>
       <div class="field" style="margin-top: var(--s3)"><span class="label" id="outdoor-label">Rides go outdoors</span><div class="input-group" role="group" aria-labelledby="outdoor-label"><select class="select" style="width: auto" name="outdoor_from" aria-label="From">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[0] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select><span class="unit">to</span><select class="select" style="width: auto" name="outdoor_to" aria-label="To">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[1] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></div><span class="hint">Outside these months, rides default to the trainer.</span></div>
     </div>
-    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+    <div class="set-foot">{{ save("facilities") }}</div>
   </section>
 
   <section class="card set" id="other" aria-labelledby="oth-h">
@@ -314,7 +316,7 @@
         </div>
       </details>
     </div>
-    <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+    <div class="set-foot">{{ save("location") }}</div>
   </section>
 
 </form>
@@ -362,7 +364,7 @@
       </table>
     </div>
   </details>
-  <div class="set-foot"><button class="btn btn-sm btn-quiet" form="settings-form" name="rules_reset" value="1">Reset to defaults</button><button class="btn btn-primary btn-sm" form="settings-form">Save</button></div>
+  <div class="set-foot"><button class="btn btn-sm btn-quiet" form="settings-form" name="rules_reset" value="1">Reset to defaults</button>{{ save("rules", "settings-form") }}</div>
 </section>
 {% include "_personal_data.html" %}
 </div>
