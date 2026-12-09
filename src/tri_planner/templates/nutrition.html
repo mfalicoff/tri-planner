@@ -44,7 +44,7 @@
     <section class="card" aria-labelledby="targets-empty">
       <div class="card-head"><h3 id="targets-empty"><i class="i i-fuel"></i>Targets still work</h3></div>
       {% if p.today %}
-      <p class="small">With your weight from Settings ({{ "%g"|format(p.weight_kg) }} kg), the app still shows daily targets on Today and fuelling on long sessions.</p>
+      <p class="small">With your weight from Settings ({{ p.weight_exact }}), the app still shows daily targets on Today and fuelling on long sessions.</p>
       <div class="stats targets">
         <div class="stat"><span class="label">Carbohydrate</span><span class="value num">{{ p.today.carbs_g|span }} <small>g</small></span></div>
         <div class="stat"><span class="label">Protein</span><span class="value num">{{ p.today.protein_g|span }} <small>g</small></span></div>
@@ -154,7 +154,7 @@
     </div>
     {% if p.macros %}
     <section class="card" aria-labelledby="macro-h">
-      <div class="card-head"><h3 id="macro-h">Daily average against targets</h3>{% if p.weight_kg %}<span class="muted small">at {{ "%.0f"|format(p.weight_kg) }} kg</span>{% endif %}</div>
+      <div class="card-head"><h3 id="macro-h">Daily average against targets</h3>{% if p.weight_kg %}<span class="muted small">at {{ p.weight_words }}</span>{% endif %}</div>
       {% for m in p.macros %}
       <div class="macro-row"><span class="strong">{{ m.name }}</span><div class="meter{{ ' band' if m.range }}">{% if m.range %}<span class="range" style="left: {{ m.range[0] }}%; width: {{ m.range[1] }}%"></span>{% endif %}<span class="eaten" style="width: {{ [m.value, 100]|min }}%"></span></div><span class="num">{{ m.text }}</span></div>
       {% endfor %}

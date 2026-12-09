@@ -12,6 +12,7 @@ from tri_planner.scheduler import (
     Schedule,
     _uses,
     at_home,
+    brick_run_outdoors,
     commute_eligible,
     commute_slack,
     minute_of,
@@ -114,6 +115,11 @@ def assert_hard_rules(
         )
         if p.session.sport in (Sport.SWIM, Sport.STRENGTH):
             assert p.indoor
+        # A brick is indoors only when both its parts are: its run off the bike on a treadmill (in the home training
+        # hours), at an open gym or track, or on a treadmill where the athlete is away. Otherwise that run is
+        # outdoors, and says so, so it meets the forecast and the dark.
+        run_out = brick_run_outdoors(settings, away, p.session, p.day, start, p.minutes, p.indoor)
+        assert p.run_outdoors == run_out, f"{name}: its run off the bike is {'out' if run_out else 'in'}doors"
         # The home trainer and treadmill only in the home training hours (an apartment's quiet hours), end included:
         # an indoor run or ride outside them is at a gym or track that is open.
         home = settings.home_on(p.day)
@@ -363,5 +369,11 @@ def assert_weather_replan_rules(schedule: Schedule, before: Schedule, forced: se
             continue
         assert p.session.id in forced, f"{p.session.name} moved though the forecast didn't force it"
         assert p.weather_change, f"{p.session.name} moved with no row in Changes the app made"
+        # The row says what happened: never "indoors" for a session outdoors, nor for a brick whose run is outdoors
+        # without saying the run still is.
+        if "indoors" in p.weather_change:
+            assert p.indoor, f"{p.session.name} is outdoors, but its row says {p.weather_change!r}"
+            if p.run_outdoors:
+                assert "run off the bike still outdoors" in p.weather_change, p.weather_change
         if p.day != last.day and p.session.endurance and p.session.hard:
             assert p.day not in recover, f"{p.session.name} moved onto day {p.day}, after red readiness"

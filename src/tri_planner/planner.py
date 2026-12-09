@@ -193,6 +193,10 @@ class Keep(BaseModel):
     indoor: bool
     # The commute legs it was done on, if any (`window` and `start` are then the rest in a window).
     legs: list[Leg] = Field(default_factory=list)
+    # Put back with Undo of a weather move: the athlete keeps it there whatever the forecast, so the evening re-plan
+    # leaves it. Any other kept session (a draft move applied, a missed session put back) the re-plan takes indoors
+    # at its day and time when the forecast forces it (`service.weather_replan`).
+    weather_ok: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -933,6 +937,8 @@ def plan_week(
         red_days={d for d in red if d >= first_open},
         before=day_before(previous_week, settings.changeover_minutes),
         kept=kept,
+        # The evening re-plan: a kept session the forecast forces may go indoors at its day and time.
+        kept_indoors={sid for sid in kept if sid in movable} if movable is not None else set(),
         pinned=drags,
         easy_days={d for d in easy if d >= first_open},
         # Where the athlete put or kept a session, it goes there.
@@ -962,7 +968,9 @@ def plan_week(
         before = {p.session.id: p for p in last_solve.placements}
         schedule.placements = [
             p
-            if p.session.id in kept or p.session.id in drags
+            if p.session.id in drags
+            else _carried(p, before.get(p.session.id))
+            if p.session.id in kept
             else _weather_move(
                 week, p, before.get(p.session.id), weather, weather_reasons or {}, _place_words(settings, p)
             )
@@ -977,7 +985,7 @@ def plan_week(
         schedule.placements = _window_marks(schedule.placements, last_solve, changed, request.windows, fits)
     if request.away:
         schedule.placements = [_away_mark(p, request.away) for p in schedule.placements]
-        schedule.tradeoffs = explain(settings, schedule, elsewhere=request.elsewhere)
+        schedule.tradeoffs = explain(settings, schedule, elsewhere=request.elsewhere, kept=set(request.kept))
     schedule.placements = [_switch_mark(p) for p in schedule.placements]
     # A retried session that no open day fits stays where it was missed.
     back = [
@@ -989,7 +997,7 @@ def plan_week(
         ids = {p.session.id for p in back}
         schedule.placements = sorted(schedule.placements + back, key=lambda p: (p.day, minute_of(p.start)))
         schedule.dropped = [s for s in schedule.dropped if s.id not in ids]
-        schedule.tradeoffs = explain(settings, schedule, elsewhere=request.elsewhere)
+        schedule.tradeoffs = explain(settings, schedule, elsewhere=request.elsewhere, kept=set(request.kept))
     return schedule
 
 
@@ -1015,7 +1023,7 @@ def _solve_around(settings: Settings, request: ScheduleRequest, held: list[Place
     schedule = solve(settings, around)
     schedule.fixed = [f for f in schedule.fixed if not any(f is t for t in taken)]
     schedule.placements = sorted([*schedule.placements, *held], key=lambda p: (p.day, minute_of(p.start)))
-    schedule.tradeoffs = explain(settings, schedule, elsewhere=request.elsewhere)
+    schedule.tradeoffs = explain(settings, schedule, elsewhere=request.elsewhere, kept=set(request.kept))
     return schedule
 
 
@@ -1200,6 +1208,29 @@ def describe_windows(settings: Settings, day: int, windows: list[Window]) -> str
     return ", ".join(parts) or "the usual windows"
 
 
+def _carried(p: Placement, last: Placement | None) -> Placement:
+    """A kept session where the last solve had it: a move the weather made earlier (the evening re-plan took it
+    indoors at its day and time) still shows, with its Undo."""
+    if last is None or (last.day, last.window, last.start, last.indoor, last.legs) != (
+        p.day,
+        p.window,
+        p.start,
+        p.indoor,
+        p.legs,
+    ):
+        return p
+    return replace(
+        p,
+        weather_change=last.weather_change,
+        weather_reason=last.weather_reason,
+        was_day=last.was_day,
+        was_window=last.was_window,
+        was_start=last.was_start,
+        was_indoor=last.was_indoor,
+        was_legs=last.was_legs,
+    )
+
+
 def _weather_move(
     week: Week, p: Placement, last: Placement | None, weather: dict, reasons, place: str = "a window"
 ) -> Placement:
@@ -1228,16 +1259,26 @@ def _weather_move(
             was_indoor=last.was_indoor,
             was_legs=last.was_legs,
         )
-    before = span_penalty(weather, last.day, minute_of(last.start), minute_of(last.start) + last.minutes)
-    after = 0 if p.indoor else span_penalty(weather, p.day, minute_of(p.start), minute_of(p.start) + p.minutes)
-    if not last.indoor and before > 0 and (p.indoor or after < before):
+    # The forecast over the hours each is outdoors: the part in a window, or an indoor brick's run off the bike.
+    spans = last.outdoor_spans
+    before = max((span_penalty(weather, last.day, a, b) for a, b in spans), default=0)
+    after = max((span_penalty(weather, p.day, a, b) for a, b in p.outdoor_spans), default=0)
+    if spans and before > 0 and (after < before or (p.indoor and not last.indoor)):
+        bad = next((sp for sp in spans if span_penalty(weather, last.day, *sp) > 0), spans[0])
         if callable(reasons):
-            reason = reasons(last.day, minute_of(last.start), minute_of(last.start) + last.minutes)
+            reason = reasons(last.day, *bad)
         else:
-            reason = reasons.get((last.day, minute_of(last.start) // 60))
+            reason = reasons.get((last.day, bad[0] // 60))
         return replace(
             p,
-            weather_change=describe_move(week.start, p.session.name, was, now, p.indoor),
+            weather_change=describe_move(
+                week.start,
+                p.session.name,
+                (*was, last.start),
+                (*now, p.start),
+                p.indoor,
+                run_outdoors=p.run_outdoors,
+            ),
             weather_reason=reason,
             was_day=last.day,
             was_window=last.window,

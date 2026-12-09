@@ -17,7 +17,20 @@ from .matching import LOG_SOURCE, STEP_DONE, Result, Status, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, fixed_week, week_windows
 from .races import race_pace
-from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, indoor_place, minute_of, times_of
+from .scheduler import (
+    FixedEvent,
+    FixedKind,
+    Placement,
+    Schedule,
+    at_home,
+    brick_run_outdoors,
+    clock,
+    explain,
+    indoor_place,
+    minute_of,
+    session_ranges,
+    times_of,
+)
 from .service import actuals_for, athlete_zone, season_with, week_schedule
 from .settings import DAY_FULL as DAY_NAMES_FULL
 from .settings import (
@@ -87,7 +100,10 @@ def place(settings: Settings, p: Placement) -> tuple[str, str]:
         return FACILITY_LABELS[there], "indoor"
     if sport is Sport.RUN:
         return ("Treadmill" if settings.home_treadmill else "Indoors"), "indoor"
-    return ("Indoor trainer" if settings.home_trainer else "Gym"), "indoor"
+    ride = "Indoor trainer" if settings.home_trainer else "Gym"
+    if p.run_outdoors:  # a brick: the ride indoors, the run off the bike outdoors
+        return f"{ride}, then run outdoors", "indoor"
+    return ride, "indoor"
 
 
 def day_label(day: date) -> str:
@@ -155,7 +171,7 @@ class Card:
     @property
     def place_short(self) -> str:
         """Where, as the compact cards (Tomorrow) say it: "Trainer" for the indoor trainer."""
-        return "Trainer" if self.place == "Indoor trainer" else self.place
+        return self.place.replace("Indoor trainer", "Trainer", 1)
 
     @property
     def done_metres(self) -> int | None:
@@ -240,7 +256,12 @@ def card(
         workout=describe(workout, sport_of_targets, settings, effort),
         metres=_swim_metres(workout, settings, effort) if s.sport is Sport.SWIM else None,
         forecast=(f := _forecast(settings, forecast, p, monday + timedelta(days=p.day), today)),
-        fuel=nutrition.session_fuelling(p.total_minutes, weight, settings, f is not None and f.hot)
+        fuel=nutrition.session_fuelling(
+            p.total_minutes,
+            weight,
+            settings,
+            (f is not None and f.hot) or _hot_at_home(settings, forecast, p, monday, today),
+        )
         if s.endurance
         else None,
         part=(part := commute_view.part_at(p, None)),
@@ -387,10 +408,30 @@ def minute_now(settings: Settings, today: date, now: datetime | None, zone: tzin
 
 
 def _forecast(settings: Settings, forecast: Forecast | None, p: Placement, day: date, today: date | None):
-    """The forecast for an outdoor run or ride still ahead, for its own hours."""
-    if p.indoor or p.session.sport not in OUTDOOR_SPORTS or today is None or day < today:
+    """The forecast for an outdoor run or ride still ahead, for its own hours: an indoor brick's for its run off the
+    bike when that is outdoors (`Placement.run_outdoors`)."""
+    if p.session.sport not in OUTDOOR_SPORTS or today is None or day < today:
+        return None
+    if p.run_outdoors:
+        start, end = p.outdoor_spans[-1]
+        return session_forecast(settings, forecast, day, TimeRange(start=clock(start), end=clock(end)), today)
+    if p.indoor:
         return None
     return session_forecast(settings, forecast, day, p.span, today)
+
+
+def _hot_at_home(settings: Settings, forecast: Forecast | None, p: Placement, monday: date, today: date | None) -> bool:
+    """Whether an indoor run or ride at home (the trainer or treadmill) is in hours that feel as hot as the heat limit
+    outside: a home is rarely kept cooler than that, and a trainer or treadmill has no airflow to cool the athlete,
+    so its fuelling takes the heat figures (docs/training-science.md, Fluids and sodium in heat). A gym is taken to be
+    cooled."""
+    day = monday + timedelta(days=p.day)
+    if not p.indoor or p.away or p.session.sport not in OUTDOOR_SPORTS or today is None or day < today:
+        return False
+    if not at_home(settings, p.day, p.session.sport, True) or indoor_place(settings, p) is not None:
+        return False  # no home equipment, or outside the home training hours: at a gym or track
+    f = session_forecast(settings, forecast, day, p.span, today)
+    return f is not None and f.hot
 
 
 def day_windows(store: Store, settings: Settings, monday: date, weekday: int) -> list[Window]:
@@ -932,6 +973,37 @@ def _indoors(settings: Settings, p: Placement) -> str:
     return "indoors"
 
 
+def _weather_promise(store: Store, settings: Settings, monday: date, p: Placement) -> str:
+    """What the evening re-plan does with an outdoor session if its forecast crosses a limit, as the Forecast card
+    says it: what `service.weather_replan` does for it."""
+    check = f"checks again each evening at {format_clock(weather.REPLAN_AT)} in the last {weather.SURE_DAYS} days"
+    edits = store.edits(monday)
+    keep = edits.kept(p.session.id)
+    if keep is not None and keep.weather_ok:
+        return "You put it back here, so the app leaves it here whatever the forecast."
+    if p.run_outdoors:
+        return (
+            "There's no treadmill, gym or track for the run off the bike then. The app moves the brick to better "
+            f"hours if the forecast crosses a limit, and {check}."
+        )
+    if keep is not None and not p.legs:
+        away = edits.away_map()
+        start, end = minute_of(p.start), minute_of(p.start) + p.minutes
+        inside = any(
+            minute_of(r.start) <= start and end <= minute_of(r.end)
+            for r in session_ranges(settings, away, p.session, p.day, p.span, True)
+        ) and not brick_run_outdoors(settings, away, p.session, p.day, start, p.minutes, True)
+        if not inside:
+            what = "run" if p.session.sport is Sport.RUN else "ride"
+            return (
+                f"There's nowhere indoors to {what} then, so it stays where you put it; Trade-offs says so if the "
+                "forecast crosses a limit."
+            )
+        where = _indoors(settings, p)
+        return f"The app keeps your day and time: it moves it {where} if the forecast crosses a limit, and {check}."
+    return f"The app moves it {_indoors(settings, p)} if the forecast crosses a limit, and {check}."
+
+
 @dataclass(frozen=True)
 class StepMark:
     """A done session's step: complete (a tick), or what was done ("150 m", "6 min")."""
@@ -1029,6 +1101,7 @@ def session_view(
         "window_line": _window_line(settings, day_windows(store, settings, monday, p.day), schedule, p),
         "where": _where(settings, c),
         "indoors": _indoors(settings, p),
+        "weather_promise": _weather_promise(store, settings, monday, p),
         "past": c.day < today or is_past(week, today),
         "done_at": f"{done_at.hour}:{done_at.minute:02d}" if done_at else None,
         "sources": [SOURCE_LABELS.get(s, f"From {s.title()}") for s in sorted(sources)],

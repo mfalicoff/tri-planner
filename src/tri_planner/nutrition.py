@@ -172,6 +172,8 @@ class DayTargets:
     # The under-fuelling rule raised the bottom of the day's carbohydrate range (``raised_carbs``).
     raised: bool = False
     race_day: bool = False  # the race is today
+    # The weight as the athlete reads it: "75 kg", or "165 lb" with miles (`Settings.weight_shown`).
+    weight_words: str = ""
 
     @property
     def carbs_g_per_kg(self) -> tuple[float, float]:
@@ -330,7 +332,15 @@ def day_targets(
         during_g=(sum(g[0] for g in during_g), sum(g[1] for g in during_g)) if during_g else None,
         raised=raised,
         race_day=race_today is not None,
+        weight_words=weight_words(weight_kg, settings),
     )
+
+
+def weight_words(weight_kg: float, settings: Settings | None, fmt: str = "%.0f") -> str:
+    """A body weight in the athlete's unit: "75 kg", or "165 lb" with miles."""
+    if settings is None:
+        return f"{fmt % weight_kg} kg"
+    return f"{fmt % settings.weight_shown(weight_kg)} {settings.weight_unit}"
 
 
 def pre_race_g(weight_kg: float) -> tuple[int, int]:
@@ -804,7 +814,10 @@ def carbs_chart(days: list[date], eaten: Mapping[date, float], targets: Mapping[
     return {"f": f, "grid": grid, "bands": bands, "dots": dots, "labels": labels}
 
 
-def weight_chart(days: list[date], weighed: Mapping[date, float], trend: Mapping[date, float], f: Frame) -> dict:
+def weight_chart(
+    days: list[date], weighed: Mapping[date, float], trend: Mapping[date, float], f: Frame, unit: str = "kg"
+) -> dict:
+    """The weight chart, in ``unit`` (the values already in it)."""
     values = [weighed[d] for d in days if d in weighed] + [trend[d] for d in days if d in trend]
     lo, hi = math.floor(min(values)) - 0.5, math.ceil(max(values)) + 0.5
     span = hi - lo
@@ -816,7 +829,7 @@ def weight_chart(days: list[date], weighed: Mapping[date, float], trend: Mapping
         return f.bottom - (v - lo) * scale
 
     ticks = list(range(math.ceil(lo / step) * step, math.floor(hi) + 1, step))
-    grid = [{"y": _r(y(v)), "label": f"{v} kg" if v == ticks[-1] else str(v)} for v in ticks]
+    grid = [{"y": _r(y(v)), "label": f"{v} {unit}" if v == ticks[-1] else str(v)} for v in ticks]
     dots = [{"cx": _r(f.left + i * step_x), "cy": _r(y(weighed[d]))} for i, d in enumerate(days) if d in weighed]
     path, pen = [], "M"
     for i, d in enumerate(days):
@@ -855,6 +868,9 @@ class Page:
     weight_kg: float | None
     today: DayTargets | None
     sources: str = ""
+    # The weight in the athlete's unit, for the page's lines: "75 kg", "74.5 kg", or "165 lb" with miles.
+    weight_words: str = ""
+    weight_exact: str = ""
     updated: str = ""
     warning: dict | None = None
     stale: dict | None = None  # no intake logged for days: what to do
@@ -905,8 +921,12 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
     raised = raised_weeks(store)
     targets_today = day_targets(training, today, weight, settings, monday_of(today) in raised) if weight else None
     window = [r for r in rows if first <= r.day <= last]
+    words = {
+        "weight_words": weight_words(weight, settings) if weight else "",
+        "weight_exact": weight_words(weight, settings, "%g") if weight else "",
+    }
     if not rows:
-        return Page(True, first, last, weight, targets_today)
+        return Page(True, first, last, weight, targets_today, **words)
 
     used = {name for r in rows for name in r.source.split("+")}
     sources = " and ".join(SOURCE_NAMES.get(s, s) for s in sorted(used, key=lambda s: s != health_import.SOURCE))
@@ -922,7 +942,7 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
             targets[d] = day_targets(training, d, w, settings, monday_of(d) in raised)
 
     rules = settings.adaptation
-    p = Page(False, first, last, weight, targets_today)
+    p = Page(False, first, last, weight, targets_today, **words)
     p.weight_rule = _weight_rule(rules)
     p.sources = f"From {sources}"
     p.updated = _updated(store, now, settings)
@@ -1000,12 +1020,16 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
             p.stats.append(
                 {"label": "Carbohydrate", "value": f"{sum(per_kg) / len(per_kg):.1f}", "unit": "g/kg", "note": note}
             )
-    in_window = {d: trend[d] for d in days if d in trend}
+    # Weights shown in the athlete's unit: kilograms, or pounds with miles (`Settings.weight_shown`).
+    unit, shown = settings.weight_unit, settings.weight_shown
+    in_window = {d: shown(trend[d]) for d in days if d in trend}
     if in_window:
         latest = max(in_window)
         week_ago = latest - timedelta(days=7)
-        change = f"{signed_kg(trend[latest] - trend[week_ago])} kg a week" if week_ago in trend else ""
-        p.stats.append({"label": "Weight, 7-day", "value": f"{trend[latest]:.1f}", "unit": "kg", "note": change})
+        change = (
+            f"{signed_kg(shown(trend[latest]) - shown(trend[week_ago]))} {unit} a week" if week_ago in trend else ""
+        )
+        p.stats.append({"label": "Weight, 7-day", "value": f"{in_window[latest]:.1f}", "unit": unit, "note": change})
 
     # Charts.
     sources_of_expenditure = {e.from_source for e in e_days}
@@ -1018,13 +1042,13 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
     in_range = sum(1 for d in carbs if d in targets and targets[d].carbs_g[0] <= carbs[d] <= targets[d].carbs_g[1])
     judged = sum(1 for d in carbs if d in targets)
     p.carbs_note = f"In range on {in_range} of {judged} days" if judged else ""
-    weighed = {r.day: r.weight_kg for r in window if r.weight_kg is not None}
+    weighed = {r.day: shown(r.weight_kg) for r in window if r.weight_kg is not None}
     if in_window:
         first_t, last_t = min(in_window), max(in_window)
         weeks = (last_t - first_t).days // 7
         if weeks:
             p.weight_note = (
-                f"{signed_kg(in_window[last_t] - in_window[first_t])} kg in {weeks} week{'s' if weeks != 1 else ''}"
+                f"{signed_kg(in_window[last_t] - in_window[first_t])} {unit} in {weeks} week{'s' if weeks != 1 else ''}"
             )
     for size in ("desktop", "phone"):
         if energy:
@@ -1032,13 +1056,14 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
         if carbs:
             p.charts[f"carbs_{size}"] = carbs_chart(days, carbs, targets, CARBS[size])
         if weighed or in_window:
-            p.charts[f"weight_{size}"] = weight_chart(days, weighed, in_window, WEIGHT[size])
+            p.charts[f"weight_{size}"] = weight_chart(days, weighed, in_window, WEIGHT[size], unit)
 
     loss = fast_loss(trend, last, rules.fast_loss_percent / 100, rules.fast_loss_weeks)
     if loss:
         p.weight_warning = {
             "title": f"Your weight dropped {p.weight_rule}",
-            "body": f"The 7-day average went from {_kg(loss[0])} to {_kg(loss[1])} kg. Losing weight fast during "
+            "body": f"The 7-day average went from {_kg(shown(loss[0]))} to {_kg(shown(loss[1]))} {unit}. Losing weight "
+            "fast during "
             "heavy training can cost recovery. If it isn't intended, eat more around training; a sports dietitian "
             "can help.",
         }

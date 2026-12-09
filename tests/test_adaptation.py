@@ -448,6 +448,7 @@ def test_undoing_a_weather_move_keeps_the_session_outdoors_where_it_was():
             window=moved.was_window,
             start=moved.was_start,
             indoor=False,
+            weather_ok=True,
         )
     )
     third = plan_week(
@@ -455,7 +456,10 @@ def test_undoing_a_weather_move_keeps_the_session_outdoors_where_it_was():
     )
     back = next(p for p in third.placements if p.session.id == target.session.id)
     assert (back.day, back.window, back.start, back.indoor) == (target.day, target.window, target.start, False)
-    assert back.weather_change is None and back.weather_penalty == 0
+    # Where the athlete put it back, in the freezing rain: Trade-offs says so.
+    assert back.weather_change is None and back.weather_penalty > 0
+    day = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[back.day]
+    assert f"{back.session.name} on {day} is outdoors despite a poor forecast, where you put it." in third.tradeoffs
     assert_hard_rules(settings, third)
     # And it stays there through later re-solves.
     fourth = plan_week(settings, week, edits, last_solve=third, weather=weather.penalties(w))

@@ -67,6 +67,8 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
    treadmill at home and once some are set or both are on (the step's two designs) */
 .facility:has(input.switch:checked) .no-gym { display: none; }
 .home-hours .input-group .input { flex: 1; min-width: 0; }
+/* Its rows are labels inside a field: plain weight, as the pool and gym rows (`.field > label` is a heading) */
+.home-hours > label.input-group { font-weight: 400; font-size: inherit; }
 /* Step 3: the running limit's fields and hint only while Limited is picked */
 .card:not(:has(input[name=run_limited][value="1"]:checked)) .run-limited { display: none; }
 .setup .banner { margin: 0; }
