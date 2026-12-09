@@ -10,10 +10,11 @@
 </head>
 <body>
 {# docs/design/screens/setup.html #}
-<form class="setup" method="post" action="/setup/{{ 'summary' if step == summary_step else step }}" novalidate>
+<form class="setup" id="setup-form" method="post" action="/setup/{{ 'summary' if step == summary_step else step }}" novalidate>
 <header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span>{% if needs_password or not rerun %}<span class="muted small">First-run setup</span>{% else %}<a class="small" href="/settings">Cancel</a>{% endif %}</header>
 {# Enter in a field means Next, not the first button on the page. #}
 <button class="sr-only" name="go" value="next" tabindex="-1" aria-hidden="true"></button>
+{% if zone_unknown %}<input type="hidden" name="browser_timezone" value="">{% endif %}
 <main class="setup-main">
   <div class="steps" aria-hidden="true">{% for n in range(1, summary_step + 1) %}<span{% if n < step %} class="done"{% elif n == step %} class="current"{% endif %}></span>{% endfor %}</div>
 {% if step == summary_step %}
@@ -86,7 +87,7 @@
 
 {% elif step == 4 %}
   {% macro setup_rows(rows) -%}
-  {% for w in rows %}<div class="win-row"><span class="win-name">{{ w.name }}</span><input type="hidden" name="{{ w.prefix }}_name" value="{{ w.name }}"><div class="input-group"><input class="input time" name="{{ w.prefix }}_start" value="{{ w.start }}" inputmode="numeric" aria-label="{{ w.name }} from"><span class="unit">to</span><input class="input time" name="{{ w.prefix }}_end" value="{{ w.end }}" inputmode="numeric" aria-label="{{ w.name }} to"></div></div>{% endfor %}
+  {% for w in rows %}<div class="win-row"><span class="win-name">{{ w.name }}</span><input type="hidden" name="{{ w.prefix }}_name" value="{{ w.name }}"><div class="input-group"><input class="input time" name="{{ w.prefix }}_start" value="{{ w.start }}" inputmode="numeric" aria-label="{{ w.name }} from"><span class="unit">to</span><input class="input time" name="{{ w.prefix }}_end" value="{{ w.end }}" inputmode="numeric" aria-label="{{ w.name }} to"></div><button class="btn btn-sm btn-quiet win-remove" name="rt_remove" value="{{ w.prefix }}" aria-label="Remove {{ w.name or 'this window' }}"><i class="i i-trash" aria-hidden="true"></i></button></div>{% endfor %}
   {%- endmacro %}
   <h1>When are you free to train?</h1>
   <p class="lead">Pick the pattern closest to your week, then set the times. The plan puts sessions inside these windows. You can change single days later in Settings.</p>
@@ -156,7 +157,7 @@
       </summary>
       <div class="form-grid">
         <fieldset class="field"><legend class="label">Intensity</legend><div class="seg">{% for v in intensities %}<label><input type="radio" name="{{ p }}_intensity" value="{{ v.value }}"{% if v == a.intensity %} checked{% endif %}>{{ v.value|capitalize }}</label>{% endfor %}</div></fieldset>
-        <div class="field"><span class="label" id="{{ p }}-time">Usual time</span><div class="input-group" role="group" aria-labelledby="{{ p }}-time"><select class="select" name="{{ p }}_day" aria-label="Day"><option value="">No usual day</option>{% for name in day_full %}<option value="{{ loop.index0 }}"{% if t and t.weekday == loop.index0 %} selected{% endif %}>{{ name }}</option>{% endfor %}</select><input class="input short" type="time" name="{{ p }}_start" value="{{ '%02d:%02d'|format(t.start.hour, t.start.minute) if t and t.start else '' }}" aria-label="Starts at"><input class="input short" type="number" inputmode="numeric" min="15" max="600" step="5" name="{{ p }}_minutes" value="{{ a.minutes }}" aria-label="Minutes"><span class="unit">min</span></div></div>
+        <div class="field"><span class="label" id="{{ p }}-time">Usual time</span><div class="input-group" role="group" aria-labelledby="{{ p }}-time"><select class="select" name="{{ p }}_day" aria-label="Day"><option value="">No usual day</option>{% for name in day_full %}<option value="{{ loop.index0 }}"{% if t and t.weekday == loop.index0 %} selected{% endif %}>{{ name }}</option>{% endfor %}</select><input class="input short" type="time" name="{{ p }}_start" value="{{ '%02d:%02d'|format(t.start.hour, t.start.minute) if t and t.start else '' }}" aria-label="Starts at"><span class="input-group"><input class="input short" type="number" inputmode="numeric" min="15" max="600" step="5" name="{{ p }}_minutes" value="{{ a.minutes }}" aria-label="Minutes"><span class="unit">min</span></span></div></div>
       </div>
       <label class="switch-row"><span>Tires the legs</span><input class="switch" type="checkbox" role="switch" name="{{ p }}_legs"{% if a.legs %} checked{% endif %}></label>
     </details>
@@ -167,7 +168,7 @@
         <div class="field"><label for="act-new-name">Name</label><input class="input" id="act-new-name" name="act_new_name" maxlength="60" placeholder="Climbing, a hockey game, coaching"></div>
         <div class="form-grid">
           <fieldset class="field"><legend class="label">Intensity</legend><div class="seg">{% for v in intensities %}<label><input type="radio" name="act_new_intensity" value="{{ v.value }}"{% if v.value == "moderate" %} checked{% endif %}>{{ v.value|capitalize }}</label>{% endfor %}</div></fieldset>
-          <div class="field"><span class="label" id="act-new-time">Usual time</span><div class="input-group" role="group" aria-labelledby="act-new-time"><select class="select" name="act_new_day" aria-label="Day"><option value="">No usual day</option>{% for name in day_full %}<option value="{{ loop.index0 }}">{{ name }}</option>{% endfor %}</select><input class="input short" type="time" name="act_new_start" aria-label="Starts at"><input class="input short" type="number" inputmode="numeric" min="15" max="600" step="5" name="act_new_minutes" value="60" aria-label="Minutes"><span class="unit">min</span></div></div>
+          <div class="field"><span class="label" id="act-new-time">Usual time</span><div class="input-group" role="group" aria-labelledby="act-new-time"><select class="select" name="act_new_day" aria-label="Day"><option value="">No usual day</option>{% for name in day_full %}<option value="{{ loop.index0 }}">{{ name }}</option>{% endfor %}</select><input class="input short" type="time" name="act_new_start" aria-label="Starts at"><span class="input-group"><input class="input short" type="number" inputmode="numeric" min="15" max="600" step="5" name="act_new_minutes" value="60" aria-label="Minutes"><span class="unit">min</span></span></div></div>
         </div>
         <label class="switch-row"><span>Tires the legs</span><input class="switch" type="checkbox" role="switch" name="act_new_legs"></label>
         <div><button class="btn btn-sm" name="go" value="stay"><i class="i i-plus" aria-hidden="true"></i>Add</button></div>

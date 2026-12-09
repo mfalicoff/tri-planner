@@ -18,6 +18,10 @@ HTML, tokens.css, the font and the render settings) and a hash of the PNG. --che
 source hashes and fails when a screen changed without being rendered again, when a PNG was edited
 or is missing, or when a render has no screen any more. It needs no browser, so it runs in CI.
 
+A screen is never wider than the screen it is drawn for: rendering refuses a state that scrolls sideways
+(its page wider than 390 px on a phone), and --check fails on a PNG wider than its width, so a design can't
+draw (and Design parity can't match) a page that overflows.
+
 Playwright's own Chromium doesn't start on NixOS: set TRI_PLANNER_DESIGN_CHROME to another
 Chromium binary (for example `$(nix build --no-link --print-out-paths nixpkgs#chromium)/bin/chromium`).
 """
@@ -125,6 +129,17 @@ def load_manifest() -> dict[str, dict[str, str]]:
     return {}
 
 
+# The page's own width, not window.innerWidth, which a phone browser widens to the content.
+PAGE_WIDTH = "Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0)"
+
+
+def png_width(path: Path) -> int:
+    """A PNG's width in pixels, from its header."""
+    with path.open("rb") as f:
+        head = f.read(24)
+    return int.from_bytes(head[16:20], "big")
+
+
 def check() -> int:
     manifest = load_manifest()
     problems = []
@@ -140,6 +155,11 @@ def check() -> int:
             problems.append(f"out of date: {key} (screens/{screen}.html or tokens.css changed)")
         elif entry["png"] != sha256(path.read_bytes()):
             problems.append(f"edited by hand: {key}")
+        elif png_width(path) != WIDTHS[width]["width"] * WIDTHS[width]["scale"]:
+            size = WIDTHS[width]
+            problems.append(
+                f"wider than the screen: {key} is {png_width(path) // size['scale']} px wide for {size['width']} px"
+            )
     on_disk = {p.relative_to(RENDERS).as_posix() for p in RENDERS.rglob("*.png")}
     for key in sorted((on_disk | set(manifest)) - wanted):
         problems.append(f"no screen for render: {key}")
@@ -190,6 +210,7 @@ def render(only: list[str]) -> int:
     manifest = load_manifest()
     jobs = [job for job in expected() if not only or job[0] in only]
     chrome = os.environ.get("TRI_PLANNER_DESIGN_CHROME") or None
+    too_wide = []
     with serve_design() as base, sync_playwright() as p:
         browser = p.chromium.launch(executable_path=chrome)
         for width in WIDTHS:
@@ -208,6 +229,10 @@ def render(only: list[str]) -> int:
                     if (w, a) != (width, appearance):
                         continue
                     show(page, f"{base}/screens/{screen}.html?state={state}")
+                    wide = page.evaluate(PAGE_WIDTH)
+                    if wide > size["width"]:
+                        too_wide.append(f"{screen}/{state} {width}-{appearance}: {wide} px for {size['width']} px")
+                        continue
                     path = render_path(screen, state, width, appearance)
                     path.parent.mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=path, full_page=True, animations="disabled")
@@ -225,6 +250,11 @@ def render(only: list[str]) -> int:
             del manifest[key]
             (RENDERS / key).unlink(missing_ok=True)
     MANIFEST.write_text(json.dumps(dict(sorted(manifest.items())), indent=1) + "\n", encoding="utf-8")
+    if too_wide:
+        print(
+            "Not rendered, wider than the screen (the page scrolls sideways):", *too_wide, sep="\n  ", file=sys.stderr
+        )
+        return 1
     return 0
 
 

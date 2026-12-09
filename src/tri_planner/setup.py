@@ -16,10 +16,11 @@ from pathlib import Path
 from zoneinfo import available_timezones
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
+from . import form_refill
 from .auth import MIN_PASSWORD_LENGTH, Auth
 from .geocoding import Geocoder, GeocodingError
 from .plan import MAX_WEEKS, MIN_WEEKS, check_length, keep_finished_weeks, next_monday, season
@@ -38,6 +39,7 @@ from .service import after_settings_change, with_starting_volume
 from .settings import (
     ActivityIntensity,
     ActivityTime,
+    FieldError,
     OtherActivity,
     Settings,
     StrengthSplit,
@@ -94,6 +96,40 @@ def load_draft(store: Store) -> dict | None:
 
 def save_draft(store: Store, draft: dict) -> None:
     store.set_state(DRAFT, json.dumps(draft))
+
+
+def setup_timezone(store: Store) -> str | None:
+    """The time zone a new instance's setup has so far (the browser's, sent with step 1), before it is saved: until
+    the plan is created, "today" is the athlete's today in it, not UTC's."""
+    if store.is_set_up():
+        return None
+    found = load_draft(store) or {}
+    zone = found.get("timezone")
+    return zone if isinstance(zone, str) and zone in available_timezones() else None
+
+
+def with_browser_timezone(store: Store, found: dict, form, today: Callable[[], date]) -> dict:
+    """The draft with the browser's time zone (``browser_timezone``, from setup.js) on a new instance whose zone
+    nobody chose yet. The default start and race dates, if untouched, move to that zone's today."""
+    zone = str(form.get("browser_timezone") or "").strip()
+    stored = store.settings()
+    if (
+        store.is_set_up()
+        or "timezone" in found
+        or zone not in available_timezones()
+        or stored.timezone != "UTC"
+        or stored.location is not None
+    ):
+        return found
+    was = fresh_draft(today())
+    found = {**found, "timezone": zone}
+    save_draft(store, found)  # from here today() is the zone's (`setup_timezone`)
+    now = fresh_draft(today())
+    for key in ("plan_start", "race_date"):
+        if found.get(key) == was[key]:
+            found[key] = now[key]
+    save_draft(store, found)
+    return found
 
 
 def apply(current: Settings, draft: dict) -> Settings:
@@ -212,6 +248,7 @@ def install(
 
     def page(request: Request, step: int, error: str | None = None, status: int = 200, **extra):
         s = current_draft()
+        zone_unknown = not store.is_set_up() and "timezone" not in draft() and s.timezone == "UTC" and not s.location
         # Until step 7 is answered, a time zone left at UTC is only the default: the browser's replaces it
         # (setup.js), and without the script the server's own zone does, so it never stays at UTC unseen.
         guess_timezone = "timezone" not in draft() and s.timezone == "UTC" and s.location is None
@@ -246,6 +283,8 @@ def install(
             "min_password": MIN_PASSWORD_LENGTH,
             "timezones": timezone_choices(s.timezone),
             "guess_timezone": guess_timezone,
+            # setup.js sends the browser's time zone with each step until one is set (`with_browser_timezone`).
+            "zone_unknown": zone_unknown,
             **extra,
         }
         if step == SUMMARY:
@@ -253,6 +292,18 @@ def install(
         response = templates.TemplateResponse(request, "setup.html", context, status_code=status)
         response.headers["Cache-Control"] = "no-store"
         return response
+
+    def rejected(request: Request, step: int, form, e: Exception):
+        """The step as it was posted, with the error next to its field (at the top when no field is known)."""
+        field = e.field if isinstance(e, FieldError) else None
+        extra = {"routine": posted_routine(routine_rows(current_draft()), form)} if step == 4 else {}
+        problem = form_refill.Problem(_message(e), field) if field else None
+        html = page(request, step, status=400, **extra).body.decode()
+        html = form_refill.refill(html, "setup-form", form, problem)
+        if form_refill.ERROR_ID not in html:  # no field on the page shows it: at the top
+            html = page(request, step, error=_message(e), status=400, **extra).body.decode()
+            html = form_refill.refill(html, "setup-form", form)
+        return HTMLResponse(html, status_code=400, headers={"Cache-Control": "no-store"})
 
     def to_step(step: int) -> RedirectResponse:
         return RedirectResponse(f"/setup/{step}" if step <= len(STEPS) else "/setup/summary", status_code=303)
@@ -344,17 +395,18 @@ def install(
             raise HTTPException(404, "No such step.")
         form = await request.form()
         go = str(form.get("go") or "next")
-        if form.get("remove"):
+        if form.get("remove") or form.get("rt_remove"):
             go = "stay"
         if step == 4 and go == "next" and pattern_switched(form):
             go = "stay"  # without the script, a pattern picked shows its times before the setup moves on
+        with_browser_timezone(store, draft(), form, today)
         current = current_draft()
         try:
             updated = READERS[step](current, form, today(), geocode)
         except (ValueError, ValidationError, KeyError, GeocodingError) as e:
             if go == "back":
                 return to_step(step - 1)
-            return page(request, step, error=_message(e), status=400)
+            return rejected(request, step, form, e)
         save_draft(store, {**draft(), **changes(updated, step)})
         if go == "back":
             return to_step(step - 1)
@@ -460,8 +512,52 @@ def read_sports(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
     )
 
 
+# A window row's fields in step 4: rt_wd_0_name, rt_wd_0_start, rt_wd_0_end.
+PARTS = ("name", "start", "end")
+
+
+def posted_routine(rows: dict, form) -> dict:
+    """Step 4's rows as posted, typed times and all, for a rejected step: the pattern on screen and each group's
+    windows, however many the page held when it was sent."""
+    groups = []
+    for g in rows["groups"]:
+        windows = []
+        while f"rt_{g['key']}_{len(windows)}_start" in form:
+            prefix = f"rt_{g['key']}_{len(windows)}"
+            windows.append({"prefix": prefix, **{part: str(form.get(f"{prefix}_{part}") or "") for part in PARTS}})
+        groups.append({**g, "windows": windows})
+    return {**rows, "groups": groups, "pattern": str(form.get("rt_pattern_was") or rows["pattern"])}
+
+
+def without_emptied_windows(form) -> tuple[dict, dict[str, str]]:
+    """The form without the window rows removed (``rt_remove``) or emptied (both times blank), the rows after them
+    numbered on; and each renumbered row's prefix as posted, so an error names the field on the page."""
+    form = {k: form.get(k) for k in form}  # one value per field is all step 4 posts
+    removed = str(form.pop("rt_remove", "") or "")
+    posted_as = {}
+    for group in ("wd", "we"):
+        kept = []
+        i = 0
+        while f"rt_{group}_{i}_start" in form:
+            prefix = f"rt_{group}_{i}"
+            row = {part: str(form.pop(f"{prefix}_{part}", "") or "") for part in PARTS}
+            if prefix != removed and (row["start"].strip() or row["end"].strip()):
+                kept.append((prefix, row))
+            i += 1
+        for i, (was, row) in enumerate(kept):
+            form.update({f"rt_{group}_{i}_{part}": value for part, value in row.items()})
+            posted_as[f"rt_{group}_{i}"] = was
+    return form, posted_as
+
+
 def read_routine(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
-    routine = routine_from_form(s.routine, form)
+    """Step 4. A window can be removed, or emptied, which is the same."""
+    rows, posted_as = without_emptied_windows(form)
+    try:
+        routine = routine_from_form(s.routine, rows)
+    except FieldError as e:
+        prefix, _, part = e.field.rpartition("_")
+        raise FieldError(str(e), f"{posted_as.get(prefix, prefix)}_{part}") from e
     if routine is None:
         return s
     update: dict = {"routine": routine}

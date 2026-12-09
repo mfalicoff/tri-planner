@@ -318,8 +318,15 @@ def _fit_viewport_to_page(page, size: dict) -> None:
         page.set_viewport_size({"width": size["width"], "height": height})
 
 
-def capture(states: list[State], out: Path) -> dict[str, Path]:
-    """Screenshots of every state in every variant: {"<screen>/<state>/<variant>": path}."""
+# The page's own width, not window.innerWidth: on an emulated phone the browser widens the layout viewport to the
+# content, so innerWidth grows with the overflow and never shows it.
+PAGE_WIDTH = "Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0)"
+
+
+def capture(states: list[State], out: Path, overflows: dict[str, int] | None = None) -> dict[str, Path]:
+    """Screenshots of every state in every variant: {"<screen>/<state>/<variant>": path}.
+
+    A page wider than its screen (it scrolls sideways) goes in ``overflows`` with its width in px."""
     import design_scenario
     import time_machine
     from playwright.sync_api import sync_playwright
@@ -367,6 +374,9 @@ def capture(states: list[State], out: Path) -> dict[str, Path]:
                                 if s.action:
                                     s.action(page)
                                 page.evaluate("document.fonts.ready")
+                                wide = page.evaluate(PAGE_WIDTH)
+                                if overflows is not None and wide > size["width"]:
+                                    overflows[f"{s.key}/{width}-{appearance}"] = wide
                                 _fit_viewport_to_page(page, size)
                                 path = out / s.screen / f"{s.state}-{width}-{appearance}-app.png"
                                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -421,9 +431,10 @@ def _side_by_side(design, app, mask, path: Path) -> None:
     sheet.save(path, quality=80, optimize=True)
 
 
-def measure(states: list[State], out: Path) -> dict[str, dict[str, float]]:
-    """{"<screen>/<state>": {"phone-light": difference in %, ...}}"""
-    shots = capture(states, out)
+def measure(states: list[State], out: Path, overflows: dict[str, int] | None = None) -> dict[str, dict[str, float]]:
+    """{"<screen>/<state>": {"phone-light": difference in %, ...}}; a page wider than its screen goes in
+    ``overflows`` ({"<screen>/<state>/<variant>": its width in px})."""
+    shots = capture(states, out, overflows)
     results: dict[str, dict[str, float]] = {}
     for s in states:
         for variant in s.variants:
@@ -435,8 +446,17 @@ def measure(states: list[State], out: Path) -> dict[str, dict[str, float]]:
     return results
 
 
-def verdict(diffs: dict[str, float], tolerance: float) -> str:
-    return "matches" if max(diffs.values()) <= tolerance else "deviates"
+def verdict(diffs: dict[str, float], tolerance: float, too_wide: bool = False) -> str:
+    """A page wider than its screen never matches, even when its design is as wide."""
+    return "matches" if max(diffs.values()) <= tolerance and not too_wide else "deviates"
+
+
+def _too_wide(key: str, overflows: dict[str, int]) -> list[str]:
+    return [
+        f"{variant.rsplit('/', 1)[1]} is {px} px wide"
+        for variant, px in overflows.items()
+        if variant.startswith(f"{key}/")
+    ]
 
 
 # Check and update
@@ -452,8 +472,16 @@ def base_parity(ref: str) -> dict:
     return json.loads(shown.stdout) if shown.returncode == 0 else load()
 
 
-def check(data: dict, base: dict, results: dict[str, dict[str, float]], no_new_accepted: bool) -> tuple[list[str], str]:
-    """Failures, and a markdown summary."""
+def check(
+    data: dict,
+    base: dict,
+    results: dict[str, dict[str, float]],
+    no_new_accepted: bool,
+    overflows: dict[str, int] | None = None,
+) -> tuple[list[str], str]:
+    """Failures, and a markdown summary. Any page wider than its screen (it scrolls sideways) fails, whatever its
+    verdict: a design drawn as wide would otherwise let it match."""
+    overflows = overflows or {}
     tolerance = data["tolerance_percent"]
     failures = []
     rows = []
@@ -476,6 +504,9 @@ def check(data: dict, base: dict, results: dict[str, dict[str, float]], no_new_a
             status = "now matches: run `update` to guard it"
         elif not guarded and max(entry.get("difference", {}).values(), default=0) > worst + 1:
             status = f"closer than recorded ({max(entry['difference'].values())}%)"
+        if wide := _too_wide(key, overflows):
+            status = "**wider than the screen**"
+            failures.append(f"{key}: the page scrolls sideways ({', '.join(wide)})")
         rows.append((key, was.get("verdict", "new"), f"{worst}%", status))
         if no_new_accepted and entry["verdict"] == "accepted" and was.get("verdict") != "accepted":
             failures.append(f"{key}: only the owner can accept a deviation")
@@ -524,7 +555,8 @@ def main() -> int:
         and (not args.only or s.screen in args.only or s.key in args.only)
     ]
     args.out.mkdir(parents=True, exist_ok=True)
-    results = measure(wanted, args.out)
+    overflows: dict[str, int] = {}
+    results = measure(wanted, args.out, overflows)
     (args.out / "results.json").write_text(json.dumps(results, indent=1) + "\n", encoding="utf-8")
 
     if args.command == "update":
@@ -532,12 +564,14 @@ def main() -> int:
             entry = data["states"][key]
             entry["difference"] = diffs
             if entry["verdict"] != "accepted":
-                entry["verdict"] = verdict(diffs, data["tolerance_percent"])
+                entry["verdict"] = verdict(diffs, data["tolerance_percent"], bool(_too_wide(key, overflows)))
         save(data)
         print(f"Updated {PARITY.relative_to(ROOT)} for {len(results)} states.", file=sys.stderr)
+        for variant, px in overflows.items():
+            print(f"Wider than the screen: {variant} is {px} px wide", file=sys.stderr)
         return 0
 
-    failures, summary = check(data, base_parity(args.base), results, args.no_new_accepted)
+    failures, summary = check(data, base_parity(args.base), results, args.no_new_accepted, overflows)
     (args.out / "summary.md").write_text(summary, encoding="utf-8")
     print(summary)
     return 1 if failures else 0

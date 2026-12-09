@@ -2,7 +2,7 @@
 
 import json
 import re
-from datetime import date, time
+from datetime import date, datetime, time
 from pathlib import Path
 
 import pytest
@@ -299,6 +299,44 @@ def test_changing_distance_moves_hours_left_at_the_suggestion(client):
     assert 'name="min_hours" value="14"' in client.get("/setup/2").text
 
 
+@pytest.mark.parametrize(
+    ("utc", "zone", "start", "word"),
+    [
+        # Sunday 20:06 in Toronto is Monday in UTC: the plan starts tomorrow, "Next Monday", not "Today".
+        ("2026-12-07T01:06:00+00:00", "America/Toronto", "2026-12-07", "Next Monday."),
+        # Tuesday 1:30 in Sydney is still Monday in UTC: the plan starts next Monday, not yesterday.
+        ("2026-12-07T14:30:00+00:00", "Australia/Sydney", "2026-12-14", "Next Monday."),
+    ],
+)
+def test_setup_counts_today_in_the_browsers_time_zone_from_step_1(tmp_path, utc, zone, start, word):
+    import time_machine
+
+    with time_machine.travel(datetime.fromisoformat(utc), tick=False):
+        app = create_app(tmp_path / "t.db", run_jobs=False, geocode=lambda name: None)
+        with TestClient(app) as c:
+            page = c.get("/setup/1").text
+            assert 'name="browser_timezone"' in page
+            r = c.post("/setup/1", data={**STEPS[1], "browser_timezone": zone}, follow_redirects=False)
+            assert r.headers["location"] == "/setup/2"
+            page = c.get("/setup/2").text
+            assert f'name="plan_start" value="{start}"' in page
+            assert word in page and "Today." not in page
+            # Step 7 offers the zone already in use, and no step sends it again.
+            assert re.search(rf"<option selected>{zone}</option>", c.get("/setup/7").text)
+            assert 'name="browser_timezone"' not in page
+            # Not saved until the plan is created; then it is the athlete's time zone.
+            assert app.state.store.settings().timezone == "UTC"
+
+
+def test_a_browser_time_zone_never_replaces_one_already_chosen(client):
+    client.post("/setup/7", data={"timezone": "Europe/Paris", "distance_unit": "km"}, follow_redirects=False)
+    assert 'name="browser_timezone"' not in client.get("/setup/1").text
+    client.post("/setup/1", data={**STEPS[1], "browser_timezone": "America/Toronto"}, follow_redirects=False)
+    assert "Europe/Paris" in client.get("/setup/summary").text
+    client.post("/setup/1", data={**STEPS[1], "browser_timezone": "Not/AZone"}, follow_redirects=False)
+    assert "Not/AZone" not in client.get("/setup/summary").text
+
+
 # Step 4: the patterns
 
 
@@ -338,6 +376,73 @@ def test_picking_a_pattern_replaces_the_windows(client):
 def test_a_window_that_ends_before_it_starts_is_refused_in_step_4(client):
     r = client.post("/setup/4", data={**STEPS[4], "rt_wd_0_end": "5:00"})
     assert r.status_code == 400 and "Weekdays: a window ends after it starts" in r.text
+
+
+def test_a_rejected_step_4_keeps_every_time_typed_with_the_error_at_its_field(client):
+    data = {
+        **STEPS[4],
+        **{"rt_wd_0_start": "6:00", "rt_wd_0_end": "12:30", "rt_wd_1_start": "25:00"},
+        **{"rt_we_0_start": "6:30", "rt_we_0_end": "13:00", "rt_we_1_start": "16:00", "rt_we_1_end": "19:00"},
+        "rt_new_group": "",
+    }
+    r = client.post("/setup/4", data=data)
+    assert r.status_code == 400
+    group = r.text.split('id="rt-wd"')[1].split('id="rt-we"')[0]
+    assert 'value="6:00"' in group and 'value="12:30"' in group and 'value="25:00"' in group
+    weekends = r.text.split('id="rt-we"')[1].split("</div>\n    </div>")[0]
+    for typed in ("6:30", "13:00", "16:00", "19:00"):
+        assert f'value="{typed}"' in weekends
+    # The error is under the row of the field it is about, which is marked, not at the top.
+    field = re.search(r'<input[^>]*name="rt_wd_1_start"[^>]*>', r.text).group(0)
+    assert 'aria-invalid="true"' in field and "invalid" in field
+    assert 'class="banner banner-bad"' not in r.text
+    assert r.text.index('id="form-error"') > r.text.index('name="rt_wd_1_end"')
+    # Nothing was saved.
+    assert 'name="rt_wd_0_start" value="5:45"' in client.get("/setup/4").text
+
+
+def test_a_rejected_step_4_after_a_pattern_change_shows_the_rows_on_screen(client):
+    """The script swapped in Mornings only (one window a day) and the athlete typed a bad time."""
+    data = {
+        "rt": "1",
+        "rt_pattern_was": "mornings",
+        "rt_pattern": "mornings",
+        **{"rt_wd_0_name": "Morning", "rt_wd_0_start": "6:00", "rt_wd_0_end": "5:00"},
+        **{"rt_we_0_name": "Morning", "rt_we_0_start": "7:00", "rt_we_0_end": "12:00"},
+    }
+    r = client.post("/setup/4", data=data)
+    assert r.status_code == 400 and 'name="rt_pattern" value="mornings" checked' in r.text
+    group = r.text.split('id="rt-wd"')[1].split('id="rt-we"')[0]
+    assert 'value="5:00"' in group and "rt_wd_1_start" not in group
+
+
+def test_a_window_in_step_4_can_be_removed(client):
+    assert 'name="rt_remove" value="rt_wd_1"' in client.get("/setup/4").text
+    r = client.post("/setup/4", data={**STEPS[4], "rt_remove": "rt_wd_1", "rt_new_group": ""}, follow_redirects=False)
+    assert r.headers["location"] == "/setup/4"
+    page = client.get("/setup/4").text
+    group = page.split('id="rt-wd"')[1].split('id="rt-we"')[0]
+    assert 'name="rt_wd_0_start" value="6:00"' in group and "rt_wd_1_start" not in group
+    assert "Weekdays 6:00–7:30 · weekends 7:00–11:00, 16:00–20:00" in client.get("/setup/summary").text
+
+
+def test_a_window_emptied_in_step_4_counts_as_removed(client):
+    data = {
+        **STEPS[4],
+        "rt_wd_shown": "1",
+        "rt_wd_0_start": "",
+        "rt_wd_0_end": "",
+        "rt_wd_1_start": "",
+        "rt_new_group": "",
+    }
+    r = client.post("/setup/4", data=data)
+    # One time left in the evening row is still an error, at that row.
+    assert r.status_code == 400
+    assert re.search(r'name="rt_wd_1_start"[^>]*aria-invalid="true"', r.text)
+    data["rt_wd_1_end"] = ""
+    r = client.post("/setup/4", data=data, follow_redirects=False)
+    assert r.headers["location"] == "/setup/5"
+    assert "Weekdays no windows · weekends 7:00–11:00, 16:00–20:00" in client.get("/setup/summary").text
 
 
 # Opening hours and training windows
