@@ -9,7 +9,7 @@
 
 {% macro readiness_card(r) -%}
 <section class="card" aria-labelledby="ready-h">
-  <div class="card-head"><h3 id="ready-h">Readiness</h3><span class="muted small">From last night</span></div>
+  <div class="card-head"><h3 id="ready-h" aria-level="2">Readiness</h3><span class="muted small">From last night</span></div>
   <div class="readiness">
     <span class="light light-{{ r.level.value }}"><i class="i i-{{ 'check' if r.level.value == 'green' else 'heart' }}" aria-hidden="true"></i></span>
     <div>
@@ -23,7 +23,7 @@
 
 {% macro fuel_card(f, note) -%}
 <section class="card" aria-labelledby="fuel-h">
-  <div class="card-head"><h3 id="fuel-h"><i class="i i-fuel" aria-hidden="true"></i>Fuelling today</h3>{% if f.long_day %}<span class="badge badge-key">Long-session day</span>{% else %}<span class="muted small">at {{ f.weight_kg|round|int }} kg</span>{% endif %}</div>
+  <div class="card-head"><h3 id="fuel-h" aria-level="2"><i class="i i-fuel" aria-hidden="true"></i>Fuelling today</h3>{% if f.long_day %}<span class="badge badge-key">Long-session day</span>{% else %}<span class="muted small">at {{ f.weight_kg|round|int }} kg</span>{% endif %}</div>
   {% if weight_from_settings and not f.long_day %}
   {#- The weight in Settings, nothing synced (states.html, no-sources): the grams only, and where the weight is from. #}
   <div class="stats">
@@ -100,7 +100,7 @@
       <div class="readiness">
         <span class="light light-red"><i class="i i-alert" aria-hidden="true"></i></span>
         <div style="flex: 1">
-          <h3 id="ready-red">{{ readiness.title }}</h3>
+          <h3 id="ready-red" aria-level="2">{{ readiness.title }}</h3>
           {%- set off = readiness.off|length %}
           <p class="small muted">{% if made_easy %}{{ {1: "One signal is", 2: "Two signals are", 3: "Three signals are", 4: "Four signals are"}.get(off, off ~ " signals are") }} clearly off, so today's hard session is now easy.{% else %}{{ readiness.reason }}{% endif %}</p>
           {{ parts.readiness_signals(readiness) }}
@@ -168,7 +168,7 @@
     {% if readiness and readiness.level and not (red and week and not rest) %}{{ readiness_card(readiness) }}
     {% elif week_log %}{% set w = week_log %}
     <section class="card" aria-labelledby="week-log-h">
-      <div class="card-head"><h3 id="week-log-h">This week</h3><a class="small" href="/week/{{ week.start.isoformat() }}">Week</a></div>
+      <div class="card-head"><h3 id="week-log-h" aria-level="2">This week</h3><a class="small" href="/week/{{ week.start.isoformat() }}">Week</a></div>
       <ul class="signal-list num">
         <li><span>Done</span><span class="strong">{{ w.done }} of {{ w.sessions }} sessions{% if w.minutes %} · {{ duration(w.minutes) }}{% endif %}</span></li>
         {% if w.skipped %}<li><span>Skipped</span><span>{{ w.skipped|join(", ") }}</span></li>{% endif %}
@@ -179,13 +179,13 @@
     {% elif needs_garmin %}
     <section class="card hint-card" aria-labelledby="ready-h">
       <span class="light"><i class="i i-heart" aria-hidden="true"></i></span>
-      <div><h3 id="ready-h">Readiness</h3><p class="small muted">Needs Garmin: HRV, sleep and resting heart rate.</p></div>
+      <div><h3 id="ready-h" aria-level="2">Readiness</h3><p class="small muted">Needs Garmin: HRV, sleep and resting heart rate.</p></div>
     </section>
     {% endif %}
     {% if fuel %}{{ fuel_card(fuel, fuel_note) }}{% endif %}
     {% if tomorrow or tomorrow_events %}
     <section class="tomorrow" aria-labelledby="tomorrow-h">
-      <div class="section-title"><h4 id="tomorrow-h">Tomorrow</h4><a class="small" href="/week/{{ tomorrow_monday.isoformat() }}">Week</a></div>
+      <div class="section-title"><h4 id="tomorrow-h" aria-level="2">Tomorrow</h4><a class="small" href="/week/{{ tomorrow_monday.isoformat() }}">Week</a></div>
       <div class="stack" style="--gap: var(--s2)">
         {% for c in tomorrow %}{{ parts.compact(c, c.start) }}{% endfor %}
         {% for when, e in tomorrow_events %}{{ parts.event_card(e, when) }}{% endfor %}

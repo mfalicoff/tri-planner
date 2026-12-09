@@ -148,12 +148,12 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .slot-times .slot-name { min-width: 5em; }
 
 /* Other activities */
-.activity { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
+.activity { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
 .activity + .activity { margin-top: var(--s3); }
 .act-edit > summary { list-style: none; cursor: pointer; }
 .act-edit > summary::-webkit-details-marker { display: none; }
 .act-edit[open] > summary .btn-quiet { visibility: hidden; }
-.act-fields { display: grid; gap: var(--s2); padding: var(--s2) 0; font-size: var(--text-sm); }
+.act-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding: var(--s2) 0; font-size: var(--text-sm); }
 .act-fields > label:not(.check) { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); max-width: 420px; font-weight: 600; }
 .act-fields label.check, .act-times label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .act-fields input:not([type="checkbox"]), .act-fields select {
@@ -236,6 +236,8 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
   #training .phase-preview > span { flex: 1 1 auto !important; }
   /* A long unit ("kg, used when no source sends it") wraps beside its input. */
   .input-group .unit { white-space: normal; }
+  /* An activity's fields shrink to the row instead of keeping their natural width (320 px, a phone at 200%). */
+  .act-fields input:not([type="checkbox"]), .act-fields select { min-width: 0; flex: 1 1 8em; max-width: 60%; }
 }
 
 /* Saved: beside the Save that was pressed, where the page comes back to. */
