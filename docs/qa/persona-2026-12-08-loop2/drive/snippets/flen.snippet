@@ -1,0 +1,15 @@
+# Instance F: the race date in Settings at the start date, 3 weeks, 45, 52 and 53 weeks out; what each save says.
+import time
+for d in ["2027-01-04", "2027-01-10", "2027-01-24", "2027-11-07", "2027-12-26", "2028-01-02", "2027-01-03"]:
+    p.goto("/settings"); p.wait_for_load_state("networkidle")
+    p.fill("input[name=race_date]", d)
+    sec = p.locator("form:has(input[name=race_date])").first
+    t = time.time()
+    sec.get_by_role("button", name="Save").first.click(); p.wait_for_load_state("networkidle")
+    s = p.locator("main").inner_text()
+    msg = [l for l in s.split("\n") if any(k in l for k in ("Saved", "weeks", "race", "Race", "before"))][:4]
+    print(d, round(time.time() - t, 1), "s |", errors(p), "|", msg)
+    if "Saved" in s:
+        p.goto("/season"); p.wait_for_load_state("networkidle")
+        b = p.locator("main").inner_text(); i = b.find("Phases"); print("   SEASON:", b[:60].replace("\n"," / "), "|", b[i:i+260].replace("\n", " / "))
+        shot(p, f"40-f-season-{d}", full=False)

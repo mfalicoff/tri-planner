@@ -1,0 +1,24 @@
+# Step 6 by keyboard: grandchild pickup Tue and Thu 15:00 90 min, choir Wed 19:00 120 min.
+print("aria:", p.evaluate("""() => [...document.querySelectorAll('select, input[type=time], input[type=number]')].map(e => [e.name, e.getAttribute('aria-label'), e.labels?.length])"""))
+def add(name, intensity_arrows, day_letter, hhmm, minutes, enter_in_name=False):
+    if not p.locator("input[name=act_new_name]").is_visible():
+        tab_to(p, "Add an activity"); p.keyboard.press("Enter")
+    tab_to(p, "act_new_name"); typ(p, name)
+    tab_to(p, "act_new_intensity")
+    for k in intensity_arrows: p.keyboard.press(k)
+    tab_to(p, "act_new_day")
+    for ch in day_letter: p.keyboard.press(ch)
+    tab_to(p, "act_new_start"); p.keyboard.type(hhmm, delay=40)
+    tab_to(p, "act_new_minutes"); typ(p, str(minutes))
+    if enter_in_name:
+        tab_to(p, "act_new_name", back=True)
+    else:
+        tab_to(p, "Add")
+    with p.expect_navigation(): p.keyboard.press("Enter")
+    p.wait_for_load_state("networkidle")
+    print("after add:", p.url, "| focus:", focused(p), "|", errors(p))
+    print(p.locator("main").inner_text()[:500].replace("\n", " / "))
+add("Grandchild pickup", ["ArrowUp"], "TT", "0300P", 90)
+add("Choir", ["ArrowUp"], "W", "0700P", 120, enter_in_name=True)
+shot(p, "07-setup-step6", full=False)
+print(p.evaluate("[...document.querySelectorAll('input, select')].filter(e=>e.name.startsWith('act_') && !e.name.startsWith('act_new')).filter(e=>e.type!=='radio'||e.checked).map(e=>e.name+'='+e.value).join(' ')"))

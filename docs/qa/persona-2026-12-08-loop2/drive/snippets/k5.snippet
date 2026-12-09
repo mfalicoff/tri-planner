@@ -1,0 +1,9 @@
+# Step 5 by keyboard: masters swim hours typed with a plain hyphen, no indoor track, trainer yes.
+tab_to(p, "fac_pool_weekdays"); typ(p, "7:00-8:30, 11:00-13:00")
+p.keyboard.press("Tab"); typ(p, "8-10")
+tab_to(p, "fac_track_on"); p.keyboard.press("Space")
+print("track on:", p.locator("input[name=fac_track_on]").is_checked())
+print("focus after toggling:", focused(p))
+shot(p, "06-setup-step5", full=False)
+tab_to(p, "Next"); p.keyboard.press("Enter"); p.wait_for_load_state("networkidle")
+print(errors(p))

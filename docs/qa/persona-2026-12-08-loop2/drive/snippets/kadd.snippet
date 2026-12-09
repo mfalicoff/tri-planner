@@ -1,0 +1,43 @@
+# Settings, Other activities, by keyboard: add the grandchild pickup again on Monday and Wednesday 15:00.
+import time
+n = tab_to(p, "Sports and commitments") if False else None
+p.evaluate("document.activeElement.blur()")
+presses = 0
+while True:
+    p.keyboard.press("Tab"); presses += 1; f = focused(p)
+    if f and f["tag"] == "summary" and f["label"] == "Add" : break
+    if presses > 400: raise SystemExit("no Add")
+print("Tab presses from the top to Other activities' Add:", presses)
+p.keyboard.press("Enter")
+stops = []
+for _ in range(10):
+    p.keyboard.press("Tab"); stops.append(focused(p))
+print([ (s["name"], s["label"]) for s in stops if s])
+p.evaluate("document.activeElement.blur()")
+tab_to(p, "act_new_name"); typ(p, "Grandchild pickup")
+tab_to(p, "act_new_intensity"); print("intensity now:", p.evaluate("document.querySelector('[name=act_new_intensity]').value"))
+p.keyboard.press("e")  # a select: type the first letter
+print("intensity:", p.evaluate("document.querySelector('[name=act_new_intensity]').value"))
+tab_to(p, "act_new_minutes"); typ(p, "90")
+tab_to(p, "act_new_newtime_weekday"); p.keyboard.press("m")
+print("day:", p.evaluate("document.querySelector('[name=act_new_newtime_weekday]').value"))
+tab_to(p, "act_new_newtime_start"); p.keyboard.type("1500", delay=40)
+tab_to(p, "Save"); t = time.time()
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+print("saved in", round(time.time()-t, 2), "s", errors(p))
+b = p.locator("main").inner_text(); i = b.find("Sports and commitments"); print(b[i:i+250].replace("\n", " / "))
+# now Wednesday, through the new activity's Edit and "Add a usual day"
+k = p.evaluate("[...document.querySelectorAll('input[name$=_name]')].findIndex(e => e.value === 'Grandchild pickup')")
+p.evaluate("document.activeElement.blur()")
+while True:
+    p.keyboard.press("Tab"); f = focused(p)
+    if f and f["tag"] == "summary" and "Grandchild pickup" in f["label"]: break
+p.keyboard.press("Enter")
+tab_to(p, f"act_{k}_newtime_weekday"); p.keyboard.press("w")
+tab_to(p, f"act_{k}_newtime_start"); p.keyboard.type("1500", delay=40)
+tab_to(p, "Save"); t = time.time()
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+print("saved in", round(time.time()-t, 2), "s", errors(p))
+b = p.locator("main").inner_text(); i = b.find("Sports and commitments"); print(b[i:i+300].replace("\n", " / "))

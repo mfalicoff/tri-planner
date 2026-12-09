@@ -1,0 +1,14 @@
+# Step 4 by keyboard: 9-12 and 14-17 on weekdays, 7-10 on weekends, the weekend evening removed.
+print("aria:", p.evaluate("""() => [...document.querySelectorAll('input[type=text], select, button')].map(e => [e.name || e.innerText.trim(), e.getAttribute('aria-label'), e.labels?.length])"""))
+p.evaluate("document.activeElement.blur()")
+for name, v in [("rt_wd_0_start", "9:00"), ("rt_wd_0_end", "12:00"), ("rt_wd_1_start", "14:00"), ("rt_wd_1_end", "17:00"), ("rt_we_0_start", "7:00"), ("rt_we_0_end", "10:00")]:
+    tab_to(p, name); typ(p, v)
+if p.locator("input[name=rt_we_1_end]").count():
+    tab_to(p, "rt_we_1_end"); p.keyboard.press("Tab"); print("remove button:", focused(p))
+    with p.expect_navigation(): p.keyboard.press("Enter")
+    p.wait_for_load_state("networkidle")
+    print("after remove, focus:", focused(p), p.url)
+print(p.evaluate("[...document.querySelectorAll('input[type=text]')].map(e=>e.name+'='+e.value).join(' ')"))
+tab_to(p, "max_sessions_per_day"); typ(p, "2")
+shot(p, "05-setup-step4", full=False)
+p.keyboard.press("Enter"); p.wait_for_load_state("networkidle")

@@ -1,0 +1,11 @@
+# Step 7 by keyboard: town, time zone check, weight; then the summary and Create my plan.
+print("aria:", p.evaluate("""() => [...document.querySelectorAll('input:not([type=hidden]), select')].map(e => [e.name, e.type, e.value.slice(0,20), e.getAttribute('aria-label'), e.labels?.length])"""))
+tab_to(p, "town"); typ(p, "Lakeview")
+print("tz:", p.evaluate("document.querySelector('select[name=timezone]')?.value"))
+if p.locator("input[name=weight_kg]").count():
+    tab_to(p, "weight_kg"); typ(p, "70")
+shot(p, "08-setup-step7", full=False)
+tab_to(p, "Next"); p.keyboard.press("Enter"); p.wait_for_load_state("networkidle")
+print(errors(p))
+print("SUMMARY:", p.locator("main").inner_text()[:1500])
+shot(p, "09-setup-summary", full=False)

@@ -1,0 +1,7 @@
+# A session's menu by keyboard: open, arrow keys, Escape, then Move… and pick a slot.
+tab_to(p, "Menu for Long run")
+p.keyboard.press("Enter"); p.wait_for_timeout(200)
+print("open:", p.evaluate("document.activeElement.parentElement.open"), "| items:", p.locator("details[open] [role=menuitem]").all_inner_texts())
+p.keyboard.press("ArrowDown"); print("after ArrowDown:", focused(p))
+p.keyboard.press("Escape"); print("after Escape:", focused(p), "open?", p.locator("details[open]").count())
+shot(p, "12-week-menu-keyboard", full=False)

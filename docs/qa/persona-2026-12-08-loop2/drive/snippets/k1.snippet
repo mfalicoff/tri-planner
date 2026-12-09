@@ -1,0 +1,15 @@
+# Setup step 1 by keyboard: the whole Tab order first, then Sprint with the arrow keys, name, date, goal.
+stops = walk(p)
+for s in stops: print("  stop:", s)
+print("no ring:", [s["label"] for s in stops if s and not s["ring"]])
+p.evaluate("document.activeElement.blur()")
+tab_to(p, "70.3")  # the checked radio is the group's tab stop
+for _ in range(2): p.keyboard.press("ArrowLeft")
+print("radio now:", p.evaluate("document.querySelector('input[name=race_type]:checked').value"))
+tab_to(p, "race_name"); p.keyboard.type("Lakeshore Masters Sprint")
+p.keyboard.press("Tab"); print("on:", focused(p)["name"])
+print("date:", date_type(p, "21", "02", "2027"))  # the browser shows dd/mm/yyyy
+tab_to(p, "goal_time"); p.keyboard.type("1:35")
+shot(p, "01-setup-step1", full=False)
+p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")

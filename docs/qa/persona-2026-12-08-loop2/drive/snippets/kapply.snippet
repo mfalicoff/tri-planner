@@ -1,0 +1,14 @@
+# The Apply confirmation by keyboard.
+import time
+print(p.locator("#draft").first.inner_text()[:700] if p.locator("#draft").count() else "no #draft")
+print("dialog?", p.evaluate("[...document.querySelectorAll('dialog,[role=dialog],[role=alertdialog]')].map(d=>d.tagName+' open='+d.open+' '+d.innerText.slice(0,200))"))
+print("focus at load:", focused(p))
+stops = walk(p, 200); print([s["label"] for s in stops if s][-12:])
+p.evaluate("document.activeElement.blur()")
+tab_to(p, "Apply"); print("on:", focused(p))
+t = time.time()
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+print("after:", round(time.time()-t,2), p.url)
+print(p.locator("main").inner_text()[-1200:])
+shot(p, "16-applied", full=False)

@@ -1,0 +1,14 @@
+# Thresholds by keyboard: the swim test's times (MAZ-394), FTP and run pace.
+print("fields:", p.evaluate("[...document.querySelectorAll('input')].filter(e=>/ftp|pace|css|400|200|lthr|threshold/i.test(e.name)).map(e=>[e.name,e.type,e.value,e.getAttribute('aria-label'),(e.labels||[]).length, e.placeholder])"))
+for name, v in [("swim_400", "5:40"), ("swim_200", "2:45")]:
+    loc = p.locator(f"input[name*={name}]")
+    if not loc.count():
+        print("no field like", name); continue
+    tab_to(p, loc.first.get_attribute("name")); typ(p, v)
+tab_to(p, "Save")
+import time; t=time.time()
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+print("saved in", round(time.time()-t,2), "s ->", p.url, "| focus:", focused(p), errors(p))
+b = p.locator("main").inner_text(); i = b.find("Thresholds and zones", 500); print(b[i:i+1400])
+print("values:", p.evaluate("[...document.querySelectorAll('input')].filter(e=>/ftp|pace|css|400|200/i.test(e.name)).map(e=>e.name+'='+e.value)"))

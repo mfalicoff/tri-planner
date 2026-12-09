@@ -1,0 +1,21 @@
+# Add Wednesday 15:00 to the new pickup, through its Edit and "Add a usual day".
+import time
+k = 1  # the pickup is the second activity (act_1)
+print("k", k, p.evaluate(f"[...document.querySelectorAll('[name^=act_{k}_]')].map(e=>e.name)"))
+p.evaluate("document.activeElement.blur()")
+while True:
+    p.keyboard.press("Tab"); f = focused(p)
+    if f and f["tag"] == "summary" and "Grandchild pickup" in f["label"]: break
+p.keyboard.press("Enter")
+log=[]
+try:
+    tab_to(p, f"act_{k}_newtime_weekday", log=log)
+except AssertionError:
+    print([ (s or {}).get("name") for s in log][:30]); raise
+p.keyboard.press("w")
+tab_to(p, f"act_{k}_newtime_start"); p.keyboard.type("1500", delay=40)
+tab_to(p, "Save"); t = time.time()
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+print("saved in", round(time.time()-t, 2), "s", errors(p))
+b = p.locator("main").inner_text(); i = b.find("Sports and commitments"); print(b[i:i+300].replace("\n", " / "))

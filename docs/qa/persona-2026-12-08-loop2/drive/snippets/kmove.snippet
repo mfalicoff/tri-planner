@@ -1,0 +1,13 @@
+# Move… by keyboard: open the Long run's menu, Tab to Move…, Enter, see what the page offers.
+import os, time
+what = os.environ.get("QA_WHAT", "Long run")
+tab_to(p, f"Menu for {what}")
+p.keyboard.press("Enter"); p.wait_for_timeout(200)
+p.keyboard.press("Tab"); print("focus:", focused(p)); p.keyboard.press("Tab"); print("focus:", focused(p))
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+print("URL now", p.url, "| focus:", focused(p))
+print(p.locator("main").inner_text()[:2500])
+stops = walk(p, 120)
+for s in stops: print("  stop:", s)
+shot(p, "13-move-keyboard", full=False)
