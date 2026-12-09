@@ -9,8 +9,9 @@ the training's demands.
   before and the day of a long session or a brick of 2.5 h or more (``LONG_DAY_MIN_MINUTES``; a shorter one counts
   by its planned minutes and intensity like any session, as does one a red day made easy); protein 1.6–2.0 g/kg.
   ``day_targets`` and ``fuelling_today`` are what the Today screen's Fuelling card shows.
-- **During sessions**: ``session_fuelling`` gives carbohydrate per hour and in all, and fluids per hour (personal
-  when the athlete entered a sweat test). ``workout_note`` is the same as one line, sent with the workout.
+- **During sessions**: ``session_fuelling`` gives carbohydrate per hour and in all, fluids per hour (personal
+  when the athlete entered a sweat test), and sodium per hour in sessions over 2 h.
+  ``workout_note`` is the same as one line, sent with the workout.
 - **Energy balance**: intake against expenditure. MacroFactor's daily expenditure when the export has it,
   otherwise a resting estimate (with daily living) plus the training calories of synced activities.
 - **Energy availability**, only with a body-fat percentage: (intake − training energy) per kg of fat-free mass.
@@ -88,6 +89,10 @@ FUELLING_CARD_MINUTES = 90
 # blood sodium).
 FLUID_ML_PER_HOUR = (400, 800)
 MAX_LOSS_SHARE = 0.02
+# Sodium: in sessions over SODIUM_FROM_MINUTES, from sports drinks or salt tabs, more for a salty sweater. It replaces
+# what sweat loses over hours; it doesn't make overdrinking safe, so the fluid range stays the limit.
+SODIUM_FROM_MINUTES = 120
+SODIUM_MG_PER_HOUR = (300, 600)
 
 # Energy: a resting estimate when no source sends expenditure. With a body-fat percentage, Cunningham's equation
 # (500 + 22 kcal per kg of fat-free mass); without, about 24 kcal per kg of body weight. Times DAILY_LIVING for
@@ -301,6 +306,17 @@ class SessionFuelling:
     carbs_total_g: tuple[int, int] | None
     fluid_ml_per_hour: tuple[int, int]
     personal_fluid: bool  # from the athlete's sweat test
+    sodium_mg_per_hour: tuple[int, int] | None = None  # None: the session is too short to need it
+
+    @property
+    def sodium(self) -> str:
+        """ " Take about 300–600 mg of sodium an hour, from drinks or salt tabs; more if you're a salty sweater." """
+        if self.sodium_mg_per_hour is None:
+            return ""
+        return (
+            f" Take about {span(self.sodium_mg_per_hour)} mg of sodium an hour, from drinks or salt tabs;"
+            " more if you're a salty sweater."
+        )
 
     @property
     def card(self) -> bool:
@@ -324,7 +340,7 @@ class SessionFuelling:
         return (
             f"{self.summary}, {span(self.carbs_total_g or (0, 0))} g in all. "
             f"Start in the first {START_FUELLING_BY_MINUTES} minutes "
-            f"and {drink}.{mix}"
+            f"and {drink}.{mix}{self.sodium}"
         )
 
     @property
@@ -364,7 +380,8 @@ def session_fuelling(minutes: int, weight_kg: float | None = None, settings: Set
     per_hour = LONG_CARBS_PER_HOUR if minutes > LONG_CARBS_FROM_MINUTES else CARBS_PER_HOUR
     hours = minutes / 60
     total = (_round(per_hour[0] * hours), _round(per_hour[1] * hours))
-    return SessionFuelling(minutes, per_hour, total, fluid, personal)
+    sodium = SODIUM_MG_PER_HOUR if minutes > SODIUM_FROM_MINUTES else None
+    return SessionFuelling(minutes, per_hour, total, fluid, personal, sodium)
 
 
 def workout_note(minutes: int, weight_kg: float | None = None, settings: Settings | None = None) -> str:
@@ -374,9 +391,10 @@ def workout_note(minutes: int, weight_kg: float | None = None, settings: Setting
     if f.carbs_per_hour_g is None:
         return f"Fuel: water is enough. Drink about {drink} ml an hour."
     carbs, total = span(f.carbs_per_hour_g, sep="-"), span(f.carbs_total_g or (0, 0), sep="-")
+    salt = f" Sodium about {span(f.sodium_mg_per_hour, sep='-')} mg an hour." if f.sodium_mg_per_hour else ""
     return (
         f"Fuel: {carbs} g carbs an hour ({total} g in all), from {START_FUELLING_BY_MINUTES} min in. "
-        f"Drink about {drink} ml an hour."
+        f"Drink about {drink} ml an hour.{salt}"
     )
 
 

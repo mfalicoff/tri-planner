@@ -288,7 +288,10 @@ def season(settings: Settings) -> list[Week]:
         if recovery:
             hours = lo - 3 if phase is Phase.PREP else _round_half(previous * 0.7)
         elif phase is Phase.PREP:
-            hours = lo - 2 if k == 0 else lo - 1
+            # Prep eases in below the hours range; from the athlete's own starting figure when there is one, an hour
+            # under it (at most the low end) in its first week (docs/training-science.md, "Starting volume").
+            ease = lo - 2 if k == 0 else lo - 1
+            hours = max(ease, min(start, lo) - (1 if k == 0 else 0)) if measured else ease
         elif phase is Phase.BASE:
             block, w = divmod(k, 4)
             hours = min(lo + 0.5 * (block + w), hi - 1)
