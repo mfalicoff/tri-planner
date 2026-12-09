@@ -1,0 +1,15 @@
+def add(name, inten, day, start, mins, legs):
+    s = p.get_by_text("Add an activity", exact=True)
+    if not p.locator("[name=act_new_name]").is_visible(): s.click()
+    p.locator("[name=act_new_name]").fill(name)
+    p.locator(f"[name=act_new_intensity][value={inten}]").check(force=True)
+    p.locator("[name=act_new_day]").select_option(label=day)
+    p.locator("[name=act_new_start]").fill(start)
+    p.locator("[name=act_new_minutes]").fill(str(mins))
+    if legs: p.get_by_label("Tires the legs").check()
+    p.get_by_role("button", name="Add", exact=True).focus(); p.keyboard.press("Enter"); p.wait_for_load_state("networkidle")
+    print("after add", errors(p))
+
+add("Masters swim squad", "moderate", "Tuesday", "05:30", 75, False)
+print(text(p)[:1500])
+print("width", p.evaluate("document.documentElement.scrollWidth"))

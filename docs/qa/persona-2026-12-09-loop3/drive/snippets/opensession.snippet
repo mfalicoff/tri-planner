@@ -1,0 +1,9 @@
+import os, re
+name = os.environ["QA_SESSION"]
+m = p.locator(f'summary[aria-label="Menu for {name}"]:visible').nth(int(os.environ.get("QA_NTH", "0")))
+m.scroll_into_view_if_needed(); m.tap(); p.wait_for_timeout(300)
+with p.expect_navigation():
+    p.locator("details[open] [role=menuitem]", has_text="Open session").first.tap()
+p.wait_for_load_state("networkidle")
+print(p.url)
+print(re.sub(r"\n+"," | ", text(p))[:2500])

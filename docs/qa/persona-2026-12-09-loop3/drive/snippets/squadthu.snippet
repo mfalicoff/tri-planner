@@ -1,0 +1,18 @@
+import time
+d = p.locator("#other details", has_text="Masters swim squad").first
+if not p.locator("[name=act_1_newtime_weekday]").is_visible(): d.locator("summary").first.click()
+p.locator("[name=act_1_newtime_weekday]").select_option(value="3")
+p.locator("[name=act_1_newtime_start]").fill("05:30")
+save = p.locator("#other").get_by_role("button", name="Save")
+print("save buttons in section", save.count(), [b.inner_text() for b in p.get_by_role("button", name="Save").all()][:5])
+b = save.first if save.count() else p.get_by_role("button", name="Save").first
+b.scroll_into_view_if_needed()
+t0 = time.time()
+b.focus(); p.keyboard.press("Enter")
+p.wait_for_timeout(700)
+print("0.7 s after Save, button text:", b.inner_text() if b.count() else None, "| disabled:", b.is_disabled() if b.count() else None, "| busy:", p.evaluate("document.querySelector('[aria-busy=true]')?.outerHTML?.slice(0,80) || null"))
+shot(p, "14-settings-save-slow-in-flight", full=False)
+p.wait_for_load_state("networkidle")
+p.wait_for_url("**/settings**", timeout=60000)
+print("save round trip", round(time.time() - t0, 2))
+print(errors(p), text(p, "#other")[:300])

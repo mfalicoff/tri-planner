@@ -1,0 +1,8 @@
+p.locator("[name=place]").fill("Dry Wash Junction")
+p.get_by_label("miles").check(force=True)
+p.get_by_label("°F").check(force=True)
+p.locator("[name=body_weight]").fill("68")
+shot(p, "07-setup-step7")
+p.get_by_role("button", name="Next", exact=True).focus(); p.keyboard.press("Enter"); p.wait_for_load_state("networkidle")
+print(errors(p))
+print("width", p.evaluate("document.documentElement.scrollWidth"))

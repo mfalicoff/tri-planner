@@ -1,0 +1,17 @@
+import re
+a = p.locator("a:visible", has_text="Apply draft").first
+with p.expect_navigation(): a.tap()
+p.wait_for_load_state("networkidle")
+print("confirm page:", re.sub(r"\n+"," | ", text(p))[:400])
+btns = [b for b in p.get_by_role("button", name=re.compile("Apply")).all() if b.is_visible()]
+print("apply buttons:", [b.inner_text() for b in btns])
+p.context.set_offline(True)
+btns[-1].tap(); p.wait_for_timeout(2500)
+print("offline url", p.url)
+print("offline page:", re.sub(r"\n+"," | ", p.locator("body").inner_text())[:300])
+shot(p, "18-apply-offline", full=False)
+p.context.set_offline(False)
+p.reload(); p.wait_for_load_state("networkidle")
+print("after reload url", p.url, re.sub(r"\n+"," | ", p.locator("body").inner_text())[:300])
+p.goto("/week"); p.wait_for_load_state("networkidle")
+print("week:", re.sub(r"\n+"," | ", text(p))[:400])

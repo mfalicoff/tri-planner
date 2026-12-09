@@ -1,0 +1,5 @@
+b = p.get_by_role("button", name="Next", exact=True)
+b.scroll_into_view_if_needed()
+bb = b.bounding_box(); print("next box", bb, "viewport", p.viewport_size)
+print(p.evaluate("""([x,y]) => { const e = document.elementFromPoint(x,y); return e.outerHTML.slice(0,200) + ' | ' + getComputedStyle(e.closest('.field')||e).position }""", [bb["x"]+bb["width"]/2, bb["y"]+bb["height"]/2]))
+shot(p, "05-step4-next-covered", full=False)

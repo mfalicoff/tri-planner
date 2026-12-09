@@ -1,0 +1,5 @@
+b = p.locator("#sync tr", has_text="Garmin").first.get_by_role("button", name="Run now")
+print("visible", b.is_visible(), "box", b.bounding_box())
+b.focus(); print("focused", focused(p))
+p.keyboard.press("Enter"); p.wait_for_timeout(3000)
+print("url", p.url)

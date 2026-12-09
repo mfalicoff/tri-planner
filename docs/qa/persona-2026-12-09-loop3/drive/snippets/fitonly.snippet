@@ -1,0 +1,4 @@
+import re
+p.locator("[name=how][value=fit]").check(force=True)
+print("save", press(p, p.locator("#watch").get_by_role("button", name="Save")))
+print(re.sub(r"\n+"," | ", text(p, "#watch")))

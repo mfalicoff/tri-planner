@@ -1,0 +1,15 @@
+b = p.get_by_role("button", name="Next", exact=True)
+for y in [None, 0]:
+    if y is not None:
+        p.evaluate("scrollTo(0, 0)")
+    else:
+        b.scroll_into_view_if_needed()
+    bb = b.bounding_box()
+    x, yy = bb["x"]+bb["width"]/2, bb["y"]+bb["height"]/2
+    print("scrollY", p.evaluate("scrollY"), "hit:", p.evaluate("([x,y]) => document.elementFromPoint(x,y).className", [x, yy]))
+print("scrollWidth", p.evaluate("[document.documentElement.scrollWidth, document.querySelector('.win-list').scrollWidth, document.querySelector('.win-list').clientWidth]"))
+p.evaluate("scrollTo(0, 0)")
+bb = b.bounding_box()
+p.touchscreen.tap(bb["x"]+bb["width"]/2, bb["y"]+bb["height"]/2)
+p.wait_for_load_state("networkidle"); p.wait_for_timeout(500)
+print("after tap", p.url)

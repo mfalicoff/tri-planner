@@ -1,0 +1,8 @@
+print("width", p.evaluate("[innerWidth, document.documentElement.scrollWidth]"))
+p.get_by_text("70.3", exact=True).click()
+p.get_by_label("Race name (optional)").fill("Cholla Basin 70.3")
+p.get_by_label("Race date").fill("2027-06-13")
+p.get_by_label("Goal time (optional)").fill("4:25:00")
+shot(p, "01-setup-step1")
+nxt(p)
+print(errors(p))
