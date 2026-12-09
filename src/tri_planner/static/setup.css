@@ -106,4 +106,9 @@ details.activity[open]::details-content { display: flex; flex-direction: column;
   .win-row { flex-wrap: wrap; gap: var(--s2); }
   .win-row .input.time { width: 4.5em; }
   .win-row .error { flex-basis: 100%; }
+  /* Step 2's hours range ("12 to 15 hours") fits 320 px, a phone at 200%. */
+  .input-group .input.short { width: 5em; }
+  .input-group .unit { white-space: normal; }
+  .phase-preview { flex-wrap: wrap; }
+  .phase-preview > span { flex: 1 1 auto !important; }
 }

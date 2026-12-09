@@ -1,4 +1,5 @@
-"""No page is wider than a phone: at 390 px, and on a small phone at 360 px, nothing scrolls sideways.
+"""No page is wider than a phone: at 390 px, on a small phone at 360 px and at 320 px (200% zoom), nothing scrolls
+sideways.
 
 Every page the app serves as a screen (``docs/design/parity.json``'s ``pages``) is opened in Chromium at 390 px with
 the default settings (a pool open twice on weekdays, two other activities), and in the states that widened pages
@@ -21,8 +22,8 @@ from signin import PASSWORD
 from tri_planner.app import create_app
 
 PHONE = 390
-# The widths measured: the designs' phone and a small Android phone.
-PHONES = (PHONE, 360)
+# The widths measured: the designs' phone, a small Android phone, and a phone (or laptop) at 200% zoom.
+PHONES = (PHONE, 360, 320)
 TODAY = date(2026, 11, 25)  # a Wednesday
 MONDAY = "2026-11-23"
 PAGE_WIDTH = "Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0)"
@@ -118,8 +119,9 @@ def test_no_page_is_wider_than_a_phone(phone):
         page.set_viewport_size({"width": width, "height": 844})
         for path in [*paths, session]:
             page.goto(base + path)
-            if path.startswith("/settings"):  # the Advanced split table open, as Settings shows it
-                page.evaluate("document.getElementById('split-advanced')?.setAttribute('open', '')")
+            if path.startswith("/settings"):
+                # The Advanced split table and every activity's editor open, as an athlete opens them.
+                page.evaluate("document.querySelectorAll('#split-advanced, .act-edit').forEach(d => d.open = true)")
             if problem := _too_wide(page, width):
                 wide[f"{path} at {width} px"] = problem
     page.set_viewport_size({"width": PHONE, "height": 844})

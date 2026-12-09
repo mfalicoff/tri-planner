@@ -34,5 +34,7 @@
 .empty .lead { margin: var(--s2) auto var(--s5); max-width: 460px; }
 .empty .options { max-width: 520px; margin: 0 auto; text-align: left; }
 .option { display: flex; gap: var(--s3); align-items: flex-start; text-align: left; }
-.option .grow { flex: 1; }
+.option .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .option .sport-icon { --c: var(--accent); --c-ink: var(--accent-ink); }
+/* At 320 px (a phone at 200% zoom) the cards hold to the column instead of their longest word. */
+.grid-main > * { min-width: 0; }
