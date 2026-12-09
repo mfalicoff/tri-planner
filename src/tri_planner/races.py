@@ -334,7 +334,8 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     sessions = b.sessions
     for sport, minutes in ((Sport.SWIM, swim), (Sport.BIKE, bike_left), (Sport.RUN, run_left)):
         sessions = fit_sport(sessions, sport, minutes, lambda s: _longest(race, s))
-    return to_target(_longest_run_is_long(sessions), total, lambda s: _longest(race, s))
+    light = week.test or week.recovery
+    return to_target(_longest_run_is_long(sessions), total, lambda s: _longest(race, s), drop=light)
 
 
 # A taper week's race-pace ride and run: this share of the sport's week, as Peak's long run is of its run.
@@ -472,6 +473,12 @@ def fit_sport(
         spare -= given
     out = {s.id: replace(s, minutes=_five(minutes[s.id])) for s in kept}
     if gone:
+        # Minutes folded into a key session stay easy: its work stays sized for the length it had (`Session.work`).
+        for s in kept:
+            grown = out[s.id]
+            if s.key and not s.long and not s.test and grown.minutes > s.minutes:
+                work = max(s.minutes, shortest(s), s.work)
+                out[s.id] = replace(grown, work=work if work < grown.minutes else 0)
         gainers = sorted((s for s in kept if minutes[s.id] - s.minutes >= 2.5), key=lambda s: s.minutes - minutes[s.id])
         names = " and ".join(f"{_first_lower(s.name)} ({s.minutes} min)" for s in gone)
         note = (
@@ -480,6 +487,11 @@ def fit_sport(
         )
         if not gainers:
             note += "."
+        elif len(gainers) == 1 and out[gainers[0].id].work:
+            note += (
+                f", so {'its' if len(gone) == 1 else 'their'} time went to the {_first_lower(gainers[0].name)}'s "
+                "easy warm-up and cool-down."
+            )
         elif len(gainers) == 1:
             note += f", so {'its' if len(gone) == 1 else 'their'} time went to the {_first_lower(gainers[0].name)}."
         else:
@@ -500,7 +512,11 @@ def _longest_run_is_long(sessions: list[Session]) -> list[Session]:
 
 
 def to_target(
-    sessions: list[Session], target: float, longest: Callable[[Session], float] = lambda s: math.inf
+    sessions: list[Session],
+    target: float,
+    longest: Callable[[Session], float] = lambda s: math.inf,
+    *,
+    drop: bool = False,
 ) -> list[Session]:
     """The week's swim, bike and run sessions adding up to its target minutes (to the nearest 5) after each was
     rounded to 5 minutes: the difference comes off, or goes onto, the longest easy session, 5 minutes at a time.
@@ -509,6 +525,11 @@ def to_target(
     session that isn't a test. On: an easy swim or ride below its `longest` (the race's caps), never a run, which
     ramps more slowly than the week. What can't come off (a small week's tests and long sessions keep their own
     lengths) stays, and Trade-offs says so.
+
+    With ``drop`` (a test or recovery week, which must stay light), a week still more than `OVER_LEEWAY` over drops
+    whole sessions that are neither tests nor the long run (every week keeps one), never a sport's last one: each
+    time the one whose minutes come nearest what is over (the less important of two as near), saying so under
+    Trade-offs (docs/training-science.md, "Test weeks").
     """
     goal = int(round(target / 5) * 5)
     minutes = {s.id: s.minutes for s in sessions}
@@ -529,13 +550,40 @@ def to_target(
             break
         minutes[s.id] -= 5
         diff -= 5
+    gone: list[Session] = []
+    while drop and diff > OVER_LEEWAY:
+        kept = [s for s in endurance if s not in gone]
+        able = [
+            s
+            for s in kept
+            if not s.test
+            and not (s.long and s.sport is Sport.RUN)
+            and abs(diff - minutes[s.id]) < diff
+            and all(any(sp in _sports(o) for o in kept if o is not s) for sp in _sports(s))
+        ]
+        if not able:
+            break
+        s = min(able, key=lambda s: (abs(diff - minutes[s.id]), s.priority))
+        gone.append(s)
+        diff -= minutes[s.id]
+    easy = [s for s in easy if s not in gone]
     while diff < 0:
         s = biggest(easy, lambda s: s.sport in (Sport.SWIM, Sport.BIKE) and minutes[s.id] + 5 <= longest(s))
         if s is None:
             break
         minutes[s.id] += 5
         diff += 5
-    out = [replace(s, minutes=minutes[s.id]) if minutes[s.id] != s.minutes else s for s in sessions]
+    out = [replace(s, minutes=minutes[s.id]) if minutes[s.id] != s.minutes else s for s in sessions if s not in gone]
+    if gone:
+        names = " and ".join(f"{_first_lower(s.name)} ({s.minutes} min)" for s in gone)
+        why = "test week" if any(s.test for s in out) else "recovery week"
+        note = f"No {names} this week: the {why} stays within its {goal / 60:g} h."
+        holder = next((s for s in out if s.test), None) or max(
+            (s for s in out if s.endurance), key=lambda s: s.priority, default=None
+        )
+        if holder is not None:
+            joined = f"{holder.trade_off} {note}".strip()
+            out = [replace(s, trade_off=joined) if s is holder else s for s in out]
     if diff > 0:
         # Said under Trade-offs, on the first test or long session without a note of its own.
         note = (
@@ -548,6 +596,15 @@ def to_target(
             joined = f"{holder.trade_off} {note}".strip()
             out = [replace(s, trade_off=joined) if s is holder else s for s in out]
     return out
+
+
+# A test or recovery week runs at most this many minutes over its hours before a whole session goes (`to_target`).
+OVER_LEEWAY = 15
+
+
+def _sports(s: Session) -> set[Sport]:
+    """The sports a session trains: a brick is a ride and a run."""
+    return {Sport.BIKE, Sport.RUN} if s.sport is Sport.BRICK else {s.sport}
 
 
 # A test week's threshold sessions become tests (see `plan.tested_weeks`): hard and key even in a recovery week,
