@@ -168,7 +168,8 @@ def assert_hard_rules(
         if p.day in first_free and p.session.id not in locked:
             for t in p.parts:
                 assert minute_of(t.start) >= first_free[p.day], (
-                    f"{p.session.name} on day {p.day} starts at {t.start}, before the rest after something past midnight"
+                    f"{p.session.name} on day {p.day} starts at {t.start}, "
+                    "before the rest after something past midnight"
                 )
     race_days = {f.day for f in schedule.fixed if f.kind is FixedKind.RACE}
     for p in schedule.placements:
