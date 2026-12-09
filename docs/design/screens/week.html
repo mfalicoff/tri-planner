@@ -254,6 +254,16 @@
   .we-win.added { border-color: var(--accent); }
   .we-win .new { font-size: var(--text-xs); font-weight: 650; color: var(--accent-ink); }
   .we-group { font-size: var(--text-xs); font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  /* A day's windows on other days of the same week: shift work */
+  .we-days { display: grid; gap: var(--s2); padding-top: var(--s1); border-top: 1px solid var(--line); }
+  .we-days .chips { gap: 6px; }
+  .we-days .chip { min-height: 36px; min-width: 52px; justify-content: center; padding: 0 var(--s3); font-size: var(--text-xs); }
+  .we-days .chip:not([aria-checked="true"]) { color: var(--muted); }
+  .we-days .chip[aria-disabled="true"] { border-style: dashed; background: transparent; opacity: 0.6; }
+  .we-days .chip[aria-checked="true"][aria-disabled="true"] { border-style: solid; background: var(--accent-soft); opacity: 1; }
+  .we-days .hint { font-size: var(--text-xs); color: var(--muted); }
+  .wgrid .dayhead.also-day { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+  .dayhead .also-tag { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 1px 8px 1px 6px; border-radius: var(--radius-pill); border: 1px solid var(--accent); font-size: var(--text-xs); font-weight: 650; color: var(--accent-ink); white-space: nowrap; --icon: 13px; }
   /* Wide screens: the Week grid takes more of the screen; reading pages keep --content.
      From 1600 px the page is up to 1840 px wide. From 2400 px it is up to 3200 px, the panels move beside the
      grid in one column, and the grid's text is a step larger. */
@@ -2576,6 +2586,135 @@
       <div class="we-add"><button class="btn btn-sm btn-quiet"><i class="i i-plus"></i>Add a window</button></div>
       <p class="we-note"><i class="i i-move"></i><span>Sessions that need the pool, a gym or the trainer move to days at home, or become what's there: a run, body-weight strength. No commute on days away.</span></p>
       <div class="we-actions"><button class="btn btn-primary">Save for this week</button><button class="btn">Cancel</button></div>
+    </section>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="edit-windows-days" data-title="Shift work: Wednesday's windows for this week, the same on Thursday and Friday">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="week-head">
+    <div>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 10.9 h planned of 11 h</p>
+    </div>
+    <div class="pager">
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
+      <a class="btn btn-sm" href="#">This week</a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
+    </div>
+  </div>
+  <div class="banner banner-info drag-hint desktop-only">
+    <i class="i i-edit"></i>
+    <div class="banner-body">
+      <strong>Changing Wednesday's windows for this week, and Thursday's and Friday's</strong>
+      <span>Only these days of this week change. Your usual weekly routine stays in Settings.</span>
+    </div>
+  </div>
+  <div class="wgrid editing-wed desktop-only" role="grid" aria-label="Week 13, changing Wednesday to Friday's windows">
+    <div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead editing"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead also-day"><div class="d">Thu</div><div class="date">Feb 25</div><span class="also-tag"><i class="i i-edit"></i>Same as Wed</span></div>
+    <div class="dayhead also-day"><div class="d">Fri</div><div class="date">Feb 26</div><span class="also-tag"><i class="i i-edit"></i>Same as Wed</span></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+
+    <div class="slothead">Morning</div>
+    <div class="cell past"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-done" href="session.html?state=done"><span class="when">6:00</span><span class="t">Endurance swim</span><span class="m"><span>60 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-done"><i class="i i-check"></i>Done · 58 min</span></a><a class="mini s-run is-changed" href="session.html"><span class="when">7:15</span><span class="t">Easy run with strides</span><span class="m"><span>40 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="status status-next">Next</span></a></div>
+    <section class="win-editor" role="group" aria-labelledby="wd-grid-h">
+      <div><h3 id="wd-grid-h">Wednesday's windows</h3><p class="xsmall muted">This week only. Your usual windows stay in Settings.</p></div>
+      <div class="we-win removed">
+        <div class="spread"><span class="name">Morning</span><button class="btn btn-sm btn-quiet"><i class="i i-undo"></i>Restore</button></div>
+        <span class="was">5:45–8:30 · removed this week</span>
+      </div>
+      <div class="we-win removed">
+        <div class="spread"><span class="name">Evening</span><button class="btn btn-sm btn-quiet"><i class="i i-undo"></i>Restore</button></div>
+        <span class="was">17:30–21:00 · removed this week</span>
+      </div>
+      <div class="we-win added">
+        <div class="spread"><span class="name">After shift</span><button class="btn btn-sm btn-quiet" aria-label="Remove After shift"><i class="i i-trash"></i>Remove</button></div>
+        <div class="input-group"><input class="input time edited" value="14:45" aria-label="From"><span class="unit">to</span><input class="input time edited" value="20:00" aria-label="To"></div>
+        <span class="new">New · this week</span>
+      </div>
+      <div class="we-add"><button class="btn btn-sm btn-quiet"><i class="i i-plus"></i>Add a window</button></div>
+      <div class="we-days" role="group" aria-labelledby="wd-grid-h-days">
+        <span class="we-group" id="wd-grid-h-days">Same windows on</span>
+        <div class="chips">
+          <span class="chip" aria-disabled="true" aria-label="Monday, over">Mon</span>
+          <span class="chip">Tue</span>
+          <span class="chip" aria-checked="true" aria-disabled="true">Wed</span>
+          <span class="chip" aria-checked="true">Thu</span>
+          <span class="chip" aria-checked="true">Fri</span>
+          <span class="chip">Sat</span>
+          <span class="chip">Sun</span>
+        </div>
+        <span class="hint">Thursday and Friday get these windows too, this week only: no morning or evening, After shift 14:45–20:00. Days that are over can't change.</span>
+      </div>
+      <p class="we-note"><i class="i i-move"></i><span>Wednesday's strength and sweet-spot intervals, Thursday's threshold swim and Friday's hill repeats need new times. The week re-plans once when you save: one change, with one Undo.</span></p>
+      <div class="we-actions"><button class="btn btn-sm btn-primary">Save Wed to Fri for this week</button><button class="btn btn-sm">Cancel</button></div>
+    </section>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-hard" href="session.html?state=watch-failed"><span class="when">6:00</span><span class="t">Threshold swim (CSS)</span><span class="m"><span>60 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></span></a></div>
+    <div class="cell"><span class="win-time">5:45–7:00</span><a class="mini s-run is-hard" href="session.html"><span class="when">6:00</span><span class="t">Hill repeats</span><span class="m"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span></a></div>
+    <div class="cell"><span class="win-time">7:00–12:00</span><a class="mini s-bike" href="session.html"><span class="when">8:00</span><span class="t">Long ride</span><span class="m"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></span></a></div>
+    <div class="cell"><span class="win-time">7:00–12:00</span><a class="mini s-run" href="session.html?state=long"><span class="when">8:00</span><span class="t">Long run</span><span class="m"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></span></a><a class="mini s-strength" href="session.html"><span class="when">10:00</span><span class="t">Strength: full body</span><span class="m"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></span></a></div>
+
+    <div class="slothead">Evening</div>
+    <div class="cell past"><span class="win-time">17:30–21:00</span><a class="mini s-strength" href="session.html"><span class="when">17:45</span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></span><span class="status status-partial"><i class="i i-partial"></i>Partly · 35 min</span></a></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><div class="mini event"><span class="when">19:30–21:00</span><span class="t">Hockey game</span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span></div></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><div class="blocked part"><i class="i i-blocked"></i>Busy until 19:00</div><a class="mini s-bike" href="session.html"><span class="when">19:15</span><span class="t">Cadence and recovery</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Trainer</span></span></a></div>
+    <div class="cell none">No evening window on Fridays</div>
+    <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
+    <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
+  </div>
+
+  <div class="phone-only">
+    <section class="win-editor win-sheet" role="dialog" aria-labelledby="wd-sheet-h">
+      <div><h3 id="wd-sheet-h">Wednesday's windows</h3><p class="small muted">This week only. Your usual windows stay in Settings.</p></div>
+      <div class="we-win removed">
+        <div class="spread"><span class="name">Morning</span><button class="btn btn-sm btn-quiet"><i class="i i-undo"></i>Restore</button></div>
+        <span class="was">5:45–8:30 · removed this week</span>
+      </div>
+      <div class="we-win removed">
+        <div class="spread"><span class="name">Evening</span><button class="btn btn-sm btn-quiet"><i class="i i-undo"></i>Restore</button></div>
+        <span class="was">17:30–21:00 · removed this week</span>
+      </div>
+      <div class="we-win added">
+        <div class="spread"><span class="name">After shift</span><button class="btn btn-sm btn-quiet" aria-label="Remove After shift"><i class="i i-trash"></i>Remove</button></div>
+        <div class="input-group"><input class="input time edited" value="14:45" aria-label="From"><span class="unit">to</span><input class="input time edited" value="20:00" aria-label="To"></div>
+        <span class="new">New · this week</span>
+      </div>
+      <div class="we-add"><button class="btn btn-sm btn-quiet"><i class="i i-plus"></i>Add a window</button></div>
+      <div class="we-days" role="group" aria-labelledby="wd-sheet-h-days">
+        <span class="we-group" id="wd-sheet-h-days">Same windows on</span>
+        <div class="chips">
+          <span class="chip" aria-disabled="true" aria-label="Monday, over">Mon</span>
+          <span class="chip">Tue</span>
+          <span class="chip" aria-checked="true" aria-disabled="true">Wed</span>
+          <span class="chip" aria-checked="true">Thu</span>
+          <span class="chip" aria-checked="true">Fri</span>
+          <span class="chip">Sat</span>
+          <span class="chip">Sun</span>
+        </div>
+        <span class="hint">Thursday and Friday get these windows too, this week only: no morning or evening, After shift 14:45–20:00. Days that are over can't change.</span>
+      </div>
+      <p class="we-note"><i class="i i-move"></i><span>Wednesday's strength and sweet-spot intervals, Thursday's threshold swim and Friday's hill repeats need new times. The week re-plans once when you save: one change, with one Undo.</span></p>
+      <div class="we-actions"><button class="btn btn-primary">Save Wed to Fri for this week</button><button class="btn">Cancel</button></div>
     </section>
   </div>
 </main>
