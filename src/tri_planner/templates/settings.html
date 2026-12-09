@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% set tab = "settings" %}
-{% block styles %}<link rel="stylesheet" href="/static/settings.css"><script src="/static/settings-nav.js" defer></script><script src="/static/add-commute.js" defer></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/settings.css"><script src="/static/settings-nav.js" defer></script><script src="/static/add-commute.js" defer></script><script src="/static/save-progress.js" defer></script>{% endblock %}
 {% block title %}Settings · Tri Planner{% endblock %}
 {% block head %}
 {% include "_sync_failing.html" %}
@@ -38,7 +38,7 @@
   </nav>
 
 <div class="stack">
-{% if saved %}<p class="notice good" role="status">Saved. The remaining weeks were re-solved.</p>{% endif %}
+{% if saved %}<p class="notice good" role="status">{{ "Saved. The remaining weeks were re-solved." if replanned else "Saved. Nothing you changed moves a session, so the weeks stay as they were." }}</p>{% endif %}
 {% if error %}<p class="notice bad" role="alert">Not saved: {{ error }}</p>{% endif %}
 <form method="post" action="/settings" class="settings" id="settings-form">
   <section class="card set" id="race" aria-labelledby="race-h">

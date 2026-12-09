@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Protocol
 from zoneinfo import available_timezones
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -910,7 +910,10 @@ def create_app(
         edit: str | None = None,
         deleted: bool = False,
     ):
-        return render_settings(request, saved, error, garmin_saved, garmin_error, edit=edit, deleted=deleted)
+        replanned = request.query_params.get("replanned") != "0"
+        return render_settings(
+            request, saved, error, garmin_saved, garmin_error, edit=edit, deleted=deleted, replanned=replanned
+        )
 
     def render_settings(
         request: Request,
@@ -923,6 +926,7 @@ def create_app(
         deleted: bool = False,
         posted=None,
         problem: form_refill.Problem | None = None,
+        replanned: bool = True,
     ):
         """The Settings page. With `posted` (a rejected save), the page shows what was posted, nothing saved, with
         the error next to its field (`form_refill`)."""
@@ -942,6 +946,7 @@ def create_app(
                 "limits": (MIN_WEEKS, MAX_WEEKS),
                 "format_goal": format_goal,
                 "saved": saved,
+                "replanned": replanned,
                 "error": error,
                 "penalty_fields": PENALTY_LABELS,
                 "adapt_fields": ADAPT_LABELS,
@@ -1016,7 +1021,7 @@ def create_app(
         return RedirectResponse("/", status_code=303)
 
     @app.post("/settings/thresholds/tests")
-    def use_test_results():
+    def use_test_results(background: BackgroundTasks):
         """Use the thresholds read from the latest test week's synced tests (`threshold_tests`)."""
         current = store.settings()
         results = threshold_tests.latest(store, season(current), today())
@@ -1024,11 +1029,12 @@ def create_app(
         if values:
             update = {**values, "thresholds_updated": today(), **history_update(current, values, today())}
             store.save_settings(current.model_copy(update=update))
-            after_settings_change(store, today(), runner.now())
+            n = after_settings_change(store, today(), runner.now(), old=current, later=background.add_task)
+            return RedirectResponse(f"/settings?saved=true{'' if n else '&replanned=0'}#thresholds", status_code=303)
         return RedirectResponse("/settings?saved=true#thresholds", status_code=303)
 
     @app.post("/settings")
-    async def save_settings(request: Request):
+    async def save_settings(request: Request, background: BackgroundTasks):
         form = await request.form()
         current = store.settings()
         try:
@@ -1044,8 +1050,9 @@ def create_app(
             problem = form_refill.Problem(_message(e), section="training")
             return render_settings(request, error=_message(e), posted=form, problem=problem)
         store.save_settings(settings)
-        after_settings_change(store, today(), runner.now())
-        return RedirectResponse("/settings?saved=true", status_code=303)
+        # The next weeks re-plan now; the rest of the season after the page is back (`service.replan_rest`).
+        n = after_settings_change(store, today(), runner.now(), old=current, later=background.add_task)
+        return RedirectResponse("/settings?saved=true" if n else "/settings?saved=true&replanned=0", status_code=303)
 
     @app.get("/api/split")
     def split_preview(request: Request) -> JSONResponse:

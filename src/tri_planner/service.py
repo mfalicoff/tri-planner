@@ -7,16 +7,19 @@ start or race date moved, are left alone and ignored.
 
 from __future__ import annotations
 
+import itertools
 import logging
+import threading
+import weakref
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 
 from . import adaptation
 from .macrofactor import without_duplicates
 from .matching import WeekActuals, counts_as_training, local_day, match_week, tracked_by_sport, tri_minutes_by_week
 from .plan import Week, is_past, keep_finished_weeks, monday_of, season, week_for
-from .planner import ChangeKind, Keep, WeekEdits, plan_week
+from .planner import ChangeKind, Keep, WeekEdits, plan_week, week_sessions
 from .readiness import Level, stored
 from .scheduler import Pin, Placement, Schedule
 from .settings import ActivityIntensity, Settings, StartingVolume
@@ -188,9 +191,16 @@ def solve_week(
 ) -> Schedule:
     """Solve the week with the latest forecast and store it. With ``open_through``, only sessions up to that day
     may move. With ``now``, nothing new goes in the part of today that is over (`planner.plan_week`)."""
-    schedule = plan(store, week, today, open_through=open_through, now=now)
-    store.save_schedule(schedule)
+    with _solving:
+        schedule = plan(store, week, today, open_through=open_through, now=now)
+        store.save_schedule(schedule)
     return schedule
+
+
+# One solve and save at a time: the rest of the season re-solving in the background after a settings save
+# (`after_settings_change`) and a week edit or sync re-solving the same week never overwrite each other with a solve
+# made from older edits. Each solve reads the settings and edits as they are when it starts.
+_solving = threading.RLock()
 
 
 def plan(
@@ -258,6 +268,11 @@ def weather_replan(store: Store, week: Week, today: date, first_day: int, last_d
     else does. Each first stays on its day (indoors, or at a better time); only one its day can't take moves to
     another day, and a hard one not onto the day after red readiness. Every session that changes says so in
     "Changes the app made", with Undo. Returns whether the week was re-solved."""
+    with _solving:
+        return _weather_replan(store, week, today, first_day, last_day, now)
+
+
+def _weather_replan(store: Store, week: Week, today: date, first_day: int, last_day: int, now: datetime | None) -> bool:
     settings = store.settings()
     last = store.schedule(week.start)
     if last is None:
@@ -358,11 +373,102 @@ def after_week_edit(store: Store, week: Week, today: date, now: datetime | None 
     return schedule
 
 
-def after_settings_change(store: Store, today: date, now: datetime | None = None) -> None:
-    """Re-plan from the current week: re-solve every week that is not over yet, in order."""
-    for week in season(store.settings()):
-        if not is_past(week, today):
-            solve_week(store, week, today, now=now)
+# Settings that change how the plan reads (targets, units, the race's name), never where a session goes. A change to
+# them alone re-solves nothing, unless the week's sessions change (thresholds can move the split toward the leg
+# furthest behind a goal time, `races.RaceType.weaker`). The race's name is on race day: only the race week re-solves.
+SHOWN_ONLY = frozenset(
+    {
+        "race_name",
+        "distance_unit",
+        "temperature_unit",
+        "ftp_w",
+        "threshold_hr",
+        "run_threshold_s_per_km",
+        "swim_css_s_per_100m",
+        "thresholds_updated",
+        "threshold_history",
+        "body_fat_percent",
+        "sweat_test",
+        "readiness",
+        "adaptation",
+    }
+)
+# A settings save re-solves this many weeks from the current one before the page comes back; the rest follow in the
+# background (`replan_rest`), so a save takes a few seconds whatever the season's length.
+REPLAN_NOW_WEEKS = 2
+_generation = itertools.count(1)
+
+
+@dataclass
+class _Replan:
+    """A store's background re-plan: the latest save's number, and the weeks it hasn't reached yet (a later save
+    takes them over)."""
+
+    latest: int = 0
+    pending: set[date] = field(default_factory=set)
+
+
+_replans: weakref.WeakKeyDictionary[Store, _Replan] = weakref.WeakKeyDictionary()
+
+
+def weeks_to_replan(store: Store, old: Settings | None, new: Settings, today: date) -> list[Week]:
+    """The weeks not over yet that a settings change from ``old`` to ``new`` can change, in order: every one, unless
+    only `SHOWN_ONLY` settings changed and no week's sessions did."""
+    weeks = [w for w in season(new) if not is_past(w, today)]
+    if old is None or old.model_dump(exclude=SHOWN_ONLY) != new.model_dump(exclude=SHOWN_ONLY):
+        return weeks
+    if [(w.start, w.hours, w.phase) for w in season(old)] != [(w.start, w.hours, w.phase) for w in season(new)]:
+        return weeks
+    for i, w in enumerate(weeks):
+        edits = store.edits(w.start)
+        if week_sessions(old, w, edits) != week_sessions(new, w, edits):
+            return weeks[i:]
+    return (
+        [w for w in weeks if w.race_week and store.schedule(w.start) is not None]
+        if old.race_name != new.race_name
+        else []
+    )
+
+
+def after_settings_change(
+    store: Store, today: date, now: datetime | None = None, old: Settings | None = None, later=None
+) -> int:
+    """Re-plan after a settings change from ``old`` (None: any change): re-solve the weeks it can change, in order.
+
+    With ``later`` (a function that runs a callable after the response, like FastAPI's background tasks), only the
+    first REPLAN_NOW_WEEKS re-solve now and the rest in the background (`replan_rest`). Returns how many weeks it
+    re-solves in all.
+    """
+    state = _replans.setdefault(store, _Replan())
+    state.latest = generation = next(_generation)
+    settings = store.settings()
+    weeks = weeks_to_replan(store, old, settings, today)
+    # Weeks an earlier save's background re-plan hadn't reached yet, which this one takes over.
+    left = [w for w in season(settings) if w.start in state.pending and not is_past(w, today)]
+    weeks = sorted({w.start: w for w in [*weeks, *left]}.values(), key=lambda w: w.start)
+    first, rest = (weeks[:REPLAN_NOW_WEEKS], weeks[REPLAN_NOW_WEEKS:]) if later is not None else (weeks, [])
+    state.pending = {w.start for w in rest}
+    for week in first:
+        solve_week(store, week, today, now=now)
+    if rest:
+        later(replan_rest, store, [w.start for w in rest], today, now, generation)
+    return len(weeks)
+
+
+def replan_rest(store: Store, mondays: list[date], today: date, now: datetime | None, generation: int) -> None:
+    """Re-solve the rest of the season after a settings save, in order. A later save takes over: this one stops, and
+    the later one re-solves from its own first week on."""
+    state = _replans.setdefault(store, _Replan())
+    try:
+        for monday in mondays:
+            if generation != state.latest:
+                return
+            week = week_for(store.settings(), monday)
+            if week is not None and not is_past(week, today):
+                solve_week(store, week, today, now=now)
+            state.pending.discard(monday)
+    except Exception:
+        log.exception("Re-planning the rest of the season after a settings change failed")
 
 
 # Rules that change the plan (`adaptation.py`)
