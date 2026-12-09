@@ -607,8 +607,7 @@ def _long_gaps(missing: list[date], today: date) -> str:
 def training(store: Store, settings: Settings, first: date, last: date) -> tuple[dict[date, float], set[date]]:
     """Each day's training load from the synced activities, and the hard days: a hard session or a hard other
     activity (a game) in the plan that day."""
-    actual, _ = load.actual_by_day(store, settings, last, settings.zone())
-    days = {d: v for d, v in actual.items() if first <= d <= last}
+    days, _ = load.actual_by_day(store, settings, last, settings.zone(), first, last)
     hard = set()
     for monday, schedule in store.schedules().items():
         if monday > last or monday + timedelta(days=6) < first:
@@ -629,7 +628,7 @@ def _before(store: Store, settings: Settings, night: date) -> str:
     acts = store.activities_done(day, day, tz)
     if not acts:
         return f"After a rest day on {day:%A}"
-    total, _ = load.actual_by_day(store, settings, day, tz)
+    total, _ = load.actual_by_day(store, settings, day, tz, day, day)
     biggest = max(acts, key=lambda a: a.duration_s)
     name = (biggest.name or "training").lower()
     h, m = divmod(round(biggest.duration_s / 60), 60)

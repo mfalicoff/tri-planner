@@ -455,3 +455,50 @@ def test_thresholds_from_settings_come_first():
     assert (th.ftp_w, th.run_pace_s_per_km, th.swim_css_s_per_100m) == (245, 285, 112)
     assert (th.threshold_hr, th.resting_hr) == (172, 48)
     assert load.thresholds_for("bike", zones, None, Settings()).threshold_hr == 165
+
+
+# Reading only what a page needs
+
+
+def test_actual_by_day_for_a_range_is_the_whole_history_cut_to_it(tmp_path):
+    from tri_planner.service import ensure_solved
+    from tri_planner.store import SessionLog
+
+    today = date(2027, 1, 20)
+    store, settings = synthetic_store(tmp_path, today)
+    # Late in the evening on a clock behind UTC: the next UTC day, but the local day before.
+    late = datetime(2027, 1, 10, 3, 30, tzinfo=UTC)
+    store.save_activity(activity("bike", 40, source_id="late", start=late, avg_hr=150, utc_offset_min=-300))
+    ensure_solved(store, today)
+    for monday, schedule in sorted(store.schedules().items())[:2]:
+        p = schedule.placements[0]
+        start = datetime.combine(monday + timedelta(days=p.day), time(18))
+        store.save_log(SessionLog(monday, p.session.id, p.session.sport.value, p.session.name, start, "done", 45, 6,
+                                  start))  # fmt: skip
+    tz = settings.zone()
+    whole, methods = load.actual_by_day(store, settings, today, tz)
+    assert methods["effort"] == 2  # the two logs count
+    start = settings.plan_start
+    ranges = [(date(2027, 1, 9), date(2027, 1, 9)), (date(2027, 1, 10), date(2027, 1, 16)),
+              (start, start + timedelta(days=13)), (min(whole), today)]  # fmt: skip
+    for first, last in ranges:
+        part, _ = load.actual_by_day(store, settings, today, tz, first, last)
+        assert part == {d: v for d, v in whole.items() if first <= d <= last}
+    assert whole[date(2027, 1, 9)] > whole[date(2027, 1, 8)]  # the late ride counts on its local day
+
+
+def test_fit_summaries_are_read_in_one_query_and_kept_together(tmp_path):
+    store = Store(tmp_path / "t.db")
+    ride = activity("bike", 60, source_id="1")
+    store.save_activity(ride, fit_file(samples(600, power=lambda i: 200)))
+    runs = [activity("run", 30, source_id=str(i), start=T0 + timedelta(days=i)) for i in range(2, 40)]
+    for r in runs:
+        store.save_activity(r)
+    first = load.fit_summaries(store, [ride, *runs])
+    assert first[("garmin", "1")].normalized_power == pytest.approx(200)
+    assert all(first[("garmin", r.source_id)] is None for r in runs)
+    queries = []
+    store.db.connection.set_trace_callback(queries.append)
+    again = load.fit_summaries(store, [ride, *runs])
+    store.db.connection.set_trace_callback(None)
+    assert again == first and len(queries) == 1
