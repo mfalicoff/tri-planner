@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, tzinfo
 
 from . import commute_view, garmin, health_import, load, macrofactor, nutrition, readiness, weather
 from .load import placement_tss
@@ -18,7 +18,7 @@ from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, fixed_week, week_windows
 from .races import race_pace
 from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, minute_of, times_of
-from .service import actuals_for, season_with, week_schedule
+from .service import actuals_for, athlete_zone, season_with, week_schedule
 from .settings import DAY_FULL as DAY_NAMES_FULL
 from .settings import DAY_NAMES, Direction, Facility, Settings, TimeRange, Window, format_clock, window_at
 from .store import Store
@@ -365,11 +365,12 @@ def can_log(c: Card, today: date, now: int | None) -> bool:
     return is_over(c.placement, c.day, today, now) and not (c.result.done and c.result.log is None)
 
 
-def minute_now(settings: Settings, today: date, now: datetime | None) -> int | None:
-    """The minute of the day it is now in the athlete's time zone, or None when the clock isn't on ``today``."""
+def minute_now(settings: Settings, today: date, now: datetime | None, zone: tzinfo | None = None) -> int | None:
+    """The minute of the day it is now on the athlete's clock (``zone``, a trip's while there: `service.athlete_zone`;
+    else Settings'), or None when the clock isn't on ``today``."""
     if now is None:
         return None
-    local = now.astimezone(settings.zone())
+    local = now.astimezone(zone or settings.zone())
     return local.hour * 60 + local.minute if local.date() == today else None
 
 
@@ -497,7 +498,7 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
     if level is readiness.Level.RED:
         for c in (c for s in slots for c in s.cards if c.placement.session.sport is Sport.STRENGTH):
             c.workout = replace(c.workout, summary=RED_DAY_STRENGTH)
-    now_minute = minute_now(settings, today, now)
+    now_minute = minute_now(settings, today, now, athlete_zone(store, now) if now else None)
     if (ahead := _first_ahead([c for s in slots for c in s.cards], now_minute)) is not None:
         ahead.is_next = True
     # Without a data source, a session that is over with nothing logged asks whether it was done, on its last part.
@@ -982,9 +983,9 @@ def session_view(
     sources = {a.source for a in c.result.activities}
     if c.result.log is not None:
         sources = {LOG_SOURCE}
-    done_at = min((a.start for a in c.result.activities), default=None)
-    if done_at is not None:
-        done_at = done_at.astimezone(settings.zone())
+    # On the clock where it was done, the same as the planned times of that day (`matching`).
+    first = min(c.result.activities, key=lambda a: a.start, default=None)
+    done_at = first.local_start(settings.zone()) if first is not None else None
     planned_tss = round(placement_tss(p.total_minutes, p.session.intensity))
     pace = _pace(c, settings, sum(a.distance_m or 0 for a in c.result.activities)) if c.result.done else None
     compare = []
@@ -994,7 +995,7 @@ def session_view(
         compare = _logged_comparison(c, planned_tss)
     elif c.result.done:
         compare = _comparison(c, settings, pace, planned_tss, _done_tss(store, settings, c, today))
-    now_minute = minute_now(settings, today, now)
+    now_minute = minute_now(settings, today, now, athlete_zone(store, now) if now else None)
     loggable = can_log(c, today, now_minute)
     why = purpose(p.session.name, p.session.sport, p.session.intensity)
     # The versions distinct at the session's placed length (a short session may have fewer).

@@ -71,6 +71,43 @@ def minute_of(t: time) -> int:
     return t.hour * 60 + t.minute
 
 
+# After an other activity that runs past midnight, the next day's first session starts at least this long after it
+# ends: a night's sleep (docs/training-science.md, "Activities past midnight"). Blocked time past midnight only
+# keeps the changeover.
+NIGHT_REST = 8 * 60
+
+
+def night_after(fixed: list[FixedEvent], before: DayBefore | None, gap: int) -> dict[int, int]:
+    """The minute each day's first session can start at the earliest, for days after something that ran past
+    midnight: its real end plus a night's rest (`NIGHT_REST`) after an activity, or the changeover after blocked
+    time. Monday's comes from the week before (`DayBefore.busy_until`)."""
+    out: dict[int, int] = {}
+    if before is not None and before.busy_until:
+        out[0] = before.busy_until
+    for f in fixed:
+        if f.past_midnight and f.day < 6:
+            out[f.day + 1] = max(out.get(f.day + 1, 0), morning_after(f, gap))
+    return out
+
+
+def morning_after(f: FixedEvent, gap: int) -> int:
+    """The next day's first free minute after an event that ran past midnight (0 for one that didn't)."""
+    if not f.past_midnight:
+        return 0
+    return f.past_midnight + (max(NIGHT_REST, gap) if f.kind is FixedKind.ACTIVITY else gap)
+
+
+def busy_spans(fixed: list[FixedEvent], gap: int, before: DayBefore | None = None) -> dict[int, list[tuple[int, int]]]:
+    """What the fixed events take of each day, with ``gap`` after each, including the morning after one that ran
+    past midnight (`night_after`)."""
+    spans: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for f in fixed:
+        spans[f.day].append((minute_of(f.start), minute_of(f.start) + max(f.minutes, 1) + gap))
+    for day, until in night_after(fixed, before, gap).items():
+        spans[day].append((0, until))
+    return spans
+
+
 def clock(minutes: int) -> time:
     minutes = max(0, min(minutes, DAY_MINUTES - 1))
     return time(minutes // 60, minutes % 60)
@@ -107,6 +144,17 @@ class FixedEvent:
     @property
     def span(self) -> TimeRange:
         return TimeRange(start=self.start, end=max(self.end, clock(minute_of(self.start) + 1)))
+
+    @property
+    def past_midnight(self) -> int:
+        """The minutes it runs into the next day (a game from 23:30 for 2 hours: 90), else 0. ``end`` stops at the
+        day's last minute; `real_end` is when it really ends."""
+        return max(0, minute_of(self.start) + self.minutes - DAY_MINUTES)
+
+    @property
+    def real_end(self) -> time:
+        """When it ends, on the next day's clock when it runs past midnight."""
+        return clock(self.past_midnight) if self.past_midnight else self.end
 
     @property
     def hard(self) -> bool:
@@ -156,6 +204,9 @@ class DayBefore:
     legs: bool = False
     # A long session: a threshold test on Monday costs a penalty.
     long: bool = False
+    # An activity or blocked time that ran past Sunday midnight: nothing on Monday starts before this minute
+    # (`night_after`).
+    busy_until: int = 0
 
     @classmethod
     def from_dict(cls, d: dict) -> DayBefore:
@@ -424,6 +475,9 @@ class ScheduleRequest:
     # A version of a session for the days away (`Session.swapped_from`), by session id: placed there instead of
     # the session itself, at `SWAP_COST`.
     swaps: dict[str, Session] = field(default_factory=dict)
+    # Days away in another time zone (`planner.WeekEdits.elsewhere`): home's sunrise and sunset aren't theirs, so the
+    # daylight rule leaves them alone.
+    elsewhere: set[int] = field(default_factory=set)
     # The versions of each strength session for a threshold test (`planner.strength_versions`), by session id: placed
     # on a test's day or the day before, at `Penalties.test_day_switch`, instead of the session itself.
     switches: dict[str, list[Session]] = field(default_factory=dict)
@@ -606,7 +660,7 @@ def _window_options(
     their forecast's penalty."""
     p = settings.penalties
     month = (req.week_start + timedelta(days=day)).month
-    light = day_light(settings, req.week_start, day)
+    light = None if day in req.elsewhere else day_light(settings, req.week_start, day)
     out: list[_Option] = []
     for indoor, extra in ways(settings, req.away, s, day, w.span, month):
         starts = _grid_starts(session_ranges(settings, req.away, s, day, w.span, indoor), minutes)
@@ -748,9 +802,7 @@ def _rest(session: Session, legs: tuple[Leg, ...]) -> int:
 def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
     p = settings.penalties
     windows = req.windows or settings.routine.week()
-    busy: dict[int, list[tuple[int, int]]] = defaultdict(list)
-    for f in req.fixed:
-        busy[f.day].append((minute_of(f.start), minute_of(f.start) + max(f.minutes, 1)))
+    busy = busy_spans(req.fixed, 0, req.before)
     race_days = {f.day for f in req.fixed if f.kind is FixedKind.RACE}
     options: list[_Option] = []
     for s in req.sessions:
@@ -977,9 +1029,7 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
     # No two things at once in a day, with the changeover after each. Sessions already done stay where they
     # happened even if that overlaps something.
     gap = req.changeover
-    fixed_spans: dict[int, list[tuple[int, int]]] = defaultdict(list)
-    for f in req.fixed:
-        fixed_spans[f.day].append((minute_of(f.start), minute_of(f.start) + max(f.minutes, 1) + gap))
+    fixed_spans = busy_spans(req.fixed, gap, req.before)
     for day in range(7):
         intervals = []
         # Fixed events can overlap each other (blocked time over an activity): they count as one stretch.
@@ -1172,7 +1222,7 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         before=req.before,
     )
     schedule.test_drops = _test_drops(req, options, schedule)
-    schedule.tradeoffs = explain(settings, schedule)
+    schedule.tradeoffs = explain(settings, schedule, elsewhere=req.elsewhere)
     schedule.not_kept = not_kept(settings, req, schedule)
     return schedule
 
@@ -1576,7 +1626,7 @@ def _room(settings: Settings, req: ScheduleRequest, session: Session, pin: Pin, 
     if reason := closed(settings, session, pin.day, w, req.away):
         return reason
     gap = req.changeover
-    busy = [(minute_of(f.start), minute_of(f.start) + max(f.minutes, 1) + gap) for f in req.fixed if f.day == pin.day]
+    busy = list(busy_spans(req.fixed, gap, req.before).get(pin.day, []))
     busy += [(minute_of(o.start), minute_of(o.start) + o.minutes + gap) for o in others]
     lengths = [session.minutes] + ([int(round(session.minutes * SHORT_FACTOR / 5) * 5)] if session.long else [])
     for minutes in lengths:
@@ -1677,9 +1727,7 @@ def _pack(req: ScheduleRequest, options: list[_Option], chosen: list[tuple[int, 
     """
     gap = req.changeover
     out: dict[int, int] = {}
-    taken: dict[int, list[tuple[int, int]]] = defaultdict(list)
-    for f in req.fixed:
-        taken[f.day].append((minute_of(f.start), minute_of(f.start) + max(f.minutes, 1) + gap))
+    taken = busy_spans(req.fixed, gap, req.before)
     for i, at in chosen:
         o = options[i]
         for leg in o.legs:
@@ -1708,8 +1756,9 @@ def _pack(req: ScheduleRequest, options: list[_Option], chosen: list[tuple[int, 
     return out
 
 
-def explain(settings: Settings, schedule: Schedule) -> list[str]:
-    """Plain-language list of every soft rule the week breaks."""
+def explain(settings: Settings, schedule: Schedule, *, elsewhere: set[int] | frozenset[int] = frozenset()) -> list[str]:
+    """Plain-language list of every soft rule the week breaks. ``elsewhere``: days away in another time zone, where
+    home's daylight doesn't apply (`ScheduleRequest.elsewhere`)."""
     notes: list[str] = []
     hard = [False] * 7
     hard_activity: list[str | None] = [None] * 7
@@ -1749,7 +1798,7 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
             notes.append(f"{p.session.name} is on a weekday ({day}).")
         if p.weather_penalty:
             notes.append(f"{p.session.name} on {day} is outdoors despite a poor forecast.")
-        light = day_light(settings, schedule.week_start, p.day)
+        light = None if p.day in elsewhere else day_light(settings, schedule.week_start, p.day)
         after_dark = None
         if light is not None and p.minutes and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
             after_dark = dark_words(light, minute_of(p.start), minute_of(p.start) + p.minutes)
@@ -1988,8 +2037,9 @@ MONTH_NAMES = [
 
 
 def times_of(item: Placement | FixedEvent) -> str:
-    """ "6:00–7:00"."""
-    return f"{format_clock(item.start)}–{format_clock(item.end)}"
+    """ "6:00–7:00", or "23:30–1:30" for an event that runs past midnight."""
+    end = item.real_end if isinstance(item, FixedEvent) else item.end
+    return f"{format_clock(item.start)}–{format_clock(end)}"
 
 
 def window_of(windows: list[Window], t: time) -> Window | None:

@@ -572,7 +572,7 @@ def training_kcal_by_day(activities: Iterable[Activity], settings: Settings) -> 
     by_day: dict[date, float] = defaultdict(float)
     for a in activities:
         if a.calories:
-            by_day[a.start.astimezone(tz).date()] += a.calories
+            by_day[a.local_start(tz).date()] += a.calories
     return by_day
 
 

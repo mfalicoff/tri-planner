@@ -401,7 +401,29 @@ def parse_activity(row: dict, tz: tzinfo) -> Activity | None:
         avg_power=_num(row, "avgPower", "averagePower"),
         max_power=_num(row, "maxPower"),
         calories=_num(row, "calories"),
+        utc_offset_min=_offset(row, start),
     )
+
+
+def _offset(row: dict, start: datetime) -> int | None:
+    """Minutes the watch's clock was ahead of UTC (its local start against the UTC one), so the activity stays on the
+    day and at the time it was done where it was done. None when Garmin didn't send both: Settings' zone then."""
+    local = _naive(row.get("startTimeLocal"))
+    if local is None or not isinstance(row.get("startTimeGMT"), str):
+        return None
+    minutes = round((local - start.astimezone(UTC).replace(tzinfo=None)).total_seconds() / 60)
+    # Real offsets are within -12 h and +14 h, in quarter hours.
+    return minutes if -12 * 60 <= minutes <= 14 * 60 and minutes % 15 == 0 else None
+
+
+def _naive(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        t = datetime.fromisoformat(value.replace(" ", "T"))
+    except ValueError:
+        return None
+    return t.replace(tzinfo=None) if t.tzinfo is None else None
 
 
 def _start(row: dict, tz: tzinfo) -> datetime | None:

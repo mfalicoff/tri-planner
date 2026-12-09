@@ -626,7 +626,7 @@ def _before(store: Store, settings: Settings, night: date) -> str:
     """What came the day before a night: its biggest activity and the day's load."""
     day = night - timedelta(days=1)
     tz = settings.zone()
-    acts = [a for a in store.activities_between(day, day) if a.start.astimezone(tz).date() == day]
+    acts = store.activities_done(day, day, tz)
     if not acts:
         return f"After a rest day on {day:%A}"
     total, _ = load.actual_by_day(store, settings, day, tz)
