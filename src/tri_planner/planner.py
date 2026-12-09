@@ -267,6 +267,21 @@ class AppliedDraft(BaseModel):
     keep_before: list[Keep] = Field(default_factory=list)
     activities_before: list[Occurrence] | None = None
     back: list[Keep] = Field(default_factory=list)
+    # The keeps this draft set (one per session it placed): Undo takes back only these, never a later draft's.
+    kept: list[Keep] = Field(default_factory=list)
+
+    def own_keeps(self) -> list[Keep]:
+        """The keeps this draft set. One applied before they were recorded: its moved sessions where it put them."""
+        if self.kept:
+            return self.kept
+        return [
+            Keep(session=m.session, weekday=m.weekday, window=m.window, start=m.start, indoor=False)
+            for m in self.moves
+            if m.session
+        ]
+
+    def own_activities(self) -> list[DraftMove]:
+        return [m for m in self.moves if m.activity is not None]
 
 
 class AwayThing(StrEnum):
