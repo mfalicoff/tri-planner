@@ -11,6 +11,10 @@
       <select class="select" name="from" aria-label="From">{% for d in a.starts %}<option value="{{ d }}" data-short="{{ DAY_NAMES[d] }}" data-full="{{ day_full[d] }}"{% if d == a['from'] %} selected{% endif %}>{{ day_option(d, px) }}</option>{% endfor %}</select><span class="unit">to</span>
       <select class="select" name="to" aria-label="To">{% for d in a.ends %}<option value="{{ d }}" data-short="{{ DAY_NAMES[d] }}" data-full="{{ day_full[d] }}"{% if d == a.to %} selected{% endif %}>{{ day_option(d, px) }}</option>{% endfor %}</select>
     </div></div>
+    <div class="field"><span class="label">Time zone</span>
+      <select class="select" name="timezone" aria-label="Time zone">{% for value, words in a.zones %}<option value="{{ value }}"{% if value == a.timezone %} selected{% endif %}>{{ words }}</option>{% endfor %}</select>
+      <span class="hint">The windows below and every time on these days are in this clock, and your watch is read in it.</span>
+    </div>
     <div class="field"><span class="label">What's there</span>
       <div class="chips" role="group" aria-label="What's there">
         {% for thing, label in a.things %}<label class="chip"><input type="checkbox" class="sr-only" name="there_{{ thing.value }}" value="1"{% if thing in a.there %} checked{% endif %}><i class="i i-{{ away_icons[thing.value] }}" aria-hidden="true"></i>{{ label }}</label>{% endfor %}

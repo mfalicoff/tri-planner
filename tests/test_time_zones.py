@@ -268,3 +268,53 @@ def test_a_game_past_midnight_sits_in_the_last_row_with_its_real_end(tmp_path):
         client.app.state.store.save_settings(settings)
         page = client.get(f"/week/{week.start.isoformat()}").text
         assert "23:30–1:30" in page and "Until 1:30 the next day" in page
+
+
+# The trip editor's time zone
+
+
+def test_a_trip_takes_a_time_zone_and_the_week_says_which_clock_its_times_are_in(tmp_path):
+    from fastapi.testclient import TestClient
+    from signin import sign_in
+    from test_away import away_form
+
+    from tri_planner.app import create_app
+
+    app = create_app(tmp_path / "t.db", today=lambda: date(2027, 1, 12))
+    with TestClient(app) as client:
+        sign_in(client)
+        store = client.app.state.store
+        store.save_settings(store.settings().model_copy(update={"timezone": "Europe/London"}))
+        page = client.get(f"/week/{MONDAY.isoformat()}?edit=2&away=1").text
+        assert 'name="timezone"' in page and ">Same as home</option>" in page
+        assert '<option value="America/New_York">New York (UTC−5), 5 h behind home</option>' in page
+        form = away_form(client, 2, 2, 4, "run_outdoors", timezone="America/New_York")
+        r = client.post(f"/week/{MONDAY.isoformat()}/away/2", data=form)
+        assert r.status_code == 200
+        (away,) = store.edits(MONDAY).away
+        assert away.timezone == "America/New_York"
+        assert "Wed to Fri in New York time (UTC−5)" in r.text
+        assert "Hotel is 6:00–7:00 New York time this week." in r.text
+        # Opened again, the editor shows the trip's zone.
+        page = client.get(f"/week/{MONDAY.isoformat()}?edit=3").text
+        assert '<option value="America/New_York" selected>' in page
+        # A zone not on the list is refused next to its field, and nothing changes.
+        bad = away_form(client, 2, 2, 4, "run_outdoors", timezone="Mars/Olympus_Mons")
+        r = client.post(f"/week/{MONDAY.isoformat()}/away/2", data=bad)
+        assert "Pick a time zone from the list" in r.text
+        assert store.edits(MONDAY).away[0].timezone == "America/New_York"
+
+
+def test_a_trip_on_homes_clock_says_nothing_about_clocks(tmp_path):
+    from fastapi.testclient import TestClient
+    from signin import sign_in
+    from test_away import away_form
+
+    from tri_planner.app import create_app
+
+    app = create_app(tmp_path / "t.db", today=lambda: date(2027, 1, 12))
+    with TestClient(app) as client:
+        sign_in(client)
+        r = client.post(f"/week/{MONDAY.isoformat()}/away/2", data=away_form(client, 2, 2, 4, "run_outdoors"))
+        assert client.app.state.store.edits(MONDAY).away[0].timezone is None
+        assert " time (UTC" not in r.text and "Hotel is 6:00–7:00 this week." in r.text

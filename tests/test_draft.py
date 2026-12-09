@@ -383,9 +383,11 @@ def test_nothing_goes_before_something_that_has_already_started(store, week):
 
 
 def test_the_server_refuses_a_move_into_time_that_is_over(store, week):
+    # A session already on Wednesday would be dropped where it is, which makes no draft: which sessions those are
+    # depends on the week the solver finds, so take one that isn't there.
     for key in drafts.movable_now(store, week, TODAY)[1]:
-        _, found = drafts.target_list(store, week, TODAY, key, NOON)
-        t = next((t for t in found if t.day == 2 and t.ok), None)
+        thing, found = drafts.target_list(store, week, TODAY, key, NOON)
+        t = next((t for t in found if t.day == 2 and t.ok), None) if thing.day != 2 else None
         if t is not None:
             break
     with pytest.raises(ValueError, match="already over"):

@@ -47,9 +47,9 @@ def athlete_zone(store: Store, now: datetime) -> tzinfo:
 def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
     """The week's sessions against the activities synced for it."""
     start = schedule.week_start
-    # A day either side, so every activity that started in the week in local time is read.
-    activities = store.activities_between(start - timedelta(days=1), start + timedelta(days=8))
+    # Every activity done in the week, on the clock where it was done.
     tz = store.settings().zone()
+    activities = store.activities_done(start, start + timedelta(days=6), tz)
     synced = without_duplicates(activities, tz)
     actuals = match_week(schedule, synced, tz, today, tracked_by_sport(store.first_days()))
     apply_logs(actuals, schedule, kept_logs(store.logs(schedule.week_start), synced, tz))

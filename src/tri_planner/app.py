@@ -8,10 +8,10 @@ import re
 from collections.abc import Callable, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from pathlib import Path
 from typing import Protocol
-from zoneinfo import available_timezones
+from zoneinfo import ZoneInfo, available_timezones
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -550,7 +550,7 @@ def create_app(
         if editing is not None and editing.isdigit() and first_open <= int(editing) <= 6:
             editor = window_editor(settings, edits, windows, int(editing), first_open, schedule)
             editor["block"] = params.get("block") == "1"
-            editor["away"] = away_editor(settings, edits, int(editing), first_open, params.get("away") == "1")
+            editor["away"] = away_editor(settings, edits, int(editing), first_open, params.get("away") == "1", monday)
             if editor["away"] is not None and edits.away_on(int(editing)) is None:
                 # A trip rarely keeps the home routine: a new away starts with the usual windows removed.
                 for r in editor["rows"]:
@@ -599,6 +599,7 @@ def create_app(
                 "changed_days": set(edits.windows) - away_days,
                 "away_days": away_days,
                 "away_line": lambda d: away_line(edits, windows, d),
+                "trip_clocks": trip_clocks(settings, edits, monday),
                 "away_icons": AWAY_ICONS,
                 "day_option": lambda d, phone: (
                     (monday + timedelta(days=d)).strftime("%a, %b %-d")
@@ -1813,7 +1814,10 @@ def set_away(
     earlier = next((a.placed_before for a in replaced if a is not None and a.placed_before), None)
     if earlier is None and schedule is not None:
         earlier = [Keep.of(p) for p in schedule.placements]
-    away = Away(days=list(range(start, end + 1)), there=there, placed_before=earlier or [])
+    zone = str(form.get("timezone") or "").strip() or None
+    if zone is not None and zone not in available_timezones():
+        raise FieldError("Pick a time zone from the list, or Same as home.", "timezone")
+    away = Away(days=list(range(start, end + 1)), there=there, placed_before=earlier or [], timezone=zone)
     # Other activities happen at home: those on the days away are off this week unless the athlete keeps them.
     current = occurrences_for(settings, edits)
     away.dropped = [o for o in current if o.weekday in away.days and not form.get(keep_name(o))]
@@ -1832,7 +1836,9 @@ def keep_name(o: Occurrence) -> str:
     return f"keep_{o.activity}_{o.weekday}_{o.start.strftime('%H%M')}"
 
 
-def away_editor(settings: Settings, edits: WeekEdits, day: int, first_open: int, asked: bool) -> dict | None:
+def away_editor(
+    settings: Settings, edits: WeekEdits, day: int, first_open: int, asked: bool, week_start: date | None = None
+) -> dict | None:
     """The day editor's Away section: shown on a day away, or when the day's menu asked for it (Away from home…).
     Its other activities are the week's from ``first_open`` on, each kept on the trip or not (a new trip keeps
     none); only those on the days chosen show."""
@@ -1868,7 +1874,55 @@ def away_editor(settings: Settings, edits: WeekEdits, day: int, first_open: int,
         "things": list(AWAY_LABELS.items()),
         "group": away_days_name(days, short=True),
         "days_name": away_days_name(days),
+        "timezone": away.timezone if away is not None and away.timezone else "",
+        "zones": trip_zones(settings.zone(), monday_noon(week_start, days[0])),
     }
+
+
+def monday_noon(week_start: date | None, day: int) -> datetime | None:
+    return datetime.combine(week_start + timedelta(days=day), time(12)) if week_start is not None else None
+
+
+def zone_words(name: str, at: datetime | None) -> str:
+    """A time zone for the trip editor and the Week page: "New York (UTC−5)", from its IANA name and its offset at
+    ``at`` (noon on the trip's first day, naive: read in each zone)."""
+    city = name.rsplit("/", 1)[-1].replace("_", " ")
+    zone = ZoneInfo(name)
+    offset = (at or datetime.now()).replace(tzinfo=zone).utcoffset() or timedelta(0)
+    return f"{city} ({_utc_words(offset)})"
+
+
+def _utc_words(offset: timedelta) -> str:
+    minutes = int(offset.total_seconds() // 60)
+    if not minutes:
+        return "UTC"
+    sign = "+" if minutes > 0 else "−"
+    h, m = divmod(abs(minutes), 60)
+    return f"UTC{sign}{h}" + (f":{m:02d}" if m else "")
+
+
+def _apart_words(minutes: int) -> str:
+    """ "1 h ahead of home", "5 h 30 behind home", "home's time"."""
+    if not minutes:
+        return "home's time"
+    h, m = divmod(abs(minutes), 60)
+    size = f"{h} h" + (f" {m:02d}" if m else "") if h else f"{m} min"
+    return f"{size} {'ahead of' if minutes > 0 else 'behind'} home"
+
+
+def trip_zones(home: tzinfo, at: datetime | None) -> list[tuple[str, str]]:
+    """The trip editor's time zones, (value, words), by city: "New York (UTC−5), 1 h ahead of home". Home's clock
+    first, as ""."""
+    when = at or datetime.now()
+    home_offset = when.replace(tzinfo=home).utcoffset() or timedelta(0)
+    out = []
+    for name in sorted(available_timezones(), key=lambda n: n.rsplit("/", 1)[-1]):
+        if "/" not in name or name.startswith(("Etc/", "SystemV/", "US/", "Canada/", "Brazil/", "Chile/", "Mexico/")):
+            continue
+        offset = when.replace(tzinfo=ZoneInfo(name)).utcoffset() or timedelta(0)
+        apart = int((offset - home_offset).total_seconds() // 60)
+        out.append((name, f"{zone_words(name, when)}, {_apart_words(apart)}"))
+    return [("", "Same as home"), *out]
 
 
 AWAY_ICONS = {
@@ -1901,7 +1955,8 @@ def _windows_text(windows: list[Window]) -> str:
 
 
 def away_line(edits: WeekEdits, windows: list[list[Window]], day: int) -> str:
-    """The phone day's line on a day away: "Away: running outdoors, treadmill. Hotel is 6:00–7:00 this week." """
+    """The phone day's line on a day away: "Away: running outdoors, treadmill. Hotel is 6:00–7:00 this week.", with
+    the trip's clock when it has one ("Hotel is 6:00–7:00 New York time this week.")."""
     away = edits.away_on(day)
     if away is None:
         return ""
@@ -1910,8 +1965,28 @@ def away_line(edits: WeekEdits, windows: list[list[Window]], day: int) -> str:
     ws = windows[day]
     if not ws:
         return f"Away: {there}. No window this week."
-    times = ", ".join(f"{w.name} is {w}" for w in ws)
+    clock = f" {zone_city(away.timezone)} time" if away.timezone else ""
+    times = ", ".join(f"{w.name} is {w}{clock}" for w in ws)
     return f"Away: {there}. {times} this week."
+
+
+def zone_city(name: str) -> str:
+    """ "New York" for "America/New_York"."""
+    return name.rsplit("/", 1)[-1].replace("_", " ")
+
+
+def trip_clocks(settings: Settings, edits: WeekEdits, week_start: date) -> str:
+    """The Week page's line for days away in another time zone: "Wed to Fri in New York time (UTC−5)", "" without
+    one."""
+    parts = []
+    home = settings.zone()
+    for a in edits.away:
+        if a.timezone and set(a.days) & edits.elsewhere(home, week_start):
+            noon = monday_noon(week_start, a.days[0])
+            words = zone_words(a.timezone, noon)
+            city, utc = words.split(" (", 1)
+            parts.append(f"{away_days_name(a.days, short=True)} in {city} time ({utc}")
+    return "; ".join(parts)
 
 
 def _away_undo_words(edits: WeekEdits, away: Away) -> str:

@@ -689,7 +689,7 @@ def under_fuelled(store: Store, today: date) -> LowIntake | None:
     trend = weight_trend(rows)
     window = [r for r in rows if first <= r.day <= last]
     energy = energy_days(
-        window, training_kcal_by_day(store.activities_between(first, today), settings), trend, settings
+        window, training_kcal_by_day(store.activities_done(first, today, settings.zone()), settings), trend, settings
     )
     low = low_intake(energy, last)
     return low if len(low.low) >= settings.adaptation.low_days else None
@@ -931,7 +931,7 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
     used = {name for r in rows for name in r.source.split("+")}
     sources = " and ".join(SOURCE_NAMES.get(s, s) for s in sorted(used, key=lambda s: s != health_import.SOURCE))
     energy = energy_days(
-        window, training_kcal_by_day(store.activities_between(first, today), settings), trend, settings
+        window, training_kcal_by_day(store.activities_done(first, today, settings.zone()), settings), trend, settings
     )
     # Targets for every day of a planned week (a day with nothing planned is a rest day).
     planned = {s.week_start + timedelta(days=i) for s in store.schedules().values() for i in range(7)}
