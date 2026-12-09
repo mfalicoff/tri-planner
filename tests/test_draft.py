@@ -53,6 +53,19 @@ def ok_targets(store, week, key, other_day=True):
     return thing, [t for t in found if t.ok and t.swap is None and (not other_day or t.day != thing.day)]
 
 
+def a_move(store, week, prefix: str = "s:", last: bool = False):
+    """The first session whose key starts with ``prefix`` that has a place on another day (not a swap), and that
+    place (the last one with ``last``). Where the solver puts sessions varies with the machine's load, so the first
+    session may have nowhere else to go; a drop where a session already is opens no draft."""
+    for key in drafts.movable_now(store, week, TODAY)[1]:
+        if not key.startswith(prefix):
+            continue
+        thing, found = ok_targets(store, week, key)
+        if found:
+            return key, thing, found[-1 if last else 0]
+    pytest.fail(f"no {prefix} session has a place on another day")
+
+
 def test_a_pinned_session_goes_where_it_was_put_and_the_week_moves_around_it(settings):
     week = season(settings)[8]
     base = plan_week(settings, week)
@@ -122,13 +135,10 @@ def test_targets_say_why_a_window_cant_take_the_session(store, week):
 
 
 def test_moves_accumulate_in_one_draft_that_survives_a_reload_and_undo(store, week):
-    key = next(k for k in drafts.movable_now(store, week, TODAY)[1] if k.startswith("s:run"))
-    thing, found = ok_targets(store, week, key)
-    t = found[0]
+    key, thing, t = a_move(store, week, "s:run")
     drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
-    other = next(k for k in drafts.movable_now(store, week, TODAY)[1] if k.startswith("s:swim"))
-    _, found2 = ok_targets(store, week, other)
-    drafts.move(store, week, TODAY, other, found2[0].day, found2[0].window.name, found2[0].slots[0].position)
+    other, _, t2 = a_move(store, week, "s:swim")
+    drafts.move(store, week, TODAY, other, t2.day, t2.window.name, t2.slots[0].position)
     again = Store(store.path)
     draft, schedule = drafts.current(again, week, TODAY)
     assert [m.key for m in draft.moves] == [key, other]
@@ -145,9 +155,9 @@ def test_moves_accumulate_in_one_draft_that_survives_a_reload_and_undo(store, we
 def test_a_draft_never_changes_the_week_and_discard_leaves_it_exactly_as_it_was(store, week):
     before = store.schedule(week.start)
     edits = store.edits(week.start)
-    key = next(k for k in drafts.movable_now(store, week, TODAY)[1] if k.startswith("s:"))
-    _, found = ok_targets(store, week, key)
-    drafts.move(store, week, TODAY, key, found[0].day, found[0].window.name, found[0].slots[0].position)
+    key, _, t = a_move(store, week)
+    drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
+    assert store.draft(week.start) is not None
     assert store.schedule(week.start).placements == before.placements
     drafts.discard(store, week)
     assert store.draft(week.start) is None
@@ -158,9 +168,7 @@ def test_a_draft_never_changes_the_week_and_discard_leaves_it_exactly_as_it_was(
 def test_apply_replaces_the_rest_of_the_week_keeps_the_placements_and_never_touches_past_days(store, week):
     before = store.schedule(week.start)
     first_open = (TODAY - week.start).days
-    key = next(k for k in drafts.movable_now(store, week, TODAY)[1] if k.startswith("s:run"))
-    _, found = ok_targets(store, week, key)
-    t = found[-1]
+    key, _, t = a_move(store, week, "s:run", last=True)
     draft_schedule = drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
     applied = drafts.apply(store, week, TODAY)
     assert store.draft(week.start) is None
@@ -215,9 +223,8 @@ def test_done_sessions_and_past_days_cant_be_moved(store, week):
 
 
 def test_a_draft_is_solved_again_when_the_week_changes_under_it(store, week):
-    key = next(k for k in drafts.movable_now(store, week, TODAY)[1] if k.startswith("s:"))
-    _, found = ok_targets(store, week, key)
-    drafts.move(store, week, TODAY, key, found[0].day, found[0].window.name, found[0].slots[0].position)
+    key, _, t = a_move(store, week)
+    drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
     _, _, basis = store.draft(week.start)
     drafts.current(store, week, TODAY + timedelta(days=1))
     assert store.draft(week.start)[2] != basis
@@ -242,24 +249,30 @@ def client(tmp_path):
 MONDAY = "/week/2027-01-04"
 
 
+def page_move(client) -> tuple[str, str, str]:
+    """Through the Week page: the first session whose Move… offers a time other than where it is (the preselected
+    one), as its key, day and place. Which sessions have one varies with where the solver put them."""
+    for key in dict.fromkeys(re.findall(r'data-move="(s:[^"]+)"', client.get(MONDAY).text)):
+        move = client.get(MONDAY, params={"move": key}).text
+        if where := re.search(r'name="where" value="([^"]+)">', move):
+            return key, re.search(r'name="day" value="(\d)"', move).group(1), where.group(1)
+    pytest.fail("no session's Move… offers another time")
+
+
 def test_week_page_drag_data_move_dialog_draft_apply_and_undo(client):
     r = client.get(MONDAY)
     assert 'id="drag-data"' in r.text and 'draggable="true"' in r.text
-    key = re.findall(r'data-move="(s:[^"]+)"', r.text)[0]
+    key, day, other = page_move(client)
     r = client.get(MONDAY, params={"move": key})
     assert "Move into draft" in r.text and "Time on " in r.text
     # The session's own day says where it is now, not "now" (which reads as today).
     assert " · where it is</a>" in r.text and " · now<" not in r.text
     # The time it is at now (picked to start with) changes nothing: no draft opens.
     where = re.search(r'name="where" value="([^"]+)" checked', r.text).group(1)
-    day = re.search(r'name="day" value="(\d)"', r.text).group(1)
     r = client.post(f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": where}, follow_redirects=False)
     assert r.status_code == 303 and "Changes in the draft" not in client.get(MONDAY).text
-    where = re.search(r'name="where" value="([^"]+)">', client.get(MONDAY, params={"move": key}).text)
-    r = client.post(
-        f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": where.group(1)}, follow_redirects=False
-    )
-    assert r.status_code == 303
+    r = client.post(f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": other}, follow_redirects=False)
+    assert r.status_code == 303 and client.app.state.store.draft(date(2027, 1, 4)) is not None
     r = client.get(MONDAY)
     assert "re-planned around your move<" in r.text and "Changes in the draft" in r.text
     # One move: singular everywhere it is counted.
@@ -284,13 +297,11 @@ def test_week_page_drag_data_move_dialog_draft_apply_and_undo(client):
 
 
 def test_week_page_refuses_a_move_into_a_past_day_and_discards(client):
-    key = re.findall(r'data-move="(s:[^"]+)"', client.get(MONDAY).text)[0]
+    key, day, where = page_move(client)
     r = client.post(f"{MONDAY}/draft/move", data={"key": key, "day": 0, "window": "Morning", "position": 0})
     assert r.status_code == 400
-    r = client.get(MONDAY, params={"move": key})
-    where = re.search(r'name="where" value="([^"]+)"', r.text).group(1)
-    day = re.search(r'name="day" value="(\d)"', r.text).group(1)
     client.post(f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": where})
+    assert client.app.state.store.draft(date(2027, 1, 4)) is not None
     assert client.post(f"{MONDAY}/draft/discard", follow_redirects=False).status_code == 303
     assert "re-planned around your move" not in client.get(MONDAY).text
 
