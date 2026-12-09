@@ -124,6 +124,13 @@ def save_key(store: Store, box: SecretBox | None, key: str, expires_on: date | N
     store.save_secret(KEY_NAME, box.encrypt(key), last4(key), expires_on)
 
 
+def disconnect(store: Store) -> bool:
+    """Forget the saved key (Disconnect): the hourly sync stops (`sync_job` is inactive without a key). What was synced
+    stays. Whether a key was saved."""
+    store.set_state(REMIND_AFTER, None)
+    return store.delete_secret(KEY_NAME)
+
+
 def load_key(store: Store, box: SecretBox | None) -> str | None:
     ciphertext = store.secret_ciphertext(KEY_NAME)
     if ciphertext is None:
@@ -490,7 +497,7 @@ def sync_job(
             # The rules that change the plan read what the sync brought (`adaptation.py`).
             adapt_after_sync(store, today(), now() if now else None)
 
-    return Job(JOB, run, every=EVERY)
+    return Job(JOB, run, every=EVERY, active=lambda: store.saved_secret(KEY_NAME) is not None)
 
 
 # What Settings and the banners show

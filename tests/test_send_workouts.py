@@ -520,3 +520,72 @@ def test_the_fit_download(tmp_path, fake):
                 names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
                 assert len(names) == 2 and names[0].endswith("-ride.fit") and names[1].endswith("-run.fit")
                 break
+
+
+# Switching to FIT files only, and disconnecting
+
+
+def test_switching_to_fit_files_only_removes_the_workouts_sent_and_says_so(tmp_path, fake):
+    with app_client(tmp_path, fake) as c:
+        store = c.app.state.store
+        c.post("/settings/watch", data={"how": "intervals", "key": KEY})
+        c.post("/settings/jobs/send-workouts/run")
+        n = len(fake.events)
+        assert n > 1
+        r = c.post("/settings/watch", data={"how": "fit", "key": ""}, follow_redirects=False)
+        html = c.get(r.headers["location"]).text
+        assert fake.events == {} and sw.sent(store) == {}
+        assert f"Saved. The {n} workouts sent to intervals.icu were removed from its calendar and your watch." in html
+        # The key stays saved until it is disconnected, and nothing more is sent.
+        assert sw.method(store) == sw.FIT_ONLY and store.saved_secret(sw.KEY_NAME) is not None
+        assert not c.app.state.jobs.jobs[sw.JOB].on()
+        # Saving FIT files only again has nothing to remove.
+        html = c.post("/settings/watch", data={"how": "fit", "key": ""}).text
+        assert "Saved. Download a session's FIT file from its page." in html
+
+
+def test_past_workouts_stay_and_a_refused_removal_is_said(tmp_path, fake):
+    store = connected_store(tmp_path)
+    send(store, fake)
+    rows = sw.sent(store)
+    past = sorted(rows.values(), key=lambda s: s.day)[0]
+    # Seen from a day later, the first day's workout is in the past.
+    later = past.day + timedelta(days=1)
+    fake.key = "anotherMadeUpKey0000"  # the key was revoked on intervals.icu
+    done = sw.withdraw(store, box(), sw.connector(fake.url), later)
+    future = [s for s in rows.values() if s.day >= later]
+    assert done.removed == 0 and done.left == len(future) and "refused the API key" in (done.error or "")
+    text = sw.withdrawn_text(done)
+    assert text and "couldn't be removed: intervals.icu refused the API key" in text
+    assert len(sw.sent(store)) == len(rows)  # kept, so a later send can update them
+    fake.key = KEY
+    done = sw.withdraw(store, box(), sw.connector(fake.url), later)
+    assert done == sw.Withdrawn(len(future), 0, None)
+    assert set(sw.sent(store)) == {s.key for s in rows.values() if s.day < later}
+    # The first day's workouts, already deleted on intervals.icu, count as removed.
+    first_day = sum(1 for s in rows.values() if s.day == past.day)
+    for event_id in list(fake.events):
+        del fake.events[event_id]
+    assert sw.withdraw(store, box(), sw.connector(fake.url), past.day) == sw.Withdrawn(first_day, 0, None)
+    assert sw.sent(store) == {}
+
+
+def test_disconnect_intervals_forgets_the_key_and_removes_what_was_sent(tmp_path, fake, caplog):
+    caplog.set_level(logging.DEBUG)
+    with app_client(tmp_path, fake) as c:
+        store = c.app.state.store
+        c.post("/settings/watch", data={"how": "intervals", "key": KEY})
+        c.post("/settings/jobs/send-workouts/run")
+        n = len(fake.events)
+        assert 'action="/settings/watch/disconnect"' in c.get("/settings").text
+        r = c.post("/settings/watch/disconnect", follow_redirects=False)
+        html = c.get(r.headers["location"]).text
+        assert fake.events == {} and sw.sent(store) == {}
+        assert store.saved_secret(sw.KEY_NAME) is None and store.secret_ciphertext(sw.KEY_NAME) is None
+        assert sw.method(store) == sw.FIT_ONLY
+        assert "intervals.icu disconnected: the key is forgotten and nothing more is sent." in html
+        assert f"The {n} workouts sent to intervals.icu were removed" in html
+        assert 'action="/settings/watch/disconnect"' not in html and "Saved key ends in" not in html
+        assert "Stopped: not connected" in html
+        assert store.job_run(sw.JOB) is not None  # the sync history stays
+    assert KEY not in caplog.text and KEY not in html

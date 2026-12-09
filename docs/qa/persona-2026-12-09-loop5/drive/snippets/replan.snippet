@@ -1,0 +1,6 @@
+p.goto("/settings#sync"); p.wait_for_load_state("networkidle")
+row = p.locator("#sync tr", has_text="Forecast").first
+print("forecast took", press(p, row.get_by_role("button", name="Run now")))
+row = p.locator("#sync tr", has_text="Evening re-plan").first
+print("replan took", press(p, row.get_by_role("button", name="Run now")))
+print(text(p, "#sync")[:400].replace("\n", " "))

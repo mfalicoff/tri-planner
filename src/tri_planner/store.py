@@ -18,6 +18,7 @@ from .settings import Settings, SlotName, TimeRange, legacy_slot_times
 
 SCHEMA = """
 create table if not exists settings (id integer primary key check (id = 1), json text not null);
+create table if not exists past_seasons (race_date text primary key, json text not null);
 create table if not exists week_edits (week_start text primary key, json text not null);
 create table if not exists drafts (
     week_start text primary key,
@@ -376,6 +377,26 @@ class Store:
                 (settings.model_dump_json(),),
             )
 
+    # Finished seasons: the settings each was planned with, its finished weeks included, by its race date
+    # (`service.next_season`). Their solved weeks stay in `schedules`.
+
+    def past_seasons(self) -> list[Settings]:
+        """Every finished season, oldest first."""
+        rows = self.db.execute("select json from past_seasons order by race_date").fetchall()
+        return [Settings.model_validate_json(r[0]) for r in rows]
+
+    def save_past_season(self, settings: Settings) -> None:
+        with self.db:
+            self.db.execute(
+                "insert into past_seasons (race_date, json) values (?, ?) "
+                "on conflict(race_date) do update set json = excluded.json",
+                (settings.race_date.isoformat(), settings.model_dump_json()),
+            )
+
+    def delete_past_season(self, race_date: date) -> None:
+        with self.db:
+            self.db.execute("delete from past_seasons where race_date = ?", (race_date.isoformat(),))
+
     def has_settings(self) -> bool:
         return self.db.execute("select 1 from settings where id = 1").fetchone() is not None
 
@@ -550,6 +571,13 @@ class Store:
                 (name, ciphertext, last4, expires_on.isoformat() if expires_on else None, datetime.now().isoformat()),
             )
 
+    def delete_secret(self, name: str) -> bool:
+        """Forget a saved secret (Disconnect). Whether there was one."""
+        with self.db:
+            had = self.db.execute("select 1 from secrets where name = ?", (name,)).fetchone() is not None
+            self.db.execute("delete from secrets where name = ?", (name,))
+        return had
+
     def secret_ciphertext(self, name: str) -> str | None:
         row = self.db.execute("select ciphertext from secrets where name = ?", (name,)).fetchone()
         return row[0] if row else None
@@ -605,24 +633,28 @@ class Store:
             if fit is not None:  # a new file: read it again for training load
                 self.db.execute("delete from fit_summaries where source = ? and source_id = ?", (a.source, a.source_id))
 
-    def activities(self, source: str | None = None) -> list[Activity]:
+    def activities(self, source: str | None = None, *, every: bool = False) -> list[Activity]:
+        """Synced activities in start order, each piece of training once (`matching.distinct`: an overlapping second
+        recording or a multisport activity whose legs are here too is left out). ``every`` returns every stored row."""
         sql = (
             "select source, source_id, sport, type_key, name, start, duration_s, distance_m, avg_hr, max_hr, "
             "avg_power, max_power, calories from activities"
         )
         where, args = (" where source = ?", (source,)) if source else ("", ())
         rows = self.db.execute(sql + where + " order by start", args)
-        return [Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows]
+        found = [Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows]
+        return found if every else _distinct(found)
 
     def activities_between(self, first: date, last: date) -> list[Activity]:
-        """Activities that started from ``first`` to ``last`` (UTC dates, both included), in start order."""
+        """Activities that started from ``first`` to ``last`` (UTC dates, both included), in start order, each piece of
+        training once (`matching.distinct`)."""
         rows = self.db.execute(
             "select source, source_id, sport, type_key, name, start, duration_s, distance_m, avg_hr, max_hr, "
             "avg_power, max_power, calories from activities where substr(start, 1, 10) between ? and ? "
             "order by start",
             (first.isoformat(), last.isoformat()),
         )
-        return [Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows]
+        return _distinct([Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows])
 
     # Sessions logged by hand (`matching.kept_logs`): one per planned session, replaced when logged again
 
@@ -829,3 +861,9 @@ def _schedule_from_json(text: str) -> Schedule:
         test_drops=d.get("test_drops") or {},
         blocked_by=d.get("blocked_by") or {},
     )
+
+
+def _distinct(activities: list[Activity]) -> list[Activity]:
+    from .matching import distinct  # matching reads this module's types
+
+    return distinct(activities)

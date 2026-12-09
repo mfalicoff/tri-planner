@@ -1,0 +1,6 @@
+ch = [x for x in p.locator("a, button").all() if x.is_visible() and x.inner_text().strip() == "Change"]
+ch[-1].click(); p.wait_for_load_state("networkidle")
+ed = p.locator("form:visible", has=p.locator("select[name=to]")).first
+rs = ed.get_by_role("button", name="Restore")
+print("restore count", rs.count(), [ (r.get_attribute("type"), r.get_attribute("name"), r.get_attribute("value"), r.is_visible()) for r in rs.all()])
+print(ed.inner_html()[ed.inner_html().find("WINDOWS")-200:][:2500] if "WINDOWS" in ed.inner_html() else ed.inner_html()[-3000:])

@@ -1,0 +1,4 @@
+b = p.get_by_role("button", name="Create")
+print("buttons:", [x.inner_text() for x in p.get_by_role("button").all()])
+print("create took", press(p, p.get_by_role("button").filter(has_text="reate").first, timeout=180000))
+print(p.url); print(text(p)[:1500])

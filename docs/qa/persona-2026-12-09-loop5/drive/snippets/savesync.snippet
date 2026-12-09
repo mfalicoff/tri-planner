@@ -1,0 +1,12 @@
+p.goto("/settings#training"); p.wait_for_load_state("networkidle")
+p.locator("[name=max_hours]").fill("12")
+print("hours save", press(p, p.locator("#training").get_by_role("button", name="Save"), timeout=180000))
+p.goto("/settings#sync"); p.wait_for_load_state("networkidle")
+row = p.locator("#sync tr", has_text="Garmin").first
+print("sync right after", press(p, row.get_by_role("button", name="Run now"), timeout=300000))
+p.goto("/week/2027-02-22"); p.wait_for_load_state("networkidle")
+p.keyboard.press("Tab"); print("first tab stop:", focused(p))
+p.keyboard.press("Enter"); print("after Enter:", focused(p))
+m = p.locator("th[data-day='2'] summary.more").first
+m.focus(); print("menu button:", focused(p)); p.keyboard.press("ArrowDown"); p.wait_for_timeout(200); print("ArrowDown:", focused(p))
+p.keyboard.press("End"); print("End:", focused(p)); p.keyboard.press("Escape"); print("Escape:", focused(p))

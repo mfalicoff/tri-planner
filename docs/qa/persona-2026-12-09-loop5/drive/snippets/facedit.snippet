@@ -1,0 +1,8 @@
+sec = p.locator("#facilities")
+print("TABLE:", text(p, "#facilities")[:400].replace("\n", " | "))
+p.goto("/settings?edit=pool#facilities"); p.wait_for_load_state("networkidle")
+row = p.locator("#facilities tr", has_text="Pool")
+print("FIELDS:", [(e.get_attribute("name"), e.input_value()) for e in row.locator("input").all()])
+row.locator("[name=fac_pool_weekends]").fill("8:00–10:30")
+print("save", press(p, p.locator("#facilities").get_by_role("button", name="Save"))); print("ERR:", errors(p))
+shot(p, "23-settings-pool-edit-error")

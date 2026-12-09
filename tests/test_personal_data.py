@@ -18,7 +18,7 @@ from tri_planner import garmin, health_import, macrofactor, personal_data, send_
 from tri_planner.app import create_app
 from tri_planner.logs import NoExceptionMessages, PathOnly
 from tri_planner.secret_box import SecretBox
-from tri_planner.service import actuals_for
+from tri_planner.service import actuals_for, ensure_solved
 from tri_planner.settings import Location, Settings
 
 TODAY = date(2027, 5, 12)
@@ -88,6 +88,13 @@ def fill(c: TestClient) -> dict:
     """Every kind of data the app keeps, through the same routes and jobs a real instance uses."""
     store = c.app.state.store
     store.save_settings(Settings(location=PLACE, body_weight_kg=WEIGHT))
+    # The week planned ahead, from its Monday, as an instance's weeks are: a week solved for the first time on its
+    # Wednesday leaves Monday and Tuesday empty, and the log below needs a session earlier this week.
+    ensure_solved(store, MONDAY, through=MONDAY)
+    # A finished season, as a race entered after the last one keeps it (`service.next_season`).
+    store.save_past_season(
+        Settings(race_name="Synthetic Sprint", race_date=date(2026, 9, 13), plan_start=date(2026, 6, 1))
+    )
     assert c.post("/settings/garmin/key", data={"key": KEY, "expires_on": "2027-11-30"}).status_code == 200
     token = health_import.new_token(store)
     day = f"{(TODAY - timedelta(days=1)).isoformat()} 00:00:00 +0000"

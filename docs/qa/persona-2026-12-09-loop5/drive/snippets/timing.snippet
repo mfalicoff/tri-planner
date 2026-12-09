@@ -1,0 +1,6 @@
+import time
+for path in ["/today", "/season", "/health", "/week/2026-12-14", "/nutrition", "/settings"]:
+    t = time.time(); p.goto(path); p.wait_for_load_state("networkidle"); print("PAGE", path, round(time.time() - t, 2), "s")
+p.goto("/health"); p.wait_for_load_state("networkidle")
+print(text(p)[:2500])
+print("LINKS", [a.get_attribute("href") for a in p.locator("main a").all()][:40])

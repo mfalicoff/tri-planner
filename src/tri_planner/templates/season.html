@@ -7,6 +7,7 @@
   <div>
     <h1>{{ settings.race_name }}</h1>
     <p class="muted">{{ settings.race_date.strftime("%A, %B %-d, %Y") }} · {{ format_km(race.km) }}{% if settings.goal_seconds %} · goal {{ format_goal(settings.goal_seconds, short=True) }}{% endif %}</p>
+    {% if this_season or past_seasons %}<p class="small muted season-links">{% if this_season %}A finished season. <a href="/season">This season: {{ this_season.race_name }}</a>{% if past_seasons %} · {% endif %}{% endif %}{% if past_seasons %}Earlier {{ "season" if past_seasons|length == 1 else "seasons" }}: {% for p in past_seasons %}<a href="/season?race={{ p.race_date.isoformat() }}">{{ p.race_name }}, {{ p.race_date.strftime("%b %-d, %Y") }}</a>{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}</p>{% endif %}
   </div>
   {% if days_to_race >= 0 %}
   <div class="countdown">

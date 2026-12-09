@@ -28,11 +28,11 @@ from .matching import (
     tracked_by_sport,
     tri_minutes_by_week,
 )
-from .plan import Week, is_past, keep_finished_weeks, monday_of, season, week_for
+from .plan import Week, is_past, keep_finished_weeks, monday_of, race_type, recovery_weeks_after, season, week_for
 from .planner import ChangeKind, Keep, WeekEdits, plan_week, week_sessions
 from .readiness import Level, stored
 from .scheduler import Pin, Placement, Schedule
-from .settings import ActivityIntensity, Settings, StartingVolume
+from .settings import ActivityIntensity, PostRace, Settings, StartingVolume
 from .store import Activity, Store
 from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
 
@@ -196,6 +196,34 @@ def with_starting_volume(store: Store, old: Settings | None, new: Settings, toda
             return new
     before = max(first, monday_of(today))
     return new.model_copy(update={"starting_volume": recent_volume(store, before, new, today)})
+
+
+def next_season(store: Store, old: Settings, new: Settings, today: date) -> tuple[Settings, Settings | None]:
+    """A race date after a race that is over starts a new season: ``new`` from the week after that race (or today,
+    if later; or the start date the athlete set, if later still), its first weeks recovery after it
+    (`plan.post_race_weeks`), with no finished weeks and no starting figure of the season before. Returns the new
+    settings and the finished season to keep (`Store.save_past_season`), every planned week of it finished; or
+    ``new`` as it was and None when the save doesn't start a season."""
+    if not (old.race_date < today and new.race_date > old.race_date):
+        return new, None
+    finished = keep_finished_weeks(old, old, today, store.schedules().keys())
+    start = max(today, monday_of(old.race_date) + timedelta(days=7))
+    if new.plan_start != old.plan_start and new.plan_start > start:
+        start = new.plan_start
+    after = PostRace(race_name=old.race_name, race_date=old.race_date, weeks=recovery_weeks_after(race_type(old)))
+    update: dict = {"plan_start": start, "finished_weeks": [], "post_race": after}
+    if new.starting_hours_override == old.starting_hours_override:
+        update["starting_hours_override"] = None  # a figure for the season before; the new one measures again
+    return new.model_copy(update=update), finished
+
+
+def season_with(store: Store, monday: date) -> tuple[Settings, list[Week]] | None:
+    """The season that holds the week starting ``monday``, this one or a finished one, with its weeks."""
+    for settings in [store.settings(), *reversed(store.past_seasons())]:
+        weeks = season(settings)
+        if weeks[0].start <= monday <= weeks[-1].start:
+            return settings, weeks
+    return None
 
 
 def unmeasured_reason(store: Store, settings: Settings, today: date) -> str:
@@ -581,7 +609,16 @@ def adapt(store: Store, today: date, now: datetime | None = None) -> list[date]:
         store.save_edits(monday, changed)
         log.info("Plan adapted for the week of %s: %s", monday, ", ".join(c.key for c in changes))
     if week.start in by_week:
-        after_week_edit(store, week, today, now)
+        schedule = after_week_edit(store, week, today, now)
+        # A test this re-plan postponed with no later day left in the week goes into next week.
+        carried = adaptation.carried_tests(week, schedule, edits, following, next_edits)
+        if carried and following is not None and next_edits is not None:
+            next_edits.changes.extend(a.change for a in carried)
+            store.save_edits(following.start, next_edits)
+            log.info("Tests postponed into the week of %s: %s", following.start, [a.change.key for a in carried])
+            by_week[following.start] += [a.change for a in carried]
+            if store.schedule(following.start) is not None:
+                solve_week(store, following, today, now=now)
     elif following is not None and store.schedule(following.start) is not None:
         solve_week(store, following, today, now=now)
     return sorted(by_week)
@@ -677,7 +714,12 @@ def undo(store: Store, week: Week, key: str, today: date, now: datetime | None =
         if change is None or change.undone:
             raise ValueError("no such change")
         change.undone = True
-        if change.kind is ChangeKind.RETRY and change.session and change.pin is not None:
+        if change.kind is ChangeKind.POSTPONE:
+            # The test stays where it was when last postponed, as planned: every postponement of it is undone.
+            for c in edits.active(ChangeKind.POSTPONE):
+                if c.session == change.session:
+                    c.undone = True
+        if change.kind in (ChangeKind.RETRY, ChangeKind.POSTPONE) and change.session and change.pin is not None:
             edits.keep_session(
                 Keep(
                     session=change.session,

@@ -38,7 +38,7 @@
   </nav>
 
 <div class="stack">
-{% set saved_text = "Saved. The remaining weeks were re-solved." if replanned else "Saved. Nothing you changed moves a session, so the weeks stay as they were." %}
+{% set saved_text = new_season if new_season else ("Saved. The remaining weeks were re-solved." if replanned else "Saved. Nothing you changed moves a session, so the weeks stay as they were.") %}
 {% if saved and not saved_section %}<p class="notice good" role="status">{{ saved_text }}</p>{% endif %}
 {% macro save(section, form=none) %}{% if saved and saved_section == section %}<p class="saved-note" role="status"><i class="i i-check" aria-hidden="true"></i>{{ saved_text }}</p>{% endif %}<button class="btn btn-primary btn-sm"{% if form %} form="{{ form }}"{% endif %} name="section" value="{{ section }}" aria-label="Save {{ save_sections[section] }}">Save</button>{% endmacro %}
 {% if error %}<p class="notice bad" role="alert" id="not-saved">Not saved: {{ error }}</p>{% endif %}

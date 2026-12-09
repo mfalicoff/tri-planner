@@ -40,7 +40,7 @@ def store(tmp_path):
 @pytest.fixture
 def week(store):
     w = week_of(store.settings(), TODAY)
-    week_schedule(store, w, TODAY)
+    week_schedule(store, w, w.start)  # planned ahead, as weeks are: Monday and Tuesday hold sessions
     return w
 
 
@@ -454,7 +454,7 @@ def lit_store(tmp_path):
 @pytest.fixture
 def lit_week(lit_store):
     w = week_of(lit_store.settings(), TODAY)
-    week_schedule(lit_store, w, TODAY)
+    week_schedule(lit_store, w, w.start)  # planned ahead, as weeks are
     return w
 
 

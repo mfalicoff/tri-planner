@@ -1,0 +1,5 @@
+p.goto("/settings#facilities"); p.wait_for_load_state("networkidle")
+sec = p.locator("#facilities")
+sec.locator("tr", has_text="Gym").get_by_text("Edit").click(); p.wait_for_timeout(300)
+print([(e.get_attribute("name"), e.get_attribute("type"), e.input_value(), e.is_visible()) for e in sec.locator("tr", has_text="Gym").locator("input").all()])
+print(sec.locator("tr", has_text="Gym").inner_html()[:3000])

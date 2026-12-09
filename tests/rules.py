@@ -56,6 +56,20 @@ def assert_phase_rules(settings: Settings, weeks: list[Week]) -> None:
     if planned:
         done = len(build) - len(planned)
         assert len(build) <= max(longest, done), f"Build runs {len(build)} weeks, past the race's longest, {longest}"
+    # The recovery weeks after the race a season follows: easy Prep weeks, no tests, at most the low end of the hours.
+    for w in weeks:
+        if w.after_race:
+            assert w.phase is Phase.PREP and w.recovery and not w.test, f"week {w.number} after the race"
+            assert w.hours <= settings.min_hours, f"week {w.number} after the race holds {w.hours} h"
+    # A first week that starts too late in its week holds no tests.
+    assert weeks[0].days >= 5 or not weeks[0].test, "three tests in a first week of a few days"
+
+
+def assert_season_start(week: Week, schedule: Schedule) -> None:
+    """Nothing goes before the plan's start date: a first week that starts after its Monday leaves those days
+    empty."""
+    for p in schedule.placements:
+        assert p.day >= week.first_day, f"{p.session.name} on day {p.day}, before the plan starts"
 
 
 def assert_hard_rules(
@@ -284,8 +298,8 @@ def assert_commute_rules(
 def assert_retry_rules(
     schedule: Schedule, retried: set[str], recover_days: set[int] = frozenset(), first_open: int = 0
 ) -> None:
-    """A missed hard session made up (``retried``) on an open day is neither on a day that holds a long session nor
-    on a red readiness day or the day after one (``recover_days``)."""
+    """A missed hard session made up, or a test postponed for low readiness (``retried``), on an open day is neither on
+    a day that holds a long session nor on a red readiness day or the day after one (``recover_days``)."""
     for p in schedule.placements:
         if p.session.id not in retried or not (p.session.endurance and p.session.hard) or p.day < first_open:
             continue

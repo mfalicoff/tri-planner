@@ -24,7 +24,7 @@ from .plan import (
     season,
     sessions_for,
 )
-from .races import BODY_WEIGHT, body_weight, home_versions, shortest
+from .races import BODY_WEIGHT, TEST_MINUTES, TESTS, body_weight, home_versions, shortest
 from .scheduler import (
     GRID,
     LEGACY_WINDOW_NAMES,
@@ -132,6 +132,8 @@ class ChangeKind(StrEnum):
     EASIER = "easier"  # a hard session became its easy version
     RETRY = "retry"  # a missed session goes back into the open days
     HOURS = "hours"  # the week's hours are capped
+    POSTPONE = "postpone"  # a threshold test on a low-readiness day goes to a later day of its week
+    TEST = "test"  # a test postponed past the end of last week takes the place of this week's hard session of its sport
 
 
 class Change(BaseModel):
@@ -152,6 +154,8 @@ class Change(BaseModel):
     # (`nutrition.raised_carbs`).
     hours: float | None = None
     carbs: bool = False
+    # TEST: the sport whose test came from last week ("run").
+    sport: str | None = None
     undone: bool = False
 
     @model_validator(mode="before")
@@ -167,6 +171,11 @@ class Change(BaseModel):
 
     @property
     def key(self) -> str:
+        if self.kind is ChangeKind.POSTPONE:
+            # A test postponed again (still low readiness on its new day) is a change of its own.
+            return f"{self.rule.value}-{self.session}-{self.weekday}"
+        if self.kind is ChangeKind.TEST:
+            return f"{self.rule.value}-test-{self.sport}"
         return f"{self.rule.value}-{self.session}" if self.session else self.rule.value
 
 
@@ -597,7 +606,37 @@ def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> li
     weeks = season(settings)
     sessions = [replace(s, variant=variant_of(weeks, week, s, edits)) for s in sessions]
     easier = {c.session for c in edits.active(ChangeKind.EASIER)} if edits else set()
-    return [easy_version(s) if s.id in easier and s.hard else s for s in sessions]
+    sessions = [easy_version(s) if s.id in easier and s.hard else s for s in sessions]
+    for c in edits.active(ChangeKind.TEST) if edits else []:
+        sessions = carried_test(sessions, Sport(c.sport))
+    return sessions
+
+
+def carried_test(sessions: list[Session], sport: Sport) -> list[Session]:
+    """The week's sessions with a test postponed from last week (`adaptation.carried_tests`) in place of the sport's
+    hard session (else another of its sessions that isn't long), at least the test's length. A week that already
+    tests the sport keeps its own."""
+    mine = [s for s in sessions if s.sport is sport]
+    if any(s.test for s in mine):
+        return sessions
+    pick = next((s for s in mine if s.key and s.hard and not s.long), None) or next(
+        (s for s in mine if not s.long), None
+    )
+    if pick is None:
+        return sessions
+    test = replace(
+        pick,
+        name=TESTS[sport],
+        minutes=max(pick.minutes, TEST_MINUTES[sport]),
+        intensity=Intensity.HARD,
+        key=True,
+        priority=60,
+        test=True,
+        variant=0,
+        commute=False,
+        work=0,
+    )
+    return [test if s is pick else s for s in sessions]
 
 
 def fixed_week(week: Week) -> bool:
@@ -733,11 +772,17 @@ def plan_week(
     retries = {c.session: c for c in edits.active(ChangeKind.RETRY)} if edits else {}
     retry = {(c.session, c.weekday, c.window) for c in retries.values()}
     retried: dict[str, Placement] = {}
-    if today is not None and last_solve is not None:
+    if now is not None and now.tzinfo is not None:
+        now = now.astimezone(settings.zone())
+    if today is not None:
+        # The days that are over, and the part of today that is, take nothing new, from the week's first solve on (a
+        # plan created on a Tuesday evening).
         first_open = max(0, min(7, (today - week.start).days))
-        if now is not None and now.tzinfo is not None:
-            now = now.astimezone(settings.zone())
         opens = opens_at(week, today, now)
+    if week.first_day > first_open:
+        # Nothing goes before the plan starts.
+        first_open, opens = week.first_day, 0
+    if today is not None and last_solve is not None:
         ids = {s.id for s in sessions}
         for p in last_solve.placements:
             if p.session.id not in ids:
@@ -760,8 +805,12 @@ def plan_week(
                     # Done, or over, as its test-day version: it stays that.
                     sessions = [p.session if s.id == p.session.id else s for s in sessions]
     # A session made easy for low readiness stays where the hard one was, and its day takes no other hard session.
+    # A test postponed for low readiness goes to a later open day, never one after red readiness (as a missed key
+    # session does), and its day takes no hard session either.
     easier = [c for c in edits.active(ChangeKind.EASIER) if c.weekday is not None] if edits else []
-    pins = {c.session: c.pin for c in easier if c.pin is not None}
+    postponed = {c.session for c in edits.active(ChangeKind.POSTPONE) if c.session} if edits else set()
+    easier += [c for c in edits.active(ChangeKind.POSTPONE) if c.weekday is not None] if edits else []
+    pins = {c.session: c.pin for c in easier if c.pin is not None and c.kind is ChangeKind.EASIER}
     pins.update({k.session: k.pin for k in (edits.keep if edits else [])})
     drags = {sid: pin for sid, pin in (pinned or {}).items() if sid not in locked}
     kept = {sid: pin for sid, pin in pins.items() if sid not in locked and sid not in retried and sid not in drags}
@@ -794,7 +843,7 @@ def plan_week(
         pinned=drags,
         easy_days={d for d in easy if d >= first_open},
         # Where the athlete put or kept a session, it goes there.
-        retried={sid for sid in retries if sid not in locked and sid not in kept and sid not in drags},
+        retried={sid for sid in {*retries, *postponed} if sid not in locked and sid not in kept and sid not in drags},
         recover_days={d for d in (recover_days or set()) if d >= first_open},
         changeover=settings.changeover_minutes,
         commute_off=edits.no_commute(settings) if edits else set(),
