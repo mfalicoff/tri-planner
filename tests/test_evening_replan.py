@@ -60,7 +60,9 @@ def test_snow_all_weekend_after_a_red_thursday_moves_only_what_it_must(tmp_path)
             continue
         now = next(p for p in after.placements if p.session.id == was.session.id)
         assert now.day == was.day and now.indoor
-        assert now.weather_change == f"{DAY_LONG[was.day]}: {was.session.name} moved indoors"
+        # Indoors, and at another time when the trainer was free then ("moved indoors at 8:05").
+        said = f"{DAY_LONG[was.day]}: {was.session.name} moved indoors"
+        assert now.weather_change == said + ("" if now.start == was.start else f" at {now.start:%-H:%M}")
 
     # Each change is a row in "Changes the app made", and Undo puts the session back.
     rows = adaptation.rows(week, after, store.edits(MONDAY), weather.reason_icon)
