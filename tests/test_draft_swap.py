@@ -280,3 +280,31 @@ def test_a_second_long_session_is_refused_up_front_when_the_other_cant_move():
     found = drafts.targets(settings, schedule, windows, thing, 0, gap, held=held)
     there = [t for t in found if t.day == ride.day]
     assert there and all(not t.ok and "a day holds one long session" in t.long_reason for t in there)
+
+
+def test_the_long_run_is_never_offered_a_swap_that_puts_it_the_day_before_the_rehearsal_brick():
+    from tri_planner.planner import plan_week
+
+    settings = Settings()
+    for w in season(settings):
+        schedule = plan_week(settings, w)
+        brick = next((p for p in schedule.placements if p.session.rehearsal), None)
+        run = next((p for p in schedule.placements if p.session.long and p.session.sport is Sport.RUN), None)
+        if brick and run and run.day == brick.day + 1:
+            break
+    else:
+        pytest.skip("no Peak week with the long run the day after the rehearsal brick")
+    thing = drafts.Movable(f"s:{run.session.id}", run.session.name, run.day, run.start, run.minutes, run)
+    found = drafts.targets(
+        settings, schedule, settings.routine.week(), thing, 0, settings.changeover_minutes, held=drafts.Holds()
+    )
+    # The swap would put the long run the day before the rehearsal: refused, and the target says so.
+    on_brick_day = [t for t in found if t.day == brick.day]
+    assert on_brick_day and all(not t.ok and t.swap is None for t in on_brick_day)
+    assert all("nothing hard or long goes the day before the rehearsal" in t.long_reason for t in on_brick_day)
+    # The rule itself, both ways round.
+    assert "the race rehearsal brick is the next day" in drafts.rule_across_days(
+        run.session, brick.day - 1, [brick], [], None
+    )
+    later = replace(run, day=brick.day - 1)
+    assert "goes on fresh legs" in drafts.rule_across_days(brick.session, brick.day, [later], [], None)

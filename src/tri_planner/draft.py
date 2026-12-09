@@ -362,6 +362,29 @@ def _occupied(schedule: Schedule, thing: Movable, day: int, w: Window) -> str:
 ALREADY_OVER = "Already over"
 
 
+def _tiring(session: Session) -> bool:
+    """A session the race rehearsal brick can't follow: a long one, or a hard endurance one."""
+    return session.long or (session.endurance and session.hard)
+
+
+def rule_across_days(
+    session: Session, day: int, others: list[Placement], fixed: list[FixedEvent], before
+) -> str | None:
+    """`across_days`, and the race rehearsal brick on fresh legs (the scheduler's rule): nothing hard or long the
+    day before it."""
+    if why := across_days(session, day, others, fixed, before):
+        return why
+    if _tiring(session) and day < 6:
+        if any(p.day == day + 1 and p.session.rehearsal for p in others):
+            return "the race rehearsal brick is the next day, and nothing hard or long goes the day before it"
+    if session.rehearsal:
+        if day > 0 and (q := next((p for p in others if p.day == day - 1 and _tiring(p.session)), None)):
+            return f"{q.session.name} is the day before, and the race rehearsal brick goes on fresh legs"
+        if day == 0 and before is not None and (before.hard or before.long):
+            return "last Sunday was hard or long, and the race rehearsal brick goes on fresh legs"
+    return None
+
+
 @dataclass
 class Holds:
     """What the re-plan of a draft can't move: sessions done, kept by a week edit or put somewhere by the athlete,
@@ -381,7 +404,7 @@ class Holds:
             for p in schedule.placements
             if p.session.id != session.id and (p.session.id in self.sessions or p.day < first_open)
         ]
-        return across_days(session, day, stay, schedule.fixed, schedule.before)
+        return rule_across_days(session, day, stay, schedule.fixed, schedule.before)
 
 
 def holds(store: Store, week: Week, today: date, schedule: Schedule, draft: Draft | None) -> Holds:
@@ -493,7 +516,7 @@ def knock_on(schedule: Schedule, p: Placement, day: int, first_open: int, held: 
             continue
         if held is not None and x.session.id in held.sessions:
             continue
-        why = across_days(p.session, day, [x], [], None) or across_days(x.session, x.day, [moved], [], None)
+        why = rule_across_days(p.session, day, [x], [], None) or rule_across_days(x.session, x.day, [moved], [], None)
         if why:
             out.append(f"{DAY_FULL[x.day]}'s {lower_first(x.session.name)} would move: {_rule(why)}")
     return out
@@ -510,10 +533,10 @@ def why_not_on(
         x for x in schedule.placements if x.session.id != p.session.id and (x.session.id in stays or x.day < first_open)
     ]
     back = replace(p, day=day)
-    why = across_days(p.session, day, stay, schedule.fixed, schedule.before)
+    why = rule_across_days(p.session, day, stay, schedule.fixed, schedule.before)
     for x in stay:
         if why is None and abs(x.day - day) == 1:
-            if found := across_days(x.session, x.day, [back], [], None):
+            if found := rule_across_days(x.session, x.day, [back], [], None):
                 why = f"{x.session.name} is on {DAY_FULL[x.day]} now, and {_rule(found)}"
     if why is None:
         there = [x for x in stay if x.day == day]
@@ -562,6 +585,13 @@ def targets(
                     on_day = replace(
                         schedule, placements=[x for x in schedule.placements if all(x is not g for g in gone)]
                     )
+                elif conflict and _tiring(s) and day + 1 == thing.placement.day:
+                    # Why no swap with the race rehearsal brick: it would come the day after this session.
+                    if any(o.day == day and o.session.rehearsal for o in others):
+                        conflict += (
+                            ", and a swap with the race rehearsal brick would put this the day before it: "
+                            "nothing hard or long goes the day before the rehearsal"
+                        )
             if conflict is None and swap is None and held is not None:
                 conflict = held.conflict(schedule, s, day, first_open)
         for w in windows[day]:
@@ -1057,7 +1087,15 @@ def view(
         name = p.session.name if p else (was[m.session].session.name if m.session in was else m.session)
         reason = draft_schedule.not_kept.get(m.session or "")
         if reason is not None:
-            stays = f"it stays on {DAY_FULL[p.day]} at {format_clock(p.start)}" if p else "it is dropped"
+            if p is None:
+                stays = "it is dropped"
+            elif (p.day, p.start) == (m.from_weekday, m.from_start):
+                stays = f"it stays on {DAY_FULL[p.day]} at {format_clock(p.start)}"
+            else:  # the re-plan put it somewhere new: say where it was too
+                stays = (
+                    f"it goes to {DAY_FULL[p.day]} at {format_clock(p.start)} "
+                    f"(it was on {DAY_FULL[m.from_weekday]} at {format_clock(m.from_start)})"
+                )
             marks[m.session] = {"kind": "not-kept", "label": "Not kept", "from": "stays here"}
             rows.append(
                 {
