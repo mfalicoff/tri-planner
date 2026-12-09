@@ -615,6 +615,10 @@ def create_app(
                 "no_commute": lambda d: commute_view.no_commute(settings, d),
                 # Sessions a rule made easier carry the outline every change by the app has.
                 "overfull": None if is_past(week, today()) else overfull(schedule, adjusted_week(week, edits)),
+                # A trip that leaves days with no window: the banner points at its Change, where Restore is.
+                "trip_without_windows": next(
+                    (a.days[0] for a in edits.away if no_window_days(settings, edits, a)), None
+                ),
                 "made_easier": {c.session for c in edits.active(ChangeKind.EASIER) if c.session},
                 "next_session": next_session(
                     schedule,
@@ -1854,9 +1858,9 @@ def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule)
                 why = f"No {need} where you are."
                 rows.append({"icon": "refresh", "what": what, "why": why, "swap": p.session.id})
             elif p.mark in ("Moved", "Shorter") and _moved_by(p, away.days) and p.day not in away.days:
-                need = AWAY_NEEDS.get(p.session.sport, "bike")
                 words = _moved_words(p, away.days)
-                rows.append({"icon": "move", "what": words[:1].upper() + words[1:], "why": f"No {need} where you are."})
+                why = _away_move_why(settings, edits, away, p)
+                rows.append({"icon": "move", "what": words[:1].upper() + words[1:], "why": why})
     off_commute = edits.windows_off_commute(settings)
     for day, windows in sorted(edits.windows.items()):
         if day in away_days:
@@ -1880,6 +1884,23 @@ def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule)
             why = f"None of your usual {name} windows is left, so you're not commuting. Undo keeps the commute."
             rows.append({"icon": "commute", "what": f"{name}: no commute", "why": why, "keep_commute": day})
     return rows
+
+
+def no_window_days(settings: Settings, edits: WeekEdits, away: Away) -> list[int]:
+    """The trip's days left with no window: no time to train on them, whatever is there."""
+    return [d for d in away.days if not edits.windows.get(d, settings.windows(d))]
+
+
+def _away_move_why(settings: Settings, edits: WeekEdits, away: Away, p: Placement) -> str:
+    """Why a trip moved a session home: no time on the day it was on (the trip left it no window), or nothing
+    there for it."""
+    empty = no_window_days(settings, edits, away)
+    was = next((d for d in away.days if (p.mark_from or "").startswith(f"was {DAY_NAMES[d]} ")), None)
+    if empty and (was in empty or (was is None and empty == away.days)):
+        if empty == away.days:
+            return f"No time to train {away_days_name(away.days)}: the trip has no windows."
+        return f"No time to train {DAY_FULL_NAMES[was]}: the trip has no window that day."
+    return f"No {AWAY_NEEDS.get(p.session.sport, 'bike')} where you are."
 
 
 def _moved_by(p: Placement, days: list[int]) -> bool:
