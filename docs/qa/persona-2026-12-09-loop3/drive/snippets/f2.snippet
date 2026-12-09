@@ -1,0 +1,7 @@
+p.locator("[name=min_hours]").fill("13")
+p.locator("[name=max_hours]").fill("16")
+p.locator("[name=max_hours]").press("Tab")
+p.wait_for_timeout(400)
+print(text(p)[-400:])
+nxt(p)
+print(errors(p))

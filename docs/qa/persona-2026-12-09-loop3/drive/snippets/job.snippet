@@ -1,0 +1,4 @@
+import os
+row = p.locator("#sync tr", has_text=os.environ["QA_JOB"]).first
+print("run took", press(p, row.get_by_role("button", name="Run now")))
+import re; print(re.sub(r"\s+", " ", text(p, "#sync")))

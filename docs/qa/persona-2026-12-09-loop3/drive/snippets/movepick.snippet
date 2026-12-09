@@ -1,0 +1,20 @@
+import os, re
+exec(open(os.path.join(os.path.dirname(os.environ.get("QA_SNIPDIR", ".")), "drive/snippets/movemenu.snippet")).read()) if False else None
+name = os.environ["QA_SESSION"]
+m = p.locator(f'summary[aria-label="Menu for {name}"]:visible').first
+m.scroll_into_view_if_needed(); m.tap(); p.wait_for_timeout(300)
+with p.expect_navigation():
+    p.locator("details[open] [role=menuitem]", has_text="Move").first.tap()
+p.wait_for_load_state("networkidle")
+day, slot = os.environ["QA_DAY"], os.environ.get("QA_SLOT")
+d = p.locator("#move a, #move label, #move button", has_text=re.compile("^" + day)).first
+print("day target:", d.inner_text()); 
+with p.expect_navigation(): d.tap()
+p.wait_for_load_state("networkidle")
+print(re.sub(r"\n+", " | ", text(p, "#move"))[:800])
+if slot:
+    s = p.locator("#move label, #move a", has_text=slot).first
+    s.tap(); p.wait_for_timeout(200)
+t = timed(lambda: press(p, p.get_by_role("button", name="Move into draft")))[1]
+print("draft took", t)
+print(re.sub(r"\n+", " | ", text(p))[:1800])

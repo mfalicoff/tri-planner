@@ -1,0 +1,7 @@
+import re, os
+a = p.locator("main a:visible", has_text=os.environ["QA_SESSION"]).first
+with p.expect_navigation(): a.tap()
+p.wait_for_load_state("networkidle")
+print("URL", p.url)
+t = re.sub(r"\n+"," | ", text(p)); i = t.find("Log"); print("LOGPART", t[max(0,i-200):i+500])
+print(p.evaluate(DUMP))
