@@ -53,11 +53,11 @@
         {% endfor %}
         </div>
         {% for r in race_types %}
-          <span class="hint race-hint" data-race="{{ r.key }}">{{ r.summary }} Custom lets you set each leg.</span>
+          <span class="hint race-hint" data-race="{{ r.key }}">{{ r.summary_in(s.miles) }} Custom lets you set each leg.</span>
         {% endfor %}
         <div class="input-group custom-legs">
           {% for leg, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}
-            <label>{{ label }} <input class="input short" type="number" step="any" min="0.1" name="custom_{{ leg }}_km" value="{{ "%g"|format(s.custom_legs_km[leg]) }}"> <span class="unit">km</span></label>
+            <label>{{ label }} <input class="input short" type="number" step="any" min="0.1" name="custom_{{ leg }}_km" value="{{ "%g"|format(leg_shown(s, leg)) }}"> <span class="unit">{{ s.distance_unit_word() }}</span></label>
           {% endfor %}
         </div>
       </div>
@@ -298,7 +298,7 @@
       ] %}
       <fieldset class="field"><legend class="label">{{ label }}</legend><div class="seg">{% for value, text in options %}<label><input type="radio" name="{{ name }}" value="{{ value }}"{% if value == current %} checked{% endif %}>{{ text }}</label>{% endfor %}</div></fieldset>
       {% endfor %}
-      <div class="field"><label for="weight">Body weight</label><div class="input-group"><input class="input short" id="weight" name="body_weight" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(s.body_weight_kg) if s.body_weight_kg is not none else "" }}"><span class="unit">kg, used when no source sends it</span></div></div>
+      <div class="field"><label for="weight">Body weight</label><div class="input-group"><input class="input short" id="weight" name="body_weight" type="number" min="{{ 44 if s.miles else 20 }}" max="{{ 660 if s.miles else 300 }}" step="0.1" value="{{ "%g"|format(s.weight_shown(s.body_weight_kg)) if s.body_weight_kg is not none else "" }}"><span class="unit">{{ s.weight_unit }}, used when no source sends it</span></div></div>
       <details class="full disclosure" id="body-more"{% if s.body_fat_percent is not none or s.sweat_test %} open{% endif %}>
         <summary class="disclosure-head"><span>Body fat and sweat test <span class="muted">(optional)</span></span><i class="i i-chevron-down" aria-hidden="true"></i></summary>
         <div class="disclosure-body form-grid">
@@ -307,8 +307,8 @@
           <fieldset class="field sweat-test"><legend class="label">Sweat test</legend>
             <span class="hint">Weigh yourself before and after a session of an hour or more, without clothes, and note what you drank. It sets your fluid target during sessions{% if st %}: about {{ "%.1f"|format(st.litres_per_hour) }} L an hour now{% endif %}.</span>
             <div class="sweat-fields">
-              <label>Before <span class="input-group"><input class="input short" name="sweat_before" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(st.before_kg) if st else "" }}"><span class="unit">kg</span></span></label>
-              <label>After <span class="input-group"><input class="input short" name="sweat_after" type="number" min="20" max="300" step="0.1" value="{{ "%g"|format(st.after_kg) if st else "" }}"><span class="unit">kg</span></span></label>
+              <label>Before <span class="input-group"><input class="input short" name="sweat_before" type="number" min="{{ 44 if s.miles else 20 }}" max="{{ 660 if s.miles else 300 }}" step="0.1" value="{{ "%g"|format(s.weight_shown(st.before_kg)) if st else "" }}"><span class="unit">{{ s.weight_unit }}</span></span></label>
+              <label>After <span class="input-group"><input class="input short" name="sweat_after" type="number" min="{{ 44 if s.miles else 20 }}" max="{{ 660 if s.miles else 300 }}" step="0.1" value="{{ "%g"|format(s.weight_shown(st.after_kg)) if st else "" }}"><span class="unit">{{ s.weight_unit }}</span></span></label>
               <label>Drank <span class="input-group"><input class="input short" name="sweat_drunk" type="number" min="0" max="10000" step="50" value="{{ st.drunk_ml if st else "" }}"><span class="unit">ml</span></span></label>
               <label>Session <span class="input-group"><input class="input short" name="sweat_minutes" type="number" min="20" max="600" step="5" value="{{ st.minutes if st else "" }}"><span class="unit">min</span></span></label>
             </div>

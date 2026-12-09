@@ -819,6 +819,19 @@ class Location(BaseModel):
         return f"{lat}, {lon}"
 
 
+KG_PER_LB = 0.45359237
+
+# Rides go outdoors by default from May to October north of the equator, October to April south of it (the range
+# wraps around the new year, `Settings.ride_outdoors`): the warmer, lighter half of the year where the athlete is.
+NORTH_RIDE_MONTHS = (5, 10)
+SOUTH_RIDE_MONTHS = (10, 4)
+
+
+def outdoor_months_for(location: Location | None) -> tuple[int, int]:
+    """The default outdoor riding months for a place: by its hemisphere, the north's without one."""
+    return SOUTH_RIDE_MONTHS if location is not None and location.latitude < 0 else NORTH_RIDE_MONTHS
+
+
 def default_activities() -> list[OtherActivity]:
     return [
         OtherActivity(
@@ -939,8 +952,9 @@ class Settings(BaseModel):
     # A fixed strength program (a coach's, a class): the app never switches a session to other muscles on a
     # threshold test's day; it moves the session or drops it instead (`planner.strength_versions`).
     strength_fixed: bool = False
-    # Rides default to indoors outside these months (1 = January).
-    outdoor_ride_months: tuple[int, int] = (5, 10)
+    # Rides default to indoors outside these months (1 = January). They follow the hemisphere when the place is set,
+    # unless the athlete changed them (`outdoor_months_for`).
+    outdoor_ride_months: tuple[int, int] = NORTH_RIDE_MONTHS
     # Home equipment. With a trainer, rides can go indoors in any slot; without one they need a gym
     # (spin bike), and winter rides with neither go outdoors under the weather rules. With a
     # treadmill, runs can go indoors in any slot; without one they need a track or a gym.
@@ -1150,6 +1164,26 @@ class Settings(BaseModel):
     def today(self) -> date:
         """Today in the athlete's time zone, not the server's."""
         return datetime.now(self.zone()).date()
+
+    @property
+    def miles(self) -> bool:
+        return self.distance_unit is DistanceUnit.MILES
+
+    @property
+    def weight_unit(self) -> str:
+        """Body weight follows the distance unit: pounds with miles, else kilograms. Stored in kilograms."""
+        return "lb" if self.miles else "kg"
+
+    def weight_shown(self, kg: float) -> float:
+        """A weight in kilograms, in the athlete's unit (one decimal)."""
+        return round(kg / KG_PER_LB, 1) if self.miles else round(kg, 1)
+
+    def weight_stored(self, shown: float) -> float:
+        """A weight typed in the athlete's unit, in kilograms."""
+        return round(shown * KG_PER_LB, 2) if self.miles else shown
+
+    def distance_unit_word(self) -> str:
+        return "mi" if self.miles else "km"
 
     def ride_outdoors(self, month: int) -> bool:
         first, last = self.outdoor_ride_months

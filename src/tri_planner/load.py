@@ -30,7 +30,7 @@ from statistics import median
 import fitdecode
 
 from .macrofactor import without_duplicates
-from .matching import kept_logs
+from .matching import kept_logs, log_day
 from .plan import Intensity, Week, starting_hours
 from .scheduler import FixedEvent, FixedKind, Schedule
 from .settings import ActivityIntensity, Settings
@@ -506,11 +506,11 @@ def actual_by_day(
         fit = fit_summary(store, a) if a.sport in ("bike", "run", "swim") else None
         th = thresholds_for(a.sport, zones, resting, settings)
         stress = activity_stress(a, th, fit, activity_effort(a, settings))
-        days[a.start.astimezone(tz).date()] += stress.tss
+        days[a.local_start(tz).date()] += stress.tss
         methods[stress.method] += 1
     for log in kept_logs(store.logs(), activities, tz, store.schedules()):
         if log.done:
-            days[log.start.astimezone(tz).date()] += logged_tss(log)
+            days[log_day(log, tz)] += logged_tss(log)
             methods["effort"] += 1
     return dict(days), dict(methods)
 
@@ -526,7 +526,7 @@ def no_source_days(store: Store, tz: tzinfo) -> dict[date, float]:
             if log is None:
                 days[s.week_start + timedelta(days=p.day)] += placement_tss(p.total_minutes, p.session.intensity)
             elif log.done:
-                days[log.start.astimezone(tz).date()] += logged_tss(log)
+                days[log_day(log, tz)] += logged_tss(log)
         for f in s.fixed:
             days[s.week_start + timedelta(days=f.day)] += fixed_tss(f)
     return dict(days)

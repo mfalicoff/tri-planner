@@ -13,7 +13,7 @@ import threading
 import weakref
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, tzinfo
 
 from . import adaptation
 from .macrofactor import without_duplicates
@@ -29,7 +29,7 @@ from .matching import (
     tri_minutes_by_week,
 )
 from .plan import Week, is_past, keep_finished_weeks, monday_of, race_type, recovery_weeks_after, season, week_for
-from .planner import ChangeKind, Keep, WeekEdits, plan_week, week_sessions
+from .planner import ChangeKind, Keep, WeekEdits, plan_week, week_sessions, zone_now
 from .readiness import Level, stored
 from .scheduler import Pin, Placement, Schedule
 from .settings import ActivityIntensity, PostRace, Settings, StartingVolume
@@ -37,6 +37,11 @@ from .store import Activity, Store
 from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
 
 log = logging.getLogger(__name__)
+
+
+def athlete_zone(store: Store, now: datetime) -> tzinfo:
+    """The clock the athlete lives on now: a trip's on its days there, else Settings' (`planner.zone_now`)."""
+    return zone_now(store.settings().zone(), store.edits, now)
 
 
 def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:

@@ -1,7 +1,10 @@
 """Planned against done: matches synced activities to a week's sessions and other activities.
 
-A pure function of the solved week, the activities and the athlete's time zone. An activity belongs to the
-local day it started on, so a ride that crosses midnight counts on the day it began.
+A pure function of the solved week, the activities and the athlete's time zone. An activity belongs to the day it
+started on, on the clock where it was done (`Activity.local_start`: a run at 19:30 in a hotel in New York is that
+evening's, whatever the time at home), so a ride that crosses midnight counts on the day it began. Its start is
+compared with the planned times on that clock too. ``tz`` (Settings' zone) only reads an activity that has no clock of
+its own.
 
 - A swim, ride, run or strength session matches activities of its sport on the same day. Two sessions of a
   sport on one day each take the activity nearest their start time; any further activities of that sport add to
@@ -103,16 +106,23 @@ class WeekActuals:
 
 
 def local_day(activity: Activity, tz: tzinfo) -> date:
-    return activity.start.astimezone(tz).date()
+    """The day it was done, where it was done."""
+    return activity.local_start(tz).date()
+
+
+def activity_time(activity: Activity, tz: tzinfo) -> time:
+    """When it started, on the clock where it was done."""
+    local = activity.local_start(tz)
+    return time(local.hour, local.minute)
+
+
+def log_day(log: SessionLog, tz: tzinfo) -> date:
+    """A log's day: its session's planned day, on the clock it was logged in (``tz`` for a start without one)."""
+    return log.start.date() if log.start.tzinfo is not None else log.start.replace(tzinfo=tz).date()
 
 
 def _key(event: FixedEvent) -> tuple[int, time, str]:
     return (event.day, event.start, event.label)
-
-
-def local_time(moment: datetime, tz: tzinfo) -> time:
-    local = moment.astimezone(tz)
-    return time(local.hour, local.minute)
 
 
 def is_multisport(activity: Activity) -> bool:
@@ -271,7 +281,7 @@ def match_week(
         if race is not None and left:
             fixed[_key(race)].extend(left)
             left = []
-        unplanned.extend(Unplanned(a, day, local_time(a.start, tz)) for a in left)
+        unplanned.extend(Unplanned(a, day, activity_time(a, tz)) for a in left)
 
     actuals = WeekActuals(
         unplanned=unplanned,
@@ -321,7 +331,13 @@ def log_activity(log: SessionLog) -> Activity:
         log.name,
         log.start,
         log.minutes * 60.0,
+        utc_offset_min=_offset(log.start),
     )
+
+
+def _offset(moment: datetime) -> int | None:
+    offset = moment.utcoffset()
+    return int(offset.total_seconds() // 60) if offset is not None else None
 
 
 def kept_logs(
@@ -338,7 +354,7 @@ def kept_logs(
         logs = [log for log in logs if (log.monday, log.session_id) in ids]
     synced = {(local_day(a, tz), a.sport) for a in activities}
     synced |= {(local_day(a, tz), Sport.BRICK.value) for a in activities if a.sport in BRICK_SPORTS or is_multisport(a)}
-    return [log for log in logs if (log.start.astimezone(tz).date(), log.sport) not in synced]
+    return [log for log in logs if (log_day(log, tz), log.sport) not in synced]
 
 
 def apply_logs(actuals: WeekActuals, schedule: Schedule, logs: list[SessionLog]) -> None:
@@ -383,9 +399,9 @@ def _ride_then_run(left: list[Activity]) -> list[Activity] | None:
     return None
 
 
-def _distance(start: time, moment: datetime, tz: tzinfo) -> int:
-    """Minutes between a planned start time and when an activity started, in local time."""
-    at = local_time(moment, tz)
+def _distance(start: time, activity: Activity, tz: tzinfo) -> int:
+    """Minutes between a planned start time and when an activity started, on the clock where it was done."""
+    at = activity_time(activity, tz)
     return abs((at.hour * 60 + at.minute) - (start.hour * 60 + start.minute))
 
 
@@ -399,13 +415,13 @@ def _match_sport(
     # or ride recorded at a leg's time matches that leg.
     targets = [(p, part.start) for p in placements for part in p.parts] or [(p, p.start) for p in placements]
     # Pair parts and activities one to one, nearest start time first; the rest join their nearest session.
-    pairs = _best_pairs(targets, acts, lambda t, a: _distance(t[1], a.start, tz))
+    pairs = _best_pairs(targets, acts, lambda t, a: _distance(t[1], a, tz))
     for (p, _), a in pairs:
         matched[p.session.id].append(a)
     paired = {id(a) for _, a in pairs}
     for a in acts:
         if id(a) not in paired:
-            nearest, _ = min(targets, key=lambda t: _distance(t[1], a.start, tz))
+            nearest, _ = min(targets, key=lambda t: _distance(t[1], a, tz))
             matched[nearest.session.id].append(a)
         left.remove(a)
 
@@ -429,7 +445,7 @@ def _match_events(
             continue
 
         def cost(e: FixedEvent, a: Activity, by_name: bool = by_name) -> int:
-            distance = _distance(e.start, a.start, tz)
+            distance = _distance(e.start, a, tz)
             # Without a name match, only an activity near the event's own time is taken for it.
             if (by_name and not _name_matches(e, a)) or (not by_name and distance > EVENT_REACH_MINUTES):
                 return FAR

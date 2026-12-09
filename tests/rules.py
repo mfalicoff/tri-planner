@@ -6,6 +6,7 @@ from tri_planner.plan import BLOCK_WEEKS, Intensity, Phase, Sport, Week, race_ty
 from tri_planner.races import BODY_WEIGHT, shortest
 from tri_planner.scheduler import (
     COMMUTE,
+    NIGHT_REST,
     DayBefore,
     FixedKind,
     Schedule,
@@ -155,6 +156,21 @@ def assert_hard_rules(
                 if b == a or bid in locked:
                     continue
                 assert b0 >= a1 + gap or a0 >= b1 + gap, f"{a} and {b} on day {day} are closer than the changeover"
+    # Something that ran past midnight keeps the next morning: nothing starts before its real end plus a night's rest
+    # after an other activity, or the changeover after blocked time; Monday after the week before's Sunday too.
+    first_free = {0: before.busy_until} if before is not None and before.busy_until else {}
+    for f in schedule.fixed:
+        over = minute_of(f.start) + f.minutes - 24 * 60
+        if over > 0 and f.day < 6:
+            rest = max(NIGHT_REST, gap) if f.kind is FixedKind.ACTIVITY else gap
+            first_free[f.day + 1] = max(first_free.get(f.day + 1, 0), over + rest)
+    for p in schedule.placements:
+        if p.day in first_free and p.session.id not in locked:
+            for t in p.parts:
+                assert minute_of(t.start) >= first_free[p.day], (
+                    f"{p.session.name} on day {p.day} starts at {t.start}, "
+                    "before the rest after something past midnight"
+                )
     race_days = {f.day for f in schedule.fixed if f.kind is FixedKind.RACE}
     for p in schedule.placements:
         assert p.day not in race_days or p.session.id in locked, f"{p.session.name} on race day"

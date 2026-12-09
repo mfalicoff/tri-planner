@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from tri_planner.matching import Status, local_time, match_week, tri_minutes_by_week
+from tri_planner.matching import Status, activity_time, match_week, tri_minutes_by_week
 from tri_planner.plan import Intensity, Session, Sport, season
 from tri_planner.planner import plan_week
 from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
@@ -155,7 +155,7 @@ def test_the_local_day_decides_not_utc():
     assert evening.start.date() == MONDAY + timedelta(days=1)
     assert match_week(schedule, [evening], TORONTO, AFTER_WEEK).sessions["run"].status is Status.DONE
     assert match_week(schedule, [evening], UTC, AFTER_WEEK).sessions["run"].status is not Status.DONE
-    assert local_time(evening.start, TORONTO) == time(20)
+    assert activity_time(evening, TORONTO) == time(20)
 
 
 def test_activities_outside_the_week_are_ignored():

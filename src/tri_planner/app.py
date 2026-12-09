@@ -47,6 +47,7 @@ from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
 from .jobs import add_routes as add_job_routes
 from .load import season_load
 from .load_chart import DESKTOP, PHONE, chart, signed
+from .matching import log_day
 from .plan import (
     MAX_WEEKS,
     MIN_WEEKS,
@@ -133,6 +134,7 @@ from .service import (
     actuals_for,
     adapt_after_log,
     after_week_edit,
+    athlete_zone,
     done_minutes_by_week,
     ensure_solved,
     next_season,
@@ -164,6 +166,7 @@ from .settings import (
     check_windows,
     current_record,
     format_clock,
+    outdoor_months_for,
     parse_clock,
     threshold_records,
     window_at,
@@ -201,16 +204,19 @@ def create_app(
     """
     db_path = db_path or default_db_path()
     store = Store(db_path)
+    now_utc: Callable[[], datetime] = now or (lambda: datetime.now(UTC))
     if today is None:
 
         def today() -> date:
             settings = store.settings()
             # During a new instance's setup, the browser's time zone (sent with step 1) before it is saved.
             zone = first_run.setup_timezone(store)
-            return (settings.model_copy(update={"timezone": zone}) if zone else settings).today()
+            if zone:
+                return settings.model_copy(update={"timezone": zone}).today()
+            # Where the athlete is: a trip's clock on its days there (`planner.zone_now`).
+            return now_utc().astimezone(athlete_zone(store, now_utc())).date()
 
     watch_connect = watch_connect or send_workouts.connector()
-    now_utc: Callable[[], datetime] = now or (lambda: datetime.now(UTC))
     if jobs is None:
         jobs = [
             garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today, now_utc),
@@ -226,7 +232,7 @@ def create_app(
     app.state.jobs = runner
     add_job_routes(app, runner)
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.globals.update(DAY_NAMES=DAY_NAMES, format_clock=format_clock)
+    templates.env.globals.update(DAY_NAMES=DAY_NAMES, format_clock=format_clock, leg_shown=leg_shown)
     # The key-expiring banner, on every page with the main navigation.
     templates.env.globals["garmin_expiry"] = lambda: garmin.show_expiry_banner(store, today())
     templates.env.globals["main_tabs"] = main_tabs
@@ -363,7 +369,7 @@ def create_app(
             raise HTTPException(404, "That session is not in the plan.")
         c = view["card"]
         settings = store.settings()
-        if not today_page.can_log(c, today(), today_page.minute_now(settings, today(), now)):
+        if not today_page.can_log(c, today(), today_page.minute_now(settings, today(), now, athlete_zone(store, now))):
             raise HTTPException(409, "That session can't be logged: it isn't over, or it was synced.")
         how = str(form.get("how") or "")
         minutes, effort = c.minutes, c.planned_effort
@@ -441,7 +447,7 @@ def create_app(
         tracked_from = store.tracked_from()
         if tracked_from is None and (logs := store.logs()):
             # No data source: done is what was logged, from the week of the first log.
-            tracked_from = monday_of(min(log.start.astimezone(settings.zone()).date() for log in logs))
+            tracked_from = monday_of(min(log_day(log, settings.zone()) for log in logs))
         tracked = tracked_from is not None
         done = done_minutes_by_week(store) if tracked else {}
         rows = []
@@ -624,7 +630,7 @@ def create_app(
                     schedule,
                     actuals,
                     (today() - monday).days,
-                    today_page.minute_now(settings, today(), runner.now()),
+                    today_page.minute_now(settings, today(), runner.now(), athlete_zone(store, runner.now())),
                 ),
                 "session_forecast": lambda p: placement_forecast(p),
                 "day_title": today_page.day_label,
@@ -662,7 +668,7 @@ def create_app(
 
     def opens_at(settings: Settings, week: Week) -> int:
         """The first minute a move can start on today (0 on a week that hasn't started)."""
-        return drafts.opens_at(week, today(), runner.now().astimezone(settings.zone()))
+        return drafts.opens_at(week, today(), runner.now().astimezone(athlete_zone(store, runner.now())))
 
     def draft_page(settings, week, schedule, edits, windows, actuals, params) -> dict:
         """The draft week under the grid (if one is open), what can be dragged where, and Move…"""
@@ -1986,7 +1992,8 @@ def week_grid(
     def row_for(day: int, t) -> str | None:
         """An activity's row: the window it is in that day, else the row whose window holds its time on another
         day (a run at 8:00 on a day without a morning goes in the Morning row; an evening game kept on a day away
-        with only a hotel morning goes in the Evening row), else the nearest window that day."""
+        with only a hotel morning goes in the Evening row), else the row of the nearest window any day (a game at
+        23:30 goes in the last row, not a morning one that day)."""
         if not windows[day]:
             return None
         m = minute_of(t)
@@ -1996,7 +2003,8 @@ def week_grid(
         elsewhere = [w.name for ws in windows for w in ws if minute_of(w.start) <= m < minute_of(w.end)]
         if elsewhere:
             return elsewhere[0]
-        return window_for(day, t)
+        nearest = window_at([w for ws in windows for w in ws], t)
+        return nearest.name if nearest is not None else None
 
     for p in in_windows:
         cells[(p.window, p.day)].append(p)
@@ -2465,6 +2473,9 @@ def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
             update["location"] = Location(name=place, latitude=found.latitude, longitude=found.longitude)
             if timezone == current.timezone and found.timezone in available_timezones():
                 timezone = found.timezone
+            if current.outdoor_ride_months == outdoor_months_for(current.location):
+                # Months the athlete never changed follow the new place's hemisphere.
+                update["outdoor_ride_months"] = outdoor_months_for(update["location"])
     update["timezone"] = timezone
     for name, kind in (
         ("distance_unit", DistanceUnit),
@@ -2475,7 +2486,9 @@ def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
             update[name] = kind(form[name])
     if "body_weight" in form:
         weight = form["body_weight"].strip()
-        update["body_weight_kg"] = _number(form, "body_weight", setting="Settings.body_weight_kg") if weight else None
+        # Typed in the unit the page showed (pounds with miles), stored in kilograms.
+        shown = _number(form, "body_weight") if weight else None
+        update["body_weight_kg"] = kg_of(current, shown, current.body_weight_kg)
     return update
 
 
@@ -2563,12 +2576,16 @@ def settings_with_dates(current: Settings, form, today: date) -> Settings:
     kind = form.get("race_type") or current.race_type
     custom_legs = dict(current.custom_legs_km)
     if kind == CUSTOM:
+        # Typed in the unit the page showed (miles or km), stored in km.
         custom_legs = {
-            leg: _number(form, f"custom_{leg}_km", custom_legs[leg], "a distance") for leg in ("swim", "bike", "run")
+            leg: leg_stored(current, leg, _number(form, f"custom_{leg}_km", leg_shown(current, leg), "a distance"))
+            for leg in ("swim", "bike", "run")
         }
         for leg, km in custom_legs.items():
             if km <= 0:
-                raise FieldError(f"The {leg} distance must be more than 0 km.", f"custom_{leg}_km")
+                raise FieldError(
+                    f"The {leg} distance must be more than 0 {current.distance_unit_word()}.", f"custom_{leg}_km"
+                )
     draft = current.model_copy(
         update={
             "race_type": kind,
@@ -2581,6 +2598,47 @@ def settings_with_dates(current: Settings, form, today: date) -> Settings:
     if draft.race_date <= draft.plan_start:
         raise FieldError("The race must be after the training start.", "race_date")
     return draft
+
+
+SWEAT_WEIGHTS = ("sweat_before", "sweat_after")
+
+
+def in_kg(current: Settings, form) -> dict:
+    """The body fat and sweat test fields for `nutrition.settings_from_form`, the sweat test's weights in kg (typed in
+    pounds with miles)."""
+    names = ("body_fat", "sweat_before", "sweat_after", "sweat_drunk", "sweat_minutes")
+    out = {n: str(form.get(n) or "") for n in names if n in form}
+    test = current.sweat_test
+    for n, kept in zip(SWEAT_WEIGHTS, (test.before_kg, test.after_kg) if test else (None, None), strict=True):
+        if current.miles and out.get(n, "").strip():
+            try:
+                out[n] = f"{kg_of(current, float(out[n].replace(',', '.')), kept):g}"
+            except ValueError:
+                pass  # refused there, with its field
+    return out
+
+
+def kg_of(current: Settings, shown: float | None, kept: float | None) -> float | None:
+    """A weight typed in the athlete's unit, in kg: ``kept`` (the stored one) when it was left as the page showed it,
+    so pounds don't drift on every save."""
+    if shown is None:
+        return None
+    if kept is not None and shown == current.weight_shown(kept):
+        return kept
+    return current.weight_stored(shown)
+
+
+def leg_shown(settings: Settings, leg: str) -> float:
+    """A custom leg's distance in the athlete's unit, as the race form shows it (3 decimals in miles)."""
+    km = settings.custom_legs_km[leg]
+    return round(km / KM_PER_MILE, 3) if settings.miles else km
+
+
+def leg_stored(settings: Settings, leg: str, shown: float) -> float:
+    """A custom leg typed in the athlete's unit, in km; the stored distance when it was left as shown."""
+    if not settings.miles:
+        return shown
+    return settings.custom_legs_km[leg] if shown == leg_shown(settings, leg) else round(shown * KM_PER_MILE, 3)
 
 
 def _date(form, name: str) -> date | None:
@@ -2822,7 +2880,9 @@ def settings_from_form(
         activities = activities_from_form(current, form)
 
     with form.section("location"):
-        location = {**location_from_form(current, form, geocode), **nutrition.settings_from_form(form)}
+        location = {**location_from_form(current, form, geocode), **nutrition.settings_from_form(in_kg(current, form))}
+    if facilities["outdoor_ride_months"] != current.outdoor_ride_months:
+        location.pop("outdoor_ride_months", None)  # changed by hand in this save: the athlete's months stay
 
     if "rules_reset" in form:  # Rules' Reset to defaults: the penalties, weather limits and adaptation thresholds
         rules = {"penalties": Penalties(), "weather": WeatherThresholds(), "adaptation": AdaptationThresholds()}
@@ -3047,7 +3107,7 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week], today: 
             {
                 "name": leg.leg.name,
                 "sport": leg.leg.sport.value if leg.leg.sport else None,
-                "distance": format_km(leg.leg.km) if leg.leg.sport else "",
+                "distance": format_km(leg.leg.km, settings.miles) if leg.leg.sport else "",
                 "pace": pace,
                 "time": format_goal(leg.seconds),
                 "goal": format_goal(g.goal_seconds) if g else "",
@@ -3082,7 +3142,7 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week], today: 
         "goal_detail": any(r["behind"] for r in rows) or bool(goal["out_of_reach"]),
         "rows": rows,
         "total": format_goal(total),
-        "km": format_km(race.km),
+        "km": format_km(race.km, settings.miles),
         "goal": format_goal(settings.goal_seconds, short=True) if settings.goal_seconds else "",
         "badge": badge,
         "known": ", ".join(known),

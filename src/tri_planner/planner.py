@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import secrets
 import zlib
+from collections.abc import Callable
 from dataclasses import replace
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -40,6 +42,7 @@ from .scheduler import (
     explain,
     leg_penalty,
     minute_of,
+    morning_after,
     solve,
     span_penalty,
 )
@@ -300,6 +303,25 @@ class Away(BaseModel):
     # The other activities on these days the trip took off the week (they happen at home); Undo of it brings them
     # back. One the athlete kept for the trip stays in the week and isn't here.
     dropped: list[Occurrence] = Field(default_factory=list)
+    # The place's time zone (an IANA name such as "America/New_York"); None: the same clock as home. The windows and
+    # every planned time on these days are in it, and "now" and "today" follow it while the athlete is there
+    # (`zone_now`). Done activities keep the clock they were done in (`store.Activity.local_start`).
+    timezone: str | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def _timezone(cls, value: str | None) -> str | None:
+        value = (value or "").strip() or None
+        if value is not None and value not in available_timezones():
+            raise ValueError(f"unknown time zone {value!r}")
+        return value
+
+    def zone(self) -> tzinfo | None:
+        """The place's clock, or None for home's."""
+        try:
+            return ZoneInfo(self.timezone) if self.timezone else None
+        except ZoneInfoNotFoundError:
+            return None
 
     @field_validator("days")
     @classmethod
@@ -374,6 +396,23 @@ class WeekEdits(BaseModel):
 
     def away_days(self) -> set[int]:
         return {d for a in self.away for d in a.days}
+
+    def zone_on(self, day: int, home: tzinfo) -> tzinfo:
+        """The clock a day's planned times are in: the trip's on a day away in another time zone, else ``home``."""
+        away = self.away_on(day)
+        return (away.zone() if away else None) or home
+
+    def elsewhere(self, home: tzinfo, week_start: date) -> set[int]:
+        """Days away in another time zone than home's (at noon that day): home's forecast and daylight aren't
+        theirs."""
+        out = set()
+        for a in self.away:
+            zone = a.zone()
+            for d in a.days if zone is not None else ():
+                noon = datetime.combine(week_start + timedelta(days=d), time(12), tzinfo=home)
+                if noon.utcoffset() != noon.astimezone(zone).utcoffset():
+                    out.add(d)
+        return out
 
     def away_map(self) -> dict[int, frozenset[str]]:
         """What there is on each day away, for the solver (`ScheduleRequest.away`)."""
@@ -675,7 +714,7 @@ def rotation(weeks: list[Week], key: str, n: int) -> dict[int, int]:
     return out
 
 
-def day_before(previous_week: Schedule | None) -> DayBefore | None:
+def day_before(previous_week: Schedule | None, changeover: int = 0) -> DayBefore | None:
     if previous_week is None:
         return None
     sunday = [p for p in previous_week.placements if p.day == 6]
@@ -686,6 +725,8 @@ def day_before(previous_week: Schedule | None) -> DayBefore | None:
         hard_activity=any(f.hard_activity for f in fixed),
         legs=any(p.session.sport is Sport.STRENGTH and p.session.legs for p in sunday) or any(f.legs for f in fixed),
         long=any(p.session.long for p in sunday),
+        # Sunday's activity running past midnight keeps Monday morning free (`scheduler.night_after`).
+        busy_until=max((morning_after(f, changeover) for f in fixed), default=0),
     )
 
 
@@ -703,6 +744,20 @@ def opens_at(week: Week, today: date, now: datetime | None) -> int:
         return 0
     minute = now.hour * 60 + now.minute + (1 if now.second or now.microsecond else 0)
     return -(-minute // GRID) * GRID
+
+
+def zone_now(home: tzinfo, edits_for: Callable[[date], WeekEdits], now: datetime) -> tzinfo:
+    """The clock the athlete lives on at ``now``: a trip's (`Away.timezone`) while it is one of its days there, else
+    home's. ``edits_for`` gives a week's edits by its Monday. Today, what's over and the part of today that's gone
+    (`opens_at`) are read on this clock, so an evening at a hotel behind home isn't tomorrow yet."""
+    local = now.astimezone(home)
+    for shift in (0, -1, 1):
+        day = local.date() + timedelta(days=shift)
+        away = edits_for(day - timedelta(days=day.weekday())).away_on(day.weekday())
+        zone = away.zone() if away else None
+        if zone is not None and now.astimezone(zone).date() == day:
+            return zone
+    return home
 
 
 def first_minute(p: Placement) -> int:
@@ -773,7 +828,10 @@ def plan_week(
     retry = {(c.session, c.weekday, c.window) for c in retries.values()}
     retried: dict[str, Placement] = {}
     if now is not None and now.tzinfo is not None:
-        now = now.astimezone(settings.zone())
+        # On the athlete's clock: a trip's on its days there (`zone_now`), else home's.
+        home = settings.zone()
+        on_trip = edits is not None and today is not None and 0 <= (today - week.start).days < 7
+        now = now.astimezone(edits.zone_on(today.weekday(), home) if on_trip else home)
     if today is not None:
         # The days that are over, and the part of today that is, take nothing new, from the week's first solve on (a
         # plan created on a Tuesday evening).
@@ -817,6 +875,7 @@ def plan_week(
     solved = {p.session.id: (p.day, p.window) for p in last_solve.placements} if last_solve else {}
     stable = {**solved, **(previous or {})}
     weather = weather or {}
+    elsewhere = edits.elsewhere(settings.zone(), week.start) if edits else set()
     # Only the movable sessions change: one the last solve dropped stays dropped.
     left_out = [s for s in sessions if s.id not in solved] if movable is not None and last_solve else []
     sessions = [s for s in sessions if s not in left_out]
@@ -832,13 +891,14 @@ def plan_week(
         sessions=sessions,
         windows=week_windows(settings, edits),
         fixed=fixed_events(settings, week, edits),
-        weather=weather,
+        # Home's forecast isn't the weather on a day away in another time zone.
+        weather={k: v for k, v in weather.items() if k[0] not in elsewhere},
         previous=stable,
         locked=locked,
         first_open_day=first_open,
         opens=opens,
         red_days={d for d in red if d >= first_open},
-        before=day_before(previous_week),
+        before=day_before(previous_week, settings.changeover_minutes),
         kept=kept,
         pinned=drags,
         easy_days={d for d in easy if d >= first_open},
@@ -856,6 +916,7 @@ def plan_week(
         switches=strength_versions(settings, [s for s in sessions if s.id not in locked], edits),
         as_planned=set(edits.as_planned) if edits else set(),
         runs_apart=settings.run_limit is not None,
+        elsewhere=elsewhere,
     )
     try:
         schedule = solve(settings, request)
@@ -883,7 +944,7 @@ def plan_week(
         schedule.placements = _window_marks(schedule.placements, last_solve, changed, request.windows, fits)
     if request.away:
         schedule.placements = [_away_mark(p, request.away) for p in schedule.placements]
-        schedule.tradeoffs = explain(settings, schedule)
+        schedule.tradeoffs = explain(settings, schedule, elsewhere=request.elsewhere)
     schedule.placements = [_switch_mark(p) for p in schedule.placements]
     # A retried session that no open day fits stays where it was missed.
     back = [
@@ -895,7 +956,7 @@ def plan_week(
         ids = {p.session.id for p in back}
         schedule.placements = sorted(schedule.placements + back, key=lambda p: (p.day, minute_of(p.start)))
         schedule.dropped = [s for s in schedule.dropped if s.id not in ids]
-        schedule.tradeoffs = explain(settings, schedule)
+        schedule.tradeoffs = explain(settings, schedule, elsewhere=request.elsewhere)
     return schedule
 
 
@@ -921,7 +982,7 @@ def _solve_around(settings: Settings, request: ScheduleRequest, held: list[Place
     schedule = solve(settings, around)
     schedule.fixed = [f for f in schedule.fixed if not any(f is t for t in taken)]
     schedule.placements = sorted([*schedule.placements, *held], key=lambda p: (p.day, minute_of(p.start)))
-    schedule.tradeoffs = explain(settings, schedule)
+    schedule.tradeoffs = explain(settings, schedule, elsewhere=request.elsewhere)
     return schedule
 
 

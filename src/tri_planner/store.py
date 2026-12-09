@@ -8,7 +8,7 @@ import sqlite3
 import threading
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from pathlib import Path
 
 from .plan import Intensity, Session, Sport
@@ -125,6 +125,7 @@ MIGRATIONS = [
     ("health_days", "sleep_light_seconds", "integer"),
     ("health_days", "sleep_rem_seconds", "integer"),
     ("health_days", "sleep_awake_seconds", "integer"),
+    ("activities", "utc_offset_min", "integer"),
 ]
 
 HEALTH_FIELDS = (
@@ -217,6 +218,22 @@ class Activity:
     avg_power: float | None = None
     max_power: float | None = None
     calories: float | None = None
+    # The clock where it was done: minutes ahead of UTC at its start (a watch in New York in winter: -300). Stored
+    # with every activity, so a trip or a change of Settings' time zone never moves a finished activity to another
+    # day. None only before it is saved (`Store.save_activity` fills it in with Settings' zone).
+    utc_offset_min: int | None = None
+
+    def local_start(self, tz: tzinfo) -> datetime:
+        """When it started on the clock where it was done (naive): its own offset, else ``tz``'s."""
+        if self.utc_offset_min is None:
+            return self.start.astimezone(tz).replace(tzinfo=None)
+        return (self.start.astimezone(UTC) + timedelta(minutes=self.utc_offset_min)).replace(tzinfo=None)
+
+
+def offset_minutes(moment: datetime, tz: tzinfo) -> int:
+    """``tz``'s offset from UTC at ``moment``, in minutes."""
+    offset = moment.astimezone(tz).utcoffset()
+    return int(offset.total_seconds() // 60) if offset is not None else 0
 
 
 @dataclass(frozen=True)
@@ -337,6 +354,21 @@ class Store:
                 if column not in columns:
                     self.db.execute(f"alter table {table} add column {column} {definition}")
         self._migrate_windows()
+        self._fill_offsets()
+
+    def _fill_offsets(self) -> None:
+        """Activities saved before each kept its own clock get Settings' zone of now, once: from then on, changing
+        the time zone in Settings doesn't move them to another day."""
+        rows = self.db.execute("select source, source_id, start from activities where utc_offset_min is null")
+        rows = rows.fetchall()
+        if not rows:
+            return
+        tz = self.settings().zone()
+        with self.db:
+            self.db.executemany(
+                "update activities set utc_offset_min = ? where source = ? and source_id = ?",
+                [(offset_minutes(datetime.fromisoformat(start), tz), source, sid) for source, sid, start in rows],
+            )
 
     def _migrate_windows(self) -> None:
         """Settings, week edits and solved weeks saved with three fixed slots move to training windows, once.
@@ -602,23 +634,27 @@ class Store:
     def save_activity(self, activity: Activity, fit: bytes | None = None) -> None:
         """Insert an activity, or update its summary if it is already stored (keeping a stored FIT file)."""
         a = activity
+        offset = a.utc_offset_min
+        if offset is None:
+            offset = offset_minutes(a.start, self.settings().zone())
         with self.db:
             self.db.execute(
                 "insert into activities (source, source_id, sport, type_key, name, start, duration_s, distance_m, "
-                "avg_hr, max_hr, avg_power, max_power, calories, fit, synced_at) "
-                "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "avg_hr, max_hr, avg_power, max_power, calories, fit, synced_at, utc_offset_min) "
+                "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "on conflict(source, source_id) do update set sport = excluded.sport, type_key = excluded.type_key, "
                 "name = excluded.name, start = excluded.start, duration_s = excluded.duration_s, "
                 "distance_m = excluded.distance_m, avg_hr = excluded.avg_hr, max_hr = excluded.max_hr, "
                 "avg_power = excluded.avg_power, max_power = excluded.max_power, calories = excluded.calories, "
-                "fit = coalesce(excluded.fit, activities.fit), synced_at = excluded.synced_at",
+                "fit = coalesce(excluded.fit, activities.fit), synced_at = excluded.synced_at, "
+                "utc_offset_min = excluded.utc_offset_min",
                 (
                     a.source,
                     a.source_id,
                     a.sport,
                     a.type_key,
                     a.name,
-                    a.start.isoformat(),
+                    a.start.astimezone(UTC).isoformat(),
                     a.duration_s,
                     a.distance_m,
                     a.avg_hr,
@@ -628,6 +664,7 @@ class Store:
                     a.calories,
                     fit,
                     datetime.now().isoformat(),
+                    offset,
                 ),
             )
             if fit is not None:  # a new file: read it again for training load
@@ -638,7 +675,7 @@ class Store:
         recording or a multisport activity whose legs are here too is left out). ``every`` returns every stored row."""
         sql = (
             "select source, source_id, sport, type_key, name, start, duration_s, distance_m, avg_hr, max_hr, "
-            "avg_power, max_power, calories from activities"
+            "avg_power, max_power, calories, utc_offset_min from activities"
         )
         where, args = (" where source = ?", (source,)) if source else ("", ())
         rows = self.db.execute(sql + where + " order by start", args)
@@ -650,11 +687,17 @@ class Store:
         training once (`matching.distinct`)."""
         rows = self.db.execute(
             "select source, source_id, sport, type_key, name, start, duration_s, distance_m, avg_hr, max_hr, "
-            "avg_power, max_power, calories from activities where substr(start, 1, 10) between ? and ? "
+            "avg_power, max_power, calories, utc_offset_min from activities where substr(start, 1, 10) between ? and ? "
             "order by start",
             (first.isoformat(), last.isoformat()),
         )
         return _distinct([Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows])
+
+    def activities_done(self, first: date, last: date, tz: tzinfo) -> list[Activity]:
+        """Activities done from ``first`` to ``last`` (both included) on the clock where each was done
+        (`Activity.local_start`), in start order."""
+        wide = self.activities_between(first - timedelta(days=1), last + timedelta(days=1))
+        return [a for a in wide if first <= a.local_start(tz).date() <= last]
 
     # Sessions logged by hand (`matching.kept_logs`): one per planned session, replaced when logged again
 
