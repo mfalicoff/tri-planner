@@ -5,7 +5,9 @@ the athlete links intervals.icu to Garmin Connect once and pastes an intervals.i
 encrypted like the Garmin key (``secret_box``). Each workout becomes a planned workout on intervals.icu's calendar
 (``POST /api/v1/athlete/0/events``, category WORKOUT, in its workout text format), which intervals.icu sends on to
 Garmin Connect and the watch. Without a key nothing is sent: "FIT files only" leaves the FIT download
-(`fit_workout.py`) on each session, which always works.
+(`fit_workout.py`) on each session, which always works. Switching to FIT files only, or disconnecting intervals.icu
+(which forgets the key), first removes the workouts the app sent for today on (`withdraw`), since nothing would keep
+them up to date any more, and Settings says how many it removed or why it couldn't.
 
 The job sends the next 7 days of workouts once a day at 6:00 and after every re-plan. It keeps what it sent per
 session (the event id and a fingerprint of what was sent), so a session the plan moves or changes is updated in
@@ -55,6 +57,8 @@ AHEAD_DAYS = 7
 SEND_AT = time(6, 0)
 BASE_URL = "https://intervals.icu"
 TIMEOUT_S = 30
+# Switching to FIT files only waits up to this long for a send already running to finish before removing what it sent.
+WAIT_FOR_SEND_S = 60
 # intervals.icu sits behind Cloudflare, which turns away some library user agents.
 USER_AGENT = "Mozilla/5.0 (compatible; tri-planner)"
 EVENT_TYPES = {Sport.SWIM: "Swim", Sport.BIKE: "Ride", Sport.RUN: "Run"}
@@ -116,6 +120,14 @@ def save(store: Store, box: SecretBox | None, how: str, key: str) -> None:
         elif store.saved_secret(KEY_NAME) is None:
             raise KeyRejected("Paste your intervals.icu API key first.")
     store.set_state(METHOD_STATE, how)
+
+
+def disconnect(store: Store) -> bool:
+    """Forget the saved key and go back to FIT files only: the daily send stops (`send_job` is inactive). Whether a
+    key was saved. Call `withdraw` first, while the key can still remove what was sent."""
+    store.set_state(METHOD_STATE, FIT_ONLY)
+    store.set_state(LAST_SEND_STATE, None)
+    return store.delete_secret(KEY_NAME)
 
 
 def load_key(store: Store, box: SecretBox | None) -> str | None:
@@ -517,6 +529,69 @@ def send(
     return SendResult(connected=True, **counts)
 
 
+@dataclass(frozen=True)
+class Withdrawn:
+    """What `withdraw` did: workouts removed from intervals.icu, and those it couldn't remove, with why."""
+
+    removed: int = 0
+    left: int = 0
+    error: str | None = None
+
+
+def withdraw(store: Store, box: SecretBox | None, connect: Connect, today: date) -> Withdrawn:
+    """Remove from intervals.icu (and so the watch) every workout the app sent for today on. Past days stay: they are
+    the record of what was planned. A workout that couldn't be removed is kept, so a later send can update it."""
+    rows = [s for s in sent(store).values() if s.day >= today]
+    for s in rows:
+        if not s.event_id:
+            _forget(store, s.key)  # a send that failed: nothing on the calendar
+    rows = [s for s in rows if s.event_id]
+    if not rows:
+        return Withdrawn()
+    try:
+        key = load_key(store, box)
+    except SecretError as e:
+        return Withdrawn(left=len(rows), error=str(e))
+    if key is None:
+        return Withdrawn(left=len(rows), error="No intervals.icu key is saved.")
+    calendar = connect(key)
+    removed, error = 0, None
+    try:
+        for s in sorted(rows, key=lambda s: (s.day, s.key)):
+            try:
+                calendar.delete(s.event_id or "")
+            except NotFound:
+                pass  # already gone from intervals.icu
+            except SendError as e:
+                error = error or str(e)
+                if isinstance(e, StopSending):
+                    break
+                continue
+            _forget(store, s.key)
+            removed += 1
+    finally:
+        close = getattr(calendar, "close", None)
+        if callable(close):
+            close()
+    return Withdrawn(removed, len(rows) - removed, error)
+
+
+def withdrawn_text(done: Withdrawn) -> str | None:
+    """The Settings notice's sentence about the workouts already sent, or None when there were none."""
+    if done.left:
+        n = done.left
+        reason = f": {_first_sentence(done.error)}" if done.error else ""
+        return (
+            f"{n} workout{'s' if n != 1 else ''} sent to intervals.icu couldn't be removed{reason}. "
+            "Delete them on the intervals.icu calendar."
+        )
+    if done.removed:
+        n = done.removed
+        were = "workouts sent to intervals.icu were" if n != 1 else "workout sent to intervals.icu was"
+        return f"The {n} {were} removed from its calendar and your watch."
+    return None
+
+
 def _replace(row: Sent, **changes: Any) -> Sent:
     return replace(row, **changes)
 
@@ -563,7 +638,7 @@ def send_job(
         last = store.job_run(JOB)
         return solved is not None and (last is None or solved > last.finished_at)
 
-    return Job(JOB, run, at=SEND_AT, due=due)
+    return Job(JOB, run, at=SEND_AT, due=due, active=lambda: connected(store))
 
 
 def connector(base_url: str = BASE_URL) -> Connect:
@@ -774,16 +849,41 @@ def install(
                 return week, p
         raise HTTPException(404, "That session is not in the plan, or isn't a swim, ride or run.")
 
+    async def take_back() -> Withdrawn:
+        """Remove what was sent, unless a send is running (it would add back what it is sending): then try anyway
+        once it is done."""
+        for _ in range(int(WAIT_FOR_SEND_S / 0.2)):
+            if JOB not in runner.running:
+                break
+            await asyncio.sleep(0.2)
+        return await asyncio.to_thread(withdraw, store, box(), connect, today())
+
+    def saved(query: dict[str, str], done: Withdrawn) -> RedirectResponse:
+        if text := withdrawn_text(done):
+            query["watch_withdrawn"] = text
+        if done.left:
+            query["watch_left"] = "true"
+        return RedirectResponse(f"/settings?{urlencode(query)}#watch", status_code=303)
+
     @app.post("/settings/watch")
     async def save_watch(request: Request):
         form = await request.form()
+        how = str(form.get("how") or "")
         try:
-            save(store, box(), str(form.get("how") or ""), str(form.get("key") or ""))
+            save(store, box(), how, str(form.get("key") or ""))
         except KeyRejected as e:
             return RedirectResponse(f"/settings?{urlencode({'watch_error': str(e)})}#watch", status_code=303)
         if runner.started and connected(store):
             asyncio.get_running_loop().create_task(_run_quietly(runner))
-        return RedirectResponse("/settings?watch_saved=true#watch", status_code=303)
+        # Switching to FIT files only: nothing keeps the workouts already sent up to date, so they go.
+        done = await take_back() if how == FIT_ONLY else Withdrawn()
+        return saved({"watch_saved": "true"}, done)
+
+    @app.post("/settings/watch/disconnect")
+    async def disconnect_watch():
+        done = await take_back()
+        disconnect(store)
+        return saved({"watch_disconnected": "true"}, done)
 
     @app.post("/session/{monday}/{session_id}/send")
     async def send_now(monday: date, session_id: str, back: str | None = Query(None, alias="from")):

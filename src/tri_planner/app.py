@@ -1043,6 +1043,10 @@ def create_app(
             "watch_job": next((r for r in rows if r.name == send_workouts.JOB), None),
             "watch_saved": request.query_params.get("watch_saved") == "true",
             "watch_error": request.query_params.get("watch_error"),
+            "watch_disconnected": request.query_params.get("watch_disconnected") == "true",
+            "watch_withdrawn": request.query_params.get("watch_withdrawn"),
+            "watch_left": request.query_params.get("watch_left") == "true",
+            "garmin_disconnected": request.query_params.get("garmin_disconnected") == "true",
             "weather_place": store.settings().location.name if store.settings().location else None,
         }
 
@@ -1167,6 +1171,11 @@ def create_app(
             # Sync straight away with the new key (the first sync loads 8 weeks of history).
             asyncio.get_running_loop().create_task(_run_quietly(runner, garmin.JOB))
         return RedirectResponse("/settings?garmin_saved=true#sources", status_code=303)
+
+    @app.post("/settings/garmin/disconnect")
+    def disconnect_garmin():
+        garmin.disconnect(store)
+        return RedirectResponse("/settings?garmin_disconnected=true#sources", status_code=303)
 
     @app.post("/settings/health/token")
     async def new_health_token(request: Request):

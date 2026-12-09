@@ -17,6 +17,10 @@ is partly done. Each sport is tracked from the first day a data source covers it
 it, a session of that sport has no done or missed state. A source that synced anything but strength (a watch)
 covers every sport from its first activity; one that only synced strength (a workout log) covers strength only.
 
+The same training is counted once (`distinct`): two activities of one sport that overlap in time (the watch's and the
+phone's recording of one run, a head unit's and a virtual-ride app's of one ride) count as the one with power, then
+heart rate, then the longer; a multisport activity whose legs were synced too counts as its legs only.
+
 A session the athlete logged by hand (`store.SessionLog`) counts like a synced one: done with its minutes (partly
 done under 70%), or missed when skipped, whether or not its sport is tracked. A synced activity of the session's
 sport on the same day replaces the log (`kept_logs`).
@@ -25,6 +29,7 @@ sport on the same day replaces the log (`kept_logs`).
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
@@ -45,6 +50,7 @@ MULTISPORT = ("multi_sport", "triathlon", "duathlon")
 # Without a name match, an other activity is taken for an event only if it starts this close to the event's time.
 EVENT_REACH_MINUTES = 90
 FAR = 10**6
+OTHER = "other"
 
 
 class Status(StrEnum):
@@ -111,6 +117,57 @@ def is_multisport(activity: Activity) -> bool:
     return any(w in activity.type_key.lower() for w in MULTISPORT)
 
 
+# Two activities of one sport are one recording of the same training when they overlap by at least this share of the
+# shorter one; a run saved in two parts, one after the other, doesn't.
+SAME_TRAINING = 0.5
+# A multisport activity's legs start within it; the watch's clock may round a minute either side.
+LEG_SLACK = timedelta(minutes=1)
+
+
+def _end(activity: Activity) -> datetime:
+    return activity.start + timedelta(seconds=activity.duration_s)
+
+
+def _kind(activity: Activity) -> str:
+    """What two activities must share to be one recording: the sport, and for other activities the source's type."""
+    if is_multisport(activity):
+        return "multisport"
+    return f"other:{activity.type_key.lower()}" if activity.sport == OTHER else activity.sport
+
+
+def _overlap(a: Activity, b: Activity) -> float:
+    return (min(_end(a), _end(b)) - max(a.start, b.start)).total_seconds()
+
+
+def _same_training(a: Activity, b: Activity) -> bool:
+    if _kind(a) != _kind(b):
+        return False
+    shorter = min(a.duration_s, b.duration_s)
+    return shorter > 0 and _overlap(a, b) >= shorter * SAME_TRAINING
+
+
+def _richer(a: Activity) -> tuple[bool, bool, float]:
+    """Which of two recordings of one session to keep: the one with power, then heart rate, then the longer."""
+    return (a.avg_power is not None, a.avg_hr is not None, a.duration_s)
+
+
+def _has_legs(parent: Activity, activities: Sequence[Activity]) -> bool:
+    start, end = parent.start - LEG_SLACK, _end(parent) + LEG_SLACK
+    return any(a.sport in TRI_SPORTS and not is_multisport(a) and start <= a.start <= end for a in activities)
+
+
+def distinct(activities: Sequence[Activity]) -> list[Activity]:
+    """The activities with each piece of training once, in start order: a multisport activity whose swim, ride or run
+    legs are there too is left out (its legs count), and of two activities of one sport that overlap (`SAME_TRAINING`)
+    only the one with power, then heart rate, then the longer stays."""
+    legs = [a for a in activities if not (is_multisport(a) and _has_legs(a, activities))]
+    kept: list[Activity] = []
+    for a in sorted(legs, key=_richer, reverse=True):
+        if not any(_same_training(a, k) for k in kept):
+            kept.append(a)
+    return sorted(kept, key=lambda a: a.start)
+
+
 def counts_as_training(activity: Activity) -> bool:
     """Swim, bike, run and multisport: the hours the plan counts. Strength and other activities don't."""
     return activity.sport in TRI_SPORTS or is_multisport(activity)
@@ -127,7 +184,6 @@ def tri_minutes_by_week(activities: list[Activity], tz: tzinfo) -> dict[date, in
 
 
 # What each kind of planned item needs tracked before it can be missed. Other activities need a watch.
-OTHER = "other"
 ALL_SPORTS = (*TRI_SPORTS, "strength", OTHER)
 
 

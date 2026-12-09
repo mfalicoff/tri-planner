@@ -20,6 +20,7 @@
       {% else %}
         <p class="small muted">Activities, HRV, sleep, resting heart rate and body battery, every hour.</p>
       {% endif %}
+      {% if garmin_disconnected and not garmin_key %}<p class="notice good" role="status">Garmin disconnected. The key is forgotten and the hourly sync stopped; what it synced stays.</p>{% endif %}
       {% if garmin_saved and garmin_key %}<p class="notice good">Key saved. Only its last 4 characters, {{ garmin_key.last4 }}, show from now on.</p>{% endif %}
       <form method="post" action="/settings/garmin/key" class="source-body">
         <div class="field">
@@ -49,6 +50,7 @@
             {%- if gj and gj.last_ok_at %} · last sync {{ gj.last_ok_at }}{% endif %}
             {%- if garmin_weeks %} · {{ garmin_weeks }} week{{ "s" if garmin_weeks != 1 }} of history loaded{% endif %}
           {%- endif %}</p>
+        <form method="post" action="/settings/garmin/disconnect" class="cluster"><button class="btn btn-sm btn-quiet"><i class="i i-trash" aria-hidden="true"></i>Disconnect</button><span class="hint">Forgets the key and stops the sync. What was synced stays.</span></form>
       {% endif %}
       {% if failing %}
         <form method="post" action="/settings/jobs/{{ gj.name }}/run" class="cluster"><button class="btn btn-sm btn-primary"><i class="i i-refresh" aria-hidden="true"></i>Try now</button></form>
@@ -66,7 +68,8 @@
       </div>
       <p class="small muted">Swim, bike and run workouts for the next 7 days go to your watch and its calendar, and are updated or removed when the plan changes. Strength and other activities are not sent.</p>
       {% if sending and wjob and wjob.failing %}<div class="error-detail">{{ wjob.error }}</div>{% endif %}
-      {% if watch_saved %}<p class="notice good" role="status">{% if sending %}Saved. Workouts for the next 7 days are on their way to intervals.icu.{% else %}Saved. Download a session's FIT file from its page.{% endif %}</p>{% endif %}
+      {% if watch_disconnected %}<p class="notice {{ 'bad' if watch_left else 'good' }}" role="status">intervals.icu disconnected: the key is forgotten and nothing more is sent.{% if watch_withdrawn %} {{ watch_withdrawn }}{% endif %}</p>
+      {% elif watch_saved %}<p class="notice {{ 'bad' if watch_left else 'good' }}" role="status">{% if sending %}Saved. Workouts for the next 7 days are on their way to intervals.icu.{% else %}Saved.{% if watch_withdrawn %} {{ watch_withdrawn }}{% endif %} Download a session's FIT file from its page.{% endif %}</p>{% endif %}
       <form method="post" action="/settings/watch" class="source-body">
         <div class="field"><span class="label" id="watch-how">How</span>
           <div class="seg" role="radiogroup" aria-labelledby="watch-how">
@@ -87,6 +90,7 @@
         </div>
       </form>
       <p class="small">{% if wv.key_last4 %}Saved key ends in <span class="code">{{ wv.key_last4 }}</span> · {% endif %}{% if sending and wv.last_send %}{{ wv.last_send }} · {% endif %}FIT files can always be downloaded from a session</p>
+      {% if wv.key_last4 %}<form method="post" action="/settings/watch/disconnect" class="cluster"><button class="btn btn-sm btn-quiet"><i class="i i-trash" aria-hidden="true"></i>Disconnect</button><span class="hint">Forgets the key and removes the workouts sent for today on.</span></form>{% endif %}
     </div>
   </div>
 
@@ -168,7 +172,7 @@
               {% if r.error %}<div class="xsmall">{{ r.error }}</div>{% endif %}
               <div class="xsmall muted">Last good: {{ r.last_ok_at or "none yet" }}</div>
             {% else %}<span class="status status-done"><i class="i i-check" aria-hidden="true"></i>{{ r.last_at }}</span>{% endif %}
-            {% if r.next_at %}<div class="xsmall muted">Next {{ r.next_at }}</div>{% endif %}
+            {% if r.stopped %}<div class="xsmall muted">Stopped: not connected</div>{% elif r.next_at %}<div class="xsmall muted">Next {{ r.next_at }}</div>{% endif %}
           </td>
           <td class="num"><form method="post" action="/settings/jobs/{{ r.name }}/run"><button class="btn btn-sm"{% if r.running %} disabled{% endif %}>Run now</button></form></td>
         </tr>

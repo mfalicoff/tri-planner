@@ -171,6 +171,15 @@ active in Garmin's developer portal, the sync fails with "Garmin refused the key
 Settings, the Sync status row gives the same reason and a banner says since when. Today's activities and
 readiness are missing until a new key is saved; the plan keeps working.
 
+**Disconnecting.** **Disconnect**, under the saved key, forgets the encrypted key and stops the hourly sync (Sync
+status says "Stopped: not connected"). What was already synced, and the sync history, stay. Paste a key again to
+reconnect.
+
+**The same activity twice.** When two devices record one session (the watch and a phone app, a head unit and a
+virtual-ride app), the activities of one sport that overlap count once: the one with power, then heart rate, then the
+longer. A triathlon or brick recorded as a multisport activity counts as its swim, ride and run legs when those were
+synced too. Done hours, training load and the starting fitness all count it that way.
+
 Garmin's Personal API only reads, so planned workouts reach the watch another way (next section).
 
 ## Workouts on the watch: intervals.icu or FIT files
@@ -188,6 +197,11 @@ workouts to Garmin**:
   a workout file you can copy to the watch or import into Garmin Connect.
 
 The FIT download works in both modes.
+
+Switching from intervals.icu to **FIT files only** removes the workouts the app sent for today on from the
+intervals.icu calendar (and so the watch), since nothing would keep them up to date any more; past days stay. The
+saved notice says how many it removed, or which couldn't be removed and why, so you can delete them in intervals.icu.
+The key stays saved for switching back. **Disconnect**, under the saved key, does the same and also forgets the key.
 
 ## Apple Health, through Health Auto Export
 
