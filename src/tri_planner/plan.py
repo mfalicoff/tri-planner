@@ -673,7 +673,15 @@ STRENGTH_ROTATION = {
 # Sessions that train legs: never the day before a long session.
 LEG_PARTS = {"full body", "lower", "legs"}
 # Sessions that train the arms, shoulders and back (a swim test's muscles). Body weight (a day away) is full body.
-UPPER_PARTS = {"full body", "upper", "push", "pull", "body weight", "upper body and core"}
+UPPER_PARTS = {
+    "full body",
+    "upper",
+    "push",
+    "pull",
+    "body weight",
+    "upper body and core",
+    "body weight, upper body and core",
+}
 # A strength session's versions for a threshold test (`planner.strength_versions`): no squats, deadlifts, lunges or
 # jumps by a bike or run test, no pulling, pressing or shoulder work by a swim test (docs/training-science.md).
 UPPER_AND_CORE = "upper body and core"

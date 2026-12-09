@@ -14,6 +14,7 @@ boundaries are the ones in `zones.py`; the reasoning behind the structures is in
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -607,7 +608,34 @@ EXERCISES = {
     # run test, no pulling, pressing or shoulder work by a swim test.
     "upper body and core": "Bench press or push-up, row, pull-up, plank, dead bug, side plank",
     "lower body and core": "Squat, Romanian deadlift, split squat, calf raise, dead bug, side plank",
+    # No gym (a day away, or none at all): nothing but the floor, a chair and a towel.
+    "body weight": "Squat, split squat, push-up, towel or table row, glute bridge, calf raise, plank",
+    "body weight, upper body and core": "Push-up, towel or table row, pike push-up, plank, dead bug, side plank",
+    "body weight, lower body and core": "Squat, split squat, glute bridge, calf raise, dead bug, side plank",
 }
+
+
+def run_walk(minutes: int, run: int = 4, walk: int = 1) -> Workout:
+    """Running back from an injury (`Settings.run_limit`): ``run`` minutes of easy running and ``walk`` of walking,
+    repeated, the last walk the cool-down; from 30 minutes, a 5-minute brisk walk first (docs/training-science.md,
+    "Returning to running"). 20 minutes at 4 and 1 is 4 × (4 min run, 1 min walk)."""
+    total = minutes * 60
+    warm = 5 * 60 if minutes >= 30 else 0
+    rep, rest = min(run * 60, total), walk * 60
+    count = max(1, (total - warm) // (rep + rest))
+    main = Step(
+        Part.MAIN, Sport.RUN, rep, EASY_2, "run", count, rest if count > 1 else 0, EASY, cue="Easy: you can talk",
+        rest_label="walk",
+    )  # fmt: skip
+    steps = [Step(Part.WARM_UP, Sport.RUN, warm, EASY, "brisk walk")] if warm else []
+    steps.append(main)
+    if cool := total - warm - main.total_seconds:
+        steps.append(Step(Part.COOL_DOWN, Sport.RUN, cool, EASY, "walk"))
+    note = "Stop if pain builds as you go. If it's worse the next morning, make the next run shorter."
+    return Workout(tuple(steps), note)
+
+
+RUN_WALK = re.compile(r"^Run-walk: (\d+) min run, (\d+) min walk$")
 
 
 def strength(part: str, minutes: int) -> Workout:
@@ -785,6 +813,7 @@ LIBRARY: dict[str, Entry] = {
 
 STRENGTH_PREFIX = "Strength: "
 STRENGTH_PURPOSE = "strength and durability"
+RUN_WALK_PURPOSE = "back to running"
 RECOVERY_PURPOSE = "recovery week"
 # What a strength session asks for on a day readiness is red (the endurance sessions are made easy instead).
 RED_DAY_STRENGTH = "Keep the loads, drop the last set of each exercise if it feels heavy."
@@ -871,6 +900,8 @@ def workout(
     """
     if sport is Sport.STRENGTH:
         return strength(name.removeprefix(STRENGTH_PREFIX).strip().lower(), minutes)
+    if sport is Sport.RUN and (ratio := RUN_WALK.match(name)):
+        return run_walk(minutes, int(ratio.group(1)), int(ratio.group(2)))
     entry = LIBRARY.get(name)
     main = Sport.BIKE if sport is Sport.BRICK else sport
     if entry is not None and entry.hard and intensity is Intensity.EASY:
@@ -897,6 +928,8 @@ def purpose(name: str, sport: Sport, intensity: Intensity) -> str:
     """Why a session is in the plan ("builds threshold"); empty for a name the library doesn't know."""
     if sport is Sport.STRENGTH:
         return STRENGTH_PURPOSE
+    if sport is Sport.RUN and RUN_WALK.match(name):
+        return RUN_WALK_PURPOSE
     entry = LIBRARY.get(name)
     if entry is None:
         return ""

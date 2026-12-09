@@ -54,6 +54,7 @@ from .scheduler import (
     dark_words,
     day_conflict,
     day_light,
+    home_hours_words,
     minute_of,
     session_ranges,
     the,
@@ -260,6 +261,8 @@ def _fits(
     outdoors = any(not i for i, _ in ways(settings, away, s, day, w.span, month))
     if light is not None and outdoors and (words := dark_words(light, st, st + minutes)):
         note = f"indoors: outdoors it would be {words}" if indoor else f"outdoors {words}"
+        if not indoor and (home := home_hours_words(settings, s, day, st, st + minutes, away)):
+            note += f": {home}"
     return st, note
 
 

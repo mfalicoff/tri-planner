@@ -2,20 +2,28 @@
 
 from datetime import timedelta
 
-from tri_planner.plan import BLOCK_WEEKS, Phase, Sport, Week, race_type
-from tri_planner.races import shortest
+from tri_planner.plan import BLOCK_WEEKS, Intensity, Phase, Sport, Week, race_type
+from tri_planner.races import BODY_WEIGHT, shortest
 from tri_planner.scheduler import (
     COMMUTE,
     DayBefore,
     FixedKind,
     Schedule,
+    _uses,
+    at_home,
     commute_eligible,
     commute_slack,
     minute_of,
     session_ranges,
     trimmable,
 )
-from tri_planner.settings import Settings, Window
+from tri_planner.settings import Facility, Settings, TimeRange, Window
+
+
+def _merged_open(settings: Settings, day: int, sport: Sport, window: Window) -> list[TimeRange]:
+    """When a gym (or for a run, a track) is open in the window: an indoor session there needs no home hours."""
+    places = [Facility.GYM] + ([Facility.TRACK] if sport is Sport.RUN else [])
+    return [r for place in places for r in settings.open_ranges(day, window.span, place)]
 
 
 def assert_phase_rules(settings: Settings, weeks: list[Week]) -> None:
@@ -91,6 +99,28 @@ def assert_hard_rules(
         )
         if p.session.sport in (Sport.SWIM, Sport.STRENGTH):
             assert p.indoor
+        # The home trainer and treadmill only in the home training hours (an apartment's quiet hours), end included:
+        # an indoor run or ride outside them is at a gym or track that is open.
+        home = settings.home_on(p.day)
+        if p.indoor and home is not None and at_home(settings, p.day, p.session.sport, True, (away or {}).get(p.day)):
+            at_place = _merged_open(settings, p.day, p.session.sport, window)
+            inside = any(minute_of(r.start) <= start and end <= minute_of(r.end) for r in home + at_place)
+            assert inside, f"{name} ({p.start}–{p.end}) is on home equipment outside the home training hours"
+        # Strength needs a gym, or is body weight when there is none.
+        if p.session.sport is Sport.STRENGTH and not settings.has_gym and not (away and p.day in away):
+            assert p.session.name.startswith(BODY_WEIGHT), f"{name} needs a gym, and there is none"
+    # Running limited after an injury: easy run-walk only, no test, no brick, a rest day between runs, none longer
+    # than this week's longest run.
+    if settings.run_limit is not None:
+        cap = settings.run_limit.longest(schedule.week_start)
+        runs = [p for p in schedule.placements if Sport.RUN in _uses(p.session) and p.session.id not in locked]
+        for p in runs:
+            name = f"{p.session.name} on day {p.day}"
+            assert p.session.sport is Sport.RUN, f"{name}: a brick while running is limited"
+            assert not p.session.test and p.session.intensity is Intensity.EASY, f"{name}: not easy while limited"
+            assert p.total_minutes <= cap, f"{name} ({p.total_minutes} min) is over the longest run ({cap} min)"
+            next_to = [q for q in schedule.placements if Sport.RUN in _uses(q.session) and abs(q.day - p.day) == 1]
+            assert not next_to, f"{name} and a run on the day before or after while running is limited"
     # No session overlaps anything else that day, and each is at least the changeover away from the next thing.
     for day in range(7):
         sessions = [

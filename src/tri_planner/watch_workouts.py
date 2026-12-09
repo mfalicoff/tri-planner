@@ -189,7 +189,8 @@ def _steps(step: Step, settings: Settings, effort: RaceEffort) -> WatchStep | Re
     if not step.rest_seconds:
         return Repeat(step.repeats, (work,))
     rest_goal = goal(step.sport, step.rest, settings, effort) if step.rest else Goal(Kind.OPEN, rpe="")
-    rest = WatchStep(StepKind.REST, step.rest_seconds, rest_goal, "easy" if step.rest else "rest")
+    label = "walk" if step.rest_label == "walk" else "easy" if step.rest else "rest"
+    rest = WatchStep(StepKind.REST, step.rest_seconds, rest_goal, label)
     return Repeat(step.repeats, (work, rest))
 
 

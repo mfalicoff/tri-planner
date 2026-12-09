@@ -20,7 +20,7 @@ from datetime import date
 from enum import StrEnum
 
 from .plan import Intensity, Phase, Session, Sport, Week, _Builder
-from .settings import Settings
+from .settings import RunLimit, Settings
 
 # Reference paces for a race's typical duration, used to split a goal time into legs.
 # Minutes per km: swim 2:00 /100 m, bike 31 km/h, run 5:15 /km; a 70.3 comes to 5:30.
@@ -1133,3 +1133,93 @@ def leg_targets(race: RaceType, settings: Settings, check: GoalCheck) -> list[Le
         else:
             out.append(LegTarget(g.leg, seconds))
     return out
+
+
+# Strength without a gym: body weight, about two thirds as long (fewer exercises, no setup). A day away without a gym
+# (`planner.away_swaps`) and an athlete with no gym at all (`home_versions`) get the same version.
+BODY_WEIGHT = "Strength: body weight"
+BODY_WEIGHT_SHARE = 2 / 3
+
+
+def body_weight(s: Session, **changes) -> Session:
+    """A strength session as body-weight strength, which needs no gym: the same muscles, two thirds of the time."""
+    minutes = max(20, round(s.minutes * BODY_WEIGHT_SHARE / 5) * 5)
+    return replace(s, name=BODY_WEIGHT, minutes=minutes, **changes)
+
+
+# Running limited after an injury (`Settings.run_limit`): every run is easy run-walk, named with its ratio so the
+# workout (`workouts.run_walk`) and the watch know it.
+RUN_WALK_PREFIX = "Run-walk: "
+
+
+def run_walk_name(limit: RunLimit) -> str:
+    """ "Run-walk: 4 min run, 1 min walk", or "Easy run" without walk breaks."""
+    if not limit.walk_minutes:
+        return "Easy run"
+    return f"{RUN_WALK_PREFIX}{limit.run_minutes} min run, {limit.walk_minutes} min walk"
+
+
+def limit_running(sessions: list[Session], limit: RunLimit, week_start: date) -> list[Session]:
+    """The week's sessions with running limited (docs/training-science.md, "Returning to running"): every run easy
+    run-walk and no longer than the longest run this week (`RunLimit.longest`); no run test and no race-pace or hard
+    run; a brick a ride (running off the bike comes last). The run minutes left out go to the easy and endurance
+    rides, so the week keeps its hours on the bike. The first run says so under Trade-offs."""
+    cap = limit.longest(week_start)
+    name = run_walk_name(limit)
+    out: list[Session] = []
+    freed = 0
+    left: list[str] = []
+    for s in sessions:
+        if s.sport is Sport.RUN:
+            minutes = min(s.minutes, cap)
+            freed += s.minutes - minutes
+            if s.test:
+                left.append("run test")
+            elif s.intensity is not Intensity.EASY:
+                left.append("race-pace or hard runs")
+            out.append(
+                replace(
+                    s, name=name, minutes=minutes, intensity=Intensity.EASY, key=False, test=False, commute=False,
+                    variant=0, work=0, eve=False,
+                )
+            )  # fmt: skip
+        elif s.sport is Sport.BRICK:
+            left.append("brick runs (bricks are rides)")
+            ride = "Long ride with race-pace efforts" if s.rehearsal else "Long ride" if s.long else "Endurance ride"
+            out.append(
+                replace(
+                    s, sport=Sport.BIKE, name=ride, intensity=Intensity.MODERATE if s.hard else s.intensity,
+                    rehearsal=False, commute=False, variant=0, work=0,
+                )
+            )  # fmt: skip
+        else:
+            out.append(s)
+    takers = [i for i, s in enumerate(out) if s.sport is Sport.BIKE and not (s.hard or s.test or s.long)]
+    takers = takers or [i for i, s in enumerate(out) if s.sport is Sport.BIKE and s.long]
+    given = 0
+    if takers and freed >= 5:
+        whole = sum(out[i].minutes for i in takers)
+        for i in takers:
+            more = int(freed * out[i].minutes / whole) // 5 * 5
+            out[i] = replace(out[i], minutes=out[i].minutes + more)
+            given += more
+    first = next((i for i, s in enumerate(out) if s.sport is Sport.RUN), None)
+    if first is not None:
+        words = [f"every run is easy {'run-walk' if limit.walk_minutes else 'running'}, none longer than {cap} min"]
+        words += list(dict.fromkeys(f"no {x}" for x in left))
+        note = "Running is limited: " + ", ".join(words)
+        if given:
+            note += f"; {given} min went to the bike"
+        s = out[first]
+        out[first] = replace(s, trade_off=f"{s.trade_off} {note}.".strip())
+    return out
+
+
+def home_versions(settings: Settings, sessions: list[Session], week_start: date) -> list[Session]:
+    """The week's sessions for what the athlete has at home: body-weight strength without a gym, and running limited
+    after an injury (`limit_running`)."""
+    if not settings.has_gym:
+        sessions = [body_weight(s) if s.sport is Sport.STRENGTH and s.name != BODY_WEIGHT else s for s in sessions]
+    if settings.run_limit is not None:
+        sessions = limit_running(sessions, settings.run_limit, week_start)
+    return sessions
