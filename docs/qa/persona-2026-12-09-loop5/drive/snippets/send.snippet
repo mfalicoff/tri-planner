@@ -1,0 +1,4 @@
+p.goto("/settings#sync"); p.wait_for_load_state("networkidle")
+row = p.locator("#sync tr", has_text="Send workouts").first
+print("send took", press(p, row.get_by_role("button", name="Run now"), timeout=300000))
+print(text(p, "#sync")[:700]); print(text(p, "#watch")[:700])

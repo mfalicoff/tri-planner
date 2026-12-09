@@ -1,0 +1,5 @@
+p.goto("/settings#sync"); p.wait_for_load_state("networkidle")
+row = p.locator("#sync tr", has_text="Garmin").first
+print("sync took", press(p, row.get_by_role("button", name="Run now")))
+print(text(p, "#sync")[:300])
+p.goto("/today"); p.wait_for_load_state("networkidle")

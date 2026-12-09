@@ -1,0 +1,8 @@
+p.locator("[name=act_new_name]").fill("Pickup ultimate")
+p.get_by_label("Hard", exact=True).check()
+p.locator("[name=act_new_day]").select_option(label="Thursday")
+p.locator("[name=act_new_start]").fill("19:30")
+p.locator("[name=act_new_minutes]").fill("90")
+p.get_by_label("Tires the legs").check()
+p.get_by_role("button", name="Add").click(); p.wait_for_load_state("networkidle"); print("6a>", errors(p))
+nxt(p); print("6>", errors(p)); print(text(p)[:2500]); print(p.evaluate(DUMP))

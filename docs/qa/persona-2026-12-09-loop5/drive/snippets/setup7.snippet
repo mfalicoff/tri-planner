@@ -1,0 +1,4 @@
+p.get_by_label("Town or city").fill("Val-Brume")
+print("tz:", p.locator("select").first.input_value())
+p.get_by_label("Body weight (optional)").fill("71")
+nxt(p); print("7>", errors(p)); shot(p, "04-setup-summary"); print(text(p)[:2500])

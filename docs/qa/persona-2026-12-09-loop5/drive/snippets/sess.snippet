@@ -1,0 +1,7 @@
+import re, os
+want = os.environ.get("QA_SESS", "Sweet-spot")
+card = p.locator(".session, .card, a", has_text=want).first
+href = p.locator("a[href*='/session/']", has_text=want).first.get_attribute("href")
+print("HREF", href)
+p.goto(href); p.wait_for_load_state("networkidle")
+print(text(p)[:1800])

@@ -1,0 +1,20 @@
+# QA_MOVES="bike-2>2|Evening;run-1>6|Morning" : drag each session (real mouse) to a day|window drop cell, then Apply.
+import time
+import os, re
+for mv in [m for m in os.environ.get("QA_MOVES", "").split(";") if m]:
+    sid, dst = mv.split(">")
+    src = p.locator(f'a[data-move="s:{sid}"]').first
+    if not src.count():
+        print("NO SRC", sid, [a.get_attribute("data-move") for a in p.locator("a[data-move]").all()][:30]); continue
+    try:
+        tip = drag(p, src, f'td[data-drop="{dst}"]')
+    except Exception as e:
+        print("DRAG FAIL", sid, dst, str(e)[:200]); continue
+    print("MOVE", sid, "->", dst, "TIP:", tip.replace("\n", " ")[:200])
+print("DRAFT>>", re.sub(r"\n+", " | ", text(p, "#draft"))[:1200] if p.locator("#draft").count() else "no draft", errors(p))
+if os.environ.get("QA_SHOT_DRAFT"): shot(p, os.environ["QA_SHOT_DRAFT"])
+if os.environ.get("QA_APPLY", "1") == "1" and p.locator("a:visible", has_text="Apply draft").count():
+    p.locator("a:visible", has_text="Apply draft").first.click(); p.wait_for_load_state("networkidle")
+    btn = [b for b in p.get_by_role("button", name=re.compile("Apply")).all() if b.is_visible()][-1]
+    t0 = time.time(); btn.click(); p.wait_for_load_state("networkidle")
+    print("APPLIED>>", round(time.time()-t0, 2), "s", errors(p))
