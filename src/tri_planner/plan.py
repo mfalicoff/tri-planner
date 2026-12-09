@@ -63,6 +63,11 @@ class Session:
     commute: bool = False
     # A threshold test (a test week's swim CSS, 20-minute bike or 30-minute run test): it goes on fresh legs.
     test: bool = False
+    # Peak's race rehearsal brick: done on fresh legs, so the day before holds no hard session and no long one
+    # (`scheduler.solve`).
+    rehearsal: bool = False
+    # Race week's openers and shakeout: for the day before the race (`scheduler.RACE_WEEK_COST`).
+    eve: bool = False
     # A version for a day away from home (`planner.away_swap`): what it was instead, "gym, 60 min". A strength swap
     # is body weight and needs no gym.
     swapped_from: str = ""
@@ -114,6 +119,10 @@ class Week:
     # this one is lower, for the Week page.
     lower_from: float | None = None
     lower_why: str | None = None
+    # A taper week's longest ride and run, in minutes: the longest of the weeks before the taper, cut like the week's
+    # hours (`season`). None: no cap.
+    longest_ride: int | None = None
+    longest_run: int | None = None
 
     @property
     def number(self) -> int:
@@ -132,6 +141,12 @@ def next_monday(today: date) -> date:
     """The default plan start: the Monday after today (today, if it is a Monday)."""
     return today + timedelta(days=-today.weekday() % 7)
 
+
+# Race week trains at this share of the top of the hours range, race day not counted (docs/training-science.md,
+# "Taper"): the last step of a taper that cut 20% three weeks out and a third two weeks out. Never below
+# RACE_WEEK_MIN_HOURS, enough for a sprint's few short sessions.
+RACE_WEEK = 0.3
+RACE_WEEK_MIN_HOURS = 2.5
 
 # A plan runs from 6 to 52 weeks, race week included.
 MIN_WEEKS = 6
@@ -283,16 +298,17 @@ def season(settings: Settings) -> list[Week]:
         elif phase is Phase.PEAK:
             hours = hi if k == 0 else hi - 2
         elif race_week:
-            hours = _round_half(hi * 0.4)
+            hours = _round_half(hi * RACE_WEEK)
         else:  # taper: the last week before race week at two thirds, any earlier one at 80%
             hours = round(hi * (0.67 if i == total - 2 else 0.8))
-        hours = max(hours, 3.0)
+        least = RACE_WEEK_MIN_HOURS if race_week else 3.0
+        hours = max(hours, least)
         if phase is Phase.TAPER or race_week:
             # The taper cuts from the athlete's peak: a plan that ramped up and never reached the top of the range
             # tapers in proportion.
             peak = top or start
             if peak < hi:
-                hours = max(_round_half(hours * peak / hi), 3.0)
+                hours = max(_round_half(hours * peak / hi), least)
         else:
             # Start near the athlete's recent training and ramp up from there; a recovery week never goes above the
             # loading week before it.
@@ -329,7 +345,58 @@ def season(settings: Settings) -> list[Week]:
             )
         )
     tests = tested_weeks(weeks)
-    return [replace(w, test=True) if w.index in tests else w for w in weeks]
+    weeks = [replace(w, test=True) if w.index in tests else w for w in weeks]
+    return _taper_caps(settings, race, weeks)
+
+
+def _taper_caps(settings: Settings, race: RaceType, weeks: list[Week]) -> list[Week]:
+    """Each taper week (not race week) with its longest ride and run: the longest of the weeks before the taper, cut
+    by the taper week's share of the most hours any of them reached, so no taper session is longer than the long
+    sessions before it (docs/training-science.md, "Taper")."""
+    before = [w for w in weeks if w.phase is not Phase.TAPER and not w.race_week]
+    if not before or not any(w.phase is Phase.TAPER and not w.race_week for w in weeks):
+        return weeks
+    ride, run = _longest_before(settings, race, before)
+    top = max(w.hours for w in before)
+    out = []
+    for w in weeks:
+        if w.phase is Phase.TAPER and not w.race_week:
+            share = min(w.hours / top, 1.0)
+            w = replace(w, longest_ride=_floor_five(ride * share) or None, longest_run=_floor_five(run * share) or None)
+        out.append(w)
+    return out
+
+
+# The longest ride and run before the taper, by the settings they were planned from: building every week's sessions
+# takes milliseconds, and `season` runs often.
+_LONGEST: dict[str, tuple[int, int]] = {}
+
+
+def _longest_before(settings: Settings, race: RaceType, before: list[Week]) -> tuple[int, int]:
+    """The longest ride (a brick's ride part at least: the brick less the longest run off the bike) and long run of
+    the weeks `before` the taper."""
+    key = settings.model_dump_json()
+    if (found := _LONGEST.get(key)) is not None:
+        return found
+    ride = run = 0
+    for w in before:
+        for s in race.library(race, settings, w):
+            if not s.long:
+                continue
+            if s.sport is Sport.BIKE:
+                ride = max(ride, s.minutes)
+            elif s.sport is Sport.BRICK:
+                ride = max(ride, s.minutes - race.caps.brick_run)
+            elif s.sport is Sport.RUN:
+                run = max(run, s.minutes)
+    if len(_LONGEST) >= 64:
+        _LONGEST.clear()
+    _LONGEST[key] = (ride, run)
+    return ride, run
+
+
+def _floor_five(x: float) -> int:
+    return int(math.floor(x / 5 + 1e-9) * 5)
 
 
 def starting_hours(settings: Settings, finished: list[FinishedWeek] | None = None) -> float:
