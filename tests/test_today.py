@@ -434,3 +434,32 @@ def test_next_is_the_first_session_that_has_not_ended(tmp_path):
     with client_on(tmp_path, day, now=lambda: late) as c:
         assert 'class="status status-next">Next' not in c.get("/today").text
         assert 'class="status status-next">Next' not in c.get(f"/week/{week.start.isoformat()}").text
+
+
+def test_todays_fuel_box_says_sodium_only_for_a_session_over_2_hours(tmp_path):
+    # docs/design/screens/today.html, long-day: a session over 2 h adds the sodium sentence to its fuel box.
+    from tri_planner import nutrition
+
+    monday = date(2027, 3, 1)
+    db = tmp_path / "s.db"
+    store = create_app(db, today=lambda: monday).state.store
+    store.save_settings(store.settings().model_copy(update={"body_weight_kg": 74}))
+    week = week_for(store.settings(), monday)
+    placements = week_schedule(store, week, monday).placements
+    long = next(p for p in placements if p.minutes > nutrition.SODIUM_FROM_MINUTES)
+    sodium = nutrition.session_fuelling(long.minutes, 74, store.settings()).sodium.strip()
+    assert sodium.startswith("Take about 300–600 mg of sodium an hour")
+
+    def page(day: int) -> str:
+        on = monday + timedelta(days=day)
+        with sign_in(TestClient(create_app(db, today=lambda: on))) as c:
+            return c.get("/today").text
+
+    html = page(long.day)
+    assert "Fuel during:" in html and sodium.replace("'", "&#39;") in html
+    over = {p.day for p in placements if p.minutes > nutrition.SODIUM_FROM_MINUTES}
+    fuelled = {p.day for p in placements if p.minutes > nutrition.FUELLING_CARD_MINUTES} - over
+    assert fuelled  # a day whose longest session is fuelled but under 2 h
+    for day in fuelled:
+        html = page(day)
+        assert "Fuel during:" in html and "mg of sodium" not in html
