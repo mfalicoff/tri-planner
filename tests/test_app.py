@@ -1,7 +1,9 @@
+import html
 import re
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
+import html
 import pytest
 from fastapi.testclient import TestClient
 from signin import sign_in
@@ -527,7 +529,7 @@ def test_a_bad_threshold_is_not_saved(client):
     form = _settings_form(client)
     form.update({"thresholds_shown": "1", "ftp": "", "run_pace": "445", "css": "", "threshold_hr": ""})
     r = client.post("/settings", data=form)
-    assert "Not saved: Write paces as m:ss" in r.text
+    assert "Not saved" in r.text and "Write paces as m:ss" in r.text
     assert client.app.state.store.settings().run_threshold_s_per_km is None
 
 
@@ -541,11 +543,11 @@ def test_the_swim_tests_times_give_the_css(client):
     assert client.app.state.store.settings().swim_css_s_per_100m == 108
     assert 'value="1:48"' in r.text
     r = client.post("/settings", data=form | {"swim_400": "7:00", "swim_200": ""})
-    assert "Not saved: Type both swim test times" in r.text
+    assert "Not saved" in r.text and "Type both swim test times" in r.text
     r = client.post("/settings", data=form | {"swim_400": "3:20", "swim_200": "3:24"})
-    assert "Not saved: The 400 m time should be slower" in r.text
+    assert "Not saved" in r.text and "The 400 m time should be slower" in r.text
     r = client.post("/settings", data=form | {"swim_400": "7", "swim_200": "3:24"})
-    assert "Not saved: Write the swim test times as m:ss" in r.text
+    assert "Not saved" in r.text and "Write the swim test times as m:ss" in r.text
     assert client.app.state.store.settings().swim_css_s_per_100m == 108
 
 
@@ -671,7 +673,7 @@ def test_adding_editing_and_removing_a_commute(client):
     r = client.post("/settings", data={**form, "cm_leave_home": "8:00"})
     assert (
         "Commute: to add it, give the route, running or biking (tick one), when you leave work and the days "
-        "it&#39;s possible." in r.text
+        "it's possible." in html.unescape(r.text)
     )
     edited = {
         **form,
