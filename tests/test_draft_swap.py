@@ -42,6 +42,19 @@ def placed(schedule, sid):
     return next(p for p in schedule.placements if p.session.id == sid)
 
 
+def plain_move(store, week, schedule=None):
+    """A session on an open day with a place on another day that isn't a swap, and that place."""
+    schedule = schedule or store.schedule(week.start)
+    for p in schedule.placements:
+        if p.day < 1 or p.session.long or p.legs:
+            continue
+        _, found = drafts.target_list(store, week, TODAY, f"s:{p.session.id}")
+        t = next((t for t in found if t.ok and t.swap is None and t.day != p.day), None)
+        if t is not None:
+            return p, t
+    raise AssertionError("no session with a plain move")
+
+
 def weekend(store, week):
     schedule = store.schedule(week.start)
     brick = next(p for p in schedule.placements if p.session.sport is Sport.BRICK)
@@ -130,9 +143,7 @@ def test_a_drop_where_the_session_already_is_does_nothing(store, week):
     assert store.draft(week.start) is None, "no draft opens"
     assert store.schedule(week.start).placements == before.placements
     # In an open draft, a drop on its own slot leaves the draft as it was.
-    other = next(p for p in before.placements if p.day >= 1 and p.session.sport is Sport.SWIM)
-    _, found = drafts.target_list(store, week, TODAY, f"s:{other.session.id}")
-    t = next(t for t in found if t.ok and t.swap is None and t.day != other.day)
+    other, t = plain_move(store, week, before)
     drafts.move(store, week, TODAY, f"s:{other.session.id}", t.day, t.window.name, t.slots[0].position)
     draft, schedule = drafts.current(store, week, TODAY)
     _, found = drafts.target_list(store, week, TODAY, f"s:{brick.session.id}")
@@ -146,10 +157,8 @@ def test_a_drop_where_the_session_already_is_does_nothing(store, week):
 
 def test_a_session_moved_back_where_it_was_is_no_move(store, week):
     before = store.schedule(week.start)
-    swim = next(p for p in before.placements if p.day >= 1 and p.session.sport is Sport.SWIM)
+    swim, t = plain_move(store, week, before)
     key = f"s:{swim.session.id}"
-    _, found = drafts.target_list(store, week, TODAY, key)
-    t = next(t for t in found if t.ok and t.swap is None and t.day != swim.day)
     drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
     _, found = drafts.target_list(store, week, TODAY, key)
     home = next(t for t in found if t.day == swim.day and t.window.name == swim.window and t.ok)
@@ -162,9 +171,7 @@ def test_a_session_moved_back_where_it_was_is_no_move(store, week):
 def test_the_applied_row_lists_only_what_changed(store, week):
     brick, run = weekend(store, week)
     before = store.schedule(week.start)
-    swim = next(p for p in before.placements if p.day >= 1 and p.session.sport is Sport.SWIM)
-    _, found = drafts.target_list(store, week, TODAY, f"s:{swim.session.id}")
-    t = next(t for t in found if t.ok and t.swap is None and t.day != swim.day)
+    swim, t = plain_move(store, week, before)
     drafts.move(store, week, TODAY, f"s:{swim.session.id}", t.day, t.window.name, t.slots[0].position)
     # As drafts written before a drop on its own slot did nothing: the brick "moved" where it was, and a move the
     # draft couldn't keep, the long run next to it (a day holds one long session).
@@ -203,9 +210,7 @@ def test_the_applied_row_lists_only_what_changed(store, week):
 
 
 def test_a_draft_ends_with_its_week(store, week):
-    swim = next(p for p in store.schedule(week.start).placements if p.day >= 1 and p.session.sport is Sport.SWIM)
-    _, found = drafts.target_list(store, week, TODAY, f"s:{swim.session.id}")
-    t = next(t for t in found if t.ok and t.swap is None and t.day != swim.day)
+    swim, t = plain_move(store, week)
     drafts.move(store, week, TODAY, f"s:{swim.session.id}", t.day, t.window.name, t.slots[0].position)
     assert drafts.current(store, week, TODAY + timedelta(days=6)) is not None, "still open on Sunday"
     next_monday = TODAY + timedelta(days=7)
@@ -217,9 +222,7 @@ def test_a_draft_ends_with_its_week(store, week):
 
 
 def test_a_finished_week_shows_no_draft_on_its_page(store, week, tmp_path):
-    swim = next(p for p in store.schedule(week.start).placements if p.day >= 1 and p.session.sport is Sport.SWIM)
-    _, found = drafts.target_list(store, week, TODAY, f"s:{swim.session.id}")
-    t = next(t for t in found if t.ok and t.swap is None and t.day != swim.day)
+    swim, t = plain_move(store, week)
     drafts.move(store, week, TODAY, f"s:{swim.session.id}", t.day, t.window.name, t.slots[0].position)
     app = create_app(store.path, today=lambda: TODAY + timedelta(days=8))
     with TestClient(app) as c:
