@@ -35,6 +35,16 @@
   .leg-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s1) var(--s3); padding: var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--radius); font-size: var(--text-sm); color: var(--muted); --icon: 16px; }
   .leg-row > span { display: inline-flex; align-items: center; gap: 6px; }
   .leg-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+  /* Logging a session by hand (no data source, or nothing synced for it). */
+  .log-ask { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+  .log-ask .q { font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
+  .log-ask .q span { font-weight: 400; color: var(--muted); }
+  .log-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+  .log-form { display: grid; gap: var(--s3); margin-top: var(--s2); }
+  .effort { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); max-width: 320px; }
+  .effort .chip { justify-content: center; padding: 0; font-variant-numeric: tabular-nums; }
+  .effort-scale { display: flex; justify-content: space-between; max-width: 320px; font-size: var(--text-xs); color: var(--muted); }
+  .logged-by { font-size: var(--text-xs); color: var(--muted); }
 </style>
 </head>
 <body>
@@ -589,6 +599,210 @@
       </section>
       <section class="card" aria-labelledby="fuel-cw">
         <div class="card-head"><h3 id="fuel-cw"><i class="i i-fuel"></i>Fuelling today</h3><span class="muted small">at 74 kg</span></div>
+        <div class="fuel-grid">
+          <div class="stat"><span class="label">Carbohydrate</span><span class="value num">370–520 <small>g</small></span><span class="muted small">5–7 g per kg</span></div>
+          <div class="stat"><span class="label">Protein</span><span class="value num">120–150 <small>g</small></span><span class="muted small">1.6–2.0 g per kg</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="log" data-title="No data source: a session that is over asks whether it was done">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html" aria-current="page"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Today</h1>
+      <p>Tuesday, February 23 · Week 13 of 28, Base</p>
+    </div>
+  </div>
+
+  <div class="banner banner-info" style="margin-bottom: var(--s4)">
+    <i class="i i-info"></i>
+    <div class="banner-body">
+      <strong>You skipped yesterday's technique swim</strong>
+      <span>It was an easy session, so the rest of the week stays as it is. <a href="#">Undo</a></span>
+    </div>
+  </div>
+
+  <div class="today-layout">
+    <div>
+      <div class="slot-label"><span>Morning window</span><span>5:45–8:30</span></div>
+      <div class="stack" style="--gap: var(--s2)">
+      <a class="session s-swim is-done" href="session.html?state=logged">
+        <span class="sport-icon"><i class="i i-swim"></i></span>
+        <div class="session-body">
+          <div class="session-title">Endurance swim</div>
+          <div class="session-meta"><span class="start"><i class="i i-clock"></i>6:00–7:00</span><span><i class="i i-pool"></i>Pool</span><span>2,800 m</span></div>
+          <div class="logged-by">Logged by you</div>
+        </div>
+        <div class="session-side">
+          <span class="status status-done"><i class="i i-check"></i>Done</span>
+          <span class="muted num">60 min · as planned</span>
+        </div>
+      </a>
+      <div class="session s-run">
+        <span class="sport-icon"><i class="i i-run"></i></span>
+        <div class="session-body">
+          <a class="session-title" href="session.html?state=log">Easy run with strides</a>
+          <div class="session-meta"><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span><i class="i i-outdoor"></i>Outdoors</span><span>40 min</span></div>
+          <div class="log-ask">
+            <div class="q">Did you do it? <span>Nothing records it but you.</span></div>
+            <div class="log-actions">
+              <button class="btn btn-sm"><i class="i i-check"></i>Done as planned</button>
+              <button class="btn btn-sm">Done, but different…</button>
+              <button class="btn btn-sm btn-quiet"><i class="i i-x"></i>Skipped</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+
+      <div class="slot-label"><span>Evening window</span><span>17:30–21:00</span></div>
+      <a class="session s-strength" href="session.html">
+        <span class="sport-icon"><i class="i i-strength"></i></span>
+        <div class="session-body">
+          <div class="session-title">Strength: full body</div>
+          <div class="session-meta"><span class="status status-next">Next</span><span class="start"><i class="i i-clock"></i>17:45–18:45</span><span><i class="i i-indoor"></i>Gym</span></div>
+        </div>
+      </a>
+    </div>
+
+    <div class="stack">
+      <section class="card" aria-labelledby="log-week">
+        <div class="card-head"><h3 id="log-week">This week</h3><a class="small" href="week.html">Week</a></div>
+        <ul class="signal-list num">
+          <li><span>Done</span><span class="strong">3 of 9 sessions · 2 h 45</span></li>
+          <li><span>Skipped</span><span>Monday's technique swim</span></li>
+          <li><span>Not logged yet</span><span>Easy run with strides</span></li>
+        </ul>
+        <p class="small muted" style="margin-top: var(--s3)">Without a watch, what you log is what the plan knows: done and skipped sessions count towards your load and the week's changes the way a synced activity would.</p>
+      </section>
+      <section class="card" aria-labelledby="log-fuel">
+        <div class="card-head"><h3 id="log-fuel"><i class="i i-fuel"></i>Fuelling today</h3><span class="muted small">at 74 kg</span></div>
+        <div class="fuel-grid">
+          <div class="stat"><span class="label">Carbohydrate</span><span class="value num">370–520 <small>g</small></span><span class="muted small">5–7 g per kg</span></div>
+          <div class="stat"><span class="label">Protein</span><span class="value num">120–150 <small>g</small></span><span class="muted small">1.6–2.0 g per kg</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="log-details" data-title="Done, but different: the time and how hard it felt">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html" aria-current="page"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Today</h1>
+      <p>Tuesday, February 23 · Week 13 of 28, Base</p>
+    </div>
+  </div>
+
+  <div class="banner banner-info" style="margin-bottom: var(--s4)">
+    <i class="i i-info"></i>
+    <div class="banner-body">
+      <strong>You skipped yesterday's technique swim</strong>
+      <span>It was an easy session, so the rest of the week stays as it is. <a href="#">Undo</a></span>
+    </div>
+  </div>
+
+  <div class="today-layout">
+    <div>
+      <div class="slot-label"><span>Morning window</span><span>5:45–8:30</span></div>
+      <div class="stack" style="--gap: var(--s2)">
+      <a class="session s-swim is-done" href="session.html?state=logged">
+        <span class="sport-icon"><i class="i i-swim"></i></span>
+        <div class="session-body">
+          <div class="session-title">Endurance swim</div>
+          <div class="session-meta"><span class="start"><i class="i i-clock"></i>6:00–7:00</span><span><i class="i i-pool"></i>Pool</span><span>2,800 m</span></div>
+          <div class="logged-by">Logged by you</div>
+        </div>
+        <div class="session-side">
+          <span class="status status-done"><i class="i i-check"></i>Done</span>
+          <span class="muted num">60 min · as planned</span>
+        </div>
+      </a>
+      <div class="session s-run">
+        <span class="sport-icon"><i class="i i-run"></i></span>
+        <div class="session-body">
+          <a class="session-title" href="session.html?state=log">Easy run with strides</a>
+          <div class="session-meta"><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span><i class="i i-outdoor"></i>Outdoors</span><span>40 min</span></div>
+          <div class="log-ask">
+            <div class="q">Done, but different</div>
+            <div class="log-form">
+              <div class="field">
+                <label for="log-min">Time</label>
+                <div class="input-group"><input class="input num" id="log-min" value="35" style="width: 5em"><span class="unit">min · planned 40</span></div>
+              </div>
+              <div class="field">
+                <span class="label">Effort</span>
+                <div class="effort" role="radiogroup" aria-label="Effort, 1 to 10">
+                  <span class="chip">1</span><span class="chip">2</span><span class="chip">3</span><span class="chip">4</span><span class="chip">5</span>
+                  <span class="chip" aria-checked="true">6</span><span class="chip">7</span><span class="chip">8</span><span class="chip">9</span><span class="chip">10</span>
+                </div>
+                <div class="effort-scale"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
+                <span class="hint"><strong style="color: var(--ink)">6 · Hard.</strong> How hard the whole session felt, warm-up to cool-down.</span>
+              </div>
+              <div class="log-actions">
+                <button class="btn btn-sm btn-primary">Save</button>
+                <button class="btn btn-sm btn-quiet">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+
+      <div class="slot-label"><span>Evening window</span><span>17:30–21:00</span></div>
+      <a class="session s-strength" href="session.html">
+        <span class="sport-icon"><i class="i i-strength"></i></span>
+        <div class="session-body">
+          <div class="session-title">Strength: full body</div>
+          <div class="session-meta"><span class="status status-next">Next</span><span class="start"><i class="i i-clock"></i>17:45–18:45</span><span><i class="i i-indoor"></i>Gym</span></div>
+        </div>
+      </a>
+    </div>
+
+    <div class="stack">
+      <section class="card" aria-labelledby="logd-week">
+        <div class="card-head"><h3 id="logd-week">This week</h3><a class="small" href="week.html">Week</a></div>
+        <ul class="signal-list num">
+          <li><span>Done</span><span class="strong">3 of 9 sessions · 2 h 45</span></li>
+          <li><span>Skipped</span><span>Monday's technique swim</span></li>
+          <li><span>Not logged yet</span><span>Easy run with strides</span></li>
+        </ul>
+        <p class="small muted" style="margin-top: var(--s3)">Without a watch, what you log is what the plan knows: done and skipped sessions count towards your load and the week's changes the way a synced activity would.</p>
+      </section>
+      <section class="card" aria-labelledby="logd-fuel">
+        <div class="card-head"><h3 id="logd-fuel"><i class="i i-fuel"></i>Fuelling today</h3><span class="muted small">at 74 kg</span></div>
         <div class="fuel-grid">
           <div class="stat"><span class="label">Carbohydrate</span><span class="value num">370–520 <small>g</small></span><span class="muted small">5–7 g per kg</span></div>
           <div class="stat"><span class="label">Protein</span><span class="value num">120–150 <small>g</small></span><span class="muted small">1.6–2.0 g per kg</span></div>
