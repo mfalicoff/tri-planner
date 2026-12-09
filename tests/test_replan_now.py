@@ -84,7 +84,11 @@ def test_the_evening_replan_on_a_red_monday_keeps_wednesdays_commute_run_off_mon
         assert moved.day > 0
         if (moved.day, moved.legs) != (was.day, was.legs):
             assert moved.weather_change and moved.weather_change.startswith("Wednesday: commute run moved")
-            assert moved.weather_reason == "Heavy snow forecast 8:15–8:55." or "both legs" in moved.weather_reason
+            # The reason names the hours of the leg it was on, or both legs.
+            spans = {weather.format_span(leg.start, leg.end) for leg in was.legs}
+            assert moved.weather_reason in {f"Heavy snow forecast {span}." for span in spans} or (
+                "both legs" in moved.weather_reason
+            )
 
 
 def test_a_resolve_puts_nothing_new_before_now_and_keeps_what_already_started(tmp_path):

@@ -223,3 +223,26 @@ def assert_replan_rules(
             assert first_minute(p) >= opens, f"{p.session.name} placed on day {p.day} before now"
         if p.day in red_days:
             assert last is not None and last.day == p.day, f"{p.session.name} added to red day {p.day}"
+
+
+def assert_weather_replan_rules(schedule: Schedule, before: Schedule, forced: set[str], recover: set[int]) -> None:
+    """The evening re-plan (``before`` to ``schedule``) moves only the sessions the forecast forced: every other one
+    stays where it was, and one dropped stays dropped. Each session that moved says so ("Changes the app made"),
+    and no hard session moves onto a day in ``recover`` (red readiness and the day after it)."""
+    was = {p.session.id: p for p in before.placements}
+    for p in schedule.placements:
+        last = was.get(p.session.id)
+        assert last is not None, f"{p.session.name} was added by the evening re-plan"
+        same = (last.day, last.window, last.start, last.indoor, last.legs) == (
+            p.day,
+            p.window,
+            p.start,
+            p.indoor,
+            p.legs,
+        )
+        if same:
+            continue
+        assert p.session.id in forced, f"{p.session.name} moved though the forecast didn't force it"
+        assert p.weather_change, f"{p.session.name} moved with no row in Changes the app made"
+        if p.day != last.day and p.session.endurance and p.session.hard:
+            assert p.day not in recover, f"{p.session.name} moved onto day {p.day}, after red readiness"

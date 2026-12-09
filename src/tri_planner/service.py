@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 from . import adaptation
@@ -17,10 +18,10 @@ from .matching import WeekActuals, counts_as_training, local_day, match_week, tr
 from .plan import Week, is_past, keep_finished_weeks, monday_of, season, week_for
 from .planner import ChangeKind, Keep, WeekEdits, plan_week
 from .readiness import Level, stored
-from .scheduler import Pin, Schedule
+from .scheduler import Pin, Placement, Schedule
 from .settings import ActivityIntensity, Settings, StartingVolume
 from .store import Activity, Store
-from .weather import current_forecast, hour_weather, penalties, reasons
+from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
 
 log = logging.getLogger(__name__)
 
@@ -110,19 +111,23 @@ def first_synced_week(store: Store, settings: Settings) -> date | None:
     return monday_of(min(days)) if days else None
 
 
-def recent_volume(store: Store, before: date, settings: Settings | None = None) -> StartingVolume | None:
+def recent_volume(
+    store: Store, before: date, settings: Settings | None = None, today: date | None = None
+) -> StartingVolume | None:
     """Average weekly training in the full weeks before the Monday ``before``, counted from the first week with a synced
     activity that counts: swim, bike and run hours, plus other cardio at its weight. Other cardio in a week is the
     larger of the synced activities and the usual week of ``settings``' other activities, so a synced hockey game the
-    settings also hold counts once. None with less than MIN_RECENT_WEEKS of history."""
+    settings also hold counts once. Only finished weeks count: with ``today`` before ``before``, the weeks end with
+    the last one before ``today``'s. None with less than MIN_RECENT_WEEKS of history."""
     settings = settings or store.settings()
     tz = settings.zone()
-    first = before - timedelta(weeks=RECENT_WEEKS)
+    end = min(before, monday_of(today)) if today is not None else before
+    first = end - timedelta(weeks=RECENT_WEEKS)
 
     since = first_synced_week(store, settings)
     if since is None:
         return None
-    activities = [a for a in store.activities_between(first - timedelta(days=1), before) if _counts(a)]
+    activities = [a for a in store.activities_between(first - timedelta(days=1), end) if _counts(a)]
     weeks = [first + timedelta(weeks=i) for i in range(RECENT_WEEKS) if first + timedelta(weeks=i) >= since]
     if len(weeks) < MIN_RECENT_WEEKS:
         return None
@@ -164,7 +169,7 @@ def with_starting_volume(store: Store, old: Settings | None, new: Settings, toda
         if since is None or since >= first:
             return new
     before = max(first, monday_of(today))
-    return new.model_copy(update={"starting_volume": recent_volume(store, before, new)})
+    return new.model_copy(update={"starting_volume": recent_volume(store, before, new, today)})
 
 
 def unmeasured_reason(store: Store, settings: Settings, today: date) -> str:
@@ -197,11 +202,15 @@ def plan(
     edits: WeekEdits | None = None,
     pinned: dict[str, Pin] | None = None,
     now: datetime | None = None,
+    last_solve: Schedule | None = None,
+    movable: set[str] | None = None,
+    stay: bool = False,
 ) -> Schedule:
     """The week solved from its stored state, without storing it. A draft week passes its own ``edits`` and the
-    sessions the athlete put somewhere (``pinned``). ``now`` closes the part of today that is over."""
+    sessions the athlete put somewhere (``pinned``). ``now`` closes the part of today that is over. ``movable`` and
+    ``stay`` are the evening re-plan's (`weather_replan`), with the solve it starts from as ``last_solve``."""
     settings = store.settings()
-    last_solve = store.schedule(week.start)
+    last_solve = last_solve or store.schedule(week.start)
     weather = hour_weather(settings, current_forecast(store, settings, now), week.start, today)
     return plan_week(
         settings,
@@ -215,9 +224,87 @@ def plan(
         weather_reasons=reasons(weather),
         open_through=open_through,
         pinned=pinned,
-        recover_days=recover_days(store, week, today),
+        recover_days=(recover := recover_days(store, week, today)),
         now=now,
         red_days=red_days(store, week, today),
+        movable=movable,
+        stay=stay,
+        no_hard_days=recover,
+    )
+
+
+def forced_by_weather(schedule: Schedule, weather: dict, first_day: int, last_day: int, keep: set[str]) -> set[str]:
+    """The sessions from ``first_day`` to ``last_day`` with an outdoor part the forecast now puts over a limit,
+    leaving out those the athlete kept where they are (``keep``)."""
+    out = set()
+    for p in schedule.placements:
+        if not first_day <= p.day <= last_day or p.session.id in keep:
+            continue
+        # Commute legs are outdoors; the rest in a window only when it is.
+        for part in p.parts:
+            if part.leg is None and p.indoor:
+                continue
+            start = part.start.hour * 60 + part.start.minute
+            found = span_weather(weather, p.day, start, start + part.minutes)
+            if found is not None and found.penalty > 0:
+                out.add(p.session.id)
+    return out
+
+
+def weather_replan(store: Store, week: Week, today: date, first_day: int, last_day: int, now: datetime | None) -> bool:
+    """The evening re-plan of one week (`weather.evening_replan`): only what the forecast forces changes.
+
+    The sessions from ``first_day`` to ``last_day`` that are outdoors in hours over a weather limit move; nothing
+    else does. Each first stays on its day (indoors, or at a better time); only one its day can't take moves to
+    another day, and a hard one not onto the day after red readiness. Every session that changes says so in
+    "Changes the app made", with Undo. Returns whether the week was re-solved."""
+    settings = store.settings()
+    last = store.schedule(week.start)
+    if last is None:
+        return False
+    weather = hour_weather(settings, current_forecast(store, settings, now), week.start, today)
+    forced = forced_by_weather(last, weather, first_day, last_day, {k.session for k in store.edits(week.start).keep})
+    if not forced:
+        return False
+    same_day = plan(store, week, today, now=now, last_solve=last, movable=forced, stay=True)
+    placed = {p.session.id: p for p in same_day.placements}
+    settled = {sid for sid in forced if sid in placed and placed[sid].weather_penalty == 0}
+    schedule = same_day
+    if settled != forced:
+        # What its own day can't take moves: from the last solve, with the sessions settled on their day kept there.
+        start = replace(
+            last, placements=[placed[p.session.id] if p.session.id in settled else p for p in last.placements]
+        )
+        schedule = plan(store, week, today, now=now, last_solve=start, movable=forced - settled)
+    schedule.placements = [_said(week, p, last) for p in schedule.placements]
+    store.save_schedule(schedule)
+    return True
+
+
+def _said(week: Week, p: Placement, last: Schedule) -> Placement:
+    """The placement, with a row in "Changes the app made" if the re-plan moved it and nothing says so yet."""
+    was = next((q for q in last.placements if q.session.id == p.session.id), None)
+    if (
+        was is None
+        or p.weather_change
+        or (was.day, was.window, was.start, was.indoor, was.legs)
+        == (
+            p.day,
+            p.window,
+            p.start,
+            p.indoor,
+            p.legs,
+        )
+    ):
+        return p
+    return replace(
+        p,
+        weather_change=describe_move(week.start, p.session.name, (was.day, was.window), (p.day, p.window), p.indoor),
+        was_day=was.day,
+        was_window=was.window,
+        was_start=was.start,
+        was_indoor=was.indoor,
+        was_legs=was.legs,
     )
 
 

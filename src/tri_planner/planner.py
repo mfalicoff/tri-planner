@@ -584,6 +584,9 @@ def plan_week(
     recover_days: set[int] | None = None,
     now: datetime | None = None,
     red_days: set[int] | None = None,
+    movable: set[str] | None = None,
+    stay: bool = False,
+    no_hard_days: set[int] | None = None,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
@@ -606,6 +609,11 @@ def plan_week(
     `now` closes the part of today that is over: nothing new starts before it, and a session that started before it
     stays where it was (`opens_at`). `red_days` are the open days with red readiness (today, when it's red): no
     session the last solve had elsewhere goes there, so a re-plan never adds training to a day meant for recovery.
+
+    With `movable` (the evening re-plan, `service.weather_replan`), only those sessions may move: every other one the
+    last solve placed stays exactly there, and one it dropped stays dropped. `stay` keeps the movable sessions on the
+    day the last solve had them (indoors, or at another time). A hard movable session goes on none of `no_hard_days`
+    other than its own (the day after red readiness, `service.recover_days`).
     """
     sessions = week_sessions(settings, week, edits)
     first_open = 0
@@ -625,7 +633,11 @@ def plan_week(
             if p.session.id not in ids:
                 continue
             done = actuals is not None and actuals.session(p).done
-            if p.day < first_open and not done and (p.session.id, p.day, p.window) in retry:
+            if movable is not None and p.session.id not in movable:
+                locked[p.session.id] = p.pin
+                if p.session.switched_from:
+                    sessions = [p.session if s.id == p.session.id else s for s in sessions]
+            elif p.day < first_open and not done and (p.session.id, p.day, p.window) in retry:
                 retried[p.session.id] = p
             elif (
                 p.day < first_open
@@ -645,6 +657,16 @@ def plan_week(
     kept = {sid: pin for sid, pin in pins.items() if sid not in locked and sid not in retried and sid not in drags}
     previous = {p.session.id: (p.day, p.window) for p in last_solve.placements} if last_solve else {}
     weather = weather or {}
+    # Only the movable sessions change: one the last solve dropped stays dropped.
+    left_out = [s for s in sessions if s.id not in previous] if movable is not None and last_solve else []
+    sessions = [s for s in sessions if s not in left_out]
+    red = set(red_days or set())
+    easy = {c.weekday for c in easier if c.weekday is not None}
+    if movable is not None and stay:
+        red |= set(range(7))  # nothing goes on a day the last solve didn't have it on
+    if movable is not None and no_hard_days:
+        own = {previous[sid][0] for sid in movable if sid in previous}
+        easy |= set(no_hard_days) - own
     request = ScheduleRequest(
         week_start=week.start,
         sessions=sessions,
@@ -655,11 +677,11 @@ def plan_week(
         locked=locked,
         first_open_day=first_open,
         opens=opens,
-        red_days={d for d in (red_days or set()) if d >= first_open},
+        red_days={d for d in red if d >= first_open},
         before=day_before(previous_week),
         kept=kept,
         pinned=drags,
-        easy_days={c.weekday for c in easier if c.weekday is not None and c.weekday >= first_open},
+        easy_days={d for d in easy if d >= first_open},
         # Where the athlete put or kept a session, it goes there.
         retried={sid for sid in retries if sid not in locked and sid not in kept and sid not in drags},
         recover_days={d for d in (recover_days or set()) if d >= first_open},
@@ -675,6 +697,7 @@ def plan_week(
         as_planned=set(edits.as_planned) if edits else set(),
     )
     schedule = solve(settings, request)
+    schedule.dropped += left_out
     if last_solve is not None:
         before = {p.session.id: p for p in last_solve.placements}
         schedule.placements = [

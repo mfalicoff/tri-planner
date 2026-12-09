@@ -1780,16 +1780,26 @@ def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str
 
 
 def starting_hint(store: Store, settings: Settings, today: date) -> str:
-    """Settings' line on the measured starting fitness: the figure (with the week it applies from, if the plan had
-    already started), or why there is none (`service.unmeasured_reason`)."""
-    volume = settings.starting_volume
+    """Settings' line under Starting fitness: which figure the plan uses, the athlete's own or the measured one (with
+    the week it applies from, if the plan had already started), the measured figure or why there is none
+    (`service.unmeasured_reason`), and what to do."""
+    volume, override = settings.starting_volume, settings.starting_hours_override
     if volume is None:
-        return unmeasured_reason(store, settings, today)
-    hint = f"Measured from your synced training: {volume.hours:g} h a week"
-    hint += f", {volume.other_hours:g} h of it other cardio at a reduced weight." if volume.other_hours else "."
-    if volume.before > monday_of(settings.plan_start):
-        hint += f" The weeks from {volume.before:%b %-d} on start from it."
-    return hint
+        measured = unmeasured_reason(store, settings, today)
+    else:
+        measured = f"Measured from your synced training: {volume.hours:g} h a week"
+        measured += f", {volume.other_hours:g} h of it other cardio at a reduced weight." if volume.other_hours else "."
+    if override is not None:
+        return (
+            f"The plan starts from your own figure, {override:g} h a week. {measured} "
+            "Leave it empty to use the measured one."
+        )
+    if volume is not None and volume.before > monday_of(settings.plan_start):
+        measured += f" The weeks from {volume.before:%b %-d} on start from it."
+    return (
+        f"{measured} Fitter than that? Set your own figure and the plan starts from it; "
+        "leave it empty to use the measured one."
+    )
 
 
 def starting_note(settings: Settings, weeks: list) -> str | None:
@@ -1815,6 +1825,10 @@ def starting_note(settings: Settings, weeks: list) -> str | None:
         note += f", {volume.other_hours:g} h of it other cardio at a reduced weight." if volume.other_hours else "."
         start = volume.hours
     lo = settings.min_hours
+    if first.phase is Phase.PREP and first.hours < min(round(start * 2) / 2, lo):
+        # Prep eases in below the figure: say so, so no week seems to ignore it.
+        note += f" Prep eases in at {first.hours:g} h in week {first.number}"
+        note += f" and builds to {lo:g} h." if start >= lo else "."
     if start < lo:
         note += f" Running builds by up to {round(RUN_RAMP_PER_WEEK * 100)}% a week"
         note += f" and the whole week by up to {round(RAMP_PER_WEEK * 100)}%"
