@@ -1,0 +1,10 @@
+import time
+sec = p.locator("input[name=week_start]").first.locator("xpath=ancestor::section[1]")
+p.get_by_text("Thursday: endurance swim").count()
+sec.locator("input[name=week_start][value=sunday]").check()
+t = time.time(); sec.get_by_role("button", name="Save").click(); p.wait_for_load_state("networkidle"); print("SAVE", round(time.time()-t, 2), errors(p), p.url)
+for path in ["/week", "/today", "/season"]:
+    t = time.time(); r = p.goto(path); p.wait_for_load_state("networkidle")
+    print(path, r.status, round(time.time()-t, 2), p.url, "|", p.locator("main").inner_text()[:300].replace("\n", " / "))
+shot(p, "42-season-sunday-start")
+p.goto("/week"); p.wait_for_load_state("networkidle"); shot(p, "43-week-sunday-start")

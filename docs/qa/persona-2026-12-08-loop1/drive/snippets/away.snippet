@@ -1,0 +1,15 @@
+import time
+th = p.locator('th[data-day="1"]').first; th.hover(); p.wait_for_timeout(200)
+th.locator("summary.more").click(); p.wait_for_timeout(200)
+th.get_by_text("Away from home…").click(); p.wait_for_load_state("networkidle")
+f = p.locator("form:visible").filter(has=p.locator("select[name=to]:visible")).first
+f.locator("select[name=to]").select_option(label=__import__("os").environ.get("QA_AWAY_TO", "Thu 17"))
+for n in ["Running outdoors", "Treadmill", "Gym"]:
+    f.get_by_text(n, exact=True).click()
+f.get_by_text("Add a window").click()
+f.locator("input[name=new_name]").fill("Hotel morning")
+f.locator("input[name=new_start]").fill("6:00"); f.locator("input[name=new_end]").fill("7:00")
+t = time.time(); f.get_by_role("button", name="Save for this week").click(); p.wait_for_load_state("networkidle")
+print("SAVE", round(time.time() - t, 2), errors(p))
+rows = p.evaluate("""() => [...document.querySelectorAll('.session')].map(e => (e.closest('td')?.dataset.day ?? e.closest('[data-day]')?.dataset.day ?? '?') + ' ' + (e.innerText||'').split('\\n').map(s=>s.trim()).filter(Boolean).join(' | '))""")
+for r in rows: print("CARD", r[:150])

@@ -1,0 +1,10 @@
+p.uncheck("input[name=fac_gym_on]"); p.uncheck("input[name=fac_track_on]"); p.uncheck("input[name=home_trainer]")
+p.fill("input[name=fac_pool_weekdays]", "Mon, Wed, Fri 6:00–7:30")
+p.fill("input[name=fac_pool_weekends]", "Sat 8:00–10:00")
+nxt(p); print("PER-DAY:", p.url, errors(p))
+shot(p, "10-setup-step5-perday")
+if not p.url.endswith("/5"):
+    p.get_by_role("button", name="Back").click(); p.wait_for_load_state("networkidle")
+p.fill("input[name=fac_pool_weekdays]", "6:00–7:30"); p.fill("input[name=fac_pool_weekends]", "8:00–10:00")
+print(p.evaluate("() => [...document.querySelectorAll('input[name^=fac_],input[name^=home_]')].map(e=>e.name+'='+(e.type=='checkbox'?e.checked:e.value)).join(' ')"))
+nxt(p)

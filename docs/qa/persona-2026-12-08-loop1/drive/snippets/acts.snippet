@@ -1,0 +1,18 @@
+import time
+def add(name, mins, day, start, intensity="hard"):
+    p.goto("/settings"); p.wait_for_load_state("networkidle")
+    s = p.locator("section#other")
+    if not p.evaluate("() => document.querySelector(\"#act-new\").open"): s.locator("summary", has_text="Add").click(); p.wait_for_timeout(200)
+    s.locator("input[name=act_new_name]").fill(name); s.locator("select[name=act_new_intensity]").select_option(intensity)
+    s.locator("input[name=act_new_minutes]").fill(mins); s.locator("select[name=act_new_newtime_weekday]").select_option(label=day[:3])
+    s.locator("input[name=act_new_newtime_start]").fill(start)
+    t = time.time(); p.locator("section#location button", has_text="Save").click(); p.wait_for_load_state("networkidle")
+    print("ADD", repr(name[:30]), mins, day, start, "->", round(time.time()-t, 2), p.url, errors(p)[:2])
+add("Zero", "0", "Monday", "19:00")
+add("Huge", "10000", "Monday", "19:00")
+add("X" * 300, "60", "Monday", "19:00")
+add("Late-night football ⚽", "120", "Sunday", "23:30")
+p.goto("/week"); p.wait_for_load_state("networkidle")
+t = p.locator("main").inner_text(); i = t.find("Other activities this week"); print(t[i:i+500].replace("\n", " / "))
+p.goto("/week/2027-01-11"); p.wait_for_load_state("networkidle"); shot(p, "51-w6-late-football")
+t = p.locator("main").inner_text(); print(t[:300].replace("\n", " / ")); i = t.find("Trade-offs"); print(t[i:i+600].replace("\n", " / "))

@@ -1,0 +1,32 @@
+def vals():
+    return p.evaluate("() => [...document.querySelectorAll('input[name^=rt_]')].map(e=>e.name+'='+e.value).join(' ')")
+p.fill("input[name=rt_wd_0_start]", "5:30"); p.fill("input[name=rt_wd_0_end]", "7:30")
+p.fill("input[name=rt_wd_1_start]", "18:00"); p.fill("input[name=rt_wd_1_end]", "20:00")
+p.fill("input[name=rt_we_0_start]", "6:00"); p.fill("input[name=rt_we_0_end]", "11:00")
+# remove the weekend evening with its Remove button
+p.locator("button[name=rt_remove][value=rt_we_1]").click(); p.wait_for_load_state("networkidle")
+print("AFTER REMOVE:", p.url, vals(), errors(p))
+# MAZ-398 retest: a bad time, then Next: are the other typed times kept?
+p.fill("input[name=rt_wd_1_end]", "25:00")
+nxt(p); print("BAD 25:00:", p.url, errors(p)); print(vals())
+shot(p, "07-setup-step4-rejected")
+# overlapping windows
+p.fill("input[name=rt_wd_1_start]", "7:00"); p.fill("input[name=rt_wd_1_end]", "9:00")
+nxt(p); print("OVERLAP:", p.url, errors(p)); print(vals())
+if not p.url.endswith("/4"):
+    p.get_by_role("button", name="Back").click(); p.wait_for_load_state("networkidle")
+# tiny window and 0:00-23:59
+p.fill("input[name=rt_wd_1_start]", "18:00"); p.fill("input[name=rt_wd_1_end]", "18:05")
+nxt(p); print("TINY:", p.url, errors(p))
+if not p.url.endswith("/4"):
+    p.get_by_role("button", name="Back").click(); p.wait_for_load_state("networkidle")
+p.fill("input[name=rt_we_0_start]", "0:00"); p.fill("input[name=rt_we_0_end]", "23:59")
+nxt(p); print("ALLDAY:", p.url, errors(p))
+if not p.url.endswith("/4"):
+    p.get_by_role("button", name="Back").click(); p.wait_for_load_state("networkidle")
+print(vals())
+p.fill("input[name=rt_wd_1_start]", "18:00"); p.fill("input[name=rt_wd_1_end]", "20:00")
+p.fill("input[name=rt_we_0_start]", "6:00"); p.fill("input[name=rt_we_0_end]", "11:00")
+p.fill("input[name=max_sessions_per_day]", "2")
+shot(p, "08-setup-step4-final")
+nxt(p)

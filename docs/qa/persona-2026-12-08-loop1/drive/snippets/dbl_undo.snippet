@@ -1,0 +1,12 @@
+def remove_day(d, labels):
+    p.goto(f"/week/2026-12-21?edit={d}#editor"); p.wait_for_load_state("networkidle")
+    for l in labels:
+        p.locator(f"label[for={l}]:visible").first.click()
+    p.locator("button:visible", has_text="Save for this week").click(); p.wait_for_load_state("networkidle")
+remove_day(4, ["w-0-removed", "w-1-removed"])
+remove_day(3, ["w-0-removed"])
+txt = p.locator("main").inner_text(); i = txt.find("Changes the app made"); print("BEFORE:", txt[i:i+500].replace("\n", " / "))
+u = p.get_by_role("button", name="Undo").first
+b = u.bounding_box(); p.mouse.dblclick(b["x"] + b["width"]/2, b["y"] + b["height"]/2)
+p.wait_for_load_state("networkidle"); p.wait_for_timeout(1500); p.goto("/week"); p.wait_for_load_state("networkidle")
+txt = p.locator("main").inner_text(); i = txt.find("Changes the app made"); print("AFTER DBL:", txt[i:i+500].replace("\n", " / "))

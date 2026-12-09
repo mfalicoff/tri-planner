@@ -1,0 +1,9 @@
+import time
+sec = p.locator("input[name=home_trainer]").locator("xpath=ancestor::section[1]")
+sec.locator("input[name=home_trainer]").uncheck()
+t = time.time(); sec.get_by_role("button", name="Save").click(); p.wait_for_load_state("networkidle"); print("SAVE", round(time.time()-t, 2), errors(p))
+p.goto("/week/2026-12-14"); p.wait_for_load_state("networkidle")
+cards = p.locator("main").inner_text()
+import re
+print("W2 rides:", [l for l in cards.split("\n") if "ride" in l.lower() or "Indoors" in l or "Outdoors" in l][:30])
+shot(p, "23-w2-no-trainer")

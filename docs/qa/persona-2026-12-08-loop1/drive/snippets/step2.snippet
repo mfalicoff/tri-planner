@@ -1,0 +1,12 @@
+for start, lo, hi in [("2026-12-08", "7", "5"), ("2026-12-08", "-1", "0"), ("2026-12-08", "0", "0"), ("2030-01-01", "5", "7"), ("2026-11-01", "5", "7")]:
+    p.fill("input[name=plan_start]", start); p.fill("input[name=min_hours]", lo); p.fill("input[name=max_hours]", hi)
+    p.wait_for_timeout(300)
+    hint = p.locator("main").inner_text().split("Training starts")[1][:160].replace("\n", " | ")
+    nxt(p)
+    print(start, lo, hi, "->", p.url, errors(p), "|HINT:", hint)
+    if not p.url.endswith("/2"):
+        p.go_back(); p.wait_for_load_state("networkidle")
+p.fill("input[name=plan_start]", "2026-12-08"); p.fill("input[name=min_hours]", "5"); p.fill("input[name=max_hours]", "7")
+p.wait_for_timeout(300)
+shot(p, "04-setup-step2-today")
+nxt(p)

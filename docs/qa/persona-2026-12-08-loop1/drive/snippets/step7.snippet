@@ -1,0 +1,7 @@
+p.fill("input[name=place]", "Ōtaki Beach")
+for wt in ["0", "-5", "500", "61"]:
+    p.fill("input[name=body_weight]", wt)
+    nxt(p); print(wt, p.url, errors(p))
+    if not p.url.endswith("/7"):
+        break
+print(p.locator("main").inner_text()[:2500])

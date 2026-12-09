@@ -1,0 +1,8 @@
+import os
+for w in os.environ["QA_WEEKS"].split():
+    p.goto(f"/week/{w}"); p.wait_for_load_state("networkidle")
+    print("==", p.locator("h1").first.inner_text(), "|", p.locator("main p").first.inner_text())
+    days = p.evaluate("""() => { const out = {}; document.querySelectorAll('td').forEach(td => { const d = td.dataset.drop ? td.dataset.drop.split('|')[0] : (td.cellIndex - 1);
+        td.querySelectorAll('.session').forEach(e => { (out[td.cellIndex] = out[td.cellIndex] || []).push((e.innerText||'').split('\\n').map(s=>s.trim()).filter(Boolean).slice(0,4).join(' ')) }) }); return out }""")
+    for k in sorted(days, key=int): print("  col", k, "; ".join(days[k]))
+    t = p.locator("main").inner_text(); i = t.find("Trade-offs"); print("  TRADE:", t[i+10:i+500].replace("\n", " / "))

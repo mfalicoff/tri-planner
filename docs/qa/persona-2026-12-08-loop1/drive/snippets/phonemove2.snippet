@@ -1,0 +1,23 @@
+import time
+p.locator('summary[aria-label="Menu for Endurance ride"]:visible').first.click(); p.wait_for_timeout(300)
+p.locator("[role=menuitem]:visible", has_text="Move").first.click(); p.wait_for_load_state("networkidle"); p.wait_for_timeout(400)
+m = p.locator("#move")
+m.get_by_text("Sun", exact=True).click(); p.wait_for_timeout(300)
+print(m.inner_text()[-500:])
+t = time.time(); m.get_by_role("button", name="Move into draft").click(); p.wait_for_load_state("networkidle"); print("MOVE", round(time.time()-t, 2), p.url)
+shot(p, "39-phone360-draft", full=True)
+a = p.get_by_role("link", name="Apply draft").first
+if not a.count(): a = p.get_by_role("button", name="Apply draft").first
+a.click(); p.wait_for_load_state("networkidle"); p.wait_for_timeout(300)
+t = time.time(); p.get_by_role("button", name="Apply").last.dblclick(); p.wait_for_load_state("networkidle"); print("APPLY", round(time.time()-t, 2), p.url, errors(p))
+txt = p.locator("main").inner_text(); i = txt.find("Changes the app made"); print(txt[i:i+600])
+# rapid triple-click Undo on the applied draft
+u = p.get_by_role("button", name="Undo").first
+for k in range(3):
+    try:
+        u.click(timeout=2000)
+    except Exception as e:
+        print("undo click", k, "failed", str(e)[:60])
+p.wait_for_load_state("networkidle"); p.wait_for_timeout(500)
+print("AFTER UNDO", p.url, errors(p))
+txt = p.locator("main").inner_text(); i = txt.find("Changes the app made"); print(txt[i:i+600])

@@ -1,0 +1,11 @@
+p.get_by_text("Add an activity").click()
+p.fill("input[name=act_new_name]", "Bouldering 🧗 (gym, arms)")
+p.select_option("select[name=act_new_day]", "4")
+p.fill("input[name=act_new_start]", "18:30")
+p.fill("input[name=act_new_minutes]", "90")
+p.uncheck("input[name=act_new_legs]")
+# double-submit the Add
+b = p.get_by_role("button", name="Add", exact=True)
+b.dblclick(); p.wait_for_load_state("networkidle")
+print(errors(p))
+print(p.evaluate("() => [...document.querySelectorAll('select[name$=_day]')].map(e=>e.name+'='+e.value).join(' ')"))
