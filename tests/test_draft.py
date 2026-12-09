@@ -694,7 +694,9 @@ def test_move_says_what_a_rule_across_days_costs_and_the_draft_names_the_rule(st
     # Thursday's full-body strength to Friday evening: Saturday's long run can't follow leg strength.
     _, found = drafts.target_list(store, week, TODAY, "s:strength-2")
     friday = next(t for t in found if t.ok and t.day == 4 and t.window.name == "Evening")
-    assert friday.cost == ["Saturday's long run would move: leg strength doesn't go the day before a long session"]
+    # The solver can find two equally good weeks, one with another session next to Friday that would move too, so
+    # the list is checked for the long run, not for its exact contents or order.
+    assert "Saturday's long run would move: leg strength doesn't go the day before a long session" in friday.cost
     drafts.move(store, week, TODAY, "s:strength-2", 4, "Evening", friday.slots[0].position)
     draft, schedule = drafts.current(store, week, TODAY)
     view = drafts.view(store.settings(), week, store.schedule(week.start), draft, schedule, set(), 2)
