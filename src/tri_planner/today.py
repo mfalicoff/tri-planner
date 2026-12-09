@@ -18,7 +18,7 @@ from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, fixed_week, week_windows
 from .races import race_pace
 from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, minute_of, times_of
-from .service import actuals_for, week_schedule
+from .service import actuals_for, season_with, week_schedule
 from .settings import DAY_FULL as DAY_NAMES_FULL
 from .settings import DAY_NAMES, Direction, Facility, Settings, TimeRange, Window, format_clock, window_at
 from .store import Store
@@ -443,7 +443,7 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         "tomorrow_events": [],
         "tomorrow_commute": None,
         "tomorrow_monday": monday_of(today + timedelta(days=1)),
-        "first_day": weeks[0].start,
+        "first_day": weeks[0].first_date,
         "race_date": settings.race_date,
         "made_easy": False,
         "during_what": "training",
@@ -963,7 +963,8 @@ def session_view(
     """Everything the session details page shows, or None when the week has no such session. ``edit_log``: Change
     opened the log form on a logged session."""
     settings = store.settings()
-    week = week_for(settings, monday)
+    found = season_with(store, monday)  # this season's week, or a finished season's
+    week = next((w for w in found[1] if w.start == monday), None) if found else None
     if week is None:
         return None
     schedule = week_schedule(store, week, today, now)

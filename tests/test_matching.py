@@ -224,6 +224,10 @@ def test_week_and_season_pages_show_planned_against_done(tmp_path):
     app = create_app(tmp_path / "t.db", today=lambda: today)
     with TestClient(app) as c:
         client = sign_in(c)
+        from tri_planner.service import ensure_solved
+
+        # planned ahead, from its Monday, as weeks are: a first solve on its Wednesday leaves Monday and Tuesday empty
+        ensure_solved(app.state.store, date(2027, 1, 4), through=date(2027, 1, 4))
         page = client.get("/week/2027-01-04").text
         assert "h done" not in page and "Missed" not in page  # no data source: no done or missed states
         store = app.state.store

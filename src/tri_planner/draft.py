@@ -416,7 +416,10 @@ def holds(store: Store, week: Week, today: date, schedule: Schedule, draft: Draf
     sessions |= {m.session for m in draft.moves if m.session} if draft else set()
     easier = [c for c in edits.active(ChangeKind.EASIER) if c.weekday is not None]
     sessions |= {c.session for c in easier}
-    return Holds(sessions, {c.weekday for c in easier if c.weekday >= first_open}, done | {c.session for c in easier})
+    # A test postponed for low readiness moves freely, but its day takes no hard session, as an eased one's doesn't.
+    postponed = [c for c in edits.active(ChangeKind.POSTPONE) if c.weekday is not None]
+    easy = {c.weekday for c in [*easier, *postponed] if c.weekday >= first_open}
+    return Holds(sessions, easy, done | {c.session for c in easier})
 
 
 def _same_kind(a: Session, b: Session) -> bool:
@@ -710,7 +713,8 @@ def _shown(store: Store, week: Week, today: date, draft_id: str | None, now: dat
 
 
 def first_open_day(week: Week, today: date) -> int:
-    return max(0, min(7, (today - week.start).days))
+    """The week's first day a session can move to: not one that is over, nor one before the plan starts."""
+    return max(week.first_day, min(7, (today - week.start).days))
 
 
 def done_sessions(store: Store, schedule: Schedule, today: date) -> set[str]:

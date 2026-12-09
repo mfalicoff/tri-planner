@@ -18,6 +18,7 @@ from .settings import Settings, SlotName, TimeRange, legacy_slot_times
 
 SCHEMA = """
 create table if not exists settings (id integer primary key check (id = 1), json text not null);
+create table if not exists past_seasons (race_date text primary key, json text not null);
 create table if not exists week_edits (week_start text primary key, json text not null);
 create table if not exists drafts (
     week_start text primary key,
@@ -375,6 +376,26 @@ class Store:
                 "insert into settings (id, json) values (1, ?) on conflict(id) do update set json = excluded.json",
                 (settings.model_dump_json(),),
             )
+
+    # Finished seasons: the settings each was planned with, its finished weeks included, by its race date
+    # (`service.next_season`). Their solved weeks stay in `schedules`.
+
+    def past_seasons(self) -> list[Settings]:
+        """Every finished season, oldest first."""
+        rows = self.db.execute("select json from past_seasons order by race_date").fetchall()
+        return [Settings.model_validate_json(r[0]) for r in rows]
+
+    def save_past_season(self, settings: Settings) -> None:
+        with self.db:
+            self.db.execute(
+                "insert into past_seasons (race_date, json) values (?, ?) "
+                "on conflict(race_date) do update set json = excluded.json",
+                (settings.race_date.isoformat(), settings.model_dump_json()),
+            )
+
+    def delete_past_season(self, race_date: date) -> None:
+        with self.db:
+            self.db.execute("delete from past_seasons where race_date = ?", (race_date.isoformat(),))
 
     def has_settings(self) -> bool:
         return self.db.execute("select 1 from settings where id = 1").fetchone() is not None

@@ -208,7 +208,8 @@ def test_a_done_session_compares_planned_and_done(tmp_path):
     store = app.state.store
     yesterday = today - timedelta(days=1)
     week = week_for(store.settings(), monday_of(today))
-    schedule = week_schedule(store, week, today)
+    # Planned ahead, from its Monday, as weeks are: a first solve on its Wednesday leaves Monday and Tuesday empty.
+    schedule = week_schedule(store, week, week.start)
     p = next(p for p in schedule.placements if p.day == yesterday.weekday() and p.session.sport is not Sport.BRICK)
     start = datetime(yesterday.year, yesterday.month, yesterday.day, 7, 0, tzinfo=store.settings().zone())
     sport = p.session.sport.value

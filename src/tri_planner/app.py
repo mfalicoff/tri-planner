@@ -64,10 +64,12 @@ from .plan import (
     monday_of,
     next_monday,
     next_test_week,
+    own_starting_hours,
     phase_lengths,
     phase_notes,
     season,
-    week_for,
+    started_weeks,
+    starting_hours,
 )
 from .planner import (
     AWAY_LABELS,
@@ -123,7 +125,9 @@ from .service import (
     after_week_edit,
     done_minutes_by_week,
     ensure_solved,
+    next_season,
     save_and_replan,
+    season_with,
     undo,
     unmeasured_reason,
     week_schedule,
@@ -250,7 +254,9 @@ def create_app(
         return RedirectResponse("/week", status_code=303)
 
     def plan_week_of(monday: date) -> Week:
-        week = week_for(store.settings(), monday)
+        """The week starting ``monday``, of this season or a finished one (`service.season_with`)."""
+        found = season_with(store, monday)
+        week = next((w for w in found[1] if w.start == monday), None) if found else None
         if week is None:
             raise NotInPlan
         return week
@@ -410,10 +416,15 @@ def create_app(
         return RedirectResponse(f"/session/{monday.isoformat()}/{session_id}{query}", status_code=303)
 
     @app.get("/season", response_class=HTMLResponse)
-    def season_page(request: Request):
+    def season_page(request: Request, race: date | None = None):
+        """This season, or with ``race`` the finished season that ended with that race (`service.next_season`)."""
         if redirect := to_setup():
             return redirect
-        settings = store.settings()
+        current = store.settings()
+        past = store.past_seasons()
+        settings = next((p for p in past if p.race_date == race), current) if race is not None else current
+        if race is not None and settings is current:
+            return RedirectResponse("/season", status_code=303)
         weeks = season(settings)
         ensure_solved(store, today(), now=runner.now())
         solved = store.schedules()
@@ -480,6 +491,9 @@ def create_app(
                 "estimate": race_estimate(settings, race_type(settings), weeks, now),
                 "start_note": starting_note(settings, weeks),
                 "phase_notes": phase_notes(settings, weeks),
+                # The other seasons, newest first: this one from a finished one, and every finished one.
+                "this_season": current if settings is not current else None,
+                "past_seasons": [p for p in reversed(past) if p is not settings],
             },
         )
 
@@ -519,7 +533,8 @@ def create_app(
                 # A trip rarely keeps the home routine: a new away starts with the usual windows removed.
                 for r in editor["rows"]:
                     r["removed"] = r["removed"] or r["usual"] is not None
-        weeks = season(settings)
+        found = season_with(store, monday)
+        weeks = found[1] if found else season(settings)
         dates = [monday + timedelta(days=d) for d in range(7)]
         forecast = weather.current_forecast(store, settings, runner.now())
         planned = not (is_past(week, today()) and store.schedule(monday) is None)
@@ -547,7 +562,14 @@ def create_app(
                     weather.day_forecast(settings, forecast, d, windows[i]) if d >= today() else None
                     for i, d in enumerate(dates)
                 ],
-                "changes": adaptation.rows(week, schedule, edits, weather.reason_icon, settings.strength_fixed),
+                "changes": adaptation.rows(
+                    week,
+                    schedule,
+                    edits,
+                    weather.reason_icon,
+                    settings.strength_fixed,
+                    adaptation.postponed_later(week, schedule, edits, weeks, store.edits(monday + timedelta(days=7))),
+                ),
                 # The week's target after the hours rules' changes, for the header.
                 "target_hours": adjusted_week(week, edits).hours,
                 "window_changes": window_changes(settings, monday, edits, schedule),
@@ -567,8 +589,9 @@ def create_app(
                 "activities_changed": edits.activities is not None,
                 "activities": settings.activities,
                 "blocked": edits.blocked,
-                "prev": monday - timedelta(days=7) if monday > weeks[0].start else None,
-                "next": monday + timedelta(days=7) if monday < weeks[-1].start else None,
+                # Across seasons: the first week of one follows the last of the season before.
+                "prev": monday - timedelta(days=7) if season_with(store, monday - timedelta(days=7)) else None,
+                "next": monday + timedelta(days=7) if season_with(store, monday + timedelta(days=7)) else None,
                 "today": today(),
                 "moved_indoors": lambda p: moved_indoors(settings, schedule, p),
                 "is_placement": lambda x: isinstance(x, Placement),
@@ -1062,6 +1085,7 @@ def create_app(
         health_token: str | None = None,
     ):
         replanned = request.query_params.get("replanned") != "0"
+        new_season = request.query_params.get("season") == "new"
         token = health_tokens.shown(store, health_token, runner.now()) if health_token else None
         section = request.query_params.get("section")
         response = render_settings(
@@ -1075,6 +1099,7 @@ def create_app(
             deleted=deleted,
             replanned=replanned,
             saved_section=section if section in SAVE_SECTIONS else None,
+            new_season=new_season,
         )
         if token:
             response.headers["Cache-Control"] = "no-store"
@@ -1093,6 +1118,7 @@ def create_app(
         problem: form_refill.Problem | None = None,
         replanned: bool = True,
         saved_section: str | None = None,
+        new_season: bool = False,
     ):
         """The Settings page. With `posted` (a rejected save), the page shows what was posted, nothing saved, with
         the error next to its field (`form_refill`)."""
@@ -1112,6 +1138,7 @@ def create_app(
                 "limits": (MIN_WEEKS, MAX_WEEKS),
                 "format_goal": format_goal,
                 "saved": saved,
+                "new_season": new_season_text(settings) if new_season and saved else None,
                 "replanned": replanned,
                 "saved_section": saved_section,
                 "save_sections": SAVE_SECTIONS,
@@ -1225,8 +1252,11 @@ def create_app(
         current = store.settings()
         try:
             settings = settings_from_form(current, form, geocode, today())
-            # Finished weeks stay as they were; the plan changes from the current week on.
-            settings = keep_finished_weeks(current, settings, today(), store.schedules().keys())
+            # A race after the one that is over starts a new season; the finished one stays readable.
+            settings, finished_season = next_season(store, current, settings, today())
+            if finished_season is None:
+                # Finished weeks stay as they were; the plan changes from the current week on.
+                settings = keep_finished_weeks(current, settings, today(), store.schedules().keys())
             settings = with_starting_volume(store, current, settings, today())
             season(settings)
         except Rejected as e:
@@ -1243,6 +1273,9 @@ def create_app(
         except NotApplied:
             problem = form_refill.Problem(NOT_APPLIED, section=section if section in SAVE_SECTIONS else "training")
             return render_settings(request, error=NOT_APPLIED, posted=form, problem=problem)
+        if finished_season is not None:
+            store.save_past_season(finished_season)
+            return RedirectResponse("/settings?saved=true&season=new", status_code=303)
         # Back to the section whose Save was pressed, its Saved message beside that Save (focus starts there).
         to = f"&section={section}#{section}" if section in SAVE_SECTIONS else ""
         return RedirectResponse(f"/settings?saved=true{'' if n else '&replanned=0'}{to}", status_code=303)
@@ -2073,6 +2106,23 @@ def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str
     }
 
 
+def new_season_text(settings: Settings) -> str:
+    """What a save that started a new season did: "Saved. A new season starts Monday, June 14: 2 recovery weeks after
+    Lakeshore 70.3, then 17 weeks counted back from Monsoon Olympic. The finished season stays on the Season page."
+    """
+    weeks = season(settings)
+    after = sum(1 for w in weeks if w.after_race)
+    text = f"Saved. A new season starts {settings.plan_start:%A, %B %-d}"
+    if after and settings.post_race is not None:
+        name = settings.post_race.race_name or "your race"
+        text += f": {after} recovery {'week' if after == 1 else 'weeks'} after {name}, then"
+    else:
+        text += ":"
+    rest = len(weeks) - after
+    text += f" {rest} {'week' if rest == 1 else 'weeks'} counted back from {settings.race_name or 'your race'}."
+    return text + " The finished season stays on the Season page."
+
+
 def starting_hint(store: Store, settings: Settings, today: date) -> str:
     """Settings' line under Starting fitness: which figure the plan uses, the athlete's own or the measured one (with
     the week it applies from, if the plan had already started), the measured figure or why there is none
@@ -2083,6 +2133,12 @@ def starting_hint(store: Store, settings: Settings, today: date) -> str:
     else:
         measured = f"Measured from your synced training: {volume.hours:g} h a week"
         measured += f", {volume.other_hours:g} h of it other cardio at a reduced weight." if volume.other_hours else "."
+    if override is not None and own_starting_hours(settings) is None:
+        # Set once weeks are finished: they, not the figure, are where the plan goes on from (`plan.season`).
+        return (
+            f"Your own figure, {override:g} h a week, only counts before the plan's first week is over: your finished "
+            f"weeks set where it goes from here. {measured}"
+        )
     if override is not None:
         return (
             f"The plan starts from your own figure, {override:g} h a week. {measured} "
@@ -2108,11 +2164,25 @@ def starting_note(settings: Settings, weeks: list) -> str | None:
     first = next((w for w in weeks if w.start not in finished and (open_from is None or w.start >= open_from)), None)
     if first is None:
         return None
-    if override is not None:
+    ignored = override is not None and own_starting_hours(settings) is None
+    if ignored:
+        # Set once weeks were finished: the plan goes on from them (or from a figure measured after it started).
+        override = None
+        note = (
+            f"Your own starting figure in Settings ({settings.starting_hours_override:g} h a week) only counts before "
+            "the plan's first week is over: your finished weeks set where it goes from here."
+        )
+        if volume is None:
+            start = starting_hours(settings, started_weeks(settings))
+        else:
+            note += f" Your synced training measured {volume.hours:g} h a week."
+            start = volume.hours
+    elif override is not None:
         note = f"The plan starts from the {override:g} h a week you set in Settings"
         note += f"; your synced training measured {volume.hours:g} h." if volume is not None else "."
         start = override
     else:
+        assert volume is not None
         note = (
             f"The plan starts from your recent training: {volume.hours:g} h a week over the last {volume.weeks} weeks"
         )

@@ -294,7 +294,8 @@ def test_settings_offer_the_synced_test_results_and_use_them(tmp_path):
         sign_in(client)
         store: Store = client.app.state.store
         store.save_settings(store.settings().model_copy(update=ATHLETE | {"thresholds_updated": date(2026, 12, 18)}))
-        ensure_solved(store, today, through=test_week)
+        # Planned ahead, from its Monday, as weeks are: a first solve on its Saturday leaves the days before empty.
+        ensure_solved(store, test_week, through=test_week)
         schedule = store.schedule(test_week)
         bike = next(p for p in schedule.placements if p.session.name == TESTS[Sport.BIKE])
         start = datetime.combine(test_week + timedelta(days=bike.day), bike.start)

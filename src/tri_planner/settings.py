@@ -832,6 +832,19 @@ class FinishedWeek(BaseModel):
     phase: str
     hours: float
     recovery: bool = False
+    # Its days in the plan: fewer than 7 in a first week that started after its Monday, whose hours stand for a whole
+    # week of `hours * 7 / days` where the plan ramps on from it.
+    days: int = Field(default=7, ge=1, le=7)
+
+
+class PostRace(BaseModel):
+    """The race that ended the season before this one: the weeks after it are easy recovery weeks without tests
+    (`plan.season`)."""
+
+    race_name: str = ""
+    race_date: date
+    # Recovery weeks after it: 1 after a sprint or Olympic, 2 after a 70.3 or longer (`plan.recovery_weeks_after`).
+    weeks: int = Field(default=1, ge=0, le=2)
 
 
 class StartingVolume(BaseModel):
@@ -943,6 +956,9 @@ class Settings(BaseModel):
     sweat_test: SweatTest | None = None
     # Weeks that were over when the plan last changed, kept as they were, oldest first.
     finished_weeks: list[FinishedWeek] = Field(default_factory=list)
+    # The race the season before this one ended with, when this season follows it (`service.next_season`): the
+    # season's first weeks are recovery after it.
+    post_race: PostRace | None = None
     # Recent training when the plan was made or its dates changed; None without synced history (`service`).
     starting_volume: StartingVolume | None = None
     # The athlete's own starting figure in hours a week, for someone fitter than their synced history shows. The plan

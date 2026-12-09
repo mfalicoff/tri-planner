@@ -57,6 +57,7 @@ TABLES: dict[str, Table] = {
     "jobs": Table(),  # what ran and whether it worked
     "watch_workouts": Table(),  # workouts sent to the watch: event ids and when, never the key
     "session_logs": Table(),  # sessions logged by hand: done or skipped, the minutes and the effort
+    "past_seasons": Table(),  # finished seasons: the settings each was planned with, its finished weeks included
     # Secrets: only that they are set
     "auth": Table(secret=True),
     "secrets": Table(secret=True, name_column="name"),
