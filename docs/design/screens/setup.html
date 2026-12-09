@@ -42,6 +42,8 @@
   .summary-list li { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
   .summary-list li:first-child { border-top: 0; padding-top: 0; }
   .summary-list .k { font-size: var(--text-xs); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  /* An other activity that counts as a sport: the badge in the sport's colours. */
+  .badge-sport { color: var(--c-ink); background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
 </style>
 </head>
 <body>
@@ -204,6 +206,39 @@
       </div>
       <div class="activity">
         <div class="spread"><span class="strong">Hockey practice</span><span class="cluster"><span class="badge badge-moderate">Moderate</span><span class="badge">Thu 20:00</span><button class="btn btn-sm btn-quiet">Edit</button></span></div>
+      </div>
+      <div><button class="btn btn-sm"><i class="i i-plus"></i>Add an activity</button></div>
+      <p class="hint small muted">None? Skip this step.</p>
+  </div>
+</main>
+<footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
+</div>
+</section>
+
+<section class="state" data-state="step-6-sport" data-title="Setup step 6: a club ride that counts as riding, and a swim squad">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span></div>
+  <p class="eyebrow">Step 6 of 7 · Other activities</p>
+  <h1>What else is in your week?</h1>
+  <p class="lead">Sports, games or fixed commitments. The plan works around them and counts hard ones as hard days.</p>
+  <div class="card">
+      <div class="activity">
+        <div class="spread"><span class="strong">Club ride</span><button class="btn btn-sm btn-quiet"><i class="i i-trash"></i>Remove</button></div>
+        <div class="form-grid">
+          <div class="field"><span class="label">Intensity</span><div class="seg"><span>Easy</span><span>Moderate</span><span aria-checked="true">Hard</span></div></div>
+          <div class="field"><span class="label">Usual time</span><div class="input-group"><select class="select" style="width: auto"><option>Saturday</option></select><input class="input short" value="6:00"><span class="input-group"><input class="input short" value="180"><span class="unit">min</span></span></div></div>
+        </div>
+        <div class="field">
+          <span class="label">Counts as</span>
+          <div class="seg" role="radiogroup"><span>Nothing</span><span>Swim</span><span aria-checked="true">Bike</span><span>Run</span></div>
+          <span class="hint">A ride at its length and intensity: it counts toward the week's riding, and the plan's other rides fit around it.</span>
+        </div>
+        <div class="switch-row"><span>Tires the legs</span><span class="switch" aria-checked="true"></span></div>
+      </div>
+      <div class="activity">
+        <div class="spread"><span class="strong">Masters swim squad</span><span class="cluster"><span class="badge badge-sport s-swim"><i class="i i-swim"></i>Swim</span><span class="badge badge-moderate">Moderate</span><span class="badge">Tue, Thu 5:30</span><button class="btn btn-sm btn-quiet">Edit</button></span></div>
       </div>
       <div><button class="btn btn-sm"><i class="i i-plus"></i>Add an activity</button></div>
       <p class="hint small muted">None? Skip this step.</p>

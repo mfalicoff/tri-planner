@@ -89,6 +89,8 @@
   /* Opening hours typed as text, with day names when a place is open some days only. */
   .table .input.hours { width: 100%; min-width: 9em; }
   .input-group .input.hours { width: 11em; min-width: 0; }
+  /* An other activity that counts as a sport: the badge in the sport's colours. */
+  .badge-sport { color: var(--c-ink); background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
 </style>
 </head>
 <body>
@@ -792,7 +794,80 @@
 </div>
 </section>
 
-<script>
+<section class="state" data-state="other-sport" data-title="Other activities that count as riding or swimming: a club ride and a swim squad">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-current="page" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Settings</h1>
+      <p>Changing a setting re-plans the weeks not done yet. Finished weeks stay as they were.</p>
+    </div>
+    <div class="cluster"><a class="btn btn-sm" href="setup.html"><i class="i i-refresh"></i>Run setup again</a><a class="btn btn-sm btn-quiet" href="sign-in.html">Sign out</a></div>
+  </div>
+
+  <div class="settings-layout">
+    <nav class="side-nav" aria-label="Settings sections">
+      <ul>
+        <li class="group">Plan</li>
+        <li><a href="#race">Race</a></li>
+        <li><a href="#training">Hours and sports</a></li>
+        <li><a href="#thresholds">Thresholds and zones</a></li>
+        <li><a href="#strength">Strength</a></li>
+        <li class="group">Your week</li>
+        <li><a href="#routine">Weekly routine</a></li>
+        <li><a href="#facilities">Facilities and equipment</a></li>
+        <li><a href="#other" aria-current="true">Other activities</a></li>
+        <li><a href="#location">Location and units</a></li>
+        <li class="group">Data</li>
+        <li><a href="#sources">Data sources</a></li>
+        <li><a href="#sync">Sync status</a></li>
+        <li><a href="#rules">Rules (Advanced)</a></li>
+        <li><a href="#data">Export and delete</a></li>
+      </ul>
+    </nav>
+
+    <div class="stack">
+      <section class="card set" id="other-sport" aria-labelledby="ots-h">
+        <div class="card-head"><h2 id="ots-h">Other activities</h2><button class="btn btn-sm"><i class="i i-plus"></i>Add</button></div>
+        <p class="small muted" style="margin-bottom: var(--s3)">Sports and commitments the week is planned around. Hard ones count as hard days.</p>
+        <div class="activity">
+          <div class="spread"><span class="strong">Club ride</span><button class="btn btn-sm btn-quiet"><i class="i i-x"></i>Close</button></div>
+          <div class="form-grid">
+            <div class="field"><span class="label">Name</span><input class="input" value="Club ride"></div>
+            <div class="field"><span class="label">Intensity</span><div class="seg"><span>Easy</span><span>Moderate</span><span aria-checked="true">Hard</span></div></div>
+            <div class="field"><span class="label">Usual length</span><div class="input-group"><input class="input short" value="180"><span class="unit">min</span></div></div>
+            <div class="field"><span class="label">Usual times</span><div class="input-group"><select class="select" style="width: auto"><option>Saturday</option></select><input class="input short" value="6:00"></div></div>
+          </div>
+          <div class="field">
+            <span class="label">Counts as</span>
+            <div class="seg" role="radiogroup"><span>Nothing</span><span>Swim</span><span aria-checked="true">Bike</span><span>Run</span></div>
+            <span class="hint">A ride at its length and intensity: it counts toward the week's riding, and the plan's other rides fit around it. A ride as long as the week's long ride counts as the long ride.</span>
+          </div>
+          <div class="switch-row"><span>Tires the legs</span><span class="switch" aria-checked="true"></span></div>
+          <div><button class="btn btn-sm btn-quiet"><i class="i i-trash"></i>Delete this activity</button></div>
+        </div>
+        <div class="activity">
+          <div class="spread"><span class="strong">Masters swim squad</span><button class="btn btn-sm btn-quiet"><i class="i i-edit"></i>Edit</button></div>
+          <div class="cluster"><span class="badge badge-sport s-swim"><i class="i i-swim"></i>Counts as a swim</span><span class="badge badge-moderate">Moderate</span><span class="badge">75 min</span><span class="muted small">Tuesday 5:30, Thursday 5:30</span></div>
+        </div>
+        <div class="activity">
+          <div class="spread"><span class="strong">Hockey game</span><button class="btn btn-sm btn-quiet"><i class="i i-edit"></i>Edit</button></div>
+          <div class="cluster"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge">Loads legs</span><span class="badge">90 min</span><span class="muted small">Wednesday 19:30</span></div>
+        </div>
+        <div class="set-foot"><button class="btn btn-primary btn-sm">Save</button></div>
+      </section>
+ <script>
   // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
   const only = new URLSearchParams(location.search).get("state");
   if (only) {
