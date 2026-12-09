@@ -527,9 +527,9 @@ def to_target(
     lengths) stays, and Trade-offs says so.
 
     With ``drop`` (a test or recovery week, which must stay light), a week still more than `OVER_LEEWAY` over drops
-    whole sessions that aren't tests, never a sport's last one: each time the one whose minutes come nearest what is
-    over (the less important of two as near), saying so under Trade-offs (docs/training-science.md, "Recovery and
-    test weeks").
+    whole sessions that are neither tests nor the long run (every week keeps one), never a sport's last one: each
+    time the one whose minutes come nearest what is over (the less important of two as near), saying so under
+    Trade-offs (docs/training-science.md, "Test weeks").
     """
     goal = int(round(target / 5) * 5)
     minutes = {s.id: s.minutes for s in sessions}
@@ -557,6 +557,7 @@ def to_target(
             s
             for s in kept
             if not s.test
+            and not (s.long and s.sport is Sport.RUN)
             and abs(diff - minutes[s.id]) < diff
             and all(any(sp in _sports(o) for o in kept if o is not s) for sp in _sports(s))
         ]

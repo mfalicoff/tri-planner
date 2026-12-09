@@ -60,7 +60,12 @@ def test_test_and_recovery_weeks_stay_within_their_hours_and_lighter_than_the_we
     for week in weeks:
         if not (week.test or week.recovery) or week.race_week:
             continue
-        assert totals[week.index] <= week.hours * 60 + OVER_LEEWAY, week.number
+        sessions = sessions_for(settings, week)
+        if totals[week.index] > week.hours * 60 + OVER_LEEWAY:
+            # Only the tests and the long run alone run over (a 3-hour test week): Trade-offs says by how much.
+            firm = [x for x in sessions if x.endurance and (x.test or (x.long and x.sport is Sport.RUN))]
+            assert endurance(firm) > week.hours * 60 - 30, week.number
+            assert any("min over its" in x.trade_off for x in sessions), week.number
         if week.recovery:
             around = [totals[i] for i in (week.index - 1, week.index + 1) if i in totals and not weeks[i].race_week]
             assert all(totals[week.index] < t for t in around), week.number
@@ -93,13 +98,8 @@ def test_to_target_drops_the_session_nearest_whats_over_never_a_test_or_a_sports
         "ride",
         "swim",
     }
-    # For 200, the long run (50 min) is nearer: the brick still runs.
-    assert {s.id for s in to_target([test, long, swim, brick, ride], 200, drop=True)} == {
-        "test",
-        "brick",
-        "ride",
-        "swim",
-    }
+    # The long run never goes, even when its minutes are nearest what is over (every week keeps one).
+    assert "long" in {s.id for s in to_target([test, long, swim, ride], 130, drop=True)}
     # Without `drop` (a loading week), nothing goes.
     assert len(to_target([test, long, swim, brick, ride], 190)) == 5
     # The swim is the only swim: it stays, whatever is over.

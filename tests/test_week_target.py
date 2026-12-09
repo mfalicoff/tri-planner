@@ -27,8 +27,15 @@ def test_every_week_adds_up_to_its_target_or_says_why(race, hours):
         total = endurance_minutes(sessions)
         assert total >= target or week.recovery or week.test, (race, hours, week.number)
         if week.test or week.recovery:
-            # A test or recovery week stays light: close to its hours, whole sessions dropped when needed.
-            assert total <= target + OVER_LEEWAY, (race, hours, week.number)
+            # A test or recovery week stays light: close to its hours, whole sessions dropped when needed. Only its
+            # tests, its long run and each sport's last session keep it further over.
+            if total > target + OVER_LEEWAY:
+                kept = [x for x in sessions if x.endurance and not x.test and not (x.long and x.sport is Sport.RUN)]
+                assert all(sum(y.sport is x.sport for y in sessions if y.endurance) == 1 for x in kept), (
+                    race,
+                    hours,
+                    week.number,
+                )
             if total < target and not week.recovery:
                 assert any("No " in x.trade_off and "stays within" in x.trade_off for x in sessions)
         if total > target:
