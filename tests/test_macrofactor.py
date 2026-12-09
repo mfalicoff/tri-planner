@@ -387,3 +387,30 @@ def test_upload_shows_why_a_file_was_refused(client):
 def test_settings_without_an_import(client):
     page = client.get("/settings").text
     assert 'id="macrofactor"' in page and "Last import" not in page and "Not imported" not in page
+
+
+def test_import_skips_values_no_person_can_have_and_future_days(store):
+    future = date(2027, 12, 8)
+    hi.save_days(store, [hi.NutritionDay("macrofactor", future, weight_kg=60.0)], {future: {"weight_kg"}})
+    days = [
+        # 0 lb and 9999 lb weights, negative-free but absurd calories, sane protein.
+        (D1, 2900, 0.0, 9999.0, 1e308, 150, 70, 300, 9000),
+        (D2, 2800, 165.1, 165.0, 2500, 140, None, 290, None),
+        (date(2027, 2, 20), 2800, 165.0, 165.0, 2500, 140, 70, 290, 8000),  # after today
+    ]
+    last = mf.save(store, mf.read_file(workbook(days, [])), TZ, today=date(2027, 2, 16))
+    stored = {d.day: d for d in hi.nutrition_days(store, "macrofactor")}
+    assert list(stored) == [D1, D2]  # the day after today, and the one an earlier import stored, are gone
+    assert (stored[D1].weight_kg, stored[D1].trend_weight_kg, stored[D1].calories_kcal) == (None, None, None)
+    assert stored[D1].protein_g == 150 and stored[D2].weight_kg == pytest.approx(165.0 * LB, abs=0.01)
+    assert last.days == 2 and last.skipped == 3 + 8  # three on D1, every value of the later day
+    assert mf.last_import(store).skipped == last.skipped
+
+
+def test_upload_says_how_many_values_it_skipped(client):
+    days = [(D1, 2900, 165.0, 9999.0, 2600, 150, 70, 300, 9000), (D2, 2800, 165.1, None, 2500, 140, None, 290, None)]
+    data = workbook(days, LEG_DAY)
+    r = client.post("/settings/macrofactor/import", files={"file": ("export.xlsx", data, "application/octet-stream")})
+    assert "Imported 1 workout and 2 days of nutrition. Skipped 1 value no person can have, or dated after today." in (
+        r.text
+    )

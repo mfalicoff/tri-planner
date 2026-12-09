@@ -196,8 +196,9 @@ that posts Apple Health data to a URL. Tri Planner uses it for daily calories, c
 weight (from MacroFactor or any app that writes them to Apple Health). It is optional.
 
 1. In Tri Planner, open **Settings → Data sources → Apple Health**. Copy the **URL** (`https://<your
-   host>/api/health`) and press **Create token**. Copy the token now: it is shown once, and afterwards only its
-   last 4 characters.
+   host>/api/health`) and press **Create token**. Copy the token now: it shows for a few minutes, and afterwards
+   only its last 4 characters. A double-click or a reload doesn't make another token: the one shown is the one in
+   force.
 2. In Health Auto Export, add a **REST API** automation:
    - URL: the one you copied. It must be reachable from the phone (see
      [Reaching it from your phone](#reaching-it-from-your-phone));
@@ -210,7 +211,9 @@ weight (from MacroFactor or any app that writes them to Apple Health). It is opt
 3. Once data arrives, the row shows **Receiving** and "Last data" with the time.
 
 iOS lets apps read Health data only while the phone is unlocked, so exports arrive when you use the phone.
-Kilojoules, pounds and milligrams are converted. A wrong or missing token gets `401`. **New token** stops the
+Kilojoules, pounds and milligrams are converted. A wrong or missing token gets `401`. Values no person can have
+(a body weight outside the 20–300 kg Settings accepts, negative or absurd calories and macros) and days after today
+are skipped, and the answer counts them: `{"days": 3, "skipped": 1}`. **New token** stops the
 old one; only the token's SHA-256 hash is stored, so the server secret isn't involved.
 
 ## MacroFactor and other strength logs
@@ -219,7 +222,8 @@ Under **Settings → Data sources → MacroFactor export**, upload MacroFactor's
 workouts with their sets (matched to the day's planned strength session, and counted toward training load whether
 planned or not), leg sets and volume per day from the muscle-group sheets, and each day's expenditure estimate,
 trend weight, scale weight, intake and steps. Importing an export that overlaps an earlier one replaces the
-overlapping days. Units come from the column headers and are stored in metric; warm-up sets don't count.
+overlapping days. Units come from the column headers and are stored in metric; warm-up sets don't count. Values
+no person can have, and days after today, are skipped, and the import says how many.
 
 When a day has values from both MacroFactor and Apple Health, MacroFactor's are used and the day is counted once.
 When a watch also recorded the workout, the watch's activity is kept for matching and load, and the import's sets

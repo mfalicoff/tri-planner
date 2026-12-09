@@ -16,7 +16,8 @@ the training's demands.
   otherwise a resting estimate (with daily living) plus the training calories of synced activities.
 - **Energy availability**, only with a body-fat percentage: (intake − training energy) per kg of fat-free mass.
   Under about 30 kcal/kg is a note, never a hard limit.
-- **Weight**: MacroFactor's trend weight when present, otherwise a 7-day average of the weigh-ins.
+- **Weight**: MacroFactor's trend weight when present, otherwise a 7-day average of the weigh-ins, leaving out
+  any more than 10% from their median (``OUTLIER_SHARE``). Never outside the body weights Settings accepts.
 
 ``page`` builds the Nutrition page (``docs/design/screens/nutrition.html``) and ``install`` adds its route.
 """
@@ -24,6 +25,7 @@ the training's demands.
 from __future__ import annotations
 
 import math
+import statistics
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -117,6 +119,10 @@ LOW_ENERGY_AVAILABILITY = 30
 
 # Weight: a 7-day average; a warning when the trend falls more than this share a week, two weeks running.
 TREND_DAYS = 7
+# A weigh-in further than this share from the median of its 7 days is left out of the average: a unit mix-up (pounds
+# entered as kilograms) or another person on the scale, not a change in the athlete. Day-to-day swings, water after a
+# long session included, stay within a few percent.
+OUTLIER_SHARE = 0.10
 FAST_LOSS_SHARE_PER_WEEK = 0.01
 FAST_LOSS_WEEKS = 2
 
@@ -404,7 +410,9 @@ def workout_note(minutes: int, weight_kg: float | None = None, settings: Setting
 def weight_trend(days: Iterable[NutritionDay]) -> dict[date, float]:
     """The trend weight per day: MacroFactor's where it sent one, otherwise the average of the last 7 days' weigh-ins.
 
-    A day gets a trend only when there is a weigh-in in the 7 days up to it.
+    A day gets a trend only when there is a weigh-in in the 7 days up to it. A weigh-in more than ``OUTLIER_SHARE``
+    from the median of those days is left out (`_without_outliers`); weights no person can have never reach here
+    (`health_import.daily`).
     """
     rows = sorted(days, key=lambda d: d.day)
     weighed = {d.day: d.weight_kg for d in rows if d.weight_kg is not None}
@@ -419,16 +427,30 @@ def weight_trend(days: Iterable[NutritionDay]) -> dict[date, float]:
         if day in given:
             trend[day] = given[day]
         else:
-            recent = [weighed[d] for d in (day - timedelta(days=i) for i in range(TREND_DAYS)) if d in weighed]
+            recent = _without_outliers(
+                [weighed[d] for d in (day - timedelta(days=i) for i in range(TREND_DAYS)) if d in weighed]
+            )
             if recent:
                 trend[day] = sum(recent) / len(recent)
         day += timedelta(days=1)
     return trend
 
 
+def _without_outliers(weights: list[float]) -> list[float]:
+    """The weigh-ins within ``OUTLIER_SHARE`` of their median."""
+    if len(weights) < 3:
+        return weights
+    middle = statistics.median(weights)
+    return [w for w in weights if abs(w - middle) <= OUTLIER_SHARE * middle]
+
+
 def current_weight(trend: Mapping[date, float], settings: Settings, today: date) -> float | None:
     """The weight targets use: the latest trend weight from the last 2 weeks, otherwise the one in Settings."""
-    recent = [d for d in trend if today - timedelta(days=RECENT_WEIGHT_DAYS) <= d <= today]
+    recent = [
+        d
+        for d in trend
+        if today - timedelta(days=RECENT_WEIGHT_DAYS) <= d <= today and health_import.plausible("weight_kg", trend[d])
+    ]
     if recent:
         return round(trend[max(recent)], 1)
     return settings.body_weight_kg
@@ -558,7 +580,7 @@ def low_intake(energy: Mapping[date, EnergyDay], last: date) -> LowIntake:
 
 def stale_since(rows: Iterable[NutritionDay], today: date) -> date | None:
     """The newest day with intake logged, when it is more than ``STALE_INTAKE_DAYS`` before today; else None."""
-    newest = max((r.day for r in rows if r.calories_kcal is not None), default=None)
+    newest = max((r.day for r in rows if r.calories_kcal is not None and r.day <= today), default=None)
     if newest is not None and newest < today - timedelta(days=STALE_INTAKE_DAYS):
         return newest
     return None
