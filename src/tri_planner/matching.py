@@ -31,7 +31,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 from itertools import permutations
 from typing import TYPE_CHECKING
@@ -151,21 +151,36 @@ def _richer(a: Activity) -> tuple[bool, bool, float]:
     return (a.avg_power is not None, a.avg_hr is not None, a.duration_s)
 
 
-def _has_legs(parent: Activity, activities: Sequence[Activity]) -> bool:
+def _near(by_day: dict[date, list[Activity]], a: Activity) -> list[Activity]:
+    """The activities that started the day before ``a`` (UTC) to the day after: all that can overlap it, as none
+    lasts a day."""
+    day = a.start.astimezone(UTC).date()
+    return [b for d in (-1, 0, 1) for b in by_day.get(day + timedelta(days=d), [])]
+
+
+def _by_day(activities: Sequence[Activity]) -> dict[date, list[Activity]]:
+    out: dict[date, list[Activity]] = defaultdict(list)
+    for a in activities:
+        out[a.start.astimezone(UTC).date()].append(a)
+    return out
+
+
+def _has_legs(parent: Activity, near: list[Activity]) -> bool:
     start, end = parent.start - LEG_SLACK, _end(parent) + LEG_SLACK
-    return any(a.sport in TRI_SPORTS and not is_multisport(a) and start <= a.start <= end for a in activities)
+    return any(a.sport in TRI_SPORTS and not is_multisport(a) and start <= a.start <= end for a in near)
 
 
 def distinct(activities: Sequence[Activity]) -> list[Activity]:
     """The activities with each piece of training once, in start order: a multisport activity whose swim, ride or run
     legs are there too is left out (its legs count), and of two activities of one sport that overlap (`SAME_TRAINING`)
     only the one with power, then heart rate, then the longer stays."""
-    legs = [a for a in activities if not (is_multisport(a) and _has_legs(a, activities))]
-    kept: list[Activity] = []
+    every = _by_day(activities)
+    legs = [a for a in activities if not (is_multisport(a) and _has_legs(a, _near(every, a)))]
+    kept: dict[date, list[Activity]] = defaultdict(list)
     for a in sorted(legs, key=_richer, reverse=True):
-        if not any(_same_training(a, k) for k in kept):
-            kept.append(a)
-    return sorted(kept, key=lambda a: a.start)
+        if not any(_same_training(a, k) for k in _near(kept, a)):
+            kept[a.start.astimezone(UTC).date()].append(a)
+    return sorted((a for day in kept.values() for a in day), key=lambda a: a.start)
 
 
 def counts_as_training(activity: Activity) -> bool:
