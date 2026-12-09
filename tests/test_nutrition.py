@@ -14,7 +14,7 @@ from tri_planner.app import create_app
 from tri_planner.plan import Intensity, season
 from tri_planner.planner import ChangeKind, Rule, WeekEdits, plan_week
 from tri_planner.service import ensure_solved
-from tri_planner.settings import Settings, SweatTest
+from tri_planner.settings import DistanceUnit, Settings, SweatTest
 from tri_planner.store import Activity, Store
 
 TODAY = date(2027, 2, 16)  # a Tuesday
@@ -569,3 +569,18 @@ def test_a_future_day_doesnt_hide_stale_intake():
         hi.NutritionDay("health-auto-export", TODAY + timedelta(days=365), calories_kcal=2400),
     ]
     assert n.stale_since(rows, TODAY) == TODAY - timedelta(days=20)
+
+
+def test_the_page_shows_body_weight_in_pounds_with_miles(client):
+    store = client.app.state.store
+    miles = {"body_weight_kg": 74.0, "distance_unit": DistanceUnit.MILES}
+    store.save_settings(store.settings().model_copy(update=miles))
+    r = client.get("/nutrition")
+    assert "With your weight from Settings (163.1 lb)" in r.text and " kg)" not in r.text
+    ensure_solved(store, TODAY)
+    add_days(store, "macrofactor", four_weeks(low_days=set()))
+    text = client.get("/nutrition").text
+    assert "<small>lb</small>" in text and " lb</text>" in text  # the 7-day weight, the chart's axis
+    assert "<small>kg</small>" not in text and " kg</" not in text
+    today = client.get("/").text
+    assert "at 163 lb</span>" in today  # Today's fuelling card

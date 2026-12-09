@@ -481,14 +481,36 @@ def reason_icon(reason: str | None) -> str:
 # Moves the weather made
 
 
-def describe_move(week_start: date, name: str, before: tuple[int, str], after: tuple[int, str], indoor: bool):
-    """ "Friday: Hill repeats moved indoors", or "Friday: Hill repeats moved to Saturday morning"."""
+def describe_move(
+    week_start: date,
+    name: str,
+    before: tuple,
+    after: tuple,
+    indoor: bool,
+    *,
+    run_outdoors: bool = False,
+) -> str:
+    """What a weather move did, from where the session was (day, window[, start]) to where it is now: "Friday: Hill
+    repeats moved indoors", "Sunday: Long run moved to 7:00" (the same window, still outdoors), or "Friday: Hill
+    repeats moved to Saturday morning". It says indoors only when the session is indoors now, and for a brick whose
+    run off the bike is outdoors (`Placement.run_outdoors`) that the run still is."""
     day_name = (week_start + timedelta(days=before[0])).strftime("%A")
-    if before == after:
-        return f"{day_name}: {name} moved indoors"
-    to_day = (week_start + timedelta(days=after[0])).strftime("%A")
-    where = f"{to_day} {after[1].lower()}".strip()
-    return f"{day_name}: {name} moved to {where}{', indoors' if indoor else ''}"
+    brick = indoor and run_outdoors
+    if tuple(before[:2]) == tuple(after[:2]):
+        moved = len(after) > 2 and len(before) > 2 and after[2] != before[2]
+        if indoor and not brick:
+            return f"{day_name}: {name} moved indoors" + (f" at {format_clock(after[2])}" if moved else "")
+        where = f"to {format_clock(after[2])}" if moved else ""
+    else:
+        to_day = (week_start + timedelta(days=after[0])).strftime("%A")
+        where = f"to {to_day} {after[1].lower()}".strip()
+    if brick:
+        if where:
+            return f"{day_name}: {name} moved {where}: ride indoors, run off the bike still outdoors"
+        return f"{day_name}: {name}: ride moved indoors, run off the bike still outdoors"
+    if not where:
+        return f"{day_name}: {name} moved"
+    return f"{day_name}: {name} moved {where}{', indoors' if indoor else ''}"
 
 
 def describe_commute_off(
@@ -524,14 +546,14 @@ def outdoor_crossed(settings: Settings, schedule, weather: dict, first_day: int,
     for p in schedule.placements:
         if not first_day <= p.day <= last_day:
             continue
-        # Commute legs are outdoors; the rest in a window only when it is.
-        parts = [part for part in p.parts if part.leg is not None or not p.indoor]
+        # Commute legs are outdoors; the rest in a window only when it is, and an indoor brick's run off the bike
+        # when that is (`Placement.outdoor_spans`).
+        spans = p.outdoor_spans
         bad = False
-        for part in parts:
-            start = part.start.hour * 60 + part.start.minute
-            now = span_weather(weather, p.day, start, start + part.minutes)
+        for start, end in spans:
+            now = span_weather(weather, p.day, start, end)
             bad |= now is not None and now.penalty > 0
-        if parts and bad != (p.weather_penalty > 0):
+        if spans and bad != (p.weather_penalty > 0):
             return True
     return False
 

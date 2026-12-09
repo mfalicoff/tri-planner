@@ -43,6 +43,7 @@ from .settings import (
     format_ranges,
     window_at,
 )
+from .workouts import brick_run
 
 SHORT_FACTOR = 0.8
 # Start times are multiples of this many minutes.
@@ -307,10 +308,28 @@ class Placement:
     was_legs: tuple[Leg, ...] = ()
     # Minutes taken off this session to make room for commute legs longer than another session of the sport.
     trimmed: int = 0
+    # An indoor brick whose run off the bike is outdoors: no treadmill, gym or track for it then
+    # (`brick_run_outdoors`). Its run meets the forecast; the ride is indoors.
+    run_outdoors: bool = False
 
     @property
     def end(self) -> time:
         return clock(minute_of(self.start) + self.minutes)
+
+    @property
+    def outdoor_spans(self) -> list[tuple[int, int]]:
+        """The minutes of the day (start, end) the session is outdoors: its commute legs, the part in a window when
+        it is outdoors, or an indoor brick's run off the bike when that is outdoors. Sports that are never outdoors
+        (swim, strength) have none."""
+        if self.session.sport not in (Sport.RUN, Sport.BIKE, Sport.BRICK):
+            return []
+        out = [(minute_of(leg.start), minute_of(leg.start) + leg.minutes) for leg in self.legs]
+        start, end = minute_of(self.start), minute_of(self.start) + self.minutes
+        if self.minutes and not self.indoor:
+            out.append((start, end))
+        elif self.minutes and self.run_outdoors:
+            out.append((end - brick_run(self.minutes), end))
+        return sorted(out)
 
     @property
     def total_minutes(self) -> int:
@@ -456,6 +475,9 @@ class ScheduleRequest:
     # there, with no weather or move penalty, even on a day that is over (a missed session put back). A place now
     # taken by a fixed event is ignored.
     kept: dict[str, Pin] = field(default_factory=dict)
+    # Kept sessions the forecast now puts outdoors over a limit (the evening re-plan, `service.weather_replan`): each
+    # may go indoors at its kept day and time instead, when it can, weighed against its weather penalty.
+    kept_indoors: set[str] = field(default_factory=set)
     # Sessions the athlete put somewhere in a draft week: soft pins. Anywhere else costs `DRAG_PIN`, so the solver
     # keeps each one where it was put (in that window, at that start time if it can) unless a hard rule stops it,
     # and moves the rest of the week around it. Every pin it can't keep gets a reason (`Schedule.not_kept`).
@@ -627,6 +649,30 @@ def session_ranges(
     return place_ranges(settings, day, span, s.sport, indoor, (away or {}).get(day), body_weight)
 
 
+def brick_run_outdoors(
+    settings: Settings,
+    away: dict[int, frozenset[str]] | None,
+    s: Session,
+    day: int,
+    start: int,
+    minutes: int,
+    indoor: bool,
+) -> bool:
+    """Whether an indoor brick's run off the bike (its last `workouts.brick_run` minutes from ``start``) is outdoors:
+    no home treadmill in its home training hours, no open gym or track, nor a treadmill on a day away. A brick is
+    indoors only when both its parts are."""
+    if s.sport is not Sport.BRICK or not indoor or not minutes:
+        return False
+    end = start + minutes
+    run = (end - brick_run(minutes), end)
+    ranges = place_ranges(
+        settings, day, TimeRange(start=clock(run[0]), end=clock(run[1])), Sport.RUN, True, (away or {}).get(day)
+    )
+    return not any(
+        minute_of(r.start) <= run[0] and (run[1] <= minute_of(r.end) or r.end == clock(run[1])) for r in ranges
+    )
+
+
 # A threshold test outdoors weighs the forecast's penalty this many times: a test in heat, wind or rain reads low and
 # sets every zone for the next block too easy (docs/training-science.md, Heat), so it goes to better hours or indoors
 # before any other session would.
@@ -708,6 +754,12 @@ def _window_options(
             own = 0
             if not indoor and light is not None and dark(light, st, st + minutes):
                 own += p.outdoors_after_dark
+            if brick_run_outdoors(settings, req.away, s, day, st, minutes, indoor):
+                # The run off an indoor ride is outdoors: it meets the forecast and the dark.
+                run = (st + minutes - brick_run(minutes), st + minutes)
+                pen = span_penalty(req.weather, day, *run)
+                if light is not None and dark(light, *run):
+                    own += p.outdoors_after_dark
             if s.long and st >= LATE:
                 own += p.long_late
             key = (pen, own)
@@ -938,6 +990,21 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 kept.day == req.first_open_day and minute_of(kept.start) < req.opens
             )
             if there or over:
+                # Indoors at the kept day and time, when the weather forces it and it can (`kept_indoors`).
+                inside = [
+                    replace(o, starts=(at,))
+                    for o in options[first:]
+                    if s.id in req.kept_indoors
+                    and not over
+                    and not kept.legs
+                    and not kept.indoor
+                    and (o.day, o.window) == kept.place
+                    and o.indoor
+                    and not o.shortened
+                    and not o.legs
+                    and at in o.starts
+                    and o.weather == 0
+                ]
                 del options[first:]
                 rest = _rest(s, kept.legs)
                 trim = 0
@@ -945,13 +1012,51 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     # Trimmed for commute legs (`_trims`): it stays as short, so the sport's minutes don't grow.
                     trim, rest = s.minutes - kept.minutes, kept.minutes
                 indoor = bool(kept.indoor)
+                # The forecast over its outdoor hours, so Trade-offs says when it is outdoors in bad weather. Only
+                # with an indoor way to weigh it against does it cost anything.
+                pen = 0 if over else _kept_weather(settings, req, s, kept.day, at, rest, indoor, kept.legs)
                 options.append(
-                    _Option(s, kept.day, kept.window, rest, indoor, False, 0, 0, (at,), kept.legs, trim=trim)
+                    _Option(
+                        s,
+                        kept.day,
+                        kept.window,
+                        rest,
+                        indoor,
+                        False,
+                        pen,
+                        pen if inside else 0,
+                        (at,),
+                        kept.legs,
+                        trim=trim,
+                    )
                 )
+                options += inside[:1]
             else:
                 del options[first:]
                 options += [o for o in _options(settings, _without_kept(req, s)) if o.session.id == s.id]
     return options + _trims(req, options)
+
+
+def _kept_weather(
+    settings: Settings,
+    req: ScheduleRequest,
+    s: Session,
+    day: int,
+    start: int,
+    minutes: int,
+    indoor: bool,
+    legs: tuple[Leg, ...],
+) -> int:
+    """The weather penalty of a kept session's outdoor hours: its legs, the part in a window when outdoors, or an
+    indoor brick's run off the bike when that is outdoors."""
+    if s.sport not in (Sport.RUN, Sport.BIKE, Sport.BRICK):
+        return 0
+    pen = leg_penalty(req.weather, day, legs) if legs else 0
+    if minutes and not indoor:
+        pen = max(pen, span_penalty(req.weather, day, start, start + minutes) * (TEST_WEATHER if s.test else 1))
+    elif brick_run_outdoors(settings, req.away, s, day, start, minutes, indoor):
+        pen = max(pen, span_penalty(req.weather, day, start + minutes - brick_run(minutes), start + minutes))
+    return pen
 
 
 def race_week_cost(session: Session, day: int, race_days: set[int]) -> int:
@@ -1257,6 +1362,7 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
             o.weather,
             legs=o.legs,
             trimmed=o.trim,
+            run_outdoors=brick_run_outdoors(settings, req.away, o.session, o.day, starts[i], o.minutes, o.indoor),
         )
         for i, _ in chosen
         for o in [options[i]]
@@ -1276,7 +1382,7 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
     )
     schedule.test_drops = _test_drops(req, options, schedule)
     schedule.blocked_by = blocked_by(req, schedule)
-    schedule.tradeoffs = explain(settings, schedule, elsewhere=req.elsewhere)
+    schedule.tradeoffs = explain(settings, schedule, elsewhere=req.elsewhere, kept=set(req.kept))
     schedule.not_kept = not_kept(settings, req, schedule)
     return schedule
 
@@ -1897,9 +2003,16 @@ def race_eve_events(settings: Settings, schedule: Schedule) -> list[FixedEvent]:
     return [f for f in schedule.fixed if f.kind is FixedKind.ACTIVITY and f.day == eve and (f.hard or f.legs)]
 
 
-def explain(settings: Settings, schedule: Schedule, *, elsewhere: set[int] | frozenset[int] = frozenset()) -> list[str]:
+def explain(
+    settings: Settings,
+    schedule: Schedule,
+    *,
+    elsewhere: set[int] | frozenset[int] = frozenset(),
+    kept: set[str] | frozenset[str] = frozenset(),
+) -> list[str]:
     """Plain-language list of every soft rule the week breaks. ``elsewhere``: days away in another time zone, where
-    home's daylight doesn't apply (`ScheduleRequest.elsewhere`)."""
+    home's daylight doesn't apply (`ScheduleRequest.elsewhere`). ``kept``: the sessions the athlete kept where they
+    are (`ScheduleRequest.kept`)."""
     notes: list[str] = []
     hard = [False] * 7
     hard_activity: list[str | None] = [None] * 7
@@ -1960,7 +2073,14 @@ def explain(settings: Settings, schedule: Schedule, *, elsewhere: set[int] | fro
             notes.append(f"Shortened: {p.session.name} on {day} to {p.minutes} min to fit the window.")
         if p.session.long and p.day < 5:
             notes.append(f"{p.session.name} is on a weekday ({day}).")
-        if p.weather_penalty:
+        if p.weather_penalty and p.run_outdoors:
+            notes.append(
+                f"{p.session.name} on {day}: the run off the bike is outdoors despite a poor forecast, with no "
+                "treadmill, gym or track for it then."
+            )
+        elif p.weather_penalty and p.session.id in kept:
+            notes.append(f"{p.session.name} on {day} is outdoors despite a poor forecast, where you put it.")
+        elif p.weather_penalty:
             notes.append(f"{p.session.name} on {day} is outdoors despite a poor forecast.")
         light = None if p.day in elsewhere else day_light(settings, schedule.week_start, p.day)
         after_dark = None
@@ -1971,7 +2091,10 @@ def explain(settings: Settings, schedule: Schedule, *, elsewhere: set[int] | fro
         if p.indoor and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
             if p.session.sport is Sport.RUN or settings.ride_outdoors(month):
                 why = f": outdoors it would be {after_dark}" if after_dark else ""
-                notes.append(f"{p.session.name} on {day} moved indoors{why}.")
+                if p.run_outdoors:
+                    notes.append(f"{p.session.name} on {day}: the ride is indoors{why}, the run off the bike outdoors.")
+                else:
+                    notes.append(f"{p.session.name} on {day} moved indoors{why}.")
             if not p.away and (hours := _home_edge(settings, p)):
                 notes.append(f"{p.session.name} on {day} {hours}.")
             elif (

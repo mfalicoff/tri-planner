@@ -565,8 +565,13 @@ def run_test(minutes: int) -> Workout:
 # Brick
 
 
+def brick_run(minutes: int) -> int:
+    """The minutes of a brick's run off the bike, its cool-down included: the last part of the session."""
+    return _clamp(minutes * 0.2 / 5, 3, 8) * 5
+
+
 def brick(minutes: int, race: bool = False) -> Workout:
-    run = _clamp(minutes * 0.2 / 5, 3, 8) * 5
+    run = brick_run(minutes)
     warm = 15
     ride = minutes - run - warm
     cool = 5

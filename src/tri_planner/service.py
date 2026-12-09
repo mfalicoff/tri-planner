@@ -309,20 +309,25 @@ def plan(
 
 def forced_by_weather(schedule: Schedule, weather: dict, first_day: int, last_day: int, keep: set[str]) -> set[str]:
     """The sessions from ``first_day`` to ``last_day`` with an outdoor part the forecast now puts over a limit,
-    leaving out those the athlete kept where they are (``keep``)."""
+    leaving out those the athlete put back with Undo of a weather move (``keep``). Commute legs are outdoors, the
+    rest in a window only when it is, and an indoor brick's run off the bike when that is (`Placement.outdoor_spans`).
+    """
     out = set()
     for p in schedule.placements:
         if not first_day <= p.day <= last_day or p.session.id in keep:
             continue
-        # Commute legs are outdoors; the rest in a window only when it is.
-        for part in p.parts:
-            if part.leg is None and p.indoor:
-                continue
-            start = part.start.hour * 60 + part.start.minute
-            found = span_weather(weather, p.day, start, start + part.minutes)
-            if found is not None and found.penalty > 0:
-                out.add(p.session.id)
+        if _bad_weather(weather, p) is not None:
+            out.add(p.session.id)
     return out
+
+
+def _bad_weather(weather: dict, p: Placement):
+    """The forecast of the first of a placement's outdoor hours over a limit (`weather.SpanWeather`), or None."""
+    for start, end in p.outdoor_spans:
+        found = span_weather(weather, p.day, start, end)
+        if found is not None and found.penalty > 0:
+            return found
+    return None
 
 
 def weather_replan(store: Store, week: Week, today: date, first_day: int, last_day: int, now: datetime | None) -> bool:
@@ -342,7 +347,10 @@ def _weather_replan(store: Store, week: Week, today: date, first_day: int, last_
     if last is None:
         return False
     weather = hour_weather(settings, current_forecast(store, settings, now), week.start, today)
-    forced = forced_by_weather(last, weather, first_day, last_day, {k.session for k in store.edits(week.start).keep})
+    edits = store.edits(week.start)
+    # A session put back with Undo of a weather move stays; any other kept session (a draft move applied) meets the
+    # forecast too, indoors at its day and time when it can (`planner.Keep.weather_ok`).
+    forced = forced_by_weather(last, weather, first_day, last_day, {k.session for k in edits.keep if k.weather_ok})
     if not forced:
         return False
     same_day = plan(store, week, today, now=now, last_solve=last, movable=forced, stay=True)
@@ -355,13 +363,21 @@ def _weather_replan(store: Store, week: Week, today: date, first_day: int, last_
             last, placements=[placed[p.session.id] if p.session.id in settled else p for p in last.placements]
         )
         schedule = plan(store, week, today, now=now, last_solve=start, movable=forced - settled)
-    schedule.placements = [_said(week, p, last) for p in schedule.placements]
+    schedule.placements = [_said(week, p, last, weather) for p in schedule.placements]
+    # A kept session the weather moved stays where it went through later re-solves, until Undo puts it back.
+    moved = [p for p in schedule.placements if p.weather_change and edits.kept(p.session.id) is not None]
+    for p in moved:
+        if p.session.id in forced:
+            edits.keep_session(Keep.of(p))
+    if moved:
+        store.save_edits(week.start, edits)
     store.save_schedule(schedule)
     return True
 
 
-def _said(week: Week, p: Placement, last: Schedule) -> Placement:
-    """The placement, with a row in "Changes the app made" if the re-plan moved it and nothing says so yet."""
+def _said(week: Week, p: Placement, last: Schedule, weather: dict) -> Placement:
+    """The placement, with a row in "Changes the app made" if the re-plan moved it and nothing says so yet: what
+    happened, the forecast it moved for, and, when it is still outdoors in bad weather, that forecast too."""
     was = next((q for q in last.placements if q.session.id == p.session.id), None)
     if (
         was is None
@@ -376,9 +392,22 @@ def _said(week: Week, p: Placement, last: Schedule) -> Placement:
         )
     ):
         return p
+    before, after = _bad_weather(weather, was), _bad_weather(weather, p)
+    reason = before.reason if before is not None else None
+    if after is not None and after.reason:
+        still = f"Still outdoors: {after.reason[:1].lower()}{after.reason[1:]}"
+        reason = f"{reason} {still}" if reason else still
     return replace(
         p,
-        weather_change=describe_move(week.start, p.session.name, (was.day, was.window), (p.day, p.window), p.indoor),
+        weather_change=describe_move(
+            week.start,
+            p.session.name,
+            (was.day, was.window, was.start),
+            (p.day, p.window, p.start),
+            p.indoor,
+            run_outdoors=p.run_outdoors,
+        ),
+        weather_reason=reason,
         was_day=was.day,
         was_window=was.window,
         was_start=was.start,
@@ -712,6 +741,7 @@ def undo(store: Store, week: Week, key: str, today: date, now: datetime | None =
                 start=p.was_start,
                 indoor=p.was_indoor,
                 legs=list(p.was_legs),
+                weather_ok=True,
             )
         )
     else:
