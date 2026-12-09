@@ -65,6 +65,18 @@ create table if not exists activities (
     primary key (source, source_id)
 );
 create index if not exists activities_start on activities (start);
+create table if not exists session_logs (
+    monday text not null,
+    session_id text not null,
+    sport text not null,
+    name text not null,
+    start text not null,
+    status text not null,
+    minutes integer not null,
+    effort integer,
+    logged_at text not null,
+    primary key (monday, session_id)
+);
 create table if not exists health_days (
     source text not null,
     day text not null,
@@ -165,6 +177,26 @@ class SavedSecret:
     last4: str
     expires_on: date | None
     saved_at: datetime
+
+
+@dataclass(frozen=True)
+class SessionLog:
+    """A planned session the athlete logged by hand: done (its minutes and an effort out of 10) or skipped. ``start`` is
+    the session's planned start, with its time zone; ``sport`` is the session's (swim, bike, run, brick, strength)."""
+
+    monday: date
+    session_id: str
+    sport: str
+    name: str
+    start: datetime
+    status: str  # done or skipped
+    minutes: int
+    effort: int | None
+    logged_at: datetime
+
+    @property
+    def done(self) -> bool:
+        return self.status == "done"
 
 
 @dataclass(frozen=True)
@@ -587,6 +619,52 @@ class Store:
             (first.isoformat(), last.isoformat()),
         )
         return [Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows]
+
+    # Sessions logged by hand (`matching.kept_logs`): one per planned session, replaced when logged again
+
+    def save_log(self, log: SessionLog) -> None:
+        with self.db:
+            self.db.execute(
+                "insert or replace into session_logs (monday, session_id, sport, name, start, status, minutes, effort, "
+                "logged_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    log.monday.isoformat(),
+                    log.session_id,
+                    log.sport,
+                    log.name,
+                    log.start.isoformat(),
+                    log.status,
+                    log.minutes,
+                    log.effort,
+                    log.logged_at.isoformat(),
+                ),
+            )
+
+    def delete_log(self, monday: date, session_id: str) -> None:
+        with self.db:
+            self.db.execute(
+                "delete from session_logs where monday = ? and session_id = ?", (monday.isoformat(), session_id)
+            )
+
+    def logs(self, monday: date | None = None) -> list[SessionLog]:
+        """Every logged session, or one week's, in start order."""
+        sql = "select monday, session_id, sport, name, start, status, minutes, effort, logged_at from session_logs"
+        where, args = (" where monday = ?", (monday.isoformat(),)) if monday else ("", ())
+        rows = self.db.execute(sql + where + " order by start", args)
+        return [
+            SessionLog(
+                date.fromisoformat(r[0]),
+                r[1],
+                r[2],
+                r[3],
+                datetime.fromisoformat(r[4]),
+                r[5],
+                r[6],
+                r[7],
+                datetime.fromisoformat(r[8]),
+            )
+            for r in rows
+        ]
 
     def tracked_from(self) -> date | None:
         """The first day any activity was synced for, from any source: before it, nothing can be missed."""

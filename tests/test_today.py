@@ -110,7 +110,9 @@ def test_readiness_on_today(tmp_path):
 
 
 def test_no_readiness_without_health_data(tmp_path):
-    with client_on(tmp_path, date(2027, 1, 6)) as c:
+    # A Monday before its first session: with a session over, This week takes the hint's place (today.html, log).
+    monday = date(2027, 1, 4)
+    with client_on(tmp_path, monday, now=lambda: datetime.combine(monday, time(0, 30), UTC)) as c:
         # No Garmin key: readiness says what it needs (docs/design/screens/states.html, no-sources).
         assert "Needs Garmin: HRV, sleep and resting heart rate." in c.get("/today").text
         c.app.state.store.save_secret(garmin.KEY_NAME, "not-a-key", "1234", None)

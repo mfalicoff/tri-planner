@@ -2,15 +2,16 @@
    why it was placed there, whether it is on the Garmin watch, and planned against done once done. #}
 {% extends "base.html" %}
 {% import "_session_parts.html" as parts with context %}
+{% import "_log_form.html" as logging with context %}
 {% set tab = "week" %}
 {% set c = card %}
-{% block styles %}<link rel="stylesheet" href="/static/today.css">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/today.css"><script src="/static/log.js" defer></script>{% endblock %}
 {% block title %}{{ c.name }} · Tri Planner{% endblock %}
 
 {% macro workout_card() -%}
 <section class="card s-{{ c.sport }}" aria-labelledby="workout-h">
   <div class="card-head"><h3 id="workout-h">Workout</h3>{% if c.workout.basis %}<span class="muted small num">{{ c.workout.basis }}</span>{% endif %}</div>
-  {% if not c.result.status %}{{ parts.profile(c.workout, c.sport) }}{% endif %}
+  {% if not c.result.status and not over %}{{ parts.profile(c.workout, c.sport) }}{% endif %}
   {{ parts.steps(c.workout, not c.result.status, marks, commute.leg_steps if commute else ()) }}
   {% if versions %}
   <form class="cluster version-row" method="post" action="/session/{{ week.start.isoformat() }}/{{ c.placement.session.id }}/version{% if back == 'today' %}?from=today{% endif %}">
@@ -56,12 +57,13 @@
     {% if commute %}
     <div class="session-meta"><span>{{ day }}</span><span>{{ commute.total }} min{% if commute.count > 1 %} in {{ commute.count }} parts{% endif %}</span><span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ commute.starts }}</span></div>
     {% else %}
-    <div class="session-meta"><span>{{ day }}</span><span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span>{% if not c.result.done %}<span>{{ c.duration }}</span>{% endif %}<span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span></div>
+    <div class="session-meta"><span>{{ day }}</span><span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span>{% if not c.result.done or logged %}<span>{{ c.duration }}</span>{% endif %}<span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span></div>
     {% endif %}
     <div class="session-tags">{% if commute and not c.status %}<span class="leg-tag"><i class="i i-commute" aria-hidden="true"></i>Commute</span>{% if purpose %}<span class="badge">{{ purpose }}</span>{% endif %}{% else %}
-      {% if c.status == "done" %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Done{% if done_at %} at {{ done_at }}{% endif %}</span>
+      {% if c.status == "done" %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Done{% if done_at %} at {{ done_at }}{% elif logged and logged.minutes < c.minutes %} · {{ logged.minutes }} of {{ c.minutes }} min{% endif %}</span>
       {% elif c.status == "partial" %}<span class="badge badge-warn"><i class="i i-partial" aria-hidden="true"></i>Partly done</span>
-      {% elif c.status == "missed" %}<span class="badge badge-bad"><i class="i i-x" aria-hidden="true"></i>Missed</span>
+      {% elif c.status == "missed" %}<span class="badge badge-bad"><i class="i i-x" aria-hidden="true"></i>{{ "Skipped" if logged else "Missed" }}</span>
+      {% elif not_logged %}<span class="badge">Not logged yet</span>
       {% else %}{{ parts.badges(c) }}{% if not c.hard and not c.moderate %}<span class="badge">Easy</span>{% endif %}{% if purpose %}<span class="badge">{{ purpose }}</span>{% endif %}{% endif %}
       {% for s in sources %}<span class="badge">{{ s }}</span>{% endfor %}{% endif %}
     </div>
@@ -76,7 +78,13 @@
 
 <div class="grid grid-main">
   <div class="stack">
-    {% if watch and watch.state == "failed" %}{{ watch_card(" phone-only") }}{% endif %}
+    {% if watch and watch.state == "failed" and not over %}{{ watch_card(" phone-only") }}{% endif %}
+    {% if log_form %}
+    <section class="card" id="log" aria-labelledby="log-h">
+      <div class="card-head"><h3 id="log-h">{{ "Change your log" if logged else "Log this session" }}</h3><span class="muted small">{{ "Logged by you" if logged else "Nothing records it but you" }}</span></div>
+      {{ logging.log_form(c, log_values, request.url.path ~ ("?from=today" if back == "today" else ""), choose=true, error=log_error, cancel=(request.url.path ~ ("?from=today" if back == "today" else "")) if logged else none) }}
+    </section>
+    {% endif %}
     {% if compare %}
     <section class="card" aria-labelledby="compare-h">
       <div class="card-head"><h3 id="compare-h">Planned and done</h3></div>
@@ -128,6 +136,13 @@
     {% endif %}
   </div>
   <div class="stack">
+    {% if log_form and not logged %}
+    <section class="card" aria-labelledby="count-h">
+      <div class="card-head"><h3 id="count-h">How a log counts</h3></div>
+      <p class="small">Like a synced activity. Done, partly done and skipped show on the week; the time and effort give the session's load for fitness, fatigue and form; a skipped key session is made up later in the week.</p>
+      {% if needs_source %}<p class="small muted" style="margin-top: var(--s2)">Connect Garmin in <a href="/settings#sources">Settings</a> and your watch records it instead.</p>{% endif %}
+    </section>
+    {% endif %}
     {% if c.forecast and not commute %}{% set f = c.forecast %}
     <section class="card" aria-labelledby="wx-h">
       <div class="card-head"><h3 id="wx-h"><i class="i i-{{ f.icon }}" aria-hidden="true"></i>Forecast</h3><span class="muted small">{{ f.hours }} · {% if f.days_out == 0 %}today{% elif f.days_out == 1 %}tomorrow{% else %}{{ f.days_out }} days out{% endif %}</span></div>
@@ -141,11 +156,17 @@
       </p>
     </section>
     {% endif %}
-    {% if watch %}{{ watch_card(" desktop-only" if watch.state == "failed" else "") }}{% endif %}
+    {% if watch and not over %}{{ watch_card(" desktop-only" if watch.state == "failed" else "") }}{% endif %}
     {% if how %}
     <section class="card" aria-labelledby="how-h">
       <div class="card-head"><h3 id="how-h">How it went</h3></div>
       <p class="small">{{ how }}</p>
+      {% if logged and not log_form %}
+      <div class="cluster" style="margin-top: var(--s3)">
+        <a class="btn btn-sm" href="{{ request.url.path }}?change=1{% if back == 'today' %}&amp;from=today{% endif %}#log"><i class="i i-edit" aria-hidden="true"></i>Change</a>
+        <form method="post" action="{{ c.log_url }}/remove"><input type="hidden" name="back" value="{{ request.url.path ~ ('?from=today' if back == 'today' else '') }}"><button class="btn btn-sm btn-quiet"><i class="i i-undo" aria-hidden="true"></i>Remove log</button></form>
+      </div>
+      {% endif %}
     </section>
     {% endif %}
     {% if commute and not c.result.status %}

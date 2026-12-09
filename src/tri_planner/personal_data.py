@@ -56,6 +56,7 @@ TABLES: dict[str, Table] = {
     "state": Table(),  # small named values; the synced ones are in SYNCED_STATE
     "jobs": Table(),  # what ran and whether it worked
     "watch_workouts": Table(),  # workouts sent to the watch: event ids and when, never the key
+    "session_logs": Table(),  # sessions logged by hand: done or skipped, the minutes and the effort
     # Secrets: only that they are set
     "auth": Table(secret=True),
     "secrets": Table(secret=True, name_column="name"),

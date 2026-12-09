@@ -16,6 +16,10 @@ A session whose day is over with nothing matched is missed; one matched with und
 is partly done. Each sport is tracked from the first day a data source covers it (``tracked_by_sport``): before
 it, a session of that sport has no done or missed state. A source that synced anything but strength (a watch)
 covers every sport from its first activity; one that only synced strength (a workout log) covers strength only.
+
+A session the athlete logged by hand (`store.SessionLog`) counts like a synced one: done with its minutes (partly
+done under 70%), or missed when skipped, whether or not its sport is tracked. A synced activity of the session's
+sport on the same day replaces the log (`kept_logs`).
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ from .scheduler import FixedEvent, FixedKind, Placement, Schedule
 from .workouts import Step
 
 if TYPE_CHECKING:
-    from .store import Activity
+    from .store import Activity, SessionLog
 
 BRICK_GAP = timedelta(minutes=30)
 PARTLY_DONE = 0.7
@@ -56,6 +60,8 @@ class Result:
     status: Status | None
     minutes: int = 0
     activities: tuple[Activity, ...] = ()
+    # The athlete's own log, when this result comes from one.
+    log: SessionLog | None = None
 
     @property
     def done(self) -> bool:
@@ -214,6 +220,65 @@ def _result(planned: int, acts: list[Activity], day: date | None, today: date, t
     if day is not None and day < today and tracked_from is not None and day >= tracked_from:
         return Result(Status.MISSED)
     return Result(None)
+
+
+# Sessions logged by hand
+
+LOG_SOURCE = "log"
+BRICK_SPORTS = ("bike", "run")
+
+
+def log_activity(log: SessionLog) -> Activity:
+    """A done log as an activity, for what reads activities (hours, load): at the session's planned start, as long as
+    logged. A brick counts as multisport."""
+    from .store import Activity
+
+    brick = log.sport == Sport.BRICK.value
+    return Activity(
+        LOG_SOURCE,
+        f"{log.monday.isoformat()}/{log.session_id}",
+        "bike" if brick else log.sport,
+        "multi_sport" if brick else "logged",
+        log.name,
+        log.start,
+        log.minutes * 60.0,
+    )
+
+
+def kept_logs(
+    logs: list[SessionLog],
+    activities: list[Activity],
+    tz: tzinfo,
+    planned: dict[date, Schedule] | None = None,
+) -> list[SessionLog]:
+    """The logs no synced activity replaced: one stands unless an activity of its sport (for a brick, a ride, a run or
+    a multisport activity) started the same local day. With ``planned`` (the stored weeks by Monday), a log whose
+    session is no longer in its week (re-planned away) is left out too."""
+    if planned is not None:
+        ids = {(monday, p.session.id) for monday, s in planned.items() for p in s.placements}
+        logs = [log for log in logs if (log.monday, log.session_id) in ids]
+    synced = {(local_day(a, tz), a.sport) for a in activities}
+    synced |= {(local_day(a, tz), Sport.BRICK.value) for a in activities if a.sport in BRICK_SPORTS or is_multisport(a)}
+    return [log for log in logs if (log.start.astimezone(tz).date(), log.sport) not in synced]
+
+
+def apply_logs(actuals: WeekActuals, schedule: Schedule, logs: list[SessionLog]) -> None:
+    """The week's results with the athlete's logs (`kept_logs`) in place of nothing synced: done with the logged
+    minutes, or missed when skipped. Logged minutes of swim, bike, run and bricks add to the week's done minutes."""
+    by_id = {log.session_id: log for log in logs if log.monday == schedule.week_start}
+    for p in schedule.placements:
+        log = by_id.get(p.session.id)
+        if log is None or actuals.session(p).done:
+            continue
+        if not log.done:
+            actuals.sessions[p.session.id] = Result(Status.MISSED, log=log)
+            continue
+        planned = p.total_minutes
+        status = Status.PARTIAL if planned and log.minutes < planned * PARTLY_DONE else Status.DONE
+        activity = log_activity(log)
+        actuals.sessions[p.session.id] = Result(status, log.minutes, (activity,), log)
+        if counts_as_training(activity):
+            actuals.done_minutes += log.minutes
 
 
 def _match_bricks(bricks: list[Placement], left: list[Activity], matched: dict[str, list[Activity]]) -> None:

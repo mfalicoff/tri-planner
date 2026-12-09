@@ -2,8 +2,9 @@
    it exists, and tomorrow. #}
 {% extends "base.html" %}
 {% import "_session_parts.html" as parts with context %}
+{% import "_log_form.html" as logging with context %}
 {% set tab = "today" %}
-{% block styles %}<link rel="stylesheet" href="/static/today.css">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/today.css"><script src="/static/log.js" defer></script>{% endblock %}
 {% block title %}Today · Tri Planner{% endblock %}
 
 {% macro readiness_card(r) -%}
@@ -62,6 +63,15 @@
   </div>
 </div>
 {% endif %}
+{% for name, key, easy, undo in skipped %}
+<div class="banner banner-info" style="margin-bottom: var(--s4)">
+  <i class="i i-info" aria-hidden="true"></i>
+  <div class="banner-body">
+    <strong>You skipped yesterday's {{ name[0]|lower ~ name[1:] }}</strong>
+    <span>{% if key %}It's a key session, so the plan makes it up later this week.{% elif easy %}It was an easy session, so the rest of the week stays as it is.{% else %}It wasn't a key session, so the rest of the week stays as it is.{% endif %} <form class="undo-inline" method="post" action="{{ undo }}"><input type="hidden" name="back" value="today"><button class="link-button">Undo</button></form></span>
+  </div>
+</div>
+{% endfor %}
 {% for name in missed %}
 <div class="banner banner-warn" style="margin-bottom: var(--s4)">
   <i class="i i-x" aria-hidden="true"></i>
@@ -106,27 +116,44 @@
     <div class="stack" style="--gap: var(--s2)">
     {% for c in slot.cards %}
       {#- A card with an Undo is not one link: its title is (as in the design's low-readiness state). #}
-      {%- set tag = "div" if (c.undo or c.skip) and not c.status else "a" %}
+      {%- set tag = "div" if (c.undo or c.skip) and not c.status or c.asks else "a" %}
       <{{ tag }} class="session s-{{ c.sport }}{% if c.hard %} is-hard{% endif %}{% if c.result.done %} is-done{% elif c.status == 'missed' %} is-missed{% endif %}{% if c.change and not c.status %} is-changed{% endif %}"{% if tag == "a" %} href="{{ c.href }}"{% endif %}>
         <span class="sport-icon"><i class="i i-{{ c.icon }}" aria-hidden="true"></i></span>
         <div class="session-body">
           {% if tag == "div" %}<a class="session-title" href="{{ c.href }}">{{ c.name }}</a>{% else %}<div class="session-title">{{ c.name }}</div>{% endif %}
           {% if c.part %}<span class="part"><i class="i i-link" aria-hidden="true"></i>{{ c.part.label }}</span>{% endif %}
           {% if c.whole %}<div class="whole-line">{% if c.placement.minutes %}{{ c.whole }}{% else %}The commute is today's whole {{ "ride" if c.sport == "bike" else "run" }}: {{ c.whole.split(": ", 1)[1]|replace(" · ", ", ") }}.{% endif %}</div>{% endif %}
-          <div class="session-meta">{% if c.is_next %}<span class="status status-next">Next</span>{% endif %}<span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span><span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% if c.metres %}<span>{{ "{:,}".format(c.metres) }} m</span>{% endif %}{% set m = watch_marker(c.day, c.placement) %}{% if m and not c.status %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div>
+          <div class="session-meta">{% if c.is_next %}<span class="status status-next">Next</span>{% endif %}<span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span><span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% if c.asks %}<span>{{ c.duration }}</span>{% endif %}{% if c.metres %}<span>{{ "{:,}".format(c.metres) }} m</span>{% endif %}{% set m = watch_marker(c.day, c.placement) %}{% if m and not c.status %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div>
+          {% if c.result.log and c.result.done %}<div class="logged-by">Logged by you</div>{% endif %}
           {% set tags = parts.badges(c) %}{% if tags|trim %}<div class="session-tags">{{ tags }}</div>{% endif %}
-          {% if not c.status %}
+          {% if not c.status and not c.asks %}
           <div class="target-box">{{ c.workout.summary }}</div>
           {% if c.fuel and c.fuel.card %}<div class="target-box fuel-box"><i class="i i-fuel" aria-hidden="true"></i><span><strong>Fuel during: {{ c.fuel.headline[0]|lower ~ c.fuel.headline[1:] if c.fuel.carbs_per_hour_g is none else c.fuel.headline }}</strong> {{ c.fuel.advice }}</span></div>{% endif %}
           {% if c.forecast %}<div class="forecast{% if c.forecast.condition %} bad{% endif %}" style="margin-top: var(--s2)"><i class="i i-{{ c.forecast.icon }}" aria-hidden="true"></i><span class="num">{{ c.forecast.line }}</span></div>{% endif %}
           {% if c.change %}<div class="change"><i class="i i-info" aria-hidden="true"></i><span>{{ c.change }}{% if c.undo %} <form class="undo-inline" method="post" action="{{ c.undo }}"><input type="hidden" name="back" value="today"><button class="link-button">Undo</button></form>{% endif %}</span></div>{% endif %}
           {% if c.skip %}<div class="leg-actions"><form method="post" action="{{ c.skip }}"><input type="hidden" name="back" value="today"><button class="btn btn-sm"><i class="i i-x" aria-hidden="true"></i>Skip commute today</button></form></div>{% endif %}
           {% endif %}
+          {% if c.asks %}{% set sid = c.placement.session.id %}
+          <div class="log-ask" id="log-{{ sid }}">
+            {% if c.log_open %}
+            <div class="q">Done, but different</div>
+            {{ logging.log_form(c, {"minutes": c.minutes, "effort": c.planned_effort, "skipped": false}, "today", error=log_error, cancel="/today#log-" ~ sid) }}
+            {% else %}
+            <div class="q">Did you do it? <span>Nothing records it but you.</span></div>
+            <div class="log-actions">
+              <form method="post" action="{{ c.log_url }}"><input type="hidden" name="back" value="today"><input type="hidden" name="how" value="planned"><button class="btn btn-sm"><i class="i i-check" aria-hidden="true"></i>Done as planned</button></form>
+              <a class="btn btn-sm" href="/today?log={{ sid }}#log-{{ sid }}">Done, but different…</a>
+              <form method="post" action="{{ c.log_url }}"><input type="hidden" name="back" value="today"><input type="hidden" name="how" value="skipped"><button class="btn btn-sm btn-quiet"><i class="i i-x" aria-hidden="true"></i>Skipped</button></form>
+            </div>
+            {% endif %}
+          </div>
+          {% endif %}
         </div>
         {% if c.status %}
         <div class="session-side">
           {{ parts.status(c) }}
-          {% if c.result.done %}<span class="muted num">{{ duration(c.result.minutes) }}{% if c.done_metres %} · {{ "{:,}".format(c.done_metres) }} m{% endif %}</span>{% endif %}
+          {% if c.logged_line %}<span class="muted num">{{ c.logged_line }}</span>
+          {% elif c.result.done %}<span class="muted num">{{ duration(c.result.minutes) }}{% if c.done_metres %} · {{ "{:,}".format(c.done_metres) }} m{% endif %}</span>{% endif %}
         </div>
         {% endif %}
       </{{ tag }}>
@@ -139,6 +166,16 @@
 
   <div class="stack">
     {% if readiness and readiness.level and not (red and week and not rest) %}{{ readiness_card(readiness) }}
+    {% elif week_log %}{% set w = week_log %}
+    <section class="card" aria-labelledby="week-log-h">
+      <div class="card-head"><h3 id="week-log-h">This week</h3><a class="small" href="/week/{{ week.start.isoformat() }}">Week</a></div>
+      <ul class="signal-list num">
+        <li><span>Done</span><span class="strong">{{ w.done }} of {{ w.sessions }} sessions{% if w.minutes %} · {{ duration(w.minutes) }}{% endif %}</span></li>
+        {% if w.skipped %}<li><span>Skipped</span><span>{{ w.skipped|join(", ") }}</span></li>{% endif %}
+        {% if w.not_logged %}<li><span>Not logged yet</span><span>{{ w.not_logged|join(", ") }}</span></li>{% endif %}
+      </ul>
+      <p class="small muted" style="margin-top: var(--s3)">Without a watch, what you log is what the plan knows: done and skipped sessions count towards your load and the week's changes the way a synced activity would.</p>
+    </section>
     {% elif needs_garmin %}
     <section class="card hint-card" aria-labelledby="ready-h">
       <span class="light"><i class="i i-heart" aria-hidden="true"></i></span>

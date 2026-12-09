@@ -88,3 +88,23 @@
 .parts-list li.between .what { font-weight: 500; }
 .parts-list .mins { font-size: var(--text-sm); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 899px) { .parts-list > li { grid-template-columns: 1fr auto; } .parts-list .when { grid-column: 1 / -1; } }
+
+/* Logging a session by hand (docs/design/screens/today.html log, session.html log) */
+.log-ask { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.log-ask .q { font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
+.log-ask .q span { font-weight: 400; color: var(--muted); }
+.log-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.log-actions form { display: contents; }
+.log-ask .log-form { display: grid; gap: var(--s3); margin-top: var(--s2); }
+.card .log-form { display: grid; gap: var(--s4); }
+.card .log-form .log-actions { margin-top: 0; }
+.log-form .seg { justify-self: start; }
+.log-form .seg > label { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 var(--s3); border-radius: 8px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); cursor: pointer; }
+.log-form .seg > label:has(input:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.effort { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); max-width: 320px; }
+.effort .chip { justify-content: center; padding: 0; font-variant-numeric: tabular-nums; cursor: pointer; }
+.effort .chip:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.effort .chip:has(input:focus-visible), .log-form .seg > label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.effort-scale { display: flex; justify-content: space-between; max-width: 320px; font-size: var(--text-xs); color: var(--muted); }
+.log-minutes { width: 5em; }
+.logged-by { font-size: var(--text-xs); color: var(--muted); }

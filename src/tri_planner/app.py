@@ -78,6 +78,7 @@ from .planner import (
     WeekEdits,
     adjusted_week,
     describe_windows,
+    first_minute,
     occurrences_for,
     usual_occurrences,
     week_windows,
@@ -114,6 +115,7 @@ from .scheduler import AWAY_NEEDS, FixedEvent, FixedKind, Placement, clock, minu
 from .secret_box import SecretBox, SecretError, secret_box_from_env
 from .service import (
     actuals_for,
+    adapt_after_log,
     after_settings_change,
     after_week_edit,
     done_minutes_by_week,
@@ -148,7 +150,7 @@ from .settings import (
     threshold_records,
     window_at,
 )
-from .store import Store
+from .store import SessionLog, Store
 from .sync_status import job_rows
 from .zones import format_pace, parse_pace, run_pace_shown, run_pace_stored, run_pace_unit, zones
 
@@ -267,10 +269,12 @@ def create_app(
         return to_week(current)
 
     @app.get("/today", response_class=HTMLResponse)
-    def today_view(request: Request):
+    def today_view(request: Request, log: str | None = None, error: str | None = None):
+        """Today. ``log`` opens a session's "Done, but different" form; ``error`` names its field that was refused."""
         if redirect := to_setup():
             return redirect
-        return templates.TemplateResponse(request, "today.html", today_page.today_view(store, today(), runner.now()))
+        view = today_page.today_view(store, today(), runner.now(), open_log=log)
+        return templates.TemplateResponse(request, "today.html", {**view, "log_error": error})
 
     @app.post("/today/sources-hint/dismiss")
     def dismiss_sources_hint():
@@ -279,17 +283,91 @@ def create_app(
         return RedirectResponse("/today", status_code=303)
 
     @app.get("/session/{monday}/{session_id}", response_class=HTMLResponse)
-    def session_page(request: Request, monday: date, session_id: str, back: str | None = Query(None, alias="from")):
+    def session_page(
+        request: Request,
+        monday: date,
+        session_id: str,
+        back: str | None = Query(None, alias="from"),
+        change: bool = False,
+        error: str | None = None,
+    ):
         if redirect := to_setup():
             return redirect
-        view = today_page.session_view(store, today(), monday, session_id, runner.now())
+        view = today_page.session_view(store, today(), monday, session_id, runner.now(), edit_log=change)
         if view is None:
             raise HTTPException(404, "That session is not in the plan.")
         c = view["card"]
         watch = send_workouts.session_card(
             store, monday, c.placement, today(), runner.now(), c.result.status is not None
         )
-        return templates.TemplateResponse(request, "session.html", {**view, "back": back, "watch": watch})
+        context = {**view, "back": back, "watch": watch, "log_error": error}
+        return templates.TemplateResponse(request, "session.html", context)
+
+    def log_back(back: str, monday: date, session_id: str) -> str:
+        """Where a log goes back to: Today, or the session's own page (with its "from")."""
+        page = f"/session/{monday.isoformat()}/{session_id}"
+        if back == "today":
+            return "/today"
+        return back if back in (page, f"{page}?from=today") else page
+
+    @app.post("/session/{monday}/{session_id}/log")
+    async def log_session(request: Request, monday: date, session_id: str):
+        """Log a session by hand: done as planned, done with its minutes and effort, or skipped. It counts like a
+        synced activity, and the rules that change the plan run again (a skipped key session is made up)."""
+        form = await request.form()
+        back = log_back(str(form.get("back") or ""), monday, session_id)
+        now = runner.now()
+        view = today_page.session_view(store, today(), monday, session_id, now)
+        if view is None:
+            raise HTTPException(404, "That session is not in the plan.")
+        c = view["card"]
+        settings = store.settings()
+        if not today_page.can_log(c, today(), today_page.minute_now(settings, today(), now)):
+            raise HTTPException(409, "That session can't be logged: it isn't over, or it was synced.")
+        how = str(form.get("how") or "")
+        minutes, effort = c.minutes, c.planned_effort
+        if how == "done":
+
+            def refused(field: str) -> RedirectResponse:
+                if back == "/today":
+                    return RedirectResponse(f"/today?log={session_id}&error={field}#log-{session_id}", status_code=303)
+                joiner = "&" if "?" in back else "?"
+                return RedirectResponse(f"{back}{joiner}change=1&error={field}#log", status_code=303)
+
+            text = str(form.get("minutes") or "").strip()
+            if not text.isdigit() or not 1 <= int(text) <= 720:
+                return refused("minutes")
+            minutes = int(text)
+            chosen = str(form.get("effort") or "").strip()
+            if not chosen.isdigit() or not 1 <= int(chosen) <= 10:
+                return refused("effort")
+            effort = int(chosen)
+        elif how not in ("planned", "skipped"):
+            raise HTTPException(400, "Say whether the session was done or skipped.")
+        p = c.placement
+        start = datetime.combine(c.day, clock(first_minute(p)), tzinfo=settings.zone())
+        store.save_log(
+            SessionLog(
+                monday,
+                session_id,
+                p.session.sport.value,
+                p.session.name,
+                start,
+                "skipped" if how == "skipped" else "done",
+                0 if how == "skipped" else minutes,
+                None if how == "skipped" else effort,
+                now,
+            )
+        )
+        adapt_after_log(store, today(), now)
+        return RedirectResponse(back, status_code=303)
+
+    @app.post("/session/{monday}/{session_id}/log/remove")
+    async def remove_log(request: Request, monday: date, session_id: str):
+        """Remove a log by hand (Undo on Today's "You skipped" banner, Remove log on the session's page)."""
+        form = await request.form()
+        store.delete_log(monday, session_id)
+        return RedirectResponse(log_back(str(form.get("back") or ""), monday, session_id), status_code=303)
 
     @app.post("/session/{monday}/{session_id}/version")
     def another_version(monday: date, session_id: str, back: str | None = Query(None, alias="from")):
@@ -315,6 +393,9 @@ def create_app(
         ensure_solved(store, today(), now=runner.now())
         solved = store.schedules()
         tracked_from = store.tracked_from()
+        if tracked_from is None and (logs := store.logs()):
+            # No data source: done is what was logged, from the week of the first log.
+            tracked_from = monday_of(min(log.start.astimezone(settings.zone()).date() for log in logs))
         tracked = tracked_from is not None
         done = done_minutes_by_week(store) if tracked else {}
         rows = []

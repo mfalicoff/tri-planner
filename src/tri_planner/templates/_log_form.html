@@ -1,0 +1,31 @@
+{# Logging a session by hand (docs/design/screens/today.html log-details, session.html log): the time and the
+   effort, 1 to 10. `choose` adds Done and Skipped (Session details); Today's form is "Done, but different". #}
+{% macro log_form(c, values, back, choose=false, error=none, cancel=none) -%}
+<form class="log-form" method="post" action="{{ c.log_url }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  {% if choose %}
+  <div class="seg" role="radiogroup" aria-label="Did you do it?">
+    <label><input class="sr-only" type="radio" name="how" value="done"{% if not values.skipped %} checked{% endif %}><i class="i i-check" aria-hidden="true"></i>Done</label>
+    <label><input class="sr-only" type="radio" name="how" value="skipped"{% if values.skipped %} checked{% endif %}><i class="i i-x" aria-hidden="true"></i>Skipped</label>
+  </div>
+  {% else %}<input type="hidden" name="how" value="done">{% endif %}
+  <div class="field log-done">
+    <label for="log-min-{{ c.placement.session.id }}">Time</label>
+    <div class="input-group"><input class="input num log-minutes" id="log-min-{{ c.placement.session.id }}" name="minutes" inputmode="numeric" value="{{ values.minutes }}"{% if error == "minutes" %} aria-invalid="true"{% endif %}><span class="unit">min · planned {{ c.minutes }}</span></div>
+    {% if error == "minutes" %}<span class="error"><i class="i i-alert" aria-hidden="true"></i>Write the time in whole minutes, 1 to 720.</span>{% endif %}
+  </div>
+  <div class="field log-done">
+    <span class="label" id="log-effort-{{ c.placement.session.id }}">Effort</span>
+    <div class="effort" role="radiogroup" aria-labelledby="log-effort-{{ c.placement.session.id }}">
+      {% for n in range(1, 11) %}<label class="chip"><input class="sr-only" type="radio" name="effort" value="{{ n }}" data-word="{{ efforts[n] }}"{% if n == values.effort %} checked{% endif %}>{{ n }}</label>{% endfor %}
+    </div>
+    <div class="effort-scale" aria-hidden="true"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
+    <span class="hint"><strong class="effort-word">{{ values.effort }} · {{ efforts[values.effort] }}</strong>{% if values.effort == c.planned_effort %}, as planned for {{ c.feel }}{% endif %}. How hard the whole session felt, warm-up to cool-down.</span>
+    {% if error == "effort" %}<span class="error"><i class="i i-alert" aria-hidden="true"></i>Pick how hard it felt, 1 to 10.</span>{% endif %}
+  </div>
+  <div class="log-actions">
+    <button class="btn btn-sm btn-primary">Save</button>
+    {% if cancel %}<a class="btn btn-sm btn-quiet" href="{{ cancel }}">Cancel</a>{% endif %}
+  </div>
+</form>
+{%- endmacro %}
