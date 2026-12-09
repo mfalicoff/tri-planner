@@ -225,3 +225,15 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .add-commute > summary::-webkit-details-marker { display: none; }
 .add-commute[open] > summary { display: none; }
 #commute:has(.add-commute[open]) .commute-none { display: none; }
+
+/* A small phone (360 px): the split table's inputs narrow so its three columns fit, and the phase bar wraps
+   instead of cutting its last phases. At 390 px and up the page stays as designed. */
+@media (max-width: 380px) {
+  .disclosure .table .input.short { width: 3.6em; padding-left: var(--s2); padding-right: var(--s2); }
+  .disclosure .table th, .disclosure .table td { padding-left: var(--s1); padding-right: var(--s1); }
+  .form-grid .input.short { width: 6em; }
+  #training .phase-preview { flex-wrap: wrap; }
+  #training .phase-preview > span { flex: 1 1 auto !important; }
+  /* A long unit ("kg, used when no source sends it") wraps beside its input. */
+  .input-group .unit { white-space: normal; }
+}

@@ -39,7 +39,7 @@
 
 <div class="stack">
 {% if saved %}<p class="notice good" role="status">{{ "Saved. The remaining weeks were re-solved." if replanned else "Saved. Nothing you changed moves a session, so the weeks stay as they were." }}</p>{% endif %}
-{% if error %}<p class="notice bad" role="alert">Not saved: {{ error }}</p>{% endif %}
+{% if error %}<p class="notice bad" role="alert" id="not-saved">Not saved: {{ error }}</p>{% endif %}
 <form method="post" action="/settings" class="settings" id="settings-form">
   <section class="card set" id="race" aria-labelledby="race-h">
     <div class="card-head"><h2 id="race-h">Race</h2></div>

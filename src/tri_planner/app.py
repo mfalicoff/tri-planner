@@ -1082,6 +1082,10 @@ def create_app(
         if posted is None:
             return response
         page = form_refill.refill(response.body.decode(), "settings-form", posted, problem)
+        if problem is not None and form_refill.ERROR_ID in page:
+            # Shown once, where it is about; the top of the page only says so and links to it.
+            pointer = f'Not saved. <a href="#{form_refill.ERROR_ID}">See what to change</a>.'
+            page = re.sub(r'(<p class="notice bad" role="alert" id="not-saved">).*?(</p>)', rf"\1{pointer}\2", page, 1)
         return HTMLResponse(page, status_code=400)
 
     @app.post("/settings/garmin/key")
@@ -1412,7 +1416,7 @@ def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict) 
                 start = _editor_clock(form, f"w_{i}_block_start", where)
                 end = _editor_clock(form, f"w_{i}_block_end", where)
                 if end <= start:
-                    raise FieldError(f"{where}: blocked time ends after it starts.", f"w_{i}_block_end")
+                    raise FieldError(f"{where}: blocked time has to end after it starts.", f"w_{i}_block_end")
                 blocks.append((start, end))
         i += 1
     if str(form.get("new_start") or "").strip() or str(form.get("new_end") or "").strip():
@@ -1470,7 +1474,7 @@ def _editor_window(form: dict, row: str, where: str) -> Window:
     start = clock(_editor_clock(form, f"{row}_start", where))
     end = clock(_editor_clock(form, f"{row}_end", where))
     if end <= start:
-        raise FieldError(f"{where}: a window ends after it starts.", f"{row}_end")
+        raise FieldError(f"{where}: a window has to end after it starts.", f"{row}_end")
     name = str(form.get(f"{row}_name") or "").strip() or (
         "Morning" if start.hour < 11 else "Midday" if start.hour < 15 else "Evening"
     )
@@ -2194,7 +2198,7 @@ def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
             update[name] = kind(form[name])
     if "body_weight" in form:
         weight = form["body_weight"].strip()
-        update["body_weight_kg"] = _number(form, "body_weight", what="a weight") if weight else None
+        update["body_weight_kg"] = _number(form, "body_weight", setting="Settings.body_weight_kg") if weight else None
     return update
 
 
@@ -2267,10 +2271,8 @@ MONTHS = [
 
 
 def _message(e: Exception) -> str:
-    """One line for the athlete: a validation error's own message, not Pydantic's heading."""
-    if isinstance(e, ValidationError) and e.errors():
-        return e.errors()[0]["msg"].removeprefix("Value error, ")
-    return str(e).splitlines()[0]
+    """One line for the athlete, in the app's words: the field and what it takes (`form_refill.in_words`)."""
+    return form_refill.in_words(e)
 
 
 def _short(e: Exception) -> str:
@@ -2312,25 +2314,31 @@ def _date(form, name: str) -> date | None:
         raise FieldError(f"{text} is not a date.", name) from e
 
 
-def _number(form, name: str, default: float | None = None, what: str = "a number") -> float:
-    """The field `name` as a number; empty gives `default`, or is refused without one."""
+def _number(form, name: str, default: float | None = None, what: str = "a number", setting: str | None = None) -> float:
+    """The field `name` as a number; empty gives `default`, or is refused without one. With `setting`
+    ("Settings.body_weight_kg"), the refusal names it and its range."""
     text = str(form.get(name) or "").strip()
     if not text and default is not None:
         return default
     try:
         return float(text.replace(",", "."))
     except ValueError as e:
+        if setting:
+            raise FieldError(form_refill.not_a_number(setting), name) from e
         raise FieldError(f"{text} is not {what}." if text else f"Give {what} here.", name) from e
 
 
-def _whole(form, name: str, default: int | None = None) -> int:
-    """The field `name` as a whole number; empty gives `default`, or is refused without one."""
+def _whole(form, name: str, default: int | None = None, setting: str | None = None) -> int:
+    """The field `name` as a whole number; empty gives `default`, or is refused without one. With `setting`, the
+    refusal names it and its range."""
     text = str(form.get(name) or "").strip()
     if not text and default is not None:
         return default
     try:
         return int(text)
     except ValueError as e:
+        if setting:
+            raise FieldError(form_refill.not_a_number(setting, whole=True), name) from e
         raise FieldError(f"{text} is not a whole number." if text else "Give a whole number here.", name) from e
 
 
@@ -2473,7 +2481,10 @@ def settings_from_form(
         race["goal_seconds"] = parse_goal(form.get("goal_time", ""))
 
     with form.section("training"):
-        min_hours, max_hours = _number(form, "min_hours"), _number(form, "max_hours")
+        min_hours, max_hours = (
+            _number(form, "min_hours", setting="Settings.min_hours"),
+            _number(form, "max_hours", setting="Settings.max_hours"),
+        )
         if kind != current.race_type:
             # Hours the athlete left at the old distance's suggestion follow the new distance.
             old = race_type(current).hours
@@ -2492,7 +2503,9 @@ def settings_from_form(
 
     with form.section("strength"):
         strength = {
-            "strength_sessions": _whole(form, "strength_sessions", current.strength_sessions),
+            "strength_sessions": _whole(
+                form, "strength_sessions", current.strength_sessions, "Settings.strength_sessions"
+            ),
             "strength_split": StrengthSplit(form.get("strength_split") or current.strength_split),
             "strength_fixed": "strength_fixed" in form if "strength_fixed_shown" in form else current.strength_fixed,
         }
@@ -2501,8 +2514,12 @@ def settings_from_form(
         routine = {
             "routine": routine_from_form(current.routine, form) or current.routine,
             "commute": commute_from_form(current, form),
-            "max_sessions_per_day": _whole(form, "max_sessions_per_day", current.max_sessions_per_day),
-            "changeover_minutes": _whole(form, "changeover_minutes", current.changeover_minutes),
+            "max_sessions_per_day": _whole(
+                form, "max_sessions_per_day", current.max_sessions_per_day, "Settings.max_sessions_per_day"
+            ),
+            "changeover_minutes": _whole(
+                form, "changeover_minutes", current.changeover_minutes, "Settings.changeover_minutes"
+            ),
         }
 
     with form.section("facilities"):
@@ -2574,7 +2591,7 @@ def starting_override_from_form(current: Settings, form) -> float | None:
     if "starting_hours_override" not in form:
         return current.starting_hours_override
     value = form["starting_hours_override"].strip()
-    return _number(form, "starting_hours_override", what="a number of hours") if value else None
+    return _number(form, "starting_hours_override", setting="Settings.starting_hours_override") if value else None
 
 
 THRESHOLD_FIELDS = ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m")
@@ -2920,7 +2937,7 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
                     name=form[f"{prefix}_name"],
                     intensity=ActivityIntensity(form[f"{prefix}_intensity"]),
                     legs=f"{prefix}_legs" in form,
-                    minutes=_whole(form, f"{prefix}_minutes"),
+                    minutes=_whole(form, f"{prefix}_minutes", setting="OtherActivity.minutes"),
                     times=times(prefix),
                 )
             )
@@ -2931,7 +2948,7 @@ def activities_from_form(current: Settings, form) -> list[OtherActivity]:
                 name=form["act_new_name"],
                 intensity=ActivityIntensity(form.get("act_new_intensity") or "moderate"),
                 legs="act_new_legs" in form,
-                minutes=_whole(form, "act_new_minutes", 60),
+                minutes=_whole(form, "act_new_minutes", 60, "OtherActivity.minutes"),
                 times=times("act_new"),
             )
         )

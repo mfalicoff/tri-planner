@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from signin import sign_in
 
+from tri_planner import form_refill
 from tri_planner.app import create_app
 from tri_planner.form_refill import ERROR_ID, Problem, refill
 from tri_planner.geocoding import GeocodingError, Place
@@ -179,6 +180,25 @@ def test_race_a_race_before_the_training_start(client):
     assert page.invalid() == ["race_date"] and "after the training start" in page.error
 
 
+def test_an_error_shows_once_and_the_top_of_the_page_points_to_it(client):
+    r = client.post("/settings", data=_multi(changed(page_form(client), race_date="2026-11-01")))
+    assert r.status_code == 400
+    assert r.text.count("The race must be after the training start.") == 1
+    assert 'id="not-saved">Not saved. <a href="#form-error">See what to change</a>.</p>' in r.text
+
+
+def test_an_error_no_field_or_section_shows_stays_at_the_top(client, monkeypatch):
+    import tri_planner.app as app_module
+
+    def refuse(*args, **kwargs):
+        raise app_module.Rejected("The plan can't be built.", None, None)
+
+    monkeypatch.setattr(app_module, "settings_from_form", refuse)
+    r = client.post("/settings", data=_multi(page_form(client)))
+    assert r.status_code == 400
+    assert 'id="not-saved">Not saved: The plan can&#39;t be built.</p>' in r.text
+
+
 def test_training_hours_out_of_order(client):
     page, _ = save(client, changed(page_form(client), min_hours="15", max_hours="9", starting_hours_override="7"))
     assert (page.value("min_hours"), page.value("max_hours")) == ("15", "9")
@@ -207,7 +227,7 @@ def test_thresholds_a_bad_pace(client):
 def test_strength_a_count_that_is_not_a_number(client):
     page, _ = save(client, changed(page_form(client), strength_sessions="two", strength_split="full_body"))
     assert page.value("strength_sessions") == "two" and page.ticked("strength_split", "full_body")
-    assert page.invalid() == ["strength_sessions"] and "two is not a whole number" in page.error
+    assert page.invalid() == ["strength_sessions"] and page.error == "Strength sessions: a whole number from 0 to 6."
 
 
 def test_routine_a_bad_window_time(client):
@@ -227,7 +247,7 @@ def test_routine_add_a_window_stays_open_with_what_was_typed(client):
         "12:00",
         "11:00",
     )
-    assert page.invalid() == ["rt_wd_new_end"] and "ends after it starts" in page.error
+    assert page.invalid() == ["rt_wd_new_end"] and "has to end after it starts" in page.error
 
 
 def test_routine_a_half_filled_new_commute_stays_open(client):
@@ -377,3 +397,47 @@ def test_an_error_no_field_shows_goes_at_the_top_of_its_section(client):
     assert page.invalid() == [] and page.error == ""
     assert page.notices == [("routine", "Not saved: Weekdays: two windows share a name.")]
     assert page.value("rt_wd_1_name") == form["rt_wd_0_name"]
+
+
+# Errors in the app's own words: the field and what it takes, never Pydantic's or Python's words.
+
+
+@pytest.mark.parametrize(
+    ("update", "message"),
+    [
+        ({"strength_sessions": "1.5"}, "Strength sessions: a whole number from 0 to 6."),
+        ({"min_hours": 0}, "Hours a week: 3 to 30 h."),
+        ({"body_weight_kg": 500}, "Body weight: 20 to 300 kg."),
+        ({"body_weight_kg": "heavy"}, "Body weight: 20 to 300 kg."),
+        ({"activities": [{"name": "", "minutes": 60}]}, "Activity name can't be empty."),
+        ({"activities": [{"name": "Hockey", "minutes": 5}]}, "Usual length: a whole number from 15 to 600 min."),
+        ({"commute": {"km": 0}}, "Route distance: more than 0 and at most 200 km."),
+        ({"race_date": "June"}, "Race date: write a date, for example 2027-06-13."),
+        ({"distance_unit": "furlong"}, "Pick one of the choices."),
+    ],
+)
+def test_a_refused_setting_is_in_the_apps_words(update, message):
+    from pydantic import ValidationError
+
+    from tri_planner.settings import Settings
+
+    with pytest.raises(ValidationError) as e:
+        Settings.model_validate({**Settings().model_dump(), **update})
+    assert form_refill.in_words(e.value) == message
+
+
+def test_number_words_and_a_field_with_no_number():
+    from tri_planner.form_refill import Limits, not_a_number, number_words
+
+    assert number_words(Limits(0, 6, whole=True)) == "a whole number from 0 to 6"
+    assert number_words(Limits(3, None), "h") == "at least 3 h"
+    assert number_words(Limits(None, 50, whole=True)) == "a whole number, at most 50"
+    assert number_words(Limits()) == "a number"
+    assert not_a_number("Settings.body_weight_kg") == "Body weight: 20 to 300 kg."
+    assert (
+        not_a_number("Settings.max_sessions_per_day", whole=True)
+        == "Most sessions in a day: a whole number from 1 to 4."
+    )
+    assert not_a_number(None, whole=True) == "Write a whole number here."
+    # A message the app wrote itself is kept as it is.
+    assert form_refill.in_words(ValueError("The race must be after today.")) == "The race must be after today."
