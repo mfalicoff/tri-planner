@@ -190,3 +190,48 @@ def test_a_gap_across_months_and_the_baseline_3_months_ago(tmp_path):
     # HRV is measured overnight: its page keeps counting nights.
     hrv = health.metric_page(store, "hrv", health.Period.THREE_MONTHS, TODAY)
     assert hrv.stats[3][0] == "Nights without data" and hrv.chart_title.startswith("Each night")
+
+
+def _years_of_activities(store: Store, years: int) -> None:
+    """A ride or a run every day for ``years`` years up to yesterday (invented)."""
+    store.db.execute("pragma synchronous = off")  # a test database: no need to wait for the disk on each save
+    from datetime import UTC, datetime
+
+    from tri_planner.store import Activity
+
+    for i in range(1, years * 365 + 1):
+        day = TODAY - timedelta(days=i)
+        sport = "bike" if i % 2 else "run"
+        start = datetime(day.year, day.month, day.day, 11, 0, tzinfo=UTC)
+        store.save_activity(Activity("garmin", str(i), sport, sport, f"Easy {sport}", start, 3600, avg_hr=140))
+
+
+def _queries(store: Store, key: str, period: health.Period) -> tuple[int, health.MetricPage]:
+    queries = []
+    store.db.connection.set_trace_callback(queries.append)
+    try:
+        page = health.metric_page(store, key, period, TODAY)
+    finally:
+        store.db.connection.set_trace_callback(None)
+    return len(queries), page
+
+
+@pytest.mark.parametrize("key", ["hrv", "sleep", "resting-hr"])
+def test_a_metric_page_reads_the_same_whatever_the_history(tmp_path, key):
+    """Each night listed below the range used to re-read every activity and its FIT summary: thousands of queries
+    with a few years of history. A page reads its own days, so its queries don't grow with the history."""
+    counts = []
+    for years in (1, 3):
+        store = Store(tmp_path / f"{years}.db")
+        store.save_settings(Settings())
+        for h in synthetic():
+            store.save_health(h)
+        for back in (3, 6, 9, 12, 15):
+            store.save_health(HealthDay("garmin", TODAY - timedelta(days=back), hrv_ms=30))
+        _years_of_activities(store, years)
+        health.metric_page(store, key, health.Period.FOUR_WEEKS, TODAY)  # the FIT summaries are kept once
+        count, page = _queries(store, key, health.Period.FOUR_WEEKS)
+        counts.append(count)
+        if key == "hrv":
+            assert len(page.below) >= 5 and page.below[0][1] == "After Friday’s easy run, 1 h 00 (load 42)"
+    assert counts[0] == counts[1] and counts[0] <= 60

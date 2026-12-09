@@ -348,17 +348,36 @@ def _graded_total(course: list[tuple[float, float]], distance: float | None) -> 
 
 def fit_summary(store: Store, activity: Activity) -> FitSummary | None:
     """The activity's FIT summary, read once and kept."""
-    saved = store.fit_summary(activity.source, activity.source_id)
-    # Summaries saved before grade adjustment (runs) or before laps were kept are read again.
-    stale = bool(saved) and ("laps" not in saved or (activity.sport == "run" and "graded_distance_m" not in saved))
-    if saved is not None and not stale:
-        if not saved:
-            return None
-        return FitSummary(**{**saved, "laps": tuple(tuple(lap) for lap in saved["laps"])})
-    data = store.activity_fit(activity.source, activity.source_id)
-    summary = read_fit(data) if data else None
-    store.save_fit_summary(activity.source, activity.source_id, vars(summary) if summary else {})
-    return summary
+    return fit_summaries(store, [activity])[_key(activity)]
+
+
+def fit_summaries(store: Store, activities: Iterable[Activity]) -> dict[tuple[str, str], FitSummary | None]:
+    """Each activity's FIT summary (`fit_summary`) by ``(source, source_id)``: the kept ones read in one query, the
+    rest read from their FIT files and kept together."""
+    activities = list(activities)
+    saved = store.fit_summaries(_key(a) for a in activities)
+    found: dict[tuple[str, str], FitSummary | None] = {}
+    fresh: dict[tuple[str, str], dict] = {}
+    for a in activities:
+        key = _key(a)
+        summary = saved.get(key)
+        # Summaries saved before grade adjustment (runs) or before laps were kept are read again.
+        stale = bool(summary) and ("laps" not in summary or (a.sport == "run" and "graded_distance_m" not in summary))
+        if summary == {}:
+            found[key] = None
+        elif summary is not None and not stale:
+            found[key] = FitSummary(**{**summary, "laps": tuple(tuple(lap) for lap in summary["laps"])})
+        else:
+            data = store.activity_fit(*key)
+            found[key] = read_fit(data) if data else None
+            fresh[key] = vars(found[key]) if found[key] else {}
+    if fresh:
+        store.save_fit_summaries(fresh)
+    return found
+
+
+def _key(activity: Activity) -> tuple[str, str]:
+    return activity.source, activity.source_id
 
 
 # Scoring an activity
@@ -494,22 +513,30 @@ class SeasonLoad:
 
 
 def actual_by_day(
-    store: Store, settings: Settings, today: date, tz: tzinfo
+    store: Store,
+    settings: Settings,
+    today: date,
+    tz: tzinfo,
+    first: date | None = None,
+    last: date | None = None,
 ) -> tuple[dict[date, float], dict[str, int]]:
-    """TSS per local day from every synced activity, and how many activities each method scored."""
+    """TSS per local day from every synced activity, and how many activities each method scored; with ``first`` and
+    ``last``, only the local days from ``first`` to ``last`` (both included), reading only their activities."""
     zones = heart_rate_zones(store)
     resting = recent_resting_hr(store, today)
     days: dict[date, float] = defaultdict(float)
     methods: dict[str, int] = defaultdict(int)
-    activities = without_duplicates(store.activities(), tz)
+    ranged = first is not None and last is not None
+    activities = without_duplicates(store.activities_done(first, last, tz) if ranged else store.activities(), tz)
+    fits = fit_summaries(store, (a for a in activities if a.sport in ("bike", "run", "swim")))
     for a in activities:
-        fit = fit_summary(store, a) if a.sport in ("bike", "run", "swim") else None
+        fit = fits.get(_key(a))
         th = thresholds_for(a.sport, zones, resting, settings)
         stress = activity_stress(a, th, fit, activity_effort(a, settings))
         days[a.local_start(tz).date()] += stress.tss
         methods[stress.method] += 1
     for log in kept_logs(store.logs(), activities, tz, store.schedules()):
-        if log.done:
+        if log.done and (not ranged or first <= log_day(log, tz) <= last):
             days[log_day(log, tz)] += logged_tss(log)
             methods["effort"] += 1
     return dict(days), dict(methods)

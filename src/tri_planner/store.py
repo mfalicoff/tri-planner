@@ -777,6 +777,31 @@ class Store:
                 (source, source_id, json.dumps(summary)),
             )
 
+    def fit_summaries(self, keys: Iterable[tuple[str, str]]) -> dict[tuple[str, str], dict]:
+        """`fit_summary` for many activities at once, by ``(source, source_id)``: those saved, in one query per 500."""
+        wanted = set(keys)
+        ids = sorted({source_id for _, source_id in wanted})
+        found: dict[tuple[str, str], dict] = {}
+        for i in range(0, len(ids), 500):
+            chunk = ids[i : i + 500]
+            rows = self.db.execute(
+                f"select source, source_id, json from fit_summaries where source_id in ({', '.join('?' * len(chunk))})",
+                chunk,
+            )
+            for source, source_id, text in rows:
+                if (source, source_id) in wanted:
+                    found[(source, source_id)] = json.loads(text)
+        return found
+
+    def save_fit_summaries(self, summaries: dict[tuple[str, str], dict]) -> None:
+        """`save_fit_summary` for many activities, in one transaction."""
+        with self.db:
+            self.db.executemany(
+                "insert into fit_summaries (source, source_id, json) values (?, ?, ?) "
+                "on conflict(source, source_id) do update set json = excluded.json",
+                [(source, source_id, json.dumps(s)) for (source, source_id), s in summaries.items()],
+            )
+
     # Daily health: each endpoint fills its own fields of the day
 
     def save_health(self, day: HealthDay) -> None:
