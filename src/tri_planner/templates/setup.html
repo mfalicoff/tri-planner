@@ -204,7 +204,6 @@
       {% for name, label, options, current in [
         ("distance_unit", "Distance", [("km", "km"), ("mi", "miles")], s.distance_unit.value),
         ("temperature_unit", "Temperature", [("c", "°C"), ("f", "°F")], s.temperature_unit.value),
-        ("week_start", "Week starts on", [("monday", "Monday"), ("sunday", "Sunday")], s.week_start.value),
       ] %}
       <fieldset class="field"><legend class="label">{{ label }}</legend><div class="seg">{% for value, text in options %}<label><input type="radio" name="{{ name }}" value="{{ value }}"{% if value == current %} checked{% endif %}>{{ text }}</label>{% endfor %}</div></fieldset>
       {% endfor %}

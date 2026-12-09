@@ -978,6 +978,8 @@ class Settings(BaseModel):
     # Display units. Everything is stored in metric (weather thresholds included) and converted for display.
     distance_unit: DistanceUnit = DistanceUnit.KM
     temperature_unit: TemperatureUnit = TemperatureUnit.CELSIUS
+    # Not offered until weeks can start on Sunday: every page and the plan run Monday to Sunday. Kept so a value saved
+    # earlier stays.
     week_start: WeekStart = WeekStart.MONDAY
     # Resolved from the place name the athlete types; None until they set one.
     location: Location | None = None

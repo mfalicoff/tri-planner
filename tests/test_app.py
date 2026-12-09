@@ -242,7 +242,7 @@ def test_location_and_units_section_shows_the_defaults(geo_client):
     r = geo_client.get("/settings")
     assert "Location and units" in r.text and "Place, for the forecast" in r.text
     assert 'name="distance_unit" value="km" checked' in r.text
-    assert 'name="week_start" value="monday" checked' in r.text
+    assert 'name="week_start"' not in r.text  # not offered until weeks can start on Sunday
     assert "<option selected>UTC</option>" in r.text
     assert "Without a town, outdoor runs and rides aren" in r.text and "kept in daylight." in r.text
 
