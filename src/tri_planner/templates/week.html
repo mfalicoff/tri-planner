@@ -9,7 +9,7 @@
   <div>
     <h1>Week {{ week.number }} · {{ week.phase.value }}{% if week.recovery %}, recovery{% endif %}{% if week.race_week %}, race week{% endif %}</h1>
     <p class="muted">{{ week_dates }} ·
-      {% if unplanned %}past, not planned{% else %}{{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned of {{ "%g"|format(target_hours) }} h{% endif %}</p>
+      {% if unplanned %}past, not planned{% else %}{{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned of {{ "%g"|format(target_hours) }} h{% endif %}{% if trip_clocks %} · {{ trip_clocks }}{% endif %}</p>
   </div>
   <div class="pager">
     {% if prev %}<a class="btn btn-sm" href="/week/{{ prev.isoformat() }}" aria-label="Week {{ week.number - 1 }}"><i class="i i-chevron-left" aria-hidden="true"></i><span class="desktop-only">Week {{ week.number - 1 }}</span></a>{% endif %}
