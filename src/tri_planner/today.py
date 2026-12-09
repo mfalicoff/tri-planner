@@ -17,10 +17,20 @@ from .matching import LOG_SOURCE, STEP_DONE, Result, Status, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, fixed_week, week_windows
 from .races import race_pace
-from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, minute_of, times_of
+from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, indoor_place, minute_of, times_of
 from .service import actuals_for, athlete_zone, season_with, week_schedule
 from .settings import DAY_FULL as DAY_NAMES_FULL
-from .settings import DAY_NAMES, Direction, Facility, Settings, TimeRange, Window, format_clock, window_at
+from .settings import (
+    DAY_NAMES,
+    FACILITY_LABELS,
+    Direction,
+    Facility,
+    Settings,
+    TimeRange,
+    Window,
+    format_clock,
+    window_at,
+)
 from .store import Store
 from .weather import Forecast, SessionForecast, session_forecast
 from .workouts import (
@@ -73,6 +83,8 @@ def place(settings: Settings, p: Placement) -> tuple[str, str]:
         return "Outdoors", "outdoor"
     if p.away:  # what is there on a day away from home
         return ("Treadmill" if sport is Sport.RUN else "Indoor bike"), "indoor"
+    if (there := indoor_place(settings, p)) is not None:  # outside the home training hours, or no home equipment
+        return FACILITY_LABELS[there], "indoor"
     if sport is Sport.RUN:
         return ("Treadmill" if settings.home_treadmill else "Indoors"), "indoor"
     return ("Indoor trainer" if settings.home_trainer else "Gym"), "indoor"
@@ -880,6 +892,9 @@ def _where(settings: Settings, c: Card) -> str:
     """The When and where card's place: "Indoor trainer at home", "Pool"."""
     if c.place in ("Indoor trainer", "Treadmill"):
         return f"{c.place} at home"
+    sport = c.placement.session.sport
+    if c.place == "Gym" and sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
+        return f"Gym ({'treadmill' if sport is Sport.RUN else 'spin bike'})"
     return c.place
 
 

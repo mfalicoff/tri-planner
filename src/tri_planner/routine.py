@@ -10,8 +10,11 @@ from __future__ import annotations
 from datetime import time
 
 from .settings import (
+    _DAYS_LEAD,
     DAY_NAMES,
     FACILITY_LABELS,
+    WEEKDAYS,
+    WEEKENDS,
     Commute,
     CommuteLegs,
     DistanceUnit,
@@ -22,11 +25,12 @@ from .settings import (
     Settings,
     Window,
     WindowMode,
+    _day_list,
     check_windows,
     format_clock,
     format_ranges,
     parse_clock,
-    parse_ranges,
+    parse_hours,
 )
 
 DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -283,7 +287,8 @@ def routine_from_form(current: Routine, form) -> Routine | None:
 
 
 def facility_rows(settings: Settings) -> list[dict]:
-    """The Facilities table: each place with its opening hours on weekdays and at weekends."""
+    """The Facilities table: each place with its opening hours on weekdays and at weekends, as typed ("6:00–8:30",
+    "Mon, Wed, Fri 6:00–7:30" or "Closed")."""
     rows = []
     for place in Facility:
         hours = settings.facilities.get(place, FacilityHours())
@@ -292,13 +297,26 @@ def facility_rows(settings: Settings) -> list[dict]:
                 "key": place.value,
                 "name": FACILITY_LABELS[place],
                 "icon": FACILITY_ICONS[place],
-                "weekdays": format_ranges(hours.weekdays),
-                "weekends": format_ranges(hours.weekends),
+                "weekdays": hours.text(WEEKDAYS),
+                "weekends": hours.text(WEEKENDS),
                 "used": hours.used,
-                "same": hours.weekdays == hours.weekends,
+                # Open some days only: the days are named.
+                "named": bool(hours.days),
+                "same": hours.weekdays == hours.weekends and not hours.days,
             }
         )
     return rows
+
+
+def home_hours_text(settings: Settings) -> tuple[str, str]:
+    """The home training hours as typed, weekdays and weekends; empty for a group with none (any time)."""
+    hours = settings.home_hours
+    texts = []
+    for group in (WEEKDAYS, WEEKENDS):
+        named = any(d in hours.days for d in group)
+        text = hours.text(group)
+        texts.append(text if named or text != "Closed" else "")
+    return texts[0], texts[1]
 
 
 def facilities_from_form(current: Settings, form) -> dict[Facility, FacilityHours]:
@@ -306,7 +324,7 @@ def facilities_from_form(current: Settings, form) -> dict[Facility, FacilityHour
 
     The setup sends a switch per place (``fac_switches`` marks that it did): a place switched off has no
     hours. Hours are written per group (``fac_pool_weekdays``, ``fac_pool_weekends``) or once for both
-    (``fac_pool_all``).
+    (``fac_pool_all``), with day names in front for a place open some days only (`parse_hours`).
     """
     facilities = dict(current.facilities)
     for place in Facility:
@@ -316,25 +334,66 @@ def facilities_from_form(current: Settings, form) -> dict[Facility, FacilityHour
             facilities[place] = FacilityHours()
             continue
         if f"{p}_all" in form:
-            both = _ranges(form, f"{p}_all", name)
-            hours = FacilityHours(weekdays=both, weekends=both)
+            hours, first = _hours(form, f"{p}_all", None, name), f"{p}_all"
         elif f"{p}_weekdays" in form or f"{p}_weekends" in form:
-            hours = FacilityHours(
-                weekdays=_ranges(form, f"{p}_weekdays", name), weekends=_ranges(form, f"{p}_weekends", name)
-            )
+            hours, first = _hours(form, f"{p}_weekdays", f"{p}_weekends", name), f"{p}_weekdays"
         else:
             continue
         if "fac_switches" in form and not hours.used:
-            raise ValueError(f"Give the {name.lower()}'s hours, or switch it off.")
+            raise FieldError(f"Give the {name.lower()}'s hours, or switch it off.", first)
         facilities[place] = hours
     return facilities
 
 
-def _ranges(form, field: str, name: str) -> list:
+def home_hours_from_form(current: Settings, form) -> FacilityHours:
+    """The home training hours (``home_weekdays``, ``home_weekends``); a group left empty: any time. A form without
+    them keeps the current hours."""
+    if "home_weekdays" not in form and "home_weekends" not in form:
+        return current.home_hours
+    return _hours(form, "home_weekdays", "home_weekends", "Home training hours")
+
+
+def _hours(form, weekdays: str, weekends: str | None, name: str) -> FacilityHours:
+    """A place's hours from its weekday and weekend fields (`parse_hours`), or from one field for the whole week
+    (``weekends`` None: "5:30–22:00", or "Mon, Wed, Sat 6:00–8:00" with the days not named closed)."""
+    if weekends is None:
+        text = str(form.get(weekdays) or "")
+        wd, wd_days = _group(_part_of(text, WEEKDAYS), weekdays, name, WEEKDAYS)
+        we, we_days = _group(_part_of(text, WEEKENDS), weekdays, name, WEEKENDS)
+    else:
+        wd, wd_days = _group(str(form.get(weekdays) or ""), weekdays, name, WEEKDAYS)
+        we, we_days = _group(str(form.get(weekends) or ""), weekends, name, WEEKENDS)
+    return FacilityHours(weekdays=wd, weekends=we, days={**wd_days, **we_days})
+
+
+def _group(text: str, field: str, name: str, group: range):
+    """`parse_hours` for one day group, its error about ``field`` in the app's words ("Pool: …")."""
     try:
-        return parse_ranges(str(form.get(field) or ""))
+        return parse_hours(text, group)
     except ValueError as e:
         raise FieldError(f"{name}: {_first_line(e)}", field) from e
+
+
+def _part_of(text: str, group: range) -> str:
+    """A whole week's hours for one day group: plain hours as they are; with day names, the parts naming days of
+    ``group`` with only those days ("Mon, Sat 6:00–8:00" is "Mon 6:00–8:00" on weekdays), or "Closed" if none."""
+    parts = [part.strip() for part in text.split(";") if part.strip()]
+    found = [(part, _DAYS_LEAD.match(part)) for part in parts]
+    if not any(match for _, match in found):
+        return text
+    mine = []
+    for part, match in found:
+        if match is None:
+            mine.append(part)  # parse_hours says each part needs its days
+            continue
+        try:
+            days = _day_list(match.group(1), range(7))
+        except ValueError:
+            mine.append(part)
+            continue
+        if named := [DAY_NAMES[d] for d in days if d in group]:
+            mine.append(f"{', '.join(named)} {match.group(2)}")
+    return "; ".join(mine) or "Closed"
 
 
 KM_PER_MILE = 1.609344

@@ -48,7 +48,8 @@
     }
     // The bar shows the split the plan starts with: Base's, or Build's for a plan too short for a Base.
     const group = bar.dataset.group || "base";
-    if (body[group]) showBase(body[group]);
+    // While running is limited the bar shows the plan's own result (`setup.shown_split`), not the suggestion.
+    if (body[group] && !bar.dataset.fixed) showBase(body[group]);
   }
 
   chips.addEventListener("change", (event) => {

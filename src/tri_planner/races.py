@@ -13,6 +13,7 @@ caps, taper and hours are interpolated from its leg distances between the standa
 from __future__ import annotations
 
 import math
+import re
 from bisect import bisect_left
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
@@ -371,7 +372,8 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     light = week.test or week.recovery
     sessions = to_target(_longest_run_is_long(sessions), total, lambda s: _longest(race, s), drop=light)
     if week.run_hours is not None:
-        sessions = _ramp_notes(sessions, usual_long_run, round(run_left), week.test and not run_test)
+        # The week's running, as every other line about it says (not what is left after a brick's run).
+        sessions = _ramp_notes(sessions, usual_long_run, round(run), week.test and not run_test)
     return sessions
 
 
@@ -383,8 +385,7 @@ def _ramp_notes(sessions: list[Session], usual: int, run: int, no_test: bool) ->
         return sessions
     notes = []
     if long.minutes < usual:
-        building = f"your running is still building up ({run} min this week)"
-        notes.append(f"Long run shorter than the race's usual {usual} min: {building}.")
+        notes.append(f"{LONG_RUN_SHORT} {usual} min: your running is still building up: {run} min this week.")
     if no_test:
         test = f"the {TEST_MINUTES[Sport.RUN]}-minute test and the long run"
         notes.append(
@@ -395,6 +396,10 @@ def _ramp_notes(sessions: list[Session], usual: int, run: int, no_test: bool) ->
     note = " ".join([long.trade_off, *notes]).strip()
     return [replace(s, trade_off=note) if s is long else s for s in sessions]
 
+
+# The start of `_ramp_notes`'s line on a long run under the race's usual floor; with running limited the limit's
+# own line says why runs are short (`limit_running`), so this one goes.
+LONG_RUN_SHORT = "Long run shorter than the race's usual"
 
 # While running builds up from the athlete's own (`Week.run_hours`), the long run's floor is at most this share of the
 # week's running, so the floor never outgrows the ramp (docs/training-science.md).
@@ -1249,6 +1254,7 @@ def limit_running(sessions: list[Session], limit: RunLimit, week_start: date) ->
     for s in sessions:
         if s.sport is Sport.RUN:
             minutes = min(s.minutes, cap)
+            s = replace(s, trade_off=_without(s.trade_off, LONG_RUN_SHORT))
             freed += s.minutes - minutes
             if s.test:
                 left.append("run test")
@@ -1290,6 +1296,11 @@ def limit_running(sessions: list[Session], limit: RunLimit, week_start: date) ->
         s = out[first]
         out[first] = replace(s, trade_off=f"{s.trade_off} {note}.".strip())
     return out
+
+
+def _without(note: str, start: str) -> str:
+    """``note`` without its sentences that begin with ``start``."""
+    return " ".join(part for part in re.split(r"(?<=\.)\s+", note) if part and not part.startswith(start)).strip()
 
 
 def home_versions(settings: Settings, sessions: list[Session], week_start: date) -> list[Session]:

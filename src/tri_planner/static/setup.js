@@ -58,13 +58,15 @@
   if (chips) {
     const none = chips.querySelector('input[value="none"]');
     const sports = [...chips.querySelectorAll('input:not([value="none"])')];
-    chips.addEventListener("change", async (event) => {
-      if (event.target === none && none.checked) for (const s of sports) s.checked = false;
-      else if (event.target !== none) none.checked = !sports.some((s) => s.checked);
+    // The split follows the weaker sports and, while running is limited, the longest run (`setup.shown_split`).
+    const runFields = ["run_limited", "run_longest", "run_run", "run_walk"];
+    async function showSplit() {
       if (!bar) return;
       const query = new URLSearchParams();
       for (const input of chips.querySelectorAll("input:checked")) query.append("weaker", input.value);
       if (!query.has("weaker")) query.append("weaker", "none");
+      const data = new FormData(form);
+      for (const name of runFields) if (data.has(name)) query.set(name, data.get(name));
       const body = await preview(query);
       if (!body || !body.split) return;
       const names = ["Swim", "Bike", "Run"];
@@ -75,6 +77,14 @@
       }
       const text = document.getElementById("split-text");
       if (text) text.textContent = `Swim ${body.split[0]}%, bike ${body.split[1]}%, run ${body.split[2]}%.`;
+    }
+    chips.addEventListener("change", (event) => {
+      if (event.target === none && none.checked) for (const s of sports) s.checked = false;
+      else if (event.target !== none) none.checked = !sports.some((s) => s.checked);
+      showSplit();
+    });
+    form.addEventListener("change", (event) => {
+      if (runFields.includes(event.target.name)) showSplit();
     });
   }
   // Every step: until a time zone is set, the browser's goes with the step, so "today" is the athlete's from step 1.

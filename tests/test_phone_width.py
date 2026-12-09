@@ -148,3 +148,24 @@ def test_setup_forms_fit_a_phone_when_open_or_rejected(phone, width):
         wide["step 4, rejected"] = problem
     page.set_viewport_size({"width": PHONE, "height": 844})
     assert not wide, wide
+
+
+@pytest.mark.parametrize("width", PHONES)
+def test_running_limited_and_home_hours_fit_a_phone(phone, width):
+    """Running limited (its fields shown once Limited is picked) and the home training hours, in Settings and setup
+    steps 3 and 5."""
+    page, base = phone
+    page.set_viewport_size({"width": width, "height": 844})
+    wide = {}
+    for path in ("/settings", "/setup/3", "/setup/5"):
+        page.goto(base + path)
+        if page.locator('input[name=run_limited][value="1"]').count():
+            page.check('input[name=run_limited][value="1"]', force=True)
+            assert page.locator("input[name=run_longest]").is_visible()
+        for name in ("home_weekdays", "home_weekends"):
+            if page.locator(f"input[name={name}]").count():
+                page.fill(f"input[name={name}]", "Mon, Wed, Fri 7:00–21:00")
+        if problem := _too_wide(page, width):
+            wide[path] = problem
+    page.set_viewport_size({"width": PHONE, "height": 844})
+    assert not wide, wide
