@@ -259,6 +259,16 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     hard = Intensity.EASY if week.recovery else Intensity.HARD
     caps = race.caps
     shortest_long_run = min(caps.min_long_run, caps.long_run)
+    usual_long_run = shortest_long_run
+    run_test = week.test
+    if week.run_hours is not None:
+        # Running is still building up from the athlete's own (`plan.season`): the long run's floor and a test week's
+        # run test fit inside the week's running instead of outgrowing it (`_ramp_notes` says so).
+        shortest_long_run = min(
+            shortest_long_run, max(int(run * RAMPING_LONG_SHARE) // 5 * 5, SHORTEST_EASY[Sport.RUN])
+        )
+        if run_test and run < TEST_MINUTES[Sport.RUN] + shortest_long_run:
+            run_test = False
     pace = race.race_pace or {}
     b = _Builder()
 
@@ -287,8 +297,15 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
         b.fill(Sport.BIKE, "Endurance ride", bike - long_ride - intervals, 90)
         long_run = max(min(run * 0.4, caps.long_run), shortest_long_run)
         tempo = min(run * 0.25, 60)
-        b.add(Sport.RUN, "Long run", long_run, key=True, long=True, priority=100)
-        tempo = _hard_or_test(b, week, Sport.RUN, "Tempo or hills", tempo, hard, key)
+        b.add(
+            Sport.RUN,
+            "Long run",
+            long_run,
+            key=True,
+            long=True,
+            priority=100,
+        )
+        tempo = _hard_or_test(b, week, Sport.RUN, "Tempo or hills", tempo, hard, key, run_test)
         b.fill(Sport.RUN, "Easy run with strides", run - long_run - tempo, min(60, long_run))
         run_left, bike_left = run, bike
     elif week.phase is Phase.TAPER:
@@ -298,7 +315,9 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
         b.add(Sport.BIKE, "Race-pace ride", ride, intensity=Intensity.MODERATE, key=True, long=True, priority=60)
         b.fill(Sport.BIKE, "Easy ride", bike - ride, 90)
         long_run = min(max(min(run * TAPER_LONG, caps.long_run), shortest_long_run), week.longest_run or math.inf)
-        b.add(Sport.RUN, "Race-pace run", long_run, intensity=Intensity.MODERATE, key=True, long=True, priority=60)
+        b.add(
+            Sport.RUN, "Race-pace run", long_run, intensity=Intensity.MODERATE, key=True, long=True, priority=60,
+        )  # fmt: skip
         b.fill(Sport.RUN, "Easy run", run - long_run, min(60, long_run))
         run_left, bike_left = run, bike
     else:  # Build and Peak: the long ride becomes a brick, if the race has them.
@@ -326,8 +345,15 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
         rest = run - brick_run
         long_run = max(min(rest * 0.45, caps.long_run), shortest_long_run)
         race_pace = min(rest * pace.get(Sport.RUN, 0.3), 60)
-        b.add(Sport.RUN, "Long run", long_run, key=True, long=True, priority=100)
-        race_pace = _hard_or_test(b, week, Sport.RUN, "Race-pace run", race_pace, hard, key)
+        b.add(
+            Sport.RUN,
+            "Long run",
+            long_run,
+            key=True,
+            long=True,
+            priority=100,
+        )
+        race_pace = _hard_or_test(b, week, Sport.RUN, "Race-pace run", race_pace, hard, key, run_test)
         b.fill(Sport.RUN, "Easy run", rest - long_run - race_pace, min(60, long_run))
         run_left = rest
         bike_left = bike - brick_ride if race.bricks else bike
@@ -335,8 +361,36 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     for sport, minutes in ((Sport.SWIM, swim), (Sport.BIKE, bike_left), (Sport.RUN, run_left)):
         sessions = fit_sport(sessions, sport, minutes, lambda s: _longest(race, s))
     light = week.test or week.recovery
-    return to_target(_longest_run_is_long(sessions), total, lambda s: _longest(race, s), drop=light)
+    sessions = to_target(_longest_run_is_long(sessions), total, lambda s: _longest(race, s), drop=light)
+    if week.run_hours is not None:
+        sessions = _ramp_notes(sessions, usual_long_run, round(run_left), week.test and not run_test)
+    return sessions
 
+
+def _ramp_notes(sessions: list[Session], usual: int, run: int, no_test: bool) -> list[Session]:
+    """Under Trade-offs, on the long run: why it is shorter than the race's usual floor and why a test week has no run
+    test, while running builds up from the athlete's own (``run`` minutes this week)."""
+    long = next((s for s in sessions if s.sport is Sport.RUN and s.long), None)
+    if long is None:
+        return sessions
+    notes = []
+    if long.minutes < usual:
+        building = f"your running is still building up ({run} min this week)"
+        notes.append(f"Long run shorter than the race's usual {usual} min: {building}.")
+    if no_test:
+        test = f"the {TEST_MINUTES[Sport.RUN]}-minute test and the long run"
+        notes.append(
+            f"No run test this test week: its {run} min of running can't hold {test} while your running builds up."
+        )
+    if not notes:
+        return sessions
+    note = " ".join([long.trade_off, *notes]).strip()
+    return [replace(s, trade_off=note) if s is long else s for s in sessions]
+
+
+# While running builds up from the athlete's own (`Week.run_hours`), the long run's floor is at most this share of the
+# week's running, so the floor never outgrows the ramp (docs/training-science.md).
+RAMPING_LONG_SHARE = 0.5
 
 # A taper week's race-pace ride and run: this share of the sport's week, as Peak's long run is of its run.
 TAPER_LONG = 0.45
@@ -497,7 +551,7 @@ def fit_sport(
         else:
             note += f", so {'its' if len(gone) == 1 else 'their'} time went to the other {_SPORT_NOUNS[sport]}."
         to = gainers[0] if gainers else max(kept, key=lambda s: s.priority)
-        out[to.id] = replace(out[to.id], trade_off=note)
+        out[to.id] = replace(out[to.id], trade_off=f"{out[to.id].trade_off} {note}".strip())
     return [out.get(s.id, s) for s in sessions if s.sport is not sport or s.id in out]
 
 
@@ -618,10 +672,18 @@ _TEST = {"intensity": Intensity.HARD, "key": True, "priority": 60, "test": True}
 
 
 def _hard_or_test(
-    b: _Builder, week: Week, sport: Sport, name: str, minutes: float, hard: Intensity, key: bool
+    b: _Builder,
+    week: Week,
+    sport: Sport,
+    name: str,
+    minutes: float,
+    hard: Intensity,
+    key: bool,
+    test: bool | None = None,
 ) -> float:
-    """Add the week's hard session for `sport`, or its test in a test week. Returns the minutes used."""
-    if week.test:
+    """Add the week's hard session for `sport`, or its test in a test week (unless ``test`` is False: the run test
+    in a week whose running can't hold it). Returns the minutes used."""
+    if week.test if test is None else test:
         minutes = max(minutes, TEST_MINUTES[sport])
         b.add(sport, TESTS[sport], minutes, **_TEST)
     else:

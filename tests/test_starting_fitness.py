@@ -254,7 +254,7 @@ def test_running_stops_ramping_once_it_reaches_its_share():
 
 
 @pytest.mark.parametrize("key", list(REGISTRY))
-def test_the_long_run_is_at_least_the_races_floor_and_the_longest_run(key):
+def test_the_long_run_is_at_least_the_races_floor_or_the_ramps_and_the_longest_run(key):
     race = REGISTRY[key]
     lo = race.hours[0]
     settings = plan(lo / 4, run=0.3, race_type=key, min_hours=lo, max_hours=race.hours[1])
@@ -263,8 +263,16 @@ def test_the_long_run_is_at_least_the_races_floor_and_the_longest_run(key):
         if week.phase is Phase.TAPER or week.race_week:
             continue
         sessions = runs(settings, week)
-        assert long_run(settings, week) >= floor, (week.number, sessions)
-        assert long_run(settings, week) == max(s.minutes for s in sessions)
+        long = next(s for s in sessions if s.long)
+        if week.run_hours is None:
+            assert long.minutes >= floor, (week.number, sessions)
+        else:
+            # While running builds up from the athlete's own, the floor gives way to it (at most half the week's
+            # running, at least 20 minutes) and Trade-offs says so.
+            assert long.minutes >= min(floor, max(week.run_hours * 60 * 0.5 // 5 * 5, 20)), (week.number, sessions)
+            if long.minutes < floor:
+                assert f"Long run shorter than the race's usual {floor} min" in long.trade_off
+        assert long.minutes == max(s.minutes for s in sessions)
 
 
 def test_floors_rise_with_the_distance():
