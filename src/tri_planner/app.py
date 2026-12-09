@@ -1090,7 +1090,9 @@ def create_app(
         if problem is not None and form_refill.ERROR_ID in page:
             # Shown once, where it is about; the top of the page only says so and links to it.
             pointer = f'Not saved. <a href="#{form_refill.ERROR_ID}">See what to change</a>.'
-            page = re.sub(r'(<p class="notice bad" role="alert" id="not-saved">).*?(</p>)', rf"\1{pointer}\2", page, 1)
+            page = re.sub(
+                r'(<p class="notice bad" role="alert" id="not-saved">).*?(</p>)', rf"\1{pointer}\2", page, count=1
+            )
         return HTMLResponse(page, status_code=400)
 
     @app.post("/settings/garmin/key")
