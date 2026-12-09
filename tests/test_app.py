@@ -112,6 +112,7 @@ def _settings_form(client) -> dict:
             f"act_{i}_id": a.id, f"act_{i}_name": a.name, f"act_{i}_intensity": a.intensity.value,
             f"act_{i}_minutes": str(a.minutes),
         })  # fmt: skip
+        form[f"act_{i}_sport"] = a.sport.value if a.sport else ""
         if a.legs:
             form[f"act_{i}_legs"] = "on"
         for j, t in enumerate(a.times):
@@ -730,7 +731,27 @@ def test_saving_settings_keeps_what_an_activity_counts_as(client):
     s = store.settings()
     store.save_settings(s.model_copy(update={"activities": [s.activities[0].model_copy(update={"sport": "bike"})]}))
     form = _settings_form(client)
-    assert "act_0_sport" not in form
+    assert form["act_0_sport"] == "bike"
     r = client.post("/settings", data=form)
-    assert "Saved." in r.text
+    assert "Saved." in r.text and "Counts as a ride" in r.text
     assert store.settings().activities[0].sport == "bike"
+    # A form from before Counts as (no such field) keeps what it counted as.
+    del form["act_0_sport"]
+    client.post("/settings", data=form)
+    assert store.settings().activities[0].sport == "bike"
+
+
+def test_an_activity_counts_as_a_sport_from_settings(client):
+    form = _settings_form(client)
+    form.update({"act_new_name": "Swim squad", "act_new_intensity": "moderate", "act_new_minutes": "75"})
+    form.update({"act_new_sport": "swim", "act_new_newtime_weekday": "1", "act_new_newtime_start": "05:30"})
+    r = client.post("/settings", data=form)
+    assert "Saved." in r.text and "Counts as a swim" in r.text
+    s = client.app.state.store.settings()
+    assert [(a.name, a.sport) for a in s.activities][-1] == ("Swim squad", "swim")
+    assert all(a.sport is None for a in s.activities[:-1])
+    # Counts as is offered with each sport's hint, the long-session line for a ride or a run.
+    assert 'name="act_new_sport" value="" checked' in r.text
+    assert "long ride counts as the long ride." in r.text
+    # The Week page says what it counts as.
+    assert "Counts as a swim" in client.get("/week/2027-01-11").text

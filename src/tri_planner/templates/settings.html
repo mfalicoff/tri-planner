@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% set tab = "settings" %}
+{% from "_counts_as.html" import counts_as_field with context %}
 {% block styles %}<link rel="stylesheet" href="/static/settings.css"><script src="/static/settings-nav.js" defer></script><script src="/static/add-commute.js" defer></script><script src="/static/save-progress.js" defer></script>{% endblock %}
 {% block title %}Settings · Tri Planner{% endblock %}
 {% block head %}
@@ -241,12 +242,13 @@
       {% set p = "act_" ~ i %}
       <div class="activity">
         <input type="hidden" name="{{ p }}_id" value="{{ a.id }}">
-        <details class="act-edit">
+        <details class="act-edit"{% if editing_activity == a.id %} open{% endif %}>
           <summary class="spread"><span class="strong">{{ a.name }}</span><span class="btn btn-sm btn-quiet"><i class="i i-edit" aria-hidden="true"></i>Edit</span></summary>
           <div class="act-fields">
             <label>Name <input name="{{ p }}_name" value="{{ a.name }}" maxlength="60" required></label>
             <label>Intensity <select name="{{ p }}_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v == a.intensity %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
             <label>Usual length (min) <input type="number" min="15" max="600" step="5" name="{{ p }}_minutes" value="{{ a.minutes }}"></label>
+            {{ counts_as_field(p ~ "_sport", a.sport.value if a.sport else "", long_note=true) }}
             <label class="check"><input type="checkbox" name="{{ p }}_legs"{% if a.legs %} checked{% endif %}> Loads legs (never the day before a long session)</label>
             <div class="act-times">
               <span class="small muted">Usual times</span>
@@ -267,6 +269,7 @@
           </div>
         </details>
         <div class="cluster">
+          {% if a.sport %}<span class="badge badge-sport s-{{ a.sport.value }}"><i class="i i-{{ a.sport.value }}" aria-hidden="true"></i>Counts as {{ COUNTS_AS[a.sport.value] }}</span>{% endif %}
           {% if a.intensity.value == "hard" %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>
           {% elif a.intensity.value == "moderate" %}<span class="badge badge-moderate">Moderate</span>
           {% else %}<span class="badge">Easy</span>{% endif %}
@@ -289,6 +292,7 @@
         <label>Name <input name="act_new_name" maxlength="60" placeholder="Climbing"></label>
         <label>Intensity <select name="act_new_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v.value == "moderate" %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
         <label>Usual length (min) <input type="number" min="15" max="600" step="5" name="act_new_minutes" value="60"></label>
+        {{ counts_as_field("act_new_sport", "", long_note=true) }}
         <label class="check"><input type="checkbox" name="act_new_legs"> Loads legs (never the day before a long session)</label>
         <div class="row">
           <select name="act_new_newtime_weekday" aria-label="Usual day"><option value="">No usual time</option>{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>

@@ -260,9 +260,12 @@ def _and(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
-def activity_time(t: ActivityTime) -> str:
-    """ "Tue 19:30"."""
-    return f"{DAY_FULL[t.weekday][:3]} {format_clock(t.start)}"
+def activity_time(times: list[ActivityTime]) -> str:
+    """An activity's usual times: "Tue 19:30", "Tue, Thu 5:30" when they start at the same time, else "Tue 5:30, Sat
+    6:00"."""
+    if len({t.start for t in times}) == 1:
+        return f"{', '.join(DAY_FULL[t.weekday][:3] for t in times)} {format_clock(times[0].start)}"
+    return ", ".join(f"{DAY_FULL[t.weekday][:3]} {format_clock(t.start)}" for t in times)
 
 
 def start_word(start: date, today: date) -> str | None:
@@ -766,6 +769,7 @@ def read_activities(s: Settings, form, today: date, geocode: Geocoder) -> Settin
                 update={
                     "intensity": ActivityIntensity(form[f"{p}_intensity"]),
                     "legs": f"{p}_legs" in form,
+                    "sport": (form.get(f"{p}_sport") or None) if f"{p}_sport" in form else a.sport,
                     "minutes": str(form.get(f"{p}_minutes") or a.minutes),
                     # Setup edits the first usual time; any others stay as they are.
                     "times": first_time(p, a.times[1:]),
@@ -779,6 +783,7 @@ def read_activities(s: Settings, form, today: date, geocode: Geocoder) -> Settin
                 name=name,
                 intensity=ActivityIntensity(form.get("act_new_intensity") or "moderate"),
                 legs="act_new_legs" in form,
+                sport=form.get("act_new_sport") or None,
                 minutes=str(form.get("act_new_minutes") or 60),
                 times=first_time("act_new", []),
             )

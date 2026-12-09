@@ -51,6 +51,7 @@ from tri_planner.planner import (
 from tri_planner.scheduler import FixedEvent, FixedKind, Leg, Placement, Schedule
 from tri_planner.settings import (
     ActivityIntensity,
+    ActivitySport,
     ActivityTime,
     Commute,
     Direction,
@@ -144,6 +145,10 @@ SCENARIOS: dict[str, Scenario] = {
     # (Settings, facilities); and with running limited since this week's Monday (Settings, running-limit).
     "facilities": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "running-limit": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date with a Saturday club ride that counts as riding and a swim squad that counts as swimming, next
+    # to the hockey game (Settings, other-sport; setup step-6-sport from its own setup scenario).
+    "other-sport": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "setup-sport": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
     # No data source: the athlete logs by hand. Tuesday 9:10, the morning's swim logged, the run not yet.
     "logged": Scenario(_at(date(2027, 2, 23), 9, 10)),
     # The same, with the run logged at 8:02: 35 of 40 minutes at effort 6.
@@ -183,6 +188,24 @@ HOCKEY_PRACTICE = OtherActivity(
     times=[ActivityTime(weekday=3, start=time(20, 0))],
 )
 CLIMBING = OtherActivity(id="climbing", name="Climbing", intensity=ActivityIntensity.EASY, minutes=60)
+# Other activities that count as a sport (Settings other-sport, setup step-6-sport).
+CLUB_RIDE = OtherActivity(
+    id="club-ride",
+    name="Club ride",
+    intensity=ActivityIntensity.HARD,
+    legs=True,
+    minutes=180,
+    sport=ActivitySport.BIKE,
+    times=[ActivityTime(weekday=5, start=time(6, 0))],
+)
+SWIM_SQUAD = OtherActivity(
+    id="swim-squad",
+    name="Masters swim squad",
+    intensity=ActivityIntensity.MODERATE,
+    minutes=75,
+    sport=ActivitySport.SWIM,
+    times=[ActivityTime(weekday=1, start=time(5, 30)), ActivityTime(weekday=3, start=time(5, 30))],
+)
 TOURNAMENT = OtherActivity(
     id="hockey-tournament", name="Hockey tournament", intensity=ActivityIntensity.HARD, legs=True, minutes=180
 )
@@ -1284,6 +1307,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
             s = s.model_copy(update={"run_limit": RUN_LIMIT.model_copy(update={"since": scenario.today})})
         if variant == "setup-days":
             s = s.model_copy(update=FACILITY_DAYS)
+        if variant == "setup-sport":
+            s = s.model_copy(update={"activities": [CLUB_RIDE, SWIM_SQUAD]})
         draft = {}
         for step in first_run.STEPS:
             draft.update(first_run.changes(s, step))
@@ -1421,6 +1446,9 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_settings(store.settings().model_copy(update=_facilities_settings()))
     if variant == "running-limit":
         store.save_settings(store.settings().model_copy(update={"run_limit": RUN_LIMIT}))
+    if variant == "other-sport":
+        hockey = HOCKEY_GAME.model_copy(update={"times": [ActivityTime(weekday=2, start=time(19, 30))]})
+        store.save_settings(store.settings().model_copy(update={"activities": [CLUB_RIDE, SWIM_SQUAD, hockey]}))
     store.close()
     return scenario
 

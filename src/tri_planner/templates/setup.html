@@ -1,3 +1,4 @@
+{% from "_counts_as.html" import counts_as_field with context -%}
 <!doctype html>
 <html lang="en">
 <head>
@@ -168,13 +169,14 @@
     {% set t = a.times[0] if a.times else none %}
     <details class="activity" id="act-{{ loop.index0 }}"{% if loop.first %} open{% endif %}>
       <summary class="spread"><span class="strong">{{ a.name }}</span>
-        <span class="cluster when-closed">{% if a.intensity.value == "hard" %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>{% elif a.intensity.value == "moderate" %}<span class="badge badge-moderate">Moderate</span>{% else %}<span class="badge">Easy</span>{% endif %}{% if t %}<span class="badge">{{ activity_time(t) }}</span>{% endif %}<span class="btn btn-sm btn-quiet">Edit</span></span>
+        <span class="cluster when-closed">{% if a.sport %}<span class="badge badge-sport s-{{ a.sport.value }}"><i class="i i-{{ a.sport.value }}" aria-hidden="true"></i>{{ a.sport.value|capitalize }}</span>{% endif %}{% if a.intensity.value == "hard" %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>{% elif a.intensity.value == "moderate" %}<span class="badge badge-moderate">Moderate</span>{% else %}<span class="badge">Easy</span>{% endif %}{% if a.times %}<span class="badge">{{ activity_time(a.times) }}</span>{% endif %}<span class="btn btn-sm btn-quiet">Edit</span></span>
         <button class="btn btn-sm btn-quiet when-open" name="remove" value="{{ loop.index0 }}" aria-label="Remove {{ a.name }}"><i class="i i-trash" aria-hidden="true"></i>Remove</button>
       </summary>
       <div class="form-grid">
         <fieldset class="field"><legend class="label">Intensity</legend><div class="seg">{% for v in intensities %}<label><input type="radio" name="{{ p }}_intensity" value="{{ v.value }}"{% if v == a.intensity %} checked{% endif %}>{{ v.value|capitalize }}</label>{% endfor %}</div></fieldset>
         <div class="field"><span class="label" id="{{ p }}-time">Usual time</span><div class="input-group" role="group" aria-labelledby="{{ p }}-time"><select class="select" name="{{ p }}_day" aria-label="Day"><option value="">No usual day</option>{% for name in day_full %}<option value="{{ loop.index0 }}"{% if t and t.weekday == loop.index0 %} selected{% endif %}>{{ name }}</option>{% endfor %}</select><input class="input short" type="time" name="{{ p }}_start" value="{{ '%02d:%02d'|format(t.start.hour, t.start.minute) if t and t.start else '' }}" aria-label="Starts at"><span class="input-group"><input class="input short" type="number" inputmode="numeric" min="15" max="600" step="5" name="{{ p }}_minutes" value="{{ a.minutes }}" aria-label="Minutes"><span class="unit">min</span></span></div></div>
       </div>
+      {{ counts_as_field(p ~ "_sport", a.sport.value if a.sport else "") }}
       <label class="switch-row"><span>Tires the legs</span><input class="switch" type="checkbox" role="switch" name="{{ p }}_legs"{% if a.legs %} checked{% endif %}></label>
     </details>
     {% endfor %}
@@ -186,6 +188,7 @@
           <fieldset class="field"><legend class="label">Intensity</legend><div class="seg">{% for v in intensities %}<label><input type="radio" name="act_new_intensity" value="{{ v.value }}"{% if v.value == "moderate" %} checked{% endif %}>{{ v.value|capitalize }}</label>{% endfor %}</div></fieldset>
           <div class="field"><span class="label" id="act-new-time">Usual time</span><div class="input-group" role="group" aria-labelledby="act-new-time"><select class="select" name="act_new_day" aria-label="Day"><option value="">No usual day</option>{% for name in day_full %}<option value="{{ loop.index0 }}">{{ name }}</option>{% endfor %}</select><input class="input short" type="time" name="act_new_start" aria-label="Starts at"><span class="input-group"><input class="input short" type="number" inputmode="numeric" min="15" max="600" step="5" name="act_new_minutes" value="60" aria-label="Minutes"><span class="unit">min</span></span></div></div>
         </div>
+        {{ counts_as_field("act_new_sport", "") }}
         <label class="switch-row"><span>Tires the legs</span><input class="switch" type="checkbox" role="switch" name="act_new_legs"></label>
         <div><button class="btn btn-sm" name="go" value="stay"><i class="i i-plus" aria-hidden="true"></i>Add</button></div>
       </div>

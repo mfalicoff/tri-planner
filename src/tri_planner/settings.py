@@ -563,6 +563,24 @@ class ActivitySport(StrEnum):
 ACTIVITY_SPORTS = (("", "Nothing"), ("swim", "Swim"), ("bike", "Bike"), ("run", "Run"))
 # The badge on an activity that counts as a sport: "Counts as a swim".
 COUNTS_AS = {"swim": "a swim", "bike": "a ride", "run": "a run"}
+# The hint under Counts as, for the sport picked: what counting means, then (Settings only) when it is the long session.
+COUNTS_AS_HINT = {
+    "swim": (
+        "A swim at its length and intensity: it counts toward the week's swimming, "
+        "and the plan's other swims fit around it.",
+        "",
+    ),
+    "bike": (
+        "A ride at its length and intensity: it counts toward the week's riding, "
+        "and the plan's other rides fit around it.",
+        "A ride as long as the week's long ride counts as the long ride.",
+    ),
+    "run": (
+        "A run at its length and intensity: it counts toward the week's running, "
+        "and the plan's other runs fit around it.",
+        "A run as long as the week's long run counts as the long run.",
+    ),
+}
 
 
 class ActivityTime(BaseModel):

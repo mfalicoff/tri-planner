@@ -398,3 +398,6 @@ table.week-grid thead th.away-preview > span.away-tag.preview-tag { display: inl
 table.week-grid thead th.also-day { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
 table.week-grid thead th > span.also-tag { display: none; align-items: center; gap: 4px; margin-top: 4px; padding: 1px 8px 1px 6px; border-radius: var(--radius-pill); border: 1px solid var(--accent); font-size: var(--text-xs); font-weight: 650; color: var(--accent-ink); white-space: nowrap; --icon: 13px; }
 table.week-grid thead th.also-day > span.also-tag { display: inline-flex; }
+
+/* Skip an other activity this week, under Trade-offs (the day before the race). */
+.skip-activity { margin-top: var(--s3); }

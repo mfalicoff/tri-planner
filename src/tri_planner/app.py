@@ -148,6 +148,9 @@ from .service import (
     with_starting_volume,
 )
 from .settings import (
+    ACTIVITY_SPORTS,
+    COUNTS_AS,
+    COUNTS_AS_HINT,
     DAY_FULL,
     DAY_NAMES,
     ActivityIntensity,
@@ -236,6 +239,8 @@ def create_app(
     add_job_routes(app, runner)
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(DAY_NAMES=DAY_NAMES, format_clock=format_clock, leg_shown=leg_shown)
+    # Counts as on an other activity (Settings, setup, Week): the choices, each sport's hint and the badge's words.
+    templates.env.globals.update(activity_sports=ACTIVITY_SPORTS, counts_as_hint=COUNTS_AS_HINT, COUNTS_AS=COUNTS_AS)
     # The key-expiring banner, on every page with the main navigation.
     templates.env.globals["garmin_expiry"] = lambda: garmin.show_expiry_banner(store, today())
     templates.env.globals["main_tabs"] = main_tabs
@@ -632,6 +637,8 @@ def create_app(
                 "no_commute": lambda d: commute_view.no_commute(settings, d),
                 # Sessions a rule made easier carry the outline every change by the app has.
                 "overfull": None if is_past(week, today()) else overfull(schedule, adjusted_week(week, edits)),
+                # An other activity that left no day for a long session, or is hard the day before the race: Skip.
+                "skips": [] if is_past(week, today()) else activity_skips(settings, edits, schedule),
                 # A trip that leaves days with no window: the banner points at its Change, where Restore is.
                 "trip_without_windows": next(
                     (a.days[0] for a in edits.away if no_window_days(settings, edits, a)), None
@@ -1191,6 +1198,8 @@ def create_app(
                 **sources_context(request, garmin_saved, garmin_error, health_token),
                 "facilities": facility_rows(settings),
                 "editing_facility": edit,
+                # ?edit=<activity id> opens that other activity's form, as ?edit=pool opens a facility's.
+                "editing_activity": edit,
                 "routine": routine_rows(settings),
                 "format_clock": format_clock,
                 "thresholds": threshold_fields(settings),
