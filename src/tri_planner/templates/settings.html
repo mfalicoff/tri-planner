@@ -145,7 +145,7 @@
     {% endif %}
     {% if zones %}
     <div class="sub table-wrap">
-      <h4>Zones</h4>
+      <h4 aria-level="3">Zones</h4>
       <table class="table zones">
         <thead><tr><th>Zone</th><th class="num">Bike</th><th class="num">Run</th><th class="num">Swim</th></tr></thead>
         <tbody>
@@ -210,7 +210,7 @@
     </div>
     {% if editing_facility %}<p class="hint facility-hint">Write hours like 6:00–8:30, 11:30–13:30. Leave a day group empty when the place is closed then.</p>{% endif %}
     <div class="sub">
-      <h4>At home</h4>
+      <h4 aria-level="3">At home</h4>
       <input type="hidden" name="equipment" value="1">
       <label class="switch-row"><span>Indoor bike trainer</span><input class="switch" type="checkbox" role="switch" name="home_trainer"{% if s.home_trainer %} checked{% endif %}></label>
       <label class="switch-row"><span>Treadmill</span><input class="switch" type="checkbox" role="switch" name="home_treadmill"{% if s.home_treadmill %} checked{% endif %}></label>

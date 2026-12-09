@@ -22,3 +22,14 @@
 .leg-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border: 1px dashed var(--line); border-radius: var(--radius); font-size: var(--text-sm); color: var(--muted); --icon: 16px; }
 .leg-row > span { display: inline-flex; align-items: center; gap: 6px; }
 .leg-row form { margin: 0; }
+
+/* A long name with no spaces (an activity, a window, a race) wraps inside its card or row instead of running out
+   of it, and a row's buttons stay in view. */
+.session-title, .mini .t, .activity-row .name, .spread > .strong, .page-head h1 { overflow-wrap: anywhere; }
+.activity-row > :first-child, .spread > .strong { min-width: 0; }
+.activity-row > :not(:first-child) { flex-shrink: 0; }
+
+/* Skip to content: the first Tab stop on every page, shown only while it has focus. */
+.skip-link { position: absolute; left: var(--s3); top: -100px; z-index: 100; padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: 0 2px 8px rgb(0 0 0 / 0.2); }
+.skip-link:focus { top: var(--s3); }
+main#main:focus { outline: none; }

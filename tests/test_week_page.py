@@ -18,6 +18,12 @@ def _schedule(placements, dropped=()):
 def test_the_heading_dates_name_the_month_once_or_both_months():
     assert week_dates(date(2027, 2, 22), date(2027, 2, 28)) == "February 22–28"
     assert week_dates(date(2027, 3, 29), date(2027, 4, 4)) == "March 29 – April 4"
+    # The year only when it isn't this year, and each end's year across New Year.
+    assert week_dates(date(2026, 12, 14), date(2026, 12, 20), 2026) == "December 14–20"
+    assert week_dates(date(2026, 12, 14), date(2026, 12, 20), 2027) == "December 14–20, 2026"
+    assert week_dates(date(2026, 11, 30), date(2026, 12, 6), 2027) == "November 30 – December 6, 2026"
+    for this_year in (2026, 2027):
+        assert week_dates(date(2026, 12, 28), date(2027, 1, 3), this_year) == "December 28, 2026 – January 3, 2027"
 
 
 def test_an_overfull_week_lists_what_was_dropped_and_shortened():

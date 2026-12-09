@@ -576,7 +576,7 @@ def create_app(
                 ),
                 "session_forecast": lambda p: placement_forecast(p),
                 "day_title": today_page.day_label,
-                "week_dates": week_dates(dates[0], dates[6]),
+                "week_dates": week_dates(dates[0], dates[6], today().year),
                 "this_week": monday_of(today()),
                 "hm": hours_minutes,
                 "activity_name": activity_name,
@@ -1383,11 +1383,16 @@ def next_session(schedule, actuals, day: int, now: int | None = None) -> str | N
     )
 
 
-def week_dates(first: date, last: date) -> str:
-    """The Week heading's dates: "February 22–28", "March 29 – April 4"."""
+def week_dates(first: date, last: date, this_year: int | None = None) -> str:
+    """The Week heading's dates: "February 22–28", "March 29 – April 4", with the year when it isn't `this_year`
+    ("December 14–20, 2026"), and each end's year when the week crosses New Year ("December 28, 2026 – January 3,
+    2027")."""
+    if first.year != last.year:
+        return f"{first:%B} {first.day}, {first.year} – {last:%B} {last.day}, {last.year}"
+    year = f", {first.year}" if this_year is not None and first.year != this_year else ""
     if first.month == last.month:
-        return f"{first:%B} {first.day}–{last.day}"
-    return f"{first:%B} {first.day} – {last:%B} {last.day}"
+        return f"{first:%B} {first.day}–{last.day}{year}"
+    return f"{first:%B} {first.day} – {last:%B} {last.day}{year}"
 
 
 # The day editor's form, on desktop and in the phone's sheet.

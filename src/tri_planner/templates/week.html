@@ -8,7 +8,7 @@
 <section class="week-head">
   <div>
     <h1>Week {{ week.number }} · {{ week.phase.value }}{% if week.recovery %}, recovery{% endif %}{% if week.race_week %}, race week{% endif %}</h1>
-    <p class="muted">{{ week_dates }}{% if dates[0].year != today.year %}, {{ dates[0].year }}{% endif %} ·
+    <p class="muted">{{ week_dates }} ·
       {% if unplanned %}past, not planned{% else %}{{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned of {{ "%g"|format(target_hours) }} h{% endif %}</p>
   </div>
   <div class="pager">
@@ -53,6 +53,7 @@
 <form id="drop-form" method="post" action="/week/{{ week.start.isoformat() }}/draft/move" hidden><input type="hidden" name="key"><input type="hidden" name="day"><input type="hidden" name="window"><input type="hidden" name="position"></form>
 <script type="application/json" id="drag-data">{{ drag|tojson }}</script>
 <script src="/static/week-drag.js" defer></script>
+<script src="/static/menus.js" defer></script>
 {% endif %}
 {% if draft %}
 <div class="seg full phone-only draft-switch" role="tablist" aria-label="Show"><a role="tab" href="?view=week" aria-selected="{{ 'true' if phone_view == 'week' else 'false' }}">This week</a><a role="tab" href="?view=draft#draft" aria-selected="{{ 'true' if phone_view == 'draft' else 'false' }}">Draft · {{ draft.moves }} move{{ "s" if draft.moves != 1 }}</a></div>
@@ -80,7 +81,7 @@
 <div class="phone-only">{{ week_days(grid, schedule, menus=not draft) }}</div>
 {% if unplanned_list %}
 <section class="card unplanned-list" aria-labelledby="unplanned-h">
-  <div class="card-head"><h3 id="unplanned-h">Done but not planned</h3></div>
+  <div class="card-head"><h3 id="unplanned-h" aria-level="2">Done but not planned</h3></div>
   {% for u in unplanned_list %}
     <div class="activity-row">
       <div><div class="name strong">{{ activity_name(u.activity) }}</div><div class="muted">{{ DAY_NAMES[u.day] }} {{ format_clock(u.start) }}</div></div>

@@ -18,7 +18,7 @@
 {% endblock %}
 {% block content %}
 <section class="card season-phases" aria-labelledby="phases-h">
-  <div class="card-head"><h3 id="phases-h">Phases</h3><span class="muted small">Recovery every 4th week</span></div>
+  <div class="card-head"><h3 id="phases-h" aria-level="2">Phases</h3><span class="muted small">Recovery every 4th week</span></div>
   <div class="timeline desktop-only">
   {% for p in phases %}
     <div class="ph{% if p.current %} current{% endif %}" style="flex: {{ p.count }}"><strong>{{ p.phase.value }}</strong><span>{{ p.count }} wk{% if p.count >= 6 %} · {{ p.span }}{% elif loop.first %} · from {{ p.first.strftime("%b") }} {{ p.first.day }}{% endif %}</span></div>
@@ -40,7 +40,7 @@
 </section>
 
 <section class="card season-weeks" aria-labelledby="hours-h">
-  <div class="card-head"><h3 id="hours-h">Weekly hours</h3>{% if tracked and planned_past %}<span class="muted small num">{{ "%.0f"|format(done_past) }} of {{ "%.0f"|format(planned_past) }} h {{ "logged" if load.from_logs else "done" }} in past weeks</span>{% endif %}</div>
+  <div class="card-head"><h3 id="hours-h" aria-level="2">Weekly hours</h3>{% if tracked and planned_past %}<span class="muted small num">{{ "%.0f"|format(done_past) }} of {{ "%.0f"|format(planned_past) }} h {{ "logged" if load.from_logs else "done" }} in past weeks</span>{% endif %}</div>
   <div class="desktop-only">{% with c = hours_desktop %}{% include "_hours_chart.html" %}{% endwith %}</div>
   <div class="phone-only">{% with c = hours_phone %}{% include "_hours_chart.html" %}{% endwith %}</div>
   <div class="key">
@@ -52,7 +52,7 @@
 </section>
 
 <section class="card load-card" aria-labelledby="load-h">
-  <div class="card-head"><h3 id="load-h">Fitness, fatigue and form</h3><span class="muted small">Training stress, daily</span></div>
+  <div class="card-head"><h3 id="load-h" aria-level="2">Fitness, fatigue and form</h3><span class="muted small">Training stress, daily</span></div>
   {% if load.today %}
   <div class="load-now">
     <div class="stat"><span class="label">Fitness</span><span class="value num fitness">{{ load.today.fitness|round|int }}</span></div>
@@ -73,7 +73,7 @@
 </section>
 
 <section class="card race-estimate" aria-labelledby="split-h">
-  <div class="card-head"><h3 id="split-h">Race estimate</h3>{% if estimate.badge %}<span class="badge badge-{{ estimate.badge[0] }}">{{ estimate.badge[1] }}</span>{% endif %}</div>
+  <div class="card-head"><h3 id="split-h" aria-level="2">Race estimate</h3>{% if estimate.badge %}<span class="badge badge-{{ estimate.badge[0] }}">{{ estimate.badge[1] }}</span>{% endif %}</div>
   <div class="estimate-grid">
     <div class="table-wrap">
       <table class="table split">
@@ -108,7 +108,7 @@
   </div>
   {% if estimate.trend|length > 1 %}
   <div class="goal-trend">
-    <h4 class="small">Estimate at each test week</h4>
+    <h4 class="small" aria-level="3">Estimate at each test week</h4>
     <ul class="rows">
     {% for t in estimate.trend %}
       <li><span>{{ t.label }}</span><span class="num">{{ t.time }}</span><span class="badge badge-{{ t.tone }}">{{ t.words }}</span></li>

@@ -13,6 +13,7 @@
   {% block styles %}{% endblock %}
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
 <header class="topbar">
   <a class="brand" href="/today"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
@@ -23,7 +24,7 @@
   <a class="tab" href="{{ href }}"{% if key == tab %} aria-current="page"{% endif %}><i class="i i-{{ icon }}" aria-hidden="true"></i>{{ label }}</a>
   {% endfor %}
 </nav>
-<main class="page">
+<main class="page" id="main" tabindex="-1">
   {% block head %}{% endblock %}
   {% include "_garmin_expiry.html" %}
   {% block content %}{% endblock %}
