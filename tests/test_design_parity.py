@@ -105,3 +105,18 @@ def test_only_the_owner_accepts_a_deviation():
         _data("accepted", 3.0), _data("deviates", 3.0), {"week/default": {"phone-light": 3.0}}, True
     )
     assert failures == ["week/default: only the owner can accept a deviation"]
+
+
+def test_a_page_wider_than_its_screen_fails_even_when_its_design_is_as_wide():
+    """A design drawn wider than the phone matched an app page with the same overflow: now neither passes."""
+    data = _data("matches")
+    overflows = {"week/default/phone-light": 448}
+    failures, summary = parity.check(data, data, {"week/default": {"phone-light": 0.1}}, False, overflows)
+    assert failures == ["week/default: the page scrolls sideways (phone-light is 448 px wide)"]
+    assert "wider than the screen" in summary
+    # Not even a deviating state may scroll sideways.
+    assert parity.check(
+        _data("deviates", 9.0), _data("deviates", 9.0), {"week/default": {"phone-light": 9.0}}, False, overflows
+    )[0]
+    assert parity.verdict({"phone-light": 0.1}, 0.5, too_wide=True) == "deviates"
+    assert parity.verdict({"phone-light": 0.1}, 0.5) == "matches"

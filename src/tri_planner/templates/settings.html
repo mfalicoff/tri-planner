@@ -196,11 +196,11 @@
         {% for f in facilities %}
           {% if editing_facility == f.key %}
           <tr><td class="strong"><i class="i {{ f.icon }}" aria-hidden="true"></i> {{ f.name }}</td>
-            <td class="num"><input class="input hours" name="fac_{{ f.key }}_weekdays" value="{{ f.weekdays if f.weekdays != 'Closed' else '' }}" placeholder="Closed" aria-label="{{ f.name }}, weekday hours"></td>
-            <td class="num"><input class="input hours" name="fac_{{ f.key }}_weekends" value="{{ f.weekends if f.weekends != 'Closed' else '' }}" placeholder="Closed" aria-label="{{ f.name }}, weekend hours"></td>
+            <td class="num" data-label="Weekdays"><input class="input hours" name="fac_{{ f.key }}_weekdays" value="{{ f.weekdays if f.weekdays != 'Closed' else '' }}" placeholder="Closed" aria-label="{{ f.name }}, weekday hours"></td>
+            <td class="num" data-label="Weekends"><input class="input hours" name="fac_{{ f.key }}_weekends" value="{{ f.weekends if f.weekends != 'Closed' else '' }}" placeholder="Closed" aria-label="{{ f.name }}, weekend hours"></td>
             <td class="num"><a class="btn btn-sm btn-quiet" href="/settings#facilities">Cancel</a></td></tr>
           {% else %}
-          <tr><td class="strong"><i class="i {{ f.icon }}" aria-hidden="true"></i> {{ f.name }}</td><td class="num">{{ f.weekdays }}</td><td class="num">{{ f.weekends }}</td><td class="num"><a class="btn btn-sm btn-quiet" href="/settings?edit={{ f.key }}#facilities">Edit</a></td></tr>
+          <tr><td class="strong"><i class="i {{ f.icon }}" aria-hidden="true"></i> {{ f.name }}</td><td class="num" data-label="Weekdays">{{ f.weekdays }}</td><td class="num" data-label="Weekends">{{ f.weekends }}</td><td class="num"><a class="btn btn-sm btn-quiet" href="/settings?edit={{ f.key }}#facilities">Edit</a></td></tr>
           {% endif %}
         {% endfor %}
         </tbody>

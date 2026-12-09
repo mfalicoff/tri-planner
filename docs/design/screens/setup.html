@@ -35,6 +35,8 @@
   .win-name { width: 5.5em; font-weight: 600; font-size: var(--text-sm); }
   .win-row .input.time { width: 5em; min-height: 40px; font-variant-numeric: tabular-nums; }
   .facility { display: flex; flex-direction: column; gap: var(--s2); padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+  /* The usual time wraps on a phone: the minutes and their unit go under the day and time together. */
+  .activity .input-group { flex-wrap: wrap; } .activity .input-group .input-group { flex-wrap: nowrap; }
   .activity { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
   .summary-list { list-style: none; margin: 0; padding: 0; }
   .summary-list li { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
@@ -136,14 +138,14 @@
       </div>
       <div class="field"><span class="label">Weekdays</span>
         <div class="win-list">
-          <div class="win-row"><span class="win-name">Morning</span><div class="input-group"><input class="input time" value="5:45" aria-label="Morning from"><span class="unit">to</span><input class="input time" value="8:30" aria-label="Morning to"></div></div>
-          <div class="win-row"><span class="win-name">Evening</span><div class="input-group"><input class="input time" value="17:30" aria-label="Evening from"><span class="unit">to</span><input class="input time" value="21:00" aria-label="Evening to"></div></div>
+          <div class="win-row"><span class="win-name">Morning</span><div class="input-group"><input class="input time" value="5:45" aria-label="Morning from"><span class="unit">to</span><input class="input time" value="8:30" aria-label="Morning to"></div><button class="btn btn-sm btn-quiet" aria-label="Remove Morning"><i class="i i-trash"></i></button></div>
+          <div class="win-row"><span class="win-name">Evening</span><div class="input-group"><input class="input time" value="17:30" aria-label="Evening from"><span class="unit">to</span><input class="input time" value="21:00" aria-label="Evening to"></div><button class="btn btn-sm btn-quiet" aria-label="Remove Evening"><i class="i i-trash"></i></button></div>
         </div>
       </div>
       <div class="field"><span class="label">Weekends</span>
         <div class="win-list">
-          <div class="win-row"><span class="win-name">Morning</span><div class="input-group"><input class="input time" value="7:00" aria-label="Morning from"><span class="unit">to</span><input class="input time" value="12:00" aria-label="Morning to"></div></div>
-          <div class="win-row"><span class="win-name">Evening</span><div class="input-group"><input class="input time" value="16:00" aria-label="Evening from"><span class="unit">to</span><input class="input time" value="20:00" aria-label="Evening to"></div></div>
+          <div class="win-row"><span class="win-name">Morning</span><div class="input-group"><input class="input time" value="7:00" aria-label="Morning from"><span class="unit">to</span><input class="input time" value="12:00" aria-label="Morning to"></div><button class="btn btn-sm btn-quiet" aria-label="Remove Morning"><i class="i i-trash"></i></button></div>
+          <div class="win-row"><span class="win-name">Evening</span><div class="input-group"><input class="input time" value="16:00" aria-label="Evening from"><span class="unit">to</span><input class="input time" value="20:00" aria-label="Evening to"></div><button class="btn btn-sm btn-quiet" aria-label="Remove Evening"><i class="i i-trash"></i></button></div>
         </div>
       </div>
       <div><button class="btn btn-sm btn-quiet"><i class="i i-plus"></i>Add a window</button></div>
@@ -188,7 +190,7 @@
         <div class="spread"><span class="strong">Hockey game</span><button class="btn btn-sm btn-quiet"><i class="i i-trash"></i>Remove</button></div>
         <div class="form-grid">
           <div class="field"><span class="label">Intensity</span><div class="seg"><span>Easy</span><span>Moderate</span><span aria-checked="true">Hard</span></div></div>
-          <div class="field"><span class="label">Usual time</span><div class="input-group"><select class="select" style="width: auto"><option>Tuesday</option></select><input class="input short" value="19:30"><input class="input short" value="90"><span class="unit">min</span></div></div>
+          <div class="field"><span class="label">Usual time</span><div class="input-group"><select class="select" style="width: auto"><option>Tuesday</option></select><input class="input short" value="19:30"><span class="input-group"><input class="input short" value="90"><span class="unit">min</span></span></div></div>
         </div>
         <div class="switch-row"><span>Tires the legs</span><span class="switch" aria-checked="true"></span></div>
       </div>

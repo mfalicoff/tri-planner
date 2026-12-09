@@ -94,7 +94,8 @@ details.activity[open] .when-closed, details.activity:not([open]) .when-open { d
    phone's own picker still work), as the design's Usual time row. */
 .activity .select { width: auto; field-sizing: content; }
 .activity input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
-@media (max-width: 359px) { .activity .input-group { flex-wrap: wrap; } }
+/* The usual time wraps on a phone: the minutes and their unit go under the day and time together. */
+.activity .input-group { flex-wrap: wrap; } .activity .input-group .input-group { flex-wrap: nowrap; }
 details.activity:not([open]) { gap: 0; }
 /* An open activity's rows sit inside the details' content box: space them as the card's rows. */
 details.activity[open]::details-content { display: flex; flex-direction: column; gap: var(--s3); }

@@ -1,5 +1,6 @@
 """The screen designs in docs/design: renders match their HTML, and text colours meet WCAG AA."""
 
+import json
 import re
 import subprocess
 import sys
@@ -85,3 +86,27 @@ def test_a_wide_state_renders_only_at_the_widths_it_names():
     assert widths[("week", "default")] == ("phone", "desktop")
     wide = [job for job in render.expected() if job[:2] == ("week", "wide")]
     assert {job[2] for job in wide} == {"1920", "2560", "3440"}
+
+
+def test_a_render_wider_than_its_screen_fails_the_check(tmp_path, monkeypatch):
+    """A phone render is 780 px wide (390 px at 2x): a wider one drew a page that scrolls sideways."""
+    sys.path.insert(0, str(DESIGN))
+    import render
+    from PIL import Image
+
+    renders = tmp_path / "renders"
+    monkeypatch.setattr(render, "RENDERS", renders)
+    monkeypatch.setattr(render, "MANIFEST", renders / "manifest.json")
+    monkeypatch.setattr(render, "expected", lambda: [("setup", "step-6", "phone", "light")])
+    path = render.render_path("setup", "step-6", "phone", "light")
+    path.parent.mkdir(parents=True)
+    for width, ok in ((780, True), (898, False)):
+        Image.new("RGB", (width, 100)).save(path)
+        manifest = {
+            "setup/step-6-phone-light.png": {
+                "source": render.source_hash("setup", "step-6", "phone", "light"),
+                "png": render.sha256(path.read_bytes()),
+            }
+        }
+        render.MANIFEST.write_text(json.dumps(manifest), encoding="utf-8")
+        assert (render.check() == 0) is ok

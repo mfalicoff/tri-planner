@@ -1,6 +1,7 @@
 /* Settings and confirming a delete (docs/design/screens/settings.html: default, confirm-delete), on tokens.css. */
 
-.settings-layout { display: grid; gap: var(--s4); }
+/* One column on phone that never grows past the screen (as the design's): wide tables scroll inside their card. */
+.settings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
 @media (min-width: 900px) {
   .settings-layout { grid-template-columns: 220px minmax(0, 1fr); gap: var(--s5); align-items: start; }
   .side-nav { position: sticky; top: 88px; }
@@ -206,6 +207,18 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 @media (max-width: 899px) {
   .form-grid { grid-template-columns: minmax(0, 1fr); }
   #training .phase-preview { overflow: hidden; }
+  /* Facilities stack on a phone: each place with Edit on one line, then its weekday and weekend hours, so a place
+     open more than once a day fits. */
+  #facilities .table thead { display: none; }
+  #facilities .table, #facilities .table tbody { display: block; }
+  #facilities .table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s3); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+  #facilities .table tr:last-child { border-bottom: 0; }
+  #facilities .table td { padding: 2px 0; border: 0; white-space: normal; text-align: left; }
+  #facilities .table td:first-child { grid-row: 1; align-self: center; }
+  #facilities .table td:last-child { grid-row: 1; grid-column: 2; }
+  #facilities .table td[data-label] { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s3); }
+  #facilities .table td[data-label]::before { content: attr(data-label); flex: none; width: 6.5em; color: var(--muted); }
+  #facilities .table .input.hours { flex: 1; min-width: 0; }
 }
 /* Add a commute: the button opens the commute's fields in place of "None set" (nothing is saved until Save). */
 .add-commute > summary { list-style: none; display: inline-flex; margin-top: var(--s3); }

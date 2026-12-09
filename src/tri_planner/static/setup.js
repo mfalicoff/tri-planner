@@ -77,6 +77,14 @@
       if (text) text.textContent = `Swim ${body.split[0]}%, bike ${body.split[1]}%, run ${body.split[2]}%.`;
     });
   }
+  // Every step: until a time zone is set, the browser's goes with the step, so "today" is the athlete's from step 1.
+  const browserZone = form.querySelector('input[name="browser_timezone"]');
+  if (browserZone) {
+    try {
+      browserZone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    } catch {}
+  }
+
   // Step 7: without a town, the time zone field, first set to the browser's zone. A town sets its own.
   const place = form.querySelector('input[name="place"]');
   const zone = document.getElementById("l-tz");

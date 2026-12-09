@@ -184,7 +184,10 @@ def create_app(
     if today is None:
 
         def today() -> date:
-            return store.settings().today()
+            settings = store.settings()
+            # During a new instance's setup, the browser's time zone (sent with step 1) before it is saved.
+            zone = first_run.setup_timezone(store)
+            return (settings.model_copy(update={"timezone": zone}) if zone else settings).today()
 
     watch_connect = watch_connect or send_workouts.connector()
     now_utc: Callable[[], datetime] = now or (lambda: datetime.now(UTC))
