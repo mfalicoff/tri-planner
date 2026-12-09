@@ -29,7 +29,7 @@
   <span class="we-group">Windows {{ a.group }}</span>
   {% endif %}
   {% for r in e.rows %}{% set w = r.window %}{% set i = loop.index0 %}
-  <div class="we-win">
+  <div class="we-win"{% if r.usual %} data-usual="{{ format_clock(r.usual.start) }}–{{ format_clock(r.usual.end) }}"{% endif %}>
     <input type="checkbox" class="sr-only we-removed" id="{{ px }}w-{{ i }}-removed" name="w_{{ i }}_removed"{% if r.removed %} checked{% endif %}>
     <div class="spread"><span class="name">{{ w.name }}</span><label class="btn btn-sm btn-quiet we-remove" for="{{ px }}w-{{ i }}-removed"><i class="i i-trash" aria-hidden="true"></i>Remove</label><label class="btn btn-sm btn-quiet we-restore" for="{{ px }}w-{{ i }}-removed"><i class="i i-undo" aria-hidden="true"></i>Restore</label></div>
     <input type="hidden" name="w_{{ i }}_name" value="{{ w.name }}">
@@ -56,7 +56,21 @@
       <span class="new">New · <span class="we-new-days">{{ (a.group ~ " only") if a else "this week only" }}</span></span>
     </div>
   </details>
+  {% if not a %}{% set picked = e.also %}{% set over = e.same|selectattr("off", "equalto", "over")|list %}
+  <div class="we-days" role="group" aria-labelledby="{{ px }}we-h-days" data-day="{{ e.day }}" data-sessions="{{ e.sessions|tojson|forceescape }}">
+    <span class="we-group" id="{{ px }}we-h-days">Same windows on</span>
+    <div class="chips">
+      {% for d in e.same %}
+      {%- if d.fixed %}<span class="chip" aria-checked="true" aria-disabled="true" data-short="{{ d.short }}" data-full="{{ d.full }}">{{ d.short }}</span>
+      {%- elif d.off %}<span class="chip" aria-disabled="true" aria-label="{{ d.full }}, {{ d.off }}">{{ d.short }}</span>
+      {%- else %}<label class="chip" data-short="{{ d.short }}" data-full="{{ d.full }}"><input type="checkbox" class="sr-only" name="same_{{ d.day }}" value="{{ d.day }}"{% if d.picked %} checked{% endif %} aria-label="{{ d.full }}">{{ d.short }}</label>{% endif %}
+      {% endfor %}
+    </div>
+    <span class="hint">{% if picked %}{{ days_name(picked) }} {{ "get" if picked|length > 1 else "gets" }} these windows too, this week only{% if e.describe %}: {{ e.describe }}{% endif %}.{% else %}Pick days to give them these windows too, this week only.{% endif %}{% if over %} Days that are over can't change.{% endif %}</span>
+  </div>
+  {% endif %}
   {% if a %}<p class="we-note"><i class="i i-move" aria-hidden="true"></i><span>Sessions that need the pool, a gym or the trainer move to days at home, or become what's there: a run, body-weight strength. No commute on days away.</span></p>
-  {% else %}<p class="we-note"><i class="i i-info" aria-hidden="true"></i><span>Blocking the start or end of a window changes its times. A block in the middle stays blocked time.</span></p>{% endif %}
-  <div class="we-actions"><button class="btn btn-sm btn-primary">Save for this week</button><a class="btn btn-sm" href="/week/{{ week.start.isoformat() }}">Cancel</a></div>
+  {% else %}<p class="we-note we-one-note"{% if e.also %} hidden{% endif %}><i class="i i-info" aria-hidden="true"></i><span>Blocking the start or end of a window changes its times. A block in the middle stays blocked time.</span></p>
+  <p class="we-note we-same-note"{% if not e.also %} hidden{% endif %}><i class="i i-move" aria-hidden="true"></i><span>The week re-plans once when you save: one change, with one Undo.</span></p>{% endif %}
+  <div class="we-actions"><button class="btn btn-sm btn-primary we-save">{% if not a and e.also %}Save {{ days_name([e.day] + e.also, DAY_NAMES) }} for this week{% else %}Save for this week{% endif %}</button><a class="btn btn-sm" href="/week/{{ week.start.isoformat() }}">Cancel</a></div>
 </form>
