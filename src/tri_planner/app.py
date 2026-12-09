@@ -60,10 +60,12 @@ from .plan import (
     is_past,
     keep_finished_weeks,
     last_test_week,
+    measured_running,
     monday_of,
     next_monday,
     next_test_week,
     phase_lengths,
+    phase_notes,
     season,
     week_for,
 )
@@ -115,12 +117,13 @@ from .routine import (
 from .scheduler import AWAY_NEEDS, FixedEvent, FixedKind, Placement, Schedule, clock, minute_of
 from .secret_box import SecretBox, SecretError, secret_box_from_env
 from .service import (
+    NotApplied,
     actuals_for,
     adapt_after_log,
-    after_settings_change,
     after_week_edit,
     done_minutes_by_week,
     ensure_solved,
+    save_and_replan,
     undo,
     unmeasured_reason,
     week_schedule,
@@ -457,6 +460,7 @@ def create_app(
                 "next_test": next_test_week(weeks, now),
                 "estimate": race_estimate(settings, race_type(settings), weeks, now),
                 "start_note": starting_note(settings, weeks),
+                "phase_notes": phase_notes(settings, weeks),
             },
         )
 
@@ -1138,15 +1142,19 @@ def create_app(
         return RedirectResponse("/", status_code=303)
 
     @app.post("/settings/thresholds/tests")
-    def use_test_results(background: BackgroundTasks):
+    def use_test_results(request: Request, background: BackgroundTasks):
         """Use the thresholds read from the latest test week's synced tests (`threshold_tests`)."""
         current = store.settings()
         results = threshold_tests.latest(store, season(current), today())
         values = results.new_for(current) if results else {}
         if values:
             update = {**values, "thresholds_updated": today(), **history_update(current, values, today())}
-            store.save_settings(current.model_copy(update=update))
-            n = after_settings_change(store, today(), runner.now(), old=current, later=background.add_task)
+            try:
+                n = save_and_replan(
+                    store, current, current.model_copy(update=update), today(), runner.now(), later=background.add_task
+                )
+            except NotApplied:
+                return render_settings(request, error=NOT_APPLIED)
             return RedirectResponse(
                 f"/settings?saved=true{'' if n else '&replanned=0'}&section=thresholds#thresholds", status_code=303
             )
@@ -1168,11 +1176,15 @@ def create_app(
         except (ValueError, ValidationError, KeyError, GeocodingError) as e:
             problem = form_refill.Problem(_message(e), section="training")
             return render_settings(request, error=_message(e), posted=form, problem=problem)
-        store.save_settings(settings)
-        # The next weeks re-plan now; the rest of the season after the page is back (`service.replan_rest`).
-        n = after_settings_change(store, today(), runner.now(), old=current, later=background.add_task)
-        # Back to the section whose Save was pressed, its Saved message beside that Save (focus starts there).
+        # The next weeks re-plan now; the rest of the season after the page is back (`service.replan_rest`). If they
+        # can't, nothing is saved.
         section = str(form.get("section") or "")
+        try:
+            n = save_and_replan(store, current, settings, today(), runner.now(), later=background.add_task)
+        except NotApplied:
+            problem = form_refill.Problem(NOT_APPLIED, section=section if section in SAVE_SECTIONS else "training")
+            return render_settings(request, error=NOT_APPLIED, posted=form, problem=problem)
+        # Back to the section whose Save was pressed, its Saved message beside that Save (focus starts there).
         to = f"&section={section}#{section}" if section in SAVE_SECTIONS else ""
         return RedirectResponse(f"/settings?saved=true{'' if n else '&replanned=0'}{to}", status_code=303)
 
@@ -1208,6 +1220,12 @@ def create_app(
 
     return app
 
+
+# A settings save whose re-plan failed (`service.save_and_replan`): nothing was saved.
+NOT_APPLIED = (
+    "the plan couldn't be re-made with this change, so your settings and weeks stay as they were. "
+    "Try again in a minute, or change something else first."
+)
 
 MAIN_TABS = (
     ("today", "Today", "/today", "today"),
@@ -1986,8 +2004,20 @@ def starting_note(settings: Settings, weeks: list) -> str | None:
         # Prep eases in below the figure: say so, so no week seems to ignore it.
         note += f" Prep eases in at {first.hours:g} h in week {first.number}"
         note += f" and builds to {lo:g} h." if start >= lo else "."
+    run = measured_running(settings)
+    ramped = [w for w in weeks if w.run_hours is not None]
+    if start >= lo and run is not None and ramped:
+        # Running ramps from the athlete's own running even when the week starts in the hours range.
+        note += f" Running builds from your {hours_minutes(round(run * 60))} a week by up to"
+        note += f" {round(RUN_RAMP_PER_WEEK * 100)}% a week"
+        loading = [w for w in weeks if not (w.recovery or w.race_week or w.phase is Phase.TAPER)]
+        caught = next((w for w in loading if w.index > ramped[-1].index), None)
+        note += f", reaching its share of the week in week {caught.number}." if caught else "."
     if start < lo:
-        note += f" Running builds by up to {round(RUN_RAMP_PER_WEEK * 100)}% a week"
+        note += " Running builds"
+        if run is not None:
+            note += f" from your {hours_minutes(round(run * 60))} a week"
+        note += f" by up to {round(RUN_RAMP_PER_WEEK * 100)}% a week"
         note += f" and the whole week by up to {round(RAMP_PER_WEEK * 100)}%"
         # The ramp runs from the plan's first week through its finished weeks, unless the figure was measured after
         # the plan started: then it runs from the week it was measured for.

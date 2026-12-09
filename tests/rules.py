@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from tri_planner.plan import Sport
+from tri_planner.plan import BLOCK_WEEKS, Phase, Sport, Week, race_type
 from tri_planner.races import shortest
 from tri_planner.scheduler import (
     COMMUTE,
@@ -16,6 +16,38 @@ from tri_planner.scheduler import (
     trimmable,
 )
 from tri_planner.settings import Settings, Window
+
+
+def assert_phase_rules(settings: Settings, weeks: list[Week]) -> None:
+    """The season's phases (`plan.season`): Prep never comes back once Base or Build has started, and the Build
+    before Peak stays within the race's longest, counting any Build the finished weeks did before it through a Base
+    gap shorter than a block (a race change mid-Build). Finished weeks planned for another race keep their phases."""
+    finished = {f.start for f in settings.finished_weeks}
+    phases = [w.phase for w in weeks]
+    started = next((i for i, p in enumerate(phases) if p is not Phase.PREP), len(phases))
+    for w in weeks[started:]:
+        assert w.phase is not Phase.PREP or w.start in finished, f"week {w.number} goes back to Prep"
+    longest = race_type(settings).max_build_weeks
+    i = len(weeks)
+    while i and weeks[i - 1].phase is not Phase.BUILD:
+        i -= 1
+    build: list[Week] = []
+    while i:
+        run = []
+        while i and weeks[i - 1].phase is Phase.BUILD:
+            i -= 1
+            run.append(weeks[i])
+        build += run
+        gap = 0
+        while i and weeks[i - 1].phase is Phase.BASE:
+            i -= 1
+            gap += 1
+        if not gap or gap >= BLOCK_WEEKS or not i or weeks[i - 1].phase is not Phase.BUILD:
+            break
+    planned = [w for w in build if w.start not in finished]
+    if planned:
+        done = len(build) - len(planned)
+        assert len(build) <= max(longest, done), f"Build runs {len(build)} weeks, past the race's longest, {longest}"
 
 
 def assert_hard_rules(
@@ -146,7 +178,8 @@ def assert_hard_rules(
             )
     tests = {p.day for p in schedule.placements if p.session.test}
     for q in schedule.placements:
-        if q.session.switched_from:
+        # A switched version done or started before the week changed stays where it was.
+        if q.session.switched_from and q.session.id not in locked:
             assert {q.day, q.day + 1} & tests, f"{q.session.name} on day {q.day}, with no test that day or the next"
     assert_commute_rules(settings, schedule, locked, no_commute)
 
