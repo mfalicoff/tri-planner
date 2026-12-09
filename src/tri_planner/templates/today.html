@@ -128,7 +128,7 @@
           {% set tags = parts.badges(c) %}{% if tags|trim %}<div class="session-tags">{{ tags }}</div>{% endif %}
           {% if not c.status and not c.asks %}
           <div class="target-box">{{ c.workout.summary }}</div>
-          {% if c.fuel and c.fuel.card %}<div class="target-box fuel-box"><i class="i i-fuel" aria-hidden="true"></i><span><strong>Fuel during: {{ c.fuel.headline[0]|lower ~ c.fuel.headline[1:] if c.fuel.carbs_per_hour_g is none else c.fuel.headline }}</strong> {{ c.fuel.advice }}</span></div>{% endif %}
+          {% if c.fuel and c.fuel.card %}<div class="target-box fuel-box"><i class="i i-fuel" aria-hidden="true"></i><span><strong>Fuel during: {{ c.fuel.headline[0]|lower ~ c.fuel.headline[1:] if c.fuel.carbs_per_hour_g is none else c.fuel.headline }}</strong> {{ c.fuel.advice }}{{ c.fuel.sodium }}</span></div>{% endif %}
           {% if c.forecast %}<div class="forecast{% if c.forecast.condition %} bad{% endif %}" style="margin-top: var(--s2)"><i class="i i-{{ c.forecast.icon }}" aria-hidden="true"></i><span class="num">{{ c.forecast.line }}</span></div>{% endif %}
           {% if c.change %}<div class="change"><i class="i i-info" aria-hidden="true"></i><span>{{ c.change }}{% if c.undo %} <form class="undo-inline" method="post" action="{{ c.undo }}"><input type="hidden" name="back" value="today"><button class="link-button">Undo</button></form>{% endif %}</span></div>{% endif %}
           {% if c.skip %}<div class="leg-actions"><form method="post" action="{{ c.skip }}"><input type="hidden" name="back" value="today"><button class="btn btn-sm"><i class="i i-x" aria-hidden="true"></i>Skip commute today</button></form></div>{% endif %}
