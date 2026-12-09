@@ -32,10 +32,10 @@
   <div class="card">
     <fieldset class="field"><legend class="label">Distance</legend>
       <div class="seg seg-wide">{% for r in race_types %}<label><input type="radio" name="race_type" value="{{ r.key }}"{% if r.key == s.race_type %} checked{% endif %}>{{ r.label }}</label>{% endfor %}</div>
-      {% for r in race_types %}<span class="hint race-hint{% if r.key == s.race_type %} shown{% endif %}" data-race="{{ r.key }}">{{ r.summary.rstrip('.').replace(', ', ' · ') }}</span>{% endfor %}
+      {% for r in race_types %}<span class="hint race-hint{% if r.key == s.race_type %} shown{% endif %}" data-race="{{ r.key }}">{{ r.summary_in(s.miles).rstrip('.').replace(', ', ' · ') }}</span>{% endfor %}
       <div class="input-group custom-legs">
         {% for leg, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}
-        <label class="input-group"><span class="unit">{{ label }}</span><input class="input short" type="number" step="any" min="0.1" name="custom_{{ leg }}_km" value="{{ '%g'|format(s.custom_legs_km[leg]) }}"><span class="unit">km</span></label>
+        <label class="input-group"><span class="unit">{{ label }}</span><input class="input short" type="number" step="any" min="0.1" name="custom_{{ leg }}_km" value="{{ '%g'|format(leg_shown(s, leg)) }}"><span class="unit">{{ s.distance_unit_word() }}</span></label>
         {% endfor %}
       </div>
     </fieldset>
@@ -192,7 +192,7 @@
       ] %}
       <fieldset class="field"><legend class="label">{{ label }}</legend><div class="seg">{% for value, text in options %}<label><input type="radio" name="{{ name }}" value="{{ value }}"{% if value == current %} checked{% endif %}>{{ text }}</label>{% endfor %}</div></fieldset>
       {% endfor %}
-      <div class="field"><label for="l-weight">Body weight <span class="muted">(optional)</span></label><div class="input-group"><input class="input short" id="l-weight" name="body_weight" type="number" inputmode="decimal" min="20" max="300" step="0.1" value="{{ '%g'|format(s.body_weight_kg) if s.body_weight_kg is not none else '' }}"><span class="unit">kg, for fuelling targets</span></div></div>
+      <div class="field"><label for="l-weight">Body weight <span class="muted">(optional)</span></label><div class="input-group"><input class="input short" id="l-weight" name="body_weight" type="number" inputmode="decimal" min="{{ 44 if s.miles else 20 }}" max="{{ 660 if s.miles else 300 }}" step="0.1" value="{{ '%g'|format(s.weight_shown(s.body_weight_kg)) if s.body_weight_kg is not none else '' }}"><span class="unit">{{ s.weight_unit }}, for fuelling targets</span></div></div>
     </div>
   </div>
 

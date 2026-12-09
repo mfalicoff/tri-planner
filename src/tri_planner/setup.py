@@ -78,7 +78,15 @@ STEP_FIELDS = {
     4: ("routine", "max_sessions_per_day"),
     5: ("facilities", "home_trainer", "home_treadmill"),
     6: ("activities",),
-    7: ("location", "timezone", "distance_unit", "temperature_unit", "week_start", "body_weight_kg"),
+    7: (
+        "location",
+        "timezone",
+        "distance_unit",
+        "temperature_unit",
+        "week_start",
+        "body_weight_kg",
+        "outdoor_ride_months",
+    ),
 }
 PASSWORDS_DIFFER = "The two passwords are not the same."
 
@@ -223,7 +231,7 @@ def summary_lines(s: Settings, today: date) -> list[tuple[int, str, str]]:
         f"weeks start {s.week_start.value.title()}",
     ]
     if s.body_weight_kg:
-        where.append(f"{s.body_weight_kg:g} kg")
+        where.append(f"{s.weight_shown(s.body_weight_kg):g} {s.weight_unit}")
     return [
         (1, "Race", race_line(s)),
         (
