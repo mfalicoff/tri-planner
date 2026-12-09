@@ -263,12 +263,7 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     b = _Builder()
 
     if week.race_week:
-        b.add(Sport.SWIM, "Easy swim with race-pace efforts", 30, priority=10)
-        b.add(Sport.SWIM, "Short swim", 20, priority=5)
-        b.add(Sport.BIKE, "Ride with race-pace openers", 45, intensity=Intensity.MODERATE, priority=15)
-        b.add(Sport.RUN, "Run with strides", 25, priority=10, commute=True)
-        b.add(Sport.RUN, "Short shakeout run", 15, priority=5, commute=True)
-        return b.sessions
+        return race_week_sessions(race, swim, bike, run, total)
 
     key = not week.recovery
     test = week.test
@@ -297,24 +292,29 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
         b.fill(Sport.RUN, "Easy run with strides", run - long_run - tempo, min(60, long_run))
         run_left, bike_left = run, bike
     elif week.phase is Phase.TAPER:
-        b.add(Sport.BIKE, "Race-pace ride", bike * 0.55, intensity=Intensity.MODERATE, key=True, priority=60)
-        b.fill(Sport.BIKE, "Easy ride", bike * 0.45, 90)
-        b.add(Sport.RUN, "Race-pace run", run * 0.55, intensity=Intensity.MODERATE, key=True, priority=60)
-        b.fill(Sport.RUN, "Easy run", run * 0.45, 60)
+        # The week's long sessions, at race pace: on the long-session days, in the morning, one a day, and never
+        # longer than the long sessions before the taper (`Week.longest_ride`, `longest_run`).
+        ride = min(bike * TAPER_LONG, caps.long_ride, week.longest_ride or math.inf)
+        b.add(Sport.BIKE, "Race-pace ride", ride, intensity=Intensity.MODERATE, key=True, long=True, priority=60)
+        b.fill(Sport.BIKE, "Easy ride", bike - ride, 90)
+        long_run = min(max(min(run * TAPER_LONG, caps.long_run), shortest_long_run), week.longest_run or math.inf)
+        b.add(Sport.RUN, "Race-pace run", long_run, intensity=Intensity.MODERATE, key=True, long=True, priority=60)
+        b.fill(Sport.RUN, "Easy run", run - long_run, min(60, long_run))
         run_left, bike_left = run, bike
     else:  # Build and Peak: the long ride becomes a brick, if the race has them.
         if race.bricks:
             brick_ride = min(bike * 0.45, caps.brick_ride)
             brick_run = min(run * 0.2, caps.brick_run)
-            name = "Race rehearsal brick" if week.phase is Phase.PEAK else "Brick: long ride then run"
+            rehearsal = week.phase is Phase.PEAK
             b.add(
                 Sport.BRICK,
-                name,
+                "Race rehearsal brick" if rehearsal else "Brick: long ride then run",
                 brick_ride + brick_run,
                 intensity=Intensity.MODERATE,
                 key=True,
                 long=True,
                 priority=100,
+                rehearsal=rehearsal,
             )
         else:
             brick_ride = min(bike * 0.45, caps.long_ride)
@@ -335,6 +335,47 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     for sport, minutes in ((Sport.SWIM, swim), (Sport.BIKE, bike_left), (Sport.RUN, run_left)):
         sessions = fit_sport(sessions, sport, minutes, lambda s: _longest(race, s))
     return to_target(_longest_run_is_long(sessions), total, lambda s: _longest(race, s))
+
+
+# A taper week's race-pace ride and run: this share of the sport's week, as Peak's long run is of its run.
+TAPER_LONG = 0.45
+
+
+# Race week's race-pace ride and run: at most these shares of the race's longest ride and long run (90 and 55
+# minutes for an Ironman, 60 and 35 for a 70.3); the openers at most OPENERS_MOST minutes.
+RACE_WEEK_SHARE = 0.25
+RACE_WEEK_RUN = 0.3
+OPENERS_MOST = 45
+
+
+def race_week_sessions(race: RaceType, swim: float, bike: float, run: float, total: float) -> list[Session]:
+    """Race week (docs/training-science.md, "Taper"): volume down, intensity and frequency kept. A swim with
+    race-pace efforts and, with room, a short one; a ride and a run at race pace as long as the race calls for (a
+    share of its longest ride and long run, at least 30 and 25 minutes); openers on the bike and a shakeout run
+    for the day before; with room, a run with strides and an easy ride. Together they make the week's hours
+    (`to_target`), so the Week page's target is what is planned."""
+    caps = race.caps
+    b = _Builder()
+    two = swim >= 40
+    first = max(swim * 0.6, SHORTEST_SWIM) if two else max(swim, SHORTEST_SWIM)
+    b.add(Sport.SWIM, "Easy swim with race-pace efforts", first, priority=10)
+    if two:
+        b.add(Sport.SWIM, "Short swim", max(swim - first, 20), priority=5)
+    ride = max(min(bike * 0.55, caps.long_ride * RACE_WEEK_SHARE), SHORTEST_EASY[Sport.BIKE])
+    b.add(Sport.BIKE, "Race-pace ride", ride, intensity=Intensity.MODERATE, key=True, priority=20)
+    openers = min(max(bike - ride, 20), OPENERS_MOST)
+    b.add(Sport.BIKE, "Ride with race-pace openers", openers, intensity=Intensity.MODERATE, priority=15, eve=True)
+    if bike - ride - openers >= SHORTEST_EASY[Sport.BIKE]:
+        b.add(Sport.BIKE, "Easy ride", bike - ride - openers, priority=5, commute=True)
+    pace = max(min(run * 0.45, caps.long_run * RACE_WEEK_RUN), 25)
+    b.add(Sport.RUN, "Race-pace run", pace, intensity=Intensity.MODERATE, key=True, priority=20)
+    strides = 0.0
+    if run - pace >= SHORTEST_EASY[Sport.RUN] + 15:
+        strides = max(run * 0.35, SHORTEST_EASY[Sport.RUN])
+        b.add(Sport.RUN, "Run with strides", strides, priority=10, commute=True)
+    shakeout = min(max(run - pace - strides, 15), 20)
+    b.add(Sport.RUN, "Short shakeout run", shakeout, priority=5, commute=True, eve=True)
+    return to_target(b.sessions, total, lambda s: OPENERS_MOST if s.eve else math.inf)
 
 
 # The shortest length each kind of session is worth doing (docs/training-science.md, "Shortest sessions"). A pool

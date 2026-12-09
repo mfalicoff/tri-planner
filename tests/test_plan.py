@@ -34,7 +34,7 @@ def test_weekly_hours_match_the_design(settings):
         12, 12.5, 13, 9, 12.5, 13, 13.5, 9.5, 13, 13.5, 14, 10,
         14, 14.5, 15, 10.5, 14.5, 15, 15, 10.5,
         15, 13,
-        10, 6,
+        10, 4.5,
     ]  # fmt: skip
     assert [w.number for w in season(settings) if w.recovery] == [4, 8, 12, 16, 20, 24]
 
