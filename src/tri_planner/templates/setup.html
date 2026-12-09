@@ -150,10 +150,10 @@
     {% for a in s.activities %}
     {% set p = "act_" ~ loop.index0 %}
     {% set t = a.times[0] if a.times else none %}
-    <details class="activity"{% if loop.first %} open{% endif %}>
+    <details class="activity" id="act-{{ loop.index0 }}"{% if loop.first %} open{% endif %}>
       <summary class="spread"><span class="strong">{{ a.name }}</span>
         <span class="cluster when-closed">{% if a.intensity.value == "hard" %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>{% elif a.intensity.value == "moderate" %}<span class="badge badge-moderate">Moderate</span>{% else %}<span class="badge">Easy</span>{% endif %}{% if t %}<span class="badge">{{ activity_time(t) }}</span>{% endif %}<span class="btn btn-sm btn-quiet">Edit</span></span>
-        <button class="btn btn-sm btn-quiet when-open" name="remove" value="{{ loop.index0 }}"><i class="i i-trash" aria-hidden="true"></i>Remove</button>
+        <button class="btn btn-sm btn-quiet when-open" name="remove" value="{{ loop.index0 }}" aria-label="Remove {{ a.name }}"><i class="i i-trash" aria-hidden="true"></i>Remove</button>
       </summary>
       <div class="form-grid">
         <fieldset class="field"><legend class="label">Intensity</legend><div class="seg">{% for v in intensities %}<label><input type="radio" name="{{ p }}_intensity" value="{{ v.value }}"{% if v == a.intensity %} checked{% endif %}>{{ v.value|capitalize }}</label>{% endfor %}</div></fieldset>
@@ -162,7 +162,7 @@
       <label class="switch-row"><span>Tires the legs</span><input class="switch" type="checkbox" role="switch" name="{{ p }}_legs"{% if a.legs %} checked{% endif %}></label>
     </details>
     {% endfor %}
-    <details class="activity-new"{% if not s.activities %} open{% endif %}>
+    <details class="activity-new" id="act-new"{% if not s.activities %} open{% endif %}>
       <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add an activity</summary>
       <div class="activity">
         <div class="field"><label for="act-new-name">Name</label><input class="input" id="act-new-name" name="act_new_name" maxlength="60" placeholder="Climbing, a hockey game, coaching"></div>

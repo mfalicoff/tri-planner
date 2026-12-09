@@ -327,8 +327,10 @@ def install(
             html = form_refill.refill(html, "setup-form", form)
         return HTMLResponse(html, status_code=400, headers={"Cache-Control": "no-store"})
 
-    def to_step(step: int) -> RedirectResponse:
-        return RedirectResponse(f"/setup/{step}" if step <= len(STEPS) else "/setup/summary", status_code=303)
+    def to_step(step: int, at: str = "") -> RedirectResponse:
+        """The step, or the summary after the last; `at` is the part of the page to come back to."""
+        to = f"/setup/{step}" if step <= len(STEPS) else "/setup/summary"
+        return RedirectResponse(f"{to}#{at}" if at else to, status_code=303)
 
     @app.get("/setup")
     def setup_start() -> RedirectResponse:
@@ -433,7 +435,7 @@ def install(
         if go == "back":
             return to_step(step - 1)
         if go == "stay":
-            return to_step(step)
+            return to_step(step, stay_at(step, form, updated))
         return to_step(step + 1)
 
     READERS: dict[int, Callable[[Settings, object, date, Geocoder], Settings]] = {
@@ -469,6 +471,19 @@ def read_location(s: Settings, form, today: date, geocode: Geocoder) -> Settings
         s = _valid(s, {"timezone": chosen})
     fields = {k: v for k, v in form.items() if k != "timezone"}
     return _valid(s, location_from_form(s, fields, geocode))
+
+
+def stay_at(step: int, form, updated: Settings) -> str:
+    """Where a step that stays (Add, Remove) comes back to, so focus isn't lost at the top: in step 6 the activity
+    just added, or the next one after a removal (else Add an activity)."""
+    if step != 6:
+        return ""
+    if form.get("remove"):
+        index = int(str(form.get("remove"))) if str(form.get("remove")).isdigit() else 0
+        return f"act-{min(index, len(updated.activities) - 1)}" if updated.activities else "act-new"
+    if str(form.get("act_new_name") or "").strip():
+        return f"act-{len(updated.activities) - 1}"
+    return ""
 
 
 def field_of(e: Exception, form) -> str | None:

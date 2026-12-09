@@ -287,12 +287,15 @@ def test_steps_check_their_answers(client):
 
 
 def test_activities_are_added_and_removed_in_step_6(client):
+    # Add and Remove come back to the list, not the top of the page: focus starts at the activity added, or at
+    # Add an activity when none is left.
     r = client.post("/setup/6", data={**STEPS[6], "go": "stay"}, follow_redirects=False)
-    assert r.headers["location"] == "/setup/6"
+    assert r.headers["location"] == "/setup/6#act-0"
     page = client.get("/setup/6").text
     assert "Hockey game" in page and "Tue 19:30" in page
+    assert 'id="act-0"' in page and 'aria-label="Remove Hockey game"' in page
     r = client.post("/setup/6", data={"act_0_intensity": "hard", "remove": "0"}, follow_redirects=False)
-    assert r.headers["location"] == "/setup/6"
+    assert r.headers["location"] == "/setup/6#act-new"
     assert "Hockey game" not in client.get("/setup/6").text
 
 

@@ -237,3 +237,6 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
   /* A long unit ("kg, used when no source sends it") wraps beside its input. */
   .input-group .unit { white-space: normal; }
 }
+
+/* Saved: beside the Save that was pressed, where the page comes back to. */
+.saved-note { display: flex; align-items: center; gap: var(--s1); margin-right: auto; color: var(--good); font-size: var(--text-sm); font-weight: 500; --icon: 16px; }
