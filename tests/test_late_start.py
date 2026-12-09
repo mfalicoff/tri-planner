@@ -68,11 +68,16 @@ def test_no_history_starts_at_the_low_end_of_the_range():
     assert_ramps_safely(weeks, 12)
 
 
-def test_a_long_plan_stays_unchanged_when_recent_training_is_in_range():
-    plain = [w.hours for w in season(Settings())]
+def test_a_long_plan_stays_unchanged_after_prep_when_recent_training_is_in_range():
+    plain = season(Settings())
     for hours in (12, 13.5, 15):
         settings = Settings(starting_volume=StartingVolume(hours=hours, weeks=6, before=Settings().plan_start))
-        assert [w.hours for w in season(settings)] == plain
+        weeks = season(settings)
+        assert [w.hours for w in weeks if w.phase is not Phase.PREP] == [
+            w.hours for w in plain if w.phase is not Phase.PREP
+        ]
+        # Prep eases in from the figure, an hour under the low end, not two (no figure: 10, 11, 11).
+        assert [w.hours for w in weeks[:3]] == [11, 12, 12]
 
 
 def test_every_week_of_a_low_start_keeps_the_hard_rules():
@@ -186,7 +191,8 @@ def test_measuring_recent_training_keeps_the_plan_dates(tmp_path):
     for w in range(1, 7):
         _ride(store, start - timedelta(weeks=w), 180)  # 3 h a week
     settings = with_starting_volume(store, None, Settings(plan_start=start, activities=[]), start - timedelta(days=10))
-    assert settings.starting_volume == StartingVolume(hours=3.0, weeks=6, before=start)
+    # Measured on the Friday two weeks before the start: the finished weeks before that week count.
+    assert settings.starting_volume == StartingVolume(hours=3.0, weeks=4, before=start)
     assert settings.plan_start == start
     weeks = season(settings)
     assert len(weeks) == 24 and weeks[0].start == start

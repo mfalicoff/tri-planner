@@ -518,12 +518,12 @@ def outdoor_crossed(settings: Settings, schedule, weather: dict, first_day: int,
 
 
 def evening_replan(store, today: date, now: datetime | None = None) -> list[date]:
-    """Re-solve the next days of each week where an outdoor session's forecast crossed a threshold.
+    """Re-plan the next days of each week where an outdoor session's forecast crossed a threshold.
 
     Returns the Mondays of the weeks re-solved.
     """
     from .plan import is_past, week_for
-    from .service import solve_week
+    from .service import weather_replan
 
     settings = store.settings()
     forecast = current_forecast(store, settings, now)
@@ -540,9 +540,11 @@ def evening_replan(store, today: date, now: datetime | None = None) -> list[date
         weather = hour_weather(settings, forecast, monday, today)
         first_day = max(0, (today - monday).days)
         last_day = min(6, (last - monday).days)
-        if outdoor_crossed(settings, schedule, weather, first_day, last_day):
-            # Nothing goes in the part of today that is over, nor onto a red readiness day (`planner.plan_week`).
-            solve_week(store, week, today, open_through=last_day, now=now)
+        # Only what the forecast forces moves; nothing goes in the part of today that is over, onto a red readiness
+        # day, or (a hard session) onto the day after one (`service.weather_replan`).
+        if outdoor_crossed(settings, schedule, weather, first_day, last_day) and weather_replan(
+            store, week, today, first_day, last_day, now
+        ):
             solved.append(monday)
     if solved:
         log.info("Evening re-plan: re-solved %d week(s) for the forecast", len(solved))

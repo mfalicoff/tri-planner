@@ -196,7 +196,19 @@ def test_the_workout_note_sent_with_the_workout():
     assert n.workout_note(45) == "Fuel: water is enough. Drink about 400-800 ml an hour."
     assert n.workout_note(180) == (
         "Fuel: 60-90 g carbs an hour (180-270 g in all), from 20 min in. Drink about 400-800 ml an hour."
+        " Sodium about 300-600 mg an hour."
     )
+
+
+def test_sessions_over_2_hours_add_sodium():
+    assert n.session_fuelling(100).sodium_mg_per_hour is None
+    assert n.session_fuelling(120).sodium == ""
+    brick = n.session_fuelling(340)
+    assert brick.sodium_mg_per_hour == (300, 600)
+    salt = "Take about 300–600 mg of sodium an hour, from drinks or salt tabs; more if you're a salty sweater."
+    assert brick.detail.endswith(f"glucose and fructose mix. {salt}")
+    # Today's fuel box keeps its designed two lines; the session page's card has the sodium.
+    assert "sodium" not in brick.advice
 
 
 # Weight
