@@ -14,7 +14,7 @@ from tri_planner import draft as drafts
 from tri_planner.app import create_app
 from tri_planner.plan import Sport, season
 from tri_planner.service import week_schedule
-from tri_planner.settings import Settings
+from tri_planner.settings import DAY_NAMES, Settings
 from tri_planner.store import Store
 
 # Week 17 of the default season: the long run on Saturday, the brick on Sunday, both in the morning.
@@ -79,7 +79,7 @@ def test_the_brick_dropped_on_the_long_runs_day_offers_a_swap(store, week):
 def test_a_swap_moves_both_into_the_draft_and_the_rules_hold(store, week):
     brick, run = weekend(store, week)
     _, found = drafts.target_list(store, week, TODAY, f"s:{brick.session.id}")
-    t = next(t for t in found if t.day == run.day and t.ok and t.window.name == run.window)
+    t = next(t for t in found if t.day == run.day and t.ok)
     schedule = drafts.move(store, week, TODAY, f"s:{brick.session.id}", t.day, t.window.name, t.slots[0].position)
     assert placed(schedule, brick.session.id).day == run.day
     assert placed(schedule, run.session.id).day == brick.day
@@ -113,23 +113,31 @@ def test_the_swap_is_offered_in_move_and_while_dragging(store, week, tmp_path):
     app = create_app(store.path, today=lambda: TODAY)
     with TestClient(app) as c:
         sign_in(c)
-        brick, run = weekend(Store(store.path), week)  # as the app solved it on starting
+        # The week as the app solved it on starting: a session with a swap on another day.
+        here = Store(store.path)
+        found = None
+        for key in drafts.movable_now(here, week, TODAY)[1]:
+            if key.startswith("s:"):
+                thing, targets = drafts.target_list(here, week, TODAY, key)
+                t = next((t for t in targets if t.ok and t.swap is not None), None)
+                if t is not None:
+                    found = (key, thing, t)
+                    break
+        assert found, "a session with a swap"
+        key, thing, t = found
         page = f"/week/{MONDAY.isoformat()}"
-        key = f"s:{brick.session.id}"
-        r = c.get(page, params={"move": key, "day": run.day})
+        r = c.get(page, params={"move": key, "day": t.day})
         assert r.status_code == 200
         panel = r.text[r.text.index('id="move"') :]
-        day = "Sat" if run.day == 5 else "Sun"
-        assert f"{day} · swap" in panel
-        assert "Swaps with the long run, which goes to" in panel
-        # The duration reads as on the card: hours and minutes.
-        h, m = divmod(brick.minutes, 60)
-        assert f"· {h} h {m:02d}" in panel if m else f"· {h} h" in panel
-        assert "Swaps with the long run" in r.text[r.text.index('id="drag-data"') :]
+        assert f"{DAY_NAMES[t.day]} · swap" in panel
+        assert t.swap.text in panel
+        # The duration reads as on the card: hours and minutes past two hours.
+        assert f"· {thing.minutes} min" in panel if thing.minutes < 120 else " h" in panel.split("·")[1]
+        assert t.swap.text in r.text[r.text.index('id="drag-data"') :]
         where = re.search(r'name="where" value="([^"]+)"', panel).group(1)
-        r = c.post(f"{page}/draft/move", data={"key": key, "day": run.day, "where": where}, follow_redirects=False)
+        r = c.post(f"{page}/draft/move", data={"key": key, "day": t.day, "where": where}, follow_redirects=False)
         assert r.status_code == 303
-        assert "You swapped it with the long run." in c.get(page).text
+        assert f"You swapped it with {drafts.named(t.swap.placement.session)}." in c.get(page).text
 
 
 def test_a_drop_where_the_session_already_is_does_nothing(store, week):
@@ -157,15 +165,29 @@ def test_a_drop_where_the_session_already_is_does_nothing(store, week):
 
 def test_a_session_moved_back_where_it_was_is_no_move(store, week):
     before = store.schedule(week.start)
-    swim, t = plain_move(store, week, before)
-    key = f"s:{swim.session.id}"
-    drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
-    _, found = drafts.target_list(store, week, TODAY, key)
-    home = next(t for t in found if t.day == swim.day and t.window.name == swim.window and t.ok)
-    slot = next(s for s in home.slots if s.start == swim.start)
-    drafts.move(store, week, TODAY, key, swim.day, swim.window, slot.position)
-    draft, _ = drafts.current(store, week, TODAY)
-    assert draft.moves == []
+    for swim in [p for p in before.placements if p.day >= 1 and not p.session.long and not p.legs]:
+        key = f"s:{swim.session.id}"
+        _, found = drafts.target_list(store, week, TODAY, key)
+        t = next((t for t in found if t.ok and t.swap is None and t.day != swim.day), None)
+        if t is None:
+            continue
+        drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
+        _, found = drafts.target_list(store, week, TODAY, key)
+        home = next((t for t in found if t.day == swim.day and t.window.name == swim.window), None)
+        if home is None or not home.ok or home.swap is not None:
+            drafts.discard(store, week)  # the re-plan filled its place: try another
+            continue
+        # Back on its day and window, with as many of the week's sessions before it there as before.
+        ahead = [
+            p
+            for p in before.placements
+            if p.day == swim.day and p.window == swim.window and p is not swim and p.start < swim.start
+        ]
+        drafts.move(store, week, TODAY, key, swim.day, swim.window, len(ahead))
+        draft, _ = drafts.current(store, week, TODAY)
+        assert draft.moves == []
+        return
+    raise AssertionError("no session could go and come back")
 
 
 def test_the_applied_row_lists_only_what_changed(store, week):

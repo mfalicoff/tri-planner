@@ -179,6 +179,8 @@ class Swap:
     day: int
     window: str
     start: time
+    # Sessions of the same kind on the two days that the re-plan moves to make room (one ride a day...).
+    displaced: list[Placement] = field(default_factory=list)
 
     @property
     def short(self) -> str:
@@ -445,8 +447,18 @@ def swap_for(
             both = Holds(held.sessions | {s.id, o.session.id}, held.easy_days, held.done)
             if both.conflict(swapped, s, day, first_open) or both.conflict(swapped, o.session, p.day, first_open):
                 continue
-        # Where the other one goes: the dragged one's window, at the start the re-plan takes, else another window.
-        rest = replace(schedule, placements=[x for x in schedule.placements if x is not p and x is not o])
+        # What the re-plan has to move off the two days anyway (a second ride on a brick's day), and where the other
+        # one goes: the dragged one's window, at the start the re-plan takes, else another window.
+        displaced = [
+            x
+            for x in schedule.placements
+            if not stays(x)
+            and x is not p
+            and x is not o
+            and ((x.day == day and _same_kind(s, x.session)) or (x.day == p.day and _same_kind(o.session, x.session)))
+        ]
+        gone = [p, o, *displaced]
+        rest = replace(schedule, placements=[x for x in schedule.placements if all(x is not g for g in gone)])
         other = Movable(session_key(o), o.session.name, o.day, o.start, o.minutes, placement=o)
         earliest = opens if p.day == first_open else 0
         for w in sorted(windows[p.day], key=lambda w: w.name != p.window):
@@ -455,7 +467,7 @@ def swap_for(
             found = slots(settings, rest, other, p.day, w, gap, earliest, away)
             if found:
                 at = next((sl for sl in found if sl.start == p.start), found[0])
-                return Swap(o, p.day, w.name, at.start)
+                return Swap(o, p.day, w.name, at.start, displaced)
     return None
 
 
@@ -496,7 +508,10 @@ def targets(
                 swap = swap_for(settings, schedule, windows, thing, day, first_open, gap, opens, away, held)
                 if swap is not None:
                     conflict = None
-                    on_day = replace(schedule, placements=[x for x in schedule.placements if x is not swap.placement])
+                    gone = [swap.placement, *swap.displaced]
+                    on_day = replace(
+                        schedule, placements=[x for x in schedule.placements if all(x is not g for g in gone)]
+                    )
             if conflict is None and swap is None and held is not None:
                 conflict = held.conflict(schedule, s, day, first_open)
         for w in windows[day]:
@@ -691,11 +706,16 @@ def move(
         return [m.model_copy(update={"swap": None}) if m.swap == sid else m for m in moves]
 
     def back_home(m: DraftMove) -> bool:
-        """A session back where it was in the week (same day, window and start) is no move."""
+        """A session back where it was in the week (its day and window, in the same order there) is no move."""
         if m.session is None:
             return (m.weekday, m.start) == (m.from_weekday, m.from_start)
         w = was.get(m.session)
-        return w is not None and (w.day, w.window, w.start) == (m.weekday, m.window, m.start)
+        if w is None:
+            return False
+        if thing.placement is not None and m.session == thing.placement.session.id and week_schedule is not None:
+            home = Movable(key, w.session.name, w.day, w.start, w.minutes, placement=w)
+            return _where_it_is(week_schedule, home, target, slot)
+        return (w.day, w.window, w.start) == (m.weekday, m.window, m.start)
 
     if thing.placement is not None:
         swap = target.swap
