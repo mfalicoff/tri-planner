@@ -20,6 +20,7 @@
 {% endblock %}
 {% block content %}
 {% if not_saved %}<p class="notice bad notice-line" role="alert">Not saved: {{ not_saved }}</p>{% endif %}
+{% if notice %}<p class="banner banner-info notice-line" role="status">{{ notice }}</p>{% endif %}
 {% if unplanned %}<p class="banner banner-info notice-line">This week was already over when training started in the app, so it was not planned.</p>{% endif %}
 {% if tracked and actuals.done_minutes and not editor %}
 <div class="card done-summary{% if draft and phone_view == 'draft' %} phone-hidden{% endif %}">

@@ -208,6 +208,9 @@ class Target:
     slots: list[Slot] = field(default_factory=list)
     # Set when going there swaps the thing with that day's session of the same kind.
     swap: Swap | None = None
+    # What the re-plan would move because of it, with the rule: "Sunday's long run would move: leg strength doesn't
+    # go the day before a long session".
+    cost: list[str] = field(default_factory=list)
 
 
 def _in_window(item: Item, w: Window) -> bool:
@@ -359,6 +362,29 @@ def _occupied(schedule: Schedule, thing: Movable, day: int, w: Window) -> str:
 ALREADY_OVER = "Already over"
 
 
+def _tiring(session: Session) -> bool:
+    """A session the race rehearsal brick can't follow: a long one, or a hard endurance one."""
+    return session.long or (session.endurance and session.hard)
+
+
+def rule_across_days(
+    session: Session, day: int, others: list[Placement], fixed: list[FixedEvent], before
+) -> str | None:
+    """`across_days`, and the race rehearsal brick on fresh legs (the scheduler's rule): nothing hard or long the
+    day before it."""
+    if why := across_days(session, day, others, fixed, before):
+        return why
+    if _tiring(session) and day < 6:
+        if any(p.day == day + 1 and p.session.rehearsal for p in others):
+            return "the race rehearsal brick is the next day, and nothing hard or long goes the day before it"
+    if session.rehearsal:
+        if day > 0 and (q := next((p for p in others if p.day == day - 1 and _tiring(p.session)), None)):
+            return f"{q.session.name} is the day before, and the race rehearsal brick goes on fresh legs"
+        if day == 0 and before is not None and (before.hard or before.long):
+            return "last Sunday was hard or long, and the race rehearsal brick goes on fresh legs"
+    return None
+
+
 @dataclass
 class Holds:
     """What the re-plan of a draft can't move: sessions done, kept by a week edit or put somewhere by the athlete,
@@ -378,7 +404,7 @@ class Holds:
             for p in schedule.placements
             if p.session.id != session.id and (p.session.id in self.sessions or p.day < first_open)
         ]
-        return across_days(session, day, stay, schedule.fixed, schedule.before)
+        return rule_across_days(session, day, stay, schedule.fixed, schedule.before)
 
 
 def holds(store: Store, week: Week, today: date, schedule: Schedule, draft: Draft | None) -> Holds:
@@ -474,6 +500,50 @@ def swap_for(
     return None
 
 
+def _rule(text: str) -> str:
+    """The rule in a reason from `across_days`: "leg strength doesn't go the day before a long session"."""
+    return text.split(", and ", 1)[1] if ", and " in text else text
+
+
+def knock_on(schedule: Schedule, p: Placement, day: int, first_open: int, held: Holds | None = None) -> list[str]:
+    """The sessions next to ``day`` the re-plan would move if ``p`` went there, each with the rule across days it
+    would break: "Sunday's brick would move: leg strength doesn't go the day before a long session". Sessions it
+    can't move (``held``) refuse the target instead (`Holds.conflict`)."""
+    moved = replace(p, day=day)
+    out = []
+    for x in schedule.placements:
+        if x.session.id == p.session.id or abs(x.day - day) != 1 or x.day < first_open:
+            continue
+        if held is not None and x.session.id in held.sessions:
+            continue
+        why = rule_across_days(p.session, day, [x], [], None) or rule_across_days(x.session, x.day, [moved], [], None)
+        if why:
+            out.append(f"{DAY_FULL[x.day]}'s {lower_first(x.session.name)} would move: {_rule(why)}")
+    return out
+
+
+def why_not_on(
+    settings: Settings, schedule: Schedule, p: Placement, day: int, stays: set[str], first_open: int
+) -> str | None:
+    """Why the re-plan took ``p`` off ``day`` (moved it, or dropped it): the rule it would break there next to what
+    stays where it is (``stays``: what the athlete placed, done or kept; and days that are over), as "strength: full
+    body is the day before, and a long session doesn't follow leg strength". None when no rule says (it made room
+    in a window, or the solve traded days)."""
+    stay = [
+        x for x in schedule.placements if x.session.id != p.session.id and (x.session.id in stays or x.day < first_open)
+    ]
+    back = replace(p, day=day)
+    why = rule_across_days(p.session, day, stay, schedule.fixed, schedule.before)
+    for x in stay:
+        if why is None and abs(x.day - day) == 1:
+            if found := rule_across_days(x.session, x.day, [back], [], None):
+                why = f"{x.session.name} is on {DAY_FULL[x.day]} now, and {_rule(found)}"
+    if why is None:
+        there = [x for x in stay if x.day == day]
+        why = day_conflict(settings, p.session, day, there, [f for f in schedule.fixed if f.day == day])
+    return lower_first(why) if why else None
+
+
 def targets(
     settings: Settings,
     schedule: Schedule,
@@ -515,6 +585,13 @@ def targets(
                     on_day = replace(
                         schedule, placements=[x for x in schedule.placements if all(x is not g for g in gone)]
                     )
+                elif conflict and _tiring(s) and day + 1 == thing.placement.day:
+                    # Why no swap with the race rehearsal brick: it would come the day after this session.
+                    if any(o.day == day and o.session.rehearsal for o in others):
+                        conflict += (
+                            ", and a swap with the race rehearsal brick would put this the day before it: "
+                            "nothing hard or long goes the day before the rehearsal"
+                        )
             if conflict is None and swap is None and held is not None:
                 conflict = held.conflict(schedule, s, day, first_open)
         for w in windows[day]:
@@ -545,7 +622,8 @@ def targets(
                 long = f"no room: {busy}" if busy else f"the {w} window has no room for {thing.minutes} minutes"
                 out.append(Target(day, w, False, f"No room for {thing.minutes} min", long))
                 continue
-            out.append(Target(day, w, True, slots=found, swap=swap))
+            cost = knock_on(on_day, thing.placement, day, first_open, held) if thing.placement and not swap else []
+            out.append(Target(day, w, True, slots=found, swap=swap, cost=cost))
     return out
 
 
@@ -610,6 +688,25 @@ def _save(store: Store, week: Week, draft: Draft, today: date, now: datetime | N
     schedule = solve(store, week, draft, today, now)
     store.save_draft(week.start, draft, schedule, basis(store, week, today))
     return schedule
+
+
+class Stale(ValueError):
+    """A draft form from a page that is out of date: its draft was applied or discarded, or the move or change it
+    undoes was already undone, in another tab or window. ``notice`` says which (the Week page's line for it)."""
+
+    def __init__(self, notice: str):
+        super().__init__(notice)
+        self.notice = notice
+
+
+def _shown(store: Store, week: Week, today: date, draft_id: str | None, now: datetime | None = None):
+    """The draft a form was posted from (``draft_id``: its `Draft.id`; None from a form that doesn't say), with its
+    schedule. `Stale` when it is gone: "applied" if the week applied it, else "discarded"."""
+    found = current(store, week, today, now)
+    if found is not None and (draft_id is None or found[0].id == draft_id):
+        return found
+    applied = draft_id is not None and any(a.draft == draft_id for a in store.edits(week.start).applied)
+    raise Stale("applied" if applied else "discarded" if draft_id is not None else "gone")
 
 
 def first_open_day(week: Week, today: date) -> int:
@@ -768,37 +865,48 @@ def _where_it_is(schedule: Schedule, thing: Movable, target: Target, slot: Slot)
     return slot.position == len(before)
 
 
-def undo_move(store: Store, week: Week, today: date, index: int, now: datetime | None = None) -> None:
-    """Undo one of the athlete's moves (both halves of a swap); what the app moved for it goes back with the re-plan."""
-    row = store.draft(week.start)
-    if row is None or not 0 <= index < len(row[0].moves):
-        raise ValueError("no such move")
-    draft = row[0]
+def undo_move(
+    store: Store,
+    week: Week,
+    today: date,
+    index: int,
+    now: datetime | None = None,
+    draft_id: str | None = None,
+    key: str | None = None,
+) -> None:
+    """Undo one of the athlete's moves (both halves of a swap); what the app moved for it goes back with the re-plan.
+    The move is the one at ``index``, or the one moving ``key`` (`DraftMove.key`) when the form says."""
+    draft, _ = _shown(store, week, today, draft_id, now)
+    if key:
+        index = next((i for i, m in enumerate(draft.moves) if m.key == key), -1)
+    if not 0 <= index < len(draft.moves):
+        raise Stale("undone")
     undone = draft.moves.pop(index)
     if undone.swap is not None:  # a swap is undone as a whole
         draft.moves = [m for m in draft.moves if not (m.session == undone.swap and m.swap == undone.session)]
     _save(store, week, draft, today, now)
 
 
-def reset(store: Store, week: Week, today: date, now: datetime | None = None) -> None:
+def reset(store: Store, week: Week, today: date, now: datetime | None = None, draft_id: str | None = None) -> None:
     """Undo every move; the draft stays open."""
-    if store.draft(week.start) is None:
-        raise ValueError("no draft")
-    _save(store, week, Draft(), today, now)
+    draft, _ = _shown(store, week, today, draft_id, now)
+    _save(store, week, Draft(id=draft.id), today, now)
 
 
-def discard(store: Store, week: Week) -> None:
+def discard(store: Store, week: Week, draft_id: str | None = None) -> None:
+    """Throw the draft away. A form for a draft that is gone (`Stale`) leaves a newer one alone."""
+    row = store.draft(week.start)
+    if row is None or (draft_id is not None and row[0].id != draft_id):
+        applied = draft_id is not None and any(a.draft == draft_id for a in store.edits(week.start).applied)
+        raise Stale("applied" if applied else "discarded")
     store.delete_draft(week.start)
 
 
-def apply(store: Store, week: Week, today: date, now: datetime | None = None) -> Schedule:
+def apply(store: Store, week: Week, today: date, now: datetime | None = None, draft_id: str | None = None) -> Schedule:
     """Replace the rest of the week with the draft. Past days and done sessions are as they were (the draft never
     moves them). The athlete's placements become week edits (`Keep`), so later re-solves respect them; the week
-    keeps what Undo needs."""
-    found = current(store, week, today, now)
-    if found is None:
-        raise ValueError("no draft")
-    draft, schedule = found
+    keeps what Undo needs. ``draft_id`` is the draft the confirmation showed (`Stale` if it is gone)."""
+    draft, schedule = _shown(store, week, today, draft_id, now)
     settings = store.settings()
     edits = store.edits(week.start)
     before = store.schedule(week.start)
@@ -821,6 +929,7 @@ def apply(store: Store, week: Week, today: date, now: datetime | None = None) ->
         moves=moves,
         keep_before=list(edits.keep),
         activities_before=edits.activities,
+        draft=draft.id,
     )
     first_open = first_open_day(week, today)
     for m in draft.moves:
@@ -832,13 +941,26 @@ def apply(store: Store, week: Week, today: date, now: datetime | None = None) ->
     if any(m.activity is not None for m in draft.moves):
         edits.activities = draft_edits(settings, edits, draft).activities
     moved_by_you = {m.session for m in draft.moves if m.session}
+    stays = moved_by_you | done_sessions(store, schedule, today) | {k.session for k in edits.keep}
     for p in schedule.placements:
         w = was.get(p.session.id)
         if w is None or w.day < first_open or (w.day, w.window, w.start, w.legs) == (p.day, p.window, p.start, p.legs):
             continue
         record.back.append(Keep.of(w))
         if p.session.id not in moved_by_you:
-            record.made_room.append(lower_first(p.session.name))
+            name = lower_first(p.session.name)
+            record.made_room.append(name)
+            if w.day != p.day and (why := why_not_on(settings, schedule, p, w.day, stays, first_open)):
+                record.why[name] = f"off {DAY_FULL[w.day]}: {why}"
+    # Sessions the re-plan dropped, each with the rule that kept it off its day where one says.
+    placed_before = {s.id for s in before.dropped} if before else set()
+    for sid, w in was.items():
+        if sid in placed or sid in placed_before or w.day < first_open:
+            continue
+        name = lower_first(w.session.name)
+        record.dropped.append(name)
+        if why := why_not_on(settings, schedule, w, w.day, stays, first_open):
+            record.why[name] = f"on {DAY_FULL[w.day]}, {why}"
     edits.applied.append(record)
     store.save_edits(week.start, edits)
     store.save_schedule(schedule)
@@ -849,12 +971,17 @@ def apply(store: Store, week: Week, today: date, now: datetime | None = None) ->
     return schedule
 
 
-def undo_apply(store: Store, week: Week, today: date, index: int, now: datetime | None = None) -> Schedule:
+def undo_apply(
+    store: Store, week: Week, today: date, index: int, now: datetime | None = None, draft_id: str | None = None
+) -> Schedule:
     """Undo an applied draft: the week's keeps and other activities as they were, and every session the draft
-    changed back where it was."""
+    changed back where it was. The draft is the one at ``index``, or the one applied from ``draft_id`` when the form
+    says (`Stale` when it was already undone)."""
     edits = store.edits(week.start)
+    if draft_id:
+        index = next((i for i, a in enumerate(edits.applied) if a.draft == draft_id), -1)
     if not 0 <= index < len(edits.applied):
-        raise ValueError("no such change")
+        raise Stale("undone")
     record = edits.applied.pop(index)
     edits.keep = list(record.keep_before)
     for k in record.back:
@@ -880,8 +1007,13 @@ def applied_rows(settings: Settings, edits: WeekEdits, schedule: Schedule) -> li
             f"{lower_first(move_name(settings, m, names))} to {where(m.weekday, m.start)}" for m in a.moves
         )
         what = f"You applied a draft: {moves}" if moves else "You applied a draft"
-        why = f"The app moved {_join(a.made_room)} to make room." if a.made_room else "Nothing else moved."
-        rows.append({"icon": "move", "what": what, "why": why, "index": i})
+        plain = [n for n in a.made_room if n not in a.why]
+        whys = [f"The app moved {n} {a.why[n]}." for n in a.made_room if n in a.why]
+        if plain:
+            whys.append(f"The app moved {_join(plain)} to make room.")
+        whys += [f"The app dropped {n}" + (f": {a.why[n]}." if n in a.why else ".") for n in a.dropped]
+        why = " ".join(whys) if whys else "Nothing else moved."
+        rows.append({"icon": "move", "what": what, "why": why, "index": i, "draft": a.draft})
     return rows
 
 
@@ -918,8 +1050,18 @@ def _join(words: list[str]) -> str:
     return ", ".join(words[:-1]) + " and " + words[-1]
 
 
-def view(settings: Settings, week: Week, schedule: Schedule, draft: Draft, draft_schedule: Schedule) -> dict:
-    """Everything the draft section of the Week page shows."""
+def view(
+    settings: Settings,
+    week: Week,
+    schedule: Schedule,
+    draft: Draft,
+    draft_schedule: Schedule,
+    stays: frozenset[str] | set[str] = frozenset(),
+    first_open: int = 0,
+) -> dict:
+    """Everything the draft section of the Week page shows. ``stays`` are the sessions the re-plan doesn't move
+    (done, kept by a week edit) besides the athlete's moves, for why the app moved or dropped the others
+    (`why_not_on`)."""
     was = {p.session.id: p for p in schedule.placements}
     now = {p.session.id: p for p in draft_schedule.placements}
     yours = {m.session: m for m in draft.moves if m.session}
@@ -931,14 +1073,29 @@ def view(settings: Settings, week: Week, schedule: Schedule, draft: Draft, draft
             a = settings.activity(m.activity.activity)
             name = a.name if a else m.activity.activity
             rows.append(
-                {"kind": "by-you", "name": name, "route": route, "note": "You moved it, for this week only.", "undo": i}
+                {
+                    "kind": "by-you",
+                    "name": name,
+                    "route": route,
+                    "note": "You moved it, for this week only.",
+                    "undo": i,
+                    "key": m.key,
+                }
             )
             continue
         p = now.get(m.session or "")
         name = p.session.name if p else (was[m.session].session.name if m.session in was else m.session)
         reason = draft_schedule.not_kept.get(m.session or "")
         if reason is not None:
-            stays = f"it stays on {DAY_FULL[p.day]} at {format_clock(p.start)}" if p else "it is dropped"
+            if p is None:
+                stays = "it is dropped"
+            elif (p.day, p.start) == (m.from_weekday, m.from_start):
+                stays = f"it stays on {DAY_FULL[p.day]} at {format_clock(p.start)}"
+            else:  # the re-plan put it somewhere new: say where it was too
+                stays = (
+                    f"it goes to {DAY_FULL[p.day]} at {format_clock(p.start)} "
+                    f"(it was on {DAY_FULL[m.from_weekday]} at {format_clock(m.from_start)})"
+                )
             marks[m.session] = {"kind": "not-kept", "label": "Not kept", "from": "stays here"}
             rows.append(
                 {
@@ -947,6 +1104,7 @@ def view(settings: Settings, week: Week, schedule: Schedule, draft: Draft, draft
                     "route": route,
                     "note": f"Not kept: {stays}. {reason[:1].upper() + reason[1:]}.",
                     "undo": i,
+                    "key": m.key,
                     "reason": reason,
                     "stays": stays,
                     "move": m,
@@ -965,7 +1123,7 @@ def view(settings: Settings, week: Week, schedule: Schedule, draft: Draft, draft
             if partner is not None:
                 note = f"You swapped it with {named(partner.session)}."
                 marks[m.session]["label"] = "Swapped"
-            rows.append({"kind": "by-you", "name": name, "route": route, "note": note, "undo": i})
+            rows.append({"kind": "by-you", "name": name, "route": route, "note": note, "undo": i, "key": m.key})
     for sid, p in now.items():
         w = was.get(sid)
         if sid in yours or w is None:
@@ -982,12 +1140,33 @@ def view(settings: Settings, week: Week, schedule: Schedule, draft: Draft, draft
                 "from": f"was {where(w.day, w.start) if w.day != p.day else format_clock(w.start)}",
             }
             note = "Moved to make room."
+        why = None
+        if w.day != p.day and (why := why_not_on(settings, draft_schedule, p, w.day, set(yours) | stays, first_open)):
+            why = f"off {DAY_FULL[w.day]}: {why}"
+            note = f"Moved {why}." + (f" Shortened to {p.minutes} min." if p.minutes < w.minutes else "")
         rows.append(
             {
                 "kind": "by-app",
                 "name": p.session.name,
                 "route": f"{where(w.day, w.start)} → {where(p.day, p.start)}",
                 "note": note,
+                "why": why,
+            }
+        )
+    # Sessions the re-plan dropped, with the rule that kept each off its day where one says.
+    gone_before = {s.id for s in schedule.dropped}
+    for sid, w in was.items():
+        if sid in now or sid in yours or sid in gone_before or w.day < first_open:
+            continue
+        why = why_not_on(settings, draft_schedule, w, w.day, set(yours) | stays, first_open)
+        rows.append(
+            {
+                "kind": "by-app",
+                "name": w.session.name,
+                "route": f"{where(w.day, w.start)} → dropped",
+                "note": f"Dropped: on {DAY_FULL[w.day]}, {why}." if why else "Dropped: no window fit it.",
+                "why": f"dropped: on {DAY_FULL[w.day]}, {why}" if why else "dropped",
+                "dropped": True,
             }
         )
     # Where a move that wasn't kept was put: a struck-through placeholder there.
@@ -1019,7 +1198,7 @@ def view(settings: Settings, week: Week, schedule: Schedule, draft: Draft, draft
     else:
         vs = f"{hours(abs(diff))} {'more' if diff > 0 else 'less'} than this week"
     by_you = sum(1 for r in rows if r["kind"] != "by-app")
-    by_app = sum(1 for r in rows if r["kind"] == "by-app")
+    by_app = sum(1 for r in rows if r["kind"] == "by-app" and not r.get("dropped"))
     changed = len({sid for sid in marks})
     change_line = (
         f"{changed} session{'s' if changed != 1 else ''} change: "
@@ -1058,7 +1237,9 @@ def view(settings: Settings, week: Week, schedule: Schedule, draft: Draft, draft
                 "title": f"{r['name']} couldn't stay on {DAY_FULL[m.weekday]}",
                 "text": f"{r['reason'][:1].upper() + r['reason'][1:]}, so {r['stays']}.",
                 "undo": r["undo"],
+                "key": r["key"],
                 "other": other,
+                "other_key": draft.moves[other].key if other is not None else None,
                 "other_name": lower_first(now[draft.moves[other].session].session.name) if other is not None else None,
             }
         )

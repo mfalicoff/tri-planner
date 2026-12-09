@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import zlib
 from dataclasses import replace
 from datetime import date, datetime, time
@@ -231,6 +232,9 @@ class Draft(BaseModel):
     """A draft week (`draft.py`): the athlete's moves so far, in order. The week itself changes only on Apply."""
 
     moves: list[DraftMove] = Field(default_factory=list)
+    # Names this draft from when it opens until it is applied or discarded, so a form from a page left open in
+    # another tab can say what became of it (`draft.Stale`).
+    id: str = Field(default_factory=lambda: secrets.token_hex(6))
 
     def move(self, key: str) -> DraftMove | None:
         return next((m for m in self.moves if m.key == key), None)
@@ -241,8 +245,13 @@ class AppliedDraft(BaseModel):
     where each session the draft changed was."""
 
     moves: list[DraftMove]
-    # The sessions the app moved to make room, by name ("long ride").
+    # The sessions the app moved to make room, by name ("long ride"), and why, where a rule says so (by name).
     made_room: list[str] = Field(default_factory=list)
+    why: dict[str, str] = Field(default_factory=dict)
+    # The sessions the re-plan dropped, by name.
+    dropped: list[str] = Field(default_factory=list)
+    # The draft's `Draft.id`.
+    draft: str = ""
     keep_before: list[Keep] = Field(default_factory=list)
     activities_before: list[Occurrence] | None = None
     back: list[Keep] = Field(default_factory=list)
@@ -279,6 +288,9 @@ class Away(BaseModel):
     # Where each session was just before the trip, so Undo of it puts the week back as it was (`plan_week`'s
     # ``previous``) instead of a re-solve from scratch that may trade equally good days.
     placed_before: list[Keep] = Field(default_factory=list)
+    # The other activities on these days the trip took off the week (they happen at home); Undo of it brings them
+    # back. One the athlete kept for the trip stays in the week and isn't here.
+    dropped: list[Occurrence] = Field(default_factory=list)
 
     @field_validator("days")
     @classmethod

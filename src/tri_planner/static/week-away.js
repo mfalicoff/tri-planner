@@ -30,6 +30,17 @@ for (const form of document.querySelectorAll("form.win-editor")) {
     const there = new Set(
       [...form.querySelectorAll("input[name^=there_]:checked")].map((i) => i.name.slice("there_".length)),
     );
+    // Other activities: only those on the days away can be kept on the trip.
+    const keep = form.querySelector(".we-keep");
+    if (keep) {
+      let shown = 0;
+      for (const chip of keep.querySelectorAll(".chip[data-day]")) {
+        const d = Number(chip.dataset.day);
+        chip.hidden = !(d >= a && d <= b);
+        if (!chip.hidden) shown += 1;
+      }
+      keep.hidden = !on.checked || shown === 0;
+    }
     const group = form.querySelector(".we-group");
     if (group) group.textContent = `Windows ${span(a, b, "short")}`;
     const days = form.querySelector(".we-new-days");

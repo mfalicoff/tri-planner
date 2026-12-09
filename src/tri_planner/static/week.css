@@ -331,6 +331,7 @@ table.week-grid td.blank { border-color: transparent; height: 0; }
 .we-away .chip { min-height: 36px; padding: 0 var(--s3); font-size: var(--text-xs); color: var(--muted); cursor: pointer; --icon: 14px; }
 .we-away .chip:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
 .we-away .chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.we-keep[hidden], .we-keep .chip[hidden] { display: none; }
 .we-away .hint { font-size: var(--text-xs); color: var(--muted); }
 .we-group { font-size: var(--text-xs); font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .we-add .input.time { width: 4.6em; min-height: 40px; padding: 0 var(--s2); font-variant-numeric: tabular-nums; }

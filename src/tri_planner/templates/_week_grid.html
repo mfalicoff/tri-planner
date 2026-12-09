@@ -182,7 +182,7 @@
           {% elif marks is none and s.id == next_session and part.n == 1 and not res.status %}<span class="status status-next">Next</span>{% endif %}
         </a>
         {% set th = cv.threads(commute, item).get(part.n) %}{% if th %}<div class="thread s-{{ s.sport.value }}">{{ th }}</div>{% endif %}
-      {% elif cell.skipped and row.leg == "to_work" and marks is none %}
+      {% elif cell.skipped and row.leg == "to_work" and marks is none and not finished %}
         <div class="leg-row"><span><i class="i i-commute" aria-hidden="true"></i>{{ format_clock(commute.leave_home) }} · Commute skipped</span><form method="post" action="/week/{{ week.start.isoformat() }}/changes/commute-{{ d }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form></div>
       {% elif cell.weather and row.leg == "to_work" %}
         <div class="leg-row"><span><i class="i i-commute" aria-hidden="true"></i>Commute · transit both ways</span><span class="num">{{ format_clock(commute.leave_home) }}, {{ format_clock(commute.leave_work) }}</span></div>
@@ -208,7 +208,7 @@
             {% set part = cv.part_at(item, none) %}{{ part_lines(item, part, "whole-line") }}
             <div class="session-meta"><span>{{ c.duration }}</span><span><i class="i i-{{ c.icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% if part and part.n > 1 %}{% if cv.strides(s) %}<span>Strides here</span>{% endif %}{% else %}{% set m = watch_marker(date, item) %}{% if m and not res.status %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long|replace(" on watch", "") }}</span>{% endif %}{% endif %}</div>
             {% if marks is none and commute and not item.legs and s.id in commute_skipped %}<div class="change"><i class="i i-info" aria-hidden="true"></i><span>You skipped the commute, so the {{ cv.sport_word(s) }} is whole here.</span></div>
-            {% elif marks is none and item.was_legs and item.weather_change %}<div class="change"><i class="i i-info" aria-hidden="true"></i><span>Was the commute: {{ cv.lower_reason(item.weather_reason) }} <form class="undo-inline" method="post" action="/week/{{ week.start.isoformat() }}/changes/weather-{{ s.id }}/undo"><button class="link-button">Undo</button></form></span></div>{% endif %}
+            {% elif marks is none and item.was_legs and item.weather_change and not finished %}<div class="change"><i class="i i-info" aria-hidden="true"></i><span>Was the commute: {{ cv.lower_reason(item.weather_reason) }} <form class="undo-inline" method="post" action="/week/{{ week.start.isoformat() }}/changes/weather-{{ s.id }}/undo"><button class="link-button">Undo</button></form></span></div>{% endif %}
             {% set fc = session_forecast(item) if not res.status and date == today else none %}{% if fc and fc.brief %}<div class="forecast{% if fc.condition %} bad{% endif %}"><i class="i i-{{ fc.icon }}" aria-hidden="true"></i>{{ fc.brief }}</div>{% endif %}
             {% if mk %}<span class="mark {{ mk.kind }}"><i class="i i-{{ 'grip' if mk.kind == 'placed' else 'alert' if mk.kind == 'not-kept' else 'move' }}" aria-hidden="true"></i>{{ mk.label }} <span class="from">· {{ mk.from }}</span></span>
             {% elif item.mark and marks is none %}<span class="mark moved"><i class="i i-{{ 'refresh' if item.mark in ('Swapped', 'Switched') else 'move' }}" aria-hidden="true"></i>{{ item.mark }} <span class="from">· {{ item.mark_from }}</span></span>{% endif %}

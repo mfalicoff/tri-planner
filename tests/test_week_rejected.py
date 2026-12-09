@@ -155,11 +155,7 @@ def test_blocked_time_that_ends_before_it_starts_keeps_what_was_typed(client):
         ("activities/9/remove", "no such activity this week"),
         ("blocked/9/remove", "no such blocked time"),
         ("windows/2/undo", "no change to undo"),
-        ("away/2/undo", "not away that day"),
         ("away/swap/run-1/undo", "not away this week"),
-        ("changes/nothing/undo", "Not saved:"),
-        ("applied/0/undo", "Not saved:"),
-        ("draft/moves/0/undo", "Not saved:"),
         ("draft/move", "Choose a day and a time."),
     ],
 )
@@ -168,6 +164,23 @@ def test_an_action_that_cant_happen_shows_the_week_with_why(client, path, messag
     assert r.status_code == 400 and "text/html" in r.headers["content-type"]
     assert '<p class="notice bad notice-line" role="alert">Not saved: ' in r.text and message in r.text
     assert "<h1>Week " in r.text
+
+
+@pytest.mark.parametrize(
+    ("path", "notice"),
+    [
+        ("away/2/undo", "undone"),
+        ("changes/nothing/undo", "undone"),
+        ("applied/0/undo", "undone"),
+        ("draft/moves/0/undo", "gone"),
+    ],
+)
+def test_an_undo_already_done_goes_back_to_the_week_saying_so(client, path, notice):
+    # From a page left open in another tab: nothing is refused, the week's own address says what happened.
+    r = client.post(f"/week/{MONDAY}/{path}", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/week/{MONDAY}?notice={notice}"
+    page = client.get(r.headers["location"]).text
+    assert "in another tab or window" in page and "Not saved" not in page
 
 
 def test_a_refused_move_keeps_move_open(client):

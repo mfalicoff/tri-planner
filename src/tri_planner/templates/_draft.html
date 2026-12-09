@@ -1,5 +1,7 @@
 {#- The draft week under this week (docs/design/screens/week.html: draft, not-kept, apply, discard). -#}
 {% set base = "/week/" ~ week.start.isoformat() %}
+{#- Each form names the draft it was posted from, so one from a tab left open says what became of it. -#}
+{% set draft_id %}<input type="hidden" name="draft" value="{{ draft.draft.id }}">{% endset %}
 {% macro route(text) -%}{% set parts = text.split(" → ") %}<span class="route">{{ parts[0] }}<i class="i i-arrow" aria-hidden="true"></i>{{ parts[1] }}</span>{%- endmacro %}
 <section class="draft{% if phone_view == 'week' %} phone-hidden{% endif %}" id="draft" aria-label="Draft of week {{ week.number }}">
   <div class="draft-head desktop-only">
@@ -15,16 +17,16 @@
     <h3 id="apply-h">Apply the draft to week {{ week.number }}?</h3>
     <p class="small">The draft replaces the rest of this week. {% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }} and the{% else %}The{% endif %} sessions you have done stay as they are.</p>
     {% if draft.rows %}<ul>
-      {% for r in draft.rows %}<li><strong>{{ r.name }}</strong> {{ route(r.route) }}{% if r.kind == "by-app" %}, to make room{% elif r.kind == "not-kept" %}, not kept: {{ r.stays }}{% endif %}</li>{% endfor %}
+      {% for r in draft.rows %}<li><strong>{{ r.name }}</strong> {{ route(r.route) }}{% if r.kind == "by-app" %}, {{ ("moved " ~ r.why) if r.why else "to make room" }}{% elif r.kind == "not-kept" %}, not kept: {{ r.stays }}{% endif %}</li>{% endfor %}
     </ul>{% endif %}
     <p class="small">{{ "%.1f"|format(draft.planned / 60) }} h, {{ draft.vs }}; {{ draft.lost[:1].lower() ~ draft.lost[1:] }}.{% if sends_workouts %} Changed swim, bike and run workouts are updated on your watch.{% endif %}</p>
-    <div class="panel-actions"><form method="post" action="{{ base }}/draft/apply"><button class="btn btn-primary"><i class="i i-check" aria-hidden="true"></i>Apply draft</button></form><a class="btn" href="{{ base }}#draft">Keep editing</a></div>
+    <div class="panel-actions"><form method="post" action="{{ base }}/draft/apply">{{ draft_id }}<button class="btn btn-primary"><i class="i i-check" aria-hidden="true"></i>Apply draft</button></form><a class="btn" href="{{ base }}#draft">Keep editing</a></div>
   </section>
   {% elif confirm == "discard" %}
   <section class="card confirm confirm-discard" role="alertdialog" aria-labelledby="discard-h">
     <h3 id="discard-h">Discard the draft?</h3>
     <p class="small">Your {{ draft.moves }} move{{ "s" if draft.moves != 1 }} and the re-plan around {{ "them" if draft.moves != 1 else "it" }} are thrown away. Week {{ week.number }} stays exactly as it is now, and nothing is sent to your watch.</p>
-    <div class="panel-actions"><form method="post" action="{{ base }}/draft/discard"><button class="btn btn-danger"><i class="i i-trash" aria-hidden="true"></i>Discard draft</button></form><a class="btn" href="{{ base }}#draft">Keep editing</a></div>
+    <div class="panel-actions"><form method="post" action="{{ base }}/draft/discard">{{ draft_id }}<button class="btn btn-danger"><i class="i i-trash" aria-hidden="true"></i>Discard draft</button></form><a class="btn" href="{{ base }}#draft">Keep editing</a></div>
   </section>
   {% endif %}
 
@@ -35,8 +37,8 @@
       <strong>{{ b.title }}</strong>
       <span>{{ b.text }}</span>
       <div class="banner-actions">
-        <form method="post" action="{{ base }}/draft/moves/{{ b.undo }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo this move</button></form>
-        {% if b.other is not none %}<form method="post" action="{{ base }}/draft/moves/{{ b.other }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo the {{ b.other_name }} move instead</button></form>{% endif %}
+        <form method="post" action="{{ base }}/draft/moves/{{ b.undo }}/undo">{{ draft_id }}<input type="hidden" name="key" value="{{ b.key }}"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo this move</button></form>
+        {% if b.other is not none %}<form method="post" action="{{ base }}/draft/moves/{{ b.other }}/undo">{{ draft_id }}<input type="hidden" name="key" value="{{ b.other_key }}"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo the {{ b.other_name }} move instead</button></form>{% endif %}
       </div>
     </div>
   </div>
@@ -68,11 +70,11 @@
       <div class="card-head"><h3 id="moves-h">Changes in the draft</h3><span class="muted small">{{ draft.moves }} move{{ "s" if draft.moves != 1 }} by you</span></div>
       {% for r in draft.rows %}
       <div class="move-item {{ r.kind }}"><i class="i i-{{ 'grip' if r.kind == 'by-you' else 'alert' if r.kind == 'not-kept' else 'move' }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ r.name }}</div><div>{{ route(r.route) }}</div><div class="muted">{{ r.note }}</div></div>
-        {%- if r.undo is defined %}<form method="post" action="{{ base }}/draft/moves/{{ r.undo }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
+        {%- if r.undo is defined %}<form method="post" action="{{ base }}/draft/moves/{{ r.undo }}/undo">{{ draft_id }}<input type="hidden" name="key" value="{{ r.key }}"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
       {% else %}
       <p class="small muted">No moves yet. Drag a session into a window, or use Move… in its menu.</p>
       {% endfor %}
-      <div class="card-foot"><form method="post" action="{{ base }}/draft/reset"><button class="btn btn-sm"><i class="i i-refresh" aria-hidden="true"></i>Reset draft</button></form><span class="xsmall muted">Undoes every move; the draft stays open.</span></div>
+      <div class="card-foot"><form method="post" action="{{ base }}/draft/reset">{{ draft_id }}<button class="btn btn-sm"><i class="i i-refresh" aria-hidden="true"></i>Reset draft</button></form><span class="xsmall muted">Undoes every move; the draft stays open.</span></div>
     </section>
     <div class="phone-only draft-days">
       {{ week_days(draft.grid, draft.schedule, marks=draft.marks, menus=true, days=draft_days) }}
