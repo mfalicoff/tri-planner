@@ -50,7 +50,7 @@ def placed(schedule, sid):
 
 def ok_targets(store, week, key, other_day=True):
     thing, found = drafts.target_list(store, week, TODAY, key)
-    return thing, [t for t in found if t.ok and (not other_day or t.day != thing.day)]
+    return thing, [t for t in found if t.ok and t.swap is None and (not other_day or t.day != thing.day)]
 
 
 def test_a_pinned_session_goes_where_it_was_put_and_the_week_moves_around_it(settings):
@@ -110,7 +110,11 @@ def test_targets_say_why_a_window_cant_take_the_session(store, week):
     others = [p for p in schedule.placements if p.session.sport is Sport.STRENGTH and p.day != thing.day and p.day >= 2]
     for o in others:
         blocked = [t for t in found if t.day == o.day]
-        assert blocked and all(not t.ok and "strength is already on" in t.long_reason for t in blocked)
+        # Refused, or offered as a swap with that day's strength when it is another version.
+        assert blocked and all(
+            (not t.ok and "strength is already on" in t.long_reason) or (t.ok and t.swap.placement is o)
+            for t in blocked
+        )
     # Each slot in a window that holds something says what happens to it.
     with_items = [t for t in found if t.ok and len(t.slots) > 1]
     assert with_items
@@ -246,9 +250,15 @@ def test_week_page_drag_data_move_dialog_draft_apply_and_undo(client):
     assert "Move into draft" in r.text and "Time on " in r.text
     # The session's own day says where it is now, not "now" (which reads as today).
     assert " · where it is</a>" in r.text and " · now<" not in r.text
-    where = re.search(r'name="where" value="([^"]+)"', r.text).group(1)
+    # The time it is at now (picked to start with) changes nothing: no draft opens.
+    where = re.search(r'name="where" value="([^"]+)" checked', r.text).group(1)
     day = re.search(r'name="day" value="(\d)"', r.text).group(1)
     r = client.post(f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": where}, follow_redirects=False)
+    assert r.status_code == 303 and "Changes in the draft" not in client.get(MONDAY).text
+    where = re.search(r'name="where" value="([^"]+)">', client.get(MONDAY, params={"move": key}).text)
+    r = client.post(
+        f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": where.group(1)}, follow_redirects=False
+    )
     assert r.status_code == 303
     r = client.get(MONDAY)
     assert "re-planned around your move<" in r.text and "Changes in the draft" in r.text
@@ -579,7 +589,7 @@ def test_a_hard_session_target_on_a_day_made_easy_for_readiness_is_refused():
     thing = movable(hard)
     # A day the move would otherwise be allowed on.
     free = drafts.targets(settings, schedule, settings.routine.week(), thing, 0, 10)
-    day = next(t.day for t in free if t.ok and t.day != hard.day)
+    day = next(t.day for t in free if t.ok and t.swap is None and t.day != hard.day)
     held = drafts.Holds(easy_days={day})
     found = drafts.targets(settings, schedule, settings.routine.week(), thing, 0, 10, held=held)
     assert all(not t.ok and "readiness is low" in t.long_reason for t in found if t.day == day)

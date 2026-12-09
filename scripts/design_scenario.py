@@ -130,6 +130,9 @@ SCENARIOS: dict[str, Scenario] = {
     "key-expiring": Scenario(_at(date(2027, 11, 16), 7, 30)),
     # Garmin sync failing since 9:00.
     "sync-failing": Scenario(_at(date(2027, 2, 23), 11, 30)),
+    # The design date with a crowded Monday evening: the strength session and two synced activities that weren't
+    # planned, one of them before the window opens (the Week page stacks them all; no design draws this state).
+    "crowded": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # A new instance: first-run setup, nothing saved yet.
     "setup": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
     # No data source: the athlete logs by hand. Tuesday 9:10, the morning's swim logged, the run not yet.
@@ -1308,6 +1311,13 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_activity(a)
         if a.source_id == "w13-swim-2":
             store.save_fit_summary(a.source, a.source_id, _swim_laps())
+    if variant == "crowded":
+        monday = WEEK_13
+        store.save_activity(_activity(RUN, "crowded-run", "Springfield Running", monday, time(16, 56), 23))
+        store.save_activity(_activity(BIKE, "crowded-ride", "Springfield Cycling", monday, time(19, 5), 40))
+        store.save_activity(_activity(RUN, "crowded-walk", "Springfield Running", monday, time(20, 0), 25))
+        tuesday = WEEK_13 + timedelta(days=1)
+        store.save_activity(_activity(RUN, "crowded-early", "Springfield Running", tuesday, time(5, 0), 30))
     if variant == "commute-whole":  # Thursday's threshold swim, done this morning
         swim = _activity(SWIM, "w13-swim-3", "Pool swim", WEEK_13 + timedelta(days=3), time(6, 0), 61)
         store.save_activity(replace(swim, distance_m=2600, avg_hr=146))
@@ -1379,9 +1389,26 @@ def _draft(store: Store, today: date, variant: str) -> None:
     from tri_planner import draft
 
     week = next(w for w in season(store.settings()) if w.start == WEEK_13)
-    moves = [("s:strength-2", 3, "Morning", 1), ("s:run-1", 5, "Morning", 0)]
-    for key, day, window, position in moves:
-        draft.move(store, week, today, key, day, window, position)
+    draft.move(store, week, today, "s:strength-2", 3, "Morning", 1)
+    # The long run to Saturday morning, with the long ride moved to make room, as the mockups draw it. Dropped there
+    # in the app it is a swap with the long ride (the same placements, marked "Swapped"), so it is written in.
+    settings = store.settings()
+    schedule, things = draft.movable_now(store, week, today)
+    saturday = next(w for w in week_windows(settings, store.edits(week.start))[5] if w.name == "Morning")
+    before_ride = draft.slots(settings, schedule, things["s:run-1"], 5, saturday, settings.changeover_minutes)[0]
+    current, _ = draft.current(store, week, today)
+    was = next(p for p in store.schedule(week.start).placements if p.session.id == "run-1")
+    current.moves.append(
+        DraftMove(
+            session="run-1",
+            weekday=5,
+            window="Morning",
+            start=before_ride.start,
+            from_weekday=was.day,
+            from_start=was.start,
+        )
+    )
+    draft._save(store, week, current, today)
     if variant == "not-kept":
         # Strength on Wednesday, next to the strength placed on Thursday. Dragging refuses it straight away (the
         # placed strength stays where it is), so the move is written into the draft as it was offered before.

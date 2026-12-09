@@ -299,3 +299,37 @@ def test_each_swap_is_a_change_with_undo(client):
     # Ending the away forgets the swaps put back.
     client.post(f"/week/{MONDAY}/away/2/undo")
     assert not store.edits(date(2027, 1, 11)).unswapped
+
+
+def test_undo_of_a_trip_puts_every_session_back_where_it_was_tests_too(tmp_path):
+    """Undo of days away re-solves around where each session was before the trip: sessions don't trade days
+    (a test week's threshold tests especially), even with a window change made before the trip kept."""
+    from tri_planner.settings import Settings
+
+    test_week = next(w for w in season(Settings()) if w.test and w.index > 2)
+    monday = test_week.start
+    app = create_app(tmp_path / "test.db", today=lambda: monday)
+    with TestClient(app) as client:
+        sign_in(client)
+        store = client.app.state.store
+        page = f"/week/{monday.isoformat()}"
+        client.get(page)
+        thursday = {}
+        for i, w in enumerate(store.settings().windows(3)):
+            thursday.update({f"w_{i}_name": w.name, f"w_{i}_start": str(w.start), f"w_{i}_end": str(w.end)})
+        assert client.post(f"{page}/windows/3", data=thursday).status_code == 200
+        before = {p.session.id: (p.day, p.window) for p in store.schedule(monday).placements}
+        assert any(p.session.test for p in store.schedule(monday).placements)
+        form = {"away": "1", "from": "3", "to": "5", "there_run_outdoors": "1", "there_gym": "1"}
+        for i, w in enumerate(store.settings().windows(3)):
+            form.update({f"w_{i}_name": w.name, f"w_{i}_start": str(w.start), f"w_{i}_end": str(w.end)})
+            form[f"w_{i}_removed"] = "on"
+        form.update({"new_name": "Hotel", "new_start": "6:00", "new_end": "7:00"})
+        assert client.post(f"{page}/away/3", data=form).status_code == 200
+        during = {p.session.id: (p.day, p.window) for p in store.schedule(monday).placements}
+        assert during != before, "the trip moved something"
+        assert store.edits(monday).away[0].placed_before
+        assert client.post(f"{page}/away/3/undo").status_code == 200
+        after = store.schedule(monday)
+        assert {p.session.id: (p.day, p.window) for p in after.placements} == before
+        assert_hard_rules(store.settings(), after)

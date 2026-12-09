@@ -207,6 +207,8 @@ class DraftMove(BaseModel):
     start: time
     from_weekday: int = Field(ge=0, le=6)
     from_start: time
+    # A swap: the session this one traded places with (each of the two moves names the other).
+    swap: str | None = None
 
     @property
     def key(self) -> str:
@@ -273,6 +275,9 @@ class Away(BaseModel):
 
     days: list[int]
     there: list[AwayThing] = Field(default_factory=list)
+    # Where each session was just before the trip, so Undo of it puts the week back as it was (`plan_week`'s
+    # ``previous``) instead of a re-solve from scratch that may trade equally good days.
+    placed_before: list[Keep] = Field(default_factory=list)
 
     @field_validator("days")
     @classmethod
@@ -587,6 +592,7 @@ def plan_week(
     movable: set[str] | None = None,
     stay: bool = False,
     no_hard_days: set[int] | None = None,
+    previous: dict[str, tuple[int, str]] | None = None,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
@@ -614,6 +620,9 @@ def plan_week(
     last solve placed stays exactly there, and one it dropped stays dropped. `stay` keeps the movable sessions on the
     day the last solve had them (indoors, or at another time). A hard movable session goes on none of `no_hard_days`
     other than its own (the day after red readiness, `service.recover_days`).
+
+    `previous` overrides where the last solve had some sessions (day and window), the places the solve keeps the
+    week stable around: Undo of days away passes where they were before the trip.
     """
     sessions = week_sessions(settings, week, edits)
     first_open = 0
@@ -655,17 +664,18 @@ def plan_week(
     pins.update({k.session: k.pin for k in (edits.keep if edits else [])})
     drags = {sid: pin for sid, pin in (pinned or {}).items() if sid not in locked}
     kept = {sid: pin for sid, pin in pins.items() if sid not in locked and sid not in retried and sid not in drags}
-    previous = {p.session.id: (p.day, p.window) for p in last_solve.placements} if last_solve else {}
+    solved = {p.session.id: (p.day, p.window) for p in last_solve.placements} if last_solve else {}
+    stable = {**solved, **(previous or {})}
     weather = weather or {}
     # Only the movable sessions change: one the last solve dropped stays dropped.
-    left_out = [s for s in sessions if s.id not in previous] if movable is not None and last_solve else []
+    left_out = [s for s in sessions if s.id not in solved] if movable is not None and last_solve else []
     sessions = [s for s in sessions if s not in left_out]
     red = set(red_days or set())
     easy = {c.weekday for c in easier if c.weekday is not None}
     if movable is not None and stay:
         red |= set(range(7))  # nothing goes on a day the last solve didn't have it on
     if movable is not None and no_hard_days:
-        own = {previous[sid][0] for sid in movable if sid in previous}
+        own = {solved[sid][0] for sid in movable if sid in solved}
         easy |= set(no_hard_days) - own
     request = ScheduleRequest(
         week_start=week.start,
@@ -673,7 +683,7 @@ def plan_week(
         windows=week_windows(settings, edits),
         fixed=fixed_events(settings, week, edits),
         weather=weather,
-        previous=previous,
+        previous=stable,
         locked=locked,
         first_open_day=first_open,
         opens=opens,

@@ -11,7 +11,7 @@
       <span class="label">Day</span>
       <div class="chips" role="radiogroup" aria-label="Day">
         {% for d in moving.days %}
-          {% if d.ok %}<a class="chip" role="radio" aria-checked="{{ 'true' if d.day == moving.day else 'false' }}" href="{{ base }}?move={{ moving.key|urlencode }}&amp;day={{ d.day }}#move">{{ DAY_NAMES[d.day] }}{% if d.now %} · where it is{% endif %}</a>
+          {% if d.ok %}<a class="chip" role="radio" aria-checked="{{ 'true' if d.day == moving.day else 'false' }}" href="{{ base }}?move={{ moving.key|urlencode }}&amp;day={{ d.day }}#move">{{ DAY_NAMES[d.day] }}{% if d.now %} · where it is{% elif d.swap %} · swap{% endif %}</a>
           {% else %}<span class="chip off" role="radio" aria-checked="false" aria-disabled="true"><s>{{ DAY_NAMES[d.day] }}</s></span>{% endif %}
         {% endfor %}
       </div>

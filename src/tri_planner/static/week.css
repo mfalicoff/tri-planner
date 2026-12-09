@@ -29,7 +29,7 @@ table.week-grid th .changed-tag { display: flex; justify-content: center; align-
 
 /* A window: its own times on top, then what is in it in time order, each with its start time */
 table.week-grid td.none { border-color: transparent; }
-.cell { min-height: 112px; height: 100%; display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--radius); }
+.cell { min-height: max(112px, 100%); display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--radius); }
 .cell.past { background: color-mix(in srgb, var(--surface-2) 50%, transparent); }
 .cell .win-time { padding: 0 4px; font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .cell .free { margin: auto 0; padding: 0 4px; font-size: var(--text-xs); color: var(--muted); text-align: center; }
@@ -297,7 +297,7 @@ table.week-grid th.slot.leg { display: table-cell; --icon: 14px; }
 table.week-grid th.slot.leg > span { display: block; }
 table.week-grid th.slot.leg .i { margin-right: 3px; }
 table.week-grid th.slot.leg > span + span { font-weight: 400; font-variant-numeric: tabular-nums; }
-.cell.leg { min-height: 0; }
+.cell.leg { min-height: 100%; }
 .cell.leg.none { padding: var(--s1) var(--s2); }
 .cell .transit { margin: auto 0; padding: 2px 4px; font-size: var(--text-xs); color: var(--muted); text-align: center; --icon: 14px; }
 table.week-grid td.linked { border: 1.5px dashed color-mix(in srgb, var(--c) 70%, transparent); background: color-mix(in srgb, var(--c) 6%, transparent); }
@@ -317,7 +317,7 @@ table.week-grid th .away-tag { margin-top: 4px; }
 table.week-grid td.away { border: 1px dashed var(--line-strong); background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 9%, transparent) 6px 12px); }
 .cell.away.none { flex-direction: row; gap: 4px; color: var(--muted); font-weight: 600; --icon: 14px; }
 table.week-grid td.blank { border-color: transparent; height: 0; }
-.cell.blank { min-height: 0; }
+.cell.blank { min-height: 100%; }
 .we-away { display: grid; gap: var(--s3); padding: var(--s3); border: 1px solid var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
 .we-away .switch-row { min-height: 32px; font-weight: 650; }
 .we-away .switch-row > span:first-child { display: inline-flex; align-items: center; gap: 6px; --icon: 18px; }
@@ -374,7 +374,7 @@ table.week-grid thead th.away-preview > span.away-tag.preview-tag { display: inl
   table.week-grid thead th > span, table.week-grid th.slot { font-size: var(--text-md); }
   table.week-grid th .readiness-row, table.week-grid th .wx, table.week-grid th .changed-tag, table.week-grid th.slot .sub, table.week-grid th.slot.leg > span + span { font-size: var(--text-sm); }
   table.week-grid td { height: 132px; }
-  .cell { min-height: 132px; gap: 6px; padding: 6px; }
+  .cell { min-height: max(132px, 100%); gap: 6px; padding: 6px; }
   .cell .win-time, .cell .free, .cell.none { font-size: var(--text-sm); }
   .mini { gap: 4px; padding: 10px 10px 10px 14px; font-size: var(--text-md); --icon: 16px; }
   .mini .when, .mini .m, .mini .status, .mark { font-size: var(--text-sm); }
