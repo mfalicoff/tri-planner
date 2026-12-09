@@ -268,6 +268,11 @@ def weather_replan(store: Store, week: Week, today: date, first_day: int, last_d
     else does. Each first stays on its day (indoors, or at a better time); only one its day can't take moves to
     another day, and a hard one not onto the day after red readiness. Every session that changes says so in
     "Changes the app made", with Undo. Returns whether the week was re-solved."""
+    with _solving:
+        return _weather_replan(store, week, today, first_day, last_day, now)
+
+
+def _weather_replan(store: Store, week: Week, today: date, first_day: int, last_day: int, now: datetime | None) -> bool:
     settings = store.settings()
     last = store.schedule(week.start)
     if last is None:
@@ -287,8 +292,7 @@ def weather_replan(store: Store, week: Week, today: date, first_day: int, last_d
         )
         schedule = plan(store, week, today, now=now, last_solve=start, movable=forced - settled)
     schedule.placements = [_said(week, p, last) for p in schedule.placements]
-    with _solving:
-        store.save_schedule(schedule)
+    store.save_schedule(schedule)
     return True
 
 

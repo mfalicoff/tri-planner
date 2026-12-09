@@ -114,10 +114,11 @@ def client(tmp_path):
 def test_the_page_says_whether_the_weeks_were_re_planned(client):
     form = _settings_form(client)
     client.post("/settings", data=form)
-    form["ftp_w"] = "240"
+    form.update(thresholds_shown="1", ftp="240")
     r = client.post("/settings", data=form, follow_redirects=False)
     assert r.headers["location"].endswith("replanned=0")
     assert "Nothing you changed moves a session" in client.get(r.headers["location"]).text
+    assert client.app.state.store.settings().ftp_w == 240
     form["max_sessions_per_day"] = "2"
     r = client.post("/settings", data=form, follow_redirects=False)
     assert r.headers["location"] == "/settings?saved=true"
