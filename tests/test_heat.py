@@ -114,10 +114,15 @@ def test_the_evening_replan_moves_sessions_out_of_the_heat(tmp_path):
     settings = located()
     store.save_settings(settings)
     first = solve_week(store, week_for(settings, MAY), MAY, now=NOW)
-    w = hour_weather(settings, forecast(hot_afternoons()), MAY, MAY)
-    early = [p for p in first.placements if p.day <= 3 and not p.indoor and weather.span_weather(w, p.day, *_span(p))]
-    assert early, "the next 3 days need an outdoor session in the heat"
-    weather.refresh(store, lambda lat, lon: forecast_json(MAY, bad=hot_afternoons()), FETCHED)
+    # The heat comes in the hours of the outdoor sessions planned in the next 3 days; the rest of the day stays cool.
+    early = [p for p in first.placements if p.day <= 3 and not p.indoor and not p.legs]
+    assert early, "the next 3 days need an outdoor session"
+    hot = {
+        (MAY + timedelta(days=p.day), h): HOT
+        for p in early
+        for h in range(_span(p)[0] // 60, (_span(p)[1] - 1) // 60 + 1)
+    }
+    weather.refresh(store, lambda lat, lon: forecast_json(MAY, bad=hot), FETCHED)
     assert weather.evening_replan(store, MAY, NOW) == [MAY]
     after = store.schedule(MAY)
     assert_hard_rules(settings, after)
