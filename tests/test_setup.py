@@ -81,7 +81,7 @@ STEPS = {
         "act_new_minutes": "90",
         "act_new_legs": "on",
     },
-    7: {"place": "Springfield", "distance_unit": "km", "temperature_unit": "c", "week_start": "monday"},
+    7: {"place": "Springfield", "distance_unit": "km", "temperature_unit": "c"},
 }
 
 
@@ -130,7 +130,7 @@ def test_completing_the_setup_saves_sets_the_password_and_lands_on_today(client)
         "Weekdays 6:00–7:30, 17:30–21:00 · weekends 7:00–11:00, 12:00–13:30, 16:00–20:00",
         "Pool, gym · trainer at home",
         "Hockey game (hard, Tue 19:30)",
-        "Springfield · km, °C · weeks start Monday",
+        "Springfield · km, °C",
         "Choose a password",
     ):
         assert line in summary, line
@@ -194,7 +194,7 @@ def test_without_a_town_setup_asks_for_the_time_zone_and_shows_it(client, monkey
     no_town = {**STEPS[7], "place": "", "timezone": "America/Chicago"}
     r = client.post("/setup/7", data=no_town, follow_redirects=False)
     assert r.headers["location"] == "/setup/summary"
-    assert "No place set · America/Chicago time · km, °C · weeks start Monday" in client.get("/setup/summary").text
+    assert "No place set · America/Chicago time · km, °C" in client.get("/setup/summary").text
     # Once answered, the choice is kept and not guessed again.
     page = client.get("/setup/7").text
     assert "<option selected>America/Chicago</option>" in page and "data-guess" not in page
@@ -211,7 +211,7 @@ def test_a_town_sets_its_own_time_zone_and_hides_the_field(client):
     # The browser's zone was submitted with the town: the town's zone wins.
     client.post("/setup/7", data={**STEPS[7], "timezone": "Europe/Lisbon"})
     summary = client.get("/setup/summary").text
-    assert "Springfield · km, °C · weeks start Monday" in summary and " time ·" not in summary
+    assert "Springfield · km, °C" in summary and " time ·" not in summary
     page = client.get("/setup/7").text
     assert 'id="l-tz-field" hidden>' in page and "data-guess" not in page
     assert "· America/Toronto" in page

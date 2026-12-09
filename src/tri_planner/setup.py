@@ -308,7 +308,6 @@ def summary_lines(s: Settings, today: date) -> list[tuple[int, str, str]]:
     where = [
         s.location.name if s.location else f"No place set · {s.timezone} time",
         units,
-        f"weeks start {s.week_start.value.title()}",
     ]
     if s.body_weight_kg:
         where.append(f"{s.weight_shown(s.body_weight_kg):g} {s.weight_unit}")
