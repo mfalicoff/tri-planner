@@ -36,7 +36,7 @@ import io
 import json
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, tzinfo
 from urllib.parse import quote
@@ -45,7 +45,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
 
-from .health_import import ALL_FIELDS
+from .health_import import ALL_FIELDS, plausible
 from .health_import import ensure_tables as ensure_nutrition_tables
 from .store import Activity, Store
 
@@ -201,6 +201,8 @@ class LastImport:
     last: date
     workouts: int
     days: int
+    # Nutrition values skipped: no person can have them (`health_import.plausible`), or their day is after today.
+    skipped: int = 0
 
     def text(self) -> str:
         """ "Last import Feb 14: Jan 1 – Feb 14, 31 workouts", as Settings shows it."""
@@ -510,15 +512,26 @@ def workout_id(day: date, n: int) -> str:
     return f"{day.isoformat()}#{n}"
 
 
-def save(store: Store, export: Export, tz: tzinfo, now: datetime | None = None) -> LastImport:
-    """Replace what earlier imports from the same source stored for the days the file covers."""
+def save(
+    store: Store, export: Export, tz: tzinfo, now: datetime | None = None, today: date | None = None
+) -> LastImport:
+    """Replace what earlier imports from the same source stored for the days the file covers.
+
+    Nutrition values no person can have (`health_import.plausible`) and, with `today`, days after it are skipped
+    and counted.
+    """
     now = now or datetime.now().astimezone()
     source, span = export.source, (export.first.isoformat(), export.last.isoformat())
-    nutrition_days = 0
+    nutrition_days = skipped = 0
     with store.db:
         if export.nutrition is not None:
             store.db.execute("delete from nutrition_days where source = ? and day between ? and ?", (source, *span))
-            for day, values in sorted(export.nutrition.items()):
+            for day, sent in sorted(export.nutrition.items()):
+                if today is not None and day > today:
+                    skipped += len(sent)
+                    continue
+                values = {f: v for f, v in sent.items() if plausible(f, v)}
+                skipped += len(sent) - len(values)
                 if not values:
                     continue
                 nutrition_days += 1
@@ -527,6 +540,8 @@ def save(store: Store, export: Export, tz: tzinfo, now: datetime | None = None) 
                     f"values (?, ?, {', '.join('?' for _ in ALL_FIELDS)}, ?)",
                     (source, day.isoformat(), *(values.get(f) for f in ALL_FIELDS), now.isoformat()),
                 )
+            if today is not None:  # days after today an earlier import stored
+                store.db.execute("delete from nutrition_days where source = ? and day > ?", (source, today.isoformat()))
         if export.workouts is not None:
             store.db.execute(
                 "delete from activities where source = ? and substr(source_id, 1, 10) between ? and ?",
@@ -567,7 +582,7 @@ def save(store: Store, export: Export, tz: tzinfo, now: datetime | None = None) 
                     for i, s in enumerate(w.sets)
                 ],
             )
-    last = LastImport(now, source, export.first, export.last, len(export.workouts or ()), nutrition_days)
+    last = LastImport(now, source, export.first, export.last, len(export.workouts or ()), nutrition_days, skipped)
     store.set_state(
         STATE_KEY,
         json.dumps(
@@ -578,6 +593,7 @@ def save(store: Store, export: Export, tz: tzinfo, now: datetime | None = None) 
                 "last": export.last.isoformat(),
                 "workouts": last.workouts,
                 "days": nutrition_days,
+                "skipped": skipped,
             }
         ),
     )
@@ -596,6 +612,7 @@ def last_import(store: Store) -> LastImport | None:
         date.fromisoformat(d["last"]),
         d["workouts"],
         d["days"],
+        d.get("skipped", 0),
     )
 
 
@@ -668,7 +685,7 @@ async def _read_upload(upload: UploadFile) -> bytes:
     return b"".join(chunks)
 
 
-def install(app: FastAPI, store: Store) -> None:
+def install(app: FastAPI, store: Store, today: Callable[[], date]) -> None:
     """Create the tables and add the upload, ``POST /settings/macrofactor/import``."""
     ensure_tables(store)
 
@@ -686,10 +703,10 @@ def install(app: FastAPI, store: Store) -> None:
             if not isinstance(file, UploadFile):
                 raise ImportRejected("Choose a file to upload.")
             export = read_file(await _read_upload(file))
-            save(store, export, store.settings().zone())
+            save(store, export, store.settings().zone(), today=today())
         except ImportRejected as e:
             return back("macrofactor_error=" + quote(str(e)[:200]))
         from .service import adapt_after_sync
 
-        adapt_after_sync(store, store.settings().today(), request.app.state.jobs.now())
+        adapt_after_sync(store, today(), request.app.state.jobs.now())
         return back("macrofactor=imported")

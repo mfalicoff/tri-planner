@@ -201,6 +201,8 @@ def create_app(
             send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
         ]
     runner = JobRunner(store, jobs, tz=lambda: store.settings().zone(), now=now_utc)
+    # Health Auto Export tokens just created, for the page each Create token form redirects to.
+    health_tokens = health_import.TokenRequests()
     app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))
     app.state.store = store
     app.state.jobs = runner
@@ -216,8 +218,8 @@ def create_app(
         trusted_user_header = os.environ.get("TRI_PLANNER_TRUSTED_USER_HEADER")
     auth = signin.Auth(store, signin.session_key(db_path), trusted_user_header)
     signin.install(app, auth, templates)
-    health_import.install(app, store)
-    macrofactor.install(app, store)
+    health_import.install(app, store, today)
+    macrofactor.install(app, store, today)
     nutrition.install(app, store, templates, today)
     health.install(app, store, templates, today)
     personal_data.install(app, store, templates, today)
@@ -970,6 +972,7 @@ def create_app(
             "secret_error": box_error,
             "job_rows": rows,
             "health": health_import.status(store, now, health_token),
+            "health_request": health_import.request_id(),
             "health_url": health_import.endpoint_url(request),
             "health_last": health_import.last_data_text(health_import.last_received(store), now, tz),
             "macrofactor": macrofactor.status(store, request),
@@ -990,11 +993,24 @@ def create_app(
         garmin_error: str | None = None,
         edit: str | None = None,
         deleted: bool = False,
+        health_token: str | None = None,
     ):
         replanned = request.query_params.get("replanned") != "0"
-        return render_settings(
-            request, saved, error, garmin_saved, garmin_error, edit=edit, deleted=deleted, replanned=replanned
+        token = health_tokens.shown(store, health_token, runner.now()) if health_token else None
+        response = render_settings(
+            request,
+            saved,
+            error,
+            garmin_saved,
+            garmin_error,
+            health_token=token,
+            edit=edit,
+            deleted=deleted,
+            replanned=replanned,
         )
+        if token:
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     def render_settings(
         request: Request,
@@ -1080,11 +1096,12 @@ def create_app(
         return RedirectResponse("/settings?garmin_saved=true#sources", status_code=303)
 
     @app.post("/settings/health/token")
-    def new_health_token(request: Request):
-        # The token is shown once, on this response, so it never sits in a URL, a log or the database.
-        response = render_settings(request, health_token=health_import.new_token(store))
-        response.headers["Cache-Control"] = "no-store"
-        return response
+    async def new_health_token(request: Request):
+        # One token per form however often it is posted (a double-click, a resubmit), then a GET that shows it
+        # (`TokenRequests`): the URL carries the form's id, never the token.
+        form = await request.form()
+        shown_as = health_tokens.create(store, str(form.get("request") or ""), runner.now())
+        return RedirectResponse(f"/settings?health_token={shown_as}#health", status_code=303)
 
     @app.post("/settings/jobs/{name}/run")
     async def run_job_now(name: str):

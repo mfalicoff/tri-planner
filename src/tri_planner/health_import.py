@@ -4,7 +4,9 @@ Health Auto Export is an iPhone app that posts Apple Health data as JSON to a UR
 The athlete creates a token in Settings and adds it to the automation as a header,
 ``Authorization: Bearer <token>``. The endpoint, ``POST /api/health``, checks that token itself instead of a
 session (it is one of ``Auth.open_prefixes``). Only the token's SHA-256 hash and its last 4 characters are
-stored; the token is shown once, when it is created, and a new token stops the old one.
+stored; the token is shown for a few minutes after it is created (``TokenRequests``: a double-click or a
+resubmitted form makes one token), and a new token stops the old one. Values no person can have (``LIMITS``) and
+days after today are skipped, and the answer counts them.
 
 The payload, as Health Auto Export documents it (Health Metrics, JSON, Version 1 or 2)::
 
@@ -30,14 +32,16 @@ import hmac
 import json
 import re
 import secrets
+import threading
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, tzinfo
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from .settings import Settings
 from .store import Store
 from .sync_status import when
 
@@ -114,6 +118,39 @@ DEFAULT_UNIT = {"calories_kcal": "kcal", "weight_kg": "kg"}  # the rest default 
 # Food is eaten through the day, so samples add up; weight readings are averaged.
 SUMMED = frozenset({"calories_kcal", "carbohydrate_g", "protein_g", "fat_g"})
 
+
+def _body_weight_range() -> tuple[float, float]:
+    """The body weights Settings accepts (``Settings.body_weight_kg``)."""
+    meta = Settings.model_fields["body_weight_kg"].metadata
+    low = next(m.ge for m in meta if getattr(m, "ge", None) is not None)
+    high = next(m.le for m in meta if getattr(m, "le", None) is not None)
+    return float(low), float(high)
+
+
+# Field -> the values a person can have in one day, inclusive. A value outside is a glitch (a scale reading 0, a unit
+# mix-up, a typo): it is skipped on import, and ignored if an earlier import stored it. Body weight is the range
+# Settings accepts; the others are well beyond any athlete's day (the hardest ultra-endurance days reach about
+# 10,000 kcal and 1,500 g of carbohydrate).
+LIMITS: dict[str, tuple[float, float]] = {
+    "calories_kcal": (0.0, 20_000.0),
+    "carbohydrate_g": (0.0, 3_000.0),
+    "protein_g": (0.0, 1_000.0),
+    "fat_g": (0.0, 1_000.0),
+    "weight_kg": _body_weight_range(),
+    "expenditure_kcal": (0.0, 20_000.0),
+    "trend_weight_kg": _body_weight_range(),
+    "steps": (0.0, 200_000.0),
+}
+
+
+def plausible(field: str, value: float | None) -> bool:
+    """True when ``value`` is one a person can have in a day for ``field`` (``LIMITS``)."""
+    if value is None or value != value:  # NaN
+        return False
+    low, high = LIMITS.get(field, (0.0, float("inf")))
+    return low <= value <= high
+
+
 _DAY = re.compile(r"^\s*(\d{4})-(\d{2})-(\d{2})")
 
 
@@ -165,17 +202,66 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def new_token(store: Store) -> str:
+def new_token(store: Store, now: datetime | None = None) -> str:
     """Create a token, replacing any earlier one, and return it. Only its hash and last 4 characters are kept."""
     token = secrets.token_urlsafe(32)
+    created = now or datetime.now().astimezone()
     with store.db:
         store.db.execute(
             "insert into import_tokens (name, token_hash, last4, created_at) values (?, ?, ?, ?) "
             "on conflict(name) do update set token_hash = excluded.token_hash, last4 = excluded.last4, "
             "created_at = excluded.created_at",
-            (TOKEN_NAME, _hash(token), token[-4:], datetime.now().astimezone().isoformat()),
+            (TOKEN_NAME, _hash(token), token[-4:], created.isoformat()),
         )
     return token
+
+
+# How long after a token is created the page it redirects to can show it (a reload, or a double-click's second post).
+SHOW_TOKEN_FOR = timedelta(minutes=5)
+_REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
+
+
+def request_id() -> str:
+    """A fresh id for one Create token form."""
+    return secrets.token_urlsafe(16)
+
+
+class TokenRequests:
+    """One token per Create token form, however many times it is posted.
+
+    Settings' form carries a random request id. The first post with an id creates the token; another post with the
+    same id (a double-click, a resubmitted form) gets that token instead of replacing it. The token is kept in this
+    process's memory only, for ``SHOW_TOKEN_FOR``, so the page the post redirects to can show it: it is never
+    stored, logged or put in a URL (the URL carries the request id).
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._made: dict[str, tuple[str, datetime]] = {}
+
+    def create(self, store: Store, form_id: str, now: datetime) -> str:
+        """Create the form's token unless it was already, and return the id to show it under."""
+        if not _REQUEST_ID.fullmatch(form_id or ""):
+            form_id = request_id()
+        with self._lock:
+            self._forget(now)
+            if form_id not in self._made:
+                self._made[form_id] = (new_token(store, now), now)
+        return form_id
+
+    def shown(self, store: Store, form_id: str | None, now: datetime) -> str | None:
+        """The token created under ``form_id`` while it is recent and still the one in force, else None."""
+        with self._lock:
+            self._forget(now)
+            made = self._made.get(form_id or "")
+        if made is None or not check_token(store, made[0]):
+            return None
+        return made[0]
+
+    def _forget(self, now: datetime) -> None:
+        for key, (_, at) in list(self._made.items()):
+            if not timedelta(0) <= now - at <= SHOW_TOKEN_FOR:
+                del self._made[key]
 
 
 def token_status(store: Store) -> TokenStatus | None:
@@ -219,7 +305,8 @@ def daily(store: Store) -> list[NutritionDay]:
     """One row per day, however many sources sent it: what the nutrition features read.
 
     Each field comes from the first source in ``SOURCE_ORDER`` that has it, then from any other source.
-    ``source`` names the sources the day's values came from, joined with "+".
+    ``source`` names the sources the day's values came from, joined with "+". A value no person can have
+    (``plausible``), stored before the import checked for them, is left out as if it were never sent.
     """
     rank = {name: i for i, name in enumerate(SOURCE_ORDER)}
 
@@ -235,12 +322,19 @@ def daily(store: Store) -> list[NutritionDay]:
         values: dict[str, float] = {}
         used: set[str] = set()
         for field in ALL_FIELDS:
-            row = next((r for r in rows if getattr(r, field) is not None), None)
+            row = next((r for r in rows if plausible(field, getattr(r, field))), None)
             if row is not None:
                 values[field] = getattr(row, field)
                 used.add(row.source)
-        merged.append(NutritionDay("+".join(sorted(used, key=order)), day, **values))
+        if values:
+            merged.append(NutritionDay("+".join(sorted(used, key=order)), day, **values))
     return merged
+
+
+def delete_after(store: Store, source: str, last: date) -> None:
+    """Remove the days after ``last`` (today) that ``source`` stored before the import skipped future days."""
+    with store.db:
+        store.db.execute("delete from nutrition_days where source = ? and day > ?", (source, last.isoformat()))
 
 
 def _last_received_key() -> str:
@@ -313,9 +407,24 @@ def _metrics(payload: object) -> list:
     return []
 
 
-def parse(payload: object, source: str = SOURCE) -> tuple[list[NutritionDay], dict[date, set[str]]]:
-    """Daily values from a Health Auto Export payload, and which fields each day was sent with."""
+@dataclass(frozen=True)
+class Parsed:
+    """What a payload holds: its days, the fields each day was sent with, and how many points were skipped."""
+
+    days: list[NutritionDay]
+    fields: dict[date, set[str]]
+    skipped: int = 0
+
+
+def parse(payload: object, today: date | None = None, source: str = SOURCE) -> Parsed:
+    """Daily values from a Health Auto Export payload, and which fields each day was sent with.
+
+    Points of the metrics read are skipped, and counted, when they can't be read (no date, no number, a unit not
+    listed), fall after ``today``, or are values no person can have (``plausible``): a weight reading on its own,
+    food as the day's total (a day whose total is impossible skips every point of it).
+    """
     totals: dict[tuple[date, str], list[float]] = defaultdict(list)
+    skipped = 0
     for metric in _metrics(payload):
         if not isinstance(metric, Mapping):
             continue
@@ -326,20 +435,26 @@ def parse(payload: object, source: str = SOURCE) -> tuple[list[NutritionDay], di
         unit = str(metric.get("units") or DEFAULT_UNIT.get(field, "g")).strip().lower()
         factor = UNITS[field].get(unit)
         if factor is None:
+            skipped += len(points)
             continue
         for point in points:
-            if not isinstance(point, Mapping):
-                continue
-            day, qty = _day(point), _qty(point)
-            if day is not None and qty is not None:
+            day, qty = (_day(point), _qty(point)) if isinstance(point, Mapping) else (None, None)
+            if day is None or qty is None or (today is not None and day > today):
+                skipped += 1
+            elif field not in SUMMED and not plausible(field, qty * factor):
+                skipped += 1
+            else:
                 totals[(day, field)].append(qty * factor)
 
     by_day: dict[date, dict[str, float]] = defaultdict(dict)
     for (day, field), values in totals.items():
-        value = sum(values) if field in SUMMED else sum(values) / len(values)
-        by_day[day][field] = round(value, 2)
+        value = round(sum(values) if field in SUMMED else sum(values) / len(values), 2)
+        if plausible(field, value):
+            by_day[day][field] = value
+        else:
+            skipped += len(values)
     days = [NutritionDay(source, day, **values) for day, values in sorted(by_day.items())]
-    return days, {day: set(values) for day, values in by_day.items()}
+    return Parsed(days, {day: set(values) for day, values in by_day.items()}, skipped)
 
 
 # The endpoint
@@ -352,7 +467,7 @@ def _bearer(request: Request) -> str | None:
     return request.headers.get("x-api-key", "").strip() or header or None
 
 
-def install(app: FastAPI, store: Store) -> None:
+def install(app: FastAPI, store: Store, today: Callable[[], date]) -> None:
     """Create the tables, open ``/api/health`` to its own token, and add the endpoint."""
     ensure_tables(store)
     app.state.auth.open_prefixes.append(PATH)
@@ -377,12 +492,14 @@ def install(app: FastAPI, store: Store) -> None:
             payload = json.loads(body)
         except (ValueError, UnicodeDecodeError):
             return JSONResponse({"detail": "Send Health Metrics as JSON."}, status_code=400)
-        days, fields = parse(payload)
-        save_days(store, days, fields)
+        day = today()
+        parsed = parse(payload, day)
+        save_days(store, parsed.days, parsed.fields)
+        delete_after(store, SOURCE, day)
         from .service import adapt_after_sync
 
-        adapt_after_sync(store, store.settings().today(), request.app.state.jobs.now())
-        return JSONResponse({"days": len(days)})
+        adapt_after_sync(store, day, request.app.state.jobs.now())
+        return JSONResponse({"days": len(parsed.days), "skipped": parsed.skipped})
 
 
 def endpoint_url(request: Request) -> str:

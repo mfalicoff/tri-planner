@@ -541,3 +541,28 @@ def test_the_pages_print_a_collapsed_range_once(client, monkeypatch):
 
     nutrition = client.get("/nutrition").text
     assert "740–740" not in nutrition
+
+
+def test_a_weigh_in_far_from_the_others_is_left_out_of_the_average():
+    d0 = date(2027, 2, 1)
+    # Pounds entered as kilograms on one day, among real readings.
+    weights = [70.0, 70.4, 154.0, 70.2]
+    rows = [hi.NutritionDay("health-auto-export", d0 + timedelta(days=i), weight_kg=w) for i, w in enumerate(weights)]
+    trend = n.weight_trend(rows)
+    assert trend[d0 + timedelta(days=3)] == pytest.approx(70.2)
+    # Two readings alone have no median to judge by: both count.
+    assert trend[d0 + timedelta(days=1)] == pytest.approx(70.2)
+
+
+def test_the_weight_for_targets_is_never_outside_settings_range():
+    settings = Settings(body_weight_kg=70)
+    assert n.current_weight({TODAY - timedelta(days=1): 4999.5}, settings, TODAY) == 70
+    assert n.current_weight({TODAY - timedelta(days=2): 61.0, TODAY - timedelta(days=1): 0.0}, settings, TODAY) == 61
+
+
+def test_a_future_day_doesnt_hide_stale_intake():
+    rows = [
+        hi.NutritionDay("health-auto-export", TODAY - timedelta(days=20), calories_kcal=2400),
+        hi.NutritionDay("health-auto-export", TODAY + timedelta(days=365), calories_kcal=2400),
+    ]
+    assert n.stale_since(rows, TODAY) == TODAY - timedelta(days=20)

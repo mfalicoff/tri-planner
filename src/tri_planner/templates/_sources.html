@@ -106,6 +106,7 @@
           <p class="notice good">Token created. Copy it now: from now on only its last 4 characters, {{ health.token.last4 }}, show. In Health Auto Export, add the header Authorization with the value Bearer, a space and the token.</p>
         {% endif %}
         <form method="post" action="/settings/health/token" class="cluster">
+          <input type="hidden" name="request" value="{{ health_request }}">
           {%- if health.token and not health.new_token %}<span class="code">••••••••••••{{ health.token.last4 }}</span>{% endif %}
           <button class="btn btn-sm">{{ "New token" if health.token else "Create token" }}</button>
         </form>
@@ -122,7 +123,7 @@
       <p class="small muted">Upload the .xlsx export: strength workouts with leg sets, expenditure, intake and weight. Importing again replaces overlapping days. A CSV of workouts works too.</p>
       {% set mf = macrofactor %}
       {% if mf.error %}<p class="notice bad" role="status">Not imported: {{ mf.error }}</p>
-      {% elif mf.imported and mf.last %}<p class="notice good" role="status">Imported {{ mf.last.workouts }} workout{{ "s" if mf.last.workouts != 1 }} and {{ mf.last.days }} day{{ "s" if mf.last.days != 1 }} of nutrition.</p>{% endif %}
+      {% elif mf.imported and mf.last %}<p class="notice good" role="status">Imported {{ mf.last.workouts }} workout{{ "s" if mf.last.workouts != 1 }} and {{ mf.last.days }} day{{ "s" if mf.last.days != 1 }} of nutrition.{% if mf.last.skipped %} Skipped {{ mf.last.skipped }} value{{ "s" if mf.last.skipped != 1 }} no person can have, or dated after today.{% endif %}</p>{% endif %}
       <form method="post" action="/settings/macrofactor/import" enctype="multipart/form-data" class="cluster" data-upload>
         <label class="btn btn-sm"><i class="i i-upload" aria-hidden="true"></i>Upload file<input class="sr-only" type="file" name="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"></label>
         <noscript><button class="btn btn-sm">Import</button></noscript>

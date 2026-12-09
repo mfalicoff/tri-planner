@@ -51,17 +51,26 @@ def post(client: TestClient, body, token: str | None, **kw):
     return client.post("/api/health", content=data, headers={"Content-Type": "application/json", **headers}, **kw)
 
 
+def parsed_days(body) -> list[hi.NutritionDay]:
+    return hi.parse(body).days
+
+
+def save(store: Store, body) -> None:
+    parsed = hi.parse(body)
+    hi.save_days(store, parsed.days, parsed.fields)
+
+
 # Parsing
 
 
 def test_parses_a_daily_summary_and_ignores_unknown_metrics():
-    days, fields = hi.parse(FULL_DAY)
+    days, fields = hi.parse(FULL_DAY).days, hi.parse(FULL_DAY).fields
     assert days == [hi.NutritionDay(hi.SOURCE, date(2027, 2, 15), 2400, 300, 140, 70, 74.2)]
     assert fields[date(2027, 2, 15)] == set(hi.FIELDS)
 
 
 def test_sums_food_samples_and_averages_weight_per_day():
-    days, _ = hi.parse(
+    days = parsed_days(
         payload(
             metric("dietary_energy", "kcal", ("2027-02-15 08:00:00 -0500", 500), ("2027-02-15 19:30:00 -0500", 900)),
             metric("weight_body_mass", "kg", ("2027-02-15 07:00:00 -0500", 74.0), ("2027-02-15 21:00:00 -0500", 75.0)),
@@ -76,12 +85,12 @@ def test_sums_food_samples_and_averages_weight_per_day():
 
 def test_uses_the_calendar_day_written_not_utc():
     # 23:30 in UTC-5 is the next day in UTC; the athlete ate it on the 15th.
-    days, _ = hi.parse(payload(metric("dietary_energy", "kcal", ("2027-02-15 23:30:00 -0500", 300))))
+    days = parsed_days(payload(metric("dietary_energy", "kcal", ("2027-02-15 23:30:00 -0500", 300))))
     assert days[0].day == date(2027, 2, 15)
 
 
 def test_converts_units():
-    days, _ = hi.parse(
+    days = parsed_days(
         payload(
             metric("dietary_energy", "kJ", (DAY, 4184)),
             metric("weight_body_mass", "lb", (DAY, 165)),
@@ -95,7 +104,7 @@ def test_converts_units():
 
 
 def test_is_tolerant_of_other_shapes():
-    days, _ = hi.parse(
+    days = parsed_days(
         {
             "metrics": [
                 {"name": "Dietary Energy", "units": "kcal", "data": [{"date": "2027-02-15T00:00:00Z", "qty": "2100"}]},
@@ -111,16 +120,16 @@ def test_is_tolerant_of_other_shapes():
     )
     assert days == [hi.NutritionDay(hi.SOURCE, date(2027, 2, 15), calories_kcal=2100, fat_g=60)]
     for junk in (None, 3, "text", [], {"data": None}, {"data": {"metrics": "x"}}):
-        assert hi.parse(junk) == ([], {})
+        assert hi.parse(junk) == hi.Parsed([], {})
 
 
 # Storage
 
 
 def test_posting_a_day_again_replaces_only_the_metrics_it_sends(store):
-    hi.save_days(store, *hi.parse(FULL_DAY))
-    hi.save_days(store, *hi.parse(payload(metric("dietary_energy", "kcal", (DAY, 2600)))))
-    hi.save_days(store, *hi.parse(payload(metric("weight_body_mass", "kg", (DAY, 73.9)))))
+    save(store, FULL_DAY)
+    save(store, payload(metric("dietary_energy", "kcal", (DAY, 2600))))
+    save(store, payload(metric("weight_body_mass", "kg", (DAY, 73.9))))
     [day] = hi.nutrition_days(store)
     assert (day.calories_kcal, day.carbohydrate_g, day.protein_g, day.fat_g, day.weight_kg) == (
         2600,
@@ -152,7 +161,7 @@ def test_status_says_receiving_for_two_days(store):
     now = datetime(2027, 2, 16, 12, tzinfo=UTC)
     assert not hi.status(store, now).receiving
     hi.new_token(store)
-    hi.save_days(store, *hi.parse(FULL_DAY))
+    save(store, FULL_DAY)
     last = hi.last_received(store)
     assert hi.status(store, last + timedelta(hours=1)).receiving
     assert not hi.status(store, last + timedelta(days=3)).receiving
@@ -189,11 +198,11 @@ def test_a_session_alone_does_not_open_the_endpoint(client):
 def test_endpoint_stores_days_without_a_session(client):
     token = hi.new_token(client.app.state.store)
     r = post(client, FULL_DAY, token)
-    assert r.status_code == 200 and r.json() == {"days": 1}
+    assert r.status_code == 200 and r.json() == {"days": 1, "skipped": 0}
     [day] = hi.nutrition_days(client.app.state.store)
     assert day.calories_kcal == 2400 and day.weight_kg == 74.2
     # Batches with nothing we read are fine.
-    assert post(client, payload(metric("step_count", "count", (DAY, 1))), token).json() == {"days": 0}
+    assert post(client, payload(metric("step_count", "count", (DAY, 1))), token).json() == {"days": 0, "skipped": 0}
 
 
 def test_endpoint_rejects_bad_json_and_huge_bodies(client, monkeypatch):
@@ -240,3 +249,144 @@ def test_token_form_is_protected_from_other_sites(client):
     r = client.post("/settings/health/token", headers={"Origin": "https://evil.example"})
     assert r.status_code == 403
     assert hi.token_status(client.app.state.store) is None
+
+
+# Values no person can have
+
+
+def test_skips_impossible_values_and_future_days_and_counts_them():
+    parsed = hi.parse(
+        payload(
+            metric(
+                "weight_body_mass",
+                "kg",
+                ("2027-02-13 07:00:00 -0500", 0),
+                ("2027-02-14 07:00:00 -0500", 9999),
+                ("2027-02-15 07:00:00 -0500", 61),
+                ("2027-02-15 21:00:00 -0500", 610),  # a typo next to a real reading: the real one stays
+            ),
+            metric(
+                "dietary_energy",
+                "kcal",
+                ("2027-02-13 00:00:00 -0500", -500),
+                ("2027-02-14 00:00:00 -0500", 1e308),
+                ("2027-02-15 00:00:00 -0500", 2300),
+                ("2027-12-08 00:00:00 -0500", 2000),  # after today
+            ),
+            metric("protein", "g", ("2027-02-15 08:00:00 -0500", 900), ("2027-02-15 19:00:00 -0500", 900)),
+            metric("carbohydrates", "g", ("2027-02-16 08:00:00 -0500", 250)),  # today counts
+        ),
+        today=TODAY,
+    )
+    assert parsed.days == [
+        hi.NutritionDay(hi.SOURCE, date(2027, 2, 15), calories_kcal=2300, weight_kg=61),
+        hi.NutritionDay(hi.SOURCE, date(2027, 2, 16), carbohydrate_g=250),
+    ]
+    # 0, 9999 and 610 kg; -500 and 1e308 kcal; the future day; both protein samples (1800 g in a day).
+    assert parsed.skipped == 8
+
+
+def test_the_limits_follow_settings_body_weight_range():
+    assert hi.LIMITS["weight_kg"] == (20.0, 300.0)
+    assert hi.plausible("weight_kg", 20) and hi.plausible("weight_kg", 300)
+    assert not hi.plausible("weight_kg", 19.9) and not hi.plausible("weight_kg", 0)
+    assert not hi.plausible("calories_kcal", -1) and not hi.plausible("calories_kcal", float("nan"))
+    assert not hi.plausible("weight_kg", None)
+
+
+def test_daily_ignores_impossible_values_stored_before(store):
+    # Stored by an earlier version that didn't check.
+    hi.save_days(
+        store,
+        [
+            hi.NutritionDay(hi.SOURCE, date(2027, 2, 13), weight_kg=0, calories_kcal=1e308),
+            hi.NutritionDay(hi.SOURCE, date(2027, 2, 14), weight_kg=9999, calories_kcal=2200),
+        ],
+        {date(2027, 2, 13): {"weight_kg", "calories_kcal"}, date(2027, 2, 14): {"weight_kg", "calories_kcal"}},
+    )
+    hi.save_days(
+        store, [hi.NutritionDay("macrofactor", date(2027, 2, 14), weight_kg=61.0)], {date(2027, 2, 14): {"weight_kg"}}
+    )
+    days = hi.daily(store)
+    assert [(d.day, d.calories_kcal, d.weight_kg) for d in days] == [(date(2027, 2, 14), 2200, 61.0)]
+
+
+def test_the_endpoint_answers_how_many_points_it_skipped_and_drops_future_days(client):
+    store = client.app.state.store
+    hi.save_days(  # stored before the import skipped future days
+        store,
+        [hi.NutritionDay(hi.SOURCE, date(2027, 12, 8), calories_kcal=1e308)],
+        {date(2027, 12, 8): {"calories_kcal"}},
+    )
+    token = hi.new_token(store)
+    body = payload(
+        metric("weight_body_mass", "kg", ("2027-02-14 07:00:00 -0500", 0), ("2027-02-15 07:00:00 -0500", 61)),
+        metric("dietary_energy", "kcal", (DAY, -500), ("2027-12-08 00:00:00 -0500", 2000)),
+    )
+    r = post(client, body, token)
+    assert r.status_code == 200 and r.json() == {"days": 1, "skipped": 3}
+    assert [(d.day, d.weight_kg, d.calories_kcal) for d in hi.nutrition_days(store)] == [(date(2027, 2, 15), 61, None)]
+
+
+def test_fuelling_never_uses_an_impossible_weight(client):
+    from tri_planner import nutrition
+
+    store = client.app.state.store
+    token = hi.new_token(store)
+    weights = [("2027-02-13 07:00:00 -0500", 61), ("2027-02-14 07:00:00 -0500", 0), (DAY, 9999)]
+    post(client, payload(metric("weight_body_mass", "kg", *weights)), token)
+    assert nutrition.current_weight(nutrition.weight_trend(hi.daily(store)), store.settings(), TODAY) == 61
+
+
+# Creating a token
+
+
+def token_on(page: str) -> str | None:
+    return page.split('id="health-token">')[1].split("<")[0] if 'id="health-token">' in page else None
+
+
+def form_id(page: str) -> str:
+    return page.split('name="request" value="')[1].split('"')[0]
+
+
+def test_a_double_click_makes_one_token_and_shows_the_one_in_force(client):
+    sign_in(client)
+    store = client.app.state.store
+    request = form_id(client.get("/settings").text)
+    first = client.post("/settings/health/token", data={"request": request}, follow_redirects=False)
+    second = client.post("/settings/health/token", data={"request": request}, follow_redirects=False)
+    # Post/redirect/get: both land on the same GET, and the URL never carries the token.
+    assert first.status_code == second.status_code == 303
+    assert first.headers["location"] == second.headers["location"] == f"/settings?health_token={request}#health"
+    page = client.get(second.headers["location"])
+    assert page.headers["cache-control"] == "no-store"
+    token = token_on(page.text)
+    assert token and hi.check_token(store, token) and token.endswith(hi.token_status(store).last4)
+    # A reload shows the same token and creates nothing.
+    again = client.get(second.headers["location"])
+    assert token_on(again.text) == token and hi.check_token(store, token)
+    # A new form, a new click: a new token, and the old page's id no longer shows the old one.
+    newer = client.post("/settings/health/token", data={"request": form_id(page.text)})
+    replaced = token_on(newer.text)
+    assert replaced and replaced != token and hi.check_token(store, replaced)
+    assert token_on(client.get(first.headers["location"]).text) is None
+
+
+def test_a_token_shows_for_a_few_minutes_only(tmp_path):
+    clock = [datetime(2027, 2, 16, 12, tzinfo=UTC)]
+    client = TestClient(create_app(tmp_path / "t.db", today=lambda: TODAY, now=lambda: clock[0]))
+    sign_in(client)
+    r = client.post("/settings/health/token", data={"request": "a" * 22}, follow_redirects=False)
+    assert token_on(client.get(r.headers["location"]).text)
+    clock[0] += hi.SHOW_TOKEN_FOR + timedelta(seconds=1)
+    page = client.get(r.headers["location"]).text
+    assert token_on(page) is None and f"••••••••••••{hi.token_status(client.app.state.store).last4}" in page
+
+
+def test_a_form_without_a_usable_id_still_makes_one_token(client):
+    sign_in(client)
+    for data in ({}, {"request": "x"}, {"request": "../../etc"}):
+        r = client.post("/settings/health/token", data=data, follow_redirects=False)
+        assert r.status_code == 303
+        shown_as = r.headers["location"].split("health_token=")[1].split("#")[0]
+        assert shown_as != data.get("request") and token_on(client.get(r.headers["location"]).text)
