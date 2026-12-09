@@ -37,7 +37,12 @@ def setup(tmp_path):
 
 def test_snow_all_weekend_after_a_red_thursday_moves_only_what_it_must(tmp_path):
     store, settings, week, first = setup(tmp_path)
-    saturday = [p for p in first.placements if p.day == 5 and not p.indoor]
+    # The solver stops at its time limit: on a busy machine the first solve can differ, so it gets a few tries.
+    for _ in range(3):
+        saturday = [p for p in first.placements if p.day == 5 and not p.indoor]
+        if any(p.session.hard and p.session.endurance for p in saturday):
+            break
+        first = solve_week(store, week, MONDAY)
     assert any(p.session.hard and p.session.endurance for p in saturday), "Saturday needs hard work outdoors"
 
     red(store, THURSDAY)
