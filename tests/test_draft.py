@@ -604,3 +604,104 @@ def test_a_hard_session_target_on_a_day_made_easy_for_readiness_is_refused():
     held = drafts.Holds(easy_days={day})
     found = drafts.targets(settings, schedule, settings.routine.week(), thing, 0, 10, held=held)
     assert all(not t.ok and "readiness is low" in t.long_reason for t in found if t.day == day)
+
+
+# Forms from a page left open: a draft applied or discarded in another tab, a week that is over
+
+
+def make_draft(client) -> str:
+    """A draft with one move, made through the Week page (`page_move`); its id."""
+    key, day, where = page_move(client)
+    client.post(f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": where})
+    return re.search(r'name="draft" value="([^"]+)"', client.get(MONDAY).text).group(1)
+
+
+def test_a_stale_apply_or_undo_says_the_draft_was_already_applied_and_goes_to_the_week(client):
+    draft_id = make_draft(client)
+    page = client.get(MONDAY).text
+    key = re.search(
+        r'/draft/moves/0/undo"><input type="hidden" name="draft" value="[^"]+"><input type="hidden" '
+        r'name="key" value="([^"]+)"',
+        page,
+    ).group(1)
+    assert client.post(f"{MONDAY}/draft/apply", data={"draft": draft_id}, follow_redirects=False).status_code == 303
+    # Another tab's Apply of the same draft, and its Undo of a move: nothing more changes, and the week says why.
+    store = client.app.state.store
+    edits = store.edits(date(2027, 1, 4))
+    r = client.post(f"{MONDAY}/draft/apply", data={"draft": draft_id}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"{MONDAY}?notice=applied"
+    r = client.post(f"{MONDAY}/draft/moves/0/undo", data={"draft": draft_id, "key": key}, follow_redirects=False)
+    assert r.headers["location"] == f"{MONDAY}?notice=applied"
+    assert store.edits(date(2027, 1, 4)) == edits and store.draft(date(2027, 1, 4)) is None
+    page = client.get(f"{MONDAY}?notice=applied").text
+    assert "This draft was already applied, in another tab or window." in page and "Not saved" not in page
+    # A notice that isn't one says nothing.
+    assert "in another tab" not in client.get(f"{MONDAY}?notice=<b>").text
+    # The applied draft's Undo, then a stale second Undo of it.
+    r = client.post(f"{MONDAY}/applied/0/undo", data={"draft": draft_id}, follow_redirects=False)
+    assert r.headers["location"] == MONDAY
+    r = client.post(f"{MONDAY}/applied/0/undo", data={"draft": draft_id}, follow_redirects=False)
+    assert r.headers["location"] == f"{MONDAY}?notice=undone"
+
+
+def test_a_stale_form_for_a_discarded_draft_leaves_a_newer_draft_alone(client):
+    old = make_draft(client)
+    client.post(f"{MONDAY}/draft/discard", data={"draft": old})
+    new = make_draft(client)
+    assert new != old
+    for action in ("apply", "discard", "reset"):
+        r = client.post(f"{MONDAY}/draft/{action}", data={"draft": old}, follow_redirects=False)
+        assert r.headers["location"] == f"{MONDAY}?notice=discarded"
+    draft, _ = drafts.current(client.app.state.store, week_of(Settings(), TODAY), TODAY)
+    assert draft.id == new and draft.moves  # the newer draft is as it was
+    assert "it was discarded in another tab" in client.get(f"{MONDAY}?notice=discarded").text
+    # A move already undone in another tab: found by its key, not its place in the list.
+    r = client.post(f"{MONDAY}/draft/moves/0/undo", data={"draft": new, "key": "s:nothing"}, follow_redirects=False)
+    assert r.headers["location"] == f"{MONDAY}?notice=undone"
+
+
+def test_a_finished_week_is_a_record_with_no_undo_remove_or_day_edits(tmp_path):
+    week_path = "/week/2027-01-04"
+    app = create_app(tmp_path / "test.db", today=lambda: TODAY)
+    with TestClient(app) as c:
+        sign_in(c)
+        form = {"away": "1", "from": "3", "to": "4", "there_run_outdoors": "1"}
+        c.post(f"{week_path}/away/3", data=form)
+        c.post(f"{week_path}/blocked/add", data={"weekday": "5", "start": "17:00", "end": "18:00"})
+        live = c.get(week_path).text
+        assert "/away/3/undo" in live and "/blocked/0/remove" in live
+    later = create_app(tmp_path / "test.db", today=lambda: date(2027, 1, 19))
+    with TestClient(later) as c:
+        sign_in(c)
+        store = c.app.state.store
+        edits = store.edits(date(2027, 1, 4))
+        page = c.get(week_path).text
+        assert "You&#39;re away" in page  # the record stays
+        for gone in ("/away/3/undo", "/blocked/0/remove", "/activities/", "Add for this week", 'class="day-more"'):
+            assert gone not in page, gone
+        assert "This week is over. Finished weeks stay as they were." in page
+        for path in ("/away/3/undo", "/blocked/0/remove", "/activities/reset", "/windows/5", "/draft/apply"):
+            r = c.post(f"{week_path}{path}", follow_redirects=False)
+            assert r.headers["location"] == f"{week_path}?notice=over", path
+        assert store.edits(date(2027, 1, 4)) == edits
+        assert "finished weeks stay as they were" in c.get(f"{week_path}?notice=over").text
+
+
+# Why the app moved or dropped a session
+
+
+def test_move_says_what_a_rule_across_days_costs_and_the_draft_names_the_rule(store, week):
+    # Thursday's full-body strength to Friday evening: Saturday's long run can't follow leg strength.
+    _, found = drafts.target_list(store, week, TODAY, "s:strength-2")
+    friday = next(t for t in found if t.ok and t.day == 4 and t.window.name == "Evening")
+    assert friday.cost == ["Saturday's long run would move: leg strength doesn't go the day before a long session"]
+    drafts.move(store, week, TODAY, "s:strength-2", 4, "Evening", friday.slots[0].position)
+    draft, schedule = drafts.current(store, week, TODAY)
+    view = drafts.view(store.settings(), week, store.schedule(week.start), draft, schedule, set(), 2)
+    long_run = next(r for r in view["rows"] if r["name"] == "Long run")
+    # Moved off Saturday or dropped, the rule is named, not "to make room".
+    assert "to make room" not in long_run["note"] and "Saturday" in long_run["note"]
+    assert "strength: full body is the day before, and a long session doesn't follow leg strength" in long_run["note"]
+    drafts.apply(store, week, TODAY, draft_id=draft.id)
+    row = drafts.applied_rows(store.settings(), store.edits(week.start), store.schedule(week.start))[0]
+    assert "a long session doesn't follow leg strength" in row["why"]

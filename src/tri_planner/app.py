@@ -236,8 +236,10 @@ def create_app(
         # A new instance asks a few questions before showing anyone else's plan.
         return None if store.is_set_up() else RedirectResponse("/setup", status_code=303)
 
-    def to_week(monday: date) -> RedirectResponse:
-        return RedirectResponse(f"/week/{monday.isoformat()}", status_code=303)
+    def to_week(monday: date, notice: str | None = None) -> RedirectResponse:
+        """The week's own address, with a `WEEK_NOTICES` line at the top of the page when a form came too late."""
+        query = f"?notice={notice}" if notice else ""
+        return RedirectResponse(f"/week/{monday.isoformat()}{query}", status_code=303)
 
     class NotInPlan(Exception):
         """A week page or edit for a week the plan no longer has (an old link, or the season changed)."""
@@ -251,6 +253,23 @@ def create_app(
         week = week_for(store.settings(), monday)
         if week is None:
             raise NotInPlan
+        return week
+
+    class WeekOver(Exception):
+        """An edit to a week that is over (a page left open): finished weeks are a record and stay as they were."""
+
+        def __init__(self, monday: date):
+            self.monday = monday
+
+    @app.exception_handler(WeekOver)
+    async def week_over(request: Request, e: WeekOver) -> RedirectResponse:
+        return to_week(e.monday, "over")
+
+    def open_week_of(monday: date) -> Week:
+        """The week an edit changes, if it isn't over yet (`WeekOver`)."""
+        week = plan_week_of(monday)
+        if is_past(week, today()):
+            raise WeekOver(monday)
         return week
 
     @app.get("/healthz")
@@ -495,7 +514,7 @@ def create_app(
         if editing is not None and editing.isdigit() and first_open <= int(editing) <= 6:
             editor = window_editor(settings, edits, windows, int(editing))
             editor["block"] = params.get("block") == "1"
-            editor["away"] = away_editor(edits, int(editing), first_open, params.get("away") == "1")
+            editor["away"] = away_editor(settings, edits, int(editing), first_open, params.get("away") == "1")
             if editor["away"] is not None and edits.away_on(int(editing)) is None:
                 # A trip rarely keeps the home routine: a new away starts with the usual windows removed.
                 for r in editor["rows"]:
@@ -589,6 +608,9 @@ def create_app(
                 "confirm": None,
                 "phone_view": None,
                 "not_saved": rejected.message if rejected and not (rejected.field and rejected.forms) else None,
+                "notice": WEEK_NOTICES.get(params.get("notice", "")),
+                # A finished week is a record: no Undo, Remove or day edits on it (`open_week_of`).
+                "finished": is_past(week, today()),
                 **draft_context,
             },
         )
@@ -621,7 +643,8 @@ def create_app(
         if found is not None:
             draft, draft_schedule = found
             active, active_edits = draft_schedule, drafts.draft_edits(settings, edits, draft)
-            view = drafts.view(settings, week, schedule, draft, draft_schedule)
+            stays = drafts.done_sessions(store, draft_schedule, now) | {k.session for k in edits.keep}
+            view = drafts.view(settings, week, schedule, draft, draft_schedule, stays, first_open)
             draft_legs = commute_view.commute_rows(
                 settings,
                 draft_schedule,
@@ -663,6 +686,7 @@ def create_app(
                         ],
                     }
                     | ({"swap": t.swap.text} if t.swap else {})
+                    | ({"cost": "; ".join(t.cost)} if t.cost else {})
                     for t in found_targets
                 },
             }
@@ -696,7 +720,7 @@ def create_app(
         """Applies `change` to the week's edits and re-plans. A change that is refused saves nothing: the Week page
         comes back (with `params` as its query) and the `forms` it came from hold what was posted, the error next to
         its field."""
-        week = plan_week_of(monday)
+        week = open_week_of(monday)
         posted = await request.form()
         settings = store.settings()
         edits = store.edits(monday)
@@ -834,11 +858,11 @@ def create_app(
     async def undo_away(request: Request, monday: date, day: int):
         """No longer away: the days as they were before the trip, and the week solved around where each session
         was before it, so sessions the trip didn't need to move (tests especially) don't trade days."""
-        week = plan_week_of(monday)
+        week = open_week_of(monday)
         edits = store.edits(monday)
         away = remove_away(edits, day)
-        if away is None:
-            return refused(request, monday, ValueError("not away that day"))
+        if away is None:  # undone already, in another tab
+            return to_week(monday, "undone")
         store.save_edits(monday, edits)
         first_open = max(0, (today() - monday).days)
         before = {k.session: (k.weekday, k.window) for k in away.placed_before if k.weekday >= first_open}
@@ -857,11 +881,13 @@ def create_app(
 
     @app.post("/week/{monday}/changes/{key}/undo")
     async def undo_change(request: Request, monday: date, key: str):
-        week = plan_week_of(monday)
+        week = open_week_of(monday)
         form = await request.form()
         try:
             undo(store, week, key, today(), runner.now())
         except ValueError as e:
+            if str(e) == "no such change":  # undone already, in another tab
+                return to_week(monday, "undone")
             return refused(request, monday, e)
         if form.get("back") == "today":
             return RedirectResponse("/today", status_code=303)
@@ -870,7 +896,7 @@ def create_app(
     @app.post("/week/{monday}/commute/{day}/skip")
     async def skip_commute(request: Request, monday: date, day: int):
         """Skip commute today: the day's session goes whole into a window. Undo is a row under Changes."""
-        week = plan_week_of(monday)
+        week = open_week_of(monday)
         form = await request.form()
         if not 0 <= day <= 6 or store.settings().commute is None:
             return refused(request, monday, ValueError("There is no commute that day."))
@@ -898,12 +924,19 @@ def create_app(
         request: Request, monday: date, action: Callable[[Week], object], params: dict | None = None
     ):
         """Changes the draft; refused, the Week page comes back (Move… open, with `params`) with the reason."""
-        week = plan_week_of(monday)
+        week = open_week_of(monday)
         try:
             action(week)
+        except drafts.Stale as e:
+            return to_week(monday, e.notice)
         except ValueError as e:
             return refused(request, monday, e, params)
         return to_draft(monday)
+
+    def posted_id(form, name: str = "draft") -> str | None:
+        """The draft a form was posted from (`Draft.id`), or None from a form that doesn't say."""
+        value = str(form.get(name) or "")
+        return value or None
 
     @app.post("/week/{monday}/draft/move")
     async def draft_move(request: Request, monday: date):
@@ -926,33 +959,50 @@ def create_app(
 
     @app.post("/week/{monday}/draft/moves/{index}/undo")
     async def draft_undo_move(request: Request, monday: date, index: int):
+        form = await request.form()
+        draft_id, key = posted_id(form), posted_id(form, "key")
         return await draft_action(
-            request, monday, lambda week: drafts.undo_move(store, week, today(), index, runner.now())
+            request,
+            monday,
+            lambda week: drafts.undo_move(store, week, today(), index, runner.now(), draft_id, key),
         )
 
     @app.post("/week/{monday}/draft/reset")
     async def draft_reset(request: Request, monday: date):
-        return await draft_action(request, monday, lambda week: drafts.reset(store, week, today(), runner.now()))
+        draft_id = posted_id(await request.form())
+        return await draft_action(
+            request, monday, lambda week: drafts.reset(store, week, today(), runner.now(), draft_id)
+        )
 
     @app.post("/week/{monday}/draft/apply")
     async def draft_apply(request: Request, monday: date):
-        week = plan_week_of(monday)
+        week = open_week_of(monday)
+        draft_id = posted_id(await request.form())
         try:
-            drafts.apply(store, week, today(), runner.now())
+            drafts.apply(store, week, today(), runner.now(), draft_id)
+        except drafts.Stale as e:
+            return to_week(monday, e.notice)
         except ValueError as e:
             return refused(request, monday, e)
         return to_week(monday)
 
     @app.post("/week/{monday}/draft/discard")
-    async def draft_discard(monday: date):
-        drafts.discard(store, plan_week_of(monday))
+    async def draft_discard(request: Request, monday: date):
+        week = open_week_of(monday)
+        try:
+            drafts.discard(store, week, posted_id(await request.form()))
+        except drafts.Stale as e:
+            return to_week(monday, e.notice)
         return to_week(monday)
 
     @app.post("/week/{monday}/applied/{index}/undo")
     async def undo_applied(request: Request, monday: date, index: int):
-        week = plan_week_of(monday)
+        week = open_week_of(monday)
+        draft_id = posted_id(await request.form())
         try:
-            drafts.undo_apply(store, week, today(), index, runner.now())
+            drafts.undo_apply(store, week, today(), index, runner.now(), draft_id)
+        except drafts.Stale as e:
+            return to_week(monday, e.notice)
         except ValueError as e:
             return refused(request, monday, e)
         return to_week(monday)
@@ -1563,6 +1613,10 @@ def remove_away(edits: WeekEdits, day: int) -> Away | None:
     edits.away = [a for a in edits.away if a is not away]
     for d in away.days:
         _restore_day(edits, d)
+    if away.dropped and edits.activities is not None:
+        # The other activities the trip took off come back (unless the athlete put them back already).
+        back = [o for o in away.dropped if not any(o.same_time(c) for c in edits.activities)]
+        edits.activities = [*edits.activities, *back]
     if not edits.away:
         edits.unswapped = []
     return away
@@ -1596,6 +1650,11 @@ def set_away(
     if earlier is None and schedule is not None:
         earlier = [Keep.of(p) for p in schedule.placements]
     away = Away(days=list(range(start, end + 1)), there=there, placed_before=earlier or [])
+    # Other activities happen at home: those on the days away are off this week unless the athlete keeps them.
+    current = occurrences_for(settings, edits)
+    away.dropped = [o for o in current if o.weekday in away.days and not form.get(keep_name(o))]
+    if away.dropped:
+        edits.activities = [o for o in current if not any(o.same_time(d) for d in away.dropped)]
     own = {k: v for k, v in form.items() if not k.startswith("b_")}
     for d in away.days:
         edits.before_away[d] = _pre_trip_day(edits, d)
@@ -1604,13 +1663,39 @@ def set_away(
     edits.away.sort(key=lambda a: a.days[0])
 
 
-def away_editor(edits: WeekEdits, day: int, first_open: int, asked: bool) -> dict | None:
-    """The day editor's Away section: shown on a day away, or when the day's menu asked for it (Away from home…)."""
+def keep_name(o: Occurrence) -> str:
+    """The Away section's field that keeps an other activity on the trip: "keep_climbing_1_1830"."""
+    return f"keep_{o.activity}_{o.weekday}_{o.start.strftime('%H%M')}"
+
+
+def away_editor(settings: Settings, edits: WeekEdits, day: int, first_open: int, asked: bool) -> dict | None:
+    """The day editor's Away section: shown on a day away, or when the day's menu asked for it (Away from home…).
+    Its other activities are the week's from ``first_open`` on, each kept on the trip or not (a new trip keeps
+    none); only those on the days chosen show."""
     away = edits.away_on(day)
     if away is None and not asked:
         return None
     days = away.days if away is not None else [day]
+    dropped = away.dropped if away is not None else []
+    current = occurrences_for(settings, edits)
+    activities = []
+    for o in sorted([*current, *dropped], key=lambda o: (o.weekday, o.start)):
+        a = settings.activity(o.activity)
+        if a is None or o.weekday < first_open:
+            continue
+        kept = away is not None and o.weekday in away.days and not any(o.same_time(d) for d in dropped)
+        activities.append(
+            {
+                "name": a.name,
+                "when": f"{DAY_NAMES[o.weekday]} {format_clock(o.start)}",
+                "day": o.weekday,
+                "field": keep_name(o),
+                "kept": kept,
+                "shown": days[0] <= o.weekday <= days[-1],
+            }
+        )
     return {
+        "activities": activities,
         "from": days[0],
         "to": days[-1],
         "starts": list(range(first_open, day + 1)),
@@ -1814,16 +1899,10 @@ def week_grid(
         w = window_at(windows[day], t)
         return w.name if w is not None else None
 
-    for p in in_windows:
-        cells[(p.window, p.day)].append(p)
-    for f in schedule.fixed:
-        name = window_for(f.day, f.start)
-        if name is not None:
-            cells[(name, f.day)].append(f)
-
     def row_for(day: int, t) -> str | None:
         """An activity's row: the window it is in that day, else the row whose window holds its time on another
-        day (a run at 8:00 on a day without a morning goes in the Morning row), else the nearest window that day."""
+        day (a run at 8:00 on a day without a morning goes in the Morning row; an evening game kept on a day away
+        with only a hotel morning goes in the Evening row), else the nearest window that day."""
         if not windows[day]:
             return None
         m = minute_of(t)
@@ -1834,6 +1913,14 @@ def week_grid(
         if elsewhere:
             return elsewhere[0]
         return window_for(day, t)
+
+    for p in in_windows:
+        cells[(p.window, p.day)].append(p)
+    for f in schedule.fixed:
+        # Blocked time belongs to the window it blocks; an other activity to the row its time is in.
+        name = window_for(f.day, f.start) if f.kind is FixedKind.BLOCKED else row_for(f.day, f.start)
+        if name is not None:
+            cells[(name, f.day)].append(f)
 
     for u in unplanned:
         name = row_for(u.day, u.start)
@@ -1891,6 +1978,19 @@ def week_grid(
 
 DAY_FULL_NAMES = DAY_FULL
 
+# What the Week page says after a form that came too late (`to_week`): from a page left open in another tab or
+# window, or on a week that is over.
+WEEK_NOTICES = {
+    "over": "This week is over, so nothing changed: finished weeks stay as they were.",
+    "applied": (
+        "This draft was already applied, in another tab or window. The week below has its moves; "
+        "to take them back, use Undo on the draft under Changes the app made."
+    ),
+    "discarded": "That draft is gone: it was discarded in another tab or window, so the week is as it was.",
+    "gone": "That draft is gone: it was applied or discarded in another tab or window.",
+    "undone": "That was already undone, in another tab or window.",
+}
+
 
 def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str | None, first_open: int) -> dict:
     """Move…: the days the thing can go to, why the others can't, and the times in the chosen day's windows."""
@@ -1911,6 +2011,9 @@ def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str
             notes.append({"icon": "blocked", "day": DAY_FULL_NAMES[d], "text": _join(reasons) + "."})
         elif swap is not None:
             notes.append({"icon": "refresh", "day": DAY_FULL_NAMES[d], "text": swap.text + "."})
+        elif cost := next((t.cost for t in mine if t.ok and t.cost), None):
+            # What going there costs: a session the re-plan moves for a rule across days.
+            notes.append({"icon": "info", "day": DAY_FULL_NAMES[d], "text": "; ".join(cost) + "."})
     open_days = [x["day"] for x in days if x["ok"]]
     day = int(chosen) if chosen and chosen.isdigit() and int(chosen) in open_days else None
     if day is None:
@@ -1927,7 +2030,9 @@ def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str
             label = (
                 t.window.name if sl.label == t.window.name else f"{t.window.name}, {sl.label[:1].lower()}{sl.label[1:]}"
             )
-            detail = " · ".join(x for x in (sl.times, sl.shifts, sl.light, t.swap.text if t.swap else "") if x)
+            detail = " · ".join(
+                x for x in (sl.times, sl.shifts, sl.light, t.swap.text if t.swap else "", "; ".join(t.cost)) if x
+            )
             current = thing.day == t.day and thing.start == sl.start
             choices.append(
                 {"ok": True, "what": label, "detail": detail, "value": f"{t.window.name}|{sl.position}", "now": current}
@@ -2058,7 +2163,9 @@ def activity_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
         if not any(u.same_time(o) for o in current):
             a = settings.activity(u.activity)
             assert a is not None
-            meta = f"{DAY_NAMES[u.weekday]} {format_clock(u.start)} · removed this week"
+            off = any(u.same_time(d) for trip in edits.away for d in trip.dropped)
+            why = "off: you are away" if off else "removed this week"
+            meta = f"{DAY_NAMES[u.weekday]} {format_clock(u.start)} · {why}"
             rows.append({"kind": "removed", "name": a.name, "meta": meta, "o": u})
     rows.sort(key=lambda r: (r["o"].weekday, r["o"].start))
     away_days = edits.away_days()

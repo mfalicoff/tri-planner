@@ -91,7 +91,8 @@ def test_undo_brings_back_the_usual_days(client):
     edits = store.edits(date(2027, 1, 11))
     assert not edits.away and not edits.windows
     assert [(str(b.start), str(b.end)) for b in edits.blocked if b.weekday == 3] == [("18:00:00", "19:00:00")]
-    assert client.post(f"/week/{MONDAY}/away/3/undo").status_code == 400
+    r = client.post(f"/week/{MONDAY}/away/3/undo", follow_redirects=False)
+    assert r.headers["location"] == f"/week/{MONDAY}?notice=undone"  # undone already, in another tab
 
 
 def thursday_changed(client) -> list[Window]:
@@ -333,3 +334,54 @@ def test_undo_of_a_trip_puts_every_session_back_where_it_was_tests_too(tmp_path)
         after = store.schedule(monday)
         assert {p.session.id: (p.day, p.window) for p in after.placements} == before
         assert_hard_rules(store.settings(), after)
+
+
+# Other activities on days away (the usual ones happen at home)
+
+
+def game_on(schedule, day: int) -> bool:
+    return any(f.label == "Hockey game" and f.day == day for f in schedule.fixed)
+
+
+def test_days_away_drop_the_other_activities_on_them_and_undo_brings_them_back(client):
+    store = client.app.state.store
+    monday = date(2027, 1, 11)
+    # The editor lists the week's other activities on the days chosen, none kept to start with.
+    page = client.get(f"/week/{MONDAY}?edit=2&away=1").text
+    assert "Hockey game · Thu 17:00" in page and 'name="keep_hockey-game_3_1700" value="1">' in page
+    assert "Pick one to keep it on the trip." in page
+    client.post(f"/week/{MONDAY}/away/2", data=away_form(client, 2, 2, 4, "run_outdoors"))
+    edits = store.edits(monday)
+    assert [(o.activity, o.weekday) for o in edits.away[0].dropped] == [("hockey-game", 3)]
+    assert not any(o.activity == "hockey-game" for o in edits.activities)
+    assert any(o.activity == "hockey-practice" for o in edits.activities)  # Tuesday is at home
+    assert not game_on(store.schedule(monday), 3)
+    assert "off: you are away" in client.get(f"/week/{MONDAY}").text
+    # Undo of the trip brings the game back.
+    client.post(f"/week/{MONDAY}/away/3/undo")
+    edits = store.edits(monday)
+    assert any(o.activity == "hockey-game" and o.weekday == 3 for o in edits.activities)
+    assert game_on(store.schedule(monday), 3)
+
+
+def test_an_activity_kept_on_the_trip_stays_and_shows_in_the_row_of_its_time(client):
+    from tri_planner.app import week_grid
+
+    store = client.app.state.store
+    monday = date(2027, 1, 11)
+    form = away_form(client, 2, 2, 4, "run_outdoors", **{"keep_hockey-game_3_1700": "1"})
+    client.post(f"/week/{MONDAY}/away/2", data=form)
+    edits = store.edits(monday)
+    assert edits.away[0].dropped == [] and edits.activities is None  # the usual activities, game included
+    schedule = store.schedule(monday)
+    assert game_on(schedule, 3)
+    # Thursday has only the Hotel window (6:00–7:00): the 17:00 game goes in the Evening row, not under Hotel.
+    rows, _ = week_grid(week_windows(store.settings(), edits), schedule, [], date(2027, 1, 12) - monday)
+    where = [
+        r["name"]
+        for r in rows
+        if any(getattr(i.get("item"), "label", "") == "Hockey game" for i in r["cells"][3]["items"])
+    ]
+    assert where == ["Evening"]
+    # Editing the trip shows the game as kept.
+    assert 'name="keep_hockey-game_3_1700" value="1" checked' in client.get(f"/week/{MONDAY}?edit=3").text

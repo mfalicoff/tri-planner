@@ -525,7 +525,9 @@ def test_after_a_sync_red_readiness_changes_today_and_undo_puts_it_back(client):
     assert store.edits(week.start).change(f"readiness-{hard.session.id}").undone
     assert adapt(store, today) == []  # undone stays undone
     assert "Readiness is red." not in client.get(f"/week/{week.start.isoformat()}").text
-    assert client.post(f"/week/{week.start.isoformat()}/changes/nothing/undo").status_code == 400
+    # A change already undone (in another tab): the week's own address says so.
+    r = client.post(f"/week/{week.start.isoformat()}/changes/nothing/undo", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/week/{week.start.isoformat()}?notice=undone"
 
 
 def test_under_fuelling_after_an_import_restores_the_banners_sentence(client):

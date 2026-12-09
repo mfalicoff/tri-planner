@@ -190,7 +190,7 @@ def test_the_week_page_shows_the_switch_and_undo_restores_the_session(client):
     after = next(p for p in store.schedule(week.start).placements if p.session.id == lift.session.id)
     assert not after.session.switched_from and after.session.name == f"Strength: {lift.session.switched_from}"
     assert undo not in client.get(f"/week/{week.start.isoformat()}").text
-    assert client.post(undo).status_code == 400  # once
+    assert client.post(undo, follow_redirects=False).headers["location"].endswith("?notice=undone")  # once
 
 
 def test_settings_saves_a_fixed_program(client):

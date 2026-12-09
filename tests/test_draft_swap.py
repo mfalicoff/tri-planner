@@ -252,7 +252,8 @@ def test_a_finished_week_shows_no_draft_on_its_page(store, week, tmp_path):
         r = c.get(f"/week/{MONDAY.isoformat()}")
         assert r.status_code == 200
         assert "Apply draft" not in r.text and "re-planned around your move" not in r.text
-        assert c.post(f"/week/{MONDAY.isoformat()}/draft/apply", follow_redirects=False).status_code == 400
+        r = c.post(f"/week/{MONDAY.isoformat()}/draft/apply", follow_redirects=False)
+        assert r.headers["location"] == f"/week/{MONDAY.isoformat()}?notice=over"
 
 
 def test_a_second_long_session_is_refused_up_front_when_the_other_cant_move():

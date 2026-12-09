@@ -17,6 +17,14 @@
       </div>
       <span class="hint">Your pool, gym and trainer at home aren't there. Pick nothing for no training.</span>
     </div>
+    {% if a.activities %}{% set any_shown = a.activities|selectattr("shown")|list %}
+    <div class="field we-keep"{% if not any_shown %} hidden{% endif %}><span class="label">Other activities</span>
+      <div class="chips" role="group" aria-label="Other activities to keep on the trip">
+        {% for o in a.activities %}<label class="chip" data-day="{{ o.day }}"{% if not o.shown %} hidden{% endif %}><input type="checkbox" class="sr-only" name="{{ o.field }}" value="1"{% if o.kept %} checked{% endif %}>{{ o.name }} · {{ o.when }}</label>{% endfor %}
+      </div>
+      <span class="hint">They're off on the days away, as they happen at home. Pick one to keep it on the trip.</span>
+    </div>
+    {% endif %}
   </div>
   <span class="we-group">Windows {{ a.group }}</span>
   {% endif %}
