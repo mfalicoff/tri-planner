@@ -11,6 +11,7 @@ from rules import assert_hard_rules
 from signin import sign_in
 
 from tri_planner import draft as drafts
+from tri_planner import send_workouts
 from tri_planner.app import create_app, move_panel
 from tri_planner.daylight import dark
 from tri_planner.plan import Sport, season
@@ -243,6 +244,8 @@ def test_week_page_drag_data_move_dialog_draft_apply_and_undo(client):
     key = re.findall(r'data-move="(s:[^"]+)"', r.text)[0]
     r = client.get(MONDAY, params={"move": key})
     assert "Move into draft" in r.text and "Time on " in r.text
+    # The session's own day says where it is now, not "now" (which reads as today).
+    assert " · where it is</a>" in r.text and " · now<" not in r.text
     where = re.search(r'name="where" value="([^"]+)"', r.text).group(1)
     day = re.search(r'name="day" value="(\d)"', r.text).group(1)
     r = client.post(f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": where}, follow_redirects=False)
@@ -254,7 +257,14 @@ def test_week_page_drag_data_move_dialog_draft_apply_and_undo(client):
     discard = client.get(MONDAY, params={"confirm": "discard"}).text
     assert "Your 1 move and the re-plan around it are thrown away" in discard
     assert "Compared with this week" in r.text and "This week" in r.text
-    assert "Apply the draft" in client.get(MONDAY, params={"confirm": "apply"}).text
+    apply = client.get(MONDAY, params={"confirm": "apply"}).text
+    # Without intervals.icu nothing goes to a watch, so Apply doesn't say workouts are updated there.
+    assert "Apply the draft" in apply and "updated on your watch" not in apply
+    store = client.app.state.store
+    send_workouts.ensure_tables(store)
+    store.save_secret(send_workouts.KEY_NAME, "test-not-a-key", "0000", None)
+    store.set_state(send_workouts.METHOD_STATE, send_workouts.INTERVALS)
+    assert "updated on your watch" in client.get(MONDAY, params={"confirm": "apply"}).text
     assert "Discard the draft?" in client.get(MONDAY, params={"confirm": "discard"}).text
     assert client.post(f"{MONDAY}/draft/apply", follow_redirects=False).status_code == 303
     r = client.get(MONDAY)

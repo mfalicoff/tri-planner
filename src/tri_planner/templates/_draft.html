@@ -17,7 +17,7 @@
     {% if draft.rows %}<ul>
       {% for r in draft.rows %}<li><strong>{{ r.name }}</strong> {{ route(r.route) }}{% if r.kind == "by-app" %}, to make room{% elif r.kind == "not-kept" %}, not kept: {{ r.stays }}{% endif %}</li>{% endfor %}
     </ul>{% endif %}
-    <p class="small">{{ "%.1f"|format(draft.planned / 60) }} h, {{ draft.vs }}; {{ draft.lost[:1].lower() ~ draft.lost[1:] }}. Changed swim, bike and run workouts are updated on your watch.</p>
+    <p class="small">{{ "%.1f"|format(draft.planned / 60) }} h, {{ draft.vs }}; {{ draft.lost[:1].lower() ~ draft.lost[1:] }}.{% if sends_workouts %} Changed swim, bike and run workouts are updated on your watch.{% endif %}</p>
     <div class="panel-actions"><form method="post" action="{{ base }}/draft/apply"><button class="btn btn-primary"><i class="i i-check" aria-hidden="true"></i>Apply draft</button></form><a class="btn" href="{{ base }}#draft">Keep editing</a></div>
   </section>
   {% elif confirm == "discard" %}

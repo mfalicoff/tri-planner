@@ -386,7 +386,10 @@ def swim_test(minutes: int) -> Workout:
         return _too_short_for_test(Sport.SWIM, minutes)
     warm, cool = _around(minutes, 11 + gap, 15)
     gap, cool = gap * 60, cool * 60
-    note = "Your best even effort. Your CSS comes from the two times."
+    note = (
+        "Your best even effort. Note both times: your CSS per 100 m is (400 m time − 200 m time) ÷ 2, "
+        "and Settings works it out from them."
+    )
     return Workout(
         (
             Step(Part.WARM_UP, Sport.SWIM, warm * 60, EASY_2, "easy, with a few builds"),

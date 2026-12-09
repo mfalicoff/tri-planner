@@ -531,6 +531,24 @@ def test_a_bad_threshold_is_not_saved(client):
     assert client.app.state.store.settings().run_threshold_s_per_km is None
 
 
+def test_the_swim_tests_times_give_the_css(client):
+    """An athlete without a watch types the swim test's 400 m and 200 m times; CSS is (400 m − 200 m) ÷ 2."""
+    assert "CSS is (400 m − 200 m) ÷ 2" in client.get("/settings").text
+    form = _settings_form(client)
+    form.update({"thresholds_shown": "1", "ftp": "", "run_pace": "", "css": "", "threshold_hr": ""})
+    r = client.post("/settings", data=form | {"swim_400": "7:00", "swim_200": "3:24"})
+    assert "Saved." in r.text
+    assert client.app.state.store.settings().swim_css_s_per_100m == 108
+    assert 'value="1:48"' in r.text
+    r = client.post("/settings", data=form | {"swim_400": "7:00", "swim_200": ""})
+    assert "Not saved: Type both swim test times" in r.text
+    r = client.post("/settings", data=form | {"swim_400": "3:20", "swim_200": "3:24"})
+    assert "Not saved: The 400 m time should be slower" in r.text
+    r = client.post("/settings", data=form | {"swim_400": "7", "swim_200": "3:24"})
+    assert "Not saved: Write the swim test times as m:ss" in r.text
+    assert client.app.state.store.settings().swim_css_s_per_100m == 108
+
+
 def _day_form(windows, **extra) -> dict:
     form = {}
     for i, (name, start, end) in enumerate(windows):

@@ -46,7 +46,9 @@
         if (input) input.value = value;
       });
     }
-    if (body.base) showBase(body.base);
+    // The bar shows the split the plan starts with: Base's, or Build's for a plan too short for a Base.
+    const group = bar.dataset.group || "base";
+    if (body[group]) showBase(body[group]);
   }
 
   chips.addEventListener("change", (event) => {

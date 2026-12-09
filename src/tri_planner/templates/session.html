@@ -181,6 +181,12 @@
       </dl>
     </section>
     {% endif %}
+    {% if terms %}
+    <section class="card" aria-labelledby="terms-h">
+      <div class="card-head"><h3 id="terms-h">What the words mean</h3></div>
+      <dl class="kv">{% for term, meaning in terms %}<dt>{{ term }}</dt><dd>{{ meaning }}</dd>{% endfor %}</dl>
+    </section>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

@@ -173,6 +173,9 @@ def test_session_details_show_the_workout_and_when_and_where(tmp_path):
         assert f'<dt>Window</dt><dd class="num">{window.name}, {window}' in html
         assert place(settings, p)[0] in html
         assert "TSS" in html
+        # The words a beginner may not know, said plainly: the ones this page uses.
+        assert "What the words mean" in html and "Training stress score" in html
+        assert ("FTP" in html) == ("Functional threshold power" in html)
         # From Today, the back link goes to Today.
         assert (
             '/today"><i class="i i-chevron-left"'
@@ -396,3 +399,36 @@ def test_stored_readiness_does_not_ask_for_garmin(tmp_path):
     assert view["readiness"].level is not None and not view["needs_garmin"]
     with sign_in(TestClient(app)) as c:
         assert "Needs Garmin" not in c.get("/today").text
+
+
+def test_next_is_the_first_session_that_has_not_ended(tmp_path):
+    """A session that is over with nothing synced isn't Next, on Today or the Week page; once every session has
+    ended, nothing is."""
+    with client_on(tmp_path, date(2027, 1, 6)) as c:
+        store = c.app.state.store
+        day = date(2027, 1, 6)
+        while len(todays(store, day)[1]) < 2:
+            day += timedelta(days=1)
+    week, sessions = todays(c.app.state.store, day)
+    first, second = sorted(sessions, key=lambda p: p.start)[:2]
+    zone = c.app.state.store.settings().zone()
+
+    def at(t: time) -> datetime:
+        return datetime.combine(day, t, tzinfo=zone).astimezone(UTC)
+
+    after_first = at(first.end)
+    with client_on(tmp_path, day, now=lambda: after_first) as c:
+        today = c.get("/today").text
+        next_card = today.split('class="status status-next">Next')[0].rsplit("session-title", 1)[1]
+        assert second.session.name in next_card and first.session.name not in next_card
+        week_html = c.get(f"/week/{week.start.isoformat()}").text
+        assert week_html.count('class="status status-next">Next') >= 1
+        view = today_view(c.app.state.store, day, after_first)
+        cards = [card for slot in view["slots"] for card in slot.cards]
+        assert [card.placement.session.id for card in cards if card.is_next] == [second.session.id]
+
+    last_end = max(p.end for p in sessions)
+    late = at(last_end)
+    with client_on(tmp_path, day, now=lambda: late) as c:
+        assert 'class="status status-next">Next' not in c.get("/today").text
+        assert 'class="status status-next">Next' not in c.get(f"/week/{week.start.isoformat()}").text

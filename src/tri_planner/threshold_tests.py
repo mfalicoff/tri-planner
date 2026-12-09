@@ -138,7 +138,15 @@ def css_from(test: FitTest) -> int | None:
         return min(times) if times else None
 
     t400, t200 = fastest(400), fastest(200)
-    if t400 is None or t200 is None or t400 <= t200:
+    if t400 is None or t200 is None:
+        return None
+    return css_from_times(t400, t200)
+
+
+def css_from_times(t400: float, t200: float) -> int | None:
+    """CSS in seconds per 100 m from a 400 m and a 200 m time trial: (400 m time − 200 m time) ÷ 2. None when the
+    400 m isn't slower than the 200 m."""
+    if t400 <= t200:
         return None
     return round((t400 - t200) / 2)
 
