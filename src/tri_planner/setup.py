@@ -23,7 +23,16 @@ from pydantic import ValidationError
 from . import form_refill
 from .auth import MIN_PASSWORD_LENGTH, Auth
 from .geocoding import Geocoder, GeocodingError
-from .plan import MAX_WEEKS, MIN_WEEKS, check_length, keep_finished_weeks, next_monday, season
+from .plan import (
+    MAX_WEEKS,
+    MIN_WEEKS,
+    check_length,
+    keep_finished_weeks,
+    monday_of,
+    next_monday,
+    season,
+    sessions_for,
+)
 from .races import (
     CUSTOM,
     SPLIT_LABELS,
@@ -32,14 +41,18 @@ from .races import (
     all_types,
     format_goal,
     format_km,
+    home_versions,
     parse_goal,
     race_type,
     split_group,
+    whole_percent,
 )
 from .routine import (
     DAY_FULL,
     facilities_from_form,
     facility_rows,
+    home_hours_from_form,
+    home_hours_text,
     pattern_routine,
     pattern_switched,
     routine_from_form,
@@ -74,9 +87,9 @@ SUMMARY = len(STEPS) + 1
 STEP_FIELDS = {
     1: ("race_type", "custom_legs_km", "race_name", "race_date", "goal_seconds", "min_hours", "max_hours"),
     2: ("plan_start", "min_hours", "max_hours"),
-    3: ("weaker_sports", "strength_sessions", "strength_split"),
+    3: ("weaker_sports", "run_limit", "strength_sessions", "strength_split"),
     4: ("routine", "max_sessions_per_day"),
-    5: ("facilities", "home_trainer", "home_treadmill"),
+    5: ("facilities", "home_trainer", "home_treadmill", "home_hours"),
     6: ("activities",),
     7: (
         "location",
@@ -99,6 +112,66 @@ def first_split(s: Settings) -> tuple[SplitGroup, str]:
     except ValueError:
         group = SplitGroup.BASE
     return group, "Base" if group is SplitGroup.BASE else SPLIT_LABELS[group]
+
+
+def shown_split(s: Settings, today: date) -> tuple[int, ...] | None:
+    """The split bar of setup step 3 and Settings, in the phase `first_split` names: the plan's split, or, while
+    running is limited (`Settings.run_limit`), what the first week of that phase from today plans, since running's
+    share then follows the longest run and the rest goes to the bike. None for a race without the three sports."""
+    race = race_type(s)
+    if race.sports != TRIATHLON_SPORTS:
+        return None
+    group = first_split(s)[0]
+    split = race.sport_split(s)[group]
+    if s.run_limit is None:
+        return split
+    try:
+        weeks = [w for w in season(s) if split_group(w.phase) is group]
+    except ValueError:
+        return split
+    week = next((w for w in weeks if w.start >= monday_of(today)), weeks[0] if weeks else None)
+    if week is None:
+        return split
+    minutes = dict.fromkeys(TRIATHLON_SPORTS, 0)
+    for session in home_versions(s, sessions_for(s, week), week.start):
+        if session.sport in minutes:
+            minutes[session.sport] += session.minutes
+    if not sum(minutes.values()):
+        return split
+    return whole_percent([m * 100 / sum(minutes.values()) for m in minutes.values()])
+
+
+def run_limit_hints(s: Settings, today: date) -> dict[str, str]:
+    """The Running fields' hints in Settings: how the longest run grows ("Grows about 10% a week from here: 29 min
+    by week 17.") and the run-walk each run repeats ("Repeated through each run: 4 × (4 min run, 1 min walk) in 20
+    minutes."). Without a limit, those of a limit set today with the usual values."""
+    from .settings import RunLimit
+    from .workouts import Part, run_walk
+
+    limit = s.run_limit or RunLimit(since=today)
+    try:
+        weeks = season(s)
+    except ValueError:
+        weeks = []
+    grows = "Grows about 10% a week from here."
+    # Four weeks on from the day it was set (or today, if later), in the week that day falls in.
+    later = max(limit.since, today) + timedelta(weeks=4)
+    week = next((i for i, w in enumerate(weeks) if w.start <= later < w.start + timedelta(days=7)), None)
+    if week is not None:
+        grows = f"Grows about 10% a week from here: {limit.longest(later)} min by week {week + 1}."
+    if not limit.walk_minutes:
+        return {"longest": grows, "run_walk": f"No walk breaks: easy running, {limit.longest_minutes} minutes at most."}
+    main = next(
+        step
+        for step in run_walk(limit.longest_minutes, limit.run_minutes, limit.walk_minutes).steps
+        if step.part is Part.MAIN
+    )
+    repeats = (
+        f"{main.repeats} × ({limit.run_minutes} min run, {limit.walk_minutes} min walk)"
+        if main.repeats > 1
+        else f"{limit.run_minutes} min run"
+    )
+    return {"run_walk": f"Repeated through each run: {repeats} in {limit.longest_minutes} minutes.", "longest": grows}
 
 
 def fresh_draft(today: date) -> dict:
@@ -212,12 +285,19 @@ def summary_lines(s: Settings, today: date) -> list[tuple[int, str, str]]:
         if s.strength_sessions
         else "no strength sessions"
     )
+    running = ""
+    if s.run_limit is not None:
+        running = f"running limited, longest run {s.run_limit.longest_minutes} min · "
     places = [r["name"] for r in facility_rows(s) if r["used"]]
     home = [n for n, on in (("trainer", s.home_trainer), ("treadmill", s.home_treadmill)) if on]
     facilities = ", ".join(places) if places else "No pool, gym or track"
     facilities = facilities[0].upper() + facilities[1:].lower()
     if home:
         facilities += f" · {_and(home)} at home"
+        wd, we = home_hours_text(s)
+        if wd or we:
+            hours = [f"{t} {g}" for t, g in ((wd, "weekdays"), (we, "weekends")) if t]
+            facilities += f" ({', '.join(hours)})"
     others = []
     for a in s.activities:
         # "Hockey (hard, Tue 20:30) · Hockey (second game) (hard)": names as typed, each usual time.
@@ -239,7 +319,7 @@ def summary_lines(s: Settings, today: date) -> list[tuple[int, str, str]]:
             "Start and hours",
             f"{s.plan_start:%A %B} {s.plan_start.day} · {s.min_hours:g}–{s.max_hours:g} h a week · {weeks} weeks",
         ),
-        (3, "Sports and strength", f"Weaker: {weaker} · {strength}"),
+        (3, "Sports and strength", f"Weaker: {weaker} · {running}{strength}"),
         (4, "Weekly routine", routine_summary(s)),
         (5, "Facilities", facilities),
         (6, "Other activities", others_line),
@@ -255,7 +335,7 @@ def install(
     today: Callable[[], date],
     geocode: Geocoder,
 ) -> None:
-    from .app import STRENGTH_LABELS, _message, phase_rows, timezone_choices, weaker_from_form
+    from .app import STRENGTH_LABELS, _message, phase_rows, run_limit_from_form, timezone_choices, weaker_from_form
 
     def draft() -> dict:
         found = load_draft(store)
@@ -299,11 +379,13 @@ def install(
             # "Today." when today is the Monday the plan starts, "Next Monday." when it starts on the coming one.
             "start_word": start_word(s.plan_start, today()),
             "preview": preview(s),
-            "base_split": race.sport_split(s)[first_split(s)[0]] if race.sports == TRIATHLON_SPORTS else None,
+            "base_split": shown_split(s, today()),
             "split_phase": first_split(s)[1],
             "strength_splits": STRENGTH_LABELS,
             "routine": routine_rows(s),
             "facilities": facility_rows(s),
+            "home_hours": home_hours_text(s),
+            "has_gym": s.has_gym,
             "intensities": list(ActivityIntensity),
             "day_full": DAY_FULL,
             "activity_time": activity_time,
@@ -366,12 +448,13 @@ def install(
                 update["plan_start"] = date.fromisoformat(q["plan_start"])
             if "weaker" in q:
                 update["weaker_sports"] = weaker_from_form(q)
+            if "run_limited" in q:
+                update["run_limit"] = run_limit_from_form(s, q, today())
             s = Settings.model_validate({**s.model_dump(), **update})
         except (ValueError, ValidationError) as e:
             return JSONResponse({"error": _message(e)}, status_code=422)
         shown = preview(s)
-        race = race_type(s)
-        split = race.sport_split(s)[first_split(s)[0]] if race.sports == TRIATHLON_SPORTS else None
+        split = shown_split(s, today())
         return JSONResponse(
             {
                 "weeks": shown["weeks"],
@@ -575,12 +658,13 @@ def read_start(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
 
 
 def read_sports(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
-    from .app import weaker_from_form
+    from .app import run_limit_from_form, weaker_from_form
 
     return _valid(
         s,
         {
             "weaker_sports": weaker_from_form(form),
+            "run_limit": run_limit_from_form(s, form, today),
             "strength_sessions": str(form.get("strength_sessions") or 0),
             "strength_split": StrengthSplit(form.get("strength_split") or s.strength_split),
         },
@@ -644,7 +728,14 @@ def read_routine(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
 def read_facilities(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
     from .app import equipment_from_form
 
-    return _valid(s, {"facilities": facilities_from_form(s, form), **equipment_from_form(s, form)})
+    return _valid(
+        s,
+        {
+            "facilities": facilities_from_form(s, form),
+            **equipment_from_form(s, form),
+            "home_hours": home_hours_from_form(s, form),
+        },
+    )
 
 
 def read_activities(s: Settings, form, today: date, geocode: Geocoder) -> Settings:

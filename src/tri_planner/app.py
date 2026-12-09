@@ -114,6 +114,8 @@ from .routine import (
     commute_from_form,
     facilities_from_form,
     facility_rows,
+    home_hours_from_form,
+    home_hours_text,
     routine_from_form,
     routine_rows,
 )
@@ -147,6 +149,7 @@ from .settings import (
     Location,
     OtherActivity,
     Penalties,
+    RunLimit,
     Settings,
     StrengthSplit,
     TemperatureUnit,
@@ -1168,6 +1171,10 @@ def create_app(
                 "goal_emphasis": goal_emphasis(race_type(settings), settings),
                 "split_labels": SPLIT_LABELS,
                 "first_split": first_run.first_split(settings),
+                "bar_split": first_run.shown_split(settings, today())
+                or race_type(settings).sport_split(settings)[first_run.first_split(settings)[0]],
+                "run_hints": first_run.run_limit_hints(settings, today()),
+                "home_hours": home_hours_text(settings),
                 "intensities": list(ActivityIntensity),
                 "months": MONTHS,
                 **sources_context(request, garmin_saved, garmin_error, health_token),
@@ -2881,11 +2888,11 @@ SAVE_SECTIONS = {
 # The section of the Settings page and the form field of each setting, for an error about a whole setting.
 SETTING_SECTIONS = {
     "race": ("race_name", "race_type", "race_date", "custom_legs_km", "goal_seconds"),
-    "training": ("plan_start", "min_hours", "max_hours", "starting_hours_override", "weaker_sports"),
+    "training": ("plan_start", "min_hours", "max_hours", "starting_hours_override", "weaker_sports", "run_limit"),
     "thresholds": ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m"),
     "strength": ("strength_sessions", "strength_split", "strength_fixed"),
     "routine": ("routine", "commute", "max_sessions_per_day", "changeover_minutes"),
-    "facilities": ("facilities", "home_trainer", "home_treadmill", "outdoor_ride_months"),
+    "facilities": ("facilities", "home_trainer", "home_treadmill", "home_hours", "outdoor_ride_months"),
     "other": ("activities",),
     "location": ("location", "timezone", "distance_unit", "temperature_unit", "week_start", "body_weight_kg"),
     "rules": ("penalties", "weather", "adaptation"),
@@ -2939,6 +2946,7 @@ def settings_from_form(
             "max_hours": max_hours,
             "starting_hours_override": starting_override_from_form(current, form),
             "weaker_sports": weaker_from_form(form) if "weaker_shown" in form else current.weaker_sports,
+            "run_limit": run_limit_from_form(current, form, today),
         }
 
     with form.section("thresholds"):
@@ -2970,6 +2978,7 @@ def settings_from_form(
             "outdoor_ride_months": (_whole(form, "outdoor_from"), _whole(form, "outdoor_to")),
             **equipment_from_form(current, form),
             "facilities": facilities_from_form(current, form),
+            "home_hours": home_hours_from_form(current, form),
         }
 
     with form.section("other", loc=lambda loc: _activity_field(form, loc)):
@@ -3346,6 +3355,31 @@ def _join(parts: list[str]) -> str:
     if len(parts) <= 2:
         return " and ".join(parts)
     return ", ".join(parts[:-1]) + ", and " + parts[-1]
+
+
+# The Running fields (Hours and sports, setup step 3): Normal or Limited, the longest run now and the run-walk.
+RUN_LIMIT_FIELDS = {"longest_minutes": "run_longest", "run_minutes": "run_run", "walk_minutes": "run_walk"}
+
+
+def run_limit_from_form(current: Settings, form, today: date) -> RunLimit | None:
+    """Running limited after an injury, as submitted (``run_limited`` 1 or 0), or None. A form without the Running
+    field keeps the current limit. The longest run grows from the day it was set (`RunLimit.since`): today when the
+    limit is new or its longest run changed, else when it was set."""
+    if "run_limited" not in form:
+        return current.run_limit
+    if str(form.get("run_limited")) != "1":
+        return None
+    was = current.run_limit
+    values = {}
+    for key, name in RUN_LIMIT_FIELDS.items():
+        default = getattr(was, key) if was else RunLimit.model_fields[key].default
+        values[key] = _whole(form, name, default, f"RunLimit.{key}")
+    since = was.since if was and was.longest_minutes == values["longest_minutes"] else today
+    try:
+        return RunLimit(**values, since=since)
+    except ValidationError as e:
+        loc = e.errors()[0]["loc"] if e.errors() else ()
+        raise FieldError(_message(e), RUN_LIMIT_FIELDS.get(str(loc[0]) if loc else "", "run_longest")) from e
 
 
 def equipment_from_form(current: Settings, form) -> dict:

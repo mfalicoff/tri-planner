@@ -242,3 +242,8 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 
 /* Saved: beside the Save that was pressed, where the page comes back to. */
 .saved-note { display: flex; align-items: center; gap: var(--s1); margin-right: auto; color: var(--good); font-size: var(--text-sm); font-weight: 500; --icon: 16px; }
+
+/* Running: the limit's fields and hint only while Limited is picked */
+#training:not(:has(input[name=run_limited][value="1"]:checked)) .run-limited { display: none; }
+.no-gym { margin-top: var(--s3); }
+.input-group .input.hours { width: 11em; min-width: 0; }

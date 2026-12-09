@@ -61,6 +61,7 @@ from tri_planner.settings import (
     Penalties,
     ReadinessThresholds,
     Routine,
+    RunLimit,
     Settings,
     SlotName,
     Window,
@@ -135,6 +136,14 @@ SCENARIOS: dict[str, Scenario] = {
     "crowded": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # A new instance: first-run setup, nothing saved yet.
     "setup": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
+    # The same, running limited after an injury (setup step-3-running), and a pool open some days, no gym and home
+    # training hours (setup step-5-days).
+    "setup-running": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
+    "setup-days": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
+    # The design date with a pool open some days, no gym, an indoor track two evenings and home training hours
+    # (Settings, facilities); and with running limited since this week's Monday (Settings, running-limit).
+    "facilities": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "running-limit": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # No data source: the athlete logs by hand. Tuesday 9:10, the morning's swim logged, the run not yet.
     "logged": Scenario(_at(date(2027, 2, 23), 9, 10)),
     # The same, with the run logged at 8:02: 35 of 40 minutes at effort 6.
@@ -226,6 +235,30 @@ def settings() -> Settings:
         thresholds_updated=date(2027, 2, 21),
         readiness=READINESS,
     )
+
+
+# Running limited after an injury since week 13's Monday (Settings, running-limit; setup step-3-running from its own
+# day): the longest run 20 minutes, 4 minutes running and 1 walking.
+RUN_LIMIT = RunLimit(longest_minutes=20, run_minutes=4, walk_minutes=1, since=WEEK_13)
+
+# A pool open Monday, Wednesday and Friday mornings and Saturday, no gym, and the trainer and treadmill at home within
+# quiet hours (setup step-5-days).
+FACILITY_DAYS = {
+    "facilities": {
+        Facility.POOL: FacilityHours.from_text("Mon, Wed, Fri 6:00–7:30", "Sat 8:00–10:00"),
+        Facility.GYM: FacilityHours(),
+        Facility.TRACK: FacilityHours(),
+    },
+    "home_trainer": True,
+    "home_treadmill": True,
+    "home_hours": FacilityHours.from_text("7:00–21:00", "8:00–21:00"),
+}
+
+
+def _facilities_settings() -> dict:
+    """Settings, facilities: as setup step-5-days, with an indoor track on Tuesday and Thursday evenings."""
+    track = FacilityHours.from_text("Tue, Thu 17:00–21:00", "")
+    return {**FACILITY_DAYS, "facilities": {**FACILITY_DAYS["facilities"], Facility.TRACK: track}}
 
 
 # The weeks the mockups draw
@@ -1247,6 +1280,10 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
                 "activities": [HOCKEY_GAME, HOCKEY_PRACTICE],
             }
         )
+        if variant == "setup-running":
+            s = s.model_copy(update={"run_limit": RUN_LIMIT.model_copy(update={"since": scenario.today})})
+        if variant == "setup-days":
+            s = s.model_copy(update=FACILITY_DAYS)
         draft = {}
         for step in first_run.STEPS:
             draft.update(first_run.changes(s, step))
@@ -1380,6 +1417,10 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
     if variant in COMMUTE_VARIANTS:
         # Set last, so the weeks before 13 and their history stay as the other mockups draw them.
         store.save_settings(store.settings().model_copy(update={"commute": COMMUTE}))
+    if variant == "facilities":
+        store.save_settings(store.settings().model_copy(update=_facilities_settings()))
+    if variant == "running-limit":
+        store.save_settings(store.settings().model_copy(update={"run_limit": RUN_LIMIT}))
     store.close()
     return scenario
 

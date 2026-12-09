@@ -76,6 +76,15 @@
       <span class="sr-only" id="split-text">Swim {{ base_split[0] }}%, bike {{ base_split[1] }}%, run {{ base_split[2] }}%.</span>
     </div>
     {% endif %}
+    {% set limit = s.run_limit %}
+    <fieldset class="field"><legend class="label">Running</legend>
+      <div class="seg seg-wide" role="radiogroup"><label><input type="radio" name="run_limited" value="0"{% if not limit %} checked{% endif %}>Normal</label><label><input type="radio" name="run_limited" value="1"{% if limit %} checked{% endif %}>Limited, back from injury</label></div>
+      <span class="hint run-limited">Every run is easy run-walk. No run test and no hard runs until you switch back in Settings.</span>
+    </fieldset>
+    <div class="form-grid run-limited">
+      <div class="field"><label for="s3-longest">Longest run now</label><div class="input-group"><input class="input short" id="s3-longest" type="number" inputmode="numeric" min="5" max="120" name="run_longest" value="{{ limit.longest_minutes if limit else 20 }}"><span class="unit">min</span></div><span class="hint">Grows about 10% a week.</span></div>
+      <div class="field"><span class="label" id="s3-run-walk">Run-walk</span><div class="cluster" role="group" aria-labelledby="s3-run-walk"><div class="input-group"><input class="input short" type="number" inputmode="numeric" min="1" max="30" name="run_run" value="{{ limit.run_minutes if limit else 4 }}" aria-label="Minutes running"><span class="unit">min run</span></div><div class="input-group"><input class="input short" type="number" inputmode="numeric" min="0" max="10" name="run_walk" value="{{ limit.walk_minutes if limit else 1 }}" aria-label="Minutes walking"><span class="unit">min walk</span></div></div></div>
+    </div>
     <hr>
     <div class="form-grid">
       <div class="field"><label for="strength">Strength sessions a week</label>
@@ -134,13 +143,20 @@
         <label class="input-group"><span class="unit">Weekdays</span><input class="input" name="fac_{{ f.key }}_weekdays" value="{{ f.weekdays if f.weekdays != 'Closed' else '' }}" placeholder="Closed"></label>
         <label class="input-group"><span class="unit">Weekends</span><input class="input" name="fac_{{ f.key }}_weekends" value="{{ f.weekends if f.weekends != 'Closed' else '' }}" placeholder="Closed"></label>
       {% endif %}
+      {% if f.named %}<span class="small muted">Name the days when it isn't open every day. Days not named are closed.</span>{% endif %}
       </div>
+      {% if f.key == "gym" %}<span class="small muted no-gym">No gym: strength sessions are body weight at home.</span>{% endif %}
     </div>
     {% endfor %}
     <h4 class="at-home">At home</h4>
     <input type="hidden" name="equipment" value="1">
     <label class="switch-row"><span>Indoor bike trainer</span><input class="switch" type="checkbox" role="switch" name="home_trainer"{% if s.home_trainer %} checked{% endif %}></label>
     <label class="switch-row"><span>Treadmill</span><input class="switch" type="checkbox" role="switch" name="home_treadmill"{% if s.home_treadmill %} checked{% endif %}></label>
+    <div class="field home-hours"><span class="label" id="home-hours-label">Home training hours <span class="muted">(optional)</span></span>
+      <label class="input-group"><span class="unit">Weekdays</span><input class="input" name="home_weekdays" value="{{ home_hours[0] }}" placeholder="Any time"></label>
+      <label class="input-group"><span class="unit">Weekends</span><input class="input" name="home_weekends" value="{{ home_hours[1] }}" placeholder="Any time"></label>
+      <span class="hint">For quiet hours: the trainer and treadmill are only used inside these hours. Empty: any time.</span>
+    </div>
   </div>
 
 {% elif step == 6 %}

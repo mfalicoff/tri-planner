@@ -96,12 +96,20 @@
         </div>
         <span class="hint">Weaker sports get more of the week. The split below follows from this and the race distance.{% if goal_emphasis and goal_emphasis.value not in s.weaker_sports %} Your goal time adds the {{ goal_emphasis.value }}: it is furthest behind its goal.{% endif %}</span>
       </fieldset>
+      <fieldset class="field full" id="running"><legend class="label">Running</legend>
+        <div class="seg" role="radiogroup"><label><input type="radio" name="run_limited" value="0"{% if not s.run_limit %} checked{% endif %}>Normal</label><label><input type="radio" name="run_limited" value="1"{% if s.run_limit %} checked{% endif %}>Limited, back from injury</label></div>
+        <span class="hint run-limited">Every run is easy run-walk, written as intervals for your watch. No run test, no race-pace or hard runs; the time they would take goes to the bike. Switch back to Normal when you run without pain.</span>
+      </fieldset>
+      {% set limit = s.run_limit %}
+      <div class="field run-limited"><label for="run-longest">Longest run now</label><div class="input-group"><input class="input short" id="run-longest" type="number" inputmode="numeric" min="5" max="120" name="run_longest" value="{{ limit.longest_minutes if limit else 20 }}"><span class="unit">min</span></div><span class="hint">{{ run_hints.longest }}</span></div>
+      <div class="field run-limited"><span class="label" id="run-walk-label">Run-walk</span><div class="cluster" role="group" aria-labelledby="run-walk-label"><div class="input-group"><input class="input short" type="number" inputmode="numeric" min="1" max="30" name="run_run" value="{{ limit.run_minutes if limit else 4 }}" aria-label="Minutes running"><span class="unit">min run</span></div><div class="input-group"><input class="input short" type="number" inputmode="numeric" min="0" max="10" name="run_walk" value="{{ limit.walk_minutes if limit else 1 }}" aria-label="Minutes walking"><span class="unit">min walk</span></div></div><span class="hint">{{ run_hints.run_walk }}</span></div>
       <div class="field full"><span class="label" id="split-label">Sport split, {{ first_split[1] }}</span>
-        {% set base = split[first_split[0]] %}
-        <div class="split-bar" id="split-bar" data-group="{{ first_split[0].value }}" role="img" aria-labelledby="split-label" aria-describedby="split-text">
+        {% set base = bar_split %}
+        <div class="split-bar" id="split-bar" data-group="{{ first_split[0].value }}"{% if s.run_limit %} data-fixed="1"{% endif %} role="img" aria-labelledby="split-label" aria-describedby="split-text">
           {% for sport, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}<span class="s-{{ sport }}" data-sport="{{ loop.index0 }}" style="flex: {{ base[loop.index0] }}">{{ label }} {{ base[loop.index0] }}%</span>{% endfor %}
         </div>
         <span class="sr-only" id="split-text">Swim {{ base[0] }}%, bike {{ base[1] }}%, run {{ base[2] }}%.</span>
+        {% if s.run_limit %}<span class="hint">Running's share follows the longest run while running is limited.</span>{% endif %}
       </div>
       <details class="full disclosure" id="split-advanced" open data-own="{{ "1" if own_split else "" }}">
         <summary class="disclosure-head"><span>Advanced: sport split by phase</span><i class="i i-chevron-down" aria-hidden="true"></i></summary>
@@ -208,12 +216,17 @@
         </tbody>
       </table>
     </div>
-    {% if editing_facility %}<p class="hint facility-hint">Write hours like 6:00–8:30, 11:30–13:30. Leave a day group empty when the place is closed then.</p>{% endif %}
+    {% if editing_facility %}<p class="small muted facility-hint">Write hours like 6:00–8:30, 11:30–13:30. Name the days when a place isn't open every day: Mon, Wed, Fri 6:00–7:30. Days not named are closed. Leave a day group empty when the place is closed then.</p>{% endif %}
+    {% if not s.has_gym %}<p class="small muted no-gym">No gym: strength sessions are body weight at home, in your windows.</p>{% endif %}
     <div class="sub">
       <h4 aria-level="3">At home</h4>
       <input type="hidden" name="equipment" value="1">
       <label class="switch-row"><span>Indoor bike trainer</span><input class="switch" type="checkbox" role="switch" name="home_trainer"{% if s.home_trainer %} checked{% endif %}></label>
       <label class="switch-row"><span>Treadmill</span><input class="switch" type="checkbox" role="switch" name="home_treadmill"{% if s.home_treadmill %} checked{% endif %}></label>
+      <div class="field home-hours" style="margin-top: var(--s3)"><span class="label" id="home-hours-label">Home training hours <span class="muted">(optional)</span></span>
+        <div class="cluster" role="group" aria-labelledby="home-hours-label"><label class="input-group"><span class="unit">Weekdays</span><input class="input hours" name="home_weekdays" value="{{ home_hours[0] }}" aria-label="Home training hours, weekdays"></label><label class="input-group"><span class="unit">Weekends</span><input class="input hours" name="home_weekends" value="{{ home_hours[1] }}" aria-label="Home training hours, weekends"></label></div>
+        <span class="hint">When the trainer and treadmill can be used, for quiet hours in an apartment. Sessions on them start and end inside these hours. Empty: any time in your windows.</span>
+      </div>
       <div class="field" style="margin-top: var(--s3)"><span class="label" id="outdoor-label">Rides go outdoors</span><div class="input-group" role="group" aria-labelledby="outdoor-label"><select class="select" style="width: auto" name="outdoor_from" aria-label="From">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[0] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select><span class="unit">to</span><select class="select" style="width: auto" name="outdoor_to" aria-label="To">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[1] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></div><span class="hint">Outside these months, rides default to the trainer.</span></div>
     </div>
     <div class="set-foot">{{ save("facilities") }}</div>

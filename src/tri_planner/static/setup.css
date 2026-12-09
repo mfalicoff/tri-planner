@@ -63,6 +63,12 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .facility-hours { display: flex; flex-direction: column; gap: var(--s2); }
 .facility:has(input.switch:not(:checked)) .facility-hours { display: none; }
 .at-home { margin-top: var(--s2); }
+/* Step 5: the gym switched off says strength is body weight; the home training hours only with a trainer or
+   treadmill at home and once some are set or both are on (the step's two designs) */
+.facility:has(input.switch:checked) .no-gym { display: none; }
+.home-hours .input-group .input { flex: 1; min-width: 0; }
+/* Step 3: the running limit's fields and hint only while Limited is picked */
+.card:not(:has(input[name=run_limited][value="1"]:checked)) .run-limited { display: none; }
 .setup .banner { margin: 0; }
 
 /* Step 1: the legs of a custom distance, and the hint of the distance picked */

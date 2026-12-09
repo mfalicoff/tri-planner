@@ -106,8 +106,9 @@ Changing the secret on purpose (rotating it) works the same way: set the new one
 
 ## First run and signing in
 
-A new instance opens on a short setup: race, start and hours, sports and strength, weekly routine, facilities and
-their opening hours, other activities, and location and units. Nothing is saved until the last step, where you
+A new instance opens on a short setup: race, start and hours, sports and strength (and running limited after an
+injury, if it is), weekly routine, facilities and their opening hours (by day for a place open some days only) with
+the hours the trainer and treadmill at home can be used, other activities, and location and units. Nothing is saved until the last step, where you
 check the plan, choose a password (at least 12 characters) and create the plan. Until a password exists, the setup
 is open to anyone who can reach the app, so **finish it before you expose the app** to the internet. Settings
 can run the setup again later; answers you don't change stay.

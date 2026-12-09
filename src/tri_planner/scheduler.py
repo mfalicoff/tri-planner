@@ -28,6 +28,7 @@ from .settings import (
     DAY_FULL,
     DAY_NAMES,
     DIRECTION_LABELS,
+    FACILITY_LABELS,
     ActivityIntensity,
     Commute,
     Direction,
@@ -551,6 +552,25 @@ def at_home(settings: Settings, day: int, sport: Sport, indoor: bool, away: froz
     if sport is Sport.RUN:
         return settings.home_treadmill
     return sport in (Sport.BIKE, Sport.BRICK) and settings.home_trainer
+
+
+def indoor_place(settings: Settings, p: Placement) -> Facility | None:
+    """Where an indoor run, ride or brick at home happens: None on the home treadmill or trainer (it fits the home
+    training hours), else the indoor track or gym open over its whole time, the place `place_ranges` let it go
+    (MAZ-446: a 6:00 ride before home training starts is at the gym). None too when nothing else is open then."""
+    sport = p.session.sport
+    if not p.indoor or p.away or sport not in (Sport.RUN, Sport.BIKE, Sport.BRICK):
+        return None
+    start, end = minute_of(p.start), minute_of(p.start) + p.minutes
+    span = TimeRange(start=p.start, end=p.end)
+
+    def covers(ranges: list[TimeRange]) -> bool:
+        return any(minute_of(r.start) <= start and end <= minute_of(r.end) for r in ranges)
+
+    if at_home(settings, p.day, sport, True) and covers(settings.home_ranges(p.day, span)):
+        return None
+    places = (Facility.TRACK, Facility.GYM) if sport is Sport.RUN else (Facility.GYM,)
+    return next((f for f in places if covers(settings.open_ranges(p.day, span, f))), None)
 
 
 def home_hours_words(
@@ -1810,6 +1830,12 @@ def explain(settings: Settings, schedule: Schedule, *, elsewhere: set[int] | fro
                 notes.append(f"{p.session.name} on {day} moved indoors{why}.")
             if not p.away and (hours := _home_edge(settings, p)):
                 notes.append(f"{p.session.name} on {day} {hours}.")
+            elif (
+                not p.away
+                and (there := indoor_place(settings, p)) is not None
+                and (home := home_hours_words(settings, p.session, p.day, start, end))
+            ):
+                notes.append(f"{p.session.name} on {day} is at the {FACILITY_LABELS[there].lower()}: {home}.")
         elif after_dark:
             home = None if p.away else home_hours_words(settings, p.session, p.day, start, end)
             notes.append(f"{p.session.name} on {day} is outdoors {after_dark}" + (f": {home}." if home else "."))
