@@ -329,6 +329,7 @@ def test_today_counts_the_plan_until_something_is_done(tmp_path):
 def test_activities_count_on_their_local_day(tmp_path):
     store = Store(tmp_path / "t.db")
     settings = Settings(timezone="America/Toronto")
+    store.save_settings(settings)
     late = datetime(2027, 1, 6, 2, 0, tzinfo=UTC)  # 21:00 on Jan 5 in Toronto
     store.save_activity(activity("strength", 60, start=late))
     days, methods = load.actual_by_day(store, settings, date(2027, 1, 10), settings.zone())

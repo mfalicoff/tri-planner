@@ -644,12 +644,12 @@ def without_duplicates(activities: Sequence[Activity], tz: tzinfo) -> list[Activ
     timed: dict[date, int] = defaultdict(int)
     for a in activities:
         if a.sport == "strength" and a.source not in IMPORTED:
-            timed[a.start.astimezone(tz).date()] += 1
+            timed[a.local_start(tz).date()] += 1
     if not timed:
         return list(activities)
     kept = []
     for a in activities:
-        day = a.start.astimezone(tz).date()
+        day = a.local_start(tz).date()
         if a.sport == "strength" and a.source in IMPORTED and timed.get(day, 0) > 0:
             timed[day] -= 1
             continue

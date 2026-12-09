@@ -47,6 +47,7 @@ from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
 from .jobs import add_routes as add_job_routes
 from .load import season_load
 from .load_chart import DESKTOP, PHONE, chart, signed
+from .matching import log_day
 from .plan import (
     MAX_WEEKS,
     MIN_WEEKS,
@@ -123,6 +124,7 @@ from .service import (
     actuals_for,
     adapt_after_log,
     after_week_edit,
+    athlete_zone,
     done_minutes_by_week,
     ensure_solved,
     next_season,
@@ -191,16 +193,19 @@ def create_app(
     """
     db_path = db_path or default_db_path()
     store = Store(db_path)
+    now_utc: Callable[[], datetime] = now or (lambda: datetime.now(UTC))
     if today is None:
 
         def today() -> date:
             settings = store.settings()
             # During a new instance's setup, the browser's time zone (sent with step 1) before it is saved.
             zone = first_run.setup_timezone(store)
-            return (settings.model_copy(update={"timezone": zone}) if zone else settings).today()
+            if zone:
+                return settings.model_copy(update={"timezone": zone}).today()
+            # Where the athlete is: a trip's clock on its days there (`planner.zone_now`).
+            return now_utc().astimezone(athlete_zone(store, now_utc())).date()
 
     watch_connect = watch_connect or send_workouts.connector()
-    now_utc: Callable[[], datetime] = now or (lambda: datetime.now(UTC))
     if jobs is None:
         jobs = [
             garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today, now_utc),
@@ -353,7 +358,7 @@ def create_app(
             raise HTTPException(404, "That session is not in the plan.")
         c = view["card"]
         settings = store.settings()
-        if not today_page.can_log(c, today(), today_page.minute_now(settings, today(), now)):
+        if not today_page.can_log(c, today(), today_page.minute_now(settings, today(), now, athlete_zone(store, now))):
             raise HTTPException(409, "That session can't be logged: it isn't over, or it was synced.")
         how = str(form.get("how") or "")
         minutes, effort = c.minutes, c.planned_effort
@@ -431,7 +436,7 @@ def create_app(
         tracked_from = store.tracked_from()
         if tracked_from is None and (logs := store.logs()):
             # No data source: done is what was logged, from the week of the first log.
-            tracked_from = monday_of(min(log.start.astimezone(settings.zone()).date() for log in logs))
+            tracked_from = monday_of(min(log_day(log, settings.zone()) for log in logs))
         tracked = tracked_from is not None
         done = done_minutes_by_week(store) if tracked else {}
         rows = []
@@ -614,7 +619,7 @@ def create_app(
                     schedule,
                     actuals,
                     (today() - monday).days,
-                    today_page.minute_now(settings, today(), runner.now()),
+                    today_page.minute_now(settings, today(), runner.now(), athlete_zone(store, runner.now())),
                 ),
                 "session_forecast": lambda p: placement_forecast(p),
                 "day_title": today_page.day_label,
@@ -652,7 +657,7 @@ def create_app(
 
     def opens_at(settings: Settings, week: Week) -> int:
         """The first minute a move can start on today (0 on a week that hasn't started)."""
-        return drafts.opens_at(week, today(), runner.now().astimezone(settings.zone()))
+        return drafts.opens_at(week, today(), runner.now().astimezone(athlete_zone(store, runner.now())))
 
     def draft_page(settings, week, schedule, edits, windows, actuals, params) -> dict:
         """The draft week under the grid (if one is open), what can be dragged where, and Move…"""
@@ -1944,7 +1949,8 @@ def week_grid(
     def row_for(day: int, t) -> str | None:
         """An activity's row: the window it is in that day, else the row whose window holds its time on another
         day (a run at 8:00 on a day without a morning goes in the Morning row; an evening game kept on a day away
-        with only a hotel morning goes in the Evening row), else the nearest window that day."""
+        with only a hotel morning goes in the Evening row), else the row of the nearest window any day (a game at
+        23:30 goes in the last row, not a morning one that day)."""
         if not windows[day]:
             return None
         m = minute_of(t)
@@ -1954,7 +1960,8 @@ def week_grid(
         elsewhere = [w.name for ws in windows for w in ws if minute_of(w.start) <= m < minute_of(w.end)]
         if elsewhere:
             return elsewhere[0]
-        return window_for(day, t)
+        nearest = window_at([w for ws in windows for w in ws], t)
+        return nearest.name if nearest is not None else None
 
     for p in in_windows:
         cells[(p.window, p.day)].append(p)
