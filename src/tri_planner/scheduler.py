@@ -97,9 +97,7 @@ def morning_after(f: FixedEvent, gap: int) -> int:
     return f.past_midnight + (max(NIGHT_REST, gap) if f.kind is FixedKind.ACTIVITY else gap)
 
 
-def busy_spans(
-    fixed: list[FixedEvent], gap: int, before: DayBefore | None = None
-) -> dict[int, list[tuple[int, int]]]:
+def busy_spans(fixed: list[FixedEvent], gap: int, before: DayBefore | None = None) -> dict[int, list[tuple[int, int]]]:
     """What the fixed events take of each day, with ``gap`` after each, including the morning after one that ran
     past midnight (`night_after`)."""
     spans: dict[int, list[tuple[int, int]]] = defaultdict(list)
