@@ -170,7 +170,7 @@
           <input class="value" id="strength-sessions" type="number" inputmode="numeric" min="0" max="6" name="strength_sessions" value="{{ s.strength_sessions }}">
           <button type="button" data-step="1" aria-label="One more" tabindex="-1"><i class="i i-plus" aria-hidden="true"></i></button>
         </div>
-        <span class="hint">0 to 6. Fewer in Peak, one or none in Taper.</span></div>
+        <span class="hint">0 to 6. One fewer in recovery weeks and in Build weeks at your most hours, fewer in Peak, one or none in Taper.</span></div>
       <fieldset class="field"><legend class="label">Split</legend>
         <div class="seg">{% for value, label in strength_splits.items() %}<label><input type="radio" name="strength_split" value="{{ value.value }}"{% if value == s.strength_split %} checked{% endif %}>{{ label }}</label>{% endfor %}</div>
         <span class="hint">Sessions that train legs are never the day before a long session.</span></fieldset>

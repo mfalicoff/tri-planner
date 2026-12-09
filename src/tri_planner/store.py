@@ -463,6 +463,10 @@ class Store:
                 (schedule.week_start.isoformat(), _schedule_to_json(schedule), datetime.now().isoformat()),
             )
 
+    def delete_schedule(self, week_start: date) -> None:
+        with self.db:
+            self.db.execute("delete from schedules where week_start = ?", (week_start.isoformat(),))
+
     def last_solved_at(self) -> datetime | None:
         """When a week was last solved (any week), timezone-aware."""
         row = self.db.execute("select max(solved_at) from schedules").fetchone()
