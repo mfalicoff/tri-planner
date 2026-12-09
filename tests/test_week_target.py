@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from tri_planner.plan import Intensity, Session, Sport, season, sessions_for
-from tri_planner.races import REGISTRY, shortest, to_target
+from tri_planner.races import OVER_LEEWAY, REGISTRY, shortest, to_target
 from tri_planner.settings import Settings
 
 
@@ -25,7 +25,12 @@ def test_every_week_adds_up_to_its_target_or_says_why(race, hours):
         sessions = sessions_for(s, week)
         target = round(week.hours * 60 / 5) * 5
         total = endurance_minutes(sessions)
-        assert total >= target or week.recovery, (race, hours, week.number)
+        assert total >= target or week.recovery or week.test, (race, hours, week.number)
+        if week.test or week.recovery:
+            # A test or recovery week stays light: close to its hours, whole sessions dropped when needed.
+            assert total <= target + OVER_LEEWAY, (race, hours, week.number)
+            if total < target and not week.recovery:
+                assert any("No " in x.trade_off and "stays within" in x.trade_off for x in sessions)
         if total > target:
             # Only a small week's tests and long sessions keep it over, and Trade-offs says by how much.
             note = f"This week's sessions come to {total - target} min over its {target / 60:g} h"

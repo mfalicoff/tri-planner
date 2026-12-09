@@ -741,7 +741,8 @@ def _window_marks(
 ) -> list[Placement]:
     """Mark the sessions a change to a day's windows (or a day away from home) moved ("Moved · was 6:00") or
     shortened ("Shorter · was 60 min at 19:15"): those whose last place no longer fits that day's windows, or what
-    ``fits`` there. A mark stays while the session stays put and the week still changes some day."""
+    ``fits`` there. A mark stays while the session stays put and the week still changes some day; a session moved
+    again keeps the mark from its first move, so "was" names where it was before the athlete's first change."""
 
     def still_fits(p: Placement) -> bool:
         if not p.minutes:  # wholly on the commute: no window to change
@@ -750,21 +751,37 @@ def _window_marks(
         return w is not None and w.start <= p.start and p.end <= w.end and fits(p, w)
 
     if not changed:
-        return [replace(p, mark=None, mark_from=None) if p.mark else p for p in placements]
+        return [
+            replace(p, mark=None, mark_from=None, first_day=None, first_start=None, first_minutes=None)
+            if p.mark or p.first_day is not None
+            else p
+            for p in placements
+        ]
     before = {p.session.id: p for p in last.placements}
     out = []
     for p in placements:
         was = before.get(p.session.id)
         if was is None:
             out.append(p)
-        elif (was.day, was.window, was.start, was.minutes) == (p.day, p.window, p.start, p.minutes):
-            out.append(replace(p, mark=was.mark, mark_from=was.mark_from))
-        elif was.day not in changed or still_fits(was):
-            out.append(p)
-        elif p.minutes < was.minutes:
-            out.append(replace(p, mark="Shorter", mark_from=f"was {was.minutes} min at {format_clock(was.start)}"))
+            continue
+        # Where it was before the athlete's first change to the week's windows, carried through every re-plan since.
+        if was.first_day is not None and was.first_start is not None and was.first_minutes is not None:
+            day, at, minutes = was.first_day, was.first_start, was.first_minutes
         else:
-            out.append(replace(p, mark="Moved", mark_from=f"was {_where(was, p)}"))
+            day, at, minutes = was.day, was.start, was.minutes
+        p = replace(p, first_day=day, first_start=at, first_minutes=minutes)
+        if (was.day, was.window, was.start, was.minutes) == (p.day, p.window, p.start, p.minutes):
+            out.append(replace(p, mark=was.mark, mark_from=was.mark_from))
+        elif (day, at, minutes) == (p.day, p.start, p.minutes) or (
+            not was.mark and (was.day not in changed or still_fits(was))
+        ):
+            out.append(replace(p, mark=None, mark_from=None))
+        else:
+            where = format_clock(at) if day == p.day else f"{DAY_NAMES[day]} {format_clock(at)}"
+            if p.minutes < minutes:
+                out.append(replace(p, mark="Shorter", mark_from=f"was {minutes} min at {where}"))
+            else:
+                out.append(replace(p, mark="Moved", mark_from=f"was {where}"))
     return out
 
 

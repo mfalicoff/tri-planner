@@ -135,6 +135,15 @@ def assert_hard_rules(
             legs = p.session.sport in (Sport.BIKE, Sport.RUN) and q.session.legs
             arms = p.session.sport is Sport.SWIM and q.session.upper
             assert not (legs or arms), f"{q.session.name} on day {p.day}, the day of the {p.session.sport} test"
+    # The long run is the week's longest run: no other run is placed longer, a shortened long run included.
+    runs = [p for p in schedule.placements if p.session.sport is Sport.RUN]
+    for long in (p for p in runs if p.session.long):
+        for q in runs:
+            if q is long or {q.session.id, long.session.id} <= locked:
+                continue
+            assert q.total_minutes <= long.total_minutes, (
+                f"{q.session.name} ({q.total_minutes} min) is longer than the long run ({long.total_minutes} min)"
+            )
     tests = {p.day for p in schedule.placements if p.session.test}
     for q in schedule.placements:
         if q.session.switched_from:

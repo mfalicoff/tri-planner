@@ -832,15 +832,42 @@ def variant_count(
     return max(1, len(_versions(entry, minutes, css)))
 
 
+def _padded(w: Workout, extra_s: int, css: int | None) -> Workout:
+    """``w`` with ``extra_s`` more seconds of easy work: half on its first warm-up step, the rest on its first
+    cool-down step (a swim's metres follow). Unchanged without both."""
+    steps = list(w.steps)
+    warm = next((i for i, s in enumerate(steps) if s.part is Part.WARM_UP and s.repeats == 1), None)
+    cool = next((i for i, s in enumerate(steps) if s.part is Part.COOL_DOWN and s.repeats == 1), None)
+    if warm is None or cool is None:
+        return w
+    first = extra_s // 2 // 60 * 60
+    for i, more in ((warm, first), (cool, extra_s - first)):
+        s = steps[i]
+        seconds = s.seconds + more
+        metres = s.distance_m
+        if metres is not None:
+            metres = _rounded(seconds / _pace(css or REFERENCE_CSS_S, s.target) * 100)
+        steps[i] = replace(s, seconds=seconds, distance_m=metres)
+    return Workout(tuple(steps), w.note)
+
+
 def workout(
-    name: str, sport: Sport, intensity: Intensity, minutes: int, css: int | None = None, variant: int = 0
+    name: str,
+    sport: Sport,
+    intensity: Intensity,
+    minutes: int,
+    css: int | None = None,
+    variant: int = 0,
+    work: int = 0,
 ) -> Workout:
     """The structure of a session called ``name``, ``minutes`` long. ``css`` (seconds per 100 m) sets a swim's
     metres; without it they come from a reference CSS. ``variant`` picks one of its versions (0: the base), counted
     among those distinct at this length.
 
     A hard session made easy (a recovery week keeps the name but not the intensity) becomes a steady one. A name
-    the library doesn't know is held at its intensity between a warm-up and a cool-down.
+    the library doesn't know is held at its intensity between a warm-up and a cool-down. With ``work`` shorter than
+    ``minutes`` (a key session that easy minutes were folded into, `Session.work`), the hard set is the one for
+    ``work`` minutes and the rest is a longer warm-up and cool-down: the extra minutes stay easy.
     """
     if sport is Sport.STRENGTH:
         return strength(name.removeprefix(STRENGTH_PREFIX).strip().lower(), minutes)
@@ -851,6 +878,11 @@ def workout(
         if not _fits(easy, minutes):
             easy = _steady(main, minutes, STEADY, "steady")
         return Workout(easy.steps, RECOVERY_NOTE)
+    if 0 < work < minutes:
+        sized = workout(name, sport, intensity, work, css, variant)
+        padded = _padded(sized, (minutes - work) * 60, css)
+        if padded.total_seconds == minutes * 60:
+            return padded
     if entry is not None and variant == 0:
         base = entry.build(minutes, css) if entry.swim else entry.build(minutes)
         if _fits(base, minutes):
@@ -875,7 +907,9 @@ def purpose(name: str, sport: Sport, intensity: Intensity) -> str:
 
 def for_session(session: Session, minutes: int | None = None, css: int | None = None) -> Workout:
     """The structure of a planned session, at its placed length (a shortened session is scaled down)."""
-    return workout(session.name, session.sport, session.intensity, minutes or session.minutes, css, session.variant)
+    return workout(
+        session.name, session.sport, session.intensity, minutes or session.minutes, css, session.variant, session.work
+    )
 
 
 # How far a version may stray from the base: its stress and its minutes in zones 3 to 5, as a share, or by these
