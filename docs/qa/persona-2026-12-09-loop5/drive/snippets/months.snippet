@@ -1,0 +1,9 @@
+import os
+p.goto("/settings#facilities"); p.wait_for_load_state("networkidle")
+sec = p.locator("#facilities")
+sels = sec.locator("select:visible").all()
+print([ (s.get_attribute("name"), s.input_value()) for s in sels])
+a, b = os.environ.get("QA_MONTHS", "1-12").split("-")
+sels[0].select_option(a); sels[1].select_option(b)
+print("save", press(p, sec.get_by_role("button", name="Save"))); print(errors(p))
+print([ (s.get_attribute("name"), s.input_value()) for s in sec.locator("select:visible").all()])

@@ -1,0 +1,13 @@
+import time
+p.goto("/settings#sources"); p.wait_for_load_state("networkidle")
+p.locator("#garmin-key").fill("synthetic-garmin-key-qa-loop5-HHHH5555")
+t0=time.time(); p.locator("#garmin-key").press("Enter"); p.wait_for_load_state("networkidle"); print("garmin key save", round(time.time()-t0,2))
+print(text(p, "#sources")[:900])
+p.goto("/settings#watch"); p.wait_for_load_state("networkidle")
+p.locator("#intervals-key").fill("synthetic-icu-key-loop5-HHHH5555")
+p.locator("[name=how][value=intervals]").check(force=True)
+print("icu save", press(p, p.locator("#watch").get_by_role("button", name="Save")))
+print(text(p, "#watch")[:900])
+row = p.locator("#sync tr", has_text="Garmin").first
+print("sync took", press(p, row.get_by_role("button", name="Run now"), timeout=300000))
+print(text(p, "#sync")[:900])

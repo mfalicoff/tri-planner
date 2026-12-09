@@ -1,0 +1,11 @@
+p.locator("[name=fac_pool_weekdays]").fill("Tue, Thu 6:00–7:30; Wed 12:00–13:00")
+p.locator("[name=fac_pool_weekends]").fill("Sat 8:00–10:00")
+p.locator("[name=fac_gym_all]").fill("Mon, Wed, Fri 6:00–8:00, 17:00–20:00")
+p.get_by_label("Indoor track").uncheck()
+nxt(p); print("5a>", errors(p)); shot(p, "03-setup-places-error")
+p.locator("[name=fac_pool_weekdays]").fill("6:00–7:30, 12:00–13:00")
+p.locator("[name=fac_pool_weekends]").fill("8:00–10:00")
+nxt(p); print("5b>", errors(p))
+if "Step 5" in text(p):
+    p.locator("[name=fac_gym_all]").fill("6:00–8:00, 17:00–20:00"); nxt(p); print("5c>", errors(p))
+print(text(p)[:2500]); print(p.evaluate(DUMP))

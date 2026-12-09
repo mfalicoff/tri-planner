@@ -1,0 +1,13 @@
+import os
+p.goto("/settings#race"); p.wait_for_load_state("networkidle")
+sec = p.locator("#race")
+sec.get_by_text(os.environ["QA_RTYPE"], exact=True).click()
+sec.get_by_label("Name").fill(os.environ["QA_RNAME"]); sec.get_by_label("Date").fill(os.environ["QA_RDATE"])
+print("race save", press(p, sec.get_by_role("button", name="Save"), timeout=180000)); print(errors(p))
+if os.environ.get("QA_HOURS"):
+    lo, hi = os.environ["QA_HOURS"].split("-")
+    p.goto("/settings#training"); p.wait_for_load_state("networkidle")
+    p.locator("[name=min_hours]").fill(lo); p.locator("[name=max_hours]").fill(hi)
+    sec = p.locator("#training")
+    print("hours save", press(p, sec.get_by_role("button", name="Save"), timeout=180000)); print(errors(p))
+p.goto("/season"); p.wait_for_load_state("networkidle"); print(text(p)[:1400])

@@ -1,0 +1,8 @@
+import time
+print(text(p)[:1500])
+opts = [(a.inner_text(), a.get_attribute("href")) for a in p.locator("main a, main button").all()]
+print("OPTS", opts[:30])
+for label, href in opts:
+    if href and ("range" in href or "days" in href or "period" in href):
+        t = time.time(); p.goto(href); p.wait_for_load_state("networkidle")
+        print("RANGE", label, href, round(time.time() - t, 2), "s", "svg points:", p.evaluate("[...document.querySelectorAll('svg circle, svg rect')].length"))

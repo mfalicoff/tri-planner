@@ -1,0 +1,10 @@
+p.goto("/settings#routine"); p.wait_for_load_state("networkidle")
+sec = p.locator("#routine")
+e = sec.get_by_role("link", name="Edit").or_(sec.get_by_role("button", name="Edit"))
+print("edit controls:", [x.inner_text() for x in sec.locator("a, button").all() if x.is_visible()][:20])
+for x in sec.locator("a, button").all():
+    if x.is_visible() and x.inner_text().strip().startswith("Edit"):
+        x.click(); p.wait_for_load_state("networkidle"); break
+sec.locator("[name=cm_run_minutes]").fill("20")
+print("save", press(p, sec.get_by_role("button", name="Save"))); print(errors(p))
+print(text(p, "#routine")[-1400:-700])

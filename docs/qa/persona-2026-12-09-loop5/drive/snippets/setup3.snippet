@@ -1,0 +1,4 @@
+p.get_by_text("Swim", exact=True).first.click()
+p.locator("[name=strength_sessions]").fill("2")
+p.get_by_text("Upper / lower", exact=True).click()
+nxt(p); print("3>", errors(p)); print(text(p)[:2500]); print(p.evaluate(DUMP))

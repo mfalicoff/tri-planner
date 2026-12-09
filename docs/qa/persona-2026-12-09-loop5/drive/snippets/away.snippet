@@ -1,0 +1,12 @@
+import os
+day = os.environ.get("QA_AWAY_FROM", "1"); to = os.environ.get("QA_AWAY_TO", "3")
+daymenu(p, day, "Away from home…")
+ed = p.locator("form:visible", has=p.locator("select[name=to]")).first
+ed.locator("select[name=to]").select_option(to)
+for lab in os.environ.get("QA_AWAY_HAS", "Pool,Gym,Treadmill,Running outdoors").split(","):
+    ed.get_by_text(lab, exact=True).click()
+p.wait_for_timeout(300)
+print("EDITOR>>", ed.inner_text()[:1200].replace("\n", " | "))
+shot(p, os.environ.get("QA_AWAY_SHOT", "25-away-editor"))
+ed.get_by_role("button", name="Save for this week").click(); p.wait_for_load_state("networkidle")
+print("ERR", errors(p))

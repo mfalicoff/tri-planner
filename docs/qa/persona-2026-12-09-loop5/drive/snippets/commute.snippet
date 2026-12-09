@@ -1,0 +1,6 @@
+p.goto("/settings#routine"); p.wait_for_load_state("networkidle")
+p.get_by_text("Add a commute").click(); p.wait_for_load_state("networkidle"); p.wait_for_timeout(300)
+sec = p.locator("#routine")
+for e in sec.locator("input:visible, select:visible").all():
+    t = e.get_attribute("type")
+    print(e.get_attribute("name"), t, e.get_attribute("value"), e.is_checked() if t in ("checkbox","radio") else e.input_value(), e.get_attribute("aria-label"))

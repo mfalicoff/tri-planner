@@ -1,0 +1,6 @@
+# Setup as H: Olympic June 6, 8-11 h, swim weaker, 2 upper/lower strength, windows, places, ultimate, commute, town.
+p.get_by_text("Olympic", exact=True).click()
+p.get_by_label("Race name (optional)").fill("Rivière-Grise Olympic")
+p.get_by_label("Race date").fill("2027-06-06")
+shot(p, "01-setup-race")
+nxt(p); print("1>", errors(p)); print(text(p)[:900]); print(p.evaluate(DUMP))

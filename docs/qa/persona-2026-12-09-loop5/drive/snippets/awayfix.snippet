@@ -1,0 +1,8 @@
+ch = [x for x in p.locator("a, button").all() if x.is_visible() and x.inner_text().strip() == "Change"]
+ch[-1].click(); p.wait_for_load_state("networkidle")
+ed = p.locator("form:visible", has=p.locator("select[name=to]")).first
+for lab in ed.locator("label.we-restore").all():
+    if lab.is_visible(): lab.click(); p.wait_for_timeout(200)
+print("EDITOR>>", ed.inner_text()[:900].replace("\n", " | "))
+ed.get_by_role("button", name="Save for this week").click(); p.wait_for_load_state("networkidle")
+print("ERR", errors(p))
