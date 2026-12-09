@@ -57,6 +57,8 @@ class JobRow:
     failing_since: str | None
     next_at: str | None
     error: str | None
+    # Its source is disconnected, so it doesn't run on its schedule (`Job.active`).
+    stopped: bool = False
 
     @property
     def failing(self) -> bool:
@@ -69,6 +71,7 @@ def job_rows(runner: JobRunner, now: datetime, tz: tzinfo) -> list[JobRow]:
     order = list(JOB_LABELS)
     for name in sorted(runner.jobs, key=lambda n: order.index(n) if n in order else len(order)):
         last = runner.store.job_run(name)
+        stopped = not runner.jobs[name].on()
         rows.append(
             JobRow(
                 name=name,
@@ -78,8 +81,9 @@ def job_rows(runner: JobRunner, now: datetime, tz: tzinfo) -> list[JobRow]:
                 last_at=when(last.started_at, now, tz) if last else None,
                 last_ok_at=when(last.last_ok_at, now, tz) if last and last.last_ok_at else None,
                 failing_since=when(last.failing_since, now, tz) if last and last.failing_since else None,
-                next_at=_next(runner, name, now, tz),
+                next_at=None if stopped else _next(runner, name, now, tz),
                 error=error_text(last.error) if last else None,
+                stopped=stopped,
             )
         )
     return rows

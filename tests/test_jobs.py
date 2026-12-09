@@ -122,6 +122,34 @@ def test_a_job_never_runs_twice_at_once():
     asyncio.run(scenario())
 
 
+def test_an_inactive_job_waits_on_its_schedule_and_runs_once_active(monkeypatch):
+    import tri_planner.jobs as jobs
+
+    monkeypatch.setattr(jobs, "MAX_SLEEP_SECONDS", 0.01)
+    connected = {"on": False}
+    calls = []
+    job = Job("j", lambda: calls.append(1), every=timedelta(hours=1), active=lambda: connected["on"])
+    runner = JobRunner(Store(":memory:"), [job], tz=lambda: UTC, now=lambda: utc(2027, 1, 6, 12))
+
+    async def scenario() -> None:
+        runner.start()
+        await asyncio.sleep(0.1)
+        assert calls == [] and runner.status()[0]["active"] is False and runner.status()[0]["next_run"] is None
+        connected["on"] = True
+        for _ in range(100):
+            if calls:
+                break
+            await asyncio.sleep(0.01)
+        await runner.stop()
+
+    asyncio.run(scenario())
+    assert calls == [1]
+    # Run now still runs an inactive job.
+    connected["on"] = False
+    asyncio.run(runner.run("j"))
+    assert calls == [1, 1]
+
+
 def test_unknown_job():
     with pytest.raises(UnknownJob):
         asyncio.run(runner_with().run("nope"))
@@ -175,7 +203,15 @@ def test_jobs_are_off_in_tests(tmp_path):
         body = client.get("/api/jobs").json()
     assert body["scheduled"] is False and calls == []
     assert body["jobs"] == [
-        {"name": "j", "every_seconds": 3600, "at": None, "running": False, "last_run": None, "next_run": None}
+        {
+            "name": "j",
+            "every_seconds": 3600,
+            "at": None,
+            "running": False,
+            "last_run": None,
+            "active": True,
+            "next_run": None,
+        }
     ]
 
 

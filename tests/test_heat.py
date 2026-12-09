@@ -236,3 +236,22 @@ def test_today_on_race_day_gives_in_race_fuelling(tmp_path):
     assert start < 16 * 60 and start + race.minutes > 9 * 60
     assert "600–1000 ml an hour" in html and "300–700 mg of sodium" in html
     assert "Heat forecast" in html and "It&#39;s hot" in html
+
+
+def test_a_hot_session_sends_its_heat_fuelling_to_the_watch():
+    from tri_planner import send_workouts as sw
+    from tri_planner.plan import Session
+    from tri_planner.scheduler import Placement
+
+    settings = located()
+    long_run = Session("run-long", Sport.RUN, "Long run", 100, Intensity.EASY)
+    out = Placement(long_run, 0, "Morning", time(11), 100, indoor=False, shortened=False)
+    inside = Placement(long_run, 0, "Morning", time(11), 100, indoor=True, shortened=False)
+    hot = forecast(hot_afternoons())
+    assert sw.is_hot(settings, hot, out, MAY, MAY)
+    assert not sw.is_hot(settings, hot, inside, MAY, MAY)  # the treadmill
+    assert not sw.is_hot(settings, forecast({}), out, MAY, MAY) and not sw.is_hot(settings, None, out, MAY, MAY)
+    (cool_w,) = sw.workouts_for(settings, out, MAY, 70.0)
+    (hot_w,) = sw.workouts_for(settings, out, MAY, 70.0, hot=True)
+    hot_fuel = n.session_fuelling(100, 70.0, settings, hot=True)
+    assert hot_w.notes != cool_w.notes and hot_fuel.detail in hot_w.notes

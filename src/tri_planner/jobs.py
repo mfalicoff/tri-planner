@@ -36,6 +36,12 @@ class Job:
     at: time | None = None
     # Whether there is work to do before the job's next time (for example, the plan changed).
     due: Callable[[], bool] | None = None
+    # Whether the job has anything to run with (its source connected). An inactive job isn't run on its schedule;
+    # Settings says it is stopped. "Run now" still runs it.
+    active: Callable[[], bool] | None = None
+
+    def on(self) -> bool:
+        return self.active is None or bool(self.active())
 
     def __post_init__(self) -> None:
         if (self.every is None) == (self.at is None):
@@ -136,7 +142,8 @@ class JobRunner:
                     "at": job.at.isoformat(timespec="minutes") if job.at else None,
                     "running": name in self.running,
                     "last_run": last.as_dict() if last else None,
-                    "next_run": self.next_run(name).isoformat() if self.started else None,
+                    "active": job.on(),
+                    "next_run": self.next_run(name).isoformat() if self.started and job.on() else None,
                 }
             )
         return out
@@ -170,6 +177,9 @@ class JobRunner:
     async def _loop(self, name: str) -> None:
         while True:
             try:
+                if not self.jobs[name].on():
+                    await asyncio.sleep(MAX_SLEEP_SECONDS)
+                    continue
                 delay = (self.next_run(name) - self.now()).total_seconds()
             except Exception as e:
                 log.error("Could not work out when job %s is next due: %s", name, describe_failure(e))

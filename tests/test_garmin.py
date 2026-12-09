@@ -530,3 +530,28 @@ def test_sync_saves_heart_rate_zones_for_training_load(tmp_path):
 
     garmin.sync(store, box(), lambda key: NoZones(), TODAY, UTC)  # a failure keeps the saved zones
     assert load.heart_rate_zones(store) == zones
+
+
+def test_disconnect_forgets_the_key_and_stops_the_sync_but_keeps_what_was_synced(tmp_path, caplog):
+    fake = FakeGarmin([activity(1, "running", TODAY)])
+    with TestClient(app_with(tmp_path, fake)) as client:
+        sign_in(client)
+        store = client.app.state.store
+        assert 'action="/settings/garmin/disconnect"' not in client.get("/settings").text
+        client.post("/settings/garmin/key", data={"key": KEY})
+        client.post("/settings/jobs/garmin/run")
+        synced = store.activities()
+        assert synced and 'action="/settings/garmin/disconnect"' in client.get("/settings").text
+        job = client.app.state.jobs.jobs[garmin.JOB]
+        assert job.on()
+        r = client.post("/settings/garmin/disconnect", follow_redirects=False)
+        assert r.headers["location"] == "/settings?garmin_disconnected=true#sources"
+        page = client.get(r.headers["location"]).text
+        assert store.saved_secret(garmin.KEY_NAME) is None and store.secret_ciphertext(garmin.KEY_NAME) is None
+        assert "Garmin disconnected. The key is forgotten and the hourly sync stopped; what it synced stays." in page
+        assert "Saved key ends in" not in page and "Connected" not in page
+        assert "Stopped: not connected" in page and not job.on()
+        # The synced activities and the sync history stay.
+        assert store.activities() == synced and store.job_run(garmin.JOB) is not None
+        assert client.app.state.jobs.status()[0]["next_run"] is None
+    assert KEY not in caplog.text
