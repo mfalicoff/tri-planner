@@ -59,6 +59,13 @@
   .parts-list .mins { font-size: var(--text-sm); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
   @media (max-width: 899px) { .parts-list > li { grid-template-columns: 1fr auto; } .parts-list .when { grid-column: 1 / -1; } }
   .profile .gap { flex: 6; height: 2px !important; align-self: flex-end; background: repeating-linear-gradient(90deg, var(--line-strong) 0 4px, transparent 4px 8px) !important; border-radius: 0; }
+  /* Logging a session by hand. */
+  .log-form { display: grid; gap: var(--s4); }
+  .log-form .seg { justify-self: start; }
+  .log-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+  .effort { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); max-width: 320px; }
+  .effort .chip { justify-content: center; padding: 0; font-variant-numeric: tabular-nums; }
+  .effort-scale { display: flex; justify-content: space-between; max-width: 320px; font-size: var(--text-xs); color: var(--muted); }
 </style>
 </head>
 <body>
@@ -502,6 +509,142 @@
           <dt>Planned load</dt><dd class="num">28 TSS for both legs</dd>
         </dl>
         <div class="cluster" style="margin-top: var(--s3)"><button class="btn btn-sm"><i class="i i-x"></i>Skip commute today</button></div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="log" data-title="A session that is over with nothing synced: log it as done or skipped, with time and effort">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <a class="back" href="today.html"><i class="i i-chevron-left"></i>Today</a>
+  <div class="hero s-run">
+    <span class="sport-icon"><i class="i i-run"></i></span>
+    <div>
+      <h1>Easy run with strides</h1>
+      <div class="session-meta"><span>Tuesday, Feb 23</span><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span>40 min</span><span><i class="i i-outdoor"></i>Outdoors</span></div>
+      <div class="session-tags"><span class="badge">Not logged yet</span></div>
+    </div>
+  </div>
+  <div class="grid grid-main">
+    <div class="stack">
+      <section class="card" aria-labelledby="log-h">
+        <div class="card-head"><h3 id="log-h">Log this session</h3><span class="muted small">Nothing records it but you</span></div>
+        <div class="log-form">
+          <div class="seg" role="radiogroup" aria-label="Did you do it?"><span aria-checked="true"><i class="i i-check"></i>Done</span><span><i class="i i-x"></i>Skipped</span></div>
+          <div class="field">
+            <label for="s-log-min">Time</label>
+            <div class="input-group"><input class="input num" id="s-log-min" value="40" style="width: 5em"><span class="unit">min · planned 40</span></div>
+          </div>
+          <div class="field">
+            <span class="label">Effort</span>
+            <div class="effort" role="radiogroup" aria-label="Effort, 1 to 10">
+              <span class="chip">1</span><span class="chip">2</span><span class="chip" aria-checked="true">3</span><span class="chip">4</span><span class="chip">5</span>
+              <span class="chip">6</span><span class="chip">7</span><span class="chip">8</span><span class="chip">9</span><span class="chip">10</span>
+            </div>
+            <div class="effort-scale"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
+            <span class="hint"><strong style="color: var(--ink)">3 · Moderate</strong>, as planned for an easy run. How hard the whole session felt, warm-up to cool-down.</span>
+          </div>
+          <div class="log-actions"><button class="btn btn-primary">Save</button></div>
+        </div>
+      </section>
+      <section class="card s-run" aria-labelledby="structure-log">
+        <div class="card-head"><h3 id="structure-log">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
+        <ol class="steps-list">
+          <li><span class="phase">Main set</span><div><div class="what">30 min easy</div><div class="target num">5:35–6:10 /km, conversational</div></div><span class="zone">Z2</span></li>
+          <li><span class="phase">Strides</span><div><div class="what">6 × 20 s strides, 1 min walk between</div><div class="target">Quick and relaxed, not a sprint</div></div><span class="zone">RPE 7</span></li>
+          <li><span class="phase">Cool-down</span><div><div class="what">5 min walk or easy jog</div><div class="target">Relaxed</div></div><span class="zone">Z1</span></li>
+        </ol>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card" aria-labelledby="count-log">
+        <div class="card-head"><h3 id="count-log">How a log counts</h3></div>
+        <p class="small">Like a synced activity. Done, partly done and skipped show on the week; the time and effort give the session's load for fitness, fatigue and form; a skipped key session is made up later in the week.</p>
+        <p class="small muted" style="margin-top: var(--s2)">Connect Garmin in Settings and your watch records it instead.</p>
+      </section>
+      <section class="card" aria-labelledby="where-log">
+        <div class="card-head"><h3 id="where-log">When and where</h3></div>
+        <dl class="kv">
+          <dt>Window</dt><dd class="num">Morning, 5:45–8:30. After the swim.</dd>
+          <dt>Place</dt><dd>Outdoors from home</dd>
+          <dt>Planned load</dt><dd class="num">28 TSS</dd>
+        </dl>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="logged" data-title="Logged by hand: planned against what the athlete logged">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <a class="back" href="today.html"><i class="i i-chevron-left"></i>Today</a>
+  <div class="hero s-run">
+    <span class="sport-icon"><i class="i i-run"></i></span>
+    <div>
+      <h1>Easy run with strides</h1>
+      <div class="session-meta"><span>Tuesday, Feb 23</span><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span>40 min</span><span><i class="i i-outdoor"></i>Outdoors</span></div>
+      <div class="session-tags"><span class="badge badge-good"><i class="i i-check"></i>Done · 35 of 40 min</span><span class="badge">Logged by you</span></div>
+    </div>
+  </div>
+  <div class="grid grid-main">
+    <div class="stack">
+      <section class="card" aria-labelledby="cmp-logged">
+        <div class="card-head"><h3 id="cmp-logged">Planned and done</h3></div>
+        <div class="table-wrap">
+          <table class="table compare">
+            <thead><tr><th></th><th class="num">Planned</th><th class="num">Done</th></tr></thead>
+            <tbody>
+              <tr><td>Time</td><td class="num">40 min</td><td class="num under">35 min</td></tr>
+              <tr><td>Effort</td><td class="num">3 of 10, easy</td><td class="num under">6 of 10</td></tr>
+              <tr><td>Load</td><td class="num">28 TSS</td><td class="num">37 TSS</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card s-run" aria-labelledby="structure-logged">
+        <div class="card-head"><h3 id="structure-logged">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
+        <ol class="steps-list">
+          <li><span class="phase">Main set</span><div><div class="what">30 min easy</div><div class="target num">5:35–6:10 /km, conversational</div></div><span class="zone">Z2</span></li>
+          <li><span class="phase">Strides</span><div><div class="what">6 × 20 s strides, 1 min walk between</div><div class="target">Quick and relaxed, not a sprint</div></div><span class="zone">RPE 7</span></li>
+          <li><span class="phase">Cool-down</span><div><div class="what">5 min walk or easy jog</div><div class="target">Relaxed</div></div><span class="zone">Z1</span></li>
+        </ol>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card" aria-labelledby="note-logged">
+        <div class="card-head"><h3 id="note-logged">How it went</h3></div>
+        <p class="small">Logged by you at 8:02: 35 of 40 minutes at effort 6. It counts as done (over 70% of the planned time). Harder than an easy run should feel, so the load uses your effort, not the plan's.</p>
+        <div class="cluster" style="margin-top: var(--s3)">
+          <button class="btn btn-sm"><i class="i i-edit"></i>Change</button>
+          <button class="btn btn-sm btn-quiet"><i class="i i-undo"></i>Remove log</button>
+        </div>
       </section>
     </div>
   </div>
