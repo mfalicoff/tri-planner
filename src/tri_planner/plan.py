@@ -356,17 +356,7 @@ def _taper_caps(settings: Settings, race: RaceType, weeks: list[Week]) -> list[W
     before = [w for w in weeks if w.phase is not Phase.TAPER and not w.race_week]
     if not before or not any(w.phase is Phase.TAPER and not w.race_week for w in weeks):
         return weeks
-    ride = run = 0
-    for w in before:
-        for s in race.library(race, settings, w):
-            if not s.long:
-                continue
-            if s.sport is Sport.BIKE:
-                ride = max(ride, s.minutes)
-            elif s.sport is Sport.BRICK:  # the ride part: at least the brick less the longest run off the bike
-                ride = max(ride, s.minutes - race.caps.brick_run)
-            elif s.sport is Sport.RUN:
-                run = max(run, s.minutes)
+    ride, run = _longest_before(settings, race, before)
     top = max(w.hours for w in before)
     out = []
     for w in weeks:
@@ -375,6 +365,34 @@ def _taper_caps(settings: Settings, race: RaceType, weeks: list[Week]) -> list[W
             w = replace(w, longest_ride=_floor_five(ride * share) or None, longest_run=_floor_five(run * share) or None)
         out.append(w)
     return out
+
+
+# The longest ride and run before the taper, by the settings they were planned from: building every week's sessions
+# takes milliseconds, and `season` runs often.
+_LONGEST: dict[str, tuple[int, int]] = {}
+
+
+def _longest_before(settings: Settings, race: RaceType, before: list[Week]) -> tuple[int, int]:
+    """The longest ride (a brick's ride part at least: the brick less the longest run off the bike) and long run of
+    the weeks `before` the taper."""
+    key = settings.model_dump_json()
+    if (found := _LONGEST.get(key)) is not None:
+        return found
+    ride = run = 0
+    for w in before:
+        for s in race.library(race, settings, w):
+            if not s.long:
+                continue
+            if s.sport is Sport.BIKE:
+                ride = max(ride, s.minutes)
+            elif s.sport is Sport.BRICK:
+                ride = max(ride, s.minutes - race.caps.brick_run)
+            elif s.sport is Sport.RUN:
+                run = max(run, s.minutes)
+    if len(_LONGEST) >= 64:
+        _LONGEST.clear()
+    _LONGEST[key] = (ride, run)
+    return ride, run
 
 
 def _floor_five(x: float) -> int:

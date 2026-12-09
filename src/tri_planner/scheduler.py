@@ -1055,11 +1055,12 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
     if before.hard or before.long:
         model.add(open_rehearsal(0) == 0)
     for day in range(6):
-        rehearsal = open_rehearsal(day + 1)
-        for i in by_day.get(day, []):
-            o = options[i]
-            if o.session.id not in req.locked and (o.session.long or (o.session.endurance and o.session.hard)):
-                model.add(x[i] + rehearsal <= 1)
+        # A day holds at most one long and one hard session: two at most, none with the rehearsal the next day.
+        tiring = on_day(
+            day,
+            lambda o: o.session.id not in req.locked and (o.session.long or (o.session.endurance and o.session.hard)),
+        )
+        model.add(tiring + 2 * open_rehearsal(day + 1) <= 2)
 
     _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, on_day, objective)
     _test_day_strength(req, model, options, x, by_day)
