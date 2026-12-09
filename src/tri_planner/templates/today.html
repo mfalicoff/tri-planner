@@ -85,7 +85,7 @@
   <section class="card hero-rest" aria-labelledby="rest-title">
     <span class="light"><i class="i i-rest" aria-hidden="true"></i></span>
     <h2 id="rest-title">Nothing planned</h2>
-    <p class="muted" style="margin-top: var(--s2)">{% if today < first_day %}Training starts on {{ first_day.strftime("%A, %B") }} {{ first_day.day }}.{% else %}The plan ended with the race on {{ race_date.strftime("%B") }} {{ race_date.day }}.{% endif %}</p>
+    <p class="muted" style="margin-top: var(--s2)">{% if today < first_day %}Training starts on {{ first_day.strftime("%A, %B") }} {{ first_day.day }}.{% else %}The plan ended with the race on {{ race_date.strftime("%B") }} {{ race_date.day }}. <a href="/settings#race">Set your next race</a> to start a new season.{% endif %}</p>
   </section>
   {% elif rest %}
   <section class="card hero-rest" aria-labelledby="rest-title">

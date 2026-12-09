@@ -9,7 +9,9 @@ rule doesn't act again for that week.
 - **Missed session**: a key session with no matching activity by the end of its day moves to the first open window
   that fits; a hard one never onto the long-session day, a red readiness day or the day after one. If none fits,
   it stays missed (dropped).
-- **Low readiness**: red today, or yellow or red ``yellow_days`` days running, makes today's hard sessions easy.
+- **Low readiness**: red today, or yellow or red ``yellow_days`` days running, makes today's hard sessions easy. A
+  threshold test is postponed instead: to a later open day of its week, never after red readiness, or, when none
+  fits, into next week in place of its sport's hard session (`carried_tests`).
 - **Deep fatigue**: form under ``form_floor`` cuts next week's hours by ``fatigue_cut_percent``.
 - **Fast ramp**: fitness up more than ``ramp_per_week`` in 7 days holds next week at this week's hours.
 - **Under-fuelling**: more than ``low_balance_kcal`` under expenditure on ``low_days`` of the days logged in the last 7
@@ -134,9 +136,43 @@ def low_readiness(
     for p in schedule.placements:
         if p.day != day or not (p.session.endurance and p.session.hard) or actuals.session(p).done:
             continue
-        change = _session_change(Rule.READINESS, ChangeKind.EASIER, p, reason)
+        # Easing a test off would lose it: it waits for a better day instead.
+        kind = ChangeKind.POSTPONE if p.session.test else ChangeKind.EASIER
+        change = _session_change(Rule.READINESS, kind, p, reason)
         if edits.change(change.key) is None:
             actions.append(Action(week.start, change))
+    return actions
+
+
+# Phases a test postponed past the end of its week can go into: not Peak, the taper or race week, which keep fresh
+# for the race.
+CARRY_PHASES = ("Prep", "Base", "Build")
+
+
+def carried_tests(
+    week: Week, schedule: Schedule, edits: WeekEdits, next_week: Week | None, next_edits: WeekEdits | None
+) -> list[Action]:
+    """A test postponed for low readiness that no later day of its week fits (dropped) goes into next week, in place
+    of its sport's hard session, unless next week tests anyway or keeps fresh for the race (`CARRY_PHASES`)."""
+    if next_week is None or next_edits is None or next_week.test or next_week.race_week:
+        return []
+    if next_week.phase.value not in CARRY_PHASES:
+        return []
+    dropped = {s.id: s for s in schedule.dropped if s.test}
+    actions = []
+    for c in edits.active(ChangeKind.POSTPONE):
+        s = dropped.get(c.session or "")
+        if s is None:
+            continue
+        change = Change(
+            rule=Rule.READINESS,
+            kind=ChangeKind.TEST,
+            reason=f"Readiness was low on {_day(week.start, c.weekday or 0)}, and no later day last week fit it.",
+            sport=s.sport.value,
+            was=_lower(s.name),
+        )
+        if next_edits.change(change.key) is None and all(a.change.key != change.key for a in actions):
+            actions.append(Action(next_week.start, change))
     return actions
 
 
@@ -200,6 +236,7 @@ def evaluate(
     return [
         *missed_sessions(week, schedule, actuals, edits),
         *low_readiness(week, schedule, actuals, edits, signals, t),
+        *carried_tests(week, schedule, edits, next_week, next_edits),
         *deep_fatigue(next_week, next_edits, signals, t),
         *fast_ramp(this_week, next_week, next_edits, signals, t),
         *under_fuelling(this_week, next_week, next_edits, signals),
@@ -282,10 +319,18 @@ def _join(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
-def rows(week: Week, schedule: Schedule, edits: WeekEdits, weather_icon, strength_fixed: bool = False) -> list[Row]:
+def rows(
+    week: Week,
+    schedule: Schedule,
+    edits: WeekEdits,
+    weather_icon,
+    strength_fixed: bool = False,
+    later: dict[str, str] | None = None,
+) -> list[Row]:
     """Every change the app made to the week that still stands, each with its reason: sessions made easier, then
     weather moves, then the rest (as the Week design lists them, strength changed for a threshold test among them),
-    the week's hours last (`hours_rows`)."""
+    the week's hours last (`hours_rows`). ``later`` says where each test postponed past the end of the week went, by
+    session ("to next week", `postponed_later`)."""
     week_start = week.start
     easier: list[Row] = []
     # The commute days the athlete skipped, and the sessions the weather took off the commute, come first.
@@ -300,9 +345,27 @@ def rows(week: Week, schedule: Schedule, edits: WeekEdits, weather_icon, strengt
     first = [weather_row(p) for p in moved if p.was_legs]
     out = [weather_row(p) for p in moved if not p.was_legs]
     placed = {p.session.id: p for p in schedule.placements}
+    dropped = {s.id: s for s in schedule.dropped}
+    postponed = _postponed(edits)
     for c in edits.active():
         p = placed.get(c.session) if c.session else None
-        if c.kind is ChangeKind.EASIER and p is not None and c.weekday is not None:
+        if c.kind is ChangeKind.POSTPONE and c.session in postponed:
+            began, last = postponed.pop(c.session)
+            day = _day(week_start, began.weekday or 0)
+            if p is not None:
+                where = f"{_day(week_start, p.day)} {format_clock(p.start)}"
+                what = f"{day}: {_lower(p.session.name)} postponed to {where}"
+                out.append(Row("refresh", what, last.reason, last.key))
+            elif (s := dropped.get(c.session or "")) is not None:
+                where = (later or {}).get(s.id, "")
+                what = f"{day}: {_lower(s.name)} postponed{' ' + where if where else ''}"
+                out.append(Row("refresh", what, f"{last.reason} {POSTPONED_OUT}", None))
+        elif c.kind is ChangeKind.TEST:
+            p = next((q for q in schedule.placements if q.session.test and q.session.sport.value == c.sport), None)
+            if p is not None:
+                what = f"{_day(week_start, p.day)}: {_lower(p.session.name)}, postponed from last week"
+                out.append(Row("refresh", what, c.reason, c.key))
+        elif c.kind is ChangeKind.EASIER and p is not None and c.weekday is not None:
             was = (c.was or "").split(" (")[0]
             now = _lower(p.session.name)
             what = f"{_day(week_start, c.weekday)}: {was} became {'an' if now[:1] in 'aeiou' else 'a'} {now}"
@@ -320,6 +383,47 @@ def rows(week: Week, schedule: Schedule, edits: WeekEdits, weather_icon, strengt
                 out.append(Row("refresh", f"{_day(week_start, c.weekday)}: {name} moved to {where}", c.reason, c.key))
     out += muscle_rows(week_start, schedule, strength_fixed)
     return skipped + first + easier + out + hours_rows(week, edits)
+
+
+# Why a postponed test left its week.
+POSTPONED_OUT = "No later day this week fits it on fresh legs."
+
+
+def _postponed(edits: WeekEdits) -> dict[str, tuple[Change, Change]]:
+    """Each test postponed for low readiness: the first postponement (its planned day) and the latest (its reason,
+    and the one Undo takes back), by session."""
+    out: dict[str, tuple[Change, Change]] = {}
+    for c in edits.active(ChangeKind.POSTPONE):
+        if c.session is None:
+            continue
+        first = out[c.session][0] if c.session in out else c
+        out[c.session] = (first, c)
+    return out
+
+
+def postponed_later(
+    week: Week, schedule: Schedule, edits: WeekEdits, weeks: list[Week], next_edits: WeekEdits | None
+) -> dict[str, str]:
+    """Where each test postponed past the end of ``week`` went, by session, for its row: "to next week" (carried,
+    `carried_tests`), "to next week's tests", "to the test week, week 8", or "with no test week left before the
+    race"."""
+    out: dict[str, str] = {}
+    later = [w for w in weeks if w.index > week.index]
+    following = later[0] if later else None
+    test_week = next((w for w in later if w.test), None)
+    for s in schedule.dropped:
+        if not s.test or s.id not in {c.session for c in edits.active(ChangeKind.POSTPONE)}:
+            continue
+        carried = next_edits is not None and any(c.sport == s.sport.value for c in next_edits.active(ChangeKind.TEST))
+        if carried:
+            out[s.id] = "to next week"
+        elif test_week is not None and test_week is following:
+            out[s.id] = "to next week's tests"
+        elif test_week is not None:
+            out[s.id] = f"to the test week, week {test_week.number}"
+        else:
+            out[s.id] = "with no test week left before the race"
+    return out
 
 
 def muscle_rows(week_start: date, schedule: Schedule, strength_fixed: bool = False) -> list[Row]:
