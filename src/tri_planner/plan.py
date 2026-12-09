@@ -74,6 +74,10 @@ class Session:
     # Why the plan changed this session's length before scheduling: another session of its sport, too short to be
     # worth doing, went into it (`races.fit_sport`). A line under Trade-offs.
     trade_off: str = ""
+    # The length a key session's hard work is sized for, when easy minutes from a dropped session were folded into it
+    # (`races.fit_sport`): the workout holds that session's work and the extra minutes go to its warm-up and
+    # cool-down (`workouts.workout`). 0: sized for its minutes.
+    work: int = 0
     # A test-day version of a strength session (`planner.strength_versions`): the muscles it trained instead ("full
     # body"). A row under "Changes the app made", with Undo.
     switched_from: str = ""
