@@ -1,0 +1,24 @@
+import os, re
+def save(section, fill, label):
+    p.goto("/settings"); p.wait_for_load_state("networkidle")
+    fill()
+    sec = p.locator(f"section#{section}")
+    _, t = timed(lambda: (sec.get_by_role("button", name="Save").click(), p.wait_for_load_state("networkidle")))
+    msg = [m.inner_text() for m in p.locator(".flash, .notice, [role=status]").all() if m.is_visible()]
+    print(f"{label}: {t}s {errors(p)} {msg} {p.url.split('?')[-1]}")
+def chk(v, on):
+    b = p.locator(f"input[name=weaker][value={v}]")
+    if b.is_checked() != on: p.locator(f"label:has(input[name=weaker][value={v}])").click()
+UP = os.environ.get("QA_DIR_") != "down"
+if UP:
+    save("training", lambda: (p.locator("[name=min_hours]").fill("20"), p.locator("[name=max_hours]").fill("24"), chk("swim", True), chk("run", True)), "hours 20-24, all weaker")
+    save("strength", lambda: (p.locator("[name=strength_sessions]").fill("3"), p.get_by_text("Upper / lower").click()), "3 strength upper/lower")
+    save("race", lambda: (p.get_by_text("Olympic", exact=True).click(),), "Olympic")
+    save("location", lambda: (p.locator("label:has(input[name=distance_unit][value=mi])").click(), p.locator("label:has(input[name=temperature_unit][value=f])").click(), p.locator("label:has(input[name=week_start][value=sunday])").click()), "miles, F, Sunday")
+    save("routine", lambda: (p.locator("[name=rt_wd_0_start]").fill("5:00"), p.locator("[name=rt_we_0_end]").fill("13:00")), "windows wider")
+else:
+    if not os.environ.get("QA_SKIP_ROUTINE"): save("routine", lambda: (p.locator("[name=rt_wd_0_start]").fill("6:00"), p.locator("[name=rt_we_0_end]").fill("11:00")), "windows back")
+    save("location", lambda: (p.locator("label:has(input[name=distance_unit][value=km])").click(), p.locator("label:has(input[name=temperature_unit][value=c])").click(), p.locator("label:has(input[name=week_start][value=monday])").click()), "km, C, Monday")
+    save("race", lambda: (p.get_by_text("Sprint", exact=True).click(),), "Sprint")
+    save("strength", lambda: (p.locator("[name=strength_sessions]").fill("1"), p.get_by_text("Full body").click()), "1 strength full body")
+    save("training", lambda: (p.locator("[name=min_hours]").fill("3"), p.locator("[name=max_hours]").fill("4"), chk("swim", False), chk("run", False)), "hours 3-4, bike weaker")

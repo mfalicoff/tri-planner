@@ -1,0 +1,8 @@
+import os
+p.goto("/settings#location"); p.wait_for_load_state("networkidle")
+p.locator("input[name=place]").fill(os.environ["QA_TOWN"])
+sec = p.locator("section#location")
+_, t = timed(lambda: (sec.get_by_role("button", name="Save").click(), p.wait_for_load_state("networkidle")))
+print("MOVE>>", t, errors(p), [m.inner_text() for m in p.locator(".flash, .notice, [role=status]").all() if m.is_visible()])
+print("TZ>>", p.locator("#tz").input_value(), text(p, "section#location")[:300].replace("\n", " | "))
+p.goto("/today"); p.wait_for_load_state("networkidle")

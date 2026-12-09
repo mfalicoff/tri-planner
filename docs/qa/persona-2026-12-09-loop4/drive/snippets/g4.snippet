@@ -1,0 +1,6 @@
+for n, v in [("rt_wd_0_start","6:00"),("rt_wd_0_end","7:30"),("rt_wd_1_start","18:30"),("rt_wd_1_end","21:00"),
+             ("rt_we_0_start","7:00"),("rt_we_0_end","11:00"),("rt_we_1_start","16:00"),("rt_we_1_end","18:00")]:
+    p.locator(f"[name={n}]").fill(v)
+p.locator("[name=max_sessions_per_day]").fill("2")
+nxt(p)
+print(errors(p))

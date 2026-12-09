@@ -1,0 +1,8 @@
+ed = p.locator("form.win-editor:visible").first
+st = lambda: p.evaluate("""() => [...document.querySelectorAll('form.win-editor input[name$=_removed]')].filter(e=>e.closest('form').offsetParent).map(e=>e.name+'='+e.checked).join(' ')""")
+for r in [r for r in ed.get_by_text("Restore", exact=True).all() if r.is_visible()]:
+    r.click(); p.wait_for_timeout(200)
+print("after", st())
+t = ed.inner_text(); print(t[t.find("WINDOWS"):][:400])
+ed.get_by_role("button", name="Save for this week").click(); p.wait_for_load_state("networkidle")
+print(errors(p))

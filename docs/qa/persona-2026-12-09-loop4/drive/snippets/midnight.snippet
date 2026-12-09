@@ -1,0 +1,17 @@
+import re, time as T
+print("TODAY>>", text(p)[:500])
+a = p.locator("main a:visible", has_text="Threshold intervals").first
+a.click(); p.wait_for_load_state("networkidle")
+print("SESSION URL", p.url)
+t = text(p); i = t.find("Log"); print("LOGPART", re.sub(r"\n+", " | ", t[max(0, i-300):i+300]))
+lg = p.get_by_text("Log this session")
+if lg.count(): lg.first.click(); p.wait_for_timeout(300)
+f = p.locator("form.log-form:visible").first
+f.locator("input[name=minutes]").fill("35")
+f.locator("label.chip", has_text="7").first.click()
+print("waiting past midnight; server says", p.evaluate("Date()"))
+T.sleep(25)
+f.get_by_role("button", name="Save").click(); p.wait_for_load_state("networkidle")
+print("AFTER URL", p.url, errors(p))
+print(re.sub(r"\n+", " | ", text(p)[:600]))
+p.goto("/today"); p.wait_for_load_state("networkidle")

@@ -1,0 +1,13 @@
+import os, re
+a = p.locator("main a:visible", has_text=os.environ["QA_SESSION"]).first
+a.click(); p.wait_for_load_state("networkidle")
+lg = p.get_by_text("Log this session")
+if lg.count() and lg.first.is_visible(): lg.first.click(); p.wait_for_timeout(300)
+f = p.locator("form.log-form:visible").first
+how = os.environ.get("QA_HOW", "done")
+f.locator("label", has_text="Skipped" if how == "skipped" else "Done").first.click()
+if how == "done":
+    f.locator("input[name=minutes]").fill(os.environ.get("QA_MIN", "60"))
+    f.locator("label.chip", has_text=os.environ.get("QA_EFF", "5")).first.click()
+f.get_by_role("button", name="Save").click(); p.wait_for_load_state("networkidle")
+print("LOGGED", errors(p), re.sub(r"\n+", " | ", text(p)[:500]))

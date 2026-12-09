@@ -1,0 +1,6 @@
+import os
+lo, hi, sf = os.environ["QA_HRS"].split(",")
+p.locator("[name=min_hours]").fill(lo); p.locator("[name=max_hours]").fill(hi)
+p.locator("[name=starting_hours_override]").fill(sf)
+_, t = timed(lambda: (p.locator("section#training").get_by_role("button", name="Save").click(), p.wait_for_load_state("networkidle")))
+print("SAVE>>", t, errors(p))

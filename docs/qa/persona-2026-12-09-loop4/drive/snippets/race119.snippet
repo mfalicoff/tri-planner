@@ -1,0 +1,8 @@
+import os, re
+p.goto("/settings"); p.wait_for_load_state("networkidle")
+p.locator(f"label:has(input[name=race_type][value={os.environ['QA_RT']}])").click()
+p.locator("[name=race_date]").fill(os.environ["QA_RD"])
+_, t = timed(lambda: (p.locator("section#race").get_by_role("button", name="Save").click(), p.wait_for_load_state("networkidle")))
+print("SAVE>>", t, errors(p), [m.inner_text() for m in p.locator(".flash, .notice, [role=status]").all() if m.is_visible()])
+p.goto("/season"); p.wait_for_load_state("networkidle")
+t = text(p); i = t.find("Phases"); print("PHASES>>", re.sub(r"\n+", " | ", t[i:i+500]))
