@@ -698,10 +698,14 @@ class WeatherThresholds(BaseModel):
     wind_kmh: float = 40.0
     snow_cm_per_hour: float = 2.0
     wind_chill_c: float = -25.0
+    # Heat: the forecast's "feels like" temperature from this (docs/training-science.md, Heat). An outdoor session in
+    # those hours goes to cooler ones or indoors; a threshold test weighs it double (`scheduler.TEST_WEATHER`).
+    heat_feels_c: float = 32.0
     rain_penalty: int = 3
     storm_penalty: int = 5
     snow_penalty: int = 6
     freezing_rain_penalty: int = 8
+    heat_penalty: int = 5
 
 
 class ReadinessThresholds(BaseModel):

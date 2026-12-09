@@ -59,6 +59,7 @@ REST = CarbBand("rest", 3, 5, "Rest or under 1 h easy")
 MODERATE = CarbBand("moderate", 5, 7, "About 1 h of training")
 HIGH = CarbBand("high", 6, 10, "1–4 h of training")
 VERY_HIGH = CarbBand("very-high", 8, 12, "Over 4 h, or around a long session of 2.5 h or more")
+LOADING = CarbBand("loading", 10, 12, "Carbohydrate loading, the 2 days before a race over 90 min")
 
 # A day with less than this, all easy, is a rest-day band; up to MODERATE_MAX_MINUTES it is "about 1 h".
 REST_MAX_MINUTES = 60
@@ -69,6 +70,12 @@ VERY_HIGH_MIN_MINUTES = 240
 # stand keeps 8-12 g/kg for very high loads; loading up ahead of a session matters for efforts well past 90 minutes.
 # A shorter "long" session (early in the season) counts by its minutes and intensity like any other.
 LONG_DAY_MIN_MINUTES = 150
+# The race counts as the day's session, by its expected duration (the goal time, or the estimate). One over
+# LOADING_FROM_MINUTES has carbohydrate loading the LOADING_DAYS days before it (10–12 g/kg for 36–48 h), and a
+# pre-race meal of PRE_RACE_G_PER_KG 1–4 h before the start.
+LOADING_FROM_MINUTES = 90
+LOADING_DAYS = 2
+PRE_RACE_G_PER_KG = (1, 4)
 
 # The under-fuelling rule raises the bottom of the day's band by this much, never past its top: a little more, not a
 # jump to the band's ceiling. About 300 kcal a day at 75 kg, within the 300–600 kcal the IOC REDs consensus suggests.
@@ -95,6 +102,12 @@ MAX_LOSS_SHARE = 0.02
 # what sweat loses over hours; it doesn't make overdrinking safe, so the fluid range stays the limit.
 SODIUM_FROM_MINUTES = 120
 SODIUM_MG_PER_HOUR = (300, 600)
+# Heat (an hour of the session feels as hot as the heat limit in Settings): sweat runs 1.0–1.5 L an hour, so the
+# starting range rises, still under the sweat rate; sodium from an hour, at 0.5–0.7 g per litre drunk. A personal
+# range from a sweat test stays the limit.
+HOT_FLUID_ML_PER_HOUR = (600, 1000)
+HOT_SODIUM_FROM_MINUTES = 60
+HOT_SODIUM_MG_PER_HOUR = (300, 700)
 
 # Energy: a resting estimate when no source sends expenditure. With a body-fat percentage, Cunningham's equation
 # (500 + 22 kcal per kg of fat-free mass); without, about 24 kcal per kg of body weight. Times DAILY_LIVING for
@@ -143,6 +156,7 @@ class Training:
     minutes: int
     intensity: Intensity
     long: bool = False
+    race: bool = False
 
 
 @dataclass(frozen=True)
@@ -152,11 +166,12 @@ class DayTargets:
     weight_kg: float
     carbs_g: tuple[int, int]
     protein_g: tuple[int, int]
-    long_day: bool  # the day before or the day of a long session or brick of LONG_DAY_MIN_MINUTES or more
+    long_day: bool  # the day before or the day of a long session or brick of LONG_DAY_MIN_MINUTES or more, or the race
     reason: str  # why the band is what it is, for a note under the targets
     during_g: tuple[int, int] | None  # carbohydrate during today's sessions, part of carbs_g
     # The under-fuelling rule raised the bottom of the day's carbohydrate range (``raised_carbs``).
     raised: bool = False
+    race_day: bool = False  # the race is today
 
     @property
     def carbs_g_per_kg(self) -> tuple[float, float]:
@@ -165,6 +180,13 @@ class DayTargets:
     @property
     def carbs_per_kg(self) -> str:
         return f"{span(self.carbs_g_per_kg, '%g')} g per kg"
+
+    @property
+    def badge(self) -> str:
+        """Today's Fuelling card badge on a long day: "Race day", "Carbohydrate loading" or "Long-session day"."""
+        if self.race_day:
+            return "Race day"
+        return "Carbohydrate loading" if self.band is LOADING else "Long-session day"
 
     @property
     def protein_per_kg(self) -> str:
@@ -206,15 +228,34 @@ def training_by_day(schedules: Iterable[Schedule]) -> dict[date, list[Training]]
                 )
             )
         for f in s.fixed:
-            if f.kind is FixedKind.ACTIVITY and f.minutes:
+            on = s.week_start + timedelta(days=f.day)
+            if f.kind is FixedKind.RACE and f.minutes:
+                # The race is the day's session, by its expected duration: a long, hard one.
+                days[on].append(Training(f.label, "race", f.minutes, Intensity.HARD, long=True, race=True))
+            elif f.kind is FixedKind.ACTIVITY and f.minutes:
                 intensity = Intensity(f.intensity.value) if f.intensity else Intensity.MODERATE
-                days[s.week_start + timedelta(days=f.day)].append(Training(f.label, "other", f.minutes, intensity))
+                days[on].append(Training(f.label, "other", f.minutes, intensity))
     return days
 
 
 def raises_carbs(t: Training) -> bool:
     """A long session or brick long enough to raise the day before and its own day to the top band."""
     return t.long and t.minutes >= LONG_DAY_MIN_MINUTES
+
+
+def loads_for(t: Training) -> bool:
+    """A race long enough for carbohydrate loading the days before it."""
+    return t.race and t.minutes > LOADING_FROM_MINUTES
+
+
+def _loading_race(training: Mapping[date, list[Training]], day: date) -> tuple[date, Training] | None:
+    """The race in the next ``LOADING_DAYS`` days that ``day`` loads for."""
+    for ahead in range(1, LOADING_DAYS + 1):
+        on = day + timedelta(days=ahead)
+        race = next((t for t in training.get(on, []) if loads_for(t)), None)
+        if race is not None:
+            return on, race
+    return None
 
 
 def carb_band(today: list[Training], tomorrow: list[Training]) -> CarbBand:
@@ -249,7 +290,22 @@ def day_targets(
     long_today = next((t for t in today if raises_carbs(t)), None)
     long_tomorrow = next((t for t in tomorrow if raises_carbs(t)), None)
     long_day = long_today is not None or long_tomorrow is not None
-    if long_today:
+    race_today = next((t for t in today if t.race), None)
+    loading = _loading_race(training, day) if race_today is None else None
+    if loading is not None:
+        band, long_day = LOADING, True
+        on, _ = loading
+        when = "tomorrow" if on == day + timedelta(days=1) else on.strftime("%A")
+        reason = (
+            f"Carbohydrate loading for {when}'s race: {band.low:g}–{band.high:g} g per kg "
+            f"in the {LOADING_DAYS} days before it."
+        )
+    elif race_today is not None:
+        long_day = long_day or race_today.minutes > LOADING_FROM_MINUTES
+        reason = (
+            f"Race day: {span(PRE_RACE_G_PER_KG, '%g')} g per kg 1–4 h before the start, then fuel during the race."
+        )
+    elif long_today:
         reason = f"Today's {_long_name(long_today)} raises carbohydrate to {band.low:g}–{band.high:g} g per kg."
     elif long_tomorrow:
         reason = (
@@ -273,7 +329,13 @@ def day_targets(
         reason=reason,
         during_g=(sum(g[0] for g in during_g), sum(g[1] for g in during_g)) if during_g else None,
         raised=raised,
+        race_day=race_today is not None,
     )
+
+
+def pre_race_g(weight_kg: float) -> tuple[int, int]:
+    """The pre-race meal's carbohydrate, 1–4 h before the start."""
+    return grams(PRE_RACE_G_PER_KG, weight_kg)
 
 
 def raised_weeks(store: Store) -> set[date]:
@@ -313,6 +375,7 @@ class SessionFuelling:
     fluid_ml_per_hour: tuple[int, int]
     personal_fluid: bool  # from the athlete's sweat test
     sodium_mg_per_hour: tuple[int, int] | None = None  # None: the session is too short to need it
+    hot: bool = False  # an hour of it feels as hot as the heat limit: more to drink, sodium from an hour
 
     @property
     def sodium(self) -> str:
@@ -326,8 +389,15 @@ class SessionFuelling:
 
     @property
     def card(self) -> bool:
-        """Whether Session details shows its Fuelling card (sessions over 90 minutes)."""
-        return self.minutes > FUELLING_CARD_MINUTES
+        """Whether Session details shows its Fuelling card: sessions over 90 minutes, and in heat from an hour."""
+        return self.minutes > FUELLING_CARD_MINUTES or (self.hot and self.minutes >= HOT_SODIUM_FROM_MINUTES)
+
+    @property
+    def heat(self) -> str:
+        """ " It's hot: drink from the start, and expect to go slower at the same effort." """
+        if not self.hot:
+            return ""
+        return " It's hot: drink from the start, and expect to go slower at the same effort."
 
     @property
     def summary(self) -> str:
@@ -341,12 +411,12 @@ class SessionFuelling:
         sweat = ", from your sweat test" if self.personal_fluid else ""
         drink = f"drink about {span(self.fluid_ml_per_hour)} ml an hour{sweat}"
         if self.carbs_per_hour_g is None:
-            return f"Water is enough; {drink}."
+            return f"Water is enough; {drink}.{self.sodium}{self.heat}"
         mix = " Above 60 g an hour, use a glucose and fructose mix." if self.carbs_per_hour_g[1] > 60 else ""
         return (
             f"{self.summary}, {span(self.carbs_total_g or (0, 0))} g in all. "
             f"Start in the first {START_FUELLING_BY_MINUTES} minutes "
-            f"and {drink}.{mix}{self.sodium}"
+            f"and {drink}.{mix}{self.sodium}{self.heat}"
         )
 
     @property
@@ -366,10 +436,12 @@ class SessionFuelling:
         return f"Start in the first {START_FUELLING_BY_MINUTES} minutes and keep drinking, {drink}."
 
 
-def fluid_range(minutes: int, weight_kg: float | None, settings: Settings | None) -> tuple[tuple[int, int], bool]:
+def fluid_range(
+    minutes: int, weight_kg: float | None, settings: Settings | None, hot: bool = False
+) -> tuple[tuple[int, int], bool]:
     test = settings.sweat_test if settings else None
     if test is None or weight_kg is None or minutes <= 0:
-        return FLUID_ML_PER_HOUR, False
+        return (HOT_FLUID_ML_PER_HOUR if hot else FLUID_ML_PER_HOUR), False
     sweat = test.litres_per_hour * 1000
     hours = minutes / 60
     # Drink enough that the session's loss stays under 2% of body weight, and no more than is sweated.
@@ -379,15 +451,21 @@ def fluid_range(minutes: int, weight_kg: float | None, settings: Settings | None
     return (min(low, high), high), True
 
 
-def session_fuelling(minutes: int, weight_kg: float | None = None, settings: Settings | None = None) -> SessionFuelling:
-    fluid, personal = fluid_range(minutes, weight_kg, settings)
+def session_fuelling(
+    minutes: int, weight_kg: float | None = None, settings: Settings | None = None, hot: bool = False
+) -> SessionFuelling:
+    """Fuelling during a session of ``minutes``; ``hot`` when an hour of it feels as hot as the heat limit."""
+    fluid, personal = fluid_range(minutes, weight_kg, settings, hot)
+    if hot and minutes >= HOT_SODIUM_FROM_MINUTES:
+        sodium = HOT_SODIUM_MG_PER_HOUR
+    else:
+        sodium = SODIUM_MG_PER_HOUR if minutes > SODIUM_FROM_MINUTES else None
     if minutes < WATER_ONLY_MINUTES:
-        return SessionFuelling(minutes, None, None, fluid, personal)
+        return SessionFuelling(minutes, None, None, fluid, personal, sodium, hot)
     per_hour = LONG_CARBS_PER_HOUR if minutes > LONG_CARBS_FROM_MINUTES else CARBS_PER_HOUR
     hours = minutes / 60
     total = (_round(per_hour[0] * hours), _round(per_hour[1] * hours))
-    sodium = SODIUM_MG_PER_HOUR if minutes > SODIUM_FROM_MINUTES else None
-    return SessionFuelling(minutes, per_hour, total, fluid, personal, sodium)
+    return SessionFuelling(minutes, per_hour, total, fluid, personal, sodium, hot)
 
 
 def workout_note(minutes: int, weight_kg: float | None = None, settings: Settings | None = None) -> str:
@@ -908,7 +986,8 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
         if per_kg:
             # The days logged that have a target, as in the daily table below: the two agree on whether there is one.
             bands = [targets[d].band for d in carbs if d in targets]
-            usual = [b for b in bands if b is not VERY_HIGH]
+            # Long days and the race's loading days are said apart from the usual target.
+            usual = [b for b in bands if b not in (VERY_HIGH, LOADING)]
             note = "No target on the days logged"
             if usual:
                 common = max(set(usual), key=usual.count)
@@ -916,7 +995,8 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
                 if VERY_HIGH in bands:
                     note += f", {VERY_HIGH.low:g}–{VERY_HIGH.high:g} long days"
             elif bands:
-                note = f"Target {VERY_HIGH.low:g}–{VERY_HIGH.high:g}"
+                top = VERY_HIGH if VERY_HIGH in bands else LOADING
+                note = f"Target {top.low:g}–{top.high:g}"
             p.stats.append(
                 {"label": "Carbohydrate", "value": f"{sum(per_kg) / len(per_kg):.1f}", "unit": "g/kg", "note": note}
             )

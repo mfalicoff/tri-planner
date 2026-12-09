@@ -302,14 +302,18 @@ def test_weather_thresholds_show_in_the_athletes_units_and_stay_metric(geo_clien
     r = geo_client.get("/settings")
     assert "Wind over (mph)" in r.text and 'value="24.85"' in r.text  # 40 km/h
     assert "Wind chill below (°F)" in r.text and 'value="-13"' in r.text  # -25 °C
+    assert "Heat: feels like over (°F)" in r.text and 'value="89.6"' in r.text  # 32 °C
     form = _settings_form(geo_client)
-    form.update({"wx_wind_kmh": "24.85", "wx_wind_chill_c": "14", "wx_rain_mm_per_hour": "0.1"})
+    form.update(
+        {"wx_wind_kmh": "24.85", "wx_wind_chill_c": "14", "wx_rain_mm_per_hour": "0.1", "wx_heat_feels_c": "95"}
+    )
     r = geo_client.post("/settings", data=form)
     assert "Saved." in r.text
     w = store.settings().weather
     assert w.wind_kmh == 40.0  # unchanged field keeps its exact value
     assert w.wind_chill_c == pytest.approx(-10.0)
     assert w.rain_mm_per_hour == pytest.approx(2.54)
+    assert w.heat_feels_c == pytest.approx(35.0)
 
 
 def test_today_follows_the_athletes_time_zone(tmp_path):

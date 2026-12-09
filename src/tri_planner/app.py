@@ -2257,10 +2257,12 @@ WEATHER_LABELS = {
     "wind_kmh": "Wind over (km/h)",
     "snow_cm_per_hour": "Snowfall over (cm per hour)",
     "wind_chill_c": "Wind chill below (°C)",
+    "heat_feels_c": "Heat: feels like over (°C)",
     "rain_penalty": "Penalty: rain",
     "storm_penalty": "Penalty: thunderstorm or strong wind",
     "snow_penalty": "Penalty: heavy snow or extreme cold",
     "freezing_rain_penalty": "Penalty: freezing rain",
+    "heat_penalty": "Penalty: heat",
 }
 
 # Weather thresholds are stored in metric. In miles they show in mph and inches, in °F as °F.
@@ -2269,7 +2271,7 @@ IMPERIAL_WEATHER_LABELS = {
     "wind_kmh": "Wind over (mph)",
     "snow_cm_per_hour": "Snowfall over (inches per hour)",
 }
-FAHRENHEIT_WEATHER_LABELS = {"wind_chill_c": "Wind chill below (°F)"}
+FAHRENHEIT_WEATHER_LABELS = {"wind_chill_c": "Wind chill below (°F)", "heat_feels_c": "Heat: feels like over (°F)"}
 KM_PER_MILE = 1.609344
 MM_PER_INCH = 25.4
 
@@ -2292,7 +2294,7 @@ def _weather_converters(settings: Settings, key: str) -> tuple[Callable[[float],
         return (lambda v: v / MM_PER_INCH), (lambda v: v * MM_PER_INCH)
     if key == "snow_cm_per_hour" and miles:
         return (lambda v: v * 10 / MM_PER_INCH), (lambda v: v * MM_PER_INCH / 10)
-    if key == "wind_chill_c" and settings.temperature_unit is TemperatureUnit.FAHRENHEIT:
+    if key in ("wind_chill_c", "heat_feels_c") and settings.temperature_unit is TemperatureUnit.FAHRENHEIT:
         return (lambda v: v * 9 / 5 + 32), (lambda v: (v - 32) * 5 / 9)
     return (lambda v: v), (lambda v: v)
 

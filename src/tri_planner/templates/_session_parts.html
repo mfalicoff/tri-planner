@@ -22,6 +22,11 @@
     {% if not when and (e.hard or e.moderate or e.legs) %}
     <div class="session-tags">{% if e.hard %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>{% elif e.moderate %}<span class="badge badge-moderate">Moderate</span>{% endif %}{% if e.legs %}<span class="badge">Loads legs</span>{% endif %}</div>
     {% endif %}
+    {#- The race on its day: fuelling during it in Today's fuel box, and the forecast for its hours. #}
+    {% if not when and e.fuel and not e.result.done %}
+    <div class="target-box fuel-box"><i class="i i-fuel" aria-hidden="true"></i><span><strong>Fuel during: {{ e.fuel.headline[0]|lower ~ e.fuel.headline[1:] if e.fuel.carbs_per_hour_g is none else e.fuel.headline }}</strong> {{ e.fuel_line }}</span></div>
+    {% if e.forecast %}<div class="forecast{% if e.forecast.condition %} bad{% endif %}" style="margin-top: var(--s2)"><i class="i i-{{ e.forecast.icon }}" aria-hidden="true"></i><span class="num">{{ e.forecast.line }}</span></div>{% endif %}
+    {% endif %}
   </div>
   {% if e.result.done %}<div class="session-side"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i>Done</span><span class="muted num">{{ duration(e.result.minutes) }}</span></div>{% endif %}
 </div>

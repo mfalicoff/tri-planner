@@ -5,9 +5,10 @@ coordinates go to Open-Meteo: times come back in UTC and are read in the athlete
 location or the coordinates.
 
 Each forecast hour gets a penalty from the weather thresholds in Settings: rain, a thunderstorm or strong
-wind, heavy snow or extreme cold, freezing rain. Days more than 3 days ahead count half, since the forecast is less
-sure. An outdoor session's own hours (its start to its end) take the worst of theirs, and the scheduler weighs that
-penalty against another start time, moving the session or taking it indoors.
+wind, heavy snow or extreme cold, freezing rain, heat (the "feels like" temperature). Days more than 3 days ahead
+count half, since the forecast is less sure. An outdoor session's own hours (its start to its end) take the worst of
+theirs, and the scheduler weighs that penalty against another start time, moving the session or taking it indoors (a
+threshold test weighs it double).
 
 At 6 pm the ``replan`` job re-solves the next 3 days if the forecast for a planned outdoor session crossed a
 threshold since the last solve.
@@ -230,6 +231,7 @@ class Condition(StrEnum):
     SNOW = "snow"
     COLD = "cold"
     FREEZING_RAIN = "freezing_rain"
+    HEAT = "heat"
 
 
 CONDITION_WORDS = {
@@ -239,6 +241,7 @@ CONDITION_WORDS = {
     Condition.SNOW: "Heavy snow",
     Condition.COLD: "Extreme cold",
     Condition.FREEZING_RAIN: "Freezing rain",
+    Condition.HEAT: "Heat",
 }
 
 
@@ -251,6 +254,7 @@ def condition_penalty(settings: Settings, condition: Condition) -> int:
         Condition.SNOW: t.snow_penalty,
         Condition.COLD: t.snow_penalty,
         Condition.FREEZING_RAIN: t.freezing_rain_penalty,
+        Condition.HEAT: t.heat_penalty,
     }[condition]
 
 
@@ -264,6 +268,8 @@ def hour_condition(settings: Settings, h: Hour) -> Condition | None:
         found.append(Condition.SNOW)
     if h.apparent is not None and h.apparent <= t.wind_chill_c:
         found.append(Condition.COLD)
+    if hot(settings, h):
+        found.append(Condition.HEAT)
     if h.code in STORM_CODES:
         found.append(Condition.STORM)
     if h.wind >= t.wind_kmh:
@@ -273,6 +279,17 @@ def hour_condition(settings: Settings, h: Hour) -> Condition | None:
     if not found:
         return None
     return max(found, key=lambda c: condition_penalty(settings, c))
+
+
+def feels(h: Hour) -> float | None:
+    """How hot or cold the hour feels: the "feels like" temperature, or the air's without one."""
+    return h.apparent if h.apparent is not None else h.temperature
+
+
+def hot(settings: Settings, h: Hour) -> bool:
+    """Whether the hour feels at least as hot as the heat limit in Settings."""
+    f = feels(h)
+    return f is not None and f >= settings.weather.heat_feels_c
 
 
 @dataclass(frozen=True)
@@ -399,6 +416,8 @@ def _wind(settings: Settings, kmh: float) -> str:
 
 
 def _icon(code: int, condition: Condition | None) -> str:
+    if condition is Condition.HEAT:
+        return "sun"
     if condition is Condition.WIND:
         return "wind"
     if condition is Condition.STORM or code in STORM_CODES:
@@ -575,11 +594,14 @@ class SessionForecast:
     # What crosses a limit in the session's hours and when, as the week's day header says it:
     # "Freezing rain forecast 8:00–9:00, 0 °C".
     warning: str | None = None
-    temperature: str = ""  # the coldest hour: "0 °C"
+    temperature: str = ""  # the coldest hour: "0 °C"; the hottest on a hot day: "41 °C"
     precipitation: str = ""  # "light snow 30%"; empty with no chance of rain or snow
     icy: bool = False  # freezing rain, snow, or rain at or below freezing: the footing may be icy
     # The evening the re-plan first looks at the day, while a bad forecast is further out than it reaches.
     replan_on: date | None = None
+    # An hour of the session feels as hot as the heat limit: more to drink, and sodium from an hour
+    # (`nutrition.session_fuelling`).
+    hot: bool = False
 
     @property
     def replan_note(self) -> str | None:
@@ -612,7 +634,7 @@ def session_forecast(settings: Settings, forecast: Forecast | None, d: date, win
         return None
     unit = "°F" if settings.temperature_unit is TemperatureUnit.FAHRENHEIT else "°C"
     temps = [h.temperature for h in hours if h.temperature is not None]
-    feels = [h.apparent for h in hours if h.apparent is not None]
+    felt = [h.apparent for h in hours if h.apparent is not None]
     conditions = [c for h in hours if (c := hour_condition(settings, h)) is not None]
     worst = max(conditions, key=lambda c: condition_penalty(settings, c)) if conditions else None
     wind = _wind(settings, max(h.wind for h in hours))
@@ -621,9 +643,12 @@ def session_forecast(settings: Settings, forecast: Forecast | None, d: date, win
     line: list[str] = []
     rows: list[tuple[str, str]] = []
     coldest = precipitation = ""
+    heat = any(hot(settings, h) for h in hours)
+    # The coldest hour, or on a hot day the hottest: what the athlete dresses and drinks for.
+    pick = max if heat else min
     if temps:
-        t = _signed(_temperature(settings, min(temps)))
-        f = _signed(_temperature(settings, min(feels))) if feels else None
+        t = _signed(_temperature(settings, pick(temps)))
+        f = _signed(_temperature(settings, pick(felt))) if felt else None
         coldest = f"{t} {unit}"
         line.append(coldest + (f", feels {f}" if f is not None and f != t else ""))
         rows.append(("Temperature", coldest + (f", feels like {f} {unit}" if f is not None and f != t else "")))
@@ -662,4 +687,5 @@ def session_forecast(settings: Settings, forecast: Forecast | None, d: date, win
         precipitation=precipitation,
         icy=any(_icy(h) for h in hours),
         replan_on=d - timedelta(days=REPLAN_DAYS) if worst is not None and days_out > REPLAN_DAYS else None,
+        hot=heat,
     )
