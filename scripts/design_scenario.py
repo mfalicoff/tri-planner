@@ -31,6 +31,7 @@ from ortools.sat.python import cp_model
 from tri_planner import garmin, health_import, macrofactor, nutrition, readiness, scheduler, send_workouts, weather
 from tri_planner import setup as first_run
 from tri_planner.health_import import NutritionDay
+from tri_planner.load import PLANNED_EFFORT
 from tri_planner.plan import Intensity, Session, Sport, season
 from tri_planner.planner import (
     BODY_WEIGHT,
@@ -66,7 +67,7 @@ from tri_planner.settings import (
     parse_clock,
     parse_ranges,
 )
-from tri_planner.store import Activity, HealthDay, JobRun, Store
+from tri_planner.store import Activity, HealthDay, JobRun, SessionLog, Store
 
 TZ = ZoneInfo("America/Toronto")
 PASSWORD = "design-parity-only"  # signs the capture browser in; the instance is thrown away
@@ -131,6 +132,10 @@ SCENARIOS: dict[str, Scenario] = {
     "sync-failing": Scenario(_at(date(2027, 2, 23), 11, 30)),
     # A new instance: first-run setup, nothing saved yet.
     "setup": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
+    # No data source: the athlete logs by hand. Tuesday 9:10, the morning's swim logged, the run not yet.
+    "logged": Scenario(_at(date(2027, 2, 23), 9, 10)),
+    # The same, with the run logged at 8:02: 35 of 40 minutes at effort 6.
+    "logged-run": Scenario(_at(date(2027, 2, 23), 9, 10)),
 }
 
 
@@ -1177,6 +1182,42 @@ COMMUTE = Commute(
 COMMUTE_VARIANTS = ("commute", "commute-whole", "commute-off")
 
 
+def _logged(store: Store, s: Settings, variant: str) -> None:
+    """No data source, sessions logged by hand (today.html log, session.html log and logged, season.html no-data):
+    Monday's technique swim skipped, Monday's strength and this morning's swim done as planned, and in
+    ``logged-run`` the run at 35 of 40 minutes, effort 6. "Not now" on the sources banner."""
+    from tri_planner import today as today_page
+
+    zone = s.zone()
+    logged_at = _local(WEEK_13 + timedelta(days=1), 7, 5)
+    week, _ = week_13()
+    placed = {p.session.id: p for p in week.placements}
+
+    def log(sid: str, status: str = "done", minutes: int | None = None, effort: int | None = None, at=None):
+        p = placed[sid]
+        day = WEEK_13 + timedelta(days=p.day)
+        store.save_log(
+            SessionLog(
+                WEEK_13,
+                sid,
+                p.session.sport.value,
+                p.session.name,
+                datetime.combine(day, p.start, tzinfo=zone),
+                status,
+                0 if status == "skipped" else minutes or p.total_minutes,
+                None if status == "skipped" else effort or PLANNED_EFFORT[p.session.intensity.value],
+                at or logged_at,
+            )
+        )
+
+    log("swim-1", "skipped", at=_local(WEEK_13, 19, 0))
+    log("strength-1", at=_local(WEEK_13, 19, 0))
+    log("swim-2")
+    if variant == "logged-run":
+        log("run-3", minutes=35, effort=6, at=_local(WEEK_13 + timedelta(days=1), 8, 2))
+    store.set_state(today_page.SOURCES_HINT_DISMISSED, (WEEK_13 - timedelta(days=60)).isoformat())
+
+
 def seed(path: str | Path, variant: str = "base") -> Scenario:
     """A new database at ``path`` for ``variant``. Run it with the clock frozen at the scenario's ``now``."""
     from argon2 import PasswordHasher
@@ -1258,6 +1299,10 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         commute_week(w13, e13, variant)
         store.save_schedule(w13)
         store.save_edits(WEEK_13, e13)
+    if variant in ("logged", "logged-run"):
+        _logged(store, s, variant)
+        store.close()
+        return scenario
 
     for a in _history_activities(store, today):
         store.save_activity(a)

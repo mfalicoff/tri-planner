@@ -390,14 +390,16 @@ def test_season_page_shows_the_load_card(tmp_path):
     assert "Projected race-day fitness" in page and "No activities synced yet" not in page
 
 
-def test_season_page_without_activities_says_how_to_count_them(tmp_path):
+def test_season_page_without_activities_counts_what_is_logged(tmp_path):
     today = date(2027, 1, 20)
     store, _ = synthetic_store(tmp_path, today, with_activities=False)
     store.close()
     client = TestClient(create_app(tmp_path / "t.db", today=lambda: today))
     sign_in(client)
     page = client.get("/season").text
-    assert "No activities synced yet" in page and 'href="/settings#sources"' in page
+    assert "No data source, so this counts the sessions you log on Today" in page
+    assert "Sessions you haven't logged count as planned" in page and 'href="/settings#training"' in page
+    assert "No activities synced yet" not in page
 
 
 # Grade-adjusted pace

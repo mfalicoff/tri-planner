@@ -13,12 +13,13 @@ from datetime import date, datetime, timedelta
 
 from . import commute_view, garmin, health_import, load, macrofactor, nutrition, readiness, weather
 from .load import placement_tss
-from .matching import STEP_DONE, Result, Status, step_completion
+from .matching import LOG_SOURCE, STEP_DONE, Result, Status, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, fixed_week, week_windows
 from .races import race_pace
 from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, minute_of, times_of
 from .service import actuals_for, week_schedule
+from .settings import DAY_FULL as DAY_NAMES_FULL
 from .settings import DAY_NAMES, Direction, Facility, Settings, TimeRange, Window, format_clock, window_at
 from .store import Store
 from .weather import Forecast, SessionForecast, session_forecast
@@ -45,7 +46,12 @@ SPORT_ICONS = {
 }
 LONG_DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 DURING_WHAT = {"bike": "ride", "run": "run", "swim": "swim"}  # "Includes the 180–270 g during the ride."
-SOURCE_LABELS = {"garmin": "From Garmin", "health": "From Apple Health", "macrofactor": "From MacroFactor"}
+SOURCE_LABELS = {
+    "garmin": "From Garmin",
+    "health": "From Apple Health",
+    "macrofactor": "From MacroFactor",
+    LOG_SOURCE: "Logged by you",
+}
 
 
 def duration(minutes: int) -> str:
@@ -127,6 +133,12 @@ class Card:
     part: commute_view.PartView | None = None
     whole: str | None = None
     skip: str | None = None
+    # Logging by hand (docs/design/screens/today.html, log): where the log posts, and the effort "Done as planned"
+    # logs; whether Today asks "Did you do it?" on this card, and whether "Done, but different" is open.
+    log_url: str = ""
+    planned_effort: int = 3
+    asks: bool = False
+    log_open: bool = False
 
     @property
     def place_short(self) -> str:
@@ -154,6 +166,23 @@ class Card:
     @property
     def status(self) -> str | None:
         return self.result.status.value if self.result.status else None
+
+    @property
+    def feel(self) -> str:
+        """What the session should feel like, for the log's effort hint: "an easy run", "a hard ride"."""
+        word = {"swim": "swim", "bike": "ride", "run": "run", "brick": "brick", "strength": "strength session"}
+        intensity = self.placement.session.intensity.value
+        return f"{'an' if intensity[0] in 'aeiou' else 'a'} {intensity} {word[self.sport]}"
+
+    @property
+    def logged_line(self) -> str | None:
+        """What a log by hand says beside a done card: "60 min · as planned" or "35 min · effort 6"."""
+        log = self.result.log
+        if log is None or not log.done:
+            return None
+        if log.minutes == self.minutes and log.effort == self.planned_effort:
+            return f"{duration(log.minutes)} · as planned"
+        return f"{duration(log.minutes)} · effort {log.effort}" if log.effort else duration(log.minutes)
 
 
 OUTDOOR_SPORTS = (Sport.BIKE, Sport.RUN, Sport.BRICK)
@@ -202,6 +231,8 @@ def card(
         fuel=nutrition.session_fuelling(p.total_minutes, weight, settings) if s.endurance else None,
         part=(part := commute_view.part_at(p, None)),
         whole=commute_view.whole_line(p) if part is not None and part.n == 1 else None,
+        log_url=f"/session/{monday.isoformat()}/{s.id}/log",
+        planned_effort=load.PLANNED_EFFORT[s.intensity.value],
     )
 
 
@@ -287,6 +318,17 @@ def last_minute(p: Placement) -> int:
     return max(ends)
 
 
+def is_over(p: Placement, day: date, today: date, now: int | None) -> bool:
+    """Whether a session's time is over: a past day, or today once its last part has ended (``now`` is the minute of
+    the day, None when the clock isn't on today)."""
+    return day < today or (day == today and now is not None and last_minute(p) <= now)
+
+
+def can_log(c: Card, today: date, now: int | None) -> bool:
+    """Whether Session details offers Log this session: the session is over and nothing synced shows it done."""
+    return is_over(c.placement, c.day, today, now) and not (c.result.done and c.result.log is None)
+
+
 def minute_now(settings: Settings, today: date, now: datetime | None) -> int | None:
     """The minute of the day it is now in the athlete's time zone, or None when the clock isn't on ``today``."""
     if now is None:
@@ -344,8 +386,8 @@ def body_weight(store: Store, settings: Settings, day: date) -> float | None:
     return nutrition.current_weight(nutrition.weight_trend(health_import.daily(store)), settings, day)
 
 
-def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
-    """Everything the Today page shows."""
+def today_view(store: Store, today: date, now: datetime | None = None, open_log: str | None = None) -> dict:
+    """Everything the Today page shows. ``open_log`` is the session whose "Done, but different" form is open."""
     settings = store.settings()
     forecast = weather.current_forecast(store, settings, now)
     weeks = season(settings)
@@ -373,6 +415,9 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
         # Readiness stored from synced data counts even without a saved key: the card reads it, not the key.
         "needs_garmin": store.saved_secret(garmin.KEY_NAME) is None and (ready is None or ready.level is None),
         "weight_from_settings": False,
+        "skipped": [],
+        "week_log": None,
+        "efforts": EFFORT_WORDS,
     }
     if found is None:
         return view
@@ -410,8 +455,18 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
     if level is readiness.Level.RED:
         for c in (c for s in slots for c in s.cards if c.placement.session.sport is Sport.STRENGTH):
             c.workout = replace(c.workout, summary=RED_DAY_STRENGTH)
-    if (ahead := _first_ahead([c for s in slots for c in s.cards], minute_now(settings, today, now))) is not None:
+    now_minute = minute_now(settings, today, now)
+    if (ahead := _first_ahead([c for s in slots for c in s.cards], now_minute)) is not None:
         ahead.is_next = True
+    # Without a data source, a session that is over with nothing logged asks whether it was done, on its last part.
+    asking = no_sources(store)
+    for c in (c for s in slots for c in s.cards):
+        last = c.ends == last_minute(c.placement)
+        if asking and last and c.result.status is None and is_over(c.placement, today, today, now_minute):
+            c.asks = True
+            c.log_open = open_log == c.placement.session.id
+    if asking:
+        view["week_log"] = week_log(schedule, actuals, week.start, today, now_minute)
     for i, slot in enumerate(slots):
         slot.shown = (
             bool(slot.cards or slot.events or slot.transit)
@@ -435,10 +490,22 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
     if before is not None:
         past_week, past_schedule = before
         past = actuals if past_week.start == week.start else actuals_for(store, past_schedule, today)
-        view["missed"] = [
-            p.session.name
+        yesterdays = [
+            p
             for p in past_schedule.placements
             if p.day == yesterday.weekday() and past.session(p).status is Status.MISSED
+        ]
+        view["missed"] = [p.session.name for p in yesterdays if past.session(p).log is None]
+        # Skipped by the athlete: said as theirs, with Undo (which removes the log).
+        view["skipped"] = [
+            (
+                p.session.name,
+                p.session.key,
+                p.session.intensity is Intensity.EASY,
+                f"/session/{past_week.start.isoformat()}/{p.session.id}/log/remove",
+            )
+            for p in yesterdays
+            if past.session(p).log is not None
         ]
 
     tomorrow = today + timedelta(days=1)
@@ -462,6 +529,44 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
             if f.day == tomorrow.weekday() and f.kind is not FixedKind.BLOCKED
         ]
     return view
+
+
+@dataclass(frozen=True)
+class WeekLog:
+    """Today's "This week" card without a data source: what was logged done and skipped, and what is over and not
+    logged yet."""
+
+    done: int
+    sessions: int
+    minutes: int
+    skipped: list[str]
+    not_logged: list[str]
+
+
+def week_log(schedule: Schedule, actuals, monday: date, today: date, now: int | None) -> WeekLog | None:
+    """The week's sessions as logged by hand, or None while none of them is over."""
+    placements = sorted(schedule.placements, key=lambda p: (p.day, minute_of(p.start)))
+
+    def named(p: Placement) -> str:
+        day = monday + timedelta(days=p.day)
+        return p.session.name if day == today else f"{DAY_NAMES_FULL[p.day]}'s {lower_first(p.session.name)}"
+
+    over = [p for p in placements if is_over(p, monday + timedelta(days=p.day), today, now)]
+    if not over:
+        return None
+    done = [p for p in placements if actuals.session(p).done]
+    return WeekLog(
+        done=len(done),
+        sessions=len(placements),
+        minutes=sum(actuals.session(p).minutes for p in done),
+        skipped=[named(p) for p in over if actuals.session(p).status is Status.MISSED],
+        not_logged=[named(p) for p in over if actuals.session(p).status is None],
+    )
+
+
+def lower_first(name: str) -> str:
+    """'Technique and drills' → 'technique and drills'; 'CSS swim' stays."""
+    return name[0].lower() + name[1:] if name[:1].isupper() and not name[1:2].isupper() else name
 
 
 def leg_slots(
@@ -656,8 +761,39 @@ def _minutes_word(n: int) -> str:
     return f"{n} minute{'s' if n != 1 else ''}"
 
 
-def _how_it_went(c: Card, pace: Pace | None) -> str:
+# The session RPE scale's words (docs/design/README.md, "The effort scale"), for the chosen effort under the chips.
+EFFORT_WORDS = {
+    1: "Very easy",
+    2: "Easy",
+    3: "Moderate",
+    4: "Somewhat hard",
+    5: "Hard",
+    6: "Hard",
+    7: "Very hard",
+    8: "Very hard",
+    9: "Very, very hard",
+    10: "All out",
+}
+
+
+def _logged_comparison(c: Card, planned_tss: int) -> list[tuple[str, str, str, str]]:
+    """Planned against a log by hand: time, effort and load."""
+    log = c.result.log
+    assert log is not None
+    intensity = c.placement.session.intensity.value
+    short = "under" if log.minutes < c.minutes else ""
+    off = "under" if log.effort and log.effort != c.planned_effort else ""
+    return [
+        ("Time", duration(c.minutes), duration(log.minutes), short),
+        ("Effort", f"{c.planned_effort} of 10, {intensity}", f"{log.effort} of 10" if log.effort else "", off),
+        ("Load", f"{planned_tss} TSS", f"{round(load.logged_tss(log))} TSS", ""),
+    ]
+
+
+def _how_it_went(c: Card, pace: Pace | None, tz=None) -> str:
     r = c.result
+    if r.log is not None:
+        return _how_logged(c, tz)
     on_pace = ""
     if pace:
         on_pace = ", pace on target" if pace.on_target else ", pace off target"
@@ -670,6 +806,29 @@ def _how_it_went(c: Card, pace: Pace | None) -> str:
     if r.status is Status.PARTIAL:
         return f"Partly done: {r.minutes} of {c.minutes} minutes, under 70% of the planned time."
     return "Nothing was synced for this session on its day, so it counts as missed."
+
+
+def _how_logged(c: Card, tz) -> str:
+    """How it went, for a session logged by hand."""
+    log = c.result.log
+    assert log is not None
+    at = log.logged_at.astimezone(tz) if tz is not None else log.logged_at
+    when = f"Logged by you at {at.hour}:{at.minute:02d}"
+    if not log.done:
+        return f"{when}: skipped. It counts as missed."
+    effort = f" at effort {log.effort}" if log.effort else ""
+    if c.result.status is Status.PARTIAL:
+        counts = "It counts as partly done (under 70% of the planned time)."
+    elif log.minutes < c.minutes:
+        counts = "It counts as done (over 70% of the planned time)."
+    else:
+        counts = "It counts as done."
+    line = f"{when}: {log.minutes} of {c.minutes} minutes{effort}. {counts}"
+    if log.effort and log.effort > c.planned_effort + 1:
+        line += f" Harder than {c.feel} should feel, so the load uses your effort, not the plan's."
+    elif log.effort and log.effort < c.planned_effort - 1:
+        line += " Easier than planned, so the load uses your effort, not the plan's."
+    return line
 
 
 def _where(settings: Settings, c: Card) -> str:
@@ -755,8 +914,10 @@ def session_view(
     monday: date,
     session_id: str,
     now: datetime | None = None,
+    edit_log: bool = False,
 ) -> dict | None:
-    """Everything the session details page shows, or None when the week has no such session."""
+    """Everything the session details page shows, or None when the week has no such session. ``edit_log``: Change
+    opened the log form on a logged session."""
     settings = store.settings()
     week = week_for(settings, monday)
     if week is None:
@@ -774,20 +935,28 @@ def session_view(
         training = nutrition.training_by_day(store.schedules().values())
         day_targets = nutrition.day_targets(training, c.day, weight, settings)
     sources = {a.source for a in c.result.activities}
+    if c.result.log is not None:
+        sources = {LOG_SOURCE}
     done_at = min((a.start for a in c.result.activities), default=None)
     if done_at is not None:
         done_at = done_at.astimezone(settings.zone())
     planned_tss = round(placement_tss(p.total_minutes, p.session.intensity))
     pace = _pace(c, settings, sum(a.distance_m or 0 for a in c.result.activities)) if c.result.done else None
     compare = []
-    if c.result.done:
+    log = c.result.log
+    if log is not None and log.done:
+        done_at = None  # the planned start, not when it was done
+        compare = _logged_comparison(c, planned_tss)
+    elif c.result.done:
         compare = _comparison(c, settings, pace, planned_tss, _done_tss(store, settings, c, today))
+    now_minute = minute_now(settings, today, now)
+    loggable = can_log(c, today, now_minute)
     why = purpose(p.session.name, p.session.sport, p.session.intensity)
     # The versions distinct at the session's placed length (a short session may have fewer).
     css = settings.swim_css_s_per_100m
     count = variant_count(p.session.name, p.session.sport, p.session.intensity, c.minutes, css)
     # "Try another version": an upcoming session whose workout has other versions, in a week that varies.
-    varies = count > 1 and not fixed_week(week) and not c.result.status and c.day >= today
+    varies = count > 1 and not fixed_week(week) and not c.result.status and c.day >= today and not loggable
     return {
         "versions": (p.session.variant % count + 1, count) if varies else None,
         "week": week,
@@ -803,7 +972,19 @@ def session_view(
         "done_at": f"{done_at.hour}:{done_at.minute:02d}" if done_at else None,
         "sources": [SOURCE_LABELS.get(s, f"From {s.title()}") for s in sorted(sources)],
         "compare": compare,
-        "how": _how_it_went(c, pace) if c.result.status else None,
+        "how": _how_it_went(c, pace, settings.zone()) if c.result.status else None,
+        # Log this session (docs/design/screens/session.html, log and logged): the form, shown while nothing is
+        # logged or synced or when Change opens it, filled with the log or the plan.
+        "log_form": loggable and (log is None or edit_log),
+        "log_values": {
+            "skipped": log is not None and not log.done,
+            "minutes": log.minutes if log is not None and log.done else c.minutes,
+            "effort": log.effort if log is not None and log.done and log.effort else c.planned_effort,
+        },
+        "logged": log,
+        "not_logged": loggable and c.result.status is None,
+        "needs_source": no_sources(store),
+        "efforts": EFFORT_WORDS,
         "why": _why(settings, schedule, p),
         "replan_at": format_clock(weather.REPLAN_AT),
         "sure_days": weather.SURE_DAYS,
@@ -811,7 +992,9 @@ def session_view(
         "day_targets": day_targets,
         "commute": commute_details(settings, schedule, p, c, today, forecast) if p.legs else None,
         "is_today": c.day == today,
-        "terms": [] if c.result.status else terms(c),
+        "terms": [] if c.result.status or loggable else terms(c),
+        # Over with nothing synced or logged: no profile, watch or other version, only the log (session.html log).
+        "over": loggable and c.result.status is None or c.result.log is not None,
     }
 
 

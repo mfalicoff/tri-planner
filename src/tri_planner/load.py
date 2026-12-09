@@ -10,6 +10,10 @@ Thresholds (FTP, run threshold pace, swim CSS, threshold heart rate) come from t
 Settings. Without them endurance activities are scored from heart rate against Garmin's zones, and anything without
 power, pace or heart rate from duration times a perceived effort. Run pace is grade-adjusted when the FIT file has
 altitude, so a hilly run scores what it cost.
+
+A session the athlete logged by hand is scored from its minutes and their effort out of 10 (``logged_tss``). Without
+any synced activity the athlete's past is what they logged, and the plan for what they didn't (``no_source_days``),
+and fitness and fatigue start from the training they did before the plan instead of from zero.
 """
 
 from __future__ import annotations
@@ -26,10 +30,11 @@ from statistics import median
 import fitdecode
 
 from .macrofactor import without_duplicates
-from .plan import Intensity, Week
+from .matching import kept_logs
+from .plan import Intensity, Week, starting_hours
 from .scheduler import FixedEvent, FixedKind, Schedule
 from .settings import ActivityIntensity, Settings
-from .store import Activity, Store
+from .store import Activity, SessionLog, Store
 
 FITNESS_DAYS = 42
 FATIGUE_DAYS = 7
@@ -38,6 +43,10 @@ FORM_FLOOR = -30  # the red line on the chart: form below it is a sign of too mu
 # Intensity factor (fraction of threshold) for a planned session, and the perceived effort of an activity
 # scored without data. TSS per hour is IF² × 100: easy 42, moderate 64, hard 81.
 INTENSITY_FACTOR = {"easy": 0.65, "moderate": 0.8, "hard": 0.9}
+
+# A session logged by hand: its effort out of 10 (session RPE) as an intensity factor, 0.5 + 0.05 × effort, so 3, 6
+# and 8 give the easy, moderate and hard factors above. "Done as planned" logs the plan's effort for the session.
+PLANNED_EFFORT = {"easy": 3, "moderate": 6, "hard": 8}
 
 # A race is held at a lower fraction of threshold the longer it lasts: (up to this many minutes, IF).
 RACE_FACTOR = ((90, 0.95), (180, 0.88), (360, 0.8), (math.inf, 0.7))
@@ -185,6 +194,16 @@ def heart_rate_tss(seconds: float, avg_hr: float, threshold_hr: float, resting_h
 def effort_tss(seconds: float, intensity: str) -> float:
     """TSS from duration times a perceived effort (easy, moderate or hard)."""
     return tss(seconds, INTENSITY_FACTOR[str(intensity)])
+
+
+def effort_factor(effort: int) -> float:
+    """The intensity factor of a logged effort, 1 (very easy) to 10 (all out)."""
+    return 0.5 + 0.05 * effort
+
+
+def logged_tss(log: SessionLog) -> float:
+    """TSS of a session logged done: its minutes at its effort (moderate when none was given)."""
+    return tss(log.minutes * 60, effort_factor(log.effort or PLANNED_EFFORT["moderate"]))
 
 
 def race_tss(minutes: float) -> float:
@@ -442,13 +461,15 @@ class LoadDay:
         return self.fitness - self.fatigue
 
 
-def load_series(daily_tss: dict[date, float], start: date, end: date, projected_after: date) -> list[LoadDay]:
-    """Fitness and fatigue for each day from ``start`` to ``end``, both starting from zero.
+def load_series(
+    daily_tss: dict[date, float], start: date, end: date, projected_after: date, seed: float = 0.0
+) -> list[LoadDay]:
+    """Fitness and fatigue for each day from ``start`` to ``end``, both starting from ``seed`` (zero by default).
 
     Each day moves fitness 1/42 and fatigue 1/7 of the way towards that day's TSS. Days after
     ``projected_after`` are marked projected.
     """
-    fitness = fatigue = 0.0
+    fitness = fatigue = seed
     days = []
     d = start
     while d <= end:
@@ -467,6 +488,9 @@ class SeasonLoad:
     race: LoadDay  # going into race day: the end of the day before, without the race's own stress
     has_activities: bool
     methods: dict[str, int]  # how many activities each method scored
+    # No synced activity: the past is what was logged, and the plan for the rest (`no_source_days`).
+    from_logs: bool = False
+    seed_hours: float = 0.0  # the weekly hours fitness starts from then
 
 
 def actual_by_day(
@@ -477,13 +501,56 @@ def actual_by_day(
     resting = recent_resting_hr(store, today)
     days: dict[date, float] = defaultdict(float)
     methods: dict[str, int] = defaultdict(int)
-    for a in without_duplicates(store.activities(), tz):
+    activities = without_duplicates(store.activities(), tz)
+    for a in activities:
         fit = fit_summary(store, a) if a.sport in ("bike", "run", "swim") else None
         th = thresholds_for(a.sport, zones, resting, settings)
         stress = activity_stress(a, th, fit, activity_effort(a, settings))
         days[a.start.astimezone(tz).date()] += stress.tss
         methods[stress.method] += 1
+    for log in kept_logs(store.logs(), activities, tz):
+        if log.done:
+            days[log.start.astimezone(tz).date()] += logged_tss(log)
+            methods["effort"] += 1
     return dict(days), dict(methods)
+
+
+def no_source_days(store: Store, tz: tzinfo) -> dict[date, float]:
+    """TSS per day for an athlete with no synced activity: a logged session as logged (nothing when skipped), every
+    other session and other activity as planned, past or ahead."""
+    logs = {(log.monday, log.session_id): log for log in store.logs()}
+    days: dict[date, float] = defaultdict(float)
+    for s in store.schedules().values():
+        for p in s.placements:
+            log = logs.get((s.week_start, p.session.id))
+            if log is None:
+                days[s.week_start + timedelta(days=p.day)] += placement_tss(p.total_minutes, p.session.intensity)
+            elif log.done:
+                days[log.start.astimezone(tz).date()] += logged_tss(log)
+        for f in s.fixed:
+            days[s.week_start + timedelta(days=f.day)] += fixed_tss(f)
+    return dict(days)
+
+
+def seed_load(store: Store, settings: Settings, plan_start: date) -> float:
+    """The daily TSS fitness and fatigue start from without synced history: the weekly hours the plan starts from
+    (`plan.starting_hours`) at the load per hour of the plan's first week, as if trained steadily before it."""
+    first = store.schedules().get(plan_start)
+    minutes = sum(p.total_minutes for p in first.placements) if first else 0
+    per_hour = sum(planned_by_day([first]).values()) / (minutes / 60) if first and minutes else tss(3600, 0.65)
+    return starting_hours(settings) * per_hour / 7
+
+
+def past_load(store: Store, settings: Settings, today: date) -> tuple[dict[date, float], date | None, float]:
+    """What the rules that read form go by: TSS per day, the day the series starts and the load it starts from.
+    Synced activities and logs from the first of them, from zero; without any synced activity, `no_source_days`
+    from the plan's first day, from `seed_load`."""
+    tz = settings.zone()
+    if store.tracked_from() is None and (schedules := store.schedules()):
+        plan_start = min(schedules)
+        return no_source_days(store, tz), plan_start, seed_load(store, settings, plan_start)
+    actual, _ = actual_by_day(store, settings, today, tz)
+    return actual, min(actual) if actual else None, 0.0
 
 
 def season_load(store: Store, settings: Settings, weeks: list[Week], today: date) -> SeasonLoad:
@@ -493,18 +560,26 @@ def season_load(store: Store, settings: Settings, weeks: list[Week], today: date
     activity (or the plan start) so the plan's first day already carries earlier training.
     """
     actual, methods = actual_by_day(store, settings, today, settings.zone())
-    planned = planned_by_day(store.schedules().values())
     plan_start, race_day = weeks[0].start, settings.race_date
-    daily = {d: v for d, v in actual.items() if d < today or (d == today and v > 0)}
-    for d, v in planned.items():
-        if d > today or (d == today and today not in daily):
-            daily[d] = v
-    start = min([plan_start, *actual])
-    series = load_series(daily, start, max(race_day, plan_start), projected_after=today)
+    if store.tracked_from() is None:
+        # No data source: what was logged, the plan for the rest, from the training done before the plan.
+        seed = seed_load(store, settings, plan_start)
+        daily, start = no_source_days(store, settings.zone()), plan_start
+    else:
+        seed = 0.0
+        planned = planned_by_day(store.schedules().values())
+        daily = {d: v for d, v in actual.items() if d < today or (d == today and v > 0)}
+        for d, v in planned.items():
+            if d > today or (d == today and today not in daily):
+                daily[d] = v
+        start = min([plan_start, *actual])
+    series = load_series(daily, start, max(race_day, plan_start), projected_after=today, seed=seed)
     shown = [d for d in series if plan_start <= d.day <= race_day]
     now = next((d for d in shown if d.day == today), None)
     race = next((d for d in reversed(series) if d.day < race_day), series[0])
-    return SeasonLoad(shown, now, race, bool(actual), methods)
+    from_logs = store.tracked_from() is None
+    hours = starting_hours(settings) if from_logs else 0.0
+    return SeasonLoad(shown, now, race, bool(actual), methods, from_logs, hours)
 
 
 def _number(value: object) -> float | None:

@@ -17,7 +17,17 @@ from datetime import date, datetime, timedelta
 
 from . import adaptation
 from .macrofactor import without_duplicates
-from .matching import WeekActuals, counts_as_training, local_day, match_week, tracked_by_sport, tri_minutes_by_week
+from .matching import (
+    WeekActuals,
+    apply_logs,
+    counts_as_training,
+    kept_logs,
+    local_day,
+    log_activity,
+    match_week,
+    tracked_by_sport,
+    tri_minutes_by_week,
+)
 from .plan import Week, is_past, keep_finished_weeks, monday_of, season, week_for
 from .planner import ChangeKind, Keep, WeekEdits, plan_week, week_sessions
 from .readiness import Level, stored
@@ -35,12 +45,22 @@ def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
     # A day either side, so every activity that started in the week in local time is read.
     activities = store.activities_between(start - timedelta(days=1), start + timedelta(days=8))
     tz = store.settings().zone()
-    return match_week(schedule, without_duplicates(activities, tz), tz, today, tracked_by_sport(store.first_days()))
+    synced = without_duplicates(activities, tz)
+    actuals = match_week(schedule, synced, tz, today, tracked_by_sport(store.first_days()))
+    apply_logs(actuals, schedule, kept_logs(store.logs(schedule.week_start), synced, tz))
+    return actuals
+
+
+def done_logs(store: Store, tz) -> list[Activity]:
+    """The sessions logged done by hand that no synced activity replaced, as activities."""
+    activities = store.activities()
+    return [log_activity(log) for log in kept_logs(store.logs(), activities, tz) if log.done]
 
 
 def done_minutes_by_week(store: Store) -> dict[date, int]:
-    """Swim, bike and run minutes done in each week of synced activities, by Monday."""
-    return tri_minutes_by_week(store.activities(), store.settings().zone())
+    """Swim, bike and run minutes done in each week, synced or logged by hand, by Monday."""
+    tz = store.settings().zone()
+    return tri_minutes_by_week(store.activities() + done_logs(store, tz), tz)
 
 
 # Recent training is the average of up to this many weeks before the plan's first open week, and needs at least
@@ -548,6 +568,15 @@ def adapt_after_sync(store: Store, today: date, now: datetime | None = None) -> 
         adapt(store, today, now)
     except Exception:
         log.exception("The rules that adapt the plan failed")
+
+
+def adapt_after_log(store: Store, today: date, now: datetime | None = None) -> None:
+    """After a session is logged by hand: the rules that change the plan, as after a sync (`adapt`), logging instead
+    of failing the log."""
+    try:
+        adapt(store, today, now)
+    except Exception:
+        log.exception("The rules that adapt the plan failed after a log")
 
 
 def _changed_for_test(schedule: Schedule, session: str) -> bool:

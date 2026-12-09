@@ -39,7 +39,7 @@
 </section>
 
 <section class="card season-weeks" aria-labelledby="hours-h">
-  <div class="card-head"><h3 id="hours-h">Weekly hours</h3>{% if tracked and planned_past %}<span class="muted small num">{{ "%.0f"|format(done_past) }} of {{ "%.0f"|format(planned_past) }} h done in past weeks</span>{% endif %}</div>
+  <div class="card-head"><h3 id="hours-h">Weekly hours</h3>{% if tracked and planned_past %}<span class="muted small num">{{ "%.0f"|format(done_past) }} of {{ "%.0f"|format(planned_past) }} h {{ "logged" if load.from_logs else "done" }} in past weeks</span>{% endif %}</div>
   <div class="desktop-only">{% with c = hours_desktop %}{% include "_hours_chart.html" %}{% endwith %}</div>
   <div class="phone-only">{% with c = hours_phone %}{% include "_hours_chart.html" %}{% endwith %}</div>
   <div class="key">
@@ -67,7 +67,8 @@
     <span><span class="sw"></span>Form</span>
     <span><span class="ln dash"></span>Projected from the plan</span>
   </div>
-  <p class="small muted load-note">Projected race-day fitness {{ load.race.fitness|round|int }} and form {{ signed(load.race.form) }}. Form below {{ signed(settings.adaptation.form_floor) }} cuts next week's volume.{% if not load.has_activities %} No activities synced yet, so fitness starts at zero: <a href="/settings#sources">connect Garmin</a> to count what you've done.{% endif %}</p>
+  <p class="small muted load-note">Projected race-day fitness {{ load.race.fitness|round|int }} and form {{ signed(load.race.form) }}. Form below {{ signed(settings.adaptation.form_floor) }} cuts next week's volume.</p>
+  {% if load.from_logs %}<p class="small muted load-note">No data source, so this counts the sessions you log on Today, from your effort and time. Sessions you haven't logged count as planned. Fitness starts from the {{ "%g"|format(load.seed_hours) }} h a week you trained before the plan (<a href="/settings#training">Settings</a>).</p>{% endif %}
 </section>
 
 <section class="card race-estimate" aria-labelledby="split-h">

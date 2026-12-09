@@ -27,7 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, time, timedelta
 
-from .load import FITNESS_DAYS, actual_by_day, load_series
+from .load import FITNESS_DAYS, load_series, past_load
 from .matching import Status, WeekActuals
 from .nutrition import LowIntake, under_fuelled
 from .plan import Week
@@ -43,6 +43,9 @@ DROPPED_HARD = (
     "It was missed, and no open day fits a hard session: it isn't made up on the long-session day or after red "
     "readiness."
 )
+# Why a key session goes back into the week: missed (nothing synced), or skipped (logged by the athlete).
+MISSED_WHY = "It was missed."
+SKIPPED_WHY = "You skipped it."
 COUNT_WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven"}
 
 
@@ -99,7 +102,8 @@ def missed_sessions(week: Week, schedule: Schedule, actuals: WeekActuals, edits:
     for p in schedule.placements:
         if not p.session.key or actuals.session(p).status is not Status.MISSED:
             continue
-        change = _session_change(Rule.MISSED, ChangeKind.RETRY, p, "It was missed.")
+        why = SKIPPED_WHY if actuals.session(p).log is not None else MISSED_WHY
+        change = _session_change(Rule.MISSED, ChangeKind.RETRY, p, why)
         if edits.change(change.key) is None and edits.kept(p.session.id) is None:
             actions.append(Action(week.start, change))
     return actions
@@ -212,15 +216,16 @@ def signals(store: Store, today: date) -> Signals:
     days = max(t.yellow_days, 1)
     readiness = {d: r.level for d, r in stored(store, today - timedelta(days=days - 1), today).items() if r.level}
     form = ramp = None
-    actual, _ = actual_by_day(store, settings, today, settings.zone())
+    daily, start, seed = past_load(store, settings, today)
     yesterday = today - timedelta(days=1)
-    past = {d: v for d, v in actual.items() if d <= yesterday}
-    if past:
-        series = load_series(past, min(past), yesterday, projected_after=yesterday)
-        # Fitness and fatigue start from zero, so they mean something only after the fitness time constant.
-        if len(series) >= FITNESS_DAYS:
+    past = {d: v for d, v in daily.items() if d <= yesterday}
+    if start is not None and start <= yesterday and (past or seed):
+        series = load_series(past, start, yesterday, projected_after=yesterday, seed=seed)
+        # From zero, fitness and fatigue mean something only after the fitness time constant; from the training
+        # before the plan (no data source: logged sessions and the plan), straight away.
+        if len(series) >= FITNESS_DAYS or seed:
             form = series[-1].form
-            ramp = series[-1].fitness - series[-8].fitness
+            ramp = series[-1].fitness - series[-8].fitness if len(series) >= 8 else None
     return Signals(today, readiness, form, ramp, under_fuelled(store, today))
 
 
@@ -306,7 +311,10 @@ def rows(week: Week, schedule: Schedule, edits: WeekEdits, weather_icon, strengt
             name = _lower(p.session.name)
             if p.day == c.weekday:
                 what = f"{_day(week_start, c.weekday)}: {name} dropped"
-                out.append(Row("x", what, DROPPED_HARD if p.session.endurance and p.session.hard else DROPPED, None))
+                why = DROPPED_HARD if p.session.endurance and p.session.hard else DROPPED
+                if c.reason == SKIPPED_WHY:
+                    why = why.replace("It was missed", "You skipped it", 1)
+                out.append(Row("x", what, why, None))
             else:
                 where = f"{_day(week_start, p.day)} {format_clock(p.start)}"
                 out.append(Row("refresh", f"{_day(week_start, c.weekday)}: {name} moved to {where}", c.reason, c.key))
