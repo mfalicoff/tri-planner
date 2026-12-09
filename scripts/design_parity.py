@@ -207,6 +207,91 @@ STATES = [
 SIGNED_OUT = {"sign-in"}
 
 
+@dataclass(frozen=True)
+class Layout:
+    """A page no design draws in this state, checked for its layout: every card in its window, none on another.
+    One window of the desktop grid holds at least ``least`` cards, so the scenario keeps testing a full one."""
+
+    name: str
+    scenario: str
+    path: str
+    least: int
+    widths: tuple[str, ...] = ("phone", "desktop", "2560")
+
+
+LAYOUTS = [
+    # Monday evening: the strength session and three synced activities that weren't planned, one before the window.
+    Layout("week/crowded", "crowded", W13, 4),
+]
+
+# Every card in a window (the desktop grid) or a day (the phone list): inside it, and clear of the others.
+CARDS_JS = """(least) => {
+  const shown = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+  const name = (e) => (e.querySelector(".when, .time")?.textContent.trim() || "") + " " +
+    (e.querySelector(".t, .session-title")?.textContent.trim() || e.textContent.trim().slice(0, 30));
+  const problems = [];
+  const groups = [[".week-grid td", ".mini"], [".days .day", ".session, .blocked, .free-row, .leg-row"]];
+  for (const [box, card] of groups) {
+    for (const b of [...document.querySelectorAll(box)].filter(shown)) {
+      const bb = b.getBoundingClientRect();
+      const cards = [...b.querySelectorAll(card)].filter(shown).map((c) => [c, c.getBoundingClientRect()]);
+      cards.forEach(([c, r], i) => {
+        if (r.top < bb.top - 1 || r.bottom > bb.bottom + 1 || r.left < bb.left - 1 || r.right > bb.right + 1)
+          problems.push(`${name(c)} sticks out of its ${box.includes("td") ? "window" : "day"}`);
+        for (const [d, q] of cards.slice(i + 1))
+          if (r.top < q.bottom - 1 && q.top < r.bottom - 1 && r.left < q.right - 1 && q.left < r.right - 1)
+            problems.push(`${name(c)} overlaps ${name(d)}`);
+      });
+    }
+  }
+  const grid = document.querySelector(".week-grid");
+  if (grid && shown(grid)) {
+    const cells = [...document.querySelectorAll(".week-grid tbody td")];
+    const most = Math.max(0, ...cells.map((td) => td.querySelectorAll(".mini").length));
+    if (most < least) problems.push(`the crowded window holds ${most} cards, not ${least} or more`);
+  }
+  return problems;
+}"""
+
+
+def layout_problems(layouts: list[Layout]) -> list[str]:
+    """What is wrong with each layout page at each of its widths: a card outside its window or over another."""
+    import design_scenario
+    import time_machine
+    from playwright.sync_api import sync_playwright
+
+    problems = []
+    chrome = os.environ.get("TRI_PLANNER_DESIGN_CHROME") or None
+    with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
+        browser = p.chromium.launch(executable_path=chrome)
+        for layout in layouts:
+            scenario = design_scenario.SCENARIOS[layout.scenario]
+            db = Path(tmp) / f"{layout.scenario}.db"
+            with time_machine.travel(scenario.now, tick=False):
+                design_scenario.seed(db, layout.scenario)
+                with _Server(db) as base:
+                    for width in layout.widths:
+                        size = WIDTHS[width]
+                        context = browser.new_context(
+                            viewport={"width": size["width"], "height": size["height"]},
+                            locale="en-US",
+                            timezone_id=design_scenario.TZ.key,
+                        )
+                        page = context.new_page()
+                        page.goto(f"{base}/sign-in")
+                        page.fill("input[name=password]", design_scenario.PASSWORD)
+                        page.press("input[name=password]", "Enter")
+                        page.wait_for_load_state("networkidle")
+                        page.goto(f"{base}{layout.path}")
+                        page.evaluate("document.fonts.ready")
+                        least = layout.least if width != "phone" else 0
+                        for problem in page.evaluate(CARDS_JS, least):
+                            problems.append(f"{layout.name} at {width}: {problem}")
+                        context.close()
+        browser.close()
+    return problems
+
+
 # parity.json
 
 
@@ -577,6 +662,14 @@ def main() -> int:
         return 0
 
     failures, summary = check(data, base_parity(args.base), results, args.no_new_accepted, overflows)
+    layouts = [lay for lay in LAYOUTS if not args.only or lay.name.split("/")[0] in args.only or lay.name in args.only]
+    broken = layout_problems(layouts)
+    if broken:
+        failures += broken
+        summary += "\n**Layout:**\n" + "".join(f"- {b}\n" for b in broken)
+    elif layouts:
+        names = ", ".join(lay.name for lay in layouts)
+        summary += f"\nLayout: every card in its window, none over another ({names}).\n"
     (args.out / "summary.md").write_text(summary, encoding="utf-8")
     print(summary)
     return 1 if failures else 0

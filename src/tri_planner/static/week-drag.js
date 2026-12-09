@@ -82,7 +82,7 @@
     cell.classList.add("drop-target");
     const zone = document.createElement("div");
     zone.className = "drop-zone";
-    zone.textContent = [best.label, best.times, best.light].filter(Boolean).join(" · ");
+    zone.textContent = [best.label, best.times, best.light, t.swap].filter(Boolean).join(" · ");
     const before = items[best.p];
     if (before) before.before(zone);
     else cell.append(zone);

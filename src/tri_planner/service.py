@@ -207,12 +207,18 @@ def unmeasured_reason(store: Store, settings: Settings, today: date) -> str:
 
 
 def solve_week(
-    store: Store, week: Week, today: date, open_through: int | None = None, now: datetime | None = None
+    store: Store,
+    week: Week,
+    today: date,
+    open_through: int | None = None,
+    now: datetime | None = None,
+    previous: dict[str, tuple[int, str]] | None = None,
 ) -> Schedule:
     """Solve the week with the latest forecast and store it. With ``open_through``, only sessions up to that day
-    may move. With ``now``, nothing new goes in the part of today that is over (`planner.plan_week`)."""
+    may move. With ``now``, nothing new goes in the part of today that is over (`planner.plan_week`). ``previous``
+    overrides where the week is kept stable around (`planner.plan_week`)."""
     with _solving:
-        schedule = plan(store, week, today, open_through=open_through, now=now)
+        schedule = plan(store, week, today, open_through=open_through, now=now, previous=previous)
         store.save_schedule(schedule)
     return schedule
 
@@ -235,6 +241,7 @@ def plan(
     last_solve: Schedule | None = None,
     movable: set[str] | None = None,
     stay: bool = False,
+    previous: dict[str, tuple[int, str]] | None = None,
 ) -> Schedule:
     """The week solved from its stored state, without storing it. A draft week passes its own ``edits`` and the
     sessions the athlete put somewhere (``pinned``). ``now`` closes the part of today that is over. ``movable`` and
@@ -260,6 +267,7 @@ def plan(
         movable=movable,
         stay=stay,
         no_hard_days=recover,
+        previous=previous,
     )
 
 
@@ -379,14 +387,21 @@ def ensure_solved(store: Store, today: date, through: date | None = None, now: d
             solve_week(store, week, today, now=now)
 
 
-def after_week_edit(store: Store, week: Week, today: date, now: datetime | None = None) -> Schedule:
-    """Re-solve the edited week, then the next one, whose Monday depends on this Sunday.
+def after_week_edit(
+    store: Store,
+    week: Week,
+    today: date,
+    now: datetime | None = None,
+    previous: dict[str, tuple[int, str]] | None = None,
+) -> Schedule:
+    """Re-solve the edited week, then the next one, whose Monday depends on this Sunday. ``previous`` overrides
+    where the week is kept stable around (Undo of days away: where sessions were before the trip).
 
     A past week that was never planned keeps its edits but is not solved.
     """
     if is_past(week, today) and store.schedule(week.start) is None:
         return unplanned(week)
-    schedule = solve_week(store, week, today, now=now)
+    schedule = solve_week(store, week, today, now=now, previous=previous)
     following = week_for(store.settings(), week.start + timedelta(days=7))
     if following is not None and store.schedule(following.start) is not None:
         solve_week(store, following, today, now=now)
