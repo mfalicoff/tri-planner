@@ -118,8 +118,11 @@ def cardio_weight(activity: Activity) -> float:
 
 
 def routine_cardio_hours(settings: Settings) -> float:
-    """A usual week of the athlete's other activities in Settings, as hours of training after their weight."""
-    return sum(len(a.times) * a.minutes / 60 * ROUTINE_WEIGHT[a.intensity] for a in settings.activities)
+    """A usual week of the athlete's other activities in Settings, as hours of training after their weight. One that
+    counts as a sport (a club ride) is left out: synced, it is already that sport's hours, as the plan counts it."""
+    return sum(
+        len(a.times) * a.minutes / 60 * ROUTINE_WEIGHT[a.intensity] for a in settings.activities if a.sport is None
+    )
 
 
 def _counts(a: Activity) -> bool:

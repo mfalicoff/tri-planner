@@ -48,6 +48,8 @@ from .routine import (
 )
 from .service import after_settings_change, with_starting_volume
 from .settings import (
+    ACTIVITY_SPORTS,
+    COUNTS_AS,
     ActivityIntensity,
     ActivityTime,
     FieldError,
@@ -297,6 +299,8 @@ def install(
             "routine": routine_rows(s),
             "facilities": facility_rows(s),
             "intensities": list(ActivityIntensity),
+            "activity_sports": ACTIVITY_SPORTS,
+            "counts_as": COUNTS_AS,
             "day_full": DAY_FULL,
             "activity_time": activity_time,
             "format_clock": format_clock,
@@ -668,6 +672,7 @@ def read_activities(s: Settings, form, today: date, geocode: Geocoder) -> Settin
                 update={
                     "intensity": ActivityIntensity(form[f"{p}_intensity"]),
                     "legs": f"{p}_legs" in form,
+                    "sport": form.get(f"{p}_sport") or None,
                     "minutes": str(form.get(f"{p}_minutes") or a.minutes),
                     # Setup edits the first usual time; any others stay as they are.
                     "times": first_time(p, a.times[1:]),
@@ -681,6 +686,7 @@ def read_activities(s: Settings, form, today: date, geocode: Geocoder) -> Settin
                 name=name,
                 intensity=ActivityIntensity(form.get("act_new_intensity") or "moderate"),
                 legs="act_new_legs" in form,
+                sport=form.get("act_new_sport") or None,
                 minutes=str(form.get("act_new_minutes") or 60),
                 times=first_time("act_new", []),
             )

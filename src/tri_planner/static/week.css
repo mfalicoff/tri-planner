@@ -382,3 +382,6 @@ table.week-grid thead th.away-preview > span.away-tag.preview-tag { display: inl
   .mini .badge { height: 22px; font-size: var(--text-xs); }
   .legend { font-size: var(--text-sm); }
 }
+
+/* Skip an other activity this week, under Trade-offs (the day before the race). */
+.skip-activity { margin-top: var(--s3); }

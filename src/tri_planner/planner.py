@@ -24,7 +24,7 @@ from .plan import (
     season,
     sessions_for,
 )
-from .races import BODY_WEIGHT, body_weight, home_versions
+from .races import BODY_WEIGHT, body_weight, home_versions, shortest
 from .scheduler import (
     GRID,
     LEGACY_WINDOW_NAMES,
@@ -449,11 +449,91 @@ def window_name(windows: list[Window], t: time) -> str:
     return w.name if w is not None else ""
 
 
+# An activity at least this share of the week's long session of its sport counts as that long session.
+LONG_SHARE = 0.9
+
+
+def _replaceable(session: Session, sport: Sport) -> bool:
+    """A planned session an other activity of ``sport`` may take the place of: never a threshold test, the race
+    rehearsal, race week's openers, or a race-pace session (the taper's and race week's, moderate and key), which are
+    planned around it."""
+    if session.sport is not sport or session.test or session.rehearsal or session.eve:
+        return False
+    return not (session.key and session.intensity is Intensity.MODERATE)
+
+
+def count_activities(
+    sessions: list[Session], counted: list[tuple[str, Sport, int, bool]]
+) -> tuple[list[Session], dict[str, Session]]:
+    """The week's sessions with each other activity that counts as a sport (a club ride, a swim squad) in the place of
+    the planned session of that sport it is closest to, and which session each one took the place of, by its key.
+
+    ``counted`` holds each such activity this week: its key, sport, minutes and whether it is hard. The longest go
+    first. One at least `LONG_SHARE` of the sport's long session is the long session; a hard one takes the place of a
+    hard session, an easy or moderate one of an easy one (the nearest in length), else of any other session of its
+    sport but the long one (never a key hard one, for an easy or moderate activity); with none, it replaces nothing.
+    Minutes it runs over the session it replaced come off the sport's easy sessions, longest first, and one cut below
+    its shortest useful length goes (`races.shortest`): the week's hours stay about what the plan says
+    (docs/training-science.md, "Club sessions count as their sport")."""
+    left = list(sessions)
+    took: dict[str, Session] = {}
+    for key, sport, minutes, hard in sorted(counted, key=lambda c: -c[2]):
+        pool = [s for s in left if _replaceable(s, sport)]
+        if not pool:
+            continue
+        long = next((s for s in pool if s.long), None)
+        if long is not None and minutes >= long.minutes * LONG_SHARE:
+            chosen = long
+        else:
+            shorter = [s for s in pool if not s.long]
+            # An easy or moderate activity never takes the place of a key hard session: it can't do its work.
+            alike = [s for s in shorter if s.hard == hard] or [s for s in shorter if hard or not (s.key and s.hard)]
+            if not alike:
+                continue
+            chosen = min(alike, key=lambda s: (abs(s.minutes - minutes), s.id))
+        took[key] = chosen
+        left.remove(chosen)
+        over = minutes - chosen.minutes
+        easies = [s for s in left if s.sport is sport and not s.key and not s.long]
+        for easy in sorted(easies, key=lambda s: -s.minutes):
+            if over <= 0:
+                break
+            cut = min(over, easy.minutes)
+            over -= cut
+            i = left.index(easy)
+            if easy.minutes - cut < shortest(easy):
+                left.pop(i)
+            else:
+                left[i] = replace(easy, minutes=easy.minutes - cut)
+    return left, took
+
+
+def occurrence_key(o: Occurrence) -> str:
+    return f"{o.activity}@{o.weekday}@{format_clock(o.start)}"
+
+
+def _counted(settings: Settings, edits: WeekEdits | None) -> list[tuple[str, Sport, int, bool]]:
+    """This week's other activities that count as a sport: key, sport, minutes and whether hard."""
+    out = []
+    for o in occurrences_for(settings, edits):
+        a = settings.activity(o.activity)
+        if a is not None and a.sport is not None:
+            out.append((occurrence_key(o), Sport(a.sport.value), o.minutes or a.minutes, a.hard))
+    return out
+
+
+def _base_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> list[Session]:
+    return home_versions(settings, sessions_for(settings, adjusted_week(week, edits)), week.start)
+
+
 def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> list[FixedEvent]:
     events: list[FixedEvent] = []
+    counted = _counted(settings, edits)
+    took = count_activities(_base_sessions(settings, week, edits), counted)[1] if counted else {}
     for o in occurrences_for(settings, edits):
         a = settings.activity(o.activity)
         assert a is not None
+        replaced = took.get(occurrence_key(o))
         events.append(
             FixedEvent(
                 o.weekday,
@@ -463,6 +543,10 @@ def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> lis
                 a.name,
                 intensity=a.intensity,
                 legs=a.legs,
+                sport=a.sport.value if a.sport else None,
+                counts_as=replaced.name if replaced else "",
+                long=bool(replaced and replaced.long),
+                activity=a.id,
             )
         )
     for b in edits.blocked if edits else []:
@@ -506,7 +590,10 @@ def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> li
     """The week's sessions after the rules' changes: hours capped, hard sessions made easy, each with the version of
     its workout this week. Strength is body weight without a gym, and runs are run-walk while running is limited
     (`races.home_versions`)."""
-    sessions = home_versions(settings, sessions_for(settings, adjusted_week(week, edits)), week.start)
+    sessions = _base_sessions(settings, week, edits)
+    if counted := _counted(settings, edits):
+        # A club ride or a swim squad takes the place of a session of its sport.
+        sessions = count_activities(sessions, counted)[0]
     weeks = season(settings)
     sessions = [replace(s, variant=variant_of(weeks, week, s, edits)) for s in sessions]
     easier = {c.session for c in edits.active(ChangeKind.EASIER)} if edits else set()

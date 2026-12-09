@@ -8,7 +8,9 @@ local day it started on, so a ride that crosses midnight counts on the day it be
   the nearest session (a run saved in two parts).
 - A brick matches a ride followed within 30 minutes by a run, or a multisport activity.
 - Other activities (hockey, climbing) match their fixed event on the same day: by name at any time of day,
-  then any activity near the event's time that is not swim, bike, run or strength. Everything left on race day
+  then any activity near the event's time that is not swim, bike, run or strength. One that counts as a sport (a
+  club ride, a swim squad) first takes an activity of that sport near its time, or named like it, before the day's
+  planned sessions of that sport do. Everything left on race day
   counts as the race.
 - Anything else is unplanned, shown in the window it started in.
 
@@ -184,6 +186,8 @@ def match_week(
         left = list(by_day.get(day, []))
         placements = [p for p in schedule.placements if p.day == day]
         events = [f for f in schedule.fixed if f.day == day]
+        # A club ride or a swim squad (an activity that counts as a sport) takes the ride or swim at its time first.
+        _match_counted([f for f in events if f.kind is FixedKind.ACTIVITY and f.sport], left, fixed, tz)
         _match_bricks([p for p in placements if p.session.sport is Sport.BRICK], left, matched)
         for sport in (Sport.SWIM, Sport.BIKE, Sport.RUN, Sport.STRENGTH):
             _match_sport([p for p in placements if p.session.sport is sport], sport.value, left, matched, tz)
@@ -360,6 +364,30 @@ def _match_events(
             if cost(e, a) < FAR:
                 fixed[_key(e)].append(a)
                 left.remove(a)
+
+
+def _match_counted(
+    events: list[FixedEvent], left: list[Activity], fixed: dict[tuple[int, time, str], list[Activity]], tz: tzinfo
+) -> None:
+    """Other activities that count as a sport (a club ride, a swim squad) take an activity of that sport that starts
+    within `EVENT_REACH_MINUTES` of their time, or one named like them at any time of day, so it isn't taken for a
+    planned session of the same sport that day."""
+
+    def cost(e: FixedEvent, a: Activity) -> int:
+        if a.sport != e.sport:
+            return FAR
+        distance = _distance(e.start, a.start, tz)
+        if distance <= EVENT_REACH_MINUTES:
+            return distance
+        return EVENT_REACH_MINUTES + 1 if _name_matches(e, a) else FAR
+
+    candidates = [a for a in left if any(a.sport == e.sport for e in events)]
+    if not events or not candidates:
+        return
+    for e, a in _best_pairs(events, candidates, cost):
+        if cost(e, a) < FAR:
+            fixed[_key(e)].append(a)
+            left.remove(a)
 
 
 def _best_pairs(targets: list, acts: list[Activity], cost) -> list[tuple]:
