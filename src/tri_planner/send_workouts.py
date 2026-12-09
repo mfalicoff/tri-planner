@@ -32,7 +32,7 @@ import requests
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
-from . import commute_view, nutrition
+from . import commute_view, nutrition, weather
 from .fit_workout import file_name, fit_file
 from .jobs import AlreadyRunning, Job, JobRunner
 from .plan import Sport, Week, monday_of, week_for
@@ -233,13 +233,24 @@ def key_of(monday: date, session_id: str, part: str = "") -> str:
     return f"{monday.isoformat()}/{session_id}" + (f"/{part}" if part else "")
 
 
-def workouts_for(settings: Settings, p: Placement, day: date, weight: float | None = None) -> list[WatchWorkout]:
+def workouts_for(
+    settings: Settings, p: Placement, day: date, weight: float | None = None, hot: bool = False
+) -> list[WatchWorkout]:
     """A placement's watch workouts on `day`, with race-pace steps at the goal's pace (`races.race_pace`) and
-    fuelling in the notes of long sessions."""
+    fuelling in the notes of long sessions: more to drink, and sodium, when its hours are ``hot`` (`is_hot`)."""
     if p.legs:
         return commute_workouts(settings, p, day)
-    fuel = nutrition.session_fuelling(p.minutes, weight, settings) if p.session.endurance else None
+    fuel = nutrition.session_fuelling(p.minutes, weight, settings, hot) if p.session.endurance else None
     return for_session(p.session, p.minutes, settings, race_pace(settings, day), fuel)
+
+
+def is_hot(settings: Settings, forecast: weather.Forecast | None, p: Placement, day: date, today: date) -> bool:
+    """Whether an outdoor ride or run still ahead has an hour as hot as the heat limit, as the session page says. A
+    workout already sent is updated when the forecast turns hot or cools."""
+    if p.indoor or p.session.sport not in (Sport.BIKE, Sport.RUN, Sport.BRICK) or day < today:
+        return False
+    f = weather.session_forecast(settings, forecast, day, p.span, today)
+    return f is not None and f.hot
 
 
 # Where each part of a session on the commute starts, and whether it is indoors, by its workout's part.
@@ -287,10 +298,12 @@ def _flat(w: WatchWorkout) -> Iterator:
         yield from getattr(s, "steps", (s,))
 
 
-def planned(settings: Settings, week: Week, schedule: Schedule, p: Placement, weight: float | None) -> list[Planned]:
+def planned(
+    settings: Settings, week: Week, schedule: Schedule, p: Placement, weight: float | None, hot: bool = False
+) -> list[Planned]:
     day = week.start + timedelta(days=p.day)
     out = []
-    for w in workouts_for(settings, p, day, weight):
+    for w in workouts_for(settings, p, day, weight, hot):
         key = key_of(week.start, p.session.id, w.part)
         out.append(Planned(key, week.start, p.session.id, w.part, day, event(settings, w, day, p, key)))
     return out
@@ -388,13 +401,14 @@ class SendResult:
     unchanged: int = 0
 
 
-def _plan(store: Store, today: date, mondays: set[date]) -> dict[str, Planned]:
+def _plan(store: Store, today: date, mondays: set[date], now: datetime | None = None) -> dict[str, Planned]:
     """Every watch workout from today on in the weeks starting on ``mondays``, by key."""
     from .service import week_schedule  # service imports the rules that import this module's neighbours
     from .today import body_weight
 
     settings = store.settings()
     weight = body_weight(store, settings, today)
+    forecast = weather.current_forecast(store, settings, now)
     out: dict[str, Planned] = {}
     for monday in sorted(mondays):
         week = week_for(settings, monday)
@@ -402,8 +416,10 @@ def _plan(store: Store, today: date, mondays: set[date]) -> dict[str, Planned]:
             continue
         schedule = week_schedule(store, week, today)
         for p in schedule.placements:
-            if week.start + timedelta(days=p.day) >= today and is_sent(p.session):
-                out.update((x.key, x) for x in planned(settings, week, schedule, p, weight))
+            day = week.start + timedelta(days=p.day)
+            if day >= today and is_sent(p.session):
+                hot = is_hot(settings, forecast, p, day, today)
+                out.update((x.key, x) for x in planned(settings, week, schedule, p, weight, hot))
     return out
 
 
@@ -431,13 +447,13 @@ def send(
     before = sent(store)
     window_end = today + timedelta(days=AHEAD_DAYS - 1)
     if only:
-        plan = _plan(store, today, {date.fromisoformat(k.split("/")[0]) for k in only})
+        plan = _plan(store, today, {date.fromisoformat(k.split("/")[0]) for k in only}, now)
         wanted = {k: p for k, p in plan.items() if key_of(p.week_start, p.session_id) in only}
         gone: list[Sent] = []
     else:
         # Sessions sent earlier (by Send now, or before a move) are kept up to date wherever they are now.
         mondays = _weeks(today, window_end) | {s.week_start for s in before.values() if s.event_id and s.day >= today}
-        plan = _plan(store, today, mondays)
+        plan = _plan(store, today, mondays, now)
         wanted = {k: p for k, p in plan.items() if p.day <= window_end or (k in before and before[k].event_id)}
         gone = [s for s in before.values() if s.event_id and s.key not in plan and s.day >= today]
     counts = {"created": 0, "updated": 0, "removed": 0, "unchanged": 0}
@@ -904,9 +920,10 @@ def install(
         week, p = placement(monday, session_id)
         settings = store.settings()
         day = week.start + timedelta(days=p.day)
+        hot = is_hot(settings, weather.current_forecast(store, settings, runner.now()), p, day, today())
         files = [
             (file_name(w, day.isoformat()), fit_file(w, settings, runner.now()))
-            for w in workouts_for(settings, p, day, body_weight(store, settings, today()))
+            for w in workouts_for(settings, p, day, body_weight(store, settings, today()), hot)
         ]
         if len(files) == 1:
             name, data = files[0]
