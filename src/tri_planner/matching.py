@@ -173,7 +173,11 @@ def _has_legs(parent: Activity, near: list[Activity]) -> bool:
 def distinct(activities: Sequence[Activity]) -> list[Activity]:
     """The activities with each piece of training once, in start order: a multisport activity whose swim, ride or run
     legs are there too is left out (its legs count), and of two activities of one sport that overlap (`SAME_TRAINING`)
-    only the one with power, then heart rate, then the longer stays."""
+    only the one with power, then heart rate, then the longer stays.
+
+    A strength workout imported from a workout log (MacroFactor) has no real start time (noon), so it rarely overlaps
+    the watch's; `macrofactor.without_duplicates` drops it on any day the watch recorded strength. When it does
+    overlap, this keeps the watch's too, as it has heart rate."""
     every = _by_day(activities)
     legs = [a for a in activities if not (is_multisport(a) and _has_legs(a, _near(every, a)))]
     kept: dict[date, list[Activity]] = defaultdict(list)

@@ -61,6 +61,17 @@ def test_other_activities_count_once_per_type():
     assert ids(distinct([game, again, walk])) == ["g1", "w"]
 
 
+def test_an_imported_strength_workout_and_the_watchs_keep_the_watchs(tmp_path):
+    from tri_planner.macrofactor import SOURCE, without_duplicates
+
+    watch = act("watch", "strength", at(1, 11, 45), 50, avg_hr=110)
+    imported = Activity(SOURCE, "mf", "strength", "strength", "Upper #1", at(1, 12), 45 * 60)
+    assert ids(distinct([imported, watch])) == ["watch"]
+    # Away from the watch's time, the importer's own rule drops it for the day; both rules keep the watch's.
+    later = Activity(SOURCE, "mf2", "strength", "strength", "Upper #1", at(1, 18), 45 * 60)
+    assert ids(without_duplicates(distinct([later, watch]), UTC)) == ["watch"]
+
+
 def race_day() -> list[Activity]:
     """A triathlon as Garmin records it: the multisport activity and each of its legs."""
     return [
