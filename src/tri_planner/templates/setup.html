@@ -71,7 +71,7 @@
       </div>
     </fieldset>
     {% if base_split %}
-    <div class="field"><span class="label" id="split-label">Your split in Base</span>
+    <div class="field"><span class="label" id="split-label">Your split in {{ split_phase }}</span>
       <div class="split-bar" id="split-bar" role="img" aria-labelledby="split-label" aria-describedby="split-text">{% for sport, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}<span class="s-{{ sport }}" data-sport="{{ loop.index0 }}" style="flex: {{ base_split[loop.index0] }}">{{ label }} {{ base_split[loop.index0] }}%</span>{% endfor %}</div>
       <span class="sr-only" id="split-text">Swim {{ base_split[0] }}%, bike {{ base_split[1] }}%, run {{ base_split[2] }}%.</span>
     </div>

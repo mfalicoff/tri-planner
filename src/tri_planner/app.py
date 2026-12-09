@@ -468,6 +468,8 @@ def create_app(
                 "is_fixed": lambda x: isinstance(x, FixedEvent),
                 "actuals": actuals,
                 "tracked": store.tracked_from() is not None,
+                # Workouts go to the watch only through intervals.icu: Apply says they're updated only then.
+                "sends_workouts": send_workouts.connected(store),
                 "unplanned_list": unplanned_list,
                 "sport_minutes": sport_minutes(schedule),
                 "card_info": lambda p: week_card(settings, p),
@@ -478,7 +480,12 @@ def create_app(
                 # Sessions a rule made easier carry the outline every change by the app has.
                 "overfull": None if is_past(week, today()) else overfull(schedule, adjusted_week(week, edits)),
                 "made_easier": {c.session for c in edits.active(ChangeKind.EASIER) if c.session},
-                "next_session": next_session(schedule, actuals, (today() - monday).days),
+                "next_session": next_session(
+                    schedule,
+                    actuals,
+                    (today() - monday).days,
+                    today_page.minute_now(settings, today(), runner.now()),
+                ),
                 "session_forecast": lambda p: placement_forecast(p),
                 "day_title": today_page.day_label,
                 "week_dates": week_dates(dates[0], dates[6]),
@@ -946,6 +953,7 @@ def create_app(
                 "own_split": race_type(settings).own_split(settings) is not None,
                 "goal_emphasis": goal_emphasis(race_type(settings), settings),
                 "split_labels": SPLIT_LABELS,
+                "first_split": first_run.first_split(settings),
                 "intensities": list(ActivityIntensity),
                 "months": MONTHS,
                 **sources_context(request, garmin_saved, garmin_error, health_token),
@@ -1212,12 +1220,20 @@ def lower_first(name: str) -> str:
     return name[0].lower() + name[1:] if name[:1].isupper() and not name[1:2].isupper() else name
 
 
-def next_session(schedule, actuals, day: int) -> str | None:
-    """Today's next session (as Today marks it): the first of the day's sessions with nothing synced for it yet."""
+def next_session(schedule, actuals, day: int, now: int | None = None) -> str | None:
+    """Today's next session (as Today marks it): the first of the day's sessions with nothing synced for it yet
+    that hasn't ended by ``now`` (the minute of the day, when the clock is on today)."""
     if not 0 <= day < 7:
         return None
     todays = sorted((p for p in schedule.placements if p.day == day), key=lambda p: minute_of(p.start))
-    return next((p.session.id for p in todays if actuals.session(p).status is None), None)
+    return next(
+        (
+            p.session.id
+            for p in todays
+            if actuals.session(p).status is None and (now is None or today_page.last_minute(p) > now)
+        ),
+        None,
+    )
 
 
 def week_dates(first: date, last: date) -> str:
@@ -2457,11 +2473,31 @@ def thresholds_from_form(current: Settings, form, today: date) -> dict:
         "ftp_w": number("ftp"),
         "threshold_hr": number("threshold_hr"),
         "run_threshold_s_per_km": run,
-        "swim_css_s_per_100m": current.swim_css_s_per_100m if css_text == shown["css"] else pace("css"),
+        "swim_css_s_per_100m": swim_test_css(form)
+        or (current.swim_css_s_per_100m if css_text == shown["css"] else pace("css")),
     }
     if any(values[k] != getattr(current, k) for k in THRESHOLD_FIELDS):
         values["thresholds_updated"] = today
     return values | history_update(current, values, today)
+
+
+def swim_test_css(form) -> int | None:
+    """The CSS from the swim test's 400 m and 200 m times typed under Swim CSS, or None when neither is."""
+    texts = {name: str(form.get(name) or "").strip() for name in ("swim_400", "swim_200")}
+    if not any(texts.values()):
+        return None
+    times = {}
+    for name, text in texts.items():
+        if not text:
+            raise FieldError("Type both swim test times, the 400 m and the 200 m.", name)
+        try:
+            times[name] = parse_pace(text)
+        except ValueError:
+            raise FieldError("Write the swim test times as m:ss, for example 7:05.", name) from None
+    css = threshold_tests.css_from_times(times["swim_400"], times["swim_200"])
+    if css is None:
+        raise FieldError("The 400 m time should be slower than the 200 m time.", "swim_400")
+    return css
 
 
 def history_update(current: Settings, values: dict, today: date) -> dict:

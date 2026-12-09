@@ -24,7 +24,18 @@ from . import form_refill
 from .auth import MIN_PASSWORD_LENGTH, Auth
 from .geocoding import Geocoder, GeocodingError
 from .plan import MAX_WEEKS, MIN_WEEKS, check_length, keep_finished_weeks, next_monday, season
-from .races import CUSTOM, TRIATHLON_SPORTS, SplitGroup, all_types, format_goal, format_km, parse_goal, race_type
+from .races import (
+    CUSTOM,
+    SPLIT_LABELS,
+    TRIATHLON_SPORTS,
+    SplitGroup,
+    all_types,
+    format_goal,
+    format_km,
+    parse_goal,
+    race_type,
+    split_group,
+)
 from .routine import (
     DAY_FULL,
     facilities_from_form,
@@ -70,6 +81,16 @@ STEP_FIELDS = {
     7: ("location", "timezone", "distance_unit", "temperature_unit", "week_start", "body_weight_kg"),
 }
 PASSWORDS_DIFFER = "The two passwords are not the same."
+
+
+def first_split(s: Settings) -> tuple[SplitGroup, str]:
+    """The split the plan starts with, which setup and Settings show, and its name: "Base" (Prep shares Base's
+    split), or the phase a plan too short for a Base starts in ("Build")."""
+    try:
+        group = split_group(season(s)[0].phase)
+    except ValueError:
+        group = SplitGroup.BASE
+    return group, "Base" if group is SplitGroup.BASE else SPLIT_LABELS[group]
 
 
 def fresh_draft(today: date) -> dict:
@@ -270,7 +291,8 @@ def install(
             # "Today." when today is the Monday the plan starts, "Next Monday." when it starts on the coming one.
             "start_word": start_word(s.plan_start, today()),
             "preview": preview(s),
-            "base_split": race.sport_split(s)[SplitGroup.BASE] if race.sports == TRIATHLON_SPORTS else None,
+            "base_split": race.sport_split(s)[first_split(s)[0]] if race.sports == TRIATHLON_SPORTS else None,
+            "split_phase": first_split(s)[1],
             "strength_splits": STRENGTH_LABELS,
             "routine": routine_rows(s),
             "facilities": facility_rows(s),
@@ -339,7 +361,7 @@ def install(
             return JSONResponse({"error": _message(e)}, status_code=422)
         shown = preview(s)
         race = race_type(s)
-        split = race.sport_split(s)[SplitGroup.BASE] if race.sports == TRIATHLON_SPORTS else None
+        split = race.sport_split(s)[first_split(s)[0]] if race.sports == TRIATHLON_SPORTS else None
         return JSONResponse(
             {
                 "weeks": shown["weeks"],

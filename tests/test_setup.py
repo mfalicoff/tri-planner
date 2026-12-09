@@ -13,6 +13,7 @@ from tri_planner.app import create_app
 from tri_planner.geocoding import Place
 from tri_planner.plan import season
 from tri_planner.planner import plan_week
+from tri_planner.races import SplitGroup
 from tri_planner.settings import (
     Facility,
     Settings,
@@ -24,6 +25,7 @@ from tri_planner.settings import (
     parse_ranges,
     window_at,
 )
+from tri_planner.setup import first_split
 from tri_planner.store import Store
 
 TODAY = date(2026, 11, 25)  # a Wednesday; next Monday is November 30
@@ -920,3 +922,12 @@ def test_the_summary_keeps_each_activitys_name_and_gives_its_usual_times():
     )
     (line,) = [text for _, title, text in summary_lines(s, TODAY) if title == "Other activities"]
     assert line == "Hockey (hard, Tue 20:30) · Hockey (second game) (hard)"
+
+
+def test_the_split_shown_is_the_one_the_plan_starts_with():
+    """A plan long enough for a Base shows Base's split; a 10-week sprint plan starts in Build and shows Build's."""
+
+    assert first_split(Settings()) == (SplitGroup.BASE, "Base")
+    short = Settings(race_type="sprint", plan_start=date(2027, 3, 1), race_date=date(2027, 5, 9))
+    assert season(short)[0].phase.value == "Build"
+    assert first_split(short) == (SplitGroup.BUILD, "Build")

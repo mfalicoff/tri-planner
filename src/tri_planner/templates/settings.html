@@ -94,9 +94,9 @@
         </div>
         <span class="hint">Weaker sports get more of the week. The split below follows from this and the race distance.{% if goal_emphasis and goal_emphasis.value not in s.weaker_sports %} Your goal time adds the {{ goal_emphasis.value }}: it is furthest behind its goal.{% endif %}</span>
       </fieldset>
-      <div class="field full"><span class="label" id="split-label">Sport split, Base</span>
-        {% set base = split[split_labels.keys()|first] %}
-        <div class="split-bar" id="split-bar" role="img" aria-labelledby="split-label" aria-describedby="split-text">
+      <div class="field full"><span class="label" id="split-label">Sport split, {{ first_split[1] }}</span>
+        {% set base = split[first_split[0]] %}
+        <div class="split-bar" id="split-bar" data-group="{{ first_split[0].value }}" role="img" aria-labelledby="split-label" aria-describedby="split-text">
           {% for sport, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}<span class="s-{{ sport }}" data-sport="{{ loop.index0 }}" style="flex: {{ base[loop.index0] }}">{{ label }} {{ base[loop.index0] }}%</span>{% endfor %}
         </div>
         <span class="sr-only" id="split-text">Swim {{ base[0] }}%, bike {{ base[1] }}%, run {{ base[2] }}%.</span>
@@ -129,7 +129,7 @@
     <div class="form-grid">
       <div class="field"><label for="ftp">Bike FTP</label><div class="input-group"><input class="input short" id="ftp" name="ftp" inputmode="numeric" value="{{ thresholds.ftp }}" aria-describedby="ftp-hint"><span class="unit">W</span></div><span class="hint" id="ftp-hint">Or threshold heart rate if you have no power meter.</span></div>
       <div class="field"><label for="run-pace">Run threshold pace</label><div class="input-group"><input class="input short" id="run-pace" name="run_pace" placeholder="m:ss" value="{{ thresholds.run_pace }}"><span class="unit">{{ thresholds.run_unit }}</span></div></div>
-      <div class="field"><label for="css">Swim CSS</label><div class="input-group"><input class="input short" id="css" name="css" placeholder="m:ss" value="{{ thresholds.css }}"><span class="unit">/100 m</span></div></div>
+      <div class="field"><label for="css">Swim CSS</label><div class="input-group"><input class="input short" id="css" name="css" placeholder="m:ss" value="{{ thresholds.css }}"><span class="unit">/100 m</span></div><span class="hint" id="css-hint">Or your swim test's times, and CSS is (400 m − 200 m) ÷ 2:</span><div class="input-group"><input class="input short" id="swim-400" name="swim_400" placeholder="m:ss" aria-label="400 m time" aria-describedby="css-hint"><span class="unit">400 m</span><input class="input short" id="swim-200" name="swim_200" placeholder="m:ss" aria-label="200 m time" aria-describedby="css-hint"><span class="unit">200 m</span></div></div>
       <div class="field"><label for="threshold-hr">Threshold heart rate <span class="muted">(optional)</span></label><div class="input-group"><input class="input short" id="threshold-hr" name="threshold_hr" inputmode="numeric" value="{{ thresholds.threshold_hr }}"><span class="unit">bpm</span></div></div>
     </div>
     {% if test_results %}

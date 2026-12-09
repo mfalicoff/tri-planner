@@ -7,6 +7,7 @@ the day and during sessions come from `nutrition.py` (the day's targets need a b
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
@@ -111,6 +112,8 @@ class Card:
     result: Result
     workout: Described
     is_next: bool = False
+    # The minute of the day this card's part ends: a session over with nothing synced isn't "Next".
+    ends: int = 24 * 60
     forecast: SessionForecast | None = None
     fuel: nutrition.SessionFuelling | None = None
     # A rule's change to this session ("Was sweet-spot intervals (75 min, hard). Readiness is red.") and where to
@@ -187,6 +190,7 @@ def card(
         window=p.window,
         times=times_of(p),
         start=format_clock(p.start),
+        ends=last_minute(p),
         hard=s.endurance and s.intensity is Intensity.HARD,
         moderate=s.intensity is Intensity.MODERATE,
         key=s.key,
@@ -269,8 +273,26 @@ def _week_of(store: Store, settings: Settings, day: date, today: date) -> tuple[
     return week, week_schedule(store, week, today)
 
 
-def _first_ahead(cards: list[Card]) -> Card | None:
-    return next((c for c in cards if c.result.status is None), None)
+def _first_ahead(cards: list[Card], now: int | None = None) -> Card | None:
+    """The card Today marks Next: the first with nothing synced or logged for it that hasn't ended by ``now`` (the
+    minute of the day, when the clock is on today)."""
+    return next((c for c in cards if c.result.status is None and (now is None or c.ends > now)), None)
+
+
+def last_minute(p: Placement) -> int:
+    """When a session's last part ends: its time in a window, or its last commute leg."""
+    ends = [minute_of(leg.end) for leg in p.legs]
+    if p.minutes or not ends:
+        ends.append(minute_of(p.end))
+    return max(ends)
+
+
+def minute_now(settings: Settings, today: date, now: datetime | None) -> int | None:
+    """The minute of the day it is now in the athlete's time zone, or None when the clock isn't on ``today``."""
+    if now is None:
+        return None
+    local = now.astimezone(settings.zone())
+    return local.hour * 60 + local.minute if local.date() == today else None
 
 
 def _forecast(settings: Settings, forecast: Forecast | None, p: Placement, day: date, today: date | None):
@@ -388,7 +410,7 @@ def today_view(store: Store, today: date, now: datetime | None = None) -> dict:
     if level is readiness.Level.RED:
         for c in (c for s in slots for c in s.cards if c.placement.session.sport is Sport.STRENGTH):
             c.workout = replace(c.workout, summary=RED_DAY_STRENGTH)
-    if (ahead := _first_ahead([c for s in slots for c in s.cards])) is not None:
+    if (ahead := _first_ahead([c for s in slots for c in s.cards], minute_now(settings, today, now))) is not None:
         ahead.is_next = True
     for i, slot in enumerate(slots):
         slot.shown = (
@@ -488,6 +510,7 @@ def leg_slots(
             duration=duration(leg.minutes),
             times=f"{format_clock(leg.start)}–{format_clock(leg.end)}",
             start=format_clock(leg.start),
+            ends=minute_of(leg.end),
             place=commute_view.route(commute, direction, settings),
             place_icon="outdoor",
             workout=replace(c.workout, summary=commute_view.leg_target(p, leg, commute, icy)),
@@ -788,7 +811,37 @@ def session_view(
         "day_targets": day_targets,
         "commute": commute_details(settings, schedule, p, c, today, forecast) if p.legs else None,
         "is_today": c.day == today,
+        "terms": [] if c.result.status else terms(c),
     }
+
+
+# The words a session's page uses that a beginner may not know, in plain words (docs/design/README.md: a small
+# addition inside Session details). Each shows only when the page uses it.
+TERMS = (
+    ("Key", "A session that matters most this week: the plan keeps it first and makes it up if it's missed."),
+    ("Brick", "A ride with a run straight after it, to get used to running on tired legs."),
+    ("CSS", "Critical swim speed: the pace per 100 m you could hold for about 30 minutes of hard, steady swimming."),
+    ("FTP", "Functional threshold power: the power you could hold for about an hour on the bike."),
+    ("Z1–Z5", "Your training zones, from easy (zone 1) to very hard (zone 5), set from your thresholds."),
+    ("RPE", "Perceived effort: how hard it feels, from 1 (very easy) to 10 (all out)."),
+    ("TSS", "Training stress score: a session's load from how long and how hard it is. An hour at threshold is 100."),
+)
+
+
+def terms(c: Card) -> list[tuple[str, str]]:
+    """The terms Session details uses for this session, with what they mean."""
+    w = c.workout
+    text = " ".join([w.basis, w.note, *(f"{s.what} {s.target} {s.zone}" for s in w.steps)])
+    found = {
+        "Key": c.key,
+        "Brick": c.sport == Sport.BRICK.value,
+        "CSS": "CSS" in text,
+        "FTP": "FTP" in text,
+        "Z1–Z5": re.search(r"\bZ[1-5]\b|\bzone [1-5]\b", text) is not None,
+        "RPE": "RPE" in text,
+        "TSS": True,  # When and where's planned load
+    }
+    return [(term, meaning) for term, meaning in TERMS if found[term]]
 
 
 def commute_details(
