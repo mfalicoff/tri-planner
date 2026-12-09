@@ -1,0 +1,10 @@
+for n, v in [("rt_wd_0_start","5:00"),("rt_wd_0_end","8:00"),("rt_wd_1_start","18:30"),("rt_wd_1_end","21:00"),
+             ("rt_we_0_start","5:00"),("rt_we_0_end","11:00"),("rt_we_1_start","17:30"),("rt_we_1_end","20:00")]:
+    p.locator(f"[name={n}]").fill(v)
+p.get_by_text("Add a window").first.click(); p.locator("[name=rt_new_group]").select_option("wd")
+p.locator("[name=rt_new_name]").fill("Lunch")
+p.locator("[name=rt_new_start]").fill("11:30")
+p.locator("[name=rt_new_end]").fill("13:00")
+shot(p, "04-setup-step4-windows")
+p.get_by_role("button", name="Next", exact=True).focus(); p.keyboard.press("Enter"); p.wait_for_load_state("networkidle")
+print(errors(p))

@@ -1,0 +1,4 @@
+row = p.locator("#sync tr", has_text="Garmin").first
+print("sync took", press(p, row.get_by_role("button", name="Run now")))
+print(text(p, "#sync")[:400])
+print(text(p, "#sources")[:500])

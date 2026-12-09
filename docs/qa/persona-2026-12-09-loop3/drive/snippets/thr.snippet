@@ -1,0 +1,10 @@
+import re
+print("run pace hint:", re.sub(r"\n+"," | ", p.locator("[name=run_pace]").locator("xpath=ancestor::*[contains(@class,'field')][1]").inner_text()))
+p.locator("[name=ftp]").fill("290")
+p.locator("[name=run_pace]").fill("6:20")
+p.locator("[name=css]").fill("1:25")
+p.locator("[name=threshold_hr]").fill("176")
+b = p.locator("#thresholds").get_by_role("button", name="Save")
+print("save took", press(p, b.first if b.count() else p.get_by_role("button", name="Save").first))
+print(errors(p))
+print(re.sub(r"\n+"," | ", text(p, "#thresholds"))[:1500])

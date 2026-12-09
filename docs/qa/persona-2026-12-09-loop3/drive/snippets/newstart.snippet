@@ -1,0 +1,6 @@
+import re, os
+p.locator("#training [name=plan_start]").fill(os.environ.get("QA_START", "2027-06-21"))
+t = press(p, p.locator("#training").get_by_role("button", name="Save"))
+print("save took", t, p.url)
+print("ERR", errors(p))
+print(re.sub(r"\n+"," | ", text(p, "#training"))[:700])

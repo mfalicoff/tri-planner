@@ -1,0 +1,11 @@
+import re
+print(p.evaluate("""[...document.querySelectorAll("#race input,#race select,#training input")].filter(e=>e.type!=='hidden').map(e=>[e.name,e.type,e.value].join("|")).join("\\n")"""))
+p.locator("#race [name=race_type][value=olympic]").check(force=True)
+p.locator("#race [name=race_name]").fill("Monsoon Olympic")
+p.locator("#race [name=race_date]").fill("2027-10-17")
+p.locator("#race [name=goal_time]").fill("2:05:00")
+t = press(p, p.locator("#race").get_by_role("button", name="Save"))
+print("save took", t, p.url)
+print("ERR", errors(p))
+print(re.sub(r"\n+"," | ", text(p, "#race"))[:600])
+print(re.sub(r"\n+"," | ", text(p, "#training"))[:900])

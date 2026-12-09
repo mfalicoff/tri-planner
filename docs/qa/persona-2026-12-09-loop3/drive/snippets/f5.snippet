@@ -1,0 +1,10 @@
+p.locator("[name=fac_pool_weekdays]").fill("5:30-8:00, 11:00-14:00, 18:00-20:00")
+p.locator("[name=fac_pool_weekends]").fill("6:00-12:00")
+p.locator("[name=fac_gym_all]").fill("5:00-22:00")
+p.get_by_label("Indoor track").uncheck()
+p.get_by_label("Treadmill").check()
+def enter_next():
+    p.get_by_role("button", name="Next", exact=True).focus(); p.keyboard.press("Enter"); p.wait_for_load_state("networkidle")
+enter_next()
+print(errors(p))
+print("width", p.evaluate("document.documentElement.scrollWidth"))

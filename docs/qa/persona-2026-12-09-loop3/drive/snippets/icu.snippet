@@ -1,0 +1,5 @@
+import os
+p.locator("#intervals-key").fill(os.environ.get("QA_ICU", "synthetic-icu-key-loop3-BBBB2222"))
+p.locator("[name=how][value=intervals]").check(force=True)
+print("save", press(p, p.locator("#watch").get_by_role("button", name="Save")))
+print(text(p, "#watch"))

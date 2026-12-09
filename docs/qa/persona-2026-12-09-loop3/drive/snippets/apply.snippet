@@ -1,0 +1,7 @@
+import re
+a = p.locator("a:visible", has_text="Apply draft").first
+with p.expect_navigation(): a.tap()
+p.wait_for_load_state("networkidle")
+btn = [b for b in p.get_by_role("button", name=re.compile("Apply")).all() if b.is_visible()][-1]
+print("apply took", press(p, btn))
+print(re.sub(r"\n+"," | ", text(p))[:300])

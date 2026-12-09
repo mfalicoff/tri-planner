@@ -1,0 +1,7 @@
+import re
+inp = p.locator("form[action='/settings/macrofactor/import'] input[type=file]")
+with p.expect_navigation(timeout=60000):
+    inp.set_input_files("/tmp/qaL3/f/mf.xlsx")
+p.wait_for_load_state("networkidle")
+print(p.url)
+print(re.sub(r"\n+"," | ", text(p, "#sources"))[-900:])

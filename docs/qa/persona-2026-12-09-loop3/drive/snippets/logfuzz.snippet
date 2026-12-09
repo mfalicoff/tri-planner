@@ -1,0 +1,9 @@
+import re
+for v in ["1:10", "abc", "0", "9999", "70"]:
+    p.goto("/session/2027-06-21/swim-3"); p.wait_for_load_state("networkidle")
+    p.locator("[name=minutes]").fill(v)
+    p.locator("label:has(input[name=effort][value='9'])").click()
+    t = press(p, p.get_by_role("button", name="Save").first)
+    body = re.sub(r"\n+"," | ", p.locator("body").inner_text())
+    i = body.find("Log this session"); j = body.find("Swim test")
+    print(f"{v!r}: {t}s {p.url} ERR={errors(p)} :: {body[j:j+260]}")

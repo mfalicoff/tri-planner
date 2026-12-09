@@ -1,0 +1,4 @@
+import os, re
+p.locator("#garmin-key").fill(os.environ["QA_KEY"])
+print("save", press(p, p.get_by_role("button", name="Save key")))
+print(re.sub(r"\n+"," | ", text(p, "#sources"))[:500])

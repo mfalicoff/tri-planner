@@ -1,0 +1,5 @@
+b = p.get_by_role("button", name="Create my plan")
+b.focus()
+_, t = timed(lambda: (p.keyboard.press("Enter"), p.wait_for_load_state("networkidle")))
+print("create took", t)
+print("width", p.evaluate("document.documentElement.scrollWidth"))

@@ -1,0 +1,7 @@
+import os
+p.get_by_text("Connect a source").click(); p.wait_for_load_state("networkidle")
+print("at", p.url)
+p.locator("#garmin-key").fill(os.environ.get("QA_KEY", "synthetic-garmin-key-qa-loop3-AAAA1111"))
+p.locator("#garmin-key").press("Enter"); p.wait_for_load_state("networkidle")
+print(text(p, "#sources")[:1200])
+print("width", p.evaluate("document.documentElement.scrollWidth"))
