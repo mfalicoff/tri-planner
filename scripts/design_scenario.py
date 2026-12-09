@@ -1389,9 +1389,26 @@ def _draft(store: Store, today: date, variant: str) -> None:
     from tri_planner import draft
 
     week = next(w for w in season(store.settings()) if w.start == WEEK_13)
-    moves = [("s:strength-2", 3, "Morning", 1), ("s:run-1", 5, "Morning", 0)]
-    for key, day, window, position in moves:
-        draft.move(store, week, today, key, day, window, position)
+    draft.move(store, week, today, "s:strength-2", 3, "Morning", 1)
+    # The long run to Saturday morning, with the long ride moved to make room, as the mockups draw it. Dropped there
+    # in the app it is a swap with the long ride (the same placements, marked "Swapped"), so it is written in.
+    settings = store.settings()
+    schedule, things = draft.movable_now(store, week, today)
+    saturday = next(w for w in week_windows(settings, store.edits(week.start))[5] if w.name == "Morning")
+    before_ride = draft.slots(settings, schedule, things["s:run-1"], 5, saturday, settings.changeover_minutes)[0]
+    current, _ = draft.current(store, week, today)
+    was = next(p for p in store.schedule(week.start).placements if p.session.id == "run-1")
+    current.moves.append(
+        DraftMove(
+            session="run-1",
+            weekday=5,
+            window="Morning",
+            start=before_ride.start,
+            from_weekday=was.day,
+            from_start=was.start,
+        )
+    )
+    draft._save(store, week, current, today)
     if variant == "not-kept":
         # Strength on Wednesday, next to the strength placed on Thursday. Dragging refuses it straight away (the
         # placed strength stays where it is), so the move is written into the draft as it was offered before.
