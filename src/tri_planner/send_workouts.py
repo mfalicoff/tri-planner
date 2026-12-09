@@ -699,8 +699,12 @@ def _first_sentence(error: str) -> str:
 
 
 def _all_sent(rows: list[Sent], p: Placement) -> bool:
-    """Every watch workout of the session is on the calendar: both the ride and the run of a brick."""
-    parts = {Sport.BIKE.value, Sport.RUN.value} if p.session.sport is Sport.BRICK else {""}
+    """Every watch workout of the session is on the calendar: both the ride and the run of a brick, and each part
+    of a session on the commute (`commute_workouts`)."""
+    if p.legs:
+        parts = {v.leg.direction.value if v.leg is not None else "window" for v in commute_view.parts(p)}
+    else:
+        parts = {Sport.BIKE.value, Sport.RUN.value} if p.session.sport is Sport.BRICK else {""}
     return parts <= {s.part for s in rows if _on_calendar(s)}
 
 

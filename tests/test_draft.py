@@ -705,3 +705,64 @@ def test_move_says_what_a_rule_across_days_costs_and_the_draft_names_the_rule(st
     drafts.apply(store, week, TODAY, draft_id=draft.id)
     row = drafts.applied_rows(store.settings(), store.edits(week.start), store.schedule(week.start))[0]
     assert "a long session doesn't follow leg strength" in row["why"]
+
+
+def apply_one(store, week, prefix, avoid=()):
+    """Move the first session with ``prefix`` (none in ``avoid``) to another day in a draft and apply it."""
+    for key in drafts.movable_now(store, week, TODAY)[1]:
+        if not key.startswith(prefix) or key in avoid:
+            continue
+        _, found = ok_targets(store, week, key)
+        if found:
+            t = found[-1]
+            drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
+            drafts.apply(store, week, TODAY)
+            return key.removeprefix("s:")
+    pytest.fail(f"no {prefix} session has a place on another day")
+
+
+def test_undo_of_one_applied_draft_leaves_the_ones_applied_after_it(store, week):
+    before = store.schedule(week.start)
+    first = apply_one(store, week, "s:run")
+    second = apply_one(store, week, "s:", avoid={f"s:{first}"})
+    edits = store.edits(week.start)
+    later = edits.kept(second)
+    assert len(edits.applied) == 2 and later is not None
+    row = drafts.applied_rows(store.settings(), edits, store.schedule(week.start))[1]["what"]
+    drafts.undo_apply(store, week, TODAY, 0)
+    edits = store.edits(week.start)
+    after = store.schedule(week.start)
+    # Only the first draft is gone: the second's keep, row and placement stay.
+    assert edits.kept(second) == later
+    p = placed(after, second)
+    assert (p.day, p.window, p.start) == (later.weekday, later.window, later.start)
+    assert drafts.applied_rows(store.settings(), edits, after)[0]["what"] == row
+    # The first draft's session is back where it was, and nothing went onto a day that is over.
+    assert placed(after, first).day == placed(before, first).day
+    first_open = (TODAY - week.start).days
+    assert [p for p in after.placements if p.day < first_open] == [p for p in before.placements if p.day < first_open]
+    # Undo of the second now leaves the week as it was before both.
+    drafts.undo_apply(store, week, TODAY, 0)
+    assert store.edits(week.start).applied == []
+    assert placed(store.schedule(week.start), second).day == placed(before, second).day
+
+
+def test_undo_of_a_draft_a_later_one_needs_is_refused_with_the_reason(store, week, monkeypatch):
+    apply_one(store, week, "s:run")
+    second = apply_one(store, week, "s:", avoid=set())
+    edits_before = store.edits(week.start)
+    shown = store.schedule(week.start)
+    real = drafts.plan
+
+    def without_second(*args, **kwargs):
+        # The re-plan without the first draft can't keep the second's session where it put it.
+        schedule = real(*args, **kwargs)
+        schedule.placements = [p for p in schedule.placements if p.session.id != second]
+        return schedule
+
+    monkeypatch.setattr(drafts, "plan", without_second)
+    with pytest.raises(ValueError, match="Undo the later draft first"):
+        drafts.undo_apply(store, week, TODAY, 0)
+    # Nothing changed.
+    assert store.edits(week.start) == edits_before
+    assert store.schedule(week.start).placements == shown.placements

@@ -66,11 +66,12 @@
 <table class="week-grid{% if marks is not none %} draft-grid{% endif %}">
   <thead>
     <tr><th></th>
-    {% for d in dates %}{% set f = forecasts[loop.index0] %}<th data-day="{{ loop.index0 }}" class="{% if d == today %}today{% endif %}{% if editor and editor.day == loop.index0 and marks is none %} editing-day{% elif loop.index0 in away_days and marks is none %} away-day{% endif %}">{{ DAY_NAMES[loop.index0] }}{% if d == today %} · Today{% endif %}<span>{{ d.strftime("%b %-d") }}</span>
+    {% for d in dates %}{% set f = forecasts[loop.index0] %}<th data-day="{{ loop.index0 }}" class="{% if d == today %}today{% endif %}{% if editor and editor.day == loop.index0 and marks is none %} editing-day{% elif loop.index0 in away_days and marks is none %} away-day{% elif editor and loop.index0 in editor.also and marks is none %} also-day{% endif %}">{{ DAY_NAMES[loop.index0] }}{% if d == today %} · Today{% endif %}<span>{{ d.strftime("%b %-d") }}</span>
       {#- Readiness under past days and today, the forecast under the days ahead (as in the design). #}
       {%- set r = readiness.get(d) %}{% if r %}<span class="readiness-row" title="{{ r.title }}. {{ r.reason }}"><span class="dot dot-{{ r.level.value }}" aria-hidden="true"></span>{{ r.level.value|capitalize }}</span>
       {%- elif f %}<span class="wx"><i class="i i-{{ f.icon }}{% if f.bad %} bad{% endif %}" aria-hidden="true"></i>{{ f.text }}</span>{% endif %}
       {%- if loop.index0 in changed_days and marks is none %}<span class="changed-tag"><i class="i i-edit" aria-hidden="true"></i>Windows this week</span>{% endif %}
+      {%- if editor and not editor.away and editor.day != loop.index0 and marks is none %}<span class="also-tag"><i class="i i-edit" aria-hidden="true"></i>Same as {{ DAY_NAMES[editor.day] }}</span>{% endif %}
       {%- if loop.index0 in away_days %}<span class="away-tag"><i class="i i-away" aria-hidden="true"></i>Away</span>
       {%- elif editor and editor.away and marks is none %}<span class="away-tag preview-tag"><i class="i i-away" aria-hidden="true"></i>Away</span>{% endif %}
       {%- if loop.index0 >= first_open and marks is none %}{% set base = "/week/" ~ week.start.isoformat() %}

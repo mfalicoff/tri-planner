@@ -60,7 +60,7 @@ from .scheduler import (
     the,
     ways,
 )
-from .service import actuals_for, after_week_edit, plan, solve_week
+from .service import actuals_for, plan, solve_week
 from .settings import DAY_FULL, DAY_NAMES, Settings, Window, format_clock
 from .store import Store, _schedule_to_json
 
@@ -942,6 +942,7 @@ def apply(store: Store, week: Week, today: date, now: datetime | None = None, dr
         p = next((p for p in schedule.placements if p.session.id == m.session), None)
         if p is not None:
             edits.keep_session(Keep.of(p))
+            record.kept.append(Keep.of(p))
     if any(m.activity is not None for m in draft.moves):
         edits.activities = draft_edits(settings, edits, draft).activities
     moved_by_you = {m.session for m in draft.moves if m.session}
@@ -978,21 +979,116 @@ def apply(store: Store, week: Week, today: date, now: datetime | None = None, dr
 def undo_apply(
     store: Store, week: Week, today: date, index: int, now: datetime | None = None, draft_id: str | None = None
 ) -> Schedule:
-    """Undo an applied draft: the week's keeps and other activities as they were, and every session the draft
-    changed back where it was. The draft is the one at ``index``, or the one applied from ``draft_id`` when the form
-    says (`Stale` when it was already undone)."""
+    """Undo an applied draft: only its own moves come off. The sessions it placed lose its keeps (back to the keep
+    they had before it, if any), the sessions it changed go back where they were, and the other activities it moved
+    go back. What a draft applied after it placed or moved stays, and its row stays true: if that can't hold without
+    this draft (the later one moved something into the room this one made), Undo is refused with the reason. Nothing
+    goes back onto a day, or a part of today, that is over. The draft is the one at ``index``, or the one applied
+    from ``draft_id`` when the form says (`Stale` when it was already undone)."""
+    settings = store.settings()
     edits = store.edits(week.start)
     if draft_id:
         index = next((i for i, a in enumerate(edits.applied) if a.draft == draft_id), -1)
     if not 0 <= index < len(edits.applied):
         raise Stale("undone")
     record = edits.applied.pop(index)
-    edits.keep = list(record.keep_before)
+    later = edits.applied[index:]
+    later_sessions = {k.session for a in later for k in a.own_keeps()}
+    later_activities = [m for a in later for m in a.own_activities()]
+    before = {k.session: k for k in record.keep_before}
+    first_open = first_open_day(week, today)
+    opens = opens_at(week, today, now.astimezone(settings.zone()) if now is not None and now.tzinfo else now)
+
+    def still_open(k: Keep) -> bool:
+        return k.weekday > first_open or (k.weekday == first_open and minute_of(k.start) >= opens)
+
+    for own in record.own_keeps():
+        sid = own.session
+        # A later draft's Undo goes back to what this draft found, as if it had never been applied.
+        for a in later:
+            if any(k.session == sid and _same_place(k, own) for k in a.keep_before):
+                a.keep_before = _replace_keep(a.keep_before, sid, before.get(sid))
+        if sid in later_sessions:
+            continue  # a later draft placed it again: its keep stays
+        edits.keep = [k for k in edits.keep if k.session != sid]
+        if (earlier := before.get(sid)) is not None and still_open(earlier):
+            edits.keep_session(earlier)
+    shown = store.schedule(week.start)
+    now_at = {p.session.id: p for p in shown.placements} if shown else {}
+    taken = [now_at[sid] for sid in later_sessions if sid in now_at]
+
+    def free(k: Keep) -> bool:
+        """Whether the place it had is still free of what later drafts placed."""
+        p = now_at.get(k.session)
+        span = (minute_of(k.start), minute_of(k.start) + (p.minutes if p else 0))
+        return not any(
+            t.day == k.weekday and span[0] < minute_of(t.start) + t.minutes and minute_of(t.start) < span[1]
+            for t in taken
+        )
+
     for k in record.back:
-        edits.keep_session(k)
-    edits.activities = record.activities_before
+        if k.session not in later_sessions and still_open(k) and free(k):
+            edits.keep_session(k)
+    if record.own_activities():
+        edits.activities = _activities_back(settings, edits, record, later_activities)
+    try:
+        trial = plan(store, week, today, edits=edits, now=now)
+    except RuntimeError as e:
+        raise ValueError("The week can't be planned without this draft and with the ones applied after it.") from e
+    if broken := _later_moves_broken(later, shown, trial):
+        raise ValueError(
+            f"A draft you applied after this one put {broken} where it is now, and that needs this one's moves. "
+            "Undo the later draft first."
+        )
     store.save_edits(week.start, edits)
-    return after_week_edit(store, week, today, now)
+    store.save_schedule(trial)
+    following = week_for(settings, week.start + timedelta(days=7))
+    if following is not None and store.schedule(following.start) is not None:
+        solve_week(store, following, today, now=now)
+    return trial
+
+
+def _same_place(a: Keep, b: Keep) -> bool:
+    return (a.session, a.weekday, a.window, a.start) == (b.session, b.weekday, b.window, b.start)
+
+
+def _replace_keep(keeps: list[Keep], session: str, keep: Keep | None) -> list[Keep]:
+    out = [k for k in keeps if k.session != session]
+    return out + [keep] if keep is not None else out
+
+
+def _activities_back(settings: Settings, edits: WeekEdits, record: AppliedDraft, later: list[DraftMove]) -> list:
+    """The week's other activities with the draft's moves taken back, except where a later draft moved the same
+    one again (from where this draft put it). None when that leaves the usual week."""
+    current = occurrences_for(settings, edits)
+    for m in record.own_activities():
+        assert m.activity is not None
+        moved = m.activity.model_copy(update={"weekday": m.weekday, "start": m.start})
+        if any(n.activity is not None and n.activity.same_time(moved) for n in later):
+            continue
+        current = [o for o in current if not o.same_time(moved)] + [m.activity]
+    current = sorted(current, key=lambda o: (o.weekday, o.start))
+    usual = occurrences_for(settings, None)
+    same = sorted(o.model_dump_json() for o in current) == sorted(o.model_dump_json() for o in usual)
+    return None if same and record.activities_before is None else current
+
+
+def _later_moves_broken(later: list[AppliedDraft], shown: Schedule | None, schedule: Schedule) -> str:
+    """The first session a later draft placed that is where that draft put it now (``shown``) but wouldn't be in
+    ``schedule``, by name; "" when every one holds."""
+    if shown is None:
+        return ""
+    was = {p.session.id: p for p in shown.placements}
+    placed = {p.session.id: p for p in schedule.placements}
+
+    def at(p: Placement | None, k: Keep) -> bool:
+        return p is not None and (p.day, p.window, p.start) == (k.weekday, k.window, k.start)
+
+    for a in later:
+        for k in a.own_keeps():
+            if at(was.get(k.session), k) and not at(placed.get(k.session), k):
+                return lower_first(was[k.session].session.name)
+    return ""
 
 
 def move_name(settings: Settings, m: DraftMove, names: dict[str, str]) -> str:

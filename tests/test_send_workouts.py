@@ -9,7 +9,7 @@ import threading
 import zipfile
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import fitdecode
@@ -22,8 +22,10 @@ from tri_planner import send_workouts as sw
 from tri_planner.app import create_app
 from tri_planner.plan import Sport, monday_of, week_for
 from tri_planner.planner import Keep
+from tri_planner.scheduler import Leg
 from tri_planner.secret_box import SecretBox
 from tri_planner.service import after_week_edit, week_schedule
+from tri_planner.settings import Direction, Settings
 from tri_planner.store import Store
 
 SERVER_SECRET = "a-made-up-server-secret-for-tests-only-0123456789"
@@ -589,3 +591,24 @@ def test_disconnect_intervals_forgets_the_key_and_removes_what_was_sent(tmp_path
         assert "Stopped: not connected" in html
         assert store.job_run(sw.JOB) is not None  # the sync history stays
     assert KEY not in caplog.text and KEY not in html
+
+
+def test_a_session_on_the_commute_is_on_the_watch_once_each_part_is(tmp_path):
+    store = Store(tmp_path / "commute.db")
+    store.save_settings(Settings())
+    week = week_for(store.settings(), monday_of(TODAY))
+    ride = next(p for p in week_schedule(store, week, TODAY).placements if p.session.sport is Sport.BIKE)
+    p = replace(
+        ride,
+        minutes=25,
+        start=time(6, 45),
+        legs=(Leg(Direction.TO_WORK, time(7, 45), 25), Leg(Direction.HOME, time(17, 15), 25)),
+    )
+
+    def row(part: str) -> sw.Sent:
+        return sw.Sent(f"x/{part}", week.start, p.session.id, part, TODAY, "1", "f", NOW, None, None, None)
+
+    parts = [row("window"), row("to_work"), row("home")]
+    assert sw._all_sent(parts, p)
+    assert not sw._all_sent(parts[:2], p)
+    store.close()

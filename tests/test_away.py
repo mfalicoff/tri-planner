@@ -385,3 +385,18 @@ def test_an_activity_kept_on_the_trip_stays_and_shows_in_the_row_of_its_time(cli
     assert where == ["Evening"]
     # Editing the trip shows the game as kept.
     assert 'name="keep_hockey-game_3_1700" value="1" checked' in client.get(f"/week/{MONDAY}?edit=3").text
+
+
+def test_a_trip_left_with_no_windows_says_there_is_no_time_not_that_nothing_is_there(client):
+    things = ("run_outdoors", "treadmill", "gym", "pool", "indoor_bike", "bike")
+    client.get(f"/week/{MONDAY}")
+    form = away_form(client, 2, 2, 4, *things, new_name="", new_start="", new_end="")
+    r = client.post(f"/week/{MONDAY}/away/2", data=form)
+    assert r.status_code == 200
+    page = r.text
+    assert "· no windows" in page
+    assert "No time to train Wednesday to Friday: the trip has no windows." in page
+    assert "where you are." not in page
+    # The week can't fit everything: the banner points at the trip's Change, where Restore brings the windows back.
+    if "This week doesn&#39;t fit everything" in page:
+        assert f'href="/week/{MONDAY}?edit=2&amp;away=1#editor">Change the trip</a>' in page

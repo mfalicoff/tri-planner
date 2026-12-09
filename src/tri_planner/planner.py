@@ -267,6 +267,21 @@ class AppliedDraft(BaseModel):
     keep_before: list[Keep] = Field(default_factory=list)
     activities_before: list[Occurrence] | None = None
     back: list[Keep] = Field(default_factory=list)
+    # The keeps this draft set (one per session it placed): Undo takes back only these, never a later draft's.
+    kept: list[Keep] = Field(default_factory=list)
+
+    def own_keeps(self) -> list[Keep]:
+        """The keeps this draft set. One applied before they were recorded: its moved sessions where it put them."""
+        if self.kept:
+            return self.kept
+        return [
+            Keep(session=m.session, weekday=m.weekday, window=m.window, start=m.start, indoor=False)
+            for m in self.moves
+            if m.session
+        ]
+
+    def own_activities(self) -> list[DraftMove]:
+        return [m for m in self.moves if m.activity is not None]
 
 
 class AwayThing(StrEnum):
@@ -362,6 +377,8 @@ class WeekEdits(BaseModel):
     windows: dict[int, list[Window]] = Field(default_factory=dict)
     # The blocked time a day had before its windows changed, so Undo puts it back.
     replaced_blocked: dict[int, list[BlockedTime]] = Field(default_factory=dict)
+    # Days whose windows changed together, in one editor (Same windows on): one change, with one Undo.
+    window_groups: list[list[int]] = Field(default_factory=list)
     changes: list[Change] = Field(default_factory=list)
     keep: list[Keep] = Field(default_factory=list)
     # "Try another version": the workout version the athlete picked for a session, by session id.
@@ -450,6 +467,22 @@ class WeekEdits(BaseModel):
 
     def kept(self, session: str) -> Keep | None:
         return next((k for k in self.keep if k.session == session), None)
+
+    def window_group(self, day: int) -> list[int]:
+        """The days whose windows changed with ``day``'s in one change (Same windows on), in order, while each still
+        has its change and no trip took it over; ``[day]`` when it changed on its own."""
+        away = self.away_days()
+        for group in self.window_groups:
+            if day in group:
+                days = [d for d in group if d in self.windows and d not in away]
+                if day in days and len(days) > 1:
+                    return days
+        return [day]
+
+    def ungroup(self, days: set[int]) -> None:
+        """These days no longer change with others: a group keeps its other days while it has two."""
+        groups = [[d for d in g if d not in days] for g in self.window_groups]
+        self.window_groups = [g for g in groups if len(g) > 1]
 
     def keep_session(self, keep: Keep) -> None:
         self.keep = [k for k in self.keep if k.session != keep.session] + [keep]

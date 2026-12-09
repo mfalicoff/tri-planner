@@ -35,7 +35,7 @@
     <strong>This week doesn't fit everything</strong>
     <span>{{ overfull.text }}</span>
     <ul class="tradeoffs">{% for kind, what in overfull.lines %}<li><strong>{{ kind }}:</strong> {{ what }}.</li>{% endfor %}</ul>
-    <div class="banner-actions"><a class="btn btn-sm" href="#other-activities">Change other activities</a><a class="btn btn-sm" href="/settings#routine">Add time in Settings</a></div>
+    <div class="banner-actions">{% if trip_without_windows is not none %}<a class="btn btn-sm" href="/week/{{ week.start.isoformat() }}?edit={{ trip_without_windows }}&amp;away=1#editor">Change the trip</a>{% endif %}<a class="btn btn-sm" href="#other-activities">Change other activities</a><a class="btn btn-sm" href="/settings#routine">Add time in Settings</a></div>
   </div>
 </div>
 {% endif %}
@@ -45,7 +45,7 @@
 {% if editor.away %}
 <div class="banner banner-info drag-hint desktop-only away-banner"><i class="i i-away" aria-hidden="true"></i><div class="banner-body"><strong>Away from home {{ editor.away.days_name }}</strong><span>Only {{ "these days" if editor.away['from'] != editor.away.to else "this day" }} of this week change{{ "" if editor.away['from'] != editor.away.to else "s" }}. Your usual weekly routine and facilities stay in Settings.</span></div></div>
 {% else %}
-<div class="banner banner-info drag-hint desktop-only"><i class="i i-edit" aria-hidden="true"></i><div class="banner-body"><strong>Changing {{ editor.name }}'s windows for this week</strong><span>Only {{ day_title(dates[editor.day]) }} changes. Your usual weekly routine stays in Settings.</span></div></div>
+<div class="banner banner-info drag-hint desktop-only same-banner" data-name="{{ editor.name }}" data-one="Only {{ day_title(dates[editor.day]) }} changes."><i class="i i-edit" aria-hidden="true"></i><div class="banner-body"><strong>Changing {{ editor.name }}'s windows for this week{% if editor.also %}, and {{ days_name(editor.also, possessive_days, ranges=False) }}{% endif %}</strong><span>{% if editor.also %}Only these days of this week change.{% else %}Only {{ day_title(dates[editor.day]) }} changes.{% endif %} Your usual weekly routine stays in Settings.</span></div></div>
 {% endif %}
 <div class="phone-only">{% with editor_px = "sheet-" %}{% include "_window_editor.html" %}{% endwith %}</div>
 {% endif %}
