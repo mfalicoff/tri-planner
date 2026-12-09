@@ -112,6 +112,21 @@ def _thursday_edit(page) -> None:
     page.fill(f"{editor} input[name=w_1_start]", "19:00")
 
 
+def _wednesday_shift(page) -> None:
+    """Shift work: Wednesday's morning and evening removed, After shift 14:45–20:00 added, and the same windows on
+    Thursday and Friday, in the grid on desktop and the sheet on phone."""
+    editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".week-grid .win-editor"
+    for name in ("w_0_removed", "w_1_removed", "same_3", "same_4"):
+        page.evaluate(
+            f"(() => {{ const i = document.querySelector('{editor} input[name={name}]'); i.checked = true;"
+            " i.dispatchEvent(new Event('change', {bubbles: true})); })()"
+        )
+    page.evaluate(f"document.querySelector('{editor} .we-add').open = true")
+    page.fill(f"{editor} input[name=new_name]", "After shift")
+    page.fill(f"{editor} input[name=new_start]", "14:45")
+    page.fill(f"{editor} input[name=new_end]", "20:00")
+
+
 def _wednesday_away(page) -> None:
     """Away from home Wednesday to Friday, with running outdoors and a treadmill: the usual windows removed and a
     Hotel window 6:00–7:00 added, in the grid on desktop and the sheet on phone."""
@@ -164,6 +179,7 @@ STATES = [
     State("week", "day-menu", "base", W13, _thursday_menu),
     State("week", "edit-windows", "base", f"{W13}?edit=3", _thursday_edit),
     State("week", "windows-changed", "windows-changed", W13),
+    State("week", "edit-windows-days", "base", f"{W13}?edit=2", _wednesday_shift),
     State("week", "away", "base", f"{W13}?edit=2&away=1", _wednesday_away),
     State("week", "away-week", "away-week", W13),
     State("week", "drag", "base", W13, _drag_strength),

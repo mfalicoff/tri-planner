@@ -227,6 +227,9 @@ def create_app(
     templates.env.globals["garmin_expiry"] = lambda: garmin.show_expiry_banner(store, today())
     templates.env.globals["main_tabs"] = main_tabs
     templates.env.globals["duration"] = today_page.duration
+    # Same windows on (the day editor): "Wed to Fri", and the banner's "Thursday's and Friday's".
+    templates.env.globals["days_name"] = days_name
+    templates.env.globals["possessive_days"] = [f"{d}'s" for d in DAY_FULL]
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     if trusted_user_header is None:
         trusted_user_header = os.environ.get("TRI_PLANNER_TRUSTED_USER_HEADER")
@@ -532,7 +535,7 @@ def create_app(
         editing = params.get("edit")
         editor = None
         if editing is not None and editing.isdigit() and first_open <= int(editing) <= 6:
-            editor = window_editor(settings, edits, windows, int(editing))
+            editor = window_editor(settings, edits, windows, int(editing), first_open, schedule)
             editor["block"] = params.get("block") == "1"
             editor["away"] = away_editor(settings, edits, int(editing), first_open, params.get("away") == "1")
             if editor["away"] is not None and edits.away_on(int(editing)) is None:
@@ -848,7 +851,8 @@ def create_app(
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
             if not 0 <= day <= 6:
                 raise ValueError("no such day")
-            set_day_windows(settings, edits, day, form)
+            also = same_days(edits, day, form, max(0, (today() - monday).days))
+            set_day_windows(settings, edits, day, form, also)
 
         return await edit_week(monday, change, request, forms=EDITOR_FORMS, params={"edit": str(day)})
 
@@ -857,10 +861,10 @@ def create_app(
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
             if day not in edits.windows:
                 raise ValueError("no change to undo")
-            del edits.windows[day]
-            edits.commute_kept = [d for d in edits.commute_kept if d != day]
-            if day in edits.replaced_blocked:
-                edits.blocked = [b for b in edits.blocked if b.weekday != day] + edits.replaced_blocked.pop(day)
+            group = edits.window_group(day)  # one change on several days: Undo restores every day it touched
+            for d in group:
+                _undo_day_windows(edits, d)
+            edits.ungroup(set(group))
 
         return await edit_week(monday, change, request)
 
@@ -1524,13 +1528,27 @@ def field_named(name: str):
         raise FieldError(_message(e), name) from e
 
 
-def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict) -> None:
+def same_days(edits: WeekEdits, day: int, form: dict, first_open: int) -> list[int]:
+    """The other days picked under Same windows on (``same_{d}``): days of this week still to come, not away."""
+    picked = sorted(d for d in range(7) if f"same_{d}" in form and d != day)
+    if any(d < first_open for d in picked):
+        raise ValueError("Days that are over can't change.")
+    away = edits.away_days()
+    if any(d in away for d in picked):
+        raise ValueError("A day away has the trip's windows: change it with the trip.")
+    return picked
+
+
+def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict, also: list[int] = ()) -> None:
     """A day's windows for one week, from the Week page's editor.
 
     Each row ``w_{i}_name|start|end`` is a window unless ``w_{i}_removed``; ``w_{i}_block_start|end`` blocks part of
     it. Blocking a window's start or end changes its times; a block in the middle stays blocked time. The day's
     blocked time ``b_{j}`` stays unless ``b_{j}_remove``, or it now falls outside every window. ``new_*`` adds a
     window. The same windows as usual drop the change; the blocked time the day had is kept for Undo.
+
+    ``also`` are other days of the week that get the same windows (Same windows on), replacing their own change this
+    week: one change with the edited day, with one Undo (`WeekEdits.window_groups`).
     """
     where = DAY_FULL_NAMES[day]
     windows: list[Window] = []
@@ -1579,6 +1597,51 @@ def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict) 
         edits.replaced_blocked.pop(day, None)
     else:
         edits.windows[day] = windows
+    edits.ungroup({day, *also})
+    for d in also:
+        _same_windows(settings, edits, d, windows)
+    changed = [d for d in sorted({day, *also}) if d in edits.windows]
+    if len(changed) > 1:
+        edits.window_groups.append(changed)
+
+
+def _same_windows(settings: Settings, edits: WeekEdits, day: int, windows: list[Window]) -> None:
+    """Another day of the week with these windows: its blocked time inside them stays, the rest goes (kept for Undo,
+    as the day had it before its windows changed)."""
+    old = [b for b in edits.blocked if b.weekday == day]
+    if day not in edits.replaced_blocked and day not in edits.windows:
+        edits.replaced_blocked[day] = old
+    edits.commute_kept = [d for d in edits.commute_kept if d != day]
+    inside = [b for b in old if any(w.start <= b.start and b.end <= w.end for w in windows)]
+    edits.blocked = [b for b in edits.blocked if b.weekday != day] + inside
+    if windows == settings.windows(day):
+        edits.windows.pop(day, None)
+        edits.replaced_blocked.pop(day, None)
+    else:
+        edits.windows[day] = list(windows)
+
+
+def days_name(days: list[int], names: list[str] = DAY_FULL, *, ranges: bool = True) -> str:
+    """ "Wednesday to Friday" for days in a row (three or more, unless not ``ranges``), else "Monday, Wednesday and
+    Friday"."""
+    if ranges and len(days) > 2 and days == list(range(days[0], days[-1] + 1)):
+        return f"{names[days[0]]} to {names[days[-1]]}"
+    words = [names[d] for d in days]
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def describe_same(settings: Settings, day: int, windows: list[Window], sep: str = ", ") -> str:
+    """The windows a change gives, against ``day``'s usual ones: "no morning or evening, after shift 14:45–20:00"."""
+    usual = settings.windows(day)
+    now = {w.name: w for w in windows}
+    gone = [w.name.lower() for w in usual if w.name not in now]
+    parts = ["no " + (f"{', '.join(gone[:-1])} or {gone[-1]}" if len(gone) > 1 else gone[0])] if gone else []
+    for w in usual:
+        if w.name in now and (now[w.name].start, now[w.name].end) != (w.start, w.end):
+            parts.append(f"{w.name.lower()} {now[w.name]}")
+    names = {w.name for w in usual}
+    parts += [f"{w.name.lower()} {w}" for w in windows if w.name not in names]
+    return sep.join(parts) or "the usual windows"
 
 
 def _editor_clock(form: dict, name: str, where: str) -> int:
@@ -1813,7 +1876,14 @@ def usual_window_names(settings: Settings) -> set[str]:
     return {w.name for d in range(7) for w in settings.windows(d)}
 
 
-def window_editor(settings: Settings, edits: WeekEdits, windows: list[list[Window]], day: int) -> dict:
+def window_editor(
+    settings: Settings,
+    edits: WeekEdits,
+    windows: list[list[Window]],
+    day: int,
+    first_open: int = 0,
+    schedule: Schedule | None = None,
+) -> dict:
     """What the day's window editor shows: the day's windows this week, the usual ones it removed (to restore), and
     the blocked time in each."""
     current = windows[day]
@@ -1827,12 +1897,49 @@ def window_editor(settings: Settings, edits: WeekEdits, windows: list[list[Windo
         r["usual"] = next((u for u in usual if u.name == w.name), None)
         r["blocked"] = [(j, b) for j, b in enumerate(blocked) if w.start <= b.start < w.end]
     inside = {j for r in rows for j, _ in r["blocked"]}
+    group = edits.window_group(day)
+    away = edits.away_days()
+    same = [
+        {
+            "day": d,
+            "short": DAY_NAMES[d],
+            "full": DAY_FULL_NAMES[d],
+            "fixed": d == day,
+            "off": "over" if d < first_open else "away" if d in away and d != day else "",
+            "picked": d in group,
+        }
+        for d in range(7)
+    ]
     return {
         "day": day,
         "name": DAY_FULL_NAMES[day],
         "rows": rows,
         "outside": [(j, b) for j, b in enumerate(blocked) if j not in inside],
+        # Same windows on: each day of the week, the edited day fixed, those over or away off.
+        "same": same,
+        "also": [d for d in group if d != day],
+        "describe": describe_same(settings, day, current) if day in edits.windows else "",
+        # The sessions in a window on each day still to come: the note names those the windows being saved leave
+        # without a place ("Thursday's threshold swim … need new times").
+        "sessions": [
+            {
+                "day": p.day,
+                "window": p.window,
+                "from": minute_of(p.start),
+                "to": minute_of(p.start) + p.minutes,
+                "name": short_name(p.session.name),
+            }
+            for p in (schedule.placements if schedule else [])
+            if p.day >= first_open and p.minutes and p.day not in away
+        ],
     }
+
+
+def short_name(name: str) -> str:
+    """A session as a note names it: "Strength: full body" is "strength", "Sweet-spot intervals" "sweet-spot
+    intervals", "Threshold swim (CSS)" "threshold swim"."""
+    name = name.split(":")[0].split(" (")[0]
+    return name[:1].lower() + name[1:]
 
 
 def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule) -> list[dict]:
@@ -1858,24 +1965,32 @@ def window_changes(settings: Settings, monday: date, edits: WeekEdits, schedule)
                 words = _moved_words(p, away.days)
                 rows.append({"icon": "move", "what": words[:1].upper() + words[1:], "why": f"No {need} where you are."})
     off_commute = edits.windows_off_commute(settings)
+    shown: set[int] = set()
     for day, windows in sorted(edits.windows.items()):
         if day in away_days:
             continue
+        if day not in shown:
+            # One row for the days changed together (Same windows on), with one Undo.
+            group = edits.window_group(day)
+            shown |= set(group)
+            name = days_name(group)
+            moved = []
+            for p in schedule.placements:
+                if p.mark in (None, "Switched"):
+                    continue
+                if not any(p.day == d or (p.mark_from or "").startswith(f"was {DAY_NAMES[d]} ") for d in group):
+                    continue
+                what = p.session.name[:1].lower() + p.session.name[1:]
+                if p.mark == "Shorter":
+                    moved.append(f"{what} shortened to {p.minutes} min")
+                else:
+                    on = "" if group == [p.day] else DAY_NAMES[p.day] + " "
+                    moved.append(f"{what} moved to {on}{format_clock(p.start)}")
+            what = f"{name}: {', '.join(moved)}" if moved else f"{name}'s windows changed"
+            how = describe_windows(settings, day, windows) if len(group) == 1 else describe_same(settings, day, windows)
+            why = f"You changed {name}'s windows for this week: {how}."
+            rows.append({"icon": "edit", "what": what, "why": why, "day": day})
         name = DAY_FULL_NAMES[day]
-        moved = []
-        for p in schedule.placements:
-            if p.mark in (None, "Switched"):
-                continue
-            if not (p.day == day or (p.mark_from or "").startswith(f"was {DAY_NAMES[day]} ")):
-                continue
-            what = p.session.name[:1].lower() + p.session.name[1:]
-            if p.mark == "Shorter":
-                moved.append(f"{what} shortened to {p.minutes} min")
-            else:
-                moved.append(f"{what} moved to {'' if p.day == day else DAY_NAMES[p.day] + ' '}{format_clock(p.start)}")
-        what = f"{name}: {', '.join(moved)}" if moved else f"{name}'s windows changed"
-        why = f"You changed {name}'s windows for this week: {describe_windows(settings, day, windows)}."
-        rows.append({"icon": "edit", "what": what, "why": why, "day": day})
         if day in off_commute:
             why = f"None of your usual {name} windows is left, so you're not commuting. Undo keeps the commute."
             rows.append({"icon": "commute", "what": f"{name}: no commute", "why": why, "keep_commute": day})
@@ -2266,18 +2381,20 @@ def activity_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
                 "day": away.days[0],
             }
         )
+    shown: set[int] = set()
     for day, windows in sorted(edits.windows.items()):
-        if day in away_days:
+        if day in away_days or day in shown:
             continue
-        meta = describe_windows(settings, day, windows)
-        rows.append(
-            {
-                "kind": "windows",
-                "name": f"{DAY_FULL_NAMES[day]}'s windows",
-                "meta": meta[:1].upper() + meta[1:],
-                "day": day,
-            }
-        )
+        group = edits.window_group(day)
+        shown |= set(group)
+        if len(group) > 1:
+            # Days changed together: one row, whose Change opens the editor on the first with the same days picked.
+            name = f"{days_name(group, DAY_NAMES)} windows"
+            meta = describe_same(settings, day, windows, " · ")
+        else:
+            name = f"{DAY_FULL_NAMES[day]}'s windows"
+            meta = describe_windows(settings, day, windows)
+        rows.append({"kind": "windows", "name": name, "meta": meta[:1].upper() + meta[1:], "day": day})
     for index, b in enumerate(edits.blocked):
         meta = f"{DAY_NAMES[b.weekday]} {format_clock(b.start)}–{format_clock(b.end)} · blocked time"
         rows.append({"kind": "blocked", "name": "Busy", "meta": meta, "index": index})

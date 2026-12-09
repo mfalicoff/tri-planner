@@ -362,6 +362,8 @@ class WeekEdits(BaseModel):
     windows: dict[int, list[Window]] = Field(default_factory=dict)
     # The blocked time a day had before its windows changed, so Undo puts it back.
     replaced_blocked: dict[int, list[BlockedTime]] = Field(default_factory=dict)
+    # Days whose windows changed together, in one editor (Same windows on): one change, with one Undo.
+    window_groups: list[list[int]] = Field(default_factory=list)
     changes: list[Change] = Field(default_factory=list)
     keep: list[Keep] = Field(default_factory=list)
     # "Try another version": the workout version the athlete picked for a session, by session id.
@@ -450,6 +452,22 @@ class WeekEdits(BaseModel):
 
     def kept(self, session: str) -> Keep | None:
         return next((k for k in self.keep if k.session == session), None)
+
+    def window_group(self, day: int) -> list[int]:
+        """The days whose windows changed with ``day``'s in one change (Same windows on), in order, while each still
+        has its change and no trip took it over; ``[day]`` when it changed on its own."""
+        away = self.away_days()
+        for group in self.window_groups:
+            if day in group:
+                days = [d for d in group if d in self.windows and d not in away]
+                if day in days and len(days) > 1:
+                    return days
+        return [day]
+
+    def ungroup(self, days: set[int]) -> None:
+        """These days no longer change with others: a group keeps its other days while it has two."""
+        groups = [[d for d in g if d not in days] for g in self.window_groups]
+        self.window_groups = [g for g in groups if len(g) > 1]
 
     def keep_session(self, keep: Keep) -> None:
         self.keep = [k for k in self.keep if k.session != keep.session] + [keep]
