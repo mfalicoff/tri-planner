@@ -467,7 +467,7 @@ def _match_counted(
     def cost(e: FixedEvent, a: Activity) -> int:
         if a.sport != e.sport:
             return FAR
-        distance = _distance(e.start, a.start, tz)
+        distance = _distance(e.start, a, tz)
         if distance <= EVENT_REACH_MINUTES:
             return distance
         return EVENT_REACH_MINUTES + 1 if _name_matches(e, a) else FAR
