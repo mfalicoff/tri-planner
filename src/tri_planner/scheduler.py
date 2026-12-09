@@ -23,7 +23,7 @@ from ortools.sat.python import cp_model
 
 from .daylight import dark, sun_times
 from .plan import Session, Sport
-from .races import shortest
+from .races import BODY_WEIGHT, shortest
 from .settings import (
     DAY_FULL,
     DAY_NAMES,
@@ -38,6 +38,7 @@ from .settings import (
     Window,
     default_slot_times,
     format_clock,
+    format_ranges,
     window_at,
 )
 
@@ -429,6 +430,8 @@ class ScheduleRequest:
     # Strength sessions the athlete kept as they were on a test's day (Undo of a switch or a drop): the test-day rule
     # (`_test_day_strength`) doesn't hold them.
     as_planned: set[str] = field(default_factory=set)
+    # Running limited after an injury (`Settings.run_limit`): no runs on days in a row, a rest day between them.
+    runs_apart: bool = False
 
     def the_commute(self, settings: Settings) -> Commute | None:
         if self.no_commute:
@@ -463,7 +466,8 @@ def place_ranges(
     body_weight: bool = False,
 ) -> list[TimeRange]:
     """Where in ``span`` a session can happen: outdoors anywhere in it; at a pool, gym or track only while open;
-    at home (trainer, treadmill) anywhere. Empty: it can't happen there that way.
+    at home (trainer, treadmill) only in the home training hours (`Settings.home_ranges`, any time without them).
+    Strength without any gym is body weight at home, any time. Empty: it can't happen there that way.
 
     On a day ``away`` from home only what is there counts, at any time in the window: a pool, a gym, a treadmill,
     an indoor bike, running outdoors, the athlete's own bike. Body-weight strength needs nothing."""
@@ -472,16 +476,42 @@ def place_ranges(
     if sport is Sport.SWIM:
         return settings.open_ranges(day, span, Facility.POOL) if indoor else []
     if sport is Sport.STRENGTH:
-        return settings.open_ranges(day, span, Facility.GYM) if indoor else []
+        if not indoor:
+            return []
+        return settings.open_ranges(day, span, Facility.GYM) if settings.has_gym else [span]
     if not indoor:
         return [span]
     if sport is Sport.RUN:
-        if settings.home_treadmill:
-            return [span]
-        return _merged(settings.open_ranges(day, span, Facility.TRACK) + settings.open_ranges(day, span, Facility.GYM))
-    if settings.home_trainer:  # bike and brick
-        return [span]
-    return settings.open_ranges(day, span, Facility.GYM)
+        home = settings.home_ranges(day, span) if settings.home_treadmill else []
+        return _merged(
+            home + settings.open_ranges(day, span, Facility.TRACK) + settings.open_ranges(day, span, Facility.GYM)
+        )
+    home = settings.home_ranges(day, span) if settings.home_trainer else []  # bike and brick
+    return _merged(home + settings.open_ranges(day, span, Facility.GYM))
+
+
+def at_home(settings: Settings, day: int, sport: Sport, indoor: bool, away: frozenset[str] | None = None) -> bool:
+    """Whether an indoor run, ride or brick on ``day`` can use the home treadmill or trainer."""
+    if not indoor or away is not None:
+        return False
+    if sport is Sport.RUN:
+        return settings.home_treadmill
+    return sport in (Sport.BIKE, Sport.BRICK) and settings.home_trainer
+
+
+def home_hours_words(
+    settings: Settings, session: Session, day: int, start: int, end: int, away: dict[int, frozenset[str]] | None = None
+) -> str | None:
+    """ "home training hours are 7:00–21:00" when a run, ride or brick could use the home treadmill or trainer but
+    ``start``–``end`` (minutes after midnight) is outside the home training hours that day; None otherwise."""
+    if not at_home(settings, day, session.sport, True, (away or {}).get(day)):
+        return None
+    hours = settings.home_on(day)
+    if hours is None or any(minute_of(r.start) <= start and end <= minute_of(r.end) for r in hours):
+        return None
+    if not hours:
+        return f"no home training on {DAY_FULL[day]}"
+    return f"home training hours are {format_ranges(hours)}"
 
 
 def _away_can(there: frozenset[str], sport: Sport, indoor: bool, body_weight: bool) -> bool:
@@ -504,7 +534,8 @@ def session_ranges(
     settings: Settings, away: dict[int, frozenset[str]] | None, s: Session, day: int, span: TimeRange, indoor: bool
 ) -> list[TimeRange]:
     """`place_ranges` for a session on a day of a week with days ``away`` (`ScheduleRequest.away`)."""
-    return place_ranges(settings, day, span, s.sport, indoor, (away or {}).get(day), bool(s.swapped_from))
+    body_weight = bool(s.swapped_from) or s.name == BODY_WEIGHT
+    return place_ranges(settings, day, span, s.sport, indoor, (away or {}).get(day), body_weight)
 
 
 def span_penalty(weather: dict[tuple[int, int], int], day: int, start: int, end: int) -> int:
@@ -1039,6 +1070,13 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
 
     for day in range(6):
         model.add(strength[day] + strength[day + 1] <= 1)
+        if req.runs_apart:
+            # A run that can still move never comes the day before or after another run.
+            for i in by_day.get(day, []) + by_day.get(day + 1, []):
+                o = options[i]
+                if Sport.RUN in _uses(o.session) and o.session.id not in req.locked:
+                    other = day + 1 if o.day == day else day
+                    model.add(x[i] + on_day(other, lambda q: Sport.RUN in _uses(q.session)) <= 1)
         legs_today = on_day(day, lambda o: o.session.sport is Sport.STRENGTH and o.session.legs)
         long_tomorrow = on_day(day + 1, lambda o: o.session.long)
         model.add(legs_today + long_tomorrow <= 1)
@@ -1692,6 +1730,10 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
                 why += "; your strength program is fixed, so it doesn't switch to other muscles"
             notes.append(f"Dropped: {s.name} ({s.minutes} min): {why}.")
             continue
+        if settings.run_limit is not None and s.sport is Sport.RUN:
+            why = "running is limited, so runs need a rest day between them, and no other day fit it"
+            notes.append(f"Dropped: {s.name} ({s.minutes} min): {why}.")
+            continue
         notes.append(f"Dropped: {s.name} ({s.minutes} min). No window fit it without breaking a rule.")
     for p in schedule.placements:
         day = DAY_NAMES[p.day]
@@ -1705,13 +1747,25 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
         after_dark = None
         if light is not None and p.minutes and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
             after_dark = dark_words(light, minute_of(p.start), minute_of(p.start) + p.minutes)
+        month = (schedule.week_start + timedelta(days=p.day)).month
+        start, end = minute_of(p.start), minute_of(p.start) + p.minutes
         if p.indoor and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
-            month = (schedule.week_start + timedelta(days=p.day)).month
             if p.session.sport is Sport.RUN or settings.ride_outdoors(month):
                 why = f": outdoors it would be {after_dark}" if after_dark else ""
                 notes.append(f"{p.session.name} on {day} moved indoors{why}.")
+            if not p.away and (hours := _home_edge(settings, p)):
+                notes.append(f"{p.session.name} on {day} {hours}.")
         elif after_dark:
-            notes.append(f"{p.session.name} on {day} is outdoors {after_dark}.")
+            home = None if p.away else home_hours_words(settings, p.session, p.day, start, end)
+            notes.append(f"{p.session.name} on {day} is outdoors {after_dark}" + (f": {home}." if home else "."))
+        elif (
+            p.minutes
+            and not p.away
+            and p.session.sport in (Sport.BIKE, Sport.BRICK)
+            and not settings.ride_outdoors(month)
+            and (home := home_hours_words(settings, p.session, p.day, start, end))
+        ):
+            notes.append(f"{p.session.name} on {day} is outdoors out of season: {home}.")
         if p.session.long and p.minutes and minute_of(p.start) >= LATE:
             notes.append(f"{p.session.name} on {day} starts at {format_clock(p.start)}, not in the morning.")
         if p.session.long and p.minutes:
@@ -1784,6 +1838,23 @@ def explain(settings: Settings, schedule: Schedule) -> list[str]:
     if settings.location is None and any(outdoors(p) for p in schedule.placements):
         notes.append(NO_TOWN)
     return notes
+
+
+def _home_edge(settings: Settings, p: Placement) -> str | None:
+    """ "starts at 7:00: home training starts at 7:00" for a session at home placed at the edge of the home training
+    hours where its window reaches past them, so the hours set its time; None otherwise."""
+    hours = settings.home_on(p.day)
+    if hours is None or not at_home(settings, p.day, p.session.sport, True):
+        return None
+    window = next((w for w in settings.windows(p.day) if w.name == p.window), None)
+    if window is None:
+        return None
+    for r in hours:
+        if p.start == r.start and window.start < r.start:
+            return f"starts at {format_clock(p.start)}: home training starts at {format_clock(r.start)}"
+        if p.end == r.end and window.end > r.end:
+            return f"ends at {format_clock(p.end)}: home training ends at {format_clock(r.end)}"
+    return None
 
 
 def hard_with_long_note(schedule: Schedule, p: Placement, long: Placement) -> str:

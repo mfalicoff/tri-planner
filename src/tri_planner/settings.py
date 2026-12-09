@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, time
 from enum import StrEnum
 from uuid import uuid4
@@ -95,6 +96,73 @@ def parse_ranges(text: str) -> list[TimeRange]:
     return merge_ranges(ranges)
 
 
+# Day names an opening-hours text may start with ("Mon, Wed, Fri 6:00–7:30"), by their first three letters.
+_DAY_KEYS = [d.lower() for d in DAY_NAMES]
+_DAY_WORD = r"(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?"
+_DAYS_LEAD = re.compile(rf"^\s*({_DAY_WORD}(?:\s*(?:,|&|and|-|–|—|to)\s*{_DAY_WORD})*)\s*:?\s*(.*)$", re.IGNORECASE)
+WEEKDAYS = range(5)
+WEEKENDS = range(5, 7)
+
+
+def _day_list(text: str, group: range) -> list[int]:
+    """ "Mon, Wed, Fri", "Mon–Thu", "Sat and Sun" as weekday numbers, all in ``group``."""
+    days: list[int] = []
+    for piece in re.split(r"\s*(?:,|&|\band\b)\s*", text.strip()):
+        ends = [e for e in re.split(r"\s*(?:-|–|—|\bto\b)\s*", piece) if e]
+        found = []
+        for e in ends:
+            key = e.strip().rstrip(".").lower()[:3]
+            if key not in _DAY_KEYS:
+                raise ValueError(f"{e.strip()} is not a day. Write days like Mon, Wed, Fri.")
+            found.append(_DAY_KEYS.index(key))
+        span = range(found[0], found[-1] + 1) if len(found) == 2 else found
+        for d in span:
+            if d not in group:
+                which = "weekdays" if group == WEEKDAYS else "weekends"
+                raise ValueError(f"{DAY_FULL[d]} isn't one of the {which}: write it with the other day group.")
+            days.append(d)
+    return sorted(set(days))
+
+
+def parse_hours(text: str, group: range) -> tuple[list[TimeRange], dict[int, list[TimeRange]]]:
+    """A day group's hours: "6:00–8:30, 11:30–13:30" on every day of ``group``, or, with day names in front, only on
+    the days named ("Mon, Wed, Fri 6:00–7:30"; several parts with semicolons: "Mon, Wed 6:00–7:30; Tue 12:00–13:00"),
+    the group's other days closed. Returns the hours for every day of the group and the hours of each day when days
+    are named (empty when they aren't)."""
+    text = text.strip()
+    if not text or text.lower() == "closed":
+        return [], {}
+    parts = [part.strip() for part in text.split(";") if part.strip()]
+    named = [_DAYS_LEAD.match(part) for part in parts]
+    if not any(named):
+        if len(parts) > 1:
+            raise ValueError("Join hours with a comma, or name the days of each part: Mon 6:00–7:30; Tue 12:00–13:00.")
+        return parse_ranges(text), {}
+    days: dict[int, list[TimeRange]] = {d: [] for d in group}
+    for part, match in zip(parts, named, strict=True):
+        if match is None:
+            raise ValueError(f"Name the days of each part: {part} has none.")
+        ranges = parse_ranges(match.group(2))
+        if not ranges:
+            raise ValueError(f"Add the hours after {match.group(1).strip()}, like 6:00–7:30.")
+        for d in _day_list(match.group(1), group):
+            days[d] = merge_ranges(days[d] + ranges)
+    return [], days
+
+
+def format_hours(group_ranges: list[TimeRange], days: dict[int, list[TimeRange]], group: range) -> str:
+    """A day group's hours as `parse_hours` reads them: "6:00–8:30", "Mon, Wed, Fri 6:00–7:30", or "Closed"."""
+    if not any(d in days for d in group):
+        return format_ranges(group_ranges)
+    by_hours: dict[str, list[int]] = {}
+    for d in group:
+        if days.get(d):
+            by_hours.setdefault(format_ranges(days[d]), []).append(d)
+    if not by_hours:
+        return "Closed"
+    return "; ".join(f"{', '.join(DAY_NAMES[d] for d in ds)} {hours}" for hours, ds in by_hours.items())
+
+
 def merge_ranges(ranges: list[TimeRange]) -> list[TimeRange]:
     """Sorted, with overlapping or touching ranges joined."""
     merged: list[TimeRange] = []
@@ -131,22 +199,50 @@ FACILITY_LABELS = {Facility.POOL: "Pool", Facility.GYM: "Gym", Facility.TRACK: "
 
 
 class FacilityHours(BaseModel):
-    """When a place is open: on weekdays (Monday to Friday) and at weekends. No hours: closed, or not used."""
+    """When a place is open: on weekdays (Monday to Friday) and at weekends, or on single days (`days`, a place open
+    some days only: "Mon, Wed, Fri 6:00–7:30"). No hours: closed, or not used."""
 
     weekdays: list[TimeRange] = Field(default_factory=list)
     weekends: list[TimeRange] = Field(default_factory=list)
+    # A day's own hours (0 = Monday), over its group's: a day of a group that names days and isn't named is here
+    # with no hours (closed).
+    days: dict[int, list[TimeRange]] = Field(default_factory=dict)
 
     @field_validator("weekdays", "weekends")
     @classmethod
     def _merged(cls, value: list[TimeRange]) -> list[TimeRange]:
         return merge_ranges(value)
 
+    @field_validator("days")
+    @classmethod
+    def _days_merged(cls, value: dict[int, list[TimeRange]]) -> dict[int, list[TimeRange]]:
+        if any(not 0 <= d < 7 for d in value):
+            raise ValueError("A day is 0 (Monday) to 6 (Sunday).")
+        return {d: merge_ranges(r) for d, r in sorted(value.items())}
+
+    @classmethod
+    def from_text(cls, weekdays: str, weekends: str) -> FacilityHours:
+        """The hours as typed for each day group (`parse_hours`)."""
+        wd, wd_days = parse_hours(weekdays, WEEKDAYS)
+        we, we_days = parse_hours(weekends, WEEKENDS)
+        return cls(weekdays=wd, weekends=we, days={**wd_days, **we_days})
+
     @property
     def used(self) -> bool:
-        return bool(self.weekdays or self.weekends)
+        return bool(self.weekdays or self.weekends or any(self.days.values()))
+
+    def named(self, weekday: int) -> bool:
+        """Whether ``weekday`` has its own hours (its group names days)."""
+        return weekday in self.days
 
     def on(self, weekday: int) -> list[TimeRange]:
+        if weekday in self.days:
+            return self.days[weekday]
         return self.weekdays if weekday < 5 else self.weekends
+
+    def text(self, group: range) -> str:
+        """A day group's hours as typed (`format_hours`): "6:00–8:30", "Mon, Wed, Fri 6:00–7:30" or "Closed"."""
+        return format_hours(self.weekdays if group == WEEKDAYS else self.weekends, self.days, group)
 
 
 def _hours(weekdays: str, weekends: str) -> FacilityHours:
@@ -654,6 +750,30 @@ class TemperatureUnit(StrEnum):
     FAHRENHEIT = "f"
 
 
+class RunLimit(BaseModel):
+    """Running limited after an injury (back from injury, run-walk only). While it is set every run is easy
+    run-walk (`run_minutes` running, then `walk_minutes` walking, repeated), with no run test and no race-pace or
+    hard run, and no run longer than the longest run, which grows by `RUN_LIMIT_GROWTH` a week from `since`
+    (docs/training-science.md, "Returning to running")."""
+
+    # The longest run the athlete can do now, in minutes.
+    longest_minutes: int = Field(default=20, ge=5, le=120)
+    run_minutes: int = Field(default=4, ge=1, le=30)
+    # 0: runs without walk breaks, still easy and capped.
+    walk_minutes: int = Field(default=1, ge=0, le=10)
+    # The day the longest run was set: the cap grows week by week from here.
+    since: date
+
+    def longest(self, on: date) -> int:
+        """The longest run in minutes in the week of ``on``: `longest_minutes`, then about 10% more each week."""
+        weeks = max(0, (on - self.since).days // 7)
+        return int(self.longest_minutes * RUN_LIMIT_GROWTH**weeks)
+
+
+# How much the longest run grows each week while running is limited (docs/training-science.md).
+RUN_LIMIT_GROWTH = 1.10
+
+
 class WeekStart(StrEnum):
     MONDAY = "monday"
     SUNDAY = "sunday"
@@ -790,6 +910,11 @@ class Settings(BaseModel):
     # treadmill, runs can go indoors in any slot; without one they need a track or a gym.
     home_trainer: bool = True
     home_treadmill: bool = False
+    # When the trainer and treadmill at home can be used, for quiet hours in an apartment: a session on them starts
+    # and ends inside these hours. A day group with no hours: any time (`home_on`). Days away aren't affected.
+    home_hours: FacilityHours = Field(default_factory=FacilityHours)
+    # Running limited after an injury, or None (`RunLimit`).
+    run_limit: RunLimit | None = None
     # Running or riding to work, or None (`Commute`).
     commute: Commute | None = None
     # Other activities count.
@@ -895,6 +1020,31 @@ class Settings(BaseModel):
             return []
         out = []
         for r in hours.on(day):
+            start, end = max(r.start, span.start), min(r.end, span.end)
+            if end > start:
+                out.append(TimeRange(start=start, end=end))
+        return out
+
+    @property
+    def has_gym(self) -> bool:
+        """Whether there is a gym at all. Without one, strength is body weight at home."""
+        hours = self.facilities.get(Facility.GYM)
+        return hours is not None and hours.used
+
+    def home_on(self, day: int) -> list[TimeRange] | None:
+        """When the trainer and treadmill at home can be used on a weekday; None: any time."""
+        hours = self.home_hours
+        if day in hours.days:
+            return hours.days[day]
+        return hours.on(day) or None
+
+    def home_ranges(self, day: int, span: TimeRange) -> list[TimeRange]:
+        """When the home trainer and treadmill can be used inside ``span`` on a weekday."""
+        hours = self.home_on(day)
+        if hours is None:
+            return [span]
+        out = []
+        for r in hours:
             start, end = max(r.start, span.start), min(r.end, span.end)
             if end > start:
                 out.append(TimeRange(start=start, end=end))

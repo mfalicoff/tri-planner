@@ -23,6 +23,7 @@ from .plan import (
     season,
     sessions_for,
 )
+from .races import BODY_WEIGHT, body_weight, home_versions
 from .scheduler import (
     GRID,
     LEGACY_WINDOW_NAMES,
@@ -491,8 +492,9 @@ def adjusted_week(week: Week, edits: WeekEdits | None) -> Week:
 
 def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> list[Session]:
     """The week's sessions after the rules' changes: hours capped, hard sessions made easy, each with the version of
-    its workout this week."""
-    sessions = sessions_for(settings, adjusted_week(week, edits))
+    its workout this week. Strength is body weight without a gym, and runs are run-walk while running is limited
+    (`races.home_versions`)."""
+    sessions = home_versions(settings, sessions_for(settings, adjusted_week(week, edits)), week.start)
     weeks = season(settings)
     sessions = [replace(s, variant=variant_of(weeks, week, s, edits)) for s in sessions]
     easier = {c.session for c in edits.active(ChangeKind.EASIER)} if edits else set()
@@ -705,6 +707,7 @@ def plan_week(
         swaps=away_swaps(sessions, edits) if edits else {},
         switches=strength_versions(settings, [s for s in sessions if s.id not in locked], edits),
         as_planned=set(edits.as_planned) if edits else set(),
+        runs_apart=settings.run_limit is not None,
     )
     try:
         schedule = solve(settings, request)
@@ -732,6 +735,7 @@ def plan_week(
         schedule.placements = _window_marks(schedule.placements, last_solve, changed, request.windows, fits)
     if request.away:
         schedule.placements = [_away_mark(p, request.away) for p in schedule.placements]
+        schedule.tradeoffs = explain(settings, schedule)
     schedule.placements = [_switch_mark(p) for p in schedule.placements]
     # A retried session that no open day fits stays where it was missed.
     back = [
@@ -855,9 +859,8 @@ def away_swaps(sessions: list[Session], edits: WeekEdits) -> dict[str, Session]:
     for s in sessions:
         if s.id in edits.unswapped:
             continue
-        if s.sport is Sport.STRENGTH and no_gym:
-            minutes = max(20, round(s.minutes * BODY_WEIGHT_SHARE / 5) * 5)
-            out[s.id] = replace(s, name=BODY_WEIGHT, minutes=minutes, swapped_from=f"gym, {s.minutes} min")
+        if s.sport is Sport.STRENGTH and no_gym and s.name != BODY_WEIGHT:
+            out[s.id] = body_weight(s, swapped_from=f"gym, {s.minutes} min")
         elif s.sport is Sport.BIKE and runs and not (s.hard or s.key or s.long or s.test):
             minutes = max(20, round(s.minutes * RUN_FOR_RIDE / 5) * 5)
             what = s.name[:1].lower() + s.name[1:]
@@ -883,18 +886,17 @@ def strength_versions(settings: Settings, sessions: list[Session], edits: WeekEd
         if s.sport is not Sport.STRENGTH or s.id in kept or s.switched_from:
             continue
         versions = []
+        # Body-weight strength (no gym) keeps to body weight in its versions too.
+        prefix = f"{BODY_WEIGHT}, " if s.name == BODY_WEIGHT else STRENGTH_PREFIX
         if s.legs and tests & {Sport.BIKE, Sport.RUN}:
-            versions.append(replace(s, name=STRENGTH_PREFIX + UPPER_AND_CORE, legs=False, switched_from=s.part))
+            versions.append(replace(s, name=prefix + UPPER_AND_CORE, legs=False, switched_from=s.part))
         if s.upper and Sport.SWIM in tests:
-            versions.append(replace(s, name=STRENGTH_PREFIX + LOWER_AND_CORE, legs=True, switched_from=s.part))
+            versions.append(replace(s, name=prefix + LOWER_AND_CORE, legs=True, switched_from=s.part))
         if versions:
             out[s.id] = versions
     return out
 
 
-# A day away without a gym: strength becomes body weight, about two thirds as long (fewer exercises, no setup).
-BODY_WEIGHT = "Strength: body weight"
-BODY_WEIGHT_SHARE = 2 / 3
 # A ride as a run: running costs more per minute (impact, a higher heart rate at the same effort), so three
 # quarters of the time is about the same load (docs/training-science.md).
 RUN_FOR_RIDE = 3 / 4

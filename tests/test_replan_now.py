@@ -23,12 +23,13 @@ SIX_AM = datetime.combine(MONDAY, time(6), tzinfo=UTC)
 def commuter() -> Settings:
     """The QA persona's commute: Monday, Wednesday and Friday, to work at 8:15 and home at 17:00, 40 minutes a leg.
     A pool but no gym, track or treadmill: runs are outdoors. A 15-minute rest, so a 55-minute easy run takes a leg
-    and 15 minutes in a window (both legs, 80 minutes, would run too far over it)."""
+    and 15 minutes in a window (both legs, 80 minutes, would run too far over it). No strength: without a gym it would
+    be body weight at home, which this re-plan doesn't need."""
     commute = Commute(
         run_minutes=40, leave_home=time(8, 15), leave_work=time(17), days=[0, 2, 4], max_days=3, min_remainder=15
     )
     pool = Settings().facilities[Facility.POOL]
-    return Settings(location=PLACE, commute=commute, facilities={Facility.POOL: pool})
+    return Settings(location=PLACE, commute=commute, facilities={Facility.POOL: pool}, strength_sessions=0)
 
 
 def red(store: Store, day: date) -> None:
