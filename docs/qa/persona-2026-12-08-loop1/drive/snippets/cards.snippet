@@ -1,0 +1,3 @@
+rows = p.evaluate("""() => [...document.querySelectorAll('[data-session], .session')].map(e => {
+  const d = e.closest('td')?.cellIndex; return (e.innerText||'').split('\\n').map(s=>s.trim()).filter(Boolean).join(' | ')})""")
+for r in rows: print("CARD", r[:140])

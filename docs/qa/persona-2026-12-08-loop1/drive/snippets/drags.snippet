@@ -1,0 +1,10 @@
+import os, time
+moves = [m.split(">") for m in os.environ["QA_MOVES"].split(";")]
+for i, (title, dst) in enumerate(moves, 1):
+    src = p.locator("a.mini[draggable=true]", has_text=title).first
+    t = time.time()
+    tip = drag(p, src, f'td[data-drop="{dst}"]', mid_shot=os.environ.get("QA_PREFIX", "d") + f"-{i}-hover" if os.environ.get("QA_PREFIX") else None)
+    print(f"[{i}] {title} -> {dst}: {round(time.time()-t,2)} s | tip: {tip.strip()[:200]!r}")
+    print("   url", p.url, "| alerts", p.locator("[role=alert], [role=status]").all_inner_texts()[:3])
+print("=== draft panel")
+print(p.locator("main").inner_text()[-2500:])

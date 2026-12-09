@@ -1,0 +1,12 @@
+import time
+def open_editor():
+    th = p.locator('th[data-day="4"]').first; th.hover(); p.wait_for_timeout(200)
+    th.locator("summary.more").click(); p.wait_for_timeout(200)
+    th.get_by_text("Block time").click(); p.wait_for_load_state("networkidle"); p.wait_for_timeout(300)
+open_editor()
+for s, e in [("7:00", "6:00"), ("4:00", "9:00"), ("0:00", "23:59"), ("6:00", "6:00")]:
+    p.locator("input[name=w_0_block_start]:visible").fill(s); p.locator("input[name=w_0_block_end]:visible").fill(e)
+    t = time.time(); p.get_by_role("button", name="Save for this week").click(); p.wait_for_load_state("networkidle")
+    print(repr(s), repr(e), "->", round(time.time()-t, 2), p.url, errors(p), p.locator("h1").first.inner_text())
+    ch = p.locator("main").inner_text(); i = ch.find("Changes the app made"); print("   CHANGES:", ch[i:i+300].replace("\n", " / "))
+    p.goto("/week"); p.wait_for_load_state("networkidle"); open_editor()

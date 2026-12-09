@@ -1,0 +1,5 @@
+print(p.evaluate("() => [...document.querySelectorAll('input[name=plan_start],input[name=min_hours],input[name=max_hours]')].map(e=>e.value)"))
+p.fill("input[name=plan_start]", "2026-12-08"); p.fill("input[name=min_hours]", "5"); p.fill("input[name=max_hours]", "7")
+p.wait_for_timeout(300)
+shot(p, "04-setup-step2-today")
+nxt(p)

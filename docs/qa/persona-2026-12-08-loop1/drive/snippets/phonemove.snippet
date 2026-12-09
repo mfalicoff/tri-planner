@@ -1,0 +1,6 @@
+p.locator('summary[aria-label="Menu for Endurance ride"]:visible').first.click(); p.wait_for_timeout(300)
+p.locator("[role=menuitem]:visible", has_text="Move").first.click(); p.wait_for_load_state("networkidle"); p.wait_for_timeout(400)
+print(p.url)
+print(p.locator("#move").inner_text()[:2500] if p.locator("#move").count() else p.locator("main").inner_text()[:2500])
+shot(p, "38-phone360-move", full=False)
+print("WIDTH", p.evaluate("() => [document.documentElement.scrollWidth, screen.width]"))

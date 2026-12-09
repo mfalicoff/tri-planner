@@ -1,0 +1,9 @@
+for day in ["2", "4"]:
+    p.fill("input[name=act_new_name]", "Bouldering 🧗 (gym, arms)")
+    p.check("input[name=act_new_intensity][value=moderate]")
+    p.select_option("select[name=act_new_day]", day)
+    p.fill("input[name=act_new_start]", "18:30")
+    p.fill("input[name=act_new_minutes]", "90")
+    p.get_by_role("button", name="Add", exact=True).click(); p.wait_for_load_state("networkidle")
+    print("ADD", day, errors(p))
+print(p.locator("main").inner_text()[:900])

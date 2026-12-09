@@ -1,0 +1,17 @@
+import time
+sec = p.locator("input[name=week_start]").first.locator("xpath=ancestor::section[1]")
+sec.locator("input[name=week_start][value=monday]").check(); sec.get_by_role("button", name="Save").click(); p.wait_for_load_state("networkidle")
+def save_race(d):
+    p.goto("/settings"); p.wait_for_load_state("networkidle")
+    s = p.locator("input[name=race_date]").locator("xpath=ancestor::section[1]")
+    s.locator("input[name=race_date]").fill(d)
+    t = time.time(); s.get_by_role("button", name="Save").first.click(); p.wait_for_load_state("networkidle")
+    print("RACE", d, round(time.time()-t, 2), p.url, errors(p))
+for d in ["2026-12-23", "2026-12-01", "2027-01-24", "2027-03-21"]:
+    save_race(d)
+p.goto("/season"); p.wait_for_load_state("networkidle"); print(p.locator("main").inner_text()[:500].replace("\n", " / ")); shot(p, "44-season-race-moved")
+for w in ["2026-12-07", "2026-12-21", "2027-03-15"]:
+    p.goto(f"/week/{w}"); p.wait_for_load_state("networkidle"); print(w, p.locator("main").inner_text()[:160].replace("\n", " / "))
+save_race("2027-04-18")
+p.goto("/season"); p.wait_for_load_state("networkidle"); print(p.locator("main").inner_text()[:300].replace("\n", " / "))
+p.goto("/week/2026-12-21"); p.wait_for_load_state("networkidle"); t = p.locator("main").inner_text(); i = t.find("Changes the app made"); print("W3 CHANGES:", t[i:i+300].replace("\n", " / "))

@@ -1,0 +1,9 @@
+p.get_by_label("Bike", exact=True).check()
+for v in ["99", "-1", "1.5"]:
+    p.fill("input[name=strength_sessions]", v)
+    nxt(p); print(v, p.url, errors(p))
+    if not p.url.endswith("/3"):
+        p.get_by_role("button", name="Back").click(); p.wait_for_load_state("networkidle")
+p.fill("input[name=strength_sessions]", "1")
+print(p.evaluate("() => [...document.querySelectorAll('input[name=weaker]')].map(e=>e.value+':'+e.checked)"))
+nxt(p)

@@ -1,0 +1,7 @@
+p.check("input[value=olympic]"); p.fill("input[name=race_date]", "2027-04-18"); nxt(p)
+p.fill("input[name=plan_start]", "2026-12-08"); nxt(p)
+for i in range(4): nxt(p)
+p.fill("input[name=place]", "Ōtaki Beach"); nxt(p)
+p.get_by_role("button", name="Create my plan").click(); p.wait_for_load_state("networkidle")
+p.goto("/week/2026-12-07"); p.wait_for_load_state("networkidle")
+print(p.evaluate("""() => [...document.querySelectorAll('td')].flatMap(td => [...td.querySelectorAll('.session')].map(e => td.cellIndex + ': ' + (e.innerText||'').split('\\n').slice(0,2).join(' ')))""" ))
