@@ -1,0 +1,12 @@
+ed = p.locator("form.win-editor:visible").first
+ed.locator("select[name=to]").select_option("3")
+for lab in ["Running outdoors", "Treadmill", "Gym"]:
+    ed.get_by_text(lab, exact=True).click()
+for b in ed.get_by_role("button", name="Restore").all():
+    if b.is_visible(): b.click()
+p.wait_for_timeout(300)
+print("EDITOR>>", ed.inner_text()[:900])
+ed.get_by_role("button", name="Save for this week").click()
+p.wait_for_load_state("networkidle")
+print(errors(p))
+shot(p, "07-week1-away")

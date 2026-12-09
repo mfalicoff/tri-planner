@@ -1,0 +1,5 @@
+import re
+src = p.locator('a[data-move="s:run-1"]').first
+tip = drag(p, src, 'td[data-drop="5|Morning"]', mid_shot="37-drag-swap-hover")
+print("TIP>>", tip.replace("\n", " | "))
+print("DRAFT>>", re.sub(r"\n+", " | ", text(p, "#draft"))[:1500] if p.locator("#draft").count() else "no draft", errors(p))

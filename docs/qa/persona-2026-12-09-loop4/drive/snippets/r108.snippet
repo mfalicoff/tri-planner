@@ -1,0 +1,19 @@
+import re
+p.locator("#draft").get_by_text("Discard").first.click(); p.wait_for_load_state("networkidle")
+b = [b for b in p.get_by_role("button", name=re.compile("Discard")).all() if b.is_visible()]
+b[-1].click(); p.wait_for_load_state("networkidle")
+print("DISCARDED>>", p.locator("#draft").count())
+src = p.locator('a[data-move="s:run-1"]').first
+tip = drag(p, src, 'td[data-drop="6|Morning"]')
+print("OWN TIP>>", tip.replace("\n", " | ")[:200])
+print("OWN DRAFT>>", p.locator("#draft").count(), re.sub(r"\n+", " | ", text(p, "#draft"))[:300] if p.locator("#draft").count() else "", errors(p))
+src = p.locator('a[data-move="s:bike-1"]').first
+tip = drag(p, src, 'td[data-drop="2|Morning"]')
+print("MOVE TIP>>", tip.replace("\n", " | ")[:200])
+print("MOVE DRAFT>>", re.sub(r"\n+", " | ", text(p, "#draft"))[:700])
+a = p.locator("a:visible, button:visible", has_text="Apply draft").first
+a.click(); p.wait_for_load_state("networkidle")
+btns = [b for b in p.get_by_role("button", name=re.compile("Apply")).all() if b.is_visible()]
+if btns: btns[-1].click(); p.wait_for_load_state("networkidle")
+t = text(p); i = t.find("Changes the app made")
+print("APPLIED>>", re.sub(r"\n+", " | ", t[i:i+700]))

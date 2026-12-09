@@ -1,0 +1,6 @@
+p.get_by_text("Connect a source").click(); p.wait_for_load_state("networkidle")
+p.locator("#garmin-key").fill("synthetic-garmin-key-qa-loop4-GGGG4444")
+p.locator("#garmin-key").press("Enter"); p.wait_for_load_state("networkidle")
+row = p.locator("#sync tr", has_text="Garmin").first
+print("sync took", press(p, row.get_by_role("button", name="Run now")))
+print(text(p, "#sources")[:700])

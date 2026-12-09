@@ -1,0 +1,5 @@
+p.get_by_text("Bike", exact=True).click()
+p.locator("[name=strength_sessions]").fill("1")
+print(text(p, "main")[:600])
+nxt(p)
+print(errors(p))

@@ -1,0 +1,10 @@
+import os
+f = p.locator("#tz").locator("xpath=ancestor::form").first
+p.locator("#tz").select_option(os.environ["QA_TZ"])
+place = p.get_by_label("Town or city")
+print("town field", place.input_value() if place.count() else None)
+if os.environ.get("QA_TOWN") is not None and place.count():
+    place.fill(os.environ["QA_TOWN"])
+_, t = timed(lambda: (f.get_by_role("button", name="Save").first.click(), p.wait_for_load_state("networkidle")))
+print("save took", t, errors(p))
+print([m.inner_text() for m in p.locator(".flash, .notice, [role=status]").all() if m.is_visible()])

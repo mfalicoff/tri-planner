@@ -1,0 +1,9 @@
+import os
+print("before", text(p)[:500])
+p.goto("/settings#location"); p.wait_for_load_state("networkidle")
+p.locator("#tz").select_option(os.environ["QA_TZ"])
+sec = p.locator("section#location")
+_, t = timed(lambda: (sec.get_by_role("button", name="Save").click(), p.wait_for_load_state("networkidle")))
+print("save took", t, errors(p), p.url)
+print([m.inner_text() for m in p.locator(".flash, .notice, [role=status]").all() if m.is_visible()])
+p.goto("/today"); p.wait_for_load_state("networkidle")

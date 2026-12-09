@@ -1,0 +1,12 @@
+th = p.locator('th[data-day="1"]').first
+th.hover()
+vis(p, 'th[data-day="1"] summary.more').click()
+p.get_by_role("menuitem", name="Away from home").first.click(); p.wait_for_load_state("networkidle")
+ed = p.locator("form.win-editor:visible").first
+ed.locator("select[name=to]").select_option("2")
+for lab in ["Running outdoors", "Treadmill", "Gym"]:
+    ed.get_by_text(lab, exact=True).click()
+for r in [r for r in ed.get_by_text("Restore", exact=True).all() if r.is_visible()]:
+    r.click(); p.wait_for_timeout(200)
+ed.get_by_role("button", name="Save for this week").click(); p.wait_for_load_state("networkidle")
+print("ERR", errors(p))

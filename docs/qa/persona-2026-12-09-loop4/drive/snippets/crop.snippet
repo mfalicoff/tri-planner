@@ -1,0 +1,7 @@
+import os
+for spec in os.environ["QA_CROPS"].split(";"):
+    name, sel = spec.split("=", 1)
+    loc = p.locator(sel).first
+    loc.scroll_into_view_if_needed()
+    loc.screenshot(path=f"{SHOTS}/issues/{name}.png")
+    print("CROP>>", name)

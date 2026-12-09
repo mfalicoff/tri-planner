@@ -1,0 +1,5 @@
+p.locator("[name=fac_pool_weekdays]").fill("6:00–7:30, 18:30–20:30")
+p.locator("[name=fac_pool_weekends]").fill("7:00–11:00")
+p.get_by_label("Indoor track").uncheck()
+nxt(p)
+print(errors(p))

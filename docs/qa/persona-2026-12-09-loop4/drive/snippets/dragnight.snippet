@@ -1,0 +1,4 @@
+src = p.locator('a[data-move="s:bike-1"]').first
+tip = drag(p, src, 'td[data-drop="6|Night"]', mid_shot="25-drag-night")
+print("TIP>>", tip)
+print("ERR", errors(p))

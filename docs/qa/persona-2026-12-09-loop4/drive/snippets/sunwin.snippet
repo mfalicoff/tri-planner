@@ -1,0 +1,11 @@
+th = p.locator('th[data-day="6"]').first
+th.hover()
+vis(p, 'th[data-day="6"] summary.more').click()
+p.get_by_role("menuitem", name="Change this day's windows").first.click(); p.wait_for_load_state("networkidle")
+ed = p.locator("form.win-editor:visible").first
+ed.get_by_text("Add a window").click()
+ed.locator("[name=new_name]").fill("Night")
+ed.locator("[name=new_start]").fill("0:30")
+ed.locator("[name=new_end]").fill("2:30")
+ed.get_by_role("button", name="Save for this week").click(); p.wait_for_load_state("networkidle")
+print("ERR", errors(p))

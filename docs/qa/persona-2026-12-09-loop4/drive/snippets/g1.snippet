@@ -1,0 +1,6 @@
+p.get_by_text("Sprint", exact=True).click()
+p.get_by_label("Race name (optional)").fill("Fenmouth Sprint")
+p.get_by_label("Race date").fill("2027-04-25")
+shot(p, "01-setup-step1")
+nxt(p)
+print(errors(p))

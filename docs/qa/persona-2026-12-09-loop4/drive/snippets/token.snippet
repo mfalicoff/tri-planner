@@ -1,0 +1,9 @@
+import re
+b = p.locator("form[action='/settings/health/token'] button")
+b.scroll_into_view_if_needed()
+# A double tap: two posts, as an impatient thumb on a slow phone does.
+p.evaluate("""() => { const f = document.querySelector("form[action='/settings/health/token']"); f.requestSubmit(); f.requestSubmit(); }""")
+p.wait_for_load_state("networkidle"); p.wait_for_timeout(1500)
+tok = p.locator("#health-token").inner_text() if p.locator("#health-token").count() else None
+open("/tmp/qaL4/g/token.txt", "w").write(tok or "")
+print("TOKEN shown:", (tok or "")[:4] + "…")
