@@ -164,6 +164,14 @@ class RaceType:
     def km(self) -> float:
         return sum(leg.km for leg in self.legs)
 
+    def summary_in(self, miles: bool = False) -> str:
+        """The distance picker's line in the athlete's unit: "1.9 km swim, 90 km bike, 21.1 km run." or "1.2 mi swim,
+        56 mi bike, 13.1 mi run.". A race without its own line has none."""
+        if not self.summary or not miles:
+            return self.summary
+        legs = [f"{format_km(leg.km, miles)} {leg.name.lower()}" for leg in self.legs if leg.sport is not None]
+        return ", ".join(legs) + "."
+
     def taper(self, total_weeks: int) -> int:
         if self.short_plan_taper_weeks is not None and total_weeks < self.long_plan_weeks:
             return self.short_plan_taper_weeks
@@ -882,7 +890,14 @@ def all_types(settings: Settings) -> list[RaceType]:
     return [*TRIATHLONS, custom]
 
 
-def format_km(km: float) -> str:
+KM_PER_MILE = 1.609344
+
+
+def format_km(km: float, miles: bool = False) -> str:
+    """A race distance: "113 km", "21.1 km"; with miles, "70 mi", "13.1 mi" (whole miles from 50)."""
+    if miles:
+        mi = km / KM_PER_MILE
+        return f"{round(mi):d} mi" if mi >= 50 else f"{round(mi, 1):g} mi"
     return f"{round(km):d} km" if km >= 100 else f"{round(km, 1):g} km"
 
 

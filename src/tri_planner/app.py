@@ -156,6 +156,7 @@ from .settings import (
     check_windows,
     current_record,
     format_clock,
+    outdoor_months_for,
     parse_clock,
     threshold_records,
     window_at,
@@ -221,7 +222,7 @@ def create_app(
     app.state.jobs = runner
     add_job_routes(app, runner)
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.globals.update(DAY_NAMES=DAY_NAMES, format_clock=format_clock)
+    templates.env.globals.update(DAY_NAMES=DAY_NAMES, format_clock=format_clock, leg_shown=leg_shown)
     # The key-expiring banner, on every page with the main navigation.
     templates.env.globals["garmin_expiry"] = lambda: garmin.show_expiry_banner(store, today())
     templates.env.globals["main_tabs"] = main_tabs
@@ -2430,6 +2431,9 @@ def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
             update["location"] = Location(name=place, latitude=found.latitude, longitude=found.longitude)
             if timezone == current.timezone and found.timezone in available_timezones():
                 timezone = found.timezone
+            if current.outdoor_ride_months == outdoor_months_for(current.location):
+                # Months the athlete never changed follow the new place's hemisphere.
+                update["outdoor_ride_months"] = outdoor_months_for(update["location"])
     update["timezone"] = timezone
     for name, kind in (
         ("distance_unit", DistanceUnit),
@@ -2440,7 +2444,9 @@ def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
             update[name] = kind(form[name])
     if "body_weight" in form:
         weight = form["body_weight"].strip()
-        update["body_weight_kg"] = _number(form, "body_weight", setting="Settings.body_weight_kg") if weight else None
+        # Typed in the unit the page showed (pounds with miles), stored in kilograms.
+        shown = _number(form, "body_weight") if weight else None
+        update["body_weight_kg"] = kg_of(current, shown, current.body_weight_kg)
     return update
 
 
@@ -2528,12 +2534,16 @@ def settings_with_dates(current: Settings, form, today: date) -> Settings:
     kind = form.get("race_type") or current.race_type
     custom_legs = dict(current.custom_legs_km)
     if kind == CUSTOM:
+        # Typed in the unit the page showed (miles or km), stored in km.
         custom_legs = {
-            leg: _number(form, f"custom_{leg}_km", custom_legs[leg], "a distance") for leg in ("swim", "bike", "run")
+            leg: leg_stored(current, leg, _number(form, f"custom_{leg}_km", leg_shown(current, leg), "a distance"))
+            for leg in ("swim", "bike", "run")
         }
         for leg, km in custom_legs.items():
             if km <= 0:
-                raise FieldError(f"The {leg} distance must be more than 0 km.", f"custom_{leg}_km")
+                raise FieldError(
+                    f"The {leg} distance must be more than 0 {current.distance_unit_word()}.", f"custom_{leg}_km"
+                )
     draft = current.model_copy(
         update={
             "race_type": kind,
@@ -2546,6 +2556,47 @@ def settings_with_dates(current: Settings, form, today: date) -> Settings:
     if draft.race_date <= draft.plan_start:
         raise FieldError("The race must be after the training start.", "race_date")
     return draft
+
+
+SWEAT_WEIGHTS = ("sweat_before", "sweat_after")
+
+
+def in_kg(current: Settings, form) -> dict:
+    """The body fat and sweat test fields for `nutrition.settings_from_form`, the sweat test's weights in kg (typed in
+    pounds with miles)."""
+    names = ("body_fat", "sweat_before", "sweat_after", "sweat_drunk", "sweat_minutes")
+    out = {n: str(form.get(n) or "") for n in names if n in form}
+    test = current.sweat_test
+    for n, kept in zip(SWEAT_WEIGHTS, (test.before_kg, test.after_kg) if test else (None, None), strict=True):
+        if current.miles and out.get(n, "").strip():
+            try:
+                out[n] = f"{kg_of(current, float(out[n].replace(',', '.')), kept):g}"
+            except ValueError:
+                pass  # refused there, with its field
+    return out
+
+
+def kg_of(current: Settings, shown: float | None, kept: float | None) -> float | None:
+    """A weight typed in the athlete's unit, in kg: ``kept`` (the stored one) when it was left as the page showed it,
+    so pounds don't drift on every save."""
+    if shown is None:
+        return None
+    if kept is not None and shown == current.weight_shown(kept):
+        return kept
+    return current.weight_stored(shown)
+
+
+def leg_shown(settings: Settings, leg: str) -> float:
+    """A custom leg's distance in the athlete's unit, as the race form shows it (3 decimals in miles)."""
+    km = settings.custom_legs_km[leg]
+    return round(km / KM_PER_MILE, 3) if settings.miles else km
+
+
+def leg_stored(settings: Settings, leg: str, shown: float) -> float:
+    """A custom leg typed in the athlete's unit, in km; the stored distance when it was left as shown."""
+    if not settings.miles:
+        return shown
+    return settings.custom_legs_km[leg] if shown == leg_shown(settings, leg) else round(shown * KM_PER_MILE, 3)
 
 
 def _date(form, name: str) -> date | None:
@@ -2787,7 +2838,9 @@ def settings_from_form(
         activities = activities_from_form(current, form)
 
     with form.section("location"):
-        location = {**location_from_form(current, form, geocode), **nutrition.settings_from_form(form)}
+        location = {**location_from_form(current, form, geocode), **nutrition.settings_from_form(in_kg(current, form))}
+    if facilities["outdoor_ride_months"] != current.outdoor_ride_months:
+        location.pop("outdoor_ride_months", None)  # changed by hand in this save: the athlete's months stay
 
     if "rules_reset" in form:  # Rules' Reset to defaults: the penalties, weather limits and adaptation thresholds
         rules = {"penalties": Penalties(), "weather": WeatherThresholds(), "adaptation": AdaptationThresholds()}
@@ -3012,7 +3065,7 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week], today: 
             {
                 "name": leg.leg.name,
                 "sport": leg.leg.sport.value if leg.leg.sport else None,
-                "distance": format_km(leg.leg.km) if leg.leg.sport else "",
+                "distance": format_km(leg.leg.km, settings.miles) if leg.leg.sport else "",
                 "pace": pace,
                 "time": format_goal(leg.seconds),
                 "goal": format_goal(g.goal_seconds) if g else "",
@@ -3047,7 +3100,7 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week], today: 
         "goal_detail": any(r["behind"] for r in rows) or bool(goal["out_of_reach"]),
         "rows": rows,
         "total": format_goal(total),
-        "km": format_km(race.km),
+        "km": format_km(race.km, settings.miles),
         "goal": format_goal(settings.goal_seconds, short=True) if settings.goal_seconds else "",
         "badge": badge,
         "known": ", ".join(known),
