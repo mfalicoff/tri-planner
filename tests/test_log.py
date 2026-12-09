@@ -11,7 +11,7 @@ from tri_planner import load
 from tri_planner.adaptation import signals
 from tri_planner.matching import PARTLY_DONE, Status, WeekActuals, apply_logs, kept_logs, log_activity
 from tri_planner.plan import monday_of, season, week_for
-from tri_planner.scheduler import minute_of
+from tri_planner.scheduler import Schedule, minute_of
 from tri_planner.service import actuals_for, done_minutes_by_week, ensure_solved, week_schedule
 from tri_planner.settings import Settings
 from tri_planner.store import Activity, SessionLog, Store
@@ -102,6 +102,10 @@ def test_a_synced_activity_replaces_the_log():
     brick = SessionLog(START, "brick-1", "brick", "Brick", log.start, "done", 60, 6, log.logged_at)
     assert kept_logs([brick], [ride], UTC) == []
     assert log_activity(brick).type_key == "multi_sport" and log_activity(log).duration_s == 2400
+    # A log whose session is no longer in its week (re-planned away) doesn't count.
+    schedule = Schedule(START, [], [], [], [], 0, True)
+    assert kept_logs([log], [], UTC, {START: schedule}) == []
+    assert kept_logs([log], [], UTC) == [log]
 
 
 def test_load_from_effort_matches_the_plans_intensities():

@@ -54,7 +54,7 @@ def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
 def done_logs(store: Store, tz) -> list[Activity]:
     """The sessions logged done by hand that no synced activity replaced, as activities."""
     activities = store.activities()
-    return [log_activity(log) for log in kept_logs(store.logs(), activities, tz) if log.done]
+    return [log_activity(log) for log in kept_logs(store.logs(), activities, tz, store.schedules()) if log.done]
 
 
 def done_minutes_by_week(store: Store) -> dict[date, int]:

@@ -508,7 +508,7 @@ def actual_by_day(
         stress = activity_stress(a, th, fit, activity_effort(a, settings))
         days[a.start.astimezone(tz).date()] += stress.tss
         methods[stress.method] += 1
-    for log in kept_logs(store.logs(), activities, tz):
+    for log in kept_logs(store.logs(), activities, tz, store.schedules()):
         if log.done:
             days[log.start.astimezone(tz).date()] += logged_tss(log)
             methods["effort"] += 1

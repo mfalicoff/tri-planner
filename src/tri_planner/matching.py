@@ -245,9 +245,18 @@ def log_activity(log: SessionLog) -> Activity:
     )
 
 
-def kept_logs(logs: list[SessionLog], activities: list[Activity], tz: tzinfo) -> list[SessionLog]:
+def kept_logs(
+    logs: list[SessionLog],
+    activities: list[Activity],
+    tz: tzinfo,
+    planned: dict[date, Schedule] | None = None,
+) -> list[SessionLog]:
     """The logs no synced activity replaced: one stands unless an activity of its sport (for a brick, a ride, a run or
-    a multisport activity) started the same local day."""
+    a multisport activity) started the same local day. With ``planned`` (the stored weeks by Monday), a log whose
+    session is no longer in its week (re-planned away) is left out too."""
+    if planned is not None:
+        ids = {(monday, p.session.id) for monday, s in planned.items() for p in s.placements}
+        logs = [log for log in logs if (log.monday, log.session_id) in ids]
     synced = {(local_day(a, tz), a.sport) for a in activities}
     synced |= {(local_day(a, tz), Sport.BRICK.value) for a in activities if a.sport in BRICK_SPORTS or is_multisport(a)}
     return [log for log in logs if (log.start.astimezone(tz).date(), log.sport) not in synced]
