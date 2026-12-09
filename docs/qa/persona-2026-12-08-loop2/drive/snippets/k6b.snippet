@@ -1,0 +1,10 @@
+# Step 6 again: the times were typed as 3:00 and 7:00 (the field is 24-hour here). Fix them by keyboard.
+for name, hhmm in [("act_0_start", "1500"), ("act_1_start", "1500"), ("act_2_start", "1900")]:
+    if not p.locator(f"input[name={name}]").is_visible():
+        print("hidden:", name, "-> opening its Edit")
+        tab_to(p, "Edit"); p.keyboard.press("Enter")
+    tab_to(p, name); p.keyboard.type(hhmm, delay=40)
+print(p.evaluate("[...document.querySelectorAll('input[type=time]')].map(e=>e.name+'='+e.value).join(' ')"))
+print(p.evaluate("[...document.querySelectorAll('input[name$=_legs]')].map(e=>e.name+'='+e.checked).join(' ')"))
+shot(p, "07-setup-step6", full=False)
+tab_to(p, "Next"); p.keyboard.press("Enter"); p.wait_for_load_state("networkidle")

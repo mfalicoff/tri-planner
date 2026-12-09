@@ -1,0 +1,15 @@
+# Instance F (fuzzing): a quick setup with the mouse. QA_RACE, QA_RDATE, QA_START, QA_HOURS from the caller.
+import os
+p.check(f"input[value='{os.environ.get('QA_RACE', 'olympic')}']"); p.fill("input[name=race_date]", os.environ["QA_RDATE"]); nxt(p)
+print("step1:", errors(p), p.url)
+p.fill("input[name=plan_start]", os.environ["QA_START"])
+lo, hi = os.environ.get("QA_HOURS", "4-6").split("-"); p.fill("input[name=min_hours]", lo); p.fill("input[name=max_hours]", hi); nxt(p)
+print("step2:", errors(p), p.url, p.locator("main").inner_text()[:300].replace("\n", " / "))
+for i in range(4): nxt(p)
+p.fill("input[name=place]", "Lakeview"); nxt(p)
+print("summary:", p.locator("main").inner_text()[:700].replace("\n", " / "))
+import time; t = time.time()
+p.get_by_role("button", name="Create my plan").click(timeout=120000); p.wait_for_load_state("networkidle", timeout=120000)
+print("created in", round(time.time()-t, 2), "s ->", p.url, errors(p))
+p.goto("/season"); p.wait_for_load_state("networkidle")
+b = p.locator("main").inner_text(); print("SEASON:", b[:700].replace("\n", " / "))

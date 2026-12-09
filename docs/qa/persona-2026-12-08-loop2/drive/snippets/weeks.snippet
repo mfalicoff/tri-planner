@@ -1,0 +1,13 @@
+# Each week in QA_WEEKS (Mondays): the header, and every session per day from the page.
+import os
+for monday in os.environ["QA_WEEKS"].split(","):
+    p.goto(f"/week/{monday}"); p.wait_for_load_state("networkidle")
+    print("==", p.locator("h1").inner_text(), "|", p.locator("h1 + p, .sub, header p").first.inner_text() if p.locator("h1 + p").count() else "")
+    days = p.evaluate("""() => { const out = {}; document.querySelectorAll('a.mini, .mini').forEach(a => {
+        const td = a.closest('td'); const i = td ? [...td.parentElement.children].indexOf(td) : -1;
+        const d = ['','Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i] || '?';
+        (out[d] = out[d] || []).push(a.innerText.replace(/\\n+/g,' ').replace(/ (Hard|Key|Moderate)/g,'').slice(0,70)); }); return out; }""")
+    for d in ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]:
+        print(f"  {d}: " + " || ".join(days.get(d, [])))
+    b = p.locator("main").inner_text(); i = b.find("Trade-offs")
+    print("  TRADE-OFFS:", b[i+11:i+600].split("Other activities")[0].replace("\n", " / "))

@@ -1,0 +1,15 @@
+# Settings, Race, by keyboard: Sprint -> Olympic, February 21 -> May 30, goal 1:35 -> 3:20.
+import time
+tab_to(p, "Sprint")  # the checked radio is the group's stop
+p.keyboard.press("ArrowRight")
+print("race:", p.evaluate("document.querySelector('input[name=race_type]:checked').value"))
+tab_to(p, "race_name"); typ(p, "Lakeshore Masters Olympic")
+p.keyboard.press("Tab"); print("on:", focused(p)["name"])
+print("date:", date_type(p, "30", "05", "2027"))
+tab_to(p, "goal_time"); typ(p, "3:20")
+shot(p, "32-settings-race-switch", full=False)
+tab_to(p, "Save"); t = time.time()
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+print("saved in", round(time.time()-t, 2), "s", p.url, errors(p))
+b = p.locator("main").inner_text(); print(b[:500])

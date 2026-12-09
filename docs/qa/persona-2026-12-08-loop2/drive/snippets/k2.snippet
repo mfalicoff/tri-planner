@@ -1,0 +1,12 @@
+# Step 2 by keyboard: what a screen reader would announce for each stop, then 4-6 h.
+stops = walk(p)
+for s in stops: print("  stop:", s)
+names = p.evaluate("""() => [...document.querySelectorAll('input:not([type=hidden])')].map(e => [e.name,
+  e.getAttribute('aria-label'), e.getAttribute('aria-labelledby'), e.labels?.length, e.getAttribute('aria-describedby')])""")
+print("names:", names)
+p.evaluate("document.activeElement.blur()")
+tab_to(p, "min_hours"); typ(p, "4")
+p.keyboard.press("Tab"); typ(p, "6")
+shot(p, "03-setup-step2", full=False)
+p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")

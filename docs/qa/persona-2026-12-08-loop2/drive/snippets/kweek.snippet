@@ -1,0 +1,8 @@
+# The Week page by keyboard: every Tab stop, and whether it can be reached with a visible ring.
+stops = walk(p, 300)
+for i, s in enumerate(stops): print(f"  {i:3} {s}")
+print("no ring:", [s["label"] for s in stops if s and not s["ring"]])
+print("hidden:", [s["label"] for s in stops if s and not s["visible"]])
+print("skip link:", p.evaluate("[...document.querySelectorAll('a')].filter(a=>/skip/i.test(a.innerText)).map(a=>a.innerText)"))
+print("landmarks:", p.evaluate("[...document.querySelectorAll('header, nav, main, aside, [role]')].map(e=>e.tagName+(e.getAttribute('role')?'['+e.getAttribute('role')+']':'')+(e.getAttribute('aria-label')?'('+e.getAttribute('aria-label')+')':''))"))
+print("headings:", p.evaluate("[...document.querySelectorAll('h1,h2,h3')].map(e=>e.tagName+':'+e.innerText.trim().slice(0,40))"))

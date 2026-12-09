@@ -1,0 +1,17 @@
+# Move… QA_WHAT to QA_DAY by keyboard, into the draft (not applied).
+import os, time
+what, day = os.environ["QA_WHAT"], os.environ["QA_DAY"]
+tab_to(p, f"Menu for {what}"); p.keyboard.press("Enter"); p.wait_for_timeout(200)
+tab_to(p, "Move…")
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+print("day controls:", p.evaluate("[...document.querySelectorAll('#move a, #move span, #move button')].filter(e=>/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)/.test(e.innerText)).map(e=>e.tagName+':'+e.innerText.trim()+':'+(e.getAttribute('aria-disabled')||''))"))
+tab_to(p, day)
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+print(p.locator("#move").inner_text()[:600])
+tab_to(p, "Move into draft"); t = time.time()
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+b = p.locator("main").inner_text(); i = b.find("Changes in the draft")
+print("draft in", round(time.time()-t, 2), "s |", b[i:i+400])

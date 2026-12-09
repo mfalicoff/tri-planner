@@ -1,0 +1,9 @@
+# Sign in with the keyboard only: Tab to the password, type, Enter.
+log = []
+n = tab_to(p, "password", log=log)
+print("tabs to password:", n, log)
+p.keyboard.type("persona-e-synthetic-pass")
+p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+p.context.storage_state(path="/tmp/qaL2/e/state.json")
+print("after sign-in:", p.url)

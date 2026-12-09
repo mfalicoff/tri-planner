@@ -1,0 +1,22 @@
+# Settings, Other activities, by keyboard: delete both grandchild pickups and save.
+import time
+for i in (0, 1):
+    summ = p.locator(f"input[name=act_{i}_name]").locator("xpath=ancestor::details[1]/summary")
+    summ.evaluate("e => e.scrollIntoView()")
+    # Tab to this activity's Edit (the i-th 'Grandchild pickup Edit' summary)
+    p.evaluate("document.activeElement.blur()")
+    seen = 0
+    while True:
+        p.keyboard.press("Tab"); f = focused(p)
+        if f and f["tag"] == "summary" and "Grandchild pickup" in f["label"]:
+            if seen == i: break
+            seen += 1
+    p.keyboard.press("Enter")
+    tab_to(p, f"act_{i}_delete"); print("delete box:", focused(p)); p.keyboard.press("Space")
+tab_to(p, "Save")  # the next Save after the activities card
+print("save button:", focused(p))
+t = time.time()
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+print("saved in", round(time.time()-t, 2), "s ->", p.url, errors(p))
+b = p.locator("main").inner_text(); i = b.find("Sports and commitments"); print(b[i:i+300])

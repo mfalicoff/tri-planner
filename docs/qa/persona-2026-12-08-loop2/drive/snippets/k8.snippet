@@ -1,0 +1,7 @@
+import time
+tab_to(p, "Create my plan")
+t = time.time()
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+print("created in", round(time.time() - t, 2), "s ->", p.url, "| focus:", focused(p))
+shot(p, "10-today-after-create", full=False)

@@ -1,0 +1,19 @@
+# Move… by keyboard, all the way: Endurance swim to Tuesday, into the draft, then Apply.
+import os, time
+tab_to(p, "Menu for Endurance swim")
+p.keyboard.press("Enter"); p.wait_for_timeout(200)
+tab_to(p, "Move…")
+with p.expect_navigation(): p.keyboard.press("Enter")
+p.wait_for_load_state("networkidle")
+first = []
+for _ in range(6):
+    p.keyboard.press("Tab"); first.append(focused(p))
+print("first 6 tabs after Move…:", [(f or {}).get("label") for f in first])
+p.evaluate("document.activeElement.blur()")
+print(p.locator("#move, [id=move]").first.inner_text()[:800])
+tab_to(p, "Tue")
+print("on:", focused(p))
+p.keyboard.press("Space"); p.wait_for_load_state("networkidle"); p.wait_for_timeout(500)
+print("after choosing Tue:", p.url, "| focus:", focused(p))
+print(p.locator("#move").first.inner_text()[:800])
+shot(p, "14-move-tue", full=False)
