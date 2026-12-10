@@ -238,3 +238,23 @@ def test_the_blocking_activity_is_kept_when_the_week_is_stored(tmp_path):
     schedule = plan_week(s, week)
     assert schedule.blocked_by
     assert _schedule_from_json(_schedule_to_json(schedule)).blocked_by == schedule.blocked_by
+
+
+def test_the_week_page_shows_the_skip_and_what_an_activity_counts_as(tmp_path):
+    from fastapi.testclient import TestClient
+    from signin import sign_in
+
+    from tri_planner.app import create_app
+
+    s = _club_athlete(CLUB_RIDE, SQUAD)
+    app = create_app(tmp_path / "test.db", today=lambda: date(2027, 1, 6))
+    with TestClient(app) as client:
+        sign_in(client)
+        app.state.store.save_settings(s)
+        # Race week: the hard club ride the day before the race is offered as a skip, under Trade-offs.
+        race_week = season(s)[-1]
+        page = client.get(f"/week/{race_week.start.isoformat()}").text
+        action = f'action="/week/{race_week.start.isoformat()}/activities/'
+        assert action in page and "Skip the club ride on Saturday this week" in page
+        # The squad's cards say it counts as a swim.
+        assert "Counts as a swim" in client.get(f"/week/{season(s)[3].start.isoformat()}").text

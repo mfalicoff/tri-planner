@@ -120,3 +120,9 @@ details.activity[open]::details-content { display: flex; flex-direction: column;
   .phase-preview { flex-wrap: wrap; }
   .phase-preview > span { flex: 1 1 auto !important; }
 }
+/* Step 6: an other activity that counts as a sport, its badge in the sport's colours and under Counts as only the
+   hint for the sport picked (as app.css does for Settings) */
+.badge-sport { color: var(--c-ink); background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
+.counts-as:not(:has(input[value="swim"]:checked)) .hint[data-sport="swim"],
+.counts-as:not(:has(input[value="bike"]:checked)) .hint[data-sport="bike"],
+.counts-as:not(:has(input[value="run"]:checked)) .hint[data-sport="run"] { display: none; }

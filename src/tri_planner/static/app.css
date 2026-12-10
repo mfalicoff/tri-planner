@@ -33,3 +33,10 @@
 .skip-link { position: absolute; left: var(--s3); top: -100px; z-index: 100; padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: 0 2px 8px rgb(0 0 0 / 0.2); }
 .skip-link:focus { top: var(--s3); }
 main#main:focus { outline: none; }
+
+/* An other activity that counts as a sport (a club ride, a swim squad): the badge in the sport's colours, and under
+   Counts as only the hint for the sport picked. */
+.badge-sport { color: var(--c-ink); background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
+.counts-as:not(:has(input[value="swim"]:checked)) .hint[data-sport="swim"],
+.counts-as:not(:has(input[value="bike"]:checked)) .hint[data-sport="bike"],
+.counts-as:not(:has(input[value="run"]:checked)) .hint[data-sport="run"] { display: none; }

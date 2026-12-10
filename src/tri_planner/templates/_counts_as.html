@@ -1,0 +1,4 @@
+{# Counts as on an other activity (Settings and setup step 6): Nothing, Swim, Bike or Run, with the hint for the sport picked (app.css shows it). #}
+{% macro counts_as_field(name, current, long_note=false) %}
+<fieldset class="field counts-as"><legend class="label">Counts as</legend><div class="seg">{% for v, label in activity_sports %}<label><input type="radio" name="{{ name }}" value="{{ v }}"{% if v == current %} checked{% endif %}>{{ label }}</label>{% endfor %}</div>{% for sport, (what, long) in counts_as_hint.items() %}<span class="hint" data-sport="{{ sport }}">{{ what }}{% if long_note and long %} {{ long }}{% endif %}</span>{% endfor %}</fieldset>
+{% endmacro %}

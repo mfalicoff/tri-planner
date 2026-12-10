@@ -26,6 +26,7 @@
   <div class="card-head"><h3 id="trade-h" aria-level="2">Trade-offs</h3></div>
   {% if schedule.tradeoffs %}
     <ul class="tradeoffs">{% for t in schedule.tradeoffs %}<li>{{ t }}</li>{% endfor %}</ul>
+    {% for k in skips if k.kind == "eve" and not finished %}<form class="skip-activity" method="post" action="/week/{{ week.start.isoformat() }}/activities/{{ k.index }}/remove"><button class="btn btn-sm">{{ k.label }} this week</button></form>{% endfor %}
   {% else %}
     <p class="small muted">None. Every rule holds this week.</p>
   {% endif %}

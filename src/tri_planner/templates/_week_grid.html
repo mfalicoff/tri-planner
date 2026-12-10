@@ -125,6 +125,7 @@
           <div class="mini fixed fixed-{{ item.kind.value }}{% if item.kind.value == "activity" %} event{% elif item.kind.value == "race" %} s-race{% endif %}{% if item.kind.value == "activity" and item.hard %} is-hard{% endif %}{% if r.done %} is-done{% endif %}"{% if drop and key in movable %} draggable="true" data-move="{{ key }}"{% endif %}>
             <span class="when">{{ format_clock(item.start) }}{% if item.minutes %}–{{ format_clock(item.real_end) }}{% endif %}</span>
             <span class="t">{{ item.label }}</span>
+            {% if item.sport %}<span class="m">Counts as {{ COUNTS_AS[item.sport] }}</span>{% endif %}
             {{ status(r) }}
             {% if item.kind.value == "activity" and item.intensity and item.intensity.value != "easy" %}<span class="icons">{{ intensity_badge(item.intensity.value) }}</span>{% endif %}
           </div>
@@ -231,7 +232,7 @@
           <div class="session-body">
             <span class="slot-tag"><span class="time">{{ format_clock(item.start) }}</span> · {{ row.name }}</span>
             <div class="session-title">{{ item.label }}</div>
-            {% if item.minutes %}<div class="session-meta"><span>Until {{ format_clock(item.real_end) }}{% if item.past_midnight %} the next day{% endif %}</span></div>{% endif %}
+            {% if item.minutes %}<div class="session-meta"><span>Until {{ format_clock(item.real_end) }}{% if item.past_midnight %} the next day{% endif %}</span>{% if item.sport %}<span>Counts as {{ COUNTS_AS[item.sport] }}</span>{% endif %}</div>{% endif %}
             {% if item.kind.value == "activity" and item.intensity and item.intensity.value != "easy" %}<div class="session-tags">{{ intensity_badge(item.intensity.value) }}</div>{% endif %}
           </div>
           {% if res.done %}<div class="session-side"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i>Done</span><span class="muted num">{{ res.minutes }} min</span></div>{% endif %}

@@ -212,7 +212,8 @@ class _Refill(HTMLParser):
         attrs = el.attrs
         if kind in ("checkbox", "radio"):
             was = el.has("checked")
-            now = (el.get("value") or "on") in (values or [])
+            # A box without a value posts "on"; one with an empty value (Counts as: Nothing) posts "".
+            now = ((el.get("value") or "") if el.has("value") else "on") in (values or [])
             if kind == "radio" and values is None:  # nothing posted: a disabled field
                 now = was
             details = self._details()
