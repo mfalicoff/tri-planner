@@ -389,8 +389,6 @@ def install(
             "routine": routine_rows(s),
             "facilities": facility_rows(s),
             "building_choices": building_choices(s),
-            # The travel fields, while step 5's design has them only once travel is set (step-5-travel).
-            "travel_shown": s.travels or bool(s.same_building),
             "home_hours": home_hours_text(s),
             "has_gym": s.has_gym,
             "intensities": list(ActivityIntensity),
