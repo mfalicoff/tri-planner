@@ -364,6 +364,36 @@
 </div>
 </section>
 
+<section class="state" data-state="step-5-travel" data-title="Setup step 5: travel time from home to the pool and gym, which share a building">
+<div class="setup">
+<header class="topbar"><span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span><span class="muted small">First-run setup</span></header>
+<main class="setup-main">
+  <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span><span></span></div>
+  <p class="eyebrow">Step 5 of 7 · Facilities</p>
+  <h1>Where can you train?</h1>
+  <p class="lead">Swims only go when the pool is open. Indoor runs need a track, a gym or a treadmill.</p>
+  <div class="card">
+      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-pool"></i> Pool</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Weekdays</span><input class="input" value="6:00–8:30, 11:30–13:30"></div><div class="input-group"><span class="unit">Weekends</span><input class="input" value="8:00–12:00"></div><div class="input-group"><span class="unit">From home</span><input class="input short" value="15"><span class="unit">min, one way</span></div></div>
+      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-indoor"></i> Gym</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Usual hours</span><input class="input" value="5:30–22:00"></div><div class="input-group"><span class="unit">From home</span><input class="input short" value="15"><span class="unit">min, one way</span></div></div>
+      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-run"></i> Indoor track</span><span class="switch"></span></div></div>
+      <div class="field"><span class="label">In the same building <span class="muted">(optional)</span></span>
+        <div class="cluster"><span class="chip" role="checkbox" aria-checked="true">Pool and gym</span></div>
+        <span class="hint">Travel is optional: the plan leaves it between sessions in different places. In one building, only the changeover.</span>
+      </div>
+      <h4 style="margin-top: var(--s2)">At home</h4>
+      <div class="switch-row"><span>Indoor bike trainer</span><span class="switch" aria-checked="true"></span></div>
+      <div class="switch-row"><span>Treadmill</span><span class="switch"></span></div>
+      <div class="field"><span class="label">Home training hours <span class="muted">(optional)</span></span>
+        <div class="input-group"><span class="unit">Weekdays</span><input class="input" placeholder="Any time"></div>
+        <div class="input-group"><span class="unit">Weekends</span><input class="input" placeholder="Any time"></div>
+        <span class="hint">For quiet hours: the trainer and treadmill are only used inside these hours. Empty: any time.</span>
+      </div>
+  </div>
+</main>
+<footer class="setup-foot"><button class="btn"><i class="i i-chevron-left"></i>Back</button><button class="btn btn-primary">Next<i class="i i-chevron-right"></i></button></footer>
+</div>
+</section>
+
 <script>
   // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
   const only = new URLSearchParams(location.search).get("state");
