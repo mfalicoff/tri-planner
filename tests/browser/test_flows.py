@@ -1,0 +1,216 @@
+"""The key flows, in every engine on a desktop and a phone: the setup end to end, Today, the Week page (drag and drop
+on a desktop, Move… on a phone, a draft applied and undone), a session page with a session logged by hand, Settings
+saves with an error next to its field, and days away. Each flow that changes something has an instance of its own."""
+
+import json
+import re
+from contextlib import contextmanager
+from datetime import date
+
+import pytest
+from conftest import ACTION, MONDAY, open_page
+from pages import pressable
+
+SOLVE = 120_000  # a save that re-plans, or the setup's Create my plan, solves weeks: slower than a page
+
+
+@contextmanager
+def slow(page):
+    """Waits as long as a save that re-plans takes, for the action that sends it and the page that comes back."""
+    page.set_default_timeout(SOLVE)
+    try:
+        yield
+    finally:
+        page.set_default_timeout(ACTION)
+
+
+def go(page, locator) -> None:
+    """Clicks a link or a form's button and waits for the page it leads to (often the same address)."""
+    with page.expect_navigation():
+        locator.click()
+
+
+def test_setup_end_to_end(target, blank, capture):
+    """A new instance: the seven steps with what each suggests, a password, and Create my plan lands on Today."""
+    page = open_page(target, blank.base, signed_in=False)
+    try:
+        page.goto(blank.base)
+        page.wait_for_url("**/setup/1")
+        for step in range(1, 8):
+            assert f"Step {step} of 7" in page.content()
+            capture(page, f"step {step}")
+            page.locator('footer button[value="next"]').click()
+            page.wait_for_url(f"**/setup/{step + 1}" if step < 7 else "**/setup/summary")
+        capture(page, "summary")
+        page.fill("input[name=password]", "a synthetic password for the setup")
+        page.fill("input[name=password_again]", "a synthetic password for the setup")
+        with slow(page):
+            page.locator("button", has_text="Create my plan").click()
+            page.wait_for_url("**/today")
+        assert page.locator("h1").inner_text() == "Today"
+        assert blank.store.is_set_up()
+        capture(page, "today")
+        assert not page.js_errors, page.js_errors
+    finally:
+        page.context.close()
+
+
+def test_today(target, page, shared, capture):
+    page.goto(f"{shared.base}/today")
+    assert page.locator("h1").inner_text() == "Today"
+    session = page.locator('main a[href^="/session/"]').filter(visible=True).first
+    assert session.is_visible()
+    capture(page, "today")
+    session.click()
+    page.wait_for_url("**/session/**")
+    assert page.locator("h1").is_visible()
+
+
+def where(page, key: str) -> str:
+    """The window a session is in on the desktop grid: its day and window ("3|Evening")."""
+    return page.locator(f'[data-move="{key}"]').first.locator("xpath=ancestor::td[1]").get_attribute("data-drop")
+
+
+def open_menu(page, name: str):
+    """Opens a Week menu with a tap or a click: on a desktop a day's menu button shows while its header is hovered."""
+    summary = page.locator(f'summary[aria-label="Menu for {name}"]').filter(visible=True).first
+    summary.locator("xpath=ancestor::*[self::th or self::div][1]").hover()
+    summary.click()
+    return summary
+
+
+def drag(page, source, to) -> None:
+    """A drag with the mouse, through a few places on the way as a hand moves (the page picks the slot as it goes).
+    The target is found once the drag has started and the page has shown it (the hint above the grid moves it down),
+    and the pointer still moves a little over it before the drop, as a hand does."""
+    source.hover()
+    page.mouse.down()
+    start = source.bounding_box()
+    page.mouse.move(start["x"] + start["width"] / 2 + 8, start["y"] + start["height"] / 2 + 8, steps=2)
+    page.wait_for_timeout(150)
+    to.scroll_into_view_if_needed()
+    box = to.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y, steps=5)
+    page.mouse.move(x + 2, y + 2, steps=2)
+    page.mouse.up()
+
+
+def apply_then_undo(page, capture) -> None:
+    """The open draft applied, then its change undone from the week's changes."""
+    go(page, page.locator("a.btn-primary", has_text="Apply draft").filter(visible=True).first)
+    capture(page, "apply confirm")
+    go(page, page.locator('form[action$="/draft/apply"] button').filter(visible=True).first)
+    assert page.locator(".draft-actions").count() == 0
+    undo = page.locator('form[action*="/applied/"] button').filter(visible=True).first
+    capture(page, "applied")
+    go(page, undo)
+    assert page.locator('form[action*="/applied/"]').count() == 0
+
+
+@pytest.mark.devices("desktop")
+def test_drag_a_session_into_another_window_then_apply_and_undo(target, own_page, fresh, capture):
+    page = own_page
+    page.goto(f"{fresh.base}/week/{MONDAY}")
+    data = json.loads(page.locator("#drag-data").text_content())
+    key, drop = next(
+        (k, d)
+        for k, v in data.items()
+        if k.startswith("s:")
+        for d, t in v["targets"].items()
+        if t["ok"] and not t.get("swap") and d != where(page, k)
+    )
+    before = where(page, key)
+    with page.expect_navigation():
+        drag(page, page.locator(f'[data-move="{key}"]').first, page.locator(f'td[data-drop="{drop}"] .cell'))
+    page.locator("#draft").wait_for()
+    capture(page, "draft")
+    assert where(page, key) == drop, f"{key} was in {before}, dropped on {drop}"
+    apply_then_undo(page, capture)
+    assert where(page, key) == before
+
+
+@pytest.mark.devices("phone")
+def test_move_a_session_on_a_phone_then_apply_and_undo(target, own_page, fresh, capture):
+    page = own_page
+    page.goto(f"{fresh.base}/week/{MONDAY}")
+    menu = page.locator('details:has(a[role="menuitem"]:has-text("Move…")) > summary').filter(visible=True).first
+    menu.click()
+    go(page, page.locator('a[role="menuitem"]', has_text="Move…").filter(visible=True).first)
+    page.locator("#move").wait_for()
+    capture(page, "move")
+    go(page, page.locator('#move a.chip[aria-checked="false"]').first)
+    page.locator("#move label.choice").first.wait_for()
+    choice = page.locator("#move label.choice:not(:has(input:checked))").first
+    choice.click()
+    go(page, page.locator("#move button", has_text="Move into draft"))
+    page.locator("#draft").wait_for()
+    capture(page, "draft")
+    apply_then_undo(page, capture)
+
+
+def test_log_a_session_by_hand(target, own_page, fresh, capture):
+    """A session from Monday, which is over: logged as done with its time and how hard it felt."""
+    page = own_page
+    page.goto(f"{fresh.base}/week/{MONDAY}")
+    href = page.locator(f'a[href^="/session/{MONDAY}/"]').first.get_attribute("href")
+    page.goto(fresh.base + href)
+    form = page.locator("form.log-form")
+    form.locator("input[name=minutes]").fill("41")
+    form.locator(".effort label.chip", has_text=re.compile(r"^\s*7\s*$")).click()
+    assert form.locator(".effort-word").inner_text().startswith("7 · ")
+    capture(page, "log form")
+    go(page, form.locator("button", has_text="Save"))
+    assert page.get_by_text("Logged by you at").first.is_visible()
+    assert page.get_by_text("41 of").first.is_visible()
+    capture(page, "logged")
+
+
+def test_settings_saves_and_shows_an_error_by_its_field(target, own_page, fresh, capture):
+    page = own_page
+    page.goto(f"{fresh.base}/settings")
+    page.fill("#ftp", "231")
+    with slow(page):
+        page.locator('button[aria-label="Save Thresholds and zones"]').click()
+        page.wait_for_url("**/settings?saved=true*#thresholds")
+    note = page.locator("#thresholds .saved-note")
+    assert note.is_visible() and note.inner_text().startswith("Saved")
+    assert page.locator("#ftp").input_value() == "231"
+    assert fresh.store.settings().ftp_w == 231
+    capture(page, "saved")
+
+    page.fill("#run-pace", "fast")
+    page.locator('button[aria-label="Save Thresholds and zones"]').click()
+    page.locator("#not-saved").wait_for()
+    field = page.locator("#run-pace")
+    assert field.get_attribute("aria-invalid") == "true" and field.input_value() == "fast"
+    error = page.locator("#form-error")
+    assert error.is_visible() and "m:ss" in error.inner_text()
+    # The error is next to its field: in the same field box, right under it.
+    assert error.evaluate("(e, f) => e.closest('.field') === f.closest('.field')", field.element_handle())
+    capture(page, "rejected")
+    page.locator("#not-saved a", has_text="See what to change").click()
+    page.wait_for_timeout(300)
+    assert pressable(page, error) is None, "See what to change shows the error, under the header"
+    assert pressable(page, field) is None, "and its field"
+    assert fresh.store.settings().ftp_w == 231, "nothing more was saved"
+
+
+def test_days_away(target, own_page, fresh, capture):
+    """Away from home… from Thursday's menu, to Friday, with only somewhere to run: the week re-plans with the days
+    away marked, and Undo brings the usual days back."""
+    page = own_page
+    page.goto(f"{fresh.base}/week/{MONDAY}")
+    open_menu(page, "Thursday")
+    go(page, page.locator('a[role="menuitem"]', has_text="Away from home…").filter(visible=True).first)
+    editor = page.locator("form.win-editor").filter(visible=True).first
+    editor.locator("select[name=to]").select_option("4")
+    for chip in editor.locator('.chips[aria-label="What\'s there"] input:checked').all():
+        chip.evaluate("e => e.closest('label').click()")
+    capture(page, "editor")
+    go(page, editor.locator(".we-save"))
+    assert fresh.store.edits(date.fromisoformat(MONDAY)).away_days(), "the days away are saved"
+    assert page.locator(".away-tag:not(.preview-tag)").filter(visible=True).count() == 2
+    capture(page, "away")
+    go(page, page.locator('form[action*="/away/"][action$="/undo"] button').filter(visible=True).first)
+    assert not fresh.store.edits(date.fromisoformat(MONDAY)).away_days()

@@ -1,0 +1,80 @@
+name: Browsers
+
+# The browser suite (tests/browser/) in Chromium, Firefox and WebKit (Safari's engine), each on a desktop and a phone
+# (WebKit as an iPhone): layout, key flows and the keyboard. One job per engine and device, side by side, so each
+# shows on its own; an engine that can't start fails the job instead of being skipped. Whole-page captures of each
+# page checked are kept as an artifact, for a person to look over. Pixels are compared with the designs in Chromium
+# only, by the Design parity check: fonts and anti-aliasing differ between engines.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browsers-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: ${{ matrix.engine }} ${{ matrix.device }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+        device: [desktop, phone]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # setup-uv publishes no moving major tag, so it is pinned to a release commit.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version-file: .python-version
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Install ${{ matrix.engine }}
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: uv run playwright install --with-deps "$ENGINE"
+
+      - name: Browser tests
+        env:
+          TRI_PLANNER_BROWSERS: ${{ matrix.engine }}
+          TRI_PLANNER_DEVICES: ${{ matrix.device }}
+          TRI_PLANNER_BROWSERS_REQUIRED: "1"
+          TRI_PLANNER_BROWSER_CAPTURES: build/browsers
+        run: uv run pytest tests/browser -q -rs --durations=5
+
+      - name: Upload the captures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: browsers-${{ matrix.engine }}-${{ matrix.device }}
+          path: build/browsers/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # One check to require in branch protection: green only when every engine and device passed.
+  browsers:
+    name: Browsers
+    if: ${{ always() }}
+    needs: browser
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every engine and device passed
+        env:
+          RESULT: ${{ needs.browser.result }}
+        run: test "$RESULT" = success

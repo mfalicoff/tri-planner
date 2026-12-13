@@ -38,9 +38,9 @@ Tri Planner is a self-hosted triathlon planner. It builds a season plan counted 
 | `src/tri_planner/weather.py` | The Open-Meteo forecast (coordinates only, every 3 hours), penalties per forecast hour from the weather thresholds, heat by the "feels like" temperature included (an outdoor session takes the worst of its own hours; a threshold test weighs it double, `scheduler.TEST_WEATHER`), the week's forecast per day, and the 6 pm re-plan of the next 3 days |
 | `src/tri_planner/jobs.py` | Background jobs run inside the app (syncs, the evening re-solve, sending workouts) and their JSON status at `/api/jobs`; a job can also run as soon as it is `due`, and doesn't run on its schedule while its source is disconnected (`active`) |
 | `src/tri_planner/app.py`, `templates/`, `static/` | Web pages. `templates/base.html` is the app chrome every signed-in page extends (header, Settings, the main tabs). `static/tokens.css` and `static/fonts/` are copies of the design system in `docs/design/` (a test keeps them the same) and the stylesheet of every page; `static/app.css` adds the few shared extras, and each page has its own stylesheet (`week.css`, `season.css`, `settings.css`, `today.css`, `nutrition.css`, `health.css`, `setup.css`) |
-| `tests/` | pytest; `tests/rules.py` checks every hard rule on a solved week |
+| `tests/` | pytest; `tests/rules.py` checks every hard rule on a solved week; `tests/browser/` the pages, key flows and keyboard in Chromium, Firefox and WebKit, on a desktop and a phone (an engine not installed is skipped, saying why; `tests/browser/conftest.py`) |
 | `scripts/design_parity.py`, `scripts/design_scenario.py` | Design parity: the app's pages, seeded with the mockups' invented data, compared with the design renders; verdicts in `docs/design/parity.json` ([docs/design/README.md](docs/design/README.md#design-parity)) |
-| `.github/workflows/` | CI: `tests.yml` (lint, format check, pytest), `pr-title.yml` (Conventional Commit titles, checked by `scripts/pr_title.py`) and `design-parity.yml` (every designed screen against its render) |
+| `.github/workflows/` | CI: `tests.yml` (lint, format check, pytest), `browsers.yml` (the browser suite, one job per engine and device, with whole-page captures as an artifact), `pr-title.yml` (Conventional Commit titles, checked by `scripts/pr_title.py`) and `design-parity.yml` (every designed screen against its render) |
 | `docs/development/agents/` | The agent pipeline ([README](docs/development/agents/README.md)) |
 
 The design (goals, rules, data sources, adaptation) is in the Tri Planner design doc linked from the Linear project "Tri Planner".
@@ -55,6 +55,8 @@ The science behind the plan, the scheduler's rules and the nutrition targets, wi
 uv sync                                  # install
 uv run tri-planner                       # run at http://127.0.0.1:8000 (TRI_PLANNER_DB, _HOST, _PORT; TRI_PLANNER_JOBS=0 turns background jobs off)
 uv run pytest                            # tests
+uv run playwright install --with-deps firefox webkit   # the browsers for tests/browser (where they run)
+TRI_PLANNER_BROWSERS=webkit TRI_PLANNER_DEVICES=phone uv run pytest tests/browser   # one engine and device
 uv run ruff check . && uv run ruff format --check .
 ```
 

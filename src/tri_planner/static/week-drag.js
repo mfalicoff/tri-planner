@@ -22,6 +22,8 @@
     clearZone();
     document.querySelectorAll(".cell.drop-ok, .cell.drop-no").forEach((c) => c.classList.remove("drop-ok", "drop-no"));
     document.querySelectorAll(".cell .why, .cell .drop-label").forEach((e) => e.remove());
+    // A drag that ends without a drop shows each window's "Free" again.
+    document.querySelectorAll(".cell .free[hidden]").forEach((e) => (e.hidden = false));
     document.querySelectorAll(".is-source").forEach((e) => e.classList.remove("is-source"));
     if (hint) hint.hidden = true;
     key = null;
@@ -33,33 +35,40 @@
     key = card.dataset.move;
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", key);
-    requestAnimationFrame(() => card.classList.add("is-source"));
-    if (hint) {
-      hint.querySelector(".drag-name").textContent = data[key].name;
-      hint.hidden = false;
-    }
-    for (const td of document.querySelectorAll("td[data-drop]")) {
-      const t = target(td);
-      const cell = td.querySelector(".cell");
-      if (!t || !cell) continue;
-      if (t.ok) {
-        cell.classList.add("drop-ok");
-        if (!cell.querySelector(".mini, .blocked")) {
-          const label = document.createElement("span");
-          label.className = "drop-label";
-          label.textContent = "Drop here";
-          cell.querySelector(".free")?.remove();
-          cell.append(label);
-        }
-      } else {
-        cell.classList.add("drop-no");
-        const why = document.createElement("span");
-        why.className = "why";
-        why.innerHTML = '<i class="i i-blocked" aria-hidden="true"></i>';
-        why.append(document.createTextNode(t.reason));
-        cell.append(why);
+    // The page changes on the next frame, not during dragstart: Safari (WebKit) cancels a drag whose page moves under
+    // it as it starts (the hint above the grid pushes it down).
+    const dragging = key;
+    requestAnimationFrame(() => {
+      if (key !== dragging) return;
+      card.classList.add("is-source");
+      if (hint) {
+        hint.querySelector(".drag-name").textContent = data[key].name;
+        hint.hidden = false;
       }
-    }
+      for (const td of document.querySelectorAll("td[data-drop]")) {
+        const t = target(td);
+        const cell = td.querySelector(".cell");
+        if (!t || !cell) continue;
+        if (t.ok) {
+          cell.classList.add("drop-ok");
+          if (!cell.querySelector(".mini, .blocked")) {
+            const label = document.createElement("span");
+            label.className = "drop-label";
+            label.textContent = "Drop here";
+            const free = cell.querySelector(".free");
+            if (free) free.hidden = true;
+            cell.append(label);
+          }
+        } else {
+          cell.classList.add("drop-no");
+          const why = document.createElement("span");
+          why.className = "why";
+          why.innerHTML = '<i class="i i-blocked" aria-hidden="true"></i>';
+          why.append(document.createTextNode(t.reason));
+          cell.append(why);
+        }
+      }
+    });
   });
 
   document.addEventListener("dragover", (e) => {

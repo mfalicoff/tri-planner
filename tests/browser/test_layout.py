@@ -1,0 +1,170 @@
+"""No page is wider than its screen, in every engine: at 390 px, on a small phone at 360 px and at 320 px (200% zoom),
+and on a desktop. The header, the tabs and the Week page's sheets are on screen and can be pressed.
+
+Every page the app serves as a screen (``docs/design/parity.json``'s ``pages``) is opened with the default settings
+(a pool open twice on weekdays, two other activities), and in the states that widened pages before: a facility being
+edited, the setup's Add an activity form open, a rejected step 4. The page's own width (``scrollWidth``) is measured,
+not ``window.innerWidth``, which a phone browser widens to the content. A whole-page capture of each page is kept when
+captures are asked for (``conftest.py``). The Design parity check compares Chromium's pages with their designs.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+from conftest import MONDAY, PHONE_WIDTH
+from pages import pressable, too_wide
+
+# The widths measured: the designs' phone, a small Android phone, and a phone (or laptop) at 200% zoom.
+WIDTHS = (PHONE_WIDTH, 360, 320)
+PARITY = Path(__file__).parents[2] / "docs" / "design" / "parity.json"
+# Each page the app serves as a screen, and where to open it. A page parity.json maps to a screen must be here.
+PAGES = {
+    "/today": ["/today"],
+    "/week/{monday}": [f"/week/{MONDAY}", f"/week/{MONDAY}?edit=3", f"/week/{MONDAY}?edit=2&away=1"],
+    "/session/{monday}/{session_id}": [],  # the first session on the week page
+    "/season": ["/season"],
+    "/nutrition": ["/nutrition"],
+    "/health": ["/health"],
+    "/health/readiness": ["/health/readiness"],
+    "/health/{key}": ["/health/hrv", "/health/resting-hr?range=3m"],
+    "/settings": ["/settings", "/settings?edit=pool"],
+    # Off with the default settings, it leads back to Settings; Design parity measures it with the link on.
+    "/settings/calendar/regenerate": ["/settings/calendar/regenerate"],
+    "/settings/data/delete": ["/settings/data/delete"],
+    "/settings/data/reset": ["/settings/data/reset"],
+    "/setup/{step}": [f"/setup/{n}" for n in range(1, 8)],
+    "/setup/summary": ["/setup/summary"],
+    "/sign-in": ["/sign-in"],
+}
+
+
+def test_every_screen_page_is_measured():
+    pages = json.loads(PARITY.read_text(encoding="utf-8"))["pages"]
+    screens = {path for path, screen in pages.items() if not screen.startswith("not a screen")}
+    assert screens == set(PAGES), "measure each page the app serves as a screen at phone width"
+
+
+def open_everything(page, path: str) -> None:
+    if path.startswith("/settings"):
+        # The Advanced split table and every activity's editor open, as an athlete opens them.
+        page.evaluate("document.querySelectorAll('#split-advanced, .act-edit').forEach(d => d.open = true)")
+
+
+def every_path(page, base: str) -> list[str]:
+    page.goto(f"{base}/week/{MONDAY}")
+    session = page.locator('a[href^="/session/"]').first.get_attribute("href")
+    return [*(path for paths in PAGES.values() for path in paths), session]
+
+
+def test_no_page_is_wider_than_its_screen(target, page, shared, capture):
+    """Each page at the device's own width, captured; on a phone also at 360 and 320 px."""
+    width = page.viewport_size["width"]
+    wide = {}
+    paths = every_path(page, shared.base)
+    for path in paths:
+        page.goto(shared.base + path)
+        open_everything(page, path)
+        capture(page, path)
+        if problem := too_wide(page, width):
+            wide[f"{path} at {width} px"] = problem
+    if target.phone:
+        for narrow in WIDTHS[1:]:
+            page.set_viewport_size({"width": narrow, "height": 844})
+            for path in paths:
+                page.goto(shared.base + path)
+                open_everything(page, path)
+                if problem := too_wide(page, narrow):
+                    wide[f"{path} at {narrow} px"] = problem
+    assert not wide, wide
+
+
+@pytest.mark.devices("phone")
+@pytest.mark.parametrize("width", WIDTHS)
+def test_setup_forms_fit_a_phone_when_open_or_rejected(target, own_page, fresh, width):
+    page, base = own_page, fresh.base
+    page.set_viewport_size({"width": width, "height": 844})
+    wide = {}
+    # Step 6 with every activity and the Add an activity form open.
+    page.goto(f"{base}/setup/6")
+    page.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
+    if problem := too_wide(page, width):
+        wide["step 6, open"] = problem
+    # Step 4 rejected: an emptied time.
+    page.goto(f"{base}/setup/4")
+    page.fill('input[name="rt_wd_1_start"]', "")
+    with page.expect_navigation():
+        page.locator('footer button[value="next"]').click()
+    assert "not a time of day" in page.content()
+    if problem := too_wide(page, width):
+        wide["step 4, rejected"] = problem
+    assert not wide, wide
+
+
+@pytest.mark.devices("phone")
+@pytest.mark.parametrize("width", WIDTHS)
+def test_running_limited_and_home_hours_fit_a_phone(target, page, shared, width):
+    """Running limited (its fields shown once Limited is picked) and the home training hours, in Settings and setup
+    steps 3 and 5. Nothing is saved."""
+    page.set_viewport_size({"width": width, "height": 844})
+    wide = {}
+    for path in ("/settings", "/setup/3", "/setup/5"):
+        page.goto(shared.base + path)
+        if page.locator('input[name=run_limited][value="1"]').count():
+            page.check('input[name=run_limited][value="1"]', force=True)
+            assert page.locator("input[name=run_longest]").is_visible()
+        for name in ("home_weekdays", "home_weekends"):
+            if page.locator(f"input[name={name}]").count():
+                page.fill(f"input[name={name}]", "Mon, Wed, Fri 7:00–21:00")
+        if problem := too_wide(page, width):
+            wide[path] = problem
+    assert not wide, wide
+
+
+@pytest.mark.parametrize("scrolled", [False, True], ids=["top", "bottom"])
+def test_the_header_and_tabs_are_on_screen_and_can_be_pressed(target, page, shared, scrolled):
+    """At the top of a long page and scrolled to its end: the brand, Settings and each main tab can be pressed (the
+    tab bar sits at the bottom of a phone's screen, in the top bar on a desktop)."""
+    problems = {}
+    for path in ("/today", f"/week/{MONDAY}", "/season", "/settings"):
+        page.goto(shared.base + path)
+        if scrolled:
+            page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+            page.wait_for_timeout(100)
+        tabs = page.locator("nav.tabs a.tab")
+        checks = {tabs.nth(i).inner_text().strip(): tabs.nth(i) for i in range(tabs.count())}
+        if not scrolled:  # the header scrolls away with the page; the tabs stay
+            checks |= {"brand": page.locator(".topbar .brand"), "Settings": page.locator(".topbar .icon-button")}
+        for name, locator in checks.items():
+            if problem := pressable(page, locator):
+                problems[f"{path} {name}"] = problem
+    assert not problems, problems
+    # And pressing a tab goes to its page.
+    page.goto(f"{shared.base}/today")
+    page.locator("nav.tabs a.tab", has_text="Season").click()
+    page.wait_for_url("**/season")
+
+
+def test_the_week_sheets_are_on_screen_with_their_buttons(target, page, shared, capture):
+    """The day editor, Away from home and Move… open over the week (a page of their own on a phone): each fits the
+    screen, and its Save, Move or Cancel can be pressed once scrolled to."""
+    width = page.viewport_size["width"]
+    page.goto(f"{shared.base}/week/{MONDAY}")
+    move = page.locator('a[role="menuitem"]', has_text="Move…").first.get_attribute("href")
+    sheets = {
+        "day editor": (f"/week/{MONDAY}?edit=3", ".we-save"),
+        "away": (f"/week/{MONDAY}?edit=4&away=1", ".we-save"),
+        "move": (move, ".move-panel .panel-actions .btn"),
+    }
+    problems = {}
+    for name, (path, button) in sheets.items():
+        page.goto(shared.base + path)
+        if problem := too_wide(page, width):
+            problems[f"{name} width"] = problem
+        visible = page.locator(button).filter(visible=True).first
+        visible.scroll_into_view_if_needed()
+        page.wait_for_timeout(100)
+        if problem := pressable(page, visible):
+            problems[name] = problem
+        capture(page, name)
+    assert not problems, problems
