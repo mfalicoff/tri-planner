@@ -1530,12 +1530,11 @@ def _draft(store: Store, today: date, variant: str) -> None:
         # Strength on Wednesday, next to the strength placed on Thursday. Dragging refuses it straight away (the
         # placed strength stays where it is), so the move is written into the draft as it was offered before.
         settings = store.settings()
-        schedule, things = draft.movable_now(store, week, today)
-        thing = things["s:strength-3"]
         wednesday = next(w for w in week_windows(settings, store.edits(week.start))[2] if w.name == "Morning")
-        # The last place in the window: after the easy run with strides when it is early enough, before it when the
-        # run waits for daylight (fast running stays in daylight, `scheduler.dark_cost`).
-        slot = draft.slots(settings, schedule, thing, 2, wednesday, settings.changeover_minutes)[-1]
+        # At 6:25, where it was offered before the easy run with strides waited for daylight (fast running stays in
+        # daylight, `scheduler.dark_cost`): it now starts at 7:05, so Wednesday morning offers strength only 5:45,
+        # and the draft would drop it there for want of room instead of for the strength days rule.
+        assert wednesday.start <= time(6, 25)
         was = next(p for p in store.schedule(week.start).placements if p.session.id == "strength-3")
         current, _ = draft.current(store, week, today)
         current.moves.append(
@@ -1543,7 +1542,7 @@ def _draft(store: Store, today: date, variant: str) -> None:
                 session="strength-3",
                 weekday=2,
                 window="Morning",
-                start=slot.start,
+                start=time(6, 25),
                 from_weekday=was.day,
                 from_start=was.start,
             )
