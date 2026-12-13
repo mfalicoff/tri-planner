@@ -6,16 +6,20 @@ from dataclasses import replace
 from datetime import date, time
 
 import pytest
+from fastapi.testclient import TestClient
 from rules import assert_daylight_rules, assert_hard_rules
+from signin import sign_in
 from test_daylight import NORTH, placed, qa, session
 from test_fresh_legs import persona
 
+from tri_planner.app import create_app, location_from_form
 from tri_planner.daylight import dark
 from tri_planner.plan import Intensity, Session, Sport, season
 from tri_planner.planner import day_before, easy_version, plan_week
 from tri_planner.races import RUN_TEST
 from tri_planner.scheduler import Schedule, dark_cost, day_light, explain, minute_of, run_in_dark
 from tri_planner.settings import Facility, Location, Routine, Settings, Window
+from tri_planner.today import _why, place
 from tri_planner.workouts import brick_run, fast_running
 
 # Invented coordinates far north (no one's address): about six hours of daylight in December.
@@ -223,3 +227,62 @@ def test_off_keeps_easy_runs_in_daylight_as_before():
         if p.session.sport is Sport.RUN and not p.indoor and p.minutes:
             light = day_light(s, schedule.week_start, p.day)
             assert not dark(light, minute_of(p.start), minute_of(p.start) + p.minutes), p.session.name
+
+
+def test_the_settings_switch_saves_and_a_form_without_it_keeps_the_setting(tmp_path):
+    def nowhere(name: str):
+        raise AssertionError(name)
+
+    current = Settings()
+    on = location_from_form(current, {"easy_runs_after_dark_shown": "1", "easy_runs_after_dark": "on"}, nowhere)
+    assert on["easy_runs_after_dark"] is True
+    assert location_from_form(current, {"easy_runs_after_dark_shown": "1"}, nowhere)["easy_runs_after_dark"] is False
+    assert "easy_runs_after_dark" not in location_from_form(current, {}, nowhere)
+    with TestClient(create_app(tmp_path / "t.db", today=lambda: date(2026, 12, 7), run_jobs=False)) as c:
+        html = sign_in(c).get("/settings").text
+        assert 'name="easy_runs_after_dark"' in html and "Easy and long runs can be outdoors after dark" in html
+        assert "Off: every run keeps to daylight when it can." in html
+        store = c.app.state.store
+        store.save_settings(store.settings().model_copy(update={"easy_runs_after_dark": True}))
+        html = c.get("/settings").text
+        assert 'name="easy_runs_after_dark" checked' in html and "Wear lights." in html
+
+
+def test_the_place_line_says_wear_lights_for_a_run_in_the_dark():
+    s = qa()
+    week = date(2026, 12, 7)
+    sunset = day_light(s, week, 3)[1]
+    late = f"{(sunset + 30) // 60}:{(sunset + 30) % 60:02d}"
+    easy = session("Easy run", Sport.RUN, 45)
+    assert place(s, placed(easy, 3, late), week) == ("Outdoors, after sunset: wear lights", "outdoor")
+    assert place(s, placed(easy, 3, "6:00", window="Morning"), week)[0] == "Outdoors, before sunrise: wear lights"
+    assert place(s, placed(easy, 3, "12:00", window="Morning"), week)[0] == "Outdoors"
+    assert place(s, placed(easy, 3, late))[0] == "Outdoors"  # the Week's cards keep it short
+    assert place(s, placed(easy, 3, late, indoor=True), week)[0] != "Outdoors"
+    # A brick whose run off the bike is after sunset.
+    brick = run("Brick: long ride then run", 150)
+    start = sunset - 150 + brick_run(150) // 2
+    p = placed(brick, 3, f"{start // 60}:{start % 60:02d}")
+    assert place(s, p, week)[0] == "Outdoors, after sunset: wear lights"
+    # Without a town there is no sunset to speak of.
+    s.location = None
+    assert place(s, placed(easy, 3, late), week)[0] == "Outdoors"
+
+
+def test_why_its_here_says_the_athlete_allowed_it():
+    s = qa()
+    s.easy_runs_after_dark = True
+    week = date(2026, 12, 7)
+    sunset = day_light(s, week, 3)[1]
+    late = f"{(sunset + 30) // 60}:{(sunset + 30) % 60:02d}"
+    easy = placed(session("Easy run", Sport.RUN, 45), 3, late)
+    tempo = placed(run("Tempo or hills", priority=50), 3, late)
+    schedule = Schedule(week_start=week, placements=[easy], fixed=[], dropped=[], tradeoffs=[], cost=0, optimal=True)
+    clock_ = f"{sunset // 60}:{sunset % 60:02d}"
+    assert _why(s, schedule, easy) == [
+        f"Thursday evening is free, and easy runs can be outdoors after dark (Settings, Location and units). Sunset"
+        f" is {clock_}. Tempo, intervals, race pace, tests and strides stay in daylight or indoors."
+    ]
+    assert not [n for n in _why(s, replace(schedule, placements=[tempo]), tempo) if "can be outdoors" in n]
+    s.easy_runs_after_dark = False
+    assert not [n for n in _why(s, schedule, easy) if "can be outdoors" in n]

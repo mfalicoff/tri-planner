@@ -2741,6 +2741,8 @@ def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
                 # Months the athlete never changed follow the new place's hemisphere.
                 update["outdoor_ride_months"] = outdoor_months_for(update["location"])
     update["timezone"] = timezone
+    if "easy_runs_after_dark_shown" in form:
+        update["easy_runs_after_dark"] = "easy_runs_after_dark" in form
     for name, kind in (
         ("distance_unit", DistanceUnit),
         ("temperature_unit", TemperatureUnit),
@@ -3055,7 +3057,15 @@ SETTING_SECTIONS = {
     "routine": ("routine", "commute", "max_sessions_per_day", "changeover_minutes"),
     "facilities": ("facilities", "home_trainer", "home_treadmill", "home_hours", "outdoor_ride_months"),
     "other": ("activities",),
-    "location": ("location", "timezone", "distance_unit", "temperature_unit", "week_start", "body_weight_kg"),
+    "location": (
+        "location",
+        "timezone",
+        "easy_runs_after_dark",
+        "distance_unit",
+        "temperature_unit",
+        "week_start",
+        "body_weight_kg",
+    ),
     "rules": ("penalties", "weather", "adaptation"),
 }
 SETTING_FIELDS = {

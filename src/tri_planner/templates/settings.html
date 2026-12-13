@@ -309,6 +309,9 @@
       <div class="field"><label for="place">Place, for the forecast</label><input class="input" id="place" name="place" maxlength="120" value="{{ s.location.name if s.location else '' }}" placeholder="Town or city" autocomplete="off">
         <span class="hint">{% if s.location %}Found: {{ s.location.coordinates() }}. Only these coordinates go to the forecast service.{% else %}Looked up once when you save. Only its coordinates go to the forecast service. Without a town, outdoor runs and rides aren't kept in daylight.{% endif %}</span></div>
       <div class="field"><label for="tz">Time zone</label><select class="select" id="tz" name="timezone">{% for z in timezones %}<option{% if z == s.timezone %} selected{% endif %}>{{ z }}</option>{% endfor %}</select><span class="hint">Decides what "today" is.</span></div>
+      <div class="field"><span class="label">After dark</span><input type="hidden" name="easy_runs_after_dark_shown" value="1">
+        <label class="switch-row"><span>Easy and long runs can be outdoors after dark</span><input class="switch" type="checkbox" role="switch" name="easy_runs_after_dark"{% if s.easy_runs_after_dark %} checked{% endif %}></label>
+        <span class="hint">{% if s.easy_runs_after_dark %}Wear lights. Tempo, intervals, race pace, tests and strides stay in daylight or indoors either way. Sunrise and sunset come from your place.{% else %}Off: every run keeps to daylight when it can.{% endif %}</span></div>
       {% for name, label, options, current in [
         ("distance_unit", "Distance", [("km", "km"), ("mi", "miles")], s.distance_unit.value),
         ("temperature_unit", "Temperature", [("c", "°C"), ("f", "°F")], s.temperature_unit.value),

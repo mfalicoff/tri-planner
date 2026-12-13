@@ -18,6 +18,7 @@ from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, fixed_week, week_windows
 from .races import race_pace
 from .scheduler import (
+    COMMUTE,
     FixedEvent,
     FixedKind,
     Placement,
@@ -25,6 +26,7 @@ from .scheduler import (
     at_home,
     brick_run_outdoors,
     clock,
+    day_light,
     explain,
     indoor_place,
     minute_of,
@@ -50,8 +52,10 @@ from .workouts import (
     RED_DAY_STRENGTH,
     Described,
     Part,
+    brick_run,
     describe,
     duration_text,
+    fast_running,
     for_session,
     pace_range,
     purpose,
@@ -85,15 +89,17 @@ def duration(minutes: int) -> str:
     return f"{h} h {m:02d}" if m else f"{h} h"
 
 
-def place(settings: Settings, p: Placement) -> tuple[str, str]:
-    """Where a session happens, and its icon."""
+def place(settings: Settings, p: Placement, monday: date | None = None) -> tuple[str, str]:
+    """Where a session happens, and its icon. With the week's ``monday``, a run outdoors in the dark says so:
+    "Outdoors, after sunset: wear lights"."""
     sport = p.session.sport
     if sport is Sport.SWIM:
         return "Pool", "pool"
     if sport is Sport.STRENGTH:
         return ("Your room" if p.session.swapped_from else "Gym"), "indoor"
     if not p.indoor:
-        return "Outdoors", "outdoor"
+        dark = run_in_the_dark(settings, p, monday) if monday is not None else None
+        return (f"Outdoors, {dark}: wear lights" if dark else "Outdoors"), "outdoor"
     if p.away:  # what is there on a day away from home
         return ("Treadmill" if sport is Sport.RUN else "Indoor bike"), "indoor"
     if (there := indoor_place(settings, p)) is not None:  # outside the home training hours, or no home equipment
@@ -104,6 +110,28 @@ def place(settings: Settings, p: Placement) -> tuple[str, str]:
     if p.run_outdoors:  # a brick: the ride indoors, the run off the bike outdoors
         return f"{ride}, then run outdoors", "indoor"
     return ride, "indoor"
+
+
+def run_in_the_dark(settings: Settings, p: Placement, monday: date) -> str | None:
+    """ "after sunset", "before sunrise" or "in the dark" when a run, or a brick's run off the bike, is outdoors in
+    the dark at home (`scheduler.day_light`); None otherwise, and on a day away, whose daylight isn't home's."""
+    if p.away or not p.minutes or p.session.sport not in (Sport.RUN, Sport.BRICK):
+        return None
+    if p.indoor and not p.run_outdoors:
+        return None
+    light = day_light(settings, monday, p.day)
+    if light is None:
+        return None
+    end = minute_of(p.start) + p.minutes
+    start = end - brick_run(p.minutes) if p.session.sport is Sport.BRICK else minute_of(p.start)
+    rise, set_ = light
+    if rise == set_:
+        return "in the dark"
+    if start < rise:
+        return "before sunrise"
+    if end > set_:
+        return "after sunset"
+    return None
 
 
 def day_label(day: date) -> str:
@@ -227,7 +255,7 @@ def card(
     weight: float | None = None,
 ) -> Card:
     s = p.session
-    label, icon = place(settings, p)
+    label, icon = place(settings, p, monday)
     sport_of_targets = Sport.BIKE if s.sport is Sport.BRICK else s.sport
     # A session on the commute: the part in a window (its legs have their own cards), or its whole time.
     minutes = p.minutes or p.total_minutes
@@ -746,6 +774,19 @@ def _why(settings: Settings, schedule: Schedule, p: Placement) -> list[str]:
             f"{what.split()[-1]}. It's a trade-off the solver accepted rather than dropping the session."
         )
         notes = [said if n.startswith(after) else n for n in notes]
+    if settings.easy_runs_after_dark and not fast_running(p.session) and p.window != COMMUTE:
+        if (dark := run_in_the_dark(settings, p, schedule.week_start)) is not None and not p.indoor:
+            rise, set_ = day_light(settings, schedule.week_start, p.day)
+            alone = not [q for q in schedule.placements if q is not p and q.day == p.day and q.window == p.window]
+            when = f"{LONG_DAY_NAMES[p.day]} {p.window.lower()} {'is free' if alone else 'has room for it'}"
+            sun = {
+                "after sunset": f" Sunset is {format_clock(clock(set_))}.",
+                "before sunrise": f" Sunrise is {format_clock(clock(rise))}.",
+            }
+            notes.append(
+                f"{when}, and easy runs can be outdoors after dark (Settings, Location and units).{sun.get(dark, '')}"
+                " Tempo, intervals, race pace, tests and strides stay in daylight or indoors."
+            )
     return notes
 
 
