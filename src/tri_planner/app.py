@@ -21,6 +21,7 @@ from pydantic import ValidationError
 
 from . import (
     adaptation,
+    calendar_feed,
     commute_view,
     form_refill,
     garmin,
@@ -260,6 +261,7 @@ def create_app(
     personal_data.install(app, store, templates, today)
     first_run.install(app, store, auth, templates, today, geocode)
     send_workouts.install(app, store, runner, today, secret_box, watch_connect)
+    calendar_feed.install(app, store, today, runner.now, secret_box)
     # The on-watch marker on Today's and the Week's session cards.
     templates.env.globals["watch_markers"] = lambda: send_workouts.markers(store, today())
 
@@ -1252,6 +1254,26 @@ def create_app(
         form = await request.form()
         shown_as = health_tokens.create(store, str(form.get("request") or ""), runner.now())
         return RedirectResponse(f"/settings?health_token={shown_as}#health", status_code=303)
+
+    @app.post("/settings/calendar/on")
+    def calendar_on():
+        # Turn on and Regenerate link: a new token, the old one (if any) refused from now on.
+        try:
+            calendar_feed.turn_on(store, box()[0])
+        except calendar_feed.CalendarError as e:
+            return RedirectResponse(f"/settings?calendar_error={_short(e)}#calendar", status_code=303)
+        return RedirectResponse("/settings#calendar", status_code=303)
+
+    @app.post("/settings/calendar/off")
+    def calendar_off():
+        calendar_feed.turn_off(store)
+        return RedirectResponse("/settings?calendar_off=true#calendar", status_code=303)
+
+    @app.post("/settings/calendar/private")
+    async def calendar_private(request: Request):
+        form = await request.form()
+        calendar_feed.set_private_only(store, form.get("private_only") == "on")
+        return RedirectResponse("/settings#calendar", status_code=303)
 
     @app.post("/settings/jobs/{name}/run")
     async def run_job_now(name: str):

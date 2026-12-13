@@ -144,7 +144,7 @@ You'll use Tri Planner from a phone's browser, and Health Auto Export posts to i
 
 Behind a reverse proxy, pass the original `Host` (or `X-Forwarded-Host`) and set `X-Forwarded-Proto: https`. The
 app uses them to mark the session cookie secure, to check that forms come from its own site, and to show the
-Health Auto Export URL in Settings. If an access gate sits in front (Cloudflare Access, an identity proxy), let
+Health Auto Export URL and the calendar link in Settings. If an access gate sits in front (Cloudflare Access, an identity proxy), let
 `POST /api/health` through it: Health Auto Export can't sign in, and the endpoint checks its own token.
 
 ## Garmin
@@ -203,6 +203,51 @@ Switching from intervals.icu to **FIT files only** removes the workouts the app 
 intervals.icu calendar (and so the watch), since nothing would keep them up to date any more; past days stay. The
 saved notice says how many it removed, or which couldn't be removed and why, so you can delete them in intervals.icu.
 The key stays saved for switching back. **Disconnect**, under the saved key, does the same and also forgets the key.
+
+## Apple Calendar: your training as a calendar subscription
+
+Your planned swim, bike, run and strength sessions (bricks, tests and commute legs too) can show in Apple Calendar.
+Other activities (hockey, your own activities, a club ride that counts as a ride) are never in it. It is off until
+you turn it on.
+
+1. Open **Settings → Calendar** and press **Turn on calendar link**. The link needs the server secret
+   (`TRI_PLANNER_SECRET_KEY`): the token in it is stored encrypted with it, like the Garmin key, so Settings can
+   show the link again.
+2. On the iPhone or Mac, press **Add to Calendar** (it opens the `webcal://…/cal/<token>.ics` link and Calendar
+   offers to subscribe), or **Copy** it and add it in Calendar as a new subscribed calendar.
+
+The calendar holds the last 2 weeks and every week left in the season, one event per session (one per part for a
+session on the commute), in UTC, so a day on a trip in another time zone is at the trip's times. It asks calendars to
+refresh about every hour; a moved session moves and a dropped one disappears at the next refresh. Apple Calendar on a
+Mac lets you pick the refresh interval when you subscribe. **Regenerate link** stops the old link at once (subscribe
+again with the new one); **Turn off** stops it and forgets the token. A calendar that was subscribed keeps its last
+events until you remove the subscription.
+
+**Keep `/cal/` off the internet.** Apple Calendar fetches the subscription from the phone or Mac itself, so the link
+only has to work where they reach the app: your home network, or a VPN such as Tailscale. Google Calendar and
+Outlook.com fetch from their own servers on the internet and can't use it. To keep it that way, the link only
+answers private addresses while **Only answer from your home network or VPN** is on, which it is by default: home
+networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), the machine itself, IPv6 local addresses, and
+Tailscale's `100.64.0.0/10`. Anything else, like a wrong or missing token, gets a bare `404`. Requests are also
+rate-limited per address.
+
+The check sees the address of whatever connects to the app. Behind a reverse proxy, that is the proxy:
+
+- Name the proxy in `TRI_PLANNER_TRUSTED_PROXIES` (addresses or networks, comma-separated, for example
+  `172.18.0.0/16` for the Compose network or `127.0.0.1`), and have it set `X-Forwarded-For`. The app then reads
+  the client's address from that header, and only from those proxies.
+- A request that carries `X-Forwarded-For`, `Forwarded` or `X-Real-IP` from a proxy that isn't named is refused
+  while the check is on: its real client can't be known.
+- If the proxy also faces the internet, don't route `/cal/` through it at all (in Caddy, `respond /cal/* 404`; in
+  nginx, `location /cal/ { return 404; }`), and reach the calendar on the home address or the VPN instead. A proxy
+  that strips forwarding headers and isn't named would make every request look like it comes from the proxy, a
+  private address.
+- Docker's published ports usually keep the client's address. Docker's userland proxy (used for IPv6 without
+  `ip6tables`, or when turned on) shows every client as the Docker gateway, a private address, so don't publish the
+  port to the internet.
+
+Turn the check off only if you understand the above and want the link reachable from outside: the token (256
+random bits) is then all that protects your plan.
 
 ## Apple Health, through Health Auto Export
 
@@ -329,6 +374,7 @@ an older version isn't supported: to go back, restore the backup made before upg
 | `TRI_PLANNER_PUBLISH` | `8000` | The host port `compose.yaml` publishes |
 | `TRI_PLANNER_SESSION_KEY_FILE` | `session.key` next to the database | The key that signs session cookies (at least 32 bytes) |
 | `TRI_PLANNER_TRUSTED_USER_HEADER` | none | The header an identity proxy sets to the signed-in user |
+| `TRI_PLANNER_TRUSTED_PROXIES` | none | Reverse proxies (addresses or networks, comma-separated) whose `X-Forwarded-For` the calendar link's private-networks check reads |
 | `TRI_PLANNER_JOBS` | `1` | `0` turns background jobs (syncs, forecast, re-plan, sending) off |
 
 Everything about the athlete (race, hours, routine and commute, facilities, other activities, thresholds, units, location,
