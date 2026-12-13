@@ -1,0 +1,53 @@
+{# Calendar: the private link to subscribe in Apple Calendar (docs/design/screens/settings.html, calendar-* states). #}
+{% set cv = calendar %}
+<section class="card set" id="calendar" aria-labelledby="cal-h">
+  <div class="card-head"><h2 id="cal-h">Calendar</h2></div>
+  {% if calendar_off and not cv.on %}
+  <div class="banner banner-info calendar-banner" role="status">
+    <i class="i i-info" aria-hidden="true"></i>
+    <div class="banner-body">
+      <strong>Calendar link turned off</strong>
+      <span>The old link no longer works and is forgotten. Calendar keeps the events it already has until you remove the subscription there.</span>
+    </div>
+  </div>
+  {% endif %}
+  <div class="source">
+    <span class="sport-icon"><i class="i i-week" aria-hidden="true"></i></span>
+    <div class="source-body">
+      <div class="source-title">Subscribe in Apple Calendar
+        {% if cv.on %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>On</span>{% else %}<span class="badge">Off</span>{% endif %}
+      </div>
+      <p class="small muted">Your planned swim, bike, run and strength sessions in Apple Calendar, from two weeks ago to race day. Moves and re-plans show up within about an hour. Other activities are never included.</p>
+      {% if cv.on %}
+        {% if cv.link %}
+        <div class="field"><span class="label">Link</span><span class="code" id="calendar-link">{{ cv.link }}</span>
+          <div class="cluster"><a class="btn btn-sm btn-primary" href="{{ cv.link }}"><i class="i i-week" aria-hidden="true"></i>Add to Calendar</a><button type="button" class="btn btn-sm btn-quiet" data-copy="calendar-link"><i class="i i-copy" aria-hidden="true"></i>Copy</button></div>
+          <span class="hint">Anyone who has this link can see your planned training. Keep it to your own devices, and regenerate it if it got out.</span></div>
+        {% else %}
+        <span class="error"><i class="i i-alert" aria-hidden="true"></i>{{ secret_error or "The link can't be shown: TRI_PLANNER_SECRET_KEY has changed since it was made." }} Regenerate it to make a new one.</span>
+        {% endif %}
+        <form method="post" action="/settings/calendar/private" class="field calendar-private">
+          <label class="switch-row"><span>Only answer from your home network or VPN</span><input class="switch" type="checkbox" role="switch" name="private_only" data-autosubmit{% if cv.private_only %} checked{% endif %}></label>
+          <span class="hint">The link refuses requests from internet addresses, even with the right token.</span>
+          <noscript><button class="btn btn-sm">Save</button></noscript>
+        </form>
+      {% endif %}
+      <p class="small muted"><i class="i i-lock" aria-hidden="true"></i> Works with Apple Calendar on your home network or VPN. Calendar apps that fetch from the internet, like Google Calendar, can't reach it.</p>
+      {% if cv.on %}
+        {% if cv.last_fetch %}<p class="small">{{ cv.last_fetch }}</p>{% endif %}
+        <div class="cluster">
+          <a class="btn btn-sm" href="/settings/calendar/regenerate"><i class="i i-refresh" aria-hidden="true"></i>Regenerate link</a>
+          <form method="post" action="/settings/calendar/off"><button class="btn btn-sm btn-quiet"><i class="i i-x" aria-hidden="true"></i>Turn off</button></form>
+        </div>
+      {% else %}
+        <form method="post" action="/settings/calendar/on" class="cluster"><button class="btn btn-sm btn-primary"{% if not secret_ready %} disabled{% endif %}><i class="i i-link" aria-hidden="true"></i>Turn on calendar link</button></form>
+        {% if not secret_ready %}
+          <span class="error"><i class="i i-alert" aria-hidden="true"></i>{{ secret_error or "Set TRI_PLANNER_SECRET_KEY on the server to turn it on: the link is stored encrypted with it." }}</span>
+        {% elif calendar_error %}
+          <span class="error"><i class="i i-alert" aria-hidden="true"></i>{{ calendar_error }}</span>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+  <script src="/static/autosubmit.js" defer></script>
+</section>

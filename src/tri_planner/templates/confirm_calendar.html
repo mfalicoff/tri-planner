@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% set tab = "settings" %}
+{% block styles %}<link rel="stylesheet" href="/static/settings.css">{% endblock %}
+{% block title %}Regenerate the calendar link · Tri Planner{% endblock %}
+{% block head %}
+<div class="page-head"><div><h1>Settings</h1></div></div>
+{% endblock %}
+{% block content %}
+{# Regenerating the calendar link (docs/design/screens/settings.html, calendar-regenerate state). #}
+<div class="confirm-wrap">
+  <form method="post" action="/settings/calendar/regenerate" class="card confirm-card confirm-quiet" role="alertdialog" aria-labelledby="confirm-h">
+    <div class="readiness">
+      <span class="light light-yellow"><i class="i i-refresh" aria-hidden="true"></i></span>
+      <div class="stack" style="--gap: var(--s3)">
+        <h2 id="confirm-h">Regenerate the calendar link?</h2>
+        <p class="small">The current link stops working at once. Calendars subscribed with it stop updating and keep their last events until you remove the subscription.</p>
+        <p class="small">Then add the new link to Calendar on each device you use.</p>
+        <div class="cluster confirm-actions"><a class="btn" href="/settings#calendar">Cancel</a><button class="btn btn-primary">Regenerate link</button></div>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}

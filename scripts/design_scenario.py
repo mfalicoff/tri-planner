@@ -28,7 +28,17 @@ from zoneinfo import ZoneInfo
 
 from ortools.sat.python import cp_model
 
-from tri_planner import garmin, health_import, macrofactor, nutrition, readiness, scheduler, send_workouts, weather
+from tri_planner import (
+    calendar_feed,
+    garmin,
+    health_import,
+    macrofactor,
+    nutrition,
+    readiness,
+    scheduler,
+    send_workouts,
+    weather,
+)
 from tri_planner import setup as first_run
 from tri_planner.health_import import NutritionDay
 from tri_planner.load import PLANNED_EFFORT
@@ -49,6 +59,7 @@ from tri_planner.planner import (
     week_windows,
 )
 from tri_planner.scheduler import FixedEvent, FixedKind, Leg, Placement, Schedule
+from tri_planner.secret_box import secret_box_from_env
 from tri_planner.settings import (
     ActivityIntensity,
     ActivitySport,
@@ -149,6 +160,9 @@ SCENARIOS: dict[str, Scenario] = {
     # to the hockey game (Settings, other-sport; setup step-6-sport from its own setup scenario).
     "other-sport": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "setup-sport": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
+    # The design date with the calendar link on, its invented token, last fetched at 6:58 (Settings, calendar-on and
+    # calendar-regenerate).
+    "calendar": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # No data source: the athlete logs by hand. Tuesday 9:10, the morning's swim logged, the run not yet.
     "logged": Scenario(_at(date(2027, 2, 23), 9, 10)),
     # The same, with the run logged at 8:02: 35 of 40 minutes at effort 6.
@@ -1446,11 +1460,26 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_settings(store.settings().model_copy(update=_facilities_settings()))
     if variant == "running-limit":
         store.save_settings(store.settings().model_copy(update={"run_limit": RUN_LIMIT}))
+    if variant == "calendar":
+        _calendar(store, today)
     if variant == "other-sport":
         hockey = HOCKEY_GAME.model_copy(update={"times": [ActivityTime(weekday=2, start=time(19, 30))]})
         store.save_settings(store.settings().model_copy(update={"activities": [CLUB_RIDE, SWIM_SQUAD, hockey]}))
     store.close()
     return scenario
+
+
+# The calendar mockup's link: an invented token, not one the app made.
+CALENDAR_TOKEN = "Xq7mR2vLp9TzKc4WnB8hJd3FsY6aGe5U"
+
+
+def _calendar(store: Store, today: date) -> None:
+    """The calendar link on, as Settings' calendar-on state draws it: fetched today at 6:58, 112 sessions, Feb 8 –
+    Jun 13."""
+    box = secret_box_from_env()
+    store.save_secret(calendar_feed.SECRET, box.encrypt(CALENDAR_TOKEN), CALENDAR_TOKEN[-4:], None)
+    fetched = {"at": _local(today, 6, 58).isoformat(), "count": 112, "first": "2027-02-08", "last": "2027-06-13"}
+    store.set_state(calendar_feed.FETCHED_STATE, json.dumps(fetched))
 
 
 def _draft(store: Store, today: date, variant: str) -> None:

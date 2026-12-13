@@ -357,3 +357,48 @@ def test_the_feed_says_when_a_calendar_last_fetched_it(client):
     found = parsed(fetch(client, token).text)
     f = cf.fetched(client.app.state.store)
     assert f.at == NOW and f.count == len(found) and f.first <= TODAY <= f.last
+
+
+# Settings, Calendar
+
+
+def test_settings_shows_the_calendar_off_then_the_link(client):
+    page = client.get("/settings").text
+    assert 'href="#calendar"' in page and 'id="calendar"' in page
+    assert "Turn on calendar link" in page and "/cal/" not in page
+    assert "Calendar apps that fetch from the internet, like Google Calendar, can't reach it." in page
+    token = turn_on(client)
+    r = client.get("/settings")
+    assert r.headers["cache-control"] == "no-store"
+    link = f"webcal://testserver/cal/{token}.ics"
+    assert f'id="calendar-link">{link}<' in r.text and f'href="{link}"' in r.text
+    assert "Regenerate link" in r.text and "Turn off" in r.text
+    assert 'name="private_only" data-autosubmit checked' in r.text
+    fetch(client, token)
+    assert "Last fetched by a calendar today 8:00 · "  # noon UTC in New York in client.get("/settings").text
+
+
+def test_regenerate_asks_first(client):
+    assert client.get("/settings/calendar/regenerate", follow_redirects=False).status_code == 303  # off: nothing to do
+    old = turn_on(client)
+    page = client.get("/settings/calendar/regenerate").text
+    assert "Regenerate the calendar link?" in page and "stops working at once" in page
+    assert old not in page
+    r = client.post("/settings/calendar/regenerate", follow_redirects=False)
+    assert r.headers["location"] == "/settings#calendar"
+    new = cf.token(client.app.state.store, box())
+    assert new != old and fetch(client, old).status_code == 404
+
+
+def test_turned_off_says_so(client):
+    turn_on(client)
+    r = client.post("/settings/calendar/off")
+    assert "Calendar link turned off" in r.text and "Turn on calendar link" in r.text
+
+
+def test_the_token_is_never_logged(client, caplog):
+    caplog.set_level("DEBUG")
+    token = turn_on(client)
+    fetch(client, token)
+    fetch(client, token + "x")
+    assert token not in caplog.text

@@ -388,6 +388,44 @@ def fetched(store: Store) -> Fetched | None:
         return None
 
 
+# Settings, Calendar
+
+
+@dataclass(frozen=True)
+class SettingsView:
+    on: bool
+    link: str | None  # None while off, or when the server secret can't read the token
+    private_only: bool
+    # "Last fetched by a calendar today 6:58 · 112 sessions, Feb 8 – Jun 13"
+    last_fetch: str | None
+
+
+def _span(first: date, last: date) -> str:
+    if (first.year, first.month) == (last.year, last.month):
+        return f"{first:%b} {first.day}–{last.day}"
+    return f"{first:%b} {first.day} – {last:%b} {last.day}"
+
+
+def fetched_text(f: Fetched | None, now: datetime, zone: tzinfo) -> str | None:
+    from .send_workouts import when
+
+    if f is None:
+        return None
+    text = f"Last fetched by a calendar {when(f.at, now, zone)} · {f.count} session{'s' if f.count != 1 else ''}"
+    return f"{text}, {_span(f.first, f.last)}" if f.first and f.last else text
+
+
+def settings_view(store: Store, box: SecretBox | None, request: Request, now: datetime) -> SettingsView:
+    on = is_on(store)
+    saved = token(store, box) if on else None
+    return SettingsView(
+        on=on,
+        link=link(request, saved) if saved else None,
+        private_only=private_only(store),
+        last_fetch=fetched_text(fetched(store), now, store.settings().zone()) if on else None,
+    )
+
+
 # The endpoint
 
 

@@ -247,3 +247,8 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 #training:not(:has(input[name=run_limited][value="1"]:checked)) .run-limited { display: none; }
 .no-gym { margin-top: var(--s3); }
 .input-group .input.hours { width: 11em; min-width: 0; }
+
+/* Calendar: the subscription link (calendar-* states) */
+.calendar-banner { margin-bottom: var(--s4); }
+.calendar-banner + .source { border-top: 0; padding-top: 0; }
+.confirm-card.confirm-quiet { border-color: var(--line); }

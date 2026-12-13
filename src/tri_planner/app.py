@@ -1108,6 +1108,9 @@ def create_app(
             "watch_left": request.query_params.get("watch_left") == "true",
             "garmin_disconnected": request.query_params.get("garmin_disconnected") == "true",
             "weather_place": store.settings().location.name if store.settings().location else None,
+            "calendar": calendar_feed.settings_view(store, box_now, request, now),
+            "calendar_off": request.query_params.get("calendar_off") == "true",
+            "calendar_error": request.query_params.get("calendar_error"),
         }
 
     @app.get("/settings", response_class=HTMLResponse)
@@ -1138,7 +1141,7 @@ def create_app(
             saved_section=section if section in SAVE_SECTIONS else None,
             new_season=new_season,
         )
-        if token:
+        if token or calendar_feed.is_on(store):  # the page shows a secret: a token, or the calendar link
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -1263,6 +1266,16 @@ def create_app(
         except calendar_feed.CalendarError as e:
             return RedirectResponse(f"/settings?calendar_error={_short(e)}#calendar", status_code=303)
         return RedirectResponse("/settings#calendar", status_code=303)
+
+    @app.get("/settings/calendar/regenerate", response_class=HTMLResponse)
+    def confirm_calendar_regenerate(request: Request):
+        if not calendar_feed.is_on(store):
+            return RedirectResponse("/settings#calendar", status_code=303)
+        return templates.TemplateResponse(request, "confirm_calendar.html", {})
+
+    @app.post("/settings/calendar/regenerate")
+    def calendar_regenerate():
+        return calendar_on()
 
     @app.post("/settings/calendar/off")
     def calendar_off():
