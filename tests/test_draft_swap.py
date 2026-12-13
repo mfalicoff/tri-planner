@@ -42,6 +42,10 @@ def placed(schedule, sid):
     return next(p for p in schedule.placements if p.session.id == sid)
 
 
+def spot(p):
+    return p.day, p.window, p.start
+
+
 def plain_move(store, week, schedule=None):
     """A session on an open day with a place on another day that isn't a swap, and that place."""
     schedule = schedule or store.schedule(week.start)
@@ -221,12 +225,23 @@ def test_the_applied_row_lists_only_what_changed(store, week):
     schedule = drafts._save(store, week, draft, TODAY)
     assert run.session.id in schedule.not_kept
     drafts.apply(store, week, TODAY)
+    after = store.schedule(week.start)
     edits = store.edits(week.start)
     record = edits.applied[0]
-    assert [m.session for m in record.moves] == [swim.session.id]
-    rows = drafts.applied_rows(store.settings(), edits, store.schedule(week.start))
-    assert "long run" not in rows[0]["what"] and "brick" not in rows[0]["what"]
-    now = placed(store.schedule(week.start), swim.session.id)
+    # The rule, not one tie's outcome: the row lists the moves whose session ended somewhere else, in the draft's
+    # order. The brick's pin to its own slot is soft, so the solver may keep it there or, on a tie, move it; the
+    # long run's move wasn't kept, so it is never listed.
+    moved = [
+        m.session
+        for m in draft.moves
+        if m.session not in after.not_kept and spot(placed(after, m.session)) != spot(placed(before, m.session))
+    ]
+    assert moved[0] == swim.session.id and run.session.id not in moved
+    assert [m.session for m in record.moves] == moved
+    rows = drafts.applied_rows(store.settings(), edits, after)
+    assert "long run" not in rows[0]["what"]
+    assert (drafts.lower_first(brick.session.name) in rows[0]["what"]) == (brick.session.id in moved)
+    now = placed(after, swim.session.id)
     assert rows[0]["what"].startswith(f"You applied a draft: {swim.session.name[:1].lower()}")
     assert drafts.where(now.day, now.start) in rows[0]["what"]
 
