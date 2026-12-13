@@ -39,6 +39,8 @@ PAGES = {
     "/health/readiness": ["/health/readiness"],
     "/health/{key}": ["/health/hrv", "/health/resting-hr?range=3m"],
     "/settings": ["/settings", "/settings?edit=pool"],
+    # Off with the default settings, it leads back to Settings; Design parity measures it with the link on.
+    "/settings/calendar/regenerate": ["/settings/calendar/regenerate"],
     "/settings/data/delete": ["/settings/data/delete"],
     "/settings/data/reset": ["/settings/data/reset"],
     "/setup/{step}": [f"/setup/{n}" for n in range(1, 8)],
