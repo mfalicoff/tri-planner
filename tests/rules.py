@@ -21,6 +21,7 @@ from tri_planner.scheduler import (
     commute_slack,
     day_light,
     minute_of,
+    placement_place,
     run_in_dark,
     session_ranges,
     trimmable,
@@ -272,6 +273,53 @@ def assert_hard_rules(
             assert {q.day, q.day + 1} & tests, f"{q.session.name} on day {q.day}, with no test that day or the next"
     assert_commute_rules(settings, schedule, locked, no_commute)
     assert_daylight_rules(settings, schedule, windows, locked, away)
+    assert_travel_rules(settings, schedule, windows, locked, away)
+
+
+def assert_travel_rules(
+    settings: Settings,
+    schedule: Schedule,
+    windows: list[list[Window]] | None = None,
+    locked: set[str] = frozenset(),
+    away: dict[int, frozenset[str]] | None = None,
+) -> None:
+    """Travel to the pool, gym or track (`Settings.travel_minutes`). A session at a place starts at least the trip
+    there after its window opens and ends at least the trip home before it closes; two sessions one after the other
+    in a window, in different buildings, sit at least both trips (via home) and the changeover apart; and no trip
+    runs into an other activity or blocked time. Days away keep their own places."""
+    if not settings.travels:
+        return
+    windows = windows or settings.routine.week()
+    gap = settings.changeover_minutes
+    placed = [
+        p for p in schedule.placements if p.minutes and p.session.id not in locked and not (away and p.day in away)
+    ]
+    for p in placed:
+        trip = settings.travel_to(placement_place(settings, p))
+        if not trip:
+            continue
+        name = f"{p.session.name} on day {p.day}"
+        start, end = minute_of(p.start), minute_of(p.start) + p.minutes
+        window = next(w for w in windows[p.day] if w.name == p.window)
+        assert start - trip >= minute_of(window.start), f"{name} starts before the trip there fits in {window.name}"
+        assert end + trip <= minute_of(window.end), f"{name} ends too late to get home within {window.name}"
+        for f in schedule.fixed:
+            if f.day != p.day:
+                continue
+            a, b = minute_of(f.start), minute_of(f.start) + max(f.minutes, 1)
+            assert b + gap <= start - trip or a >= end + gap + trip, f"{name}: the trip runs into {f.label}"
+    for day in range(7):
+        for w in windows[day]:
+            here = sorted((p for p in placed if p.day == day and p.window == w.name), key=lambda p: p.start)
+            for before, after in zip(here, here[1:], strict=False):
+                a, b = placement_place(settings, before), placement_place(settings, after)
+                if settings.building(a) == settings.building(b):
+                    continue
+                need = gap + settings.travel_to(a) + settings.travel_to(b)
+                apart = minute_of(after.start) - minute_of(before.start) - before.minutes
+                assert apart >= need, (
+                    f"{before.session.name} and {after.session.name} on day {day} are {apart} min apart, not {need}"
+                )
 
 
 def _free(schedule: Schedule, p, start: int, end: int, gap: int) -> bool:

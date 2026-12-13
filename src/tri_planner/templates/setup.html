@@ -144,11 +144,18 @@
         <label class="input-group"><span class="unit">Weekdays</span><input class="input" name="fac_{{ f.key }}_weekdays" value="{{ f.weekdays if f.weekdays != 'Closed' else '' }}" placeholder="Closed"></label>
         <label class="input-group"><span class="unit">Weekends</span><input class="input" name="fac_{{ f.key }}_weekends" value="{{ f.weekends if f.weekends != 'Closed' else '' }}" placeholder="Closed"></label>
       {% endif %}
+      {% if f.used and travel_shown %}<label class="input-group"><span class="unit">From home</span><input class="input short" name="travel_{{ f.key }}" inputmode="numeric" value="{{ f.travel or '' }}" placeholder="0"><span class="unit">min, one way</span></label>{% endif %}
       {% if f.named %}<span class="small muted">Name the days when it isn't open every day. Days not named are closed.</span>{% endif %}
       </div>
       {% if f.key == "gym" %}<span class="small muted no-gym">No gym: strength sessions are body weight at home.</span>{% endif %}
     </div>
     {% endfor %}
+    {% if building_choices and travel_shown %}
+    <fieldset class="field same-building"><input type="hidden" name="same_shown" value="1"><legend class="label">In the same building <span class="muted">(optional)</span></legend>
+      <div class="chips">{% for c in building_choices %}<label class="chip"><input type="checkbox" name="same" value="{{ c.value }}"{% if c.checked %} checked{% endif %}>{{ c.label }}</label>{% endfor %}</div>
+      <span class="hint">Travel is optional: the plan leaves it between sessions in different places. In one building, only the changeover.</span>
+    </fieldset>
+    {% endif %}
     <h4 class="at-home">At home</h4>
     <input type="hidden" name="equipment" value="1">
     <label class="switch-row"><span>Indoor bike trainer</span><input class="switch" type="checkbox" role="switch" name="home_trainer"{% if s.home_trainer %} checked{% endif %}></label>

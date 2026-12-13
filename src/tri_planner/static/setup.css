@@ -125,3 +125,4 @@ details.activity[open]::details-content { display: flex; flex-direction: column;
 .counts-as:not(:has(input[value="swim"]:checked)) .hint[data-sport="swim"],
 .counts-as:not(:has(input[value="bike"]:checked)) .hint[data-sport="bike"],
 .counts-as:not(:has(input[value="run"]:checked)) .hint[data-sport="run"] { display: none; }
+.same-building { border: 0; padding: 0; margin: 0; }

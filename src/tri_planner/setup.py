@@ -49,6 +49,7 @@ from .races import (
 )
 from .routine import (
     DAY_FULL,
+    building_choices,
     facilities_from_form,
     facility_rows,
     home_hours_from_form,
@@ -58,6 +59,7 @@ from .routine import (
     routine_from_form,
     routine_rows,
     routine_summary,
+    travel_from_form,
 )
 from .service import after_settings_change, with_starting_volume
 from .settings import (
@@ -89,7 +91,7 @@ STEP_FIELDS = {
     2: ("plan_start", "min_hours", "max_hours"),
     3: ("weaker_sports", "run_limit", "strength_sessions", "strength_split"),
     4: ("routine", "max_sessions_per_day"),
-    5: ("facilities", "home_trainer", "home_treadmill", "home_hours"),
+    5: ("facilities", "home_trainer", "home_treadmill", "home_hours", "travel_minutes", "same_building"),
     6: ("activities",),
     7: (
         "location",
@@ -386,6 +388,9 @@ def install(
             "strength_splits": STRENGTH_LABELS,
             "routine": routine_rows(s),
             "facilities": facility_rows(s),
+            "building_choices": building_choices(s),
+            # The travel fields, while step 5's design has them only once travel is set (step-5-travel).
+            "travel_shown": s.travels or bool(s.same_building),
             "home_hours": home_hours_text(s),
             "has_gym": s.has_gym,
             "intensities": list(ActivityIntensity),
@@ -736,6 +741,7 @@ def read_facilities(s: Settings, form, today: date, geocode: Geocoder) -> Settin
             "facilities": facilities_from_form(s, form),
             **equipment_from_form(s, form),
             "home_hours": home_hours_from_form(s, form),
+            **travel_from_form(s, form),
         },
     )
 

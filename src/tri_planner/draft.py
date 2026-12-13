@@ -56,12 +56,15 @@ from .scheduler import (
     day_light,
     home_hours_words,
     minute_of,
+    placement_place,
+    session_place,
     session_ranges,
     the,
+    travel_between,
     ways,
 )
 from .service import actuals_for, plan, solve_week
-from .settings import DAY_FULL, DAY_NAMES, Settings, Window, format_clock
+from .settings import DAY_FULL, DAY_NAMES, FACILITY_LABELS, Facility, Settings, Window, format_clock
 from .store import Store, _schedule_to_json
 
 Item = Placement | FixedEvent
@@ -296,31 +299,50 @@ def slots(
     seen: set[int] = set()
 
     def place(k: int, prefer: bool) -> tuple[int, str, list[str]] | None:
-        """The thing after the first ``k`` items: its start, its daylight note and what shifts, or None."""
-        cur = minute_of(w.start)
+        """The thing after the first ``k`` items: its start, its daylight note and what shifts, or None. Between two
+        sessions at places in different buildings the trips (via home) come on top of the changeover, and a session
+        at a place leaves the trip there after the window opens and home before it closes (`travel_between`)."""
+        lo, hi = minute_of(w.start), minute_of(w.end)
+        # The end of the thing before (None: the window's start) and where it was.
+        last: int | None = None
+        last_at: Facility | None = None
+
+        def after(at: Facility | None) -> int:
+            """The earliest start for something at ``at`` after what came before."""
+            first = lo + settings.travel_to(at)
+            return first if last is None else max(first, last + gap + travel_between(settings, last_at, at))
+
         new_start: int | None = None
         note = ""
         shifted: list[str] = []
         for j, item in enumerate([*items[:k], None, *items[k:]]):
             if item is None:
-                found = _fits(settings, schedule, thing, day, w, max(cur, earliest), away, prefer)
-                if found is None:
+                at = _thing_place(settings, thing, day, None, away)
+                found = _fits(settings, schedule, thing, day, w, max(after(at), earliest), away, prefer)
+                if found is not None and (moved := _thing_place(settings, thing, day, found[0], away)) != at:
+                    # Indoors it may be at home or at a place, by its start: weigh the trip to where it is.
+                    at = moved
+                    found = _fits(settings, schedule, thing, day, w, max(after(at), earliest), away, prefer)
+                if found is None or found[0] + thing.minutes + settings.travel_to(at) > hi:
                     return None
                 new_start, note = found
-                cur = new_start + thing.minutes + gap
+                last, last_at = new_start + thing.minutes, at
             elif j > k and minute_of(item.start) < earliest:
                 return None  # it has already started: nothing goes before it now
             elif isinstance(item, FixedEvent):
-                if cur > minute_of(item.start) and j > k:
+                if j > k and after(None) > minute_of(item.start):
                     return None
-                cur = max(cur, minute_of(item.start) + item.minutes + gap)
+                end = minute_of(item.start) + item.minutes
+                last, last_at = (end, None) if last is None else (max(last, end), None)
             else:
-                st = max(cur, minute_of(item.start)) if j > k else minute_of(item.start)
-                if st + item.minutes > minute_of(w.end):
+                at = placement_place(settings, item) if not item.legs else None
+                st = max(after(at), minute_of(item.start)) if j > k else minute_of(item.start)
+                if st + item.minutes + (settings.travel_to(at) if j > k else 0) > hi:
                     return None
                 if st != minute_of(item.start):
                     shifted.append(f"{noun(item)} moves to {format_clock(_clock(st))}")
-                cur = max(cur, st + item.minutes + gap)
+                end = st + item.minutes
+                last, last_at = (end, at) if last is None or end >= last else (last, last_at)
         return (new_start, note, shifted) if new_start is not None else None
 
     for k in range(len(items) + 1):
@@ -345,6 +367,38 @@ def slots(
             shifts = ""
         out.append(Slot(k, _clock(new_start), _clock(new_start + thing.minutes), label, shifts, note))
     return out
+
+
+def _thing_place(settings: Settings, thing: Movable, day: int, start: int | None, away: dict | None) -> Facility | None:
+    """Where the thing would be at ``start`` (its own start when None), for the trips to it: `session_place`."""
+    p = thing.placement
+    if p is None or p.legs or not settings.travels:
+        return None
+    at = minute_of(p.start) if start is None else start
+    return session_place(settings, away, p.session, day, at, thing.minutes, p.indoor)
+
+
+def _trip_refusal(
+    settings: Settings,
+    schedule: Schedule,
+    thing: Movable,
+    day: int,
+    w: Window,
+    gap: int,
+    earliest: int,
+    away: dict | None,
+) -> str | None:
+    """Why a window that would hold the thing without travel doesn't with it: "no room for the trip: 60 min and
+    15 min each way to the gym"; None when travel isn't why."""
+    if not settings.travels:
+        return None
+    near = settings.model_copy(update={"travel_minutes": {}})
+    if not slots(near, schedule, thing, day, w, gap, earliest, away):
+        return None
+    at = _thing_place(settings, thing, day, None, away)
+    if trip := settings.travel_to(at):
+        return f"no room for the trip: {thing.minutes} min and {trip} min each way to the {FACILITY_LABELS[at].lower()}"
+    return "no room for the trips to and from the sessions around it"
 
 
 def _occupied(schedule: Schedule, thing: Movable, day: int, w: Window) -> str:
@@ -621,6 +675,9 @@ def targets(
             if not found and earliest and slots(settings, on_day, thing, day, w, gap, away=away):
                 long = f"too late: the {w} window ends at {format_clock(w.end)}"
                 out.append(Target(day, w, False, f"Too late for {thing.minutes} min", long))
+                continue
+            if not found and (trip := _trip_refusal(settings, on_day, thing, day, w, gap, earliest, away)):
+                out.append(Target(day, w, False, "No room for the trip", trip))
                 continue
             if not found:
                 busy = _occupied(on_day, thing, day, w)

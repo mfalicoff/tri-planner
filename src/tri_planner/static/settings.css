@@ -251,3 +251,4 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .calendar-banner { margin-bottom: var(--s4); }
 .calendar-banner + .source { border-top: 0; padding-top: 0; }
 .confirm-card.confirm-quiet { border-color: var(--line); }
+.same-building { margin-top: var(--s3); border: 0; padding: 0; }

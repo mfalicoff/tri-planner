@@ -152,6 +152,9 @@ SCENARIOS: dict[str, Scenario] = {
     # training hours (setup step-5-days).
     "setup-running": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
     "setup-days": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
+    # The same, with 15 minutes from home to the pool and the gym, one sports centre, and no indoor track (setup
+    # step-5-travel).
+    "setup-travel": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
     # The design date with a pool open some days, no gym, an indoor track two evenings and home training hours
     # (Settings, facilities); and with running limited since this week's Monday (Settings, running-limit).
     "facilities": Scenario(_at(date(2027, 2, 23), 7, 30)),
@@ -296,9 +299,22 @@ FACILITY_DAYS = {
 
 
 def _facilities_settings() -> dict:
-    """Settings, facilities: as setup step-5-days, with an indoor track on Tuesday and Thursday evenings."""
+    """Settings, facilities: as setup step-5-days, with an indoor track on Tuesday and Thursday evenings, 10 minutes
+    from home like the pool."""
     track = FacilityHours.from_text("Tue, Thu 17:00–21:00", "")
-    return {**FACILITY_DAYS, "facilities": {**FACILITY_DAYS["facilities"], Facility.TRACK: track}}
+    travel = {Facility.POOL: 10, Facility.TRACK: 10}
+    return {
+        **FACILITY_DAYS,
+        "facilities": {**FACILITY_DAYS["facilities"], Facility.TRACK: track},
+        "travel_minutes": travel,
+    }
+
+
+# Setup step-5-travel: the pool and the gym at one sports centre 15 minutes away, no indoor track.
+SETUP_TRAVEL = {
+    "travel_minutes": {Facility.POOL: 15, Facility.GYM: 15},
+    "same_building": [(Facility.POOL, Facility.GYM)],
+}
 
 
 # The weeks the mockups draw
@@ -1333,6 +1349,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
             s = s.model_copy(update={"run_limit": RUN_LIMIT.model_copy(update={"since": scenario.today})})
         if variant == "setup-days":
             s = s.model_copy(update=FACILITY_DAYS)
+        if variant == "setup-travel":
+            s = s.model_copy(update={**SETUP_TRAVEL, "facilities": {**s.facilities, Facility.TRACK: FacilityHours()}})
         if variant == "setup-sport":
             s = s.model_copy(update={"activities": [CLUB_RIDE, SWIM_SQUAD]})
         draft = {}

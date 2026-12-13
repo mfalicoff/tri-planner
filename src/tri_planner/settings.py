@@ -195,6 +195,9 @@ class Facility(StrEnum):
     TRACK = "track"
 
 
+# The longest one-way trip to a place a setting takes, in minutes.
+MOST_TRAVEL = 120
+
 FACILITY_LABELS = {Facility.POOL: "Pool", Facility.GYM: "Gym", Facility.TRACK: "Indoor track"}
 
 
@@ -986,6 +989,12 @@ class Settings(BaseModel):
     # When the trainer and treadmill at home can be used, for quiet hours in an apartment: a session on them starts
     # and ends inside these hours. A day group with no hours: any time (`home_on`). Days away aren't affected.
     home_hours: FacilityHours = Field(default_factory=FacilityHours)
+    # The time to get from home to each place, one way, in minutes; a place not named is next door (0). Two sessions
+    # in a window at different places leave the trip between them (via home) plus the changeover, and a session at a
+    # place leaves the trip there after its window opens and home before it closes (`scheduler.travel_minutes`).
+    travel_minutes: dict[Facility, int] = Field(default_factory=dict)
+    # Places in one building (a pool and a gym at one sports centre): going between them takes only the changeover.
+    same_building: list[tuple[Facility, Facility]] = Field(default_factory=list)
     # Running limited after an injury, or None (`RunLimit`).
     run_limit: RunLimit | None = None
     # Running or riding to work, or None (`Commute`).
@@ -1107,6 +1116,36 @@ class Settings(BaseModel):
             if end > start:
                 out.append(TimeRange(start=start, end=end))
         return out
+
+    def travel_to(self, place: Facility | None) -> int:
+        """Minutes from home to ``place``, one way; 0 at home or for a place with no travel time set."""
+        return self.travel_minutes.get(place, 0) if place is not None else 0
+
+    def building(self, place: Facility | None) -> Facility | None:
+        """The building ``place`` is in, named by its first place (`Facility` order) of the places in it
+        (`same_building`); None at home."""
+        if place is None:
+            return None
+        group = {place}
+        grew = True
+        while grew:
+            more = {b for a, b in self.same_building if a in group} | {a for a, b in self.same_building if b in group}
+            grew = not more <= group
+            group |= more
+        return min(group, key=list(Facility).index)
+
+    @field_validator("travel_minutes")
+    @classmethod
+    def _travel_range(cls, v: dict[Facility, int]) -> dict[Facility, int]:
+        for place, minutes in v.items():
+            if not 0 <= minutes <= MOST_TRAVEL:
+                raise ValueError(f"{FACILITY_LABELS[place]}: travel from home is 0 to {MOST_TRAVEL} minutes")
+        return {place: minutes for place, minutes in v.items() if minutes}
+
+    @property
+    def travels(self) -> bool:
+        """Whether any place takes time to get to: without, sessions are planned as if everything were next door."""
+        return any(m > 0 for m in self.travel_minutes.values())
 
     @property
     def has_gym(self) -> bool:

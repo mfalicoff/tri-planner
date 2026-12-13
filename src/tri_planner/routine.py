@@ -13,6 +13,7 @@ from .settings import (
     _DAYS_LEAD,
     DAY_NAMES,
     FACILITY_LABELS,
+    MOST_TRAVEL,
     WEEKDAYS,
     WEEKENDS,
     Commute,
@@ -303,9 +304,61 @@ def facility_rows(settings: Settings) -> list[dict]:
                 # Open some days only: the days are named.
                 "named": bool(hours.days),
                 "same": hours.weekdays == hours.weekends and not hours.days,
+                # One-way minutes from home (`Settings.travel_minutes`): "15 min", or a dash for none.
+                "travel": settings.travel_minutes.get(place, 0),
+                "travel_text": f"{settings.travel_minutes[place]} min" if settings.travel_minutes.get(place) else "—",
             }
         )
     return rows
+
+
+# The pairs of places that can share a building, in the order the chips show them.
+BUILDING_PAIRS = [(Facility.POOL, Facility.GYM), (Facility.POOL, Facility.TRACK), (Facility.GYM, Facility.TRACK)]
+
+
+def building_choices(settings: Settings) -> list[dict]:
+    """The "In the same building" chips: each pair of places the athlete uses, and whether they share one."""
+    shared = {frozenset(pair) for pair in settings.same_building}
+    used = {place for place, hours in settings.facilities.items() if hours.used}
+    return [
+        {
+            "value": f"{a.value}-{b.value}",
+            "label": f"{FACILITY_LABELS[a]} and {FACILITY_LABELS[b].lower()}",
+            "checked": frozenset((a, b)) in shared,
+        }
+        for a, b in BUILDING_PAIRS
+        if a in used and b in used
+    ]
+
+
+def travel_from_form(current: Settings, form) -> dict:
+    """The travel to each place (``travel_pool``: one-way minutes, empty for none) and the places in one building
+    (``same`` chips, ``same_shown`` marking that they were offered). Fields missing keep the current values."""
+    travel = dict(current.travel_minutes)
+    for place in Facility:
+        name = f"travel_{place.value}"
+        if name not in form:
+            continue
+        text = str(form.get(name) or "").strip().removesuffix("min").strip()
+        if not text:
+            travel.pop(place, None)
+            continue
+        if not text.isdigit() or int(text) > MOST_TRAVEL:
+            raise FieldError(
+                f"{FACILITY_LABELS[place]}: write the trip from home in whole minutes, 0 to {MOST_TRAVEL}.", name
+            )
+        travel[place] = int(text)
+    same = list(current.same_building)
+    if "same_shown" in form:
+        picked = form.getlist("same") if hasattr(form, "getlist") else form.get("same", [])
+        if isinstance(picked, str):
+            picked = [picked]
+        same = []
+        for value in picked:
+            a, _, b = str(value).partition("-")
+            if a in Facility._value2member_map_ and b in Facility._value2member_map_ and a != b:
+                same.append((Facility(a), Facility(b)))
+    return {"travel_minutes": {p: m for p, m in travel.items() if m}, "same_building": same}
 
 
 def home_hours_text(settings: Settings) -> tuple[str, str]:

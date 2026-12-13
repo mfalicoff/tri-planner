@@ -456,6 +456,9 @@ class _Option:
     # Minutes the legs run over the session (`commute_legs`), and minutes taken off a session to make up for that.
     over: int = 0
     trim: int = 0
+    # Where it happens: the pool, gym or indoor track, or None at home, from the door or on a day away
+    # (`session_place`). With travel times set, the trips there and back sit around it (`solve`).
+    place: Facility | None = None
 
 
 @dataclass
@@ -599,15 +602,59 @@ def indoor_place(settings: Settings, p: Placement) -> Facility | None:
     if not p.indoor or p.away or sport not in (Sport.RUN, Sport.BIKE, Sport.BRICK):
         return None
     start, end = minute_of(p.start), minute_of(p.start) + p.minutes
-    span = TimeRange(start=p.start, end=p.end)
+    return _indoor_facility(settings, sport, p.day, start, end)
+
+
+def _indoor_facility(settings: Settings, sport: Sport, day: int, start: int, end: int) -> Facility | None:
+    """`indoor_place` for an indoor run, ride or brick at home from ``start`` to ``end``."""
+    span = TimeRange(start=clock(start), end=clock(min(end, 24 * 60 - 1)))
 
     def covers(ranges: list[TimeRange]) -> bool:
         return any(minute_of(r.start) <= start and end <= minute_of(r.end) for r in ranges)
 
-    if at_home(settings, p.day, sport, True) and covers(settings.home_ranges(p.day, span)):
+    if at_home(settings, day, sport, True) and covers(settings.home_ranges(day, span)):
         return None
     places = (Facility.TRACK, Facility.GYM) if sport is Sport.RUN else (Facility.GYM,)
-    return next((f for f in places if covers(settings.open_ranges(p.day, span, f))), None)
+    return next((f for f in places if covers(settings.open_ranges(day, span, f))), None)
+
+
+def session_place(
+    settings: Settings,
+    away: dict[int, frozenset[str]] | None,
+    s: Session,
+    day: int,
+    start: int,
+    minutes: int,
+    indoor: bool,
+) -> Facility | None:
+    """Where a session happens, for the travel to it: the pool for a swim, the gym for strength (body weight is at
+    home), the indoor track or gym for an indoor run or ride that isn't on the home treadmill or trainer
+    (`indoor_place`); None at home, outdoors from the door, and on a day away, which keeps its own places."""
+    if (away and day in away) or not minutes:
+        return None
+    if s.sport is Sport.SWIM:
+        return Facility.POOL
+    if s.sport is Sport.STRENGTH:
+        body_weight = bool(s.swapped_from) or s.name == BODY_WEIGHT
+        return Facility.GYM if settings.has_gym and not body_weight else None
+    if not indoor:
+        return None
+    return _indoor_facility(settings, s.sport, day, start, start + minutes)
+
+
+def travel_between(settings: Settings, a: Facility | None, b: Facility | None) -> int:
+    """Minutes to get from place ``a`` to place ``b`` (None: home or the door): nothing within one building, else
+    home from ``a`` and on to ``b``."""
+    if settings.building(a) == settings.building(b):
+        return 0
+    return settings.travel_to(a) + settings.travel_to(b)
+
+
+def placement_place(settings: Settings, p: Placement) -> Facility | None:
+    """`session_place` of a placement."""
+    if p.away:
+        return None
+    return session_place(settings, None, p.session, p.day, minute_of(p.start), p.minutes, p.indoor)
 
 
 def home_hours_words(
@@ -747,9 +794,15 @@ def _window_options(
         starts = _grid_starts(session_ranges(settings, req.away, s, day, w.span, indoor), minutes)
         if day == req.first_open_day and req.opens:
             starts = [st for st in starts if st >= req.opens]
-        # Starts in a row with the same forecast, darkness and time of day are one option.
-        groups: list[tuple[tuple[int, int], list[int]]] = []
+        # Starts in a row with the same forecast, darkness, time of day and place are one option. A session at a
+        # place leaves the trip there after the window opens and the trip home before it closes.
+        groups: list[tuple[tuple, list[int]]] = []
+        lo, hi = minute_of(w.start), minute_of(w.end)
         for st in starts:
+            place = session_place(settings, req.away, s, day, st, minutes, indoor) if settings.travels else None
+            trip = settings.travel_to(place)
+            if trip and (st - trip < lo or st + minutes + trip > hi):
+                continue
             pen = 0 if indoor else span_penalty(req.weather, day, st, st + minutes) * (TEST_WEATHER if s.test else 1)
             own = 0
             if not indoor:
@@ -761,15 +814,15 @@ def _window_options(
                 own += dark_cost(settings, s, light, st, minutes, False)
             if s.long and st >= LATE:
                 own += p.long_late
-            key = (pen, own)
+            key = (pen, own, place)
             if groups and groups[-1][0] == key and groups[-1][1][-1] == st - GRID:
                 groups[-1][1].append(st)
             else:
                 groups.append((key, [st]))
-        for (pen, own), sts in groups:
+        for (pen, own, place), sts in groups:
             total = max(pen, weather)
             price = cost + extra + pen + weather + own
-            out.append(_Option(s, day, w.name, minutes, indoor, shortened, total, price, tuple(sts), legs))
+            out.append(_Option(s, day, w.name, minutes, indoor, shortened, total, price, tuple(sts), legs, place=place))
     return out
 
 
@@ -1065,6 +1118,9 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                         (at,),
                         kept.legs,
                         trim=trim,
+                        place=None
+                        if over or not settings.travels
+                        else session_place(settings, req.away, s, kept.day, at, rest, indoor),
                     )
                 )
                 options += inside[:1]
@@ -1209,25 +1265,58 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
     fixed_spans = busy_spans(req.fixed, gap, req.before)
     for day in range(7):
         intervals = []
+        # Each interval with the building it is in (None: home, the door, a leg, an activity or blocked time).
+        placed_at: list[tuple[cp_model.IntervalVar, Facility | None]] = []
         # Fixed events can overlap each other (blocked time over an activity): they count as one stretch.
         taken = _union(fixed_spans[day])
         for a, b in taken:
             intervals.append(model.new_fixed_size_interval_var(a, b - a, f"f{day}_{a}"))
+            placed_at.append((intervals[-1], None))
+        # The trips to (there) and from (back) each building's sessions.
+        there: dict[Facility, list[cp_model.IntervalVar]] = defaultdict(list)
+        back: dict[Facility, list[cp_model.IntervalVar]] = defaultdict(list)
         for i in by_day.get(day, []):
             o = options[i]
             size = o.minutes + gap
             legs = [(minute_of(leg.start), minute_of(leg.start) + leg.minutes + gap) for leg in o.legs]
-            if o.session.id in req.locked:
+            locked = o.session.id in req.locked
+            if locked:
                 spans = legs + ([(o.starts[0], o.starts[0] + size)] if o.minutes else [])
                 if any(_overlaps(here, t) for here in spans for t in taken):
                     continue
                 taken.extend(spans)
+            building = settings.building(o.place)
             if o.minutes:
                 intervals.append(model.new_optional_fixed_size_interval_var(start[i], size, x[i], f"i{i}"))
+                placed_at.append((intervals[-1], building))
+                trip = settings.travel_to(o.place)
+                if trip and not locked:
+                    # The trip there before it, and the changeover and the trip home after it.
+                    there[building].append(
+                        model.new_optional_fixed_size_interval_var(start[i] - trip, trip, x[i], f"t{i}")
+                    )
+                    back[building].append(
+                        model.new_optional_fixed_size_interval_var(start[i] + o.minutes, gap + trip, x[i], f"b{i}")
+                    )
             for a, b in legs:
                 intervals.append(model.new_optional_fixed_size_interval_var(a, b - a, x[i], f"l{i}_{a}"))
+                placed_at.append((intervals[-1], None))
         if len(intervals) > 1:
             model.add_no_overlap(intervals)
+        # Travel (`Settings.travel_minutes`): the trips to and from a building take time nothing elsewhere can use,
+        # and the trip home from one building doesn't overlap the trip to another, so going from one place to
+        # another takes both trips (via home) and the changeover. Within one building only the changeover counts:
+        # its own trips may overlap its sessions and each other (a cumulative where each trip takes one unit and
+        # anything elsewhere the whole capacity).
+        buildings = sorted(set(there) | set(back), key=list(Facility).index)
+        for building in buildings:
+            own = there[building] + back[building]
+            elsewhere = [iv for iv, b in placed_at if b != building]
+            model.add_cumulative(own + elsewhere, [1] * len(own) + [len(own)] * len(elsewhere), len(own))
+        for b1 in buildings:
+            for b2 in buildings:
+                if b1 != b2 and back[b1] and there[b2]:
+                    model.add_no_overlap(back[b1] + there[b2])
 
     fixed_by_day: dict[int, list[FixedEvent]] = defaultdict(list)
     for f in req.fixed:
@@ -1386,7 +1475,7 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         raise RuntimeError(f"Scheduler found no week: {solver.status_name(status)}")
 
     chosen = [(i, solver.value(start[i])) for i, _ in enumerate(options) if solver.boolean_value(x[i])]
-    starts = _pack(req, options, chosen)
+    starts = _pack(settings, req, options, chosen)
     placements = [
         Placement(
             o.session,
@@ -1966,41 +2055,74 @@ def not_kept(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> di
     return out
 
 
-def _pack(req: ScheduleRequest, options: list[_Option], chosen: list[tuple[int, int]]) -> dict[int, int]:
+def _pack(
+    settings: Settings, req: ScheduleRequest, options: list[_Option], chosen: list[tuple[int, int]]
+) -> dict[int, int]:
     """Start times as early as each window allows, in the order the solver put the sessions.
 
     Taking the earliest start that fits, session by session in the solver's order, never ends one later than the
     solver had it, so every session still fits. Nothing moves in front of a session the solver put before it that
-    day: the order rules (a test before leg strength, a long or key session before strength) hold as solved.
+    day: the order rules (a test before leg strength, a long or key session before strength) hold as solved. The
+    trips to and from a place stay clear as in the solve (`_spans`).
     """
     gap = req.changeover
     out: dict[int, int] = {}
-    taken = busy_spans(req.fixed, gap, req.before)
+    taken: dict[int, list[_Span]] = defaultdict(list)
+    for day, spans in busy_spans(req.fixed, gap, req.before).items():
+        taken[day] += [_Span(a, b) for a, b in spans]
     for i, at in chosen:
         o = options[i]
         for leg in o.legs:
-            taken[o.day].append((minute_of(leg.start), minute_of(leg.start) + leg.minutes + gap))
+            taken[o.day].append(_Span(minute_of(leg.start), minute_of(leg.start) + leg.minutes + gap))
         if o.session.id in req.locked or not o.minutes:
             out[i] = at
             if o.minutes:
-                taken[o.day].append((at, at + o.minutes + gap))
+                taken[o.day].append(_Span(at, at + o.minutes + gap))
     floor: dict[int, int] = defaultdict(int)
     for i, at in sorted(chosen, key=lambda c: (options[c[0]].day, c[1])):
         o = options[i]
         if o.session.id in req.locked or not o.minutes:
             continue
-        size = o.minutes + gap
         best = next(
             (
                 st
                 for st in o.starts
-                if floor[o.day] <= st <= at and not any(_overlaps((st, st + size), t) for t in taken[o.day])
+                if floor[o.day] <= st <= at
+                and not any(a.clashes(b) for a in _spans(settings, o, st, gap) for b in taken[o.day])
             ),
             at,
         )
         out[i] = best
         floor[o.day] = best + 1
-        taken[o.day].append((best, best + size))
+        taken[o.day] += _spans(settings, o, best, gap)
+    return out
+
+
+@dataclass(frozen=True)
+class _Span:
+    """Minutes of a day something takes: a session with its changeover, or a trip to or from ``building``."""
+
+    start: int
+    end: int
+    building: Facility | None = None
+    trip: bool = False
+
+    def clashes(self, other: _Span) -> bool:
+        """Two things that can't share time: a trip shares it only with its own building's sessions and trips."""
+        if not _overlaps((self.start, self.end), (other.start, other.end)):
+            return False
+        return not ((self.trip or other.trip) and self.building == other.building)
+
+
+def _spans(settings: Settings, o: _Option, st: int, gap: int) -> list[_Span]:
+    """A session at ``st`` with its changeover, and the trips there and back when its place takes travel."""
+    building = settings.building(o.place)
+    out = [_Span(st, st + o.minutes + gap, building)]
+    if trip := settings.travel_to(o.place):
+        out += [
+            _Span(st - trip, st, building, True),
+            _Span(st + o.minutes, st + o.minutes + gap + trip, building, True),
+        ]
     return out
 
 
@@ -2236,8 +2358,51 @@ def explain(
         if count[day] >= 3:
             notes.append(f"{DAY_NAMES[day]} has {count[day]} sessions.")
     notes += commute_notes(settings, schedule)
+    notes += travel_notes(settings, schedule)
     if settings.location is None and any(outdoors(p) for p in schedule.placements):
         notes.append(NO_TOWN)
+    return notes
+
+
+def trip_words(settings: Settings, before: Placement, after: Placement) -> str | None:
+    """ "15 min to the gym", "20 min home from the pool and 15 min to the gym": the travel between two sessions in a
+    window, one after the other, at places in different buildings; None when there is none."""
+    a, b = placement_place(settings, before), placement_place(settings, after)
+    if settings.building(a) == settings.building(b):
+        return None
+    parts = []
+    if back := settings.travel_to(a):
+        parts.append(f"{back} min home from the {FACILITY_LABELS[a].lower()}")
+    if there := settings.travel_to(b):
+        parts.append(f"{there} min to the {FACILITY_LABELS[b].lower()}")
+    return " and ".join(parts) or None
+
+
+def travel_notes(settings: Settings, schedule: Schedule) -> list[str]:
+    """Where the trip to or from a place sets a session's start: "Strength: full body on Tue at 7:25: 15 min to the
+    gym after the easy run." (`Settings.travel_minutes`)."""
+    if not settings.travels:
+        return []
+    gap = settings.changeover_minutes
+    notes = []
+    by_window: dict[tuple[int, str], list[Placement]] = defaultdict(list)
+    for p in schedule.placements:
+        if p.minutes and not p.away:
+            by_window[(p.day, p.window)].append(p)
+    for (day, _), placed in by_window.items():
+        placed.sort(key=lambda p: p.start)
+        for before, after in zip(placed, placed[1:], strict=False):
+            words = trip_words(settings, before, after)
+            if words is None:
+                continue
+            a, b = placement_place(settings, before), placement_place(settings, after)
+            need = gap + settings.travel_to(a) + settings.travel_to(b)
+            if minute_of(after.start) - (minute_of(before.start) + before.minutes) < need + GRID:
+                other = before.session.name[:1].lower() + before.session.name[1:]
+                notes.append(
+                    f"{after.session.name} on {DAY_NAMES[day]} at {format_clock(after.start)}: {words} after the"
+                    f" {other}."
+                )
     return notes
 
 

@@ -112,6 +112,7 @@ from .races import (
     total_kg,
 )
 from .routine import (
+    building_choices,
     commute_from_form,
     facilities_from_form,
     facility_rows,
@@ -119,6 +120,7 @@ from .routine import (
     home_hours_text,
     routine_from_form,
     routine_rows,
+    travel_from_form,
 )
 from .scheduler import (
     AWAY_NEEDS,
@@ -1202,6 +1204,7 @@ def create_app(
                 "months": MONTHS,
                 **sources_context(request, garmin_saved, garmin_error, health_token),
                 "facilities": facility_rows(settings),
+                "building_choices": building_choices(settings),
                 "editing_facility": edit,
                 # ?edit=<activity id> opens that other activity's form, as ?edit=pool opens a facility's.
                 "editing_activity": edit,
@@ -3055,7 +3058,15 @@ SETTING_SECTIONS = {
     "thresholds": ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m"),
     "strength": ("strength_sessions", "strength_split", "strength_fixed"),
     "routine": ("routine", "commute", "max_sessions_per_day", "changeover_minutes"),
-    "facilities": ("facilities", "home_trainer", "home_treadmill", "home_hours", "outdoor_ride_months"),
+    "facilities": (
+        "facilities",
+        "home_trainer",
+        "home_treadmill",
+        "home_hours",
+        "outdoor_ride_months",
+        "travel_minutes",
+        "same_building",
+    ),
     "other": ("activities",),
     "location": (
         "location",
@@ -3150,6 +3161,7 @@ def settings_from_form(
             **equipment_from_form(current, form),
             "facilities": facilities_from_form(current, form),
             "home_hours": home_hours_from_form(current, form),
+            **travel_from_form(current, form),
         }
 
     with form.section("other", loc=lambda loc: _activity_field(form, loc)):

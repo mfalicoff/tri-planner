@@ -224,6 +224,7 @@ STATES = [
     *[State("setup", f"step-{n}", "setup", f"/setup/{n}") for n in range(1, 8)],
     State("setup", "step-3-running", "setup-running", "/setup/3"),
     State("setup", "step-5-days", "setup-days", "/setup/5"),
+    State("setup", "step-5-travel", "setup-travel", "/setup/5"),
     State("setup", "step-6-sport", "setup-sport", "/setup/6"),
     State("setup", "summary", "setup", "/setup/summary", _passwords),
     State("sign-in", "default", "base", "/sign-in"),
