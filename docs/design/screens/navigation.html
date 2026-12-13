@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Navigation and structure · Tri Planner design</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  /* Five main tabs with Health; the build moves this into tokens.css. */
+  .tabs { grid-template-columns: repeat(5, 1fr); }
+  /* Settings is labelled on a phone too: the word next to the icon. */
+  .icon-button .label { display: inline; font-size: var(--text-sm); }
+
+  /* Settings: an index of grouped rows, each opening its own page. Desktop keeps a side menu. */
+  .settings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+  @media (min-width: 900px) {
+    .settings-layout { grid-template-columns: 240px minmax(0, 1fr); gap: var(--s6); align-items: start; }
+    .side-nav { position: sticky; top: 88px; }
+  }
+  @media (max-width: 899px) { .side-nav { display: none; } }
+  .side-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .side-nav a { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 var(--s3); border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; font-size: var(--text-sm); font-weight: 500; --icon: 16px; }
+  .side-nav a .i { color: var(--muted); }
+  .side-nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 650; }
+  .side-nav a[aria-current="page"] .i { color: var(--accent-ink); }
+  .side-nav .group { margin: var(--s4) 0 var(--s1) var(--s3); font-size: var(--text-label); font-weight: 600; color: var(--muted); }
+  .side-nav .group:first-child { margin-top: 0; }
+
+  .groups { display: grid; gap: var(--s5); }
+  @media (min-width: 900px) { .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+  .group-head { margin: 0 0 var(--s2) var(--s1); font-size: var(--text-label); font-weight: 600; color: var(--muted); }
+  .set-rows { list-style: none; margin: 0; padding: 0; }
+  .set-rows > li + li { border-top: 1px solid var(--line); }
+  .set-row { display: flex; align-items: center; gap: var(--s3); min-height: 64px; padding: var(--s3) var(--s4); color: var(--ink); text-decoration: none; }
+  .set-row .tile { flex: none; width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-2); color: var(--ink); --icon: 20px; }
+  .set-row .tile.c { background: color-mix(in srgb, var(--c) 15%, var(--surface)); color: var(--c-ink); }
+  .set-row .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .set-row .name { font-weight: 620; }
+  .set-row .value { font-size: var(--text-sm); color: var(--muted); }
+  .set-row .end { display: flex; align-items: center; gap: var(--s2); color: var(--muted); --icon: 18px; }
+  .set-row .row-badge { display: flex; margin-top: 4px; }
+  .set-row.danger .name { color: var(--bad); }
+  .set-row.quiet .name { color: var(--accent-ink); }
+
+  /* A section on its own page: back to Settings, the section, a sticky Save above the tabs on a phone. */
+  .sub-head { margin-bottom: var(--s4); }
+  .sub-head p { color: var(--muted); margin-top: var(--s1); }
+  .week-note { display: flex; gap: var(--s2); align-items: flex-start; font-size: var(--text-sm); color: var(--muted); --icon: 18px; }
+  .week-note .i { color: var(--accent-ink); margin-top: 1px; }
+  .win-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--s2); align-items: center; }
+  .win-row .input { min-width: 0; }
+  .win-row .to { color: var(--muted); font-size: var(--text-sm); }
+  /* In the app the bar is sticky above the tabs on a phone (position: sticky; bottom: var(--tabbar)); the design draws
+     it where it rests, at the end of the section, since a full-page render can't show a sticky bar in place. */
+  .save-bar { position: static; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: var(--s3);
+    margin: var(--s4) calc(-1 * var(--s4)) 0; padding: var(--s3) var(--s4); background: color-mix(in srgb, var(--surface) 94%, transparent); border-top: 1px solid var(--line); box-shadow: var(--shadow-float); }
+  .save-bar p { font-size: var(--text-sm); color: var(--muted); }
+  @media (min-width: 900px) { .save-bar { position: static; margin: var(--s4) 0 0; padding: var(--s4) 0 0; background: none; border-top: 1px solid var(--line); box-shadow: none; } }
+
+  /* Connections: one row per service, its state in words and a badge. */
+  .conn-sync { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+  .conn-sync td { padding: var(--s2) 0; border-top: 1px solid var(--line); }
+  .conn-sync tr:first-child td { border-top: 0; }
+  .conn-sync td:last-child { text-align: right; color: var(--muted); }
+
+  /* Tab order: numbered marks on the header, in the order focus moves. */
+  .mark-n { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tab .mark-n, .icon-button .mark-n, .brand .mark-n { position: absolute; top: 2px; right: 2px; }
+  .brand, .icon-button { position: relative; }
+  .brand .mark-n { right: auto; left: -8px; top: -8px; }
+  .icon-button .mark-n { top: -2px; right: -6px; }
+  .tab .mark-n { top: 4px; right: 10px; }
+  @media (min-width: 900px) { .tab .mark-n { top: -8px; right: -6px; } }
+  .focus-ring { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
+  .order { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+  .order li { display: flex; align-items: center; gap: var(--s3); }
+</style>
+</head>
+<body>
+
+<!-- ============ Settings index ============ -->
+<section class="state" data-state="settings-index" data-title="Settings: an index of groups, each row with its current value">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="#" aria-current="page"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Settings</h1>
+      <p>Changing a setting re-plans the weeks not done yet. Finished weeks stay as they were.</p>
+    </div>
+  </div>
+  <div class="settings-layout">
+    <nav class="side-nav" aria-label="Settings">
+      <ul>
+        <li><a href="#" aria-current="page"><i class="i i-menu"></i>Overview</a></li>
+        <li class="group">Your plan</li>
+        <li><a href="#"><i class="i i-race"></i>Race</a></li>
+        <li><a href="#"><i class="i i-clock"></i>Hours and sports</a></li>
+        <li><a href="#"><i class="i i-hard"></i>Thresholds and zones</a></li>
+        <li><a href="#"><i class="i i-strength"></i>Strength</a></li>
+        <li class="group">Your week</li>
+        <li><a href="#"><i class="i i-week"></i>Weekly routine</a></li>
+        <li><a href="#"><i class="i i-pool"></i>Facilities and equipment</a></li>
+        <li><a href="#"><i class="i i-other"></i>Other activities</a></li>
+        <li class="group">Connections</li>
+        <li><a href="#"><i class="i i-link"></i>Connections</a></li>
+        <li class="group">You and the app</li>
+        <li><a href="#"><i class="i i-pin"></i>Location and units</a></li>
+        <li><a href="#"><i class="i i-file"></i>Rules, export, setup</a></li>
+      </ul>
+    </nav>
+    <div class="groups">
+      <section aria-labelledby="g-plan">
+        <h2 class="group-head" id="g-plan">Your plan</h2>
+        <ul class="card flush set-rows">
+          <li><a class="set-row" href="#"><span class="tile s-race c"><i class="i i-race"></i></span><span class="body"><span class="name">Race</span><span class="value">Lakeshore 70.3 · June 13, 2027 · goal 5:45</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          <li><a class="set-row" href="#"><span class="tile"><i class="i i-clock"></i></span><span class="body"><span class="name">Hours and sports</span><span class="value">10–15 h a week · weaker: swim, bike</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          <li><a class="set-row" href="#"><span class="tile"><i class="i i-hard"></i></span><span class="body"><span class="name">Thresholds and zones</span><span class="value">FTP 245 W · run 4:45 /km · CSS 1:52 /100 m</span><span class="row-badge"><span class="badge badge-key">New from tests</span></span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          <li><a class="set-row" href="#"><span class="tile s-strength c"><i class="i i-strength"></i></span><span class="body"><span class="name">Strength</span><span class="value">2 a week · full body</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+        </ul>
+      </section>
+      <section aria-labelledby="g-week">
+        <h2 class="group-head" id="g-week">Your week</h2>
+        <ul class="card flush set-rows">
+          <li><a class="set-row" href="#"><span class="tile"><i class="i i-week"></i></span><span class="body"><span class="name">Weekly routine</span><span class="value">Weekdays 5:45–8:30, 17:30–21:00 · weekends 7:00–12:00, 16:00–20:00 · Friday differs</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          <li><a class="set-row" href="#"><span class="tile s-swim c"><i class="i i-pool"></i></span><span class="body"><span class="name">Facilities and equipment</span><span class="value">Pool, gym, track · trainer and treadmill at home</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          <li><a class="set-row" href="#"><span class="tile s-other c"><i class="i i-other"></i></span><span class="body"><span class="name">Other activities</span><span class="value">Hockey game Tue · hockey practice Thu</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+        </ul>
+      </section>
+      <section aria-labelledby="g-conn">
+        <h2 class="group-head" id="g-conn">Connections</h2>
+        <ul class="card flush set-rows">
+          <li><a class="set-row" href="#"><span class="tile"><i class="i i-link"></i></span><span class="body"><span class="name">Garmin, watch, calendar and imports</span><span class="value">Garmin connected · workouts on the watch · calendar off · synced 7:00</span><span class="row-badge"><span class="badge badge-good"><i class="i i-check"></i>Working</span></span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+        </ul>
+      </section>
+      <section aria-labelledby="g-app">
+        <h2 class="group-head" id="g-app">You and the app</h2>
+        <ul class="card flush set-rows">
+          <li><a class="set-row" href="#"><span class="tile"><i class="i i-pin"></i></span><span class="body"><span class="name">Location and units</span><span class="value">Springfield · km, °C, kg · America/Toronto</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          <li><a class="set-row" href="#"><span class="tile"><i class="i i-file"></i></span><span class="body"><span class="name">Rules, export, setup</span><span class="value">Rules as suggested · export or delete your data · run setup again</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          <li><a class="set-row quiet" href="sign-in.html"><span class="tile"><i class="i i-lock"></i></span><span class="body"><span class="name">Sign out</span></span></a></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<!-- ============ One section on its own page ============ -->
+<section class="state" data-state="settings-page" data-title="A section on its own page: Weekly routine, with a sticky Save">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="#" aria-current="page"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="settings-layout">
+    <nav class="side-nav" aria-label="Settings">
+      <ul>
+        <li><a href="#"><i class="i i-menu"></i>Overview</a></li>
+        <li class="group">Your plan</li>
+        <li><a href="#"><i class="i i-race"></i>Race</a></li>
+        <li><a href="#"><i class="i i-clock"></i>Hours and sports</a></li>
+        <li><a href="#"><i class="i i-hard"></i>Thresholds and zones</a></li>
+        <li><a href="#"><i class="i i-strength"></i>Strength</a></li>
+        <li class="group">Your week</li>
+        <li><a href="#" aria-current="page"><i class="i i-week"></i>Weekly routine</a></li>
+        <li><a href="#"><i class="i i-pool"></i>Facilities and equipment</a></li>
+        <li><a href="#"><i class="i i-other"></i>Other activities</a></li>
+        <li class="group">Connections</li>
+        <li><a href="#"><i class="i i-link"></i>Connections</a></li>
+        <li class="group">You and the app</li>
+        <li><a href="#"><i class="i i-pin"></i>Location and units</a></li>
+        <li><a href="#"><i class="i i-file"></i>Rules, export, setup</a></li>
+      </ul>
+    </nav>
+    <div>
+      <a class="back" href="#"><i class="i i-chevron-left"></i>Settings</a>
+      <div class="sub-head">
+        <h1>Weekly routine</h1>
+        <p>When you're free to train in a usual week. The plan puts sessions inside these windows.</p>
+      </div>
+      <div class="stack">
+        <div class="banner banner-info"><i class="i i-info"></i><div class="banner-body"><p>This is your usual week. To change one week only, use a day's … menu on the <a href="week.html">Week page</a>.</p></div></div>
+        <section class="card" aria-labelledby="wr-h">
+          <div class="card-head"><h2 id="wr-h">Windows</h2><span class="small muted">Weekdays and weekends</span></div>
+          <div class="stack" style="--gap: var(--s3)">
+            <h4>Weekdays, Monday to Friday</h4>
+            <div class="win-row"><span class="strong small">Morning</span><input class="input" value="5:45"><span class="to">to</span><input class="input" value="8:30"></div>
+            <div class="win-row"><span class="strong small">Evening</span><input class="input" value="17:30"><span class="to">to</span><input class="input" value="21:00"></div>
+            <h4 style="margin-top: var(--s2)">Weekends</h4>
+            <div class="win-row"><span class="strong small">Morning</span><input class="input" value="7:00"><span class="to">to</span><input class="input" value="12:00"></div>
+            <div class="win-row"><span class="strong small">Evening</span><input class="input" value="16:00"><span class="to">to</span><input class="input" value="20:00"></div>
+            <a class="btn btn-quiet" href="#" style="align-self: flex-start"><i class="i i-plus"></i>Add a window</a>
+          </div>
+        </section>
+        <section class="card flush" aria-labelledby="wr-more">
+          <h2 class="sr-only" id="wr-more">More of your routine</h2>
+          <ul class="set-rows">
+            <li><a class="set-row" href="#"><span class="body"><span class="name">Days that differ</span><span class="value">Friday: morning 5:45–7:00 only</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+            <li><a class="set-row" href="#"><span class="body"><span class="name">Commute</span><span class="value">None yet · run or ride to work</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+            <li><a class="set-row" href="#"><span class="body"><span class="name">Most sessions in a day</span><span class="value">3 · changeover 10 min</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          </ul>
+        </section>
+      </div>
+      <div class="save-bar">
+        <p>Saving re-plans the weeks not done yet.</p>
+        <button class="btn btn-primary">Save</button>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<!-- ============ Connections ============ -->
+<section class="state" data-state="settings-connections" data-title="Connections: every outside service and its sync in one place">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="#" aria-current="page"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="settings-layout">
+    <nav class="side-nav" aria-label="Settings">
+      <ul>
+        <li><a href="#"><i class="i i-menu"></i>Overview</a></li>
+        <li class="group">Your plan</li>
+        <li><a href="#"><i class="i i-race"></i>Race</a></li>
+        <li><a href="#"><i class="i i-clock"></i>Hours and sports</a></li>
+        <li><a href="#"><i class="i i-hard"></i>Thresholds and zones</a></li>
+        <li><a href="#"><i class="i i-strength"></i>Strength</a></li>
+        <li class="group">Your week</li>
+        <li><a href="#"><i class="i i-week"></i>Weekly routine</a></li>
+        <li><a href="#"><i class="i i-pool"></i>Facilities and equipment</a></li>
+        <li><a href="#"><i class="i i-other"></i>Other activities</a></li>
+        <li class="group">Connections</li>
+        <li><a href="#" aria-current="page"><i class="i i-link"></i>Connections</a></li>
+        <li class="group">You and the app</li>
+        <li><a href="#"><i class="i i-pin"></i>Location and units</a></li>
+        <li><a href="#"><i class="i i-file"></i>Rules, export, setup</a></li>
+      </ul>
+    </nav>
+    <div>
+      <a class="back" href="#"><i class="i i-chevron-left"></i>Settings</a>
+      <div class="sub-head">
+        <h1>Connections</h1>
+        <p>All optional: the plan works without any of them. Each opens its own page with its key, its states and Disconnect.</p>
+      </div>
+      <div class="stack" style="--gap: var(--s5)">
+        <section aria-labelledby="c-in">
+          <h2 class="group-head" id="c-in">Data coming in</h2>
+          <ul class="card flush set-rows">
+            <li><a class="set-row" href="#"><span class="tile"><i class="i i-watch"></i></span><span class="body"><span class="name">Garmin</span><span class="value">Activities, HRV, sleep and more · key ends in 7c2a · expires Nov 20, 2027</span><span class="row-badge"><span class="badge badge-good"><i class="i i-check"></i>Connected</span></span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+            <li><a class="set-row" href="#"><span class="tile"><i class="i i-heart"></i></span><span class="body"><span class="name">Apple Health</span><span class="value">Through Health Auto Export · last data 7:10</span><span class="row-badge"><span class="badge badge-good"><i class="i i-check"></i>Receiving</span></span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+            <li><a class="set-row" href="#"><span class="tile"><i class="i i-upload"></i></span><span class="body"><span class="name">MacroFactor</span><span class="value">Last import Feb 21 · 28 days and 9 workouts</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+            <li><a class="set-row" href="#"><span class="tile"><i class="i i-cloud"></i></span><span class="body"><span class="name">Weather</span><span class="value">Open-Meteo for Springfield · updated 6:00</span><span class="row-badge"><span class="badge badge-good"><i class="i i-check"></i>Working</span></span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          </ul>
+        </section>
+        <section aria-labelledby="c-out">
+          <h2 class="group-head" id="c-out">The plan going out</h2>
+          <ul class="card flush set-rows">
+            <li><a class="set-row" href="#"><span class="tile"><i class="i i-send"></i></span><span class="body"><span class="name">Workouts on the watch</span><span class="value">Through intervals.icu · 8 workouts for Feb 23 to Mar 1 · sent 6:00</span><span class="row-badge"><span class="badge badge-good"><i class="i i-check"></i>Sending</span></span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+            <li><a class="set-row" href="#"><span class="tile"><i class="i i-week"></i></span><span class="body"><span class="name">Calendar</span><span class="value">A private link for Apple Calendar · off</span><span class="row-badge"><span class="badge badge-outline">Off</span></span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          </ul>
+        </section>
+        <section aria-labelledby="c-sync">
+          <h2 class="group-head" id="c-sync">Sync status</h2>
+          <div class="card">
+            <table class="conn-sync">
+              <tbody>
+                <tr><td><span class="strong">Garmin sync</span></td><td><span class="status status-done"><i class="i i-check"></i>7:00</span> · next 8:00</td></tr>
+                <tr><td><span class="strong">Send workouts</span></td><td><span class="status status-done"><i class="i i-check"></i>6:00</span> · next 6:00 tomorrow</td></tr>
+                <tr><td><span class="strong">Forecast</span></td><td><span class="status status-done"><i class="i i-check"></i>6:00</span> · next 9:00</td></tr>
+                <tr><td><span class="strong">Evening re-plan</span></td><td><span class="status status-done"><i class="i i-check"></i>yesterday 18:00</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<!-- ============ You and the app ============ -->
+<section class="state" data-state="settings-app" data-title="Rules, export and setup: the app's own settings, sign out last">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="#" aria-current="page"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="settings-layout">
+    <nav class="side-nav" aria-label="Settings">
+      <ul>
+        <li><a href="#"><i class="i i-menu"></i>Overview</a></li>
+        <li class="group">Your plan</li>
+        <li><a href="#"><i class="i i-race"></i>Race</a></li>
+        <li><a href="#"><i class="i i-clock"></i>Hours and sports</a></li>
+        <li><a href="#"><i class="i i-hard"></i>Thresholds and zones</a></li>
+        <li><a href="#"><i class="i i-strength"></i>Strength</a></li>
+        <li class="group">Your week</li>
+        <li><a href="#"><i class="i i-week"></i>Weekly routine</a></li>
+        <li><a href="#"><i class="i i-pool"></i>Facilities and equipment</a></li>
+        <li><a href="#"><i class="i i-other"></i>Other activities</a></li>
+        <li class="group">Connections</li>
+        <li><a href="#"><i class="i i-link"></i>Connections</a></li>
+        <li class="group">You and the app</li>
+        <li><a href="#"><i class="i i-pin"></i>Location and units</a></li>
+        <li><a href="#" aria-current="page"><i class="i i-file"></i>Rules, export, setup</a></li>
+      </ul>
+    </nav>
+    <div>
+      <a class="back" href="#"><i class="i i-chevron-left"></i>Settings</a>
+      <div class="sub-head">
+        <h1>Rules, export, setup</h1>
+        <p>How the plan weighs its rules, your data, and starting again.</p>
+      </div>
+      <div class="stack" style="--gap: var(--s5)">
+        <section aria-labelledby="a-rules">
+          <h2 class="group-head" id="a-rules">Rules</h2>
+          <ul class="card flush set-rows">
+            <li><a class="set-row" href="#"><span class="body"><span class="name">Scheduling penalties <span class="badge">Advanced</span></span><span class="value">As suggested · 17 rules</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+            <li><a class="set-row" href="#"><span class="body"><span class="name">Weather limits</span><span class="value">Indoors below −10 °C feels like, above 32 °C, in thunderstorms</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+            <li><a class="set-row" href="#"><span class="body"><span class="name">When the plan adapts</span><span class="value">Missed key sessions, readiness, fatigue, ramp, fuelling</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          </ul>
+        </section>
+        <section aria-labelledby="a-data">
+          <h2 class="group-head" id="a-data">Your data</h2>
+          <ul class="card flush set-rows">
+            <li><a class="set-row" href="#"><span class="tile"><i class="i i-download"></i></span><span class="body"><span class="name">Download everything</span><span class="value">One JSON file: settings, plans, activities, daily health and nutrition</span></span></a></li>
+            <li><a class="set-row danger" href="#"><span class="tile"><i class="i i-trash"></i></span><span class="body"><span class="name">Delete synced data</span><span class="value">Activities, health and nutrition. Keeps your plan and settings.</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+            <li><a class="set-row danger" href="#"><span class="tile"><i class="i i-trash"></i></span><span class="body"><span class="name">Reset this instance</span><span class="value">Deletes everything and starts setup again</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+          </ul>
+        </section>
+        <section aria-labelledby="a-app">
+          <h2 class="group-head" id="a-app">The app</h2>
+          <ul class="card flush set-rows">
+            <li><a class="set-row" href="setup.html"><span class="tile"><i class="i i-refresh"></i></span><span class="body"><span class="name">Run setup again</span><span class="value">The seven steps, filled in with what you have now</span></span><span class="end"><i class="i i-chevron-right"></i></span></a></li>
+            <li><a class="set-row quiet" href="sign-in.html"><span class="tile"><i class="i i-lock"></i></span><span class="body"><span class="name">Sign out</span><span class="value">On this browser</span></span></a></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<!-- ============ The header and its Tab order ============ -->
+<section class="state" data-state="tab-order" data-title="The app's top level and its Tab order: the main tabs first, then Settings">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="mark-n" aria-hidden="true">1</span><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html"><span class="mark-n" aria-hidden="true">7</span><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab focus-ring" href="today.html" aria-current="page"><span class="mark-n" aria-hidden="true">2</span><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><span class="mark-n" aria-hidden="true">3</span><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><span class="mark-n" aria-hidden="true">4</span><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><span class="mark-n" aria-hidden="true">5</span><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><span class="mark-n" aria-hidden="true">6</span><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="page-head"><div><h1>Where things are</h1><p>Focus moves through the brand, the five main tabs, then Settings, then the page, on a phone and on a desktop. Skip to content comes first, as now.</p></div></div>
+  <div class="grid grid-2">
+    <section class="card" aria-labelledby="to-h">
+      <div class="card-head"><h2 id="to-h">Tab order</h2></div>
+      <ol class="order">
+        <li><span class="mark-n">1</span>Tri Planner: opens Today</li>
+        <li><span class="mark-n">2</span>Today: what to do today and how</li>
+        <li><span class="mark-n">3</span>Week: the week, and arranging it</li>
+        <li><span class="mark-n">4</span>Season: the plan, progress and the race estimate</li>
+        <li><span class="mark-n">5</span>Nutrition: fuelling and energy balance</li>
+        <li><span class="mark-n">6</span>Health: what the watch recorded</li>
+        <li><span class="mark-n">7</span>Settings: the plan's inputs and connections</li>
+      </ol>
+    </section>
+    <section class="card" aria-labelledby="tl-h">
+      <div class="card-head"><h2 id="tl-h">On a phone and a desktop</h2></div>
+      <ul class="rows">
+        <li><span>Phone: the tabs at the bottom, in thumb reach; Settings named in the header</span></li>
+        <li><span>Desktop: one bar, the brand, the tabs in the middle, Settings on the right</span></li>
+        <li><span>Setup and sign-in: no navigation</span></li>
+      </ul>
+    </section>
+  </div>
+</main>
+</div>
+</section>
+
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
+</body>
+</html>
