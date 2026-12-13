@@ -27,13 +27,25 @@ Renders are named `renders/<screen>/<state>-<phone|desktop>-<light|dark>.png`, a
 
 [`tokens.css`](tokens.css) holds the tokens and the components, and becomes the app's stylesheet when the screens are built. Light and dark follow the system setting.
 
+The **visual style of December 2026** ([the UX audit](../ux/audit-2026-12.md), "The look") is in `tokens.css`, and so in the app, which serves the same file:
+
+- **Surfaces in three levels.** The page (`--bg`, a cooler grey so white lifts off it); flat groups inside a card (rows and dividers; the week grid's windows are `--surface-2` wells, not dashed boxes); raised cards and session cards (`--shadow-raised`, `--shadow`, no border, 20 px and 14 px radius); floating sheets and menus (`--shadow-float`). Dark mode uses hairline borders (`--card-border`) instead of shadows. The one thing a page is about gets an accent ring (`.hero`; on Today and the phone week, the session marked Next).
+- **Type roles.** Page title 28 px on phone and 32 px on desktop (750, tight tracking); section and card headings 19 px; a card's own title and a session's 17 px; body 16 px; meta 14 px; labels 13 px in sentence case (`--text-label`: field labels, stat labels, table heads, `h4`), never small capitals; figures 24 px, with tabular numbers. A card's note wraps under its title when the two don't fit on one line.
+- **Sport colour carries meaning.** Tinted sport tiles; an inset, rounded sport bar on each session card and week-grid card instead of a bar along its edge; the sport split bar's labels in `--on-sport` (a dark ink) on the sport fills, 5:1 or better in both appearances (`tests/test_design.py` checks the pairs).
+- **Buttons.** Primary: the accent, one per view. Secondary: a filled neutral (`--surface-2`) without a border, so rows of Undo, Remove and Restore don't outweigh what they act on. Quiet: accent text. Danger: the bad tint. 12 px radius.
+- **Badges.** Hard is a bolt and the word in ink on a neutral tint, beside the filled sport tile, rather than a black pill; Key keeps the accent star; Moderate an outline.
+- **Banners** have half the tint and no border, so a note about yesterday doesn't outweigh today's session.
+- **Phone tabs** put the current tab's icon on an accent pill.
+- **Number fields** have no spin buttons in any engine (Firefox and WebKit draw them by default); a stepper is drawn where stepping helps.
+- **Every engine.** The style uses nothing Chromium, Firefox and WebKit don't all draw: `color-mix()`, `:has()` (Safari 15.4, Firefox 121) and plain shadows.
+
 - **One accent colour** (indigo) for links, primary buttons, the current tab and today. Nothing else uses it.
 - **Sport colours**: swim cyan, bike orange, run green, strength slate, other activities pink. Each has a fill token (`--bike`) for bars, dots and icons and an ink token (`--bike-ink`) for text. A brick is bike over run on the card's edge.
-- **Hard sessions are marked by more than colour**: a black "Hard" badge with a bolt, and a filled sport icon. Moderate gets an outlined "Moderate" badge; easy gets nothing. **Key** sessions get a star badge.
+- **Hard sessions are marked by more than colour**: a "Hard" badge with a bolt (ink on a neutral tint), and a filled sport icon. Moderate gets an outlined "Moderate" badge; easy gets nothing. **Key** sessions get a star badge.
 - **Session states**: done is a check and the actual time; partly done is a half-circle and "35 of 60 min"; missed is a cross, a struck-through title and a dashed card; a session the app changed has an accent outline and a line saying why, with Undo.
 - **On the watch**: a small watch icon on swim, bike and run sessions; accent when the workout is on the watch, red when sending failed, grey when not sent yet.
 - **Readiness**: a green, yellow or red light with an icon and a sentence, never colour alone, and the signals behind it.
-- **Type**: Inter (OFL, [`fonts/`](fonts/)), 12 to 36 px, tabular numbers for figures. **Spacing**: 4 px steps. **Tap targets**: at least 44 px on phone.
+- **Type**: Inter (OFL, [`fonts/`](fonts/)), 12 to 32 px in the roles above, tabular numbers for figures. **Spacing**: 4 px steps. **Tap targets**: at least 44 px on phone.
 - **Contrast**: every text colour meets WCAG AA (4.5:1) on the surfaces it is used on, in both appearances; `tests/test_design.py` checks the token pairs.
 - **Navigation**: phone has bottom tabs (Today, Week, Season, Nutrition, Health) and Settings in the header on every screen; desktop has the same tabs in the top bar, with Settings on the right. Setup and sign-in have no navigation. The fifth column of the phone tabs is set in each screen's own styles, and in the app's `static/app.css`: moving it into `tokens.css` means redrawing every render.
 

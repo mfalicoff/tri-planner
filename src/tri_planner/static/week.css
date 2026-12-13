@@ -20,7 +20,7 @@ table.week-grid thead th.today { background: var(--accent-soft); color: var(--ac
 table.week-grid thead th.today > span:first-child { color: var(--accent-ink); }
 table.week-grid thead th:first-child { width: 92px; }
 table.week-grid th.slot { padding-top: var(--s2); vertical-align: top; text-align: left; font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
-table.week-grid td { vertical-align: top; height: 112px; padding: 0; border: 1px dashed var(--line); border-radius: var(--radius); }
+table.week-grid td { vertical-align: top; height: 112px; padding: 0; border: 0; border-radius: var(--radius); }
 table.week-grid th .readiness-row { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--text-xs); color: var(--muted); }
 table.week-grid th .wx { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 4px; font-size: var(--text-xs); color: var(--muted); --icon: 16px; }
 table.week-grid th .wx .i { color: var(--ink); }
@@ -29,20 +29,20 @@ table.week-grid th .changed-tag { display: flex; justify-content: center; align-
 
 /* A window: its own times on top, then what is in it in time order, each with its start time */
 table.week-grid td.none { border-color: transparent; }
-.cell { min-height: max(112px, 100%); display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--radius); }
-.cell.past { background: color-mix(in srgb, var(--surface-2) 50%, transparent); }
+.cell { min-height: max(112px, 100%); display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--radius); background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+.cell.past { background: color-mix(in srgb, var(--surface-2) 40%, transparent); }
 .cell .win-time { padding: 0 4px; font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .cell .free { margin: auto 0; padding: 0 4px; font-size: var(--text-xs); color: var(--muted); text-align: center; }
-.cell.none { align-items: center; justify-content: center; text-align: center; padding: var(--s2); font-size: var(--text-xs); color: var(--muted); }
+.cell.none { background: none; align-items: center; justify-content: center; text-align: center; padding: var(--s2); font-size: var(--text-xs); color: var(--muted); }
 .cell .blocked { flex: 1; display: flex; align-items: center; gap: 4px; padding: var(--s2); font-size: var(--text-xs); color: var(--muted); border: 1px dashed var(--line-strong); border-radius: var(--radius); background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 10%, transparent) 6px 12px); --icon: 14px; }
 .cell .blocked.part { flex: none; }
 .mini .when { font-size: var(--text-xs); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink); }
 .mini {
   position: relative; flex: none; display: flex; flex-direction: column; gap: 3px;
-  padding: 8px 8px 8px 11px; border-radius: var(--radius);
-  background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: var(--text-sm);
+  padding: 8px 8px 8px 14px; border-radius: 10px; box-shadow: var(--shadow);
+  background: var(--surface); border: 1px solid var(--card-border); color: var(--ink); text-decoration: none; font-size: var(--text-sm);
 }
-.mini::before { content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 5px; border-radius: var(--radius) 0 0 var(--radius); background: var(--c); }
+.mini::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--c); }
 .mini.s-brick::before { background: linear-gradient(var(--bike) 0 50%, var(--run) 50%); }
 .mini .t { font-weight: 650; line-height: 1.2; }
 .mini .m { color: var(--muted); font-size: var(--text-xs); display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; --icon: 14px; }
@@ -50,8 +50,8 @@ table.week-grid td.none { border-color: transparent; }
 .mini .icons { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; }
 .mini .badge { height: 20px; padding: 0 6px; font-size: 11px; --icon: 12px; }
 .mini .status { flex-wrap: wrap; row-gap: 0; font-size: var(--text-xs); --icon: 14px; }
-.mini.is-done { background: color-mix(in srgb, var(--good) 6%, var(--surface)); }
-.mini.is-missed { border-style: dashed; border-color: var(--line-strong); background: var(--surface-2); }
+.mini.is-done { background: color-mix(in srgb, var(--good) 6%, var(--surface)); border-color: var(--line); box-shadow: none; }
+.mini.is-missed { border-style: dashed; border-color: var(--line-strong); background: var(--surface-2); box-shadow: none; }
 .mini.is-missed .t { text-decoration: line-through; text-decoration-color: var(--muted); }
 .mini.is-changed { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -1px; }
 .mini.unplanned { border-style: dashed; }

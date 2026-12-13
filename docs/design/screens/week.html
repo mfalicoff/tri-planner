@@ -26,17 +26,17 @@
   .wgrid .slothead { padding-top: var(--s2); font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
   .wgrid .slothead span { display: block; font-weight: 400; font-size: var(--text-xs); }
   /* A window: its own times on top, then its sessions in order, each with a start time */
-  .cell { min-height: 112px; border: 1px dashed var(--line); border-radius: var(--radius); display: flex; flex-direction: column; gap: 4px; padding: 4px; }
-  .cell.past { background: color-mix(in srgb, var(--surface-2) 50%, transparent); }
+  .cell { min-height: 112px; border-radius: var(--radius); display: flex; flex-direction: column; gap: 4px; padding: 4px; background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+  .cell.past { background: color-mix(in srgb, var(--surface-2) 40%, transparent); }
   .cell .win-time { padding: 0 4px; font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
   .cell .free { margin: auto 0; padding: 0 4px; font-size: var(--text-xs); color: var(--muted); text-align: center; }
-  .cell.none { border-color: transparent; background: none; align-items: center; justify-content: center; text-align: center; padding: var(--s2); font-size: var(--text-xs); color: var(--muted); }
+  .cell.none { background: none; align-items: center; justify-content: center; text-align: center; padding: var(--s2); font-size: var(--text-xs); color: var(--muted); }
   .mini {
     position: relative; flex: none; display: flex; flex-direction: column; gap: 3px;
-    padding: 8px 8px 8px 11px; border-radius: var(--radius);
-    background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: var(--text-sm);
+    padding: 8px 8px 8px 14px; border-radius: 10px; box-shadow: var(--shadow);
+    background: var(--surface); border: 1px solid var(--card-border); color: var(--ink); text-decoration: none; font-size: var(--text-sm);
   }
-  .mini::before { content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 5px; border-radius: var(--radius) 0 0 var(--radius); background: var(--c); }
+  .mini::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--c); }
   .mini .when { font-size: var(--text-xs); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink); }
   .mini .t { font-weight: 650; line-height: 1.2; }
   .mini .m { color: var(--muted); font-size: var(--text-xs); display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; --icon: 14px; }
@@ -44,8 +44,8 @@
   .mini .icons { display: flex; gap: 4px; flex-wrap: wrap; margin-top: auto; }
   .mini .badge { height: 20px; padding: 0 6px; font-size: 11px; --icon: 12px; }
   .mini.is-hard { border-width: 1px; }
-  .mini.is-done { background: color-mix(in srgb, var(--good) 6%, var(--surface)); }
-  .mini.is-missed { border-style: dashed; border-color: var(--line-strong); background: var(--surface-2); }
+  .mini.is-done { background: color-mix(in srgb, var(--good) 6%, var(--surface)); border-color: var(--line); box-shadow: none; }
+  .mini.is-missed { border-style: dashed; border-color: var(--line-strong); background: var(--surface-2); box-shadow: none; }
   .mini.is-missed .t { text-decoration: line-through; text-decoration-color: var(--muted); }
   .mini.is-changed { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -1px; }
   .mini.event { background: color-mix(in srgb, var(--other) 8%, var(--surface)); }

@@ -33,6 +33,10 @@ TEXT_PAIRS = [
     ("surface", "ink"),
     ("ink", "warn-soft"),
     ("ink", "bad-soft"),
+    # The sport split bar's labels on the sport fills.
+    ("on-sport", "swim"),
+    ("on-sport", "bike"),
+    ("on-sport", "run"),
 ]
 
 
