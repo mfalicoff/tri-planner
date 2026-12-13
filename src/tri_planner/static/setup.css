@@ -59,6 +59,7 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .stepper > input.value::-webkit-inner-spin-button, .stepper > input.value::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .input-group > label.input-group { flex: none; }
 .facility .input-group .input { flex: 1; min-width: 0; }
+.facility .input-group .input.short { flex: none; width: 7.5em; }
 .facility-hours { display: flex; flex-direction: column; gap: var(--s2); }
 .facility:has(input.switch:not(:checked)) .facility-hours { display: none; }
 .at-home { margin-top: var(--s2); }
@@ -114,7 +115,7 @@ details.activity[open]::details-content { display: flex; flex-direction: column;
   .win-row .input.time { width: 4.5em; }
   .win-row .error { flex-basis: 100%; }
   /* Step 2's hours range ("12 to 15 hours") fits 320 px, a phone at 200%. */
-  .input-group .input.short { width: 5em; }
+  .input-group .input.short, .facility .input-group .input.short { width: 5em; }
   .input-group .unit { white-space: normal; }
   .phase-preview { flex-wrap: wrap; }
   .phase-preview > span { flex: 1 1 auto !important; }
