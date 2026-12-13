@@ -3,6 +3,7 @@ goes after a Settings save."""
 
 import pytest
 from conftest import MONDAY
+from playwright.sync_api import expect
 from test_flows import slow
 
 pytestmark = pytest.mark.devices("desktop")
@@ -33,7 +34,8 @@ def test_week_menus_work_with_the_arrow_keys_and_escape(target, page, shared, me
     summary.focus()
     assert summary.get_attribute("aria-haspopup") == "menu"
     page.keyboard.press("ArrowDown")
-    assert details.evaluate("d => d.open") and summary.get_attribute("aria-expanded") == "true"
+    # aria-expanded follows the menu's toggle event, which comes a moment after it opens or closes.
+    expect(summary).to_have_attribute("aria-expanded", "true")
     assert focused() == names[0]
     page.keyboard.press("ArrowDown")
     assert focused() == names[1]
@@ -46,7 +48,8 @@ def test_week_menus_work_with_the_arrow_keys_and_escape(target, page, shared, me
     page.keyboard.press("Home")
     assert focused() == names[0]
     page.keyboard.press("Escape")
-    assert not details.evaluate("d => d.open") and summary.get_attribute("aria-expanded") == "false"
+    assert not details.evaluate("d => d.open")
+    expect(summary).to_have_attribute("aria-expanded", "false")
     assert active(page, "a.tagName") == "SUMMARY" and summary.evaluate(f"s => s === {ACTIVE}")
     # ArrowUp opens it on its last item.
     page.keyboard.press("ArrowUp")
