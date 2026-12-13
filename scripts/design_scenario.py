@@ -120,6 +120,9 @@ SCENARIOS: dict[str, Scenario] = {
     # (Week, draft, apply and discard); and a third move the draft couldn't keep (not-kept).
     "draft": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "not-kept": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date with the phone's draft: the sweet-spot intervals moved to Sunday evening (Week on a phone,
+    # draft and draft-review).
+    "draft-phone": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Saturday the 27th, the long ride.
     "long-day": Scenario(_at(date(2027, 2, 27), 7, 0)),
     # Monday, March 8: week 15, two hockey tournaments and an away weekend.
@@ -1500,6 +1503,12 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         # solved the same way every run, the page says the same every run.
         with _one_worker():
             _draft(store, today, variant)
+    if variant == "draft-phone":
+        from tri_planner import draft
+
+        week = next(w for w in season(store.settings()) if w.start == WEEK_13)
+        with _one_worker():
+            draft.move(store, week, today, "s:bike-2", 6, "Evening", 0)
     if variant in COMMUTE_VARIANTS:
         # Set last, so the weeks before 13 and their history stay as the other mockups draw them.
         store.save_settings(store.settings().model_copy(update={"commute": COMMUTE}))

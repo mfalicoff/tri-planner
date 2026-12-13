@@ -34,6 +34,7 @@ from . import (
     send_workouts,
     threshold_tests,
     weather,
+    week_phone,
 )
 from . import auth as signin
 from . import draft as drafts
@@ -570,13 +571,6 @@ def create_app(
         forecast = weather.current_forecast(store, settings, runner.now())
         planned = not (is_past(week, today()) and store.schedule(monday) is None)
 
-        def placement_forecast(p: Placement):
-            """The phone week's forecast line for an outdoor run or ride still ahead, for its own hours."""
-            d = monday + timedelta(days=p.day)
-            if p.indoor or p.session.sport not in today_page.OUTDOOR_SPORTS or d < today():
-                return None
-            return weather.session_forecast(settings, forecast, d, p.span, today())
-
         draft_context = draft_page(settings, week, schedule, edits, windows, actuals, params) if planned else {}
         response = templates.TemplateResponse(
             request,
@@ -654,7 +648,6 @@ def create_app(
                     (today() - monday).days,
                     today_page.minute_now(settings, today(), runner.now(), athlete_zone(store, runner.now())),
                 ),
-                "session_forecast": lambda p: placement_forecast(p),
                 "day_title": today_page.day_label,
                 "week_dates": week_dates(dates[0], dates[6], today().year),
                 "this_week": monday_of(today()),
@@ -667,7 +660,15 @@ def create_app(
                 "movable": set(),
                 "activity_keys": {},
                 "confirm": None,
-                "phone_view": None,
+                "acting": None,
+                "reviewing": False,
+                "draft_days": None,
+                # The phone's head and day strip (docs/design/screens/week-phone.html).
+                "strip": week_phone.strip(schedule, actuals, dates, today(), first_open),
+                "hours_bar": week_phone.hours_bar(schedule, actuals, sport_minutes(schedule)),
+                "fold": lambda d: week_phone.fold(schedule, actuals, d),
+                "day_ids": week_phone.DAY_IDS,
+                "draft_free": lambda d, name: False,
                 "not_saved": rejected.message if rejected and not (rejected.field and rejected.forms) else None,
                 "notice": WEEK_NOTICES.get(params.get("notice", "")),
                 # A finished week is a record: no Undo, Remove or day edits on it (`open_week_of`).
@@ -725,7 +726,17 @@ def create_app(
             out["draft"] = view
             confirm = params.get("confirm")
             out["confirm"] = confirm if confirm in ("apply", "discard") else None
-            out["phone_view"] = "week" if params.get("view") == "week" else "draft"
+            # The phone lists the days the draft changes (all those still to come while it changes none), with its
+            # day strip, and Review opens what it changes in a sheet.
+            shown = week_phone.changed_days(schedule, draft_schedule, view["ghosts"], first_open)
+            out["draft_days"] = shown or list(range(first_open, 7))
+            out["reviewing"] = params.get("review") == "1"
+            # A window the move emptied: "Evening · free in the draft".
+            out["draft_free"] = lambda d, name: any(p.day == d and p.window == name for p in schedule.placements)
+            dates = [week.start + timedelta(days=d) for d in range(7)]
+            out["draft_strip"] = week_phone.strip(
+                draft_schedule, actuals, dates, now, first_open, out["draft_days"], prefix="draft-"
+            )
         done = drafts.done_sessions(store, active, now)
         things = drafts.movables(settings, active, active_edits, found[0] if found else None, first_open, done)
         gap = settings.changeover_minutes
@@ -752,13 +763,26 @@ def create_app(
                 },
             }
         out["drag"] = drag
-        # The phone draft lists only the days it can change.
-        out["draft_days"] = list(range(first_open, 7))
-        out["draft_kept"] = _join([DAY_FULL_NAMES[d] for d in range(first_open)]) if first_open else ""
         out["movable"] = set(things)
         out["activity_keys"] = {
             (t.event.day, t.event.start, t.event.label): k for k, t in things.items() if t.event is not None
         }
+        acting = params.get("act")
+        if acting in things:
+            # A session's actions on a phone (its "…"): Move… and Open session, in a sheet.
+            thing = things[acting]
+            p = thing.placement
+            card = week_card(settings, p) if p is not None else None
+            out["acting"] = {
+                "key": acting,
+                "name": thing.name,
+                "day": thing.day,
+                "sport": p.session.sport.value if p is not None else "other",
+                "icon": card["sport_icon"] if card else "other",
+                "hard": bool(card and card["hard"]) or bool(thing.event is not None and thing.event.hard),
+                "line": week_phone.actions_line(thing, card),
+                "href": f"/session/{week.start.isoformat()}/{p.session.id}" if p is not None else None,
+            }
         key = params.get("move")
         if key in things:
             out["moving"] = move_panel(
@@ -768,6 +792,7 @@ def create_app(
                 drafts.targets(settings, active, windows, things[key], first_open, gap, opens, edits.away_map(), held),
                 params.get("day"),
                 first_open,
+                active,
             )
         return out
 
@@ -2349,7 +2374,9 @@ WEEK_NOTICES = {
 }
 
 
-def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str | None, first_open: int) -> dict:
+def move_panel(
+    settings: Settings, week: Week, thing, targets: list, chosen: str | None, first_open: int, schedule=None
+) -> dict:
     """Move…: the days the thing can go to, why the others can't, and the times in the chosen day's windows."""
     days = []
     notes = []
@@ -2387,12 +2414,21 @@ def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str
             label = (
                 t.window.name if sl.label == t.window.name else f"{t.window.name}, {sl.label[:1].lower()}{sl.label[1:]}"
             )
-            detail = " · ".join(
-                x for x in (sl.times, sl.shifts, sl.light, t.swap.text if t.swap else "", "; ".join(t.cost)) if x
-            )
+            more = [x for x in (sl.shifts, sl.light, t.swap.text if t.swap else "", "; ".join(t.cost)) if x]
+            detail = " · ".join([sl.times, *more])
             current = thing.day == t.day and thing.start == sl.start
+            # On a phone: the place and its times, then what else it means ("The window is free." when nothing).
+            free = sl.label == t.window.name and not more
             choices.append(
-                {"ok": True, "what": label, "detail": detail, "value": f"{t.window.name}|{sl.position}", "now": current}
+                {
+                    "ok": True,
+                    "what": label,
+                    "detail": detail,
+                    "value": f"{t.window.name}|{sl.position}",
+                    "now": current,
+                    "times": sl.times,
+                    "more": "The window is free." if free else ". ".join(m[:1].upper() + m[1:] for m in more) + ".",
+                }
             )
     # Where it is now, if that is still to come; otherwise the first time open.
     first = next((c for c in choices if c.get("now")), next((c for c in choices if c["ok"]), None))
@@ -2418,6 +2454,16 @@ def move_panel(settings: Settings, week: Week, thing, targets: list, chosen: str
         "day_name": DAY_FULL_NAMES[day] if day is not None else None,
         "notes": notes,
         "choices": choices,
+        # The phone's sheet: its sport, the time step only once a day was picked.
+        "sport": thing.placement.session.sport.value if thing.placement is not None else "other",
+        "icon": week_card(settings, thing.placement)["sport_icon"] if thing.placement is not None else "other",
+        "hard": week_card(settings, thing.placement)["hard"] if thing.placement is not None else False,
+        "to_line": f"To {today_page.day_label(week.start + timedelta(days=day))}" if day is not None else "",
+        "picked": chosen is not None and day is not None and str(day) == chosen,
+        "now_line": f"Now {DAY_FULL_NAMES[thing.day]} {format_clock(thing.start)} · {duration(thing.minutes)}"
+        + (f" · {week_card(settings, thing.placement)['place']}" if thing.placement is not None else ""),
+        "phone_days": week_phone.move_days(schedule, thing, targets, first_open) if schedule is not None else [],
+        "passed": week_phone.passed_line(first_open),
     }
 
 

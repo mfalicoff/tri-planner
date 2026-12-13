@@ -151,11 +151,21 @@ def test_the_week_sheets_are_on_screen_with_their_buttons(target, page, shared, 
     width = page.viewport_size["width"]
     page.goto(f"{shared.base}/week/{MONDAY}")
     move = page.locator('a[role="menuitem"]', has_text="Move…").first.get_attribute("href")
+    key = move.split("move=", 1)[1].split("#")[0]
+    # On a phone Move… is a sheet in two steps, each with its own buttons; on a desktop, the dialog.
+    phone = width < 900
     sheets = {
         "day editor": (f"/week/{MONDAY}?edit=3", ".we-save"),
         "away": (f"/week/{MONDAY}?edit=4&away=1", ".we-save"),
-        "move": (move, ".move-panel .panel-actions .btn"),
+        "move": (move, "#sheet .sh-foot .btn" if phone else ".move-panel .panel-actions .btn"),
     }
+    if phone:
+        page.goto(shared.base + move)
+        day = page.locator("#sheet a.dl").first.get_attribute("href")
+        sheets |= {
+            "actions": (f"/week/{MONDAY}?act={key}", "#sheet .acts-list a"),
+            "move time": (day, "#sheet button.btn-primary"),
+        }
     problems = {}
     for name, (path, button) in sheets.items():
         page.goto(shared.base + path)

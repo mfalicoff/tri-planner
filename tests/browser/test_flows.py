@@ -97,11 +97,17 @@ def drag(page, source, to) -> None:
 
 
 def apply_then_undo(page, capture) -> None:
-    """The open draft applied, then its change undone from the week's changes."""
-    go(page, page.locator("a.btn-primary", has_text="Apply draft").filter(visible=True).first)
-    capture(page, "apply confirm")
-    go(page, page.locator('form[action$="/draft/apply"] button').filter(visible=True).first)
+    """The open draft applied (on a desktop after its confirmation, on a phone from the draft bar), then its change
+    undone from the week's changes."""
+    bar = page.locator(".draft-bar")
+    if bar.is_visible():
+        go(page, bar.locator("button", has_text="Apply"))
+    else:
+        go(page, page.locator("a.btn-primary", has_text="Apply draft").filter(visible=True).first)
+        capture(page, "apply confirm")
+        go(page, page.locator('form[action$="/draft/apply"] button').filter(visible=True).first)
     assert page.locator(".draft-actions").count() == 0
+    assert page.locator(".draft-bar").count() == 0
     undo = page.locator('form[action*="/applied/"] button').filter(visible=True).first
     capture(page, "applied")
     go(page, undo)
@@ -145,22 +151,38 @@ def test_drag_a_session_into_another_window_then_apply_and_undo(target, own_page
 
 @pytest.mark.devices("phone")
 def test_move_a_session_on_a_phone_then_apply_and_undo(target, own_page, fresh, capture):
+    """A session's "…" opens its actions in a sheet over the week; Move… goes on in the sheet, the day then the time;
+    Move into draft opens the draft with its bar, whose Review lists the move before Apply."""
     page = own_page
     page.goto(f"{fresh.base}/week/{MONDAY}")
-    menu = page.locator('details:has(a[role="menuitem"]:has-text("Move…")) > summary').filter(visible=True).first
-    menu.click()
-    go(page, page.locator('a[role="menuitem"]', has_text="Move…").filter(visible=True).first)
-    page.locator("#move").wait_for()
-    capture(page, "move")
-    go(page, page.locator('#move a.chip[aria-checked="false"]').first)
-    page.locator("#move label.choice").first.wait_for()
+    address = page.url
+    page.locator(".days a.card-more").filter(visible=True).first.click()
+    sheet = page.locator("#sheet .sheet")
+    sheet.wait_for()
+    assert page.url == address, "the sheet opens over the week, not as a page"
+    capture(page, "actions")
+    sheet.locator("a", has_text="Move to another day or time…").click()
+    sheet.locator(".days-list").wait_for()
+    capture(page, "move day")
+    sheet.locator("a.dl:not(.here)").first.click()
+    sheet.locator(".places").wait_for()
+    capture(page, "move time")
     # Another place that day, if there is one; a day with one place has it chosen already.
-    others = page.locator("#move label.choice:not(:has(input:checked))")
+    others = sheet.locator("label.place:not(:has(input:checked))")
     if others.count():
         others.first.click()
-    go(page, page.locator("#move button", has_text="Move into draft"))
-    page.locator("#draft").wait_for()
+    go(page, sheet.locator("button", has_text="Move into draft"))
+    bar = page.locator(".draft-bar")
+    bar.wait_for()
+    assert re.search(r"\b\d+ moves?\b", bar.inner_text())
     capture(page, "draft")
+    bar.locator("a", has_text="Review").click()
+    review = page.locator("#sheet .sheet")
+    review.locator(".chg").first.wait_for()
+    assert review.locator(".chg form button", has_text="Undo").count() >= 1
+    capture(page, "review")
+    page.keyboard.press("Escape")
+    page.locator("#sheet").wait_for(state="detached")
     apply_then_undo(page, capture)
 
 

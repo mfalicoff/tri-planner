@@ -1,5 +1,6 @@
 """The Week page by keyboard and screen reader, long names, and the heading's year (synthetic data)."""
 
+import re
 from datetime import date, time
 
 import pytest
@@ -50,6 +51,8 @@ def test_the_menus_skip_link_and_headings(client):
 
 
 def test_a_week_across_new_year_names_each_years_end(client):
-    page = client.get("/week/2026-12-28").text
-    assert "December 28, 2026 – January 3, 2027 ·" in page
-    assert "January 4–10 ·" in client.get("/week/2027-01-04").text
+    def text(path: str) -> str:
+        return re.sub(r"<[^>]+>", "", client.get(path).text)
+
+    assert "December 28, 2026 – January 3, 2027 ·" in text("/week/2026-12-28")
+    assert "January 4–10 ·" in text("/week/2027-01-04")

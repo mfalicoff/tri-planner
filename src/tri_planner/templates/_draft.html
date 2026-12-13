@@ -3,7 +3,8 @@
 {#- Each form names the draft it was posted from, so one from a tab left open says what became of it. -#}
 {% set draft_id %}<input type="hidden" name="draft" value="{{ draft.draft.id }}">{% endset %}
 {% macro route(text) -%}{% set parts = text.split(" → ") %}<span class="route">{{ parts[0] }}<i class="i i-arrow" aria-hidden="true"></i>{{ parts[1] }}</span>{%- endmacro %}
-<section class="draft{% if phone_view == 'week' %} phone-hidden{% endif %}" id="draft" aria-label="Draft of week {{ week.number }}">
+{% set sheet = acting or moving or reviewing %}
+<section class="draft{% if sheet %} phone-hidden{% endif %}" id="draft" aria-label="Draft of week {{ week.number }}">
   <div class="draft-head desktop-only">
     <div>
       <h2><span class="badge badge-outline">Draft</span>Week {{ week.number }}, re-planned around your move{{ "s" if draft.moves != 1 }}</h2>
@@ -44,13 +45,6 @@
   </div>
   {% endfor %}
 
-  <section class="card phone-only draft-card" aria-labelledby="draft-ph-h">
-    <div class="card-head"><h3 id="draft-ph-h"><span class="badge badge-outline">Draft</span>Re-planned around your move{{ "s" if draft.moves != 1 }}</h3></div>
-    <p class="small muted">This week doesn't change until you apply it. {% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }} and the{% else %}The{% endif %} sessions you have done stay as they are.</p>
-    <div class="compare"><span><span class="hours num">{{ "%.1f"|format(draft.planned / 60) }} h</span> <span class="muted">{{ draft.vs }}</span></span><span>{{ draft.lost }}</span></div>
-    {% if not confirm %}<div class="panel-actions"><a class="btn btn-primary btn-block" href="{{ base }}?confirm=apply#draft"><i class="i i-check" aria-hidden="true"></i>Apply draft</a><a class="btn btn-block" href="{{ base }}?confirm=discard#draft">Discard</a></div>{% endif %}
-  </section>
-
   <div class="compare desktop-only">
     <span><span class="hours num">{{ "%.1f"|format(draft.planned / 60) }} h</span> <span class="muted">planned, {{ draft.vs }}</span></span>
     <span><strong>{{ draft.lost }}</strong></span>
@@ -66,7 +60,7 @@
   </div>
 
   <div class="panels">
-    <section class="card" aria-labelledby="moves-h">
+    <section class="card desktop-only" aria-labelledby="moves-h">
       <div class="card-head"><h3 id="moves-h">Changes in the draft</h3><span class="muted small">{{ draft.moves }} move{{ "s" if draft.moves != 1 }} by you</span></div>
       {% for r in draft.rows %}
       <div class="move-item {{ r.kind }}"><i class="i i-{{ 'grip' if r.kind == 'by-you' else 'alert' if r.kind == 'not-kept' else 'move' }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ r.name }}</div><div>{{ route(r.route) }}</div><div class="muted">{{ r.note }}</div></div>
@@ -76,9 +70,10 @@
       {% endfor %}
       <div class="card-foot"><form method="post" action="{{ base }}/draft/reset">{{ draft_id }}<button class="btn btn-sm"><i class="i i-refresh" aria-hidden="true"></i>Reset draft</button></form><span class="xsmall muted">Undoes every move; the draft stays open.</span></div>
     </section>
+    {#- On a phone the draft is its days first, with the moves marked, and the draft bar over the tabs. #}
     <div class="phone-only draft-days">
-      {{ week_days(draft.grid, draft.schedule, marks=draft.marks, menus=true, days=draft_days) }}
-      {% if draft_kept %}<p class="small muted">{{ draft_kept }} {{ "doesn't" if first_open == 1 else "don't" }} change.</p>{% endif %}
+      {{ week_days(draft.grid, draft.schedule, marks=draft.marks, menus=true, days=draft_days, prefix="draft-") }}
+      <p class="small muted">The draft lists only the days it can change. {% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }}, the{% else %}The{% endif %} sessions done and the days without a change stay as they are.</p>
     </div>
     <section class="card desktop-only" aria-labelledby="cmp-h">
       <div class="card-head"><h3 id="cmp-h">Compared with this week</h3></div>
@@ -92,7 +87,7 @@
       <p class="small cmp-lost"><strong>Dropped or shortened:</strong> {{ draft.lost_short }}.</p>
       <p class="small muted">{{ draft.hard_days }}</p>
     </section>
-    <section class="card" aria-labelledby="trade-d-h">
+    <section class="card desktop-only" aria-labelledby="trade-d-h">
       <div class="card-head"><h3 id="trade-d-h">Trade-offs in the draft</h3></div>
       {% if draft.tradeoffs %}
       <ul class="tradeoffs">{% for kind, t in draft.tradeoffs %}<li><strong>{{ kind }}:</strong> {{ t }}</li>{% endfor %}</ul>
@@ -102,3 +97,9 @@
     </section>
   </div>
 </section>
+{% if not sheet %}
+<div class="draft-bar phone-only" role="region" aria-label="Draft">
+  <div class="what"><strong><span class="badge badge-outline">Draft</span>{{ draft.moves }} move{{ "s" if draft.moves != 1 }}</strong><span>{{ "%.1f"|format(draft.planned / 60) }} h, {{ draft.vs }}</span></div>
+  <div class="acts"><a class="btn" href="{{ base }}?review=1" data-sheet>Review</a><form method="post" action="{{ base }}/draft/apply">{{ draft_id }}<button class="btn btn-primary">Apply</button></form></div>
+</div>
+{% endif %}

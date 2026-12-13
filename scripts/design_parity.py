@@ -145,9 +145,10 @@ def _wednesday_away(page) -> None:
 
 def _drag_strength(page) -> None:
     """Pick up Wednesday's strength and hold it over Thursday morning, after the swim (the desktop grid); on phone,
-    open its menu on the day list."""
+    open its actions from its "…" in a sheet."""
     if page.viewport_size["width"] < 900:
-        page.click('.days details.card-more[data-key="s:strength-2"] > summary')
+        page.click('.days a.card-more[data-key="s:strength-2"]')
+        page.wait_for_selector("#sheet .acts-list")
         return
     page.evaluate(
         """() => {
@@ -191,6 +192,12 @@ STATES = [
     State("week", "commute", "commute", W13),
     State("week", "commute-off", "commute-off", W13),
     State("week", "wide", "base", W13),
+    State("week-phone", "agenda", "base", W13),
+    State("week-phone", "actions", "base", f"{W13}?act=s:bike-2"),
+    State("week-phone", "move-day", "base", f"{W13}?move=s:bike-2"),
+    State("week-phone", "move-time", "base", f"{W13}?move=s:bike-2&day=6"),
+    State("week-phone", "draft", "draft-phone", W13),
+    State("week-phone", "draft-review", "draft-phone", f"{W13}?review=1"),
     State("session", "upcoming", "base", "/session/2027-02-22/bike-2?from=week"),
     State("session", "done", "base", "/session/2027-02-22/swim-2?from=today"),
     State("session", "long", "base", f"/session/{W14}/run-1?from=week"),
@@ -321,6 +328,8 @@ def layout_problems(layouts: list[Layout]) -> list[str]:
                         _open(page, f"{base}{layout.path}")
                         page.evaluate("document.fonts.ready")
                         least = layout.least if width != "phone" else 0
+                        # The phone folds the days that are over: open them, so their cards are checked too.
+                        page.evaluate("document.querySelectorAll('details.fold').forEach((d) => (d.open = true))")
                         for problem in page.evaluate(CARDS_JS, least):
                             problems.append(f"{layout.name} at {width}: {problem}")
                         context.close()

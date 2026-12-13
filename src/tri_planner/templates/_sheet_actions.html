@@ -1,0 +1,19 @@
+{#- A session's actions on a phone (docs/design/screens/week-phone.html: actions): Move… first, then Open session, in
+    a sheet over the week. week-phone.js opens it in place from the card's "…"; without JavaScript it is a page of its
+    own (?act=), over the session's day. -#}
+{% set base = "/week/" ~ week.start.isoformat() %}
+{% set close = base ~ "#" ~ day_ids[acting.day] %}
+<div class="sheet-layer phone-only" id="sheet" data-key="{{ acting.key }}" data-close="{{ close }}">
+  <a class="scrim" href="{{ close }}" tabindex="-1" aria-hidden="true"></a>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="sh-head s-{{ acting.sport }}{% if acting.hard %} is-hard{% endif %}"><span class="sport-icon"><i class="i i-{{ acting.icon }}" aria-hidden="true"></i></span><div class="body"><h2 id="sheet-h">{{ acting.name }}</h2><p>{{ acting.line }}</p></div></div>
+    <div class="sh-body">
+      <ul class="acts-list">
+        <li><a href="{{ base }}?move={{ acting.key|urlencode }}" data-sheet><i class="i i-week" aria-hidden="true"></i><span>Move to another day or time…<small>The week re-plans around it in a draft; nothing changes until you apply it</small></span></a></li>
+        {% if acting.href %}<li><a href="{{ acting.href }}"><i class="i i-chevron-right" aria-hidden="true"></i><span>Open session<small>The workout, its targets and the watch</small></span></a></li>{% endif %}
+      </ul>
+    </div>
+    <div class="sh-foot"><a class="btn" href="{{ close }}" data-close>Cancel</a></div>
+  </div>
+</div>

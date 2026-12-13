@@ -1,0 +1,33 @@
+{#- Review on a phone (docs/design/screens/week-phone.html: draft-review): what the draft changes, each move with its
+    Undo, the hours against this week, the trade-offs, Reset draft, Discard and Apply. A page of its own without
+    JavaScript (?review=1). -#}
+{% set base = "/week/" ~ week.start.isoformat() %}
+{% set draft_id %}<input type="hidden" name="draft" value="{{ draft.draft.id }}">{% endset %}
+<div class="sheet-layer phone-only" id="sheet" data-close="{{ base }}">
+  <a class="scrim" href="{{ base }}" tabindex="-1" aria-hidden="true"></a>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="sh-head"><div class="body"><h2 id="sheet-h">What the draft changes</h2><p>This week doesn't change until you apply it.{% if sends_workouts %} Applying updates the moved workouts on the watch.{% endif %}</p></div></div>
+    <div class="sh-body">
+      {% for r in draft.rows %}
+      <div class="chg"><div><div class="t">{{ r.name }}</div><div class="m">{{ r.route }} · {{ (r.note[:1].lower() ~ r.note[1:]).rstrip(".") }}</div></div>
+        {%- if r.undo is defined %}<form method="post" action="{{ base }}/draft/moves/{{ r.undo }}/undo">{{ draft_id }}<input type="hidden" name="key" value="{{ r.key }}"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
+      {% else %}
+      <p class="small muted">No moves yet. Use … on a session to move it.</p>
+      {% endfor %}
+      <p class="step">Hours against this week</p>
+      <div class="cmp" role="table" aria-label="Hours against this week">
+        <div role="row" class="cmp-row"><span class="h" role="columnheader">Sport</span><span class="h" role="columnheader">Week</span><span class="h" role="columnheader">Draft</span></div>
+        {% for c in draft.compare if c.week or c.draft %}<div role="row" class="cmp-row"><span role="cell">{{ c.label }}</span><span role="cell">{{ hm(c.week) }}</span><span role="cell">{{ hm(c.draft) }}</span></div>{% endfor %}
+      </div>
+      <p class="step">Trade-offs</p>
+      {% if draft.tradeoffs %}<ul class="sh-list small">{% for kind, t in draft.tradeoffs %}<li>{{ t }}</li>{% endfor %}</ul>
+      {% else %}<p class="small muted">None. Every rule holds in the draft.</p>{% endif %}
+      <form method="post" action="{{ base }}/draft/reset">{{ draft_id }}<button class="btn btn-quiet sh-reset">Reset draft</button></form>
+    </div>
+    <div class="sh-foot">
+      <form method="post" action="{{ base }}/draft/discard">{{ draft_id }}<button class="btn">Discard</button></form>
+      <form method="post" action="{{ base }}/draft/apply">{{ draft_id }}<button class="btn btn-primary"><i class="i i-check" aria-hidden="true"></i>Apply</button></form>
+    </div>
+  </div>
+</div>
