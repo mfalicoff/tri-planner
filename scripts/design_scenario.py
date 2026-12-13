@@ -163,6 +163,9 @@ SCENARIOS: dict[str, Scenario] = {
     # The design date with the calendar link on, its invented token, last fetched at 6:58 (Settings, calendar-on and
     # calendar-regenerate).
     "calendar": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date with easy and long runs allowed outdoors after dark, and Thursday evening an easy run at 18:30,
+    # after the 17:58 sunset (Settings, runs-after-dark; Session details, after-dark).
+    "after-dark": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # No data source: the athlete logs by hand. Tuesday 9:10, the morning's swim logged, the run not yet.
     "logged": Scenario(_at(date(2027, 2, 23), 9, 10)),
     # The same, with the run logged at 8:02: 35 of 40 minutes at effort 6.
@@ -406,6 +409,15 @@ def thursday_windows(schedule: Schedule, edits: WeekEdits) -> None:
         "Sweet-spot intervals are the day after the hockey game: no other evening is free.",
         "Long ride on the trainer: rides stay indoors until April.",
     ]
+
+
+def after_dark(schedule: Schedule, edits: WeekEdits) -> None:
+    """Week 13 with Thursday evening free of the busy time and the cadence ride: an easy run outdoors at 18:30, after
+    sunset, the only session in the window."""
+    edits.blocked = [b for b in edits.blocked if b.weekday != 3]
+    schedule.fixed = [f for f in schedule.fixed if not (f.day == 3 and f.kind is FixedKind.BLOCKED)]
+    run = _p(_s("run-5", RUN, "Easy run", 45), 3, ("Evening", "18:30"), False)
+    schedule.placements = [run if p.session.id == "bike-3" else p for p in schedule.placements]
 
 
 def away_days(schedule: Schedule, edits: WeekEdits) -> None:
@@ -1370,8 +1382,13 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.close()
         return scenario
     _solve_season(store, {WEEK_13: w13, WEEK_15: w15, WEEK_16: week_16()})
-    if variant in ("low-readiness", "windows-changed", "away-week"):
-        {"low-readiness": red_wednesday, "windows-changed": thursday_windows, "away-week": away_days}[variant](w13, e13)
+    if variant in ("low-readiness", "windows-changed", "away-week", "after-dark"):
+        {
+            "low-readiness": red_wednesday,
+            "windows-changed": thursday_windows,
+            "away-week": away_days,
+            "after-dark": after_dark,
+        }[variant](w13, e13)
         store.save_schedule(w13)
         store.save_edits(WEEK_13, e13)
     if variant in COMMUTE_VARIANTS:
@@ -1462,6 +1479,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_settings(store.settings().model_copy(update={"run_limit": RUN_LIMIT}))
     if variant == "calendar":
         _calendar(store, today)
+    if variant == "after-dark":
+        store.save_settings(store.settings().model_copy(update={"easy_runs_after_dark": True}))
     if variant == "other-sport":
         hockey = HOCKEY_GAME.model_copy(update={"times": [ActivityTime(weekday=2, start=time(19, 30))]})
         store.save_settings(store.settings().model_copy(update={"activities": [CLUB_RIDE, SWIM_SQUAD, hockey]}))
