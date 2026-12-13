@@ -235,5 +235,5 @@ def test_packing_keeps_the_solvers_order_within_a_day(settings):
     options = _options(settings, req)
     swim = next(i for i, o in enumerate(options) if o.session.test and 19 * 60 + 30 in o.starts)
     gym = next(i for i, o in enumerate(options) if o.session is lift and 20 * 60 + 25 in o.starts)
-    starts = _pack(req, options, [(swim, 19 * 60 + 30), (gym, 20 * 60 + 25)])
+    starts = _pack(settings, req, options, [(swim, 19 * 60 + 30), (gym, 20 * 60 + 25)])
     assert starts[swim] == 19 * 60 + 30 and starts[gym] > starts[swim]
