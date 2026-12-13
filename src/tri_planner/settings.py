@@ -723,6 +723,11 @@ class Penalties(BaseModel):
     # An outdoor run or ride (or the part of it in a window) before sunrise or after sunset at the athlete's location
     # (`daylight.py`); nothing without a location. Commute legs are at the commute's own times and don't count.
     outdoors_after_dark: int = 2
+    # Fast running (`workouts.fast_running`: tempo or hills, intervals, race pace, tests, strides, a race-pace
+    # brick's run) outdoors in the dark: pacing, footing and being seen. Above every other soft rule, so it goes in
+    # daylight or indoors whenever a slot is free, but always one below the run's own priority (`scheduler.dark_cost`):
+    # as a last resort it goes out in the dark, said under Trade-offs, rather than being dropped.
+    fast_run_after_dark: int = 30
     # A long session starting at noon or later: long sessions go in the morning when a window there is free.
     long_late: int = 2
     # A long session after strength the same day: strength goes after it, or on another day.
@@ -1001,6 +1006,11 @@ class Settings(BaseModel):
     week_start: WeekStart = WeekStart.MONDAY
     # Resolved from the place name the athlete types; None until they set one.
     location: Location | None = None
+    # Easy and long runs (and run-walk, and an endurance brick's run off the bike) can be outdoors after sunset or
+    # before sunrise, with lights, at no cost; off, they keep to daylight like every outdoor session. Fast running
+    # stays in daylight or indoors either way (`workouts.fast_running`, docs/training-science.md, "Running in the
+    # dark"). Rides aren't changed.
+    easy_runs_after_dark: bool = False
     # Used when no data source sends a weight.
     body_weight_kg: float | None = Field(default=None, ge=20, le=300)
     # Optional, for energy availability on the Nutrition page (per kg of fat-free mass).

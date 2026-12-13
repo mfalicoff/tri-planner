@@ -18,6 +18,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
+from functools import lru_cache
 
 from .plan import Intensity, Session, Sport
 from .races import RaceEffort
@@ -948,6 +949,35 @@ def for_session(session: Session, minutes: int | None = None, css: int | None = 
     return workout(
         session.name, session.sport, session.intensity, minutes or session.minutes, css, session.variant, session.work
     )
+
+
+# The highest zone of easy running: zone 2, an endurance or long run's "steady". Anything above it (tempo, threshold,
+# race pace, strides) is fast running, which stays in daylight or indoors (docs/training-science.md, "Running in the
+# dark").
+EASY_RUNNING_ZONE = 2
+
+
+def fast_running(session: Session) -> bool:
+    """Whether a run, or a brick's run off the bike, has fast running: a threshold test, or any running step above
+    zone 2 (tempo or hills, intervals, race pace, strides, a progression's finish). Easy and recovery runs, long runs
+    (zone 2 at most), run-walk and the endurance brick's run are easy; so is a hard run made easy for a recovery week
+    or a red day. Rides, swims and strength have no running: never fast."""
+    if session.sport not in (Sport.RUN, Sport.BRICK):
+        return False
+    if session.test:
+        return True
+    return _fast_running(session.name, session.sport, session.intensity, session.minutes, session.variant, session.work)
+
+
+@lru_cache(maxsize=1024)
+def _fast_running(name: str, sport: Sport, intensity: Intensity, minutes: int, variant: int, work: int) -> bool:
+    w = workout(name, sport, intensity, minutes, None, variant, work)
+    for step in w.steps:
+        if step.sport is not Sport.RUN or step.target is None:
+            continue
+        if step.target.race or step.target.high > EASY_RUNNING_ZONE:
+            return True
+    return False
 
 
 # How far a version may stray from the base: its stress and its minutes in zones 3 to 5, as a share, or by these

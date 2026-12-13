@@ -24,7 +24,6 @@ import hashlib
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 
-from .daylight import dark
 from .plan import Session, Sport, Week, week_for
 from .planner import (
     AppliedDraft,
@@ -51,6 +50,7 @@ from .scheduler import (
     _uses,
     across_days,
     closed,
+    dark_cost,
     dark_words,
     day_conflict,
     day_light,
@@ -251,8 +251,8 @@ def _fits(
                 cost = 0
                 if prefer:
                     cost = extra + (p.long_late if s.long and st >= LATE else 0)
-                    if not indoor and light is not None and dark(light, st, st + minutes):
-                        cost += p.outdoors_after_dark
+                    if not indoor:
+                        cost += dark_cost(settings, s, light, st, minutes, True)
                 if best is None or (cost, st, indoor) < best:
                     best = (cost, st, indoor)
                 if not prefer:
@@ -262,7 +262,9 @@ def _fits(
     _, st, indoor = best
     note = ""
     outdoors = any(not i for i, _ in ways(settings, away, s, day, w.span, month))
-    if light is not None and outdoors and (words := dark_words(light, st, st + minutes)):
+    # Easy running in the dark with `Settings.easy_runs_after_dark` needs no word: the athlete chose it.
+    counted = dark_cost(settings, s, light, st, minutes, True)
+    if light is not None and outdoors and counted and (words := dark_words(light, st, st + minutes)):
         note = f"indoors: outdoors it would be {words}" if indoor else f"outdoors {words}"
         if not indoor and (home := home_hours_words(settings, s, day, st, st + minutes, away)):
             note += f": {home}"

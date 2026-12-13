@@ -1,11 +1,14 @@
 """Checks every hard rule on a solved week. Shared by the tests."""
 
+from dataclasses import replace
 from datetime import timedelta
 
+from tri_planner.daylight import dark
 from tri_planner.plan import BLOCK_WEEKS, Intensity, Phase, Sport, Week, race_type
 from tri_planner.races import BODY_WEIGHT, shortest
 from tri_planner.scheduler import (
     COMMUTE,
+    GRID,
     NIGHT_REST,
     DayBefore,
     FixedKind,
@@ -13,13 +16,16 @@ from tri_planner.scheduler import (
     _uses,
     at_home,
     brick_run_outdoors,
+    clock,
     commute_eligible,
     commute_slack,
+    day_light,
     minute_of,
+    run_in_dark,
     session_ranges,
     trimmable,
 )
-from tri_planner.settings import Facility, Settings, TimeRange, Window
+from tri_planner.settings import DAY_NAMES, Facility, Settings, TimeRange, Window
 
 
 def _merged_open(settings: Settings, day: int, sport: Sport, window: Window) -> list[TimeRange]:
@@ -265,6 +271,67 @@ def assert_hard_rules(
         if q.session.switched_from and q.session.id not in locked:
             assert {q.day, q.day + 1} & tests, f"{q.session.name} on day {q.day}, with no test that day or the next"
     assert_commute_rules(settings, schedule, locked, no_commute)
+    assert_daylight_rules(settings, schedule, windows, locked, away)
+
+
+def _free(schedule: Schedule, p, start: int, end: int, gap: int) -> bool:
+    """Whether ``start``–``end`` on ``p``'s day is clear of everything else that day, the changeover included."""
+    others = [
+        (minute_of(t.start), minute_of(t.start) + t.minutes)
+        for q in schedule.placements
+        if q.day == p.day and q is not p
+        for t in q.parts
+    ]
+    others += [(minute_of(f.start), minute_of(f.start) + max(f.minutes, 1)) for f in schedule.fixed if f.day == p.day]
+    return all(b0 >= end + gap or start >= b1 + gap for b0, b1 in others)
+
+
+def assert_daylight_rules(
+    settings: Settings,
+    schedule: Schedule,
+    windows: list[list[Window]] | None = None,
+    locked: set[str] = frozenset(),
+    away: dict[int, frozenset[str]] | None = None,
+) -> None:
+    """Running in the dark (`workouts.fast_running`, `Settings.easy_runs_after_dark`; days away keep their own
+    daylight and aren't checked). Fast running is outdoors in the dark only as a last resort: no start in its own
+    window was free in daylight or indoors (a treadmill in the home training hours, an open gym or track), and
+    Trade-offs says so. An easy run in the dark is flagged under Trade-offs with the setting off, as before, and not
+    with it on."""
+    if settings.location is None:
+        return
+    windows = windows or settings.routine.week()
+    gap = settings.changeover_minutes
+    for p in schedule.placements:
+        if p.session.id in locked or (away and p.day in away) or not p.minutes:
+            continue
+        if p.session.sport not in (Sport.RUN, Sport.BRICK):
+            continue
+        light = day_light(settings, schedule.week_start, p.day)
+        name = f"{p.session.name} on {DAY_NAMES[p.day]}"
+        start, end = minute_of(p.start), minute_of(p.start) + p.minutes
+        if run_in_dark(settings, p, light):
+            assert any(n.startswith(name) and "no daylight or treadmill time" in n for n in schedule.tradeoffs), (
+                f"{name}: fast running outdoors in the dark, unsaid"
+            )
+            window = next(w for w in windows[p.day] if w.name == p.window)
+            for indoor in (False, True):
+                for r in session_ranges(settings, away, p.session, p.day, window.span, indoor):
+                    for st in range(minute_of(r.start), minute_of(r.end) - p.minutes + 1, GRID):
+                        run_out = brick_run_outdoors(settings, away, p.session, p.day, st, p.minutes, indoor)
+                        moved = replace(p, start=clock(st), indoor=indoor, run_outdoors=run_out)
+                        if not run_in_dark(settings, moved, light) and _free(schedule, p, st, st + p.minutes, gap):
+                            raise AssertionError(f"{name}: fast running in the dark with {clock(st)} free")
+        elif p.session.sport is Sport.RUN and not p.indoor and dark(light, start, end):
+            flagged = any(
+                n.startswith(f"{name} is outdoors {words}")
+                for n in schedule.tradeoffs
+                for words in ("after dark", "before sunrise", "in the dark")
+            )
+            if settings.easy_runs_after_dark:
+                assert not flagged, f"{name}: an easy run in the dark, which the athlete allowed, is flagged"
+            else:
+                assert flagged, f"{name}: an easy run outdoors in the dark, unsaid"
 
 
 def assert_commute_rules(

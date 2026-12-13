@@ -43,7 +43,7 @@ from .settings import (
     format_ranges,
     window_at,
 )
-from .workouts import brick_run
+from .workouts import brick_run, fast_running
 
 SHORT_FACTOR = 0.8
 # Start times are multiples of this many minutes.
@@ -752,14 +752,13 @@ def _window_options(
         for st in starts:
             pen = 0 if indoor else span_penalty(req.weather, day, st, st + minutes) * (TEST_WEATHER if s.test else 1)
             own = 0
-            if not indoor and light is not None and dark(light, st, st + minutes):
-                own += p.outdoors_after_dark
+            if not indoor:
+                own += dark_cost(settings, s, light, st, minutes, True)
             if brick_run_outdoors(settings, req.away, s, day, st, minutes, indoor):
                 # The run off an indoor ride is outdoors: it meets the forecast and the dark.
                 run = (st + minutes - brick_run(minutes), st + minutes)
                 pen = span_penalty(req.weather, day, *run)
-                if light is not None and dark(light, *run):
-                    own += p.outdoors_after_dark
+                own += dark_cost(settings, s, light, st, minutes, False)
             if s.long and st >= LATE:
                 own += p.long_late
             key = (pen, own)
@@ -772,6 +771,44 @@ def _window_options(
             price = cost + extra + pen + weather + own
             out.append(_Option(s, day, w.name, minutes, indoor, shortened, total, price, tuple(sts), legs))
     return out
+
+
+def dark_cost(
+    settings: Settings, s: Session, light: tuple[int, int] | None, start: int, minutes: int, ride_outdoors: bool
+) -> int:
+    """The daylight rule's cost of a session's outdoor minutes ``start``–``start + minutes`` (or of only an indoor
+    brick's run off the bike, without ``ride_outdoors``). Fast running in the dark (`workouts.fast_running`) costs
+    `Penalties.fast_run_after_dark`, kept one below the session's priority so a last resort beats dropping it; easy
+    running in the dark is free with `Settings.easy_runs_after_dark`; anything else outdoors in the dark (rides, a
+    brick's ride, every run with the setting off) costs `Penalties.outdoors_after_dark`."""
+    if light is None or not minutes or s.sport not in (Sport.RUN, Sport.BIKE, Sport.BRICK):
+        return 0
+    p = settings.penalties
+    end = start + minutes
+    if s.sport is Sport.BRICK:
+        ride, run = (start, end - brick_run(minutes)), (end - brick_run(minutes), end)
+    elif s.sport is Sport.RUN:
+        ride, run = None, (start, end)
+    else:
+        ride, run = (start, end), None
+    ride_dark = ride_outdoors and ride is not None and dark(light, *ride)
+    run_dark = run is not None and dark(light, *run)
+    if run_dark and fast_running(s):
+        return max(min(p.fast_run_after_dark, s.priority - 1), p.outdoors_after_dark)
+    if ride_dark or (run_dark and not settings.easy_runs_after_dark):
+        return p.outdoors_after_dark
+    return 0
+
+
+def run_in_dark(settings: Settings, p: Placement, light: tuple[int, int] | None) -> bool:
+    """Whether a placement's fast running is outdoors in the dark: the last resort Trade-offs owns up to."""
+    if light is None or not p.minutes or not fast_running(p.session):
+        return False
+    if p.indoor and not p.run_outdoors:
+        return False
+    end = minute_of(p.start) + p.minutes
+    start = end - brick_run(p.minutes) if p.session.sport is Sport.BRICK else minute_of(p.start)
+    return dark(light, start, end)
 
 
 def day_light(settings: Settings, week_start: date, day: int) -> tuple[int, int] | None:
@@ -2083,11 +2120,23 @@ def explain(
         elif p.weather_penalty:
             notes.append(f"{p.session.name} on {day} is outdoors despite a poor forecast.")
         light = None if p.day in elsewhere else day_light(settings, schedule.week_start, p.day)
-        after_dark = None
-        if light is not None and p.minutes and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
-            after_dark = dark_words(light, minute_of(p.start), minute_of(p.start) + p.minutes)
         month = (schedule.week_start + timedelta(days=p.day)).month
         start, end = minute_of(p.start), minute_of(p.start) + p.minutes
+        after_dark = None
+        # Outdoors, would it be in the dark the daylight rule counts? Easy running in the dark with
+        # `Settings.easy_runs_after_dark` isn't: the athlete chose it.
+        if light is not None and dark_cost(settings, p.session, light, start, p.minutes, True):
+            after_dark = dark_words(light, start, end)
+        # Fast running out in the dark only as a last resort: said plainly.
+        fast_dark = None
+        if run_in_dark(settings, p, light) and light is not None:
+            run_start = end - brick_run(p.minutes) if p.session.sport is Sport.BRICK else start
+            words = dark_words(light, run_start, end)
+            home = None if p.away else home_hours_words(settings, p.session, p.day, start, end)
+            part = ": the run off the bike is" if p.session.sport is Sport.BRICK else " is"
+            fast_dark = f"{p.session.name} on {day}{part} outdoors {words}: no daylight or treadmill time this week" + (
+                f" ({home})." if home else "."
+            )
         if p.indoor and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
             if p.session.sport is Sport.RUN or settings.ride_outdoors(month):
                 why = f": outdoors it would be {after_dark}" if after_dark else ""
@@ -2095,6 +2144,8 @@ def explain(
                     notes.append(f"{p.session.name} on {day}: the ride is indoors{why}, the run off the bike outdoors.")
                 else:
                     notes.append(f"{p.session.name} on {day} moved indoors{why}.")
+            if fast_dark:
+                notes.append(fast_dark)
             if not p.away and (hours := _home_edge(settings, p)):
                 notes.append(f"{p.session.name} on {day} {hours}.")
             elif (
@@ -2103,6 +2154,8 @@ def explain(
                 and (home := home_hours_words(settings, p.session, p.day, start, end))
             ):
                 notes.append(f"{p.session.name} on {day} is at the {FACILITY_LABELS[there].lower()}: {home}.")
+        elif fast_dark:
+            notes.append(fast_dark)
         elif after_dark:
             home = None if p.away else home_hours_words(settings, p.session, p.day, start, end)
             notes.append(f"{p.session.name} on {day} is outdoors {after_dark}" + (f": {home}." if home else "."))
