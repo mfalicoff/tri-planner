@@ -18,7 +18,7 @@ from tri_planner.plan import Sport, season
 from tri_planner.planner import Draft, DraftMove, plan_week
 from tri_planner.scheduler import Pin, day_light, minute_of
 from tri_planner.service import week_schedule
-from tri_planner.settings import Location, Settings
+from tri_planner.settings import DAY_FULL, Location, Settings, format_clock
 from tri_planner.store import Store
 
 TODAY = date(2027, 1, 6)  # a Wednesday: Monday and Tuesday are over
@@ -794,6 +794,22 @@ def test_a_draft_with_a_move_it_could_not_keep_renders_the_week(tmp_path, monkey
             r = sign_in(c).get("/week/2027-02-22")
     assert r.status_code == 200
     text = re.sub(r"\s+", " ", r.text).replace("&#39;", "'")
-    assert "Not kept: it goes to Sunday at 10:45 (it was on Sunday at 10:00)." in text
+    # Where the re-plan put the dropped strength: the solver can find equally good places for it, so the text is
+    # checked against the place the stored draft holds, not one tie's.
+    store = Store(db)
+    try:
+        draft, schedule, _ = store.draft(date(2027, 2, 22))
+    finally:
+        store.close()
+    move = next(m for m in draft.moves if m.session == "strength-3")
+    assert "strength-3" in schedule.not_kept
+    went = placed(schedule, "strength-3")
+    assert (went.day, went.start) != (move.weekday, move.start)
+    went_to = f"{DAY_FULL[went.day]} at {format_clock(went.start)}"
+    was_on = f"{DAY_FULL[move.from_weekday]} at {format_clock(move.from_start)}"
+    if (went.day, went.start) == (move.from_weekday, move.from_start):
+        assert f"Not kept: it stays on {was_on}." in text
+    else:
+        assert f"Not kept: it goes to {went_to} (it was on {was_on})." in text
     assert "strength days don't follow each other" in text
     assert "couldn't stay on" in text

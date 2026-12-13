@@ -21,6 +21,7 @@ import math
 import os
 import random
 import statistics
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -683,6 +684,18 @@ class _OneWorker(cp_model.CpSolver):
         return super().solve(model, *args, **kwargs)
 
 
+@contextmanager
+def _one_worker():
+    """The scheduler solves with `_OneWorker` inside: one worker and a fixed seed, so a week with equally good
+    placements gets the same one every run, whatever the machine's load."""
+    original = scheduler.cp_model.CpSolver
+    scheduler.cp_model.CpSolver = _OneWorker
+    try:
+        yield
+    finally:
+        scheduler.cp_model.CpSolver = original
+
+
 _SOLVED: dict[tuple, list[Schedule]] = {}
 
 # Weeks 1 to 12 as the scheduler placed them when the Health and Season mockups were matched: their activities give
@@ -775,9 +788,7 @@ def _solve_season(store: Store, drawn: dict[date, Schedule]) -> None:
             store.save_schedule(schedule)
         return
     solved = _SOLVED[key] = []
-    original = scheduler.cp_model.CpSolver
-    scheduler.cp_model.CpSolver = _OneWorker
-    try:
+    with _one_worker():
         s = store.settings()
         previous = None
         for week in season(s):
@@ -790,8 +801,6 @@ def _solve_season(store: Store, drawn: dict[date, Schedule]) -> None:
             store.save_schedule(schedule)
             solved.append(schedule)
             previous = schedule
-    finally:
-        scheduler.cp_model.CpSolver = original
 
 
 # Synced data: activities, health and nutrition
@@ -1487,7 +1496,10 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         last_import = {"at": at, "source": "macrofactor", "first": "2027-01-01", "last": "2027-02-21", "workouts": 31}
         store.set_state(macrofactor.STATE_KEY, json.dumps({**last_import, "days": 45}))
     if variant in ("draft", "not-kept"):
-        _draft(store, today, variant)
+        # The draft's re-plan has equally good weeks too (not-kept's dropped strength on Sunday at 10:45 or 11:00):
+        # solved the same way every run, the page says the same every run.
+        with _one_worker():
+            _draft(store, today, variant)
     if variant in COMMUTE_VARIANTS:
         # Set last, so the weeks before 13 and their history stay as the other mockups draw them.
         store.save_settings(store.settings().model_copy(update={"commute": COMMUTE}))
