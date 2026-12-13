@@ -99,44 +99,65 @@ def pytest_generate_tests(metafunc):
     metafunc.parametrize("target", targets, ids=[f"{e}-{d}" for e, d in targets], indirect=True)
 
 
-@pytest.fixture(scope="session")
-def playwright():
-    from playwright.sync_api import sync_playwright
+class Engines:
+    """Playwright and each engine launched once, or why it couldn't be. Playwright runs an event loop while it's open,
+    so it is closed as soon as the browser tests are done: a test after them may run its own (``asyncio.run``)."""
 
-    with sync_playwright() as p:
-        yield p
+    def __init__(self) -> None:
+        self._session = None
+        self.playwright = None
+        self.browsers: dict[str, object] = {}
+
+    def start(self):
+        if self.playwright is None:
+            from playwright.sync_api import sync_playwright
+
+            self._session = sync_playwright()
+            self.playwright = self._session.start()
+        return self.playwright
+
+    def stop(self) -> None:
+        for b in self.browsers.values():
+            if not isinstance(b, str):
+                b.close()
+        self.browsers.clear()
+        if self._session is not None:
+            self._session.__exit__(None, None, None)
+        self._session = self.playwright = None
+
+    def browser(self, engine: str):
+        playwright = self.start()
+        if engine not in self.browsers:
+            try:
+                kind = getattr(playwright, engine)
+                chrome = os.environ.get("TRI_PLANNER_DESIGN_CHROME") if engine == "chromium" else None
+                self.browsers[engine] = kind.launch(executable_path=chrome or None)
+            except Exception as e:  # noqa: BLE001 - the engine isn't installed or can't start here
+                # Playwright's message in a line: "Executable doesn't exist at …" or "Host system is missing
+                # dependencies to run browsers. Missing libraries: …", without its box drawing.
+                why = " ".join(re.sub(r"[║╔╗╚╝═]", " ", str(e)).replace("BrowserType.launch:", "").split())
+                self.browsers[engine] = (
+                    f"{engine} can't start on this machine ({why[:160] or type(e).__name__}). "
+                    f"Install it with `uv run playwright install --with-deps {engine}`, "
+                    "or rely on the browser tests in CI."
+                )
+        b = self.browsers[engine]
+        if isinstance(b, str):
+            if required():
+                pytest.fail(b)
+            pytest.skip(b)
+        return b
 
 
-@pytest.fixture(scope="session")
-def browsers(playwright):
-    """Each engine launched once, or why it couldn't be."""
-    launched: dict[str, object] = {}
-    yield launched
-    for b in launched.values():
-        if not isinstance(b, str):
-            b.close()
+ENGINE_SESSION = Engines()
 
 
-def browser_for(playwright, browsers: dict, engine: str):
-    if engine not in browsers:
-        try:
-            kind = getattr(playwright, engine)
-            chrome = os.environ.get("TRI_PLANNER_DESIGN_CHROME") if engine == "chromium" else None
-            browsers[engine] = kind.launch(executable_path=chrome or None)
-        except Exception as e:  # noqa: BLE001 - the engine isn't installed or can't start here
-            # Playwright's message in a line: "Executable doesn't exist at …" or "Host system is missing
-            # dependencies to run browsers. Missing libraries: …", without its box drawing.
-            why = " ".join(re.sub(r"[║╔╗╚╝═]", " ", str(e)).replace("BrowserType.launch:", "").split())
-            browsers[engine] = (
-                f"{engine} can't start on this machine ({why[:160] or type(e).__name__}). "
-                f"Install it with `uv run playwright install --with-deps {engine}`, or rely on the browser tests in CI."
-            )
-    b = browsers[engine]
-    if isinstance(b, str):
-        if required():
-            pytest.fail(b)
-        pytest.skip(b)
-    return b
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item, nextitem):
+    result = yield
+    if nextitem is None or "target" not in getattr(nextitem, "fixturenames", ()):
+        ENGINE_SESSION.stop()
+    return result
 
 
 @dataclass
@@ -156,9 +177,10 @@ class Target:
 
 
 @pytest.fixture
-def target(request, playwright, browsers) -> Target:
+def target(request) -> Target:
     engine, device = request.param
-    browser = browser_for(playwright, browsers, engine)
+    browser = ENGINE_SESSION.browser(engine)
+    playwright = ENGINE_SESSION.playwright
     if device == "desktop":
         options = dict(DESKTOP)
     elif isinstance(PHONES[engine], str):
