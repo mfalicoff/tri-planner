@@ -1533,11 +1533,9 @@ def _draft(store: Store, today: date, variant: str) -> None:
         schedule, things = draft.movable_now(store, week, today)
         thing = things["s:strength-3"]
         wednesday = next(w for w in week_windows(settings, store.edits(week.start))[2] if w.name == "Morning")
-        slot = next(
-            sl
-            for sl in draft.slots(settings, schedule, thing, 2, wednesday, settings.changeover_minutes)
-            if sl.position == 1
-        )
+        # The last place in the window: after the easy run with strides when it is early enough, before it when the
+        # run waits for daylight (fast running stays in daylight, `scheduler.dark_cost`).
+        slot = draft.slots(settings, schedule, thing, 2, wednesday, settings.changeover_minutes)[-1]
         was = next(p for p in store.schedule(week.start).placements if p.session.id == "strength-3")
         current, _ = draft.current(store, week, today)
         current.moves.append(
