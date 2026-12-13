@@ -770,3 +770,30 @@ def test_undo_of_a_draft_a_later_one_needs_is_refused_with_the_reason(store, wee
     # Nothing changed.
     assert store.edits(week.start) == edits_before
     assert store.schedule(week.start).placements == shown.placements
+
+
+def test_a_draft_with_a_move_it_could_not_keep_renders_the_week(tmp_path, monkeypatch):
+    """The design scenario's not-kept draft: a move the re-plan couldn't keep beside sessions the app moved to make
+    room. The page says where the not-kept session went and where it was (it used to fail with a server error)."""
+    import sys
+    from pathlib import Path
+
+    import time_machine
+
+    sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+    import design_scenario
+
+    monkeypatch.setenv("TRI_PLANNER_SECRET_KEY", "synthetic-test-server-secret")
+    scenario = design_scenario.SCENARIOS["not-kept"]
+    db = tmp_path / "test.db"
+    with time_machine.travel(scenario.now, tick=False):
+        design_scenario.seed(db, "not-kept")
+        today = scenario.now.astimezone(design_scenario.TZ).date()
+        app = create_app(db, today=lambda: today, now=lambda: scenario.now, run_jobs=False)
+        with TestClient(app) as c:
+            r = sign_in(c).get("/week/2027-02-22")
+    assert r.status_code == 200
+    text = re.sub(r"\s+", " ", r.text).replace("&#39;", "'")
+    assert "Not kept: it goes to Sunday at 10:45 (it was on Sunday at 10:00)." in text
+    assert "strength days don't follow each other" in text
+    assert "couldn't stay on" in text

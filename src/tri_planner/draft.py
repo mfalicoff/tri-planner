@@ -1188,11 +1188,11 @@ def view(
         reason = draft_schedule.not_kept.get(m.session or "")
         if reason is not None:
             if p is None:
-                stays = "it is dropped"
+                outcome = "it is dropped"
             elif (p.day, p.start) == (m.from_weekday, m.from_start):
-                stays = f"it stays on {DAY_FULL[p.day]} at {format_clock(p.start)}"
+                outcome = f"it stays on {DAY_FULL[p.day]} at {format_clock(p.start)}"
             else:  # the re-plan put it somewhere new: say where it was too
-                stays = (
+                outcome = (
                     f"it goes to {DAY_FULL[p.day]} at {format_clock(p.start)} "
                     f"(it was on {DAY_FULL[m.from_weekday]} at {format_clock(m.from_start)})"
                 )
@@ -1202,11 +1202,11 @@ def view(
                     "kind": "not-kept",
                     "name": name,
                     "route": route,
-                    "note": f"Not kept: {stays}. {reason[:1].upper() + reason[1:]}.",
+                    "note": f"Not kept: {outcome}. {reason[:1].upper() + reason[1:]}.",
                     "undo": i,
                     "key": m.key,
                     "reason": reason,
-                    "stays": stays,
+                    "outcome": outcome,
                     "move": m,
                 }
             )
@@ -1335,7 +1335,7 @@ def view(
         banners.append(
             {
                 "title": f"{r['name']} couldn't stay on {DAY_FULL[m.weekday]}",
-                "text": f"{r['reason'][:1].upper() + r['reason'][1:]}, so {r['stays']}.",
+                "text": f"{r['reason'][:1].upper() + r['reason'][1:]}, so {r['outcome']}.",
                 "undo": r["undo"],
                 "key": r["key"],
                 "other": other,

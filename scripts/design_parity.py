@@ -280,6 +280,13 @@ CARDS_JS = """(least) => {
 }"""
 
 
+def _open(page, url: str) -> None:
+    """Go to a state's page; a server error there fails the check instead of being compared as a screenshot."""
+    response = page.goto(url)
+    if response is None or not response.ok:
+        raise SystemExit(f"{url} answered {response.status if response else 'nothing'}, not the page")
+
+
 def layout_problems(layouts: list[Layout]) -> list[str]:
     """What is wrong with each layout page at each of its widths: a card outside its window or over another."""
     import design_scenario
@@ -308,7 +315,7 @@ def layout_problems(layouts: list[Layout]) -> list[str]:
                         page.fill("input[name=password]", design_scenario.PASSWORD)
                         page.press("input[name=password]", "Enter")
                         page.wait_for_load_state("networkidle")
-                        page.goto(f"{base}{layout.path}")
+                        _open(page, f"{base}{layout.path}")
                         page.evaluate("document.fonts.ready")
                         least = layout.least if width != "phone" else 0
                         for problem in page.evaluate(CARDS_JS, least):
@@ -486,7 +493,7 @@ def capture(states: list[State], out: Path, overflows: dict[str, int] | None = N
                                     context.clear_cookies()
                                     signed_in = False
                                 page.set_viewport_size({"width": size["width"], "height": size["height"]})
-                                page.goto(f"{base}{s.path}")
+                                _open(page, f"{base}{s.path}")
                                 if s.action:
                                     s.action(page)
                                 page.evaluate("document.fonts.ready")
