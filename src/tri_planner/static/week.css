@@ -547,3 +547,4 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
   .draft { margin-top: 0; border: 0; padding: 0; border-radius: 0; background: none; }
   .draft .panels { margin-top: 0; }
 }
+.days .mark .i { margin-right: 0; vertical-align: baseline; }
