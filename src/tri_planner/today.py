@@ -11,9 +11,9 @@ import re
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 
-from . import commute_view, garmin, health_import, load, macrofactor, nutrition, readiness, weather
+from . import commute_view, garmin, health_import, links, load, macrofactor, nutrition, readiness, weather
 from .load import placement_tss
-from .matching import LOG_SOURCE, STEP_DONE, Result, Status, step_completion
+from .matching import LOG_SOURCE, STEP_DONE, Result, Status, is_multisport, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, fixed_week, week_windows
 from .races import race_pace
@@ -33,7 +33,7 @@ from .scheduler import (
     session_ranges,
     times_of,
 )
-from .service import actuals_for, athlete_zone, season_with, week_schedule
+from .service import actuals_for, athlete_zone, season_with, week_activities, week_schedule
 from .settings import DAY_FULL as DAY_NAMES_FULL
 from .settings import (
     DAY_NAMES,
@@ -79,6 +79,7 @@ SOURCE_LABELS = {
     "macrofactor": "From MacroFactor",
     LOG_SOURCE: "Logged by you",
 }
+LINKED = "Linked by you"
 
 
 def duration(minutes: int) -> str:
@@ -192,6 +193,7 @@ class Card:
     # Logging by hand (docs/design/screens/today.html, log): where the log posts, and the effort "Done as planned"
     # logs; whether Today asks "Did you do it?" on this card, and whether "Done, but different" is open.
     log_url: str = ""
+    link_url: str = ""
     planned_effort: int = 3
     asks: bool = False
     log_open: bool = False
@@ -295,6 +297,7 @@ def card(
         part=(part := commute_view.part_at(p, None)),
         whole=commute_view.whole_line(p) if part is not None and part.n == 1 else None,
         log_url=f"/session/{monday.isoformat()}/{s.id}/log",
+        link_url=f"/session/{monday.isoformat()}/{s.id}/link",
         planned_effort=load.PLANNED_EFFORT[s.intensity.value],
     )
 
@@ -536,6 +539,7 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         "skipped": [],
         "week_log": None,
         "efforts": EFFORT_WORDS,
+        "unplanned": [],
     }
     if found is None:
         return view
@@ -599,6 +603,20 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         )
     view["slots"] = slots
     view["rest"] = not any(s.cards or s.events for s in slots)
+    # Done today but not planned: each can be linked to a planned session (docs/design/screens/today.html: unplanned).
+    view["unplanned"] = [
+        {
+            "name": links.activity_name(u.activity),
+            "start": f"{u.start.hour}:{u.start.minute:02d}",
+            "sport": u.activity.sport,
+            "icon": u.activity.sport if u.activity.sport in ("swim", "bike", "run", "strength") else "other",
+            "word": links.sport_word(u.activity),
+            "minutes": u.minutes,
+            "link": f"/week/{week.start.isoformat()}?link={links.activity_key(u.activity)}&from=today#link",
+        }
+        for u in actuals.unplanned
+        if week.start + timedelta(days=u.day) == today
+    ]
     view["fuel"] = nutrition.fuelling_today(store, today)
     trend = nutrition.weight_trend(health_import.daily(store))
     unweighed = settings.model_copy(update={"body_weight_kg": None})
@@ -933,6 +951,8 @@ def _how_it_went(c: Card, pace: Pace | None, tz=None) -> str:
     r = c.result
     if r.log is not None:
         return _how_logged(c, tz)
+    if r.linked:
+        return _how_linked(c, pace)
     on_pace = ""
     if pace:
         on_pace = ", pace on target" if pace.on_target else ", pace off target"
@@ -945,6 +965,74 @@ def _how_it_went(c: Card, pace: Pace | None, tz=None) -> str:
     if r.status is Status.PARTIAL:
         return f"Partly done: {r.minutes} of {c.minutes} minutes, under 70% of the planned time."
     return "Nothing was synced for this session on its day, so it counts as missed."
+
+
+def _how_linked(c: Card, pace: Pace | None) -> str:
+    """How it went, for a session the athlete linked to an activity."""
+    r = c.result
+    what = " and ".join(links.activity_name(a) for a in r.activities)
+    on_pace = (", pace on target" if pace.on_target else ", pace off target") if pace else ""
+    if r.status is Status.PARTIAL:
+        counts = f"It counts as partly done: {r.minutes} of {c.minutes} minutes, under 70% of the planned time."
+    elif r.minutes < c.minutes:
+        counts = f"It counts as done: {r.minutes} of {c.minutes} minutes{on_pace}."
+    else:
+        counts = f"It counts as done: {r.minutes} minutes against {c.minutes} planned{on_pace}."
+    return f"You linked {what} to this session. {counts}"
+
+
+SESSION_SPORT_WORDS = {"swim": "Swim", "bike": "Ride", "run": "Run", "brick": "Brick", "strength": "Strength"}
+
+
+def _session_sports(p: Placement) -> set[str]:
+    return {"bike", "run"} if p.session.sport is Sport.BRICK else {p.session.sport.value}
+
+
+def _sport_of(activity) -> Sport | None:
+    return next((s for s in Sport if s.value == activity.sport), None)
+
+
+def activity_when(settings: Settings, activity) -> str:
+    """When an activity started, where it was done: "Mon 12:15"."""
+    local = activity.local_start(settings.zone())
+    return f"{DAY_NAMES[local.weekday()]} {local.hour}:{local.minute:02d}"
+
+
+def linked_line(settings: Settings, activity) -> dict:
+    """A linked activity as the session page lists it."""
+    return {
+        "name": links.activity_name(activity),
+        "detail": " · ".join(activity_facts(settings, activity)),
+        "unlink": None,
+    }
+
+
+def activity_facts(settings: Settings, activity) -> list[str]:
+    word = links.sport_word(activity)
+    facts = [activity_when(settings, activity), duration(round(activity.duration_s / 60))]
+    if word != links.activity_name(activity):
+        facts.insert(0, word)
+    sport = _sport_of(activity)
+    if activity.distance_m and sport is not None:
+        facts.append(_distance(activity.distance_m, sport, settings))
+    return facts
+
+
+def activity_row(settings: Settings, choice: links.ActivityChoice) -> dict:
+    """One row of Link an activity…: the activity's name, sport, start, length and distance, and what it counts for."""
+    if choice.linked_to:
+        note = f"Linked to {choice.linked_to}"
+    elif choice.counts_for:
+        note = f"Counts for {choice.counts_for}"
+    else:
+        note = "Not planned"
+    return {
+        "key": choice.key,
+        "name": links.activity_name(choice.activity),
+        "detail": " · ".join(activity_facts(settings, choice.activity)),
+        "note": note,
+        "taken": bool(choice.linked_to or choice.counts_for),
+    }
 
 
 def _how_logged(c: Card, tz) -> str:
@@ -1088,9 +1176,10 @@ def session_view(
     session_id: str,
     now: datetime | None = None,
     edit_log: bool = False,
+    link_open: bool = False,
 ) -> dict | None:
     """Everything the session details page shows, or None when the week has no such session. ``edit_log``: Change
-    opened the log form on a logged session."""
+    opened the log form on a logged session; ``link_open``: Link an activity… opened its list."""
     settings = store.settings()
     found = season_with(store, monday)  # this season's week, or a finished season's
     week = next((w for w in found[1] if w.start == monday), None) if found else None
@@ -1111,11 +1200,26 @@ def session_view(
     sources = {a.source for a in c.result.activities}
     if c.result.log is not None:
         sources = {LOG_SOURCE}
+    source_labels = [SOURCE_LABELS.get(s, f"From {s.title()}") for s in sorted(sources)]
+    if c.result.linked:
+        source_labels = [LINKED]
+    # Link an activity… (docs/design/screens/session.html: link, linked): once its day has come, with a data source.
+    can_link = store.tracked_from() is not None and c.day <= today
+    link_rows = None
+    if link_open and can_link:
+        choices = links.activity_choices(schedule, p, week_activities(store, monday), actuals, settings.zone(), today)
+        link_rows = [activity_row(settings, ch) for ch in choices]
     # On the clock where it was done, the same as the planned times of that day (`matching`).
     first = min(c.result.activities, key=lambda a: a.start, default=None)
     done_at = first.local_start(settings.zone()) if first is not None else None
     planned_tss = round(placement_tss(p.total_minutes, p.session.intensity))
     pace = _pace(c, settings, sum(a.distance_m or 0 for a in c.result.activities)) if c.result.done else None
+    # Linked to another sport's activity: its pace and distance don't compare with the plan's.
+    other_sport = c.result.linked and any(
+        a.sport not in _session_sports(p) and not is_multisport(a) for a in c.result.activities
+    )
+    if other_sport:
+        pace = None
     compare = []
     log = c.result.log
     if log is not None and log.done:
@@ -1123,6 +1227,12 @@ def session_view(
         compare = _logged_comparison(c, planned_tss)
     elif c.result.done:
         compare = _comparison(c, settings, pace, planned_tss, _done_tss(store, settings, c, today))
+        if other_sport:
+            done_sports = ", ".join(dict.fromkeys(links.sport_word(a) for a in c.result.activities))
+            planned_sport = SESSION_SPORT_WORDS.get(p.session.sport.value, p.session.sport.value.capitalize())
+            compare = [("Sport", planned_sport, done_sports, "under")] + [
+                row for row in compare if row[0] not in ("Distance", "Pace")
+            ]
     now_minute = minute_now(settings, today, now, athlete_zone(store, now) if now else None)
     loggable = can_log(c, today, now_minute)
     why = purpose(p.session.name, p.session.sport, p.session.intensity)
@@ -1145,12 +1255,15 @@ def session_view(
         "weather_promise": _weather_promise(store, settings, monday, p),
         "past": c.day < today or is_past(week, today),
         "done_at": f"{done_at.hour}:{done_at.minute:02d}" if done_at else None,
-        "sources": [SOURCE_LABELS.get(s, f"From {s.title()}") for s in sorted(sources)],
+        "sources": source_labels,
+        "can_link": can_link,
+        "link_rows": link_rows,
+        "linked": [linked_line(settings, a) for a in c.result.activities] if c.result.linked else [],
         "compare": compare,
         "how": _how_it_went(c, pace, settings.zone()) if c.result.status else None,
         # Log this session (docs/design/screens/session.html, log and logged): the form, shown while nothing is
         # logged or synced or when Change opens it, filled with the log or the plan.
-        "log_form": loggable and (log is None or edit_log),
+        "log_form": loggable and (log is None or edit_log) and link_rows is None,
         "log_values": {
             "skipped": log is not None and not log.done,
             "minutes": log.minutes if log is not None and log.done else c.minutes,

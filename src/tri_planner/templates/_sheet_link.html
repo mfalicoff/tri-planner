@@ -1,0 +1,23 @@
+{#- Link to a planned session… on a phone: the week's sessions in a sheet, the ones not done first, Link in the footer.
+    A page of its own without JavaScript (?link=). The desktop's dialog is _link_panel.html. -#}
+{% set base = "/week/" ~ week.start.isoformat() %}
+{% set close = "/today" if linking.back == "today" else base %}
+<div class="sheet-layer phone-only" id="sheet" data-key="a:{{ linking.key }}" data-close="{{ close }}">
+  <a class="scrim" href="{{ close }}" tabindex="-1" aria-hidden="true"></a>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="sh-head s-{{ linking.sport }}"><span class="sport-icon"><i class="i i-{{ linking.icon }}" aria-hidden="true"></i></span><div class="body"><h2 id="sheet-h">Link {{ linking.name }}</h2><p>{{ linking.detail }}</p></div></div>
+    <form class="sh-form" method="post" action="{{ base }}/link">
+      <input type="hidden" name="activity" value="{{ linking.key }}">
+      <input type="hidden" name="back" value="{{ linking.back }}">
+      <div class="sh-body">
+        <p class="step" id="link-sessions-h">Pick the planned session it counts as</p>
+        <div class="places" role="radiogroup" aria-labelledby="link-sessions-h">
+          {% for r in linking.rows %}<label class="place"><input class="sr-only" type="radio" name="session" value="{{ r.value }}" required{% if r.checked %} checked{% endif %}><span class="radio" aria-hidden="true"></span><span><span class="t">{{ r.what }}</span><br><span class="m">{{ r.detail }} · <span class="note{% if r.done %} taken{% endif %}">{{ r.note }}</span></span></span></label>{% endfor %}
+        </div>
+        <p class="small muted sh-note">It counts as that session done, in place of what the app matched. Unlink it from the session at any time.</p>
+      </div>
+      <div class="sh-foot"><button class="btn btn-primary"><i class="i i-link" aria-hidden="true"></i>Link</button><a class="btn" href="{{ close }}" data-close>Cancel</a></div>
+    </form>
+  </div>
+</div>

@@ -1,0 +1,20 @@
+{#- Link to a planned session…: the week's sessions for an activity, the ones not done first. A page on phone, a dialog
+    over the week on desktop, like Move… (docs/design/screens/week.html: link). -#}
+{% set base = "/week/" ~ week.start.isoformat() %}
+{% set back = "/today" if linking.back == "today" else base %}
+<section class="card move-panel link-panel" id="link" role="dialog" aria-labelledby="link-h">
+  <h2 id="link-h">Link {{ linking.name }} to a planned session</h2>
+  <p class="small muted num">{{ linking.detail }}</p>
+  <p class="small muted">It counts as that session done, in place of what the app matched. Unlink it from the session at any time.</p>
+  <form method="post" action="{{ base }}/link">
+    <input type="hidden" name="activity" value="{{ linking.key }}">
+    <input type="hidden" name="back" value="{{ linking.back }}">
+    <div class="field">
+      <span class="label">Session</span>
+      <div role="radiogroup" aria-label="Session">
+        {% for r in linking.rows %}<label class="choice s-{{ r.sport }}"><input class="sr-only" type="radio" name="session" value="{{ r.value }}" required{% if r.checked %} checked{% endif %}><span class="radio" aria-hidden="true"></span><span><span class="what">{{ r.what }}</span><span class="num">{{ r.detail }} · <span class="note{% if r.done %} taken{% endif %}">{{ r.note }}</span></span></span></label>{% endfor %}
+      </div>
+    </div>
+    <div class="panel-actions"><button class="btn btn-primary"><i class="i i-link" aria-hidden="true"></i>Link</button><a class="btn" href="{{ back }}">Cancel</a></div>
+  </form>
+</section>

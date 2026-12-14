@@ -80,6 +80,20 @@ create table if not exists session_logs (
     logged_at text not null,
     primary key (monday, session_id)
 );
+-- Activities the athlete linked to a planned session by hand (`matching.match_week` honours them first): one session
+-- per activity, and an activity's links go with it.
+create table if not exists activity_links (
+    source text not null,
+    source_id text not null,
+    monday text not null,
+    session_id text not null,
+    linked_at text not null,
+    primary key (source, source_id)
+);
+create index if not exists activity_links_session on activity_links (monday, session_id);
+create trigger if not exists activity_links_gone after delete on activities begin
+    delete from activity_links where source = old.source and source_id = old.source_id;
+end;
 create table if not exists health_days (
     source text not null,
     day text not null,
@@ -765,6 +779,50 @@ class Store:
             )
             for r in rows
         ]
+
+    # Activities linked to sessions by hand (`matching.match_week`): an activity is linked to one session at most
+
+    def link(self, activity: Activity, monday: date, session_id: str, *, now: datetime) -> None:
+        """Link ``activity`` to the session, in place of any session it was linked to."""
+        with self.db:
+            self.db.execute(
+                "insert or replace into activity_links (source, source_id, monday, session_id, linked_at) "
+                "values (?, ?, ?, ?, ?)",
+                (activity.source, activity.source_id, monday.isoformat(), session_id, now.isoformat()),
+            )
+
+    def unlink(self, source: str, source_id: str) -> None:
+        with self.db:
+            self.db.execute("delete from activity_links where source = ? and source_id = ?", (source, source_id))
+
+    def unlink_session(self, monday: date, session_id: str) -> None:
+        with self.db:
+            self.db.execute(
+                "delete from activity_links where monday = ? and session_id = ?", (monday.isoformat(), session_id)
+            )
+
+    def links(self, monday: date | None = None) -> dict[tuple[str, str], tuple[date, str]]:
+        """Each linked activity, by ``(source, source_id)``, to its session's Monday and id; or one week's sessions'.
+        Only activities still stored count."""
+        sql = (
+            "select l.source, l.source_id, l.monday, l.session_id from activity_links l "
+            "join activities a on a.source = l.source and a.source_id = l.source_id"
+        )
+        where, args = (" where l.monday = ?", (monday.isoformat(),)) if monday else ("", ())
+        rows = self.db.execute(sql + where + " order by l.linked_at", args)
+        return {(r[0], r[1]): (date.fromisoformat(r[2]), r[3]) for r in rows}
+
+    def linked_sessions(self) -> set[tuple[date, str]]:
+        """Every session with an activity linked to it, as ``(monday, session_id)``."""
+        return set(self.links().values())
+
+    def activity(self, source: str, source_id: str) -> Activity | None:
+        row = self.db.execute(
+            "select source, source_id, sport, type_key, name, start, duration_s, distance_m, avg_hr, max_hr, "
+            "avg_power, max_power, calories, utc_offset_min from activities where source = ? and source_id = ?",
+            (source, source_id),
+        ).fetchone()
+        return Activity(*row[:5], datetime.fromisoformat(row[5]), *row[6:]) if row else None
 
     def tracked_from(self) -> date | None:
         """The first day any activity was synced for, from any source: before it, nothing can be missed."""

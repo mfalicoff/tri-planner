@@ -26,6 +26,11 @@ The same training is counted once (`distinct`): two activities of one sport that
 phone's recording of one run, a head unit's and a virtual-ride app's of one ride) count as the one with power, then
 heart rate, then the longer; a multisport activity whose legs were synced too counts as its legs only.
 
+An activity the athlete linked to a session by hand (`store.Store.link`, any sport, any day of the week) is that
+session's and nobody else's: it is never unplanned nor taken by another session or other activity, and a linked
+session takes no activity by itself (a brick may be linked to its ride and its run). Unlinked, both go back to
+automatic matching. A link to a session no longer in the week counts for nothing.
+
 A session the athlete logged by hand (`store.SessionLog`) counts like a synced one: done with its minutes (partly
 done under 70%), or missed when skipped, whether or not its sport is tracked. A synced activity of the session's
 sport on the same day replaces the log (`kept_logs`).
@@ -35,7 +40,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 from itertools import permutations
@@ -73,6 +78,8 @@ class Result:
     activities: tuple[Activity, ...] = ()
     # The athlete's own log, when this result comes from one.
     log: SessionLog | None = None
+    # The activities are the ones the athlete linked to the session by hand.
+    linked: bool = False
 
     @property
     def done(self) -> bool:
@@ -204,11 +211,14 @@ def counts_as_training(activity: Activity) -> bool:
     return activity.sport in TRI_SPORTS or is_multisport(activity)
 
 
-def tri_minutes_by_week(activities: list[Activity], tz: tzinfo) -> dict[date, int]:
-    """Swim, bike and run minutes done in each week, by its Monday."""
+def tri_minutes_by_week(
+    activities: list[Activity], tz: tzinfo, linked: set[tuple[str, str]] | None = None
+) -> dict[date, int]:
+    """Swim, bike and run minutes done in each week, by its Monday. ``linked`` activities (another sport the athlete
+    linked to a swim, ride or run) count too."""
     weeks: dict[date, float] = defaultdict(float)
     for a in activities:
-        if counts_as_training(a):
+        if counts_as_training(a) or (linked and (a.source, a.source_id) in linked):
             day = local_day(a, tz)
             weeks[day - timedelta(days=day.weekday())] += a.duration_s
     return {monday: _minutes(seconds) for monday, seconds in weeks.items()}
@@ -253,10 +263,13 @@ def match_week(
     tz: tzinfo,
     today: date,
     tracked_from: date | dict[str, date] | None = None,
+    links: dict[tuple[str, str], str] | None = None,
 ) -> WeekActuals:
     """Match the week's activities to its sessions and other activities. Activities outside the week are ignored.
 
-    ``tracked_from`` is one first tracked day for everything, or one per sport (`tracked_by_sport`).
+    ``tracked_from`` is one first tracked day for everything, or one per sport (`tracked_by_sport`). ``links`` are
+    the athlete's own links, from an activity's ``(source, source_id)`` to a session id of this week: they come
+    first, and automatic matching leaves those sessions and activities alone.
     """
     by_day: dict[int, list[Activity]] = defaultdict(list)
     for a in sorted(activities, key=lambda a: a.start):
@@ -264,12 +277,25 @@ def match_week(
         if 0 <= offset < 7:
             by_day[offset].append(a)
 
+    done_minutes = sum(_minutes(a.duration_s) for acts in by_day.values() for a in acts if counts_as_training(a))
     matched: dict[str, list[Activity]] = defaultdict(list)
+    ids = {p.session.id for p in schedule.placements}
+    endurance = {p.session.id for p in schedule.placements if p.session.sport.value in (*TRI_SPORTS, "brick")}
+    for acts in by_day.values():
+        for a in list(acts):
+            session_id = (links or {}).get((a.source, a.source_id))
+            if session_id in ids:
+                matched[session_id].append(a)
+                acts.remove(a)
+                # Another sport done for a swim, ride or run counts as its training.
+                if session_id in endurance and not counts_as_training(a):
+                    done_minutes += _minutes(a.duration_s)
+    linked = set(matched)
     fixed: dict[tuple[int, time, str], list[Activity]] = defaultdict(list)
     unplanned: list[Unplanned] = []
     for day in range(7):
         left = list(by_day.get(day, []))
-        placements = [p for p in schedule.placements if p.day == day]
+        placements = [p for p in schedule.placements if p.day == day and p.session.id not in linked]
         events = [f for f in schedule.fixed if f.day == day]
         # A club ride or a swim squad (an activity that counts as a sport) takes the ride or swim at its time first.
         _match_counted([f for f in events if f.kind is FixedKind.ACTIVITY and f.sport], left, fixed, tz)
@@ -285,7 +311,7 @@ def match_week(
 
     actuals = WeekActuals(
         unplanned=unplanned,
-        done_minutes=sum(_minutes(a.duration_s) for acts in by_day.values() for a in acts if counts_as_training(a)),
+        done_minutes=done_minutes,
     )
     for p in schedule.placements:
         actuals.sessions[p.session.id] = _result(
@@ -295,6 +321,8 @@ def match_week(
             today,
             _tracked(tracked_from, p.session.sport.value),
         )
+        if p.session.id in linked:
+            actuals.sessions[p.session.id] = replace(actuals.sessions[p.session.id], linked=True)
     for key, acts in fixed.items():
         event = next(f for f in schedule.fixed if _key(f) == key)
         actuals.fixed[key] = _result(event.minutes, acts, None, today, _tracked(tracked_from, OTHER))
@@ -345,10 +373,14 @@ def kept_logs(
     activities: list[Activity],
     tz: tzinfo,
     planned: dict[date, Schedule] | None = None,
+    linked: set[tuple[date, str]] | None = None,
 ) -> list[SessionLog]:
     """The logs no synced activity replaced: one stands unless an activity of its sport (for a brick, a ride, a run or
-    a multisport activity) started the same local day. With ``planned`` (the stored weeks by Monday), a log whose
-    session is no longer in its week (re-planned away) is left out too."""
+    a multisport activity) started the same local day, or the athlete linked an activity to its session (``linked``:
+    ``(monday, session_id)``). With ``planned`` (the stored weeks by Monday), a log whose session is no longer in its
+    week (re-planned away) is left out too."""
+    if linked:
+        logs = [log for log in logs if (log.monday, log.session_id) not in linked]
     if planned is not None:
         ids = {(monday, p.session.id) for monday, s in planned.items() for p in s.placements}
         logs = [log for log in logs if (log.monday, log.session_id) in ids]

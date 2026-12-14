@@ -387,6 +387,14 @@
     .place.off { border-style: dashed; color: var(--muted); }
     .place.off .t { font-weight: 600; }
   }
+  /* Linking: an activity nothing planned, Link to a planned session…, and a session linked by the athlete. */
+  .mini.unplanned { border-style: dashed; }
+  .link-panel .choice > span:last-child { display: grid; }
+  .choice .note { color: var(--muted); }
+  .choice .note.taken { color: var(--warn); }
+  .place .note { color: var(--muted); }
+  .place .note.taken { color: var(--warn); }
+  .linked-tag { display: inline-flex; align-items: center; gap: 3px; color: var(--accent-ink); font-weight: 600; --icon: 13px; }
 </style>
 </head>
 <body>
@@ -1066,6 +1074,299 @@
     <div class="sh-foot"><a class="btn" href="#">Back</a><a class="btn btn-primary" href="#"><i class="i i-check"></i>Move into draft</a></div>
   </div>
 </div>
+</div>
+</section>
+
+<section class="state" data-state="link" data-title="Link to a planned session…: the week's sessions for an activity nothing planned, the ones not done first (a dialog on desktop, a sheet on phone)">
+<div class="app has-sheet">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="desktop-only week-head">
+    <div>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 11.1 h planned of 11 h</p>
+    </div>
+    <div class="pager">
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
+      <a class="btn btn-sm" href="#">This week</a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
+    </div>
+  </div>
+  <div class="wk-head phone-only">
+    <div><h1>Week 13 · Base</h1></div>
+    
+  </div>
+  <div class="desktop-only summary card" style="padding: var(--s3) var(--s4)">
+    <span><span class="hours num">1.7</span> <span class="muted">of 11.1 h done</span></span>
+    <span class="muted">Planned</span>
+    <span class="s-swim sport"><span class="sport-dot"></span>Swim 2 h 45</span>
+    <span class="s-bike sport"><span class="sport-dot"></span>Bike 5 h 15</span>
+    <span class="s-run sport"><span class="sport-dot"></span>Run 3 h 05</span>
+    <span class="s-strength sport"><span class="sport-dot"></span>Strength 2 h 45, not counted</span>
+  </div>
+  <section class="desktop-only card move-panel link-panel" role="dialog" aria-labelledby="link-link-h">
+    <h2 id="link-link-h">Link Indoor rowing to a planned session</h2>
+    <p class="small muted num" style="margin-top: var(--s1)">Mon 12:15 · 40 min</p>
+    <p class="small muted" style="margin-top: var(--s1)">It counts as that session done, in place of what the app matched. Unlink it from the session at any time.</p>
+    <div class="field" style="margin-top: var(--s4)">
+      <span class="label">Session</span>
+      <div role="radiogroup" aria-label="Session">
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Technique and drills</span><span class="num">Mon 6:00 · 45 min · <span class="note">Missed</span></span></span></label>
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Easy run with strides</span><span class="num">Tue 7:15 · 40 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Strength: full body</span><span class="num">Wed 6:00 · 60 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Sweet-spot intervals</span><span class="num">Wed 18:00 · 75 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Threshold swim (CSS)</span><span class="num">Thu 6:00 · 60 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Cadence and recovery</span><span class="num">Thu 19:15 · 60 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Hill repeats</span><span class="num">Fri 6:00 · 50 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Long ride</span><span class="num">Sat 8:00 · 3 h · <span class="note">Not done yet</span></span></span></label>
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Long run</span><span class="num">Sun 8:00 · 95 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Strength: full body</span><span class="num">Sun 10:00 · 45 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Strength: full body</span><span class="num">Mon 17:45 · 60 min · <span class="note taken">Done with Strength</span></span></span></label>
+        <label class="choice"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="what">Endurance swim</span><span class="num">Tue 6:00 · 60 min · <span class="note taken">Done with Pool swim</span></span></span></label>
+      </div>
+    </div>
+    <div class="panel-actions"><button class="btn btn-primary"><i class="i i-link"></i>Link</button><button class="btn">Cancel</button></div>
+  </section>
+  <div class="desktop-only">
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 13">
+    <div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+
+    <div class="slothead">Morning</div>
+    <div class="cell past"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-missed" href="session.html"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-missed"><i class="i i-x"></i>Missed</span></a><div class="mini unplanned is-done s-other"><span class="when">12:15</span><span class="t">Indoor rowing</span><span class="m">Not planned</span><span class="status status-done"><i class="i i-check"></i>Done · 40 min</span></div></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-done" href="session.html?state=done"><span class="when">6:00</span><span class="t">Endurance swim</span><span class="m"><span>60 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-done"><i class="i i-check"></i>Done · 58 min</span></a><div class="mini unplanned is-done s-bike"><span class="when">7:05</span><span class="t">Indoor cycling</span><span class="m">Not planned</span><span class="status status-done"><i class="i i-check"></i>Done · 45 min</span></div><a class="mini s-run is-changed" href="session.html"><span class="when">7:15</span><span class="t">Easy run with strides</span><span class="m"><span>40 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i></span></span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-strength" href="session.html"><span class="when">6:00</span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-hard" href="session.html?state=watch-failed"><span class="when">6:00</span><span class="t">Threshold swim (CSS)</span><span class="m"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch failed"><i class="i i-watch"></i>Failed</span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></span></a></div>
+    <div class="cell"><span class="win-time">5:45–7:00</span><a class="mini s-run is-hard is-changed" href="session.html"><span class="when">6:00</span><span class="t">Hill repeats</span><span class="m"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span></a></div>
+    <div class="cell"><span class="win-time">7:00–12:00</span><a class="mini s-bike" href="session.html"><span class="when">8:00</span><span class="t">Long ride</span><span class="m"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></span></a></div>
+    <div class="cell"><span class="win-time">7:00–12:00</span><a class="mini s-run" href="session.html?state=long"><span class="when">8:00</span><span class="t">Long run</span><span class="m"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></span></a><a class="mini s-strength" href="session.html"><span class="when">10:00</span><span class="t">Strength: full body</span><span class="m"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></span></a></div>
+
+    <div class="slothead">Evening</div>
+    <div class="cell past"><span class="win-time">17:30–21:00</span><a class="mini s-strength" href="session.html"><span class="when">17:45</span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></span><span class="status status-partial"><i class="i i-partial"></i>Partly · 35 min</span></a></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><div class="mini event"><span class="when">19:30–21:00</span><span class="t">Hockey game</span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span></div></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><a class="mini s-bike is-hard" href="session.html"><span class="when">18:00</span><span class="t">Sweet-spot intervals</span><span class="m"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></span></a></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><div class="blocked part"><i class="i i-blocked"></i>Busy until 19:00</div><a class="mini s-bike" href="session.html"><span class="when">19:15</span><span class="t">Cadence and recovery</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span></a></div>
+    <div class="cell none">No evening window on Fridays</div>
+    <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
+    <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
+  </div>
+  </div>
+</main>
+<div class="sheet-layer phone-only">
+  <div class="scrim"></div>
+  <div class="sheet" role="dialog" aria-labelledby="sheet-h-link">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="sh-head s-other"><span class="sport-icon"><i class="i i-other"></i></span><div class="body"><h2 id="sheet-h-link">Link Indoor rowing</h2><p>Mon 12:15 · 40 min</p></div></div>
+    <div class="sh-body">
+      <p class="step">Pick the planned session it counts as</p>
+      <div class="places" role="radiogroup">
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Technique and drills</span><br><span class="m">Mon 6:00 · 45 min · <span class="note">Missed</span></span></span></label>
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Easy run with strides</span><br><span class="m">Tue 7:15 · 40 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Strength: full body</span><br><span class="m">Wed 6:00 · 60 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Sweet-spot intervals</span><br><span class="m">Wed 18:00 · 75 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Threshold swim (CSS)</span><br><span class="m">Thu 6:00 · 60 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Cadence and recovery</span><br><span class="m">Thu 19:15 · 60 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Hill repeats</span><br><span class="m">Fri 6:00 · 50 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Long ride</span><br><span class="m">Sat 8:00 · 3 h · <span class="note">Not done yet</span></span></span></label>
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Long run</span><br><span class="m">Sun 8:00 · 95 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Strength: full body</span><br><span class="m">Sun 10:00 · 45 min · <span class="note">Not done yet</span></span></span></label>
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Strength: full body</span><br><span class="m">Mon 17:45 · 60 min · <span class="note taken">Done with Strength</span></span></span></label>
+        <label class="place"><input class="sr-only" type="radio" name="session"><span class="radio"></span><span><span class="t">Endurance swim</span><br><span class="m">Tue 6:00 · 60 min · <span class="note taken">Done with Pool swim</span></span></span></label>
+      </div>
+      <p class="small muted sh-note">It counts as that session done, in place of what the app matched. Unlink it from the session at any time.</p>
+    </div>
+    <div class="sh-foot"><a class="btn btn-primary" href="#"><i class="i i-link"></i>Link</a><a class="btn" href="#">Cancel</a></div>
+  </div>
+</div>
+</div>
+</section>
+
+<section class="state" data-state="linked" data-title="Linked by you: the rowing counts as Monday's swim and the morning's ride as the easy run">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="desktop-only week-head">
+    <div>
+      <h1>Week 13 · Base</h1>
+      <p class="muted">February 22–28 · 11.1 h planned of 11 h</p>
+    </div>
+    <div class="pager">
+      <a class="btn btn-sm" href="#"><i class="i i-chevron-left"></i><span class="desktop-only">Week 12</span></a>
+      <a class="btn btn-sm" href="#">This week</a>
+      <a class="btn btn-sm" href="#"><span class="desktop-only">Week 14</span><i class="i i-chevron-right"></i></a>
+    </div>
+  </div>
+  <div class="wk-head phone-only">
+    <div><h1>Week 13 · Base</h1><p class="wk-sub">February 22–28 · this week</p></div>
+    <div class="wk-nav"><a class="btn" href="#" aria-label="Week 12"><i class="i i-chevron-left"></i></a><a class="btn" href="#" aria-label="Week 14"><i class="i i-chevron-right"></i></a></div>
+  </div>
+  <div class="hours phone-only" aria-label="Hours by sport">
+    <div class="figures"><span><strong>3.0</strong> of 11.1 h done</span><span class="muted">plan of 11 h</span></div>
+    <div class="hbar"><span class="s-swim done" style="flex: 1.75"></span><span class="s-swim" style="flex: 1"></span><span class="s-bike done" style="flex: 0.45"></span><span class="s-bike" style="flex: 4.8"></span><span class="s-run" style="flex: 3.08"></span></div>
+    <div class="hkey"><span class="s-swim"><i class="sport-dot"></i>Swim 2 h 45</span><span class="s-bike"><i class="sport-dot"></i>Bike 5 h 15</span><span class="s-run"><i class="sport-dot"></i>Run 3 h 05</span><span class="s-strength"><i class="sport-dot"></i>Strength 2 h 45, not counted</span></div>
+  </div>
+
+  <div class="desktop-only summary card" style="padding: var(--s3) var(--s4)">
+    <span><span class="hours num">3.0</span> <span class="muted">of 11.1 h done</span></span>
+    <span class="s-swim sport"><span class="sport-dot"></span>Swim 2 h 45</span>
+    <span class="s-bike sport"><span class="sport-dot"></span>Bike 5 h 15</span>
+    <span class="s-run sport"><span class="sport-dot"></span>Run 3 h 05</span>
+    <span class="s-strength sport"><span class="sport-dot"></span>Strength 2 h 45, not counted</span>
+  </div>
+
+  <!-- Desktop: the grid -->
+  <div class="wgrid desktop-only" role="grid" aria-label="Week 13">
+    <div></div>
+    <div class="dayhead"><div class="d">Mon</div><div class="date">Feb 22</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead today"><div class="d">Tue · Today</div><div class="date">Feb 23</div><div class="readiness-row"><span class="dot dot-yellow"></span>Yellow</div></div>
+    <div class="dayhead"><div class="d">Wed</div><div class="date">Feb 24</div><div class="wx"><i class="i i-cloud"></i>−2°</div></div>
+    <div class="dayhead"><div class="d">Thu</div><div class="date">Feb 25</div><div class="wx"><i class="i i-sun"></i>−5°</div></div>
+    <div class="dayhead"><div class="d">Fri</div><div class="date">Feb 26</div><div class="wx"><i class="i i-rain bad"></i>0° freezing rain</div></div>
+    <div class="dayhead"><div class="d">Sat</div><div class="date">Feb 27</div><div class="wx"><i class="i i-snow"></i>−3°</div></div>
+    <div class="dayhead"><div class="d">Sun</div><div class="date">Feb 28</div><div class="wx"><i class="i i-sun"></i>−6°</div></div>
+
+    <div class="slothead">Morning</div>
+    <div class="cell past"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-done" href="session.html?state=linked"><span class="when">6:00</span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool"></i>Pool</span><span class="linked-tag"><i class="i i-link"></i>Linked</span></span><span class="status status-done"><i class="i i-check"></i>Done · 40 min</span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-done" href="session.html?state=done"><span class="when">6:00</span><span class="t">Endurance swim</span><span class="m"><span>60 min</span><span><i class="i i-pool"></i>Pool</span></span><span class="status status-done"><i class="i i-check"></i>Done · 58 min</span></a><a class="mini s-run is-changed is-done" href="session.html"><span class="when">7:15</span><span class="t">Easy run with strides</span><span class="m"><span>40 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="linked-tag"><i class="i i-link"></i>Linked</span></span><span class="status status-done"><i class="i i-check"></i>Done · 45 min</span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-strength" href="session.html"><span class="when">6:00</span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></span></a></div>
+    <div class="cell"><span class="win-time">5:45–8:30</span><a class="mini s-swim is-hard" href="session.html?state=watch-failed"><span class="when">6:00</span><span class="t">Threshold swim (CSS)</span><span class="m"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch failed"><i class="i i-watch"></i>Failed</span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></span></a></div>
+    <div class="cell"><span class="win-time">5:45–7:00</span><a class="mini s-run is-hard is-changed" href="session.html"><span class="when">6:00</span><span class="t">Hill repeats</span><span class="m"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span></a></div>
+    <div class="cell"><span class="win-time">7:00–12:00</span><a class="mini s-bike" href="session.html"><span class="when">8:00</span><span class="t">Long ride</span><span class="m"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></span></a></div>
+    <div class="cell"><span class="win-time">7:00–12:00</span><a class="mini s-run" href="session.html?state=long"><span class="when">8:00</span><span class="t">Long run</span><span class="m"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></span></a><a class="mini s-strength" href="session.html"><span class="when">10:00</span><span class="t">Strength: full body</span><span class="m"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></span></a></div>
+
+    <div class="slothead">Evening</div>
+    <div class="cell past"><span class="win-time">17:30–21:00</span><a class="mini s-strength" href="session.html"><span class="when">17:45</span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></span><span class="status status-partial"><i class="i i-partial"></i>Partly · 35 min</span></a></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><div class="mini event"><span class="when">19:30–21:00</span><span class="t">Hockey game</span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span></div></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><a class="mini s-bike is-hard" href="session.html"><span class="when">18:00</span><span class="t">Sweet-spot intervals</span><span class="m"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span><span class="icons"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></span></a></div>
+    <div class="cell"><span class="win-time">17:30–21:00</span><div class="blocked part"><i class="i i-blocked"></i>Busy until 19:00</div><a class="mini s-bike" href="session.html"><span class="when">19:15</span><span class="t">Cadence and recovery</span><span class="m"><span>60 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i></span></span></a></div>
+    <div class="cell none">No evening window on Fridays</div>
+    <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
+    <div class="cell"><span class="win-time">16:00–20:00</span><span class="free">Free</span></div>
+  </div>
+
+  <div class="legend desktop-only">
+    <span><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span>
+    <span><span class="badge badge-moderate">Moderate</span></span>
+    <span><span class="badge badge-key"><i class="i i-key"></i>Key</span> matters most</span>
+    <span class="watch sent"><i class="i i-watch"></i></span><span>on the watch</span>
+    <span><i class="i i-pool"></i> pool</span><span><i class="i i-indoor"></i> indoors</span><span><i class="i i-outdoor"></i> outdoors</span>
+    <span class="status status-done"><i class="i i-check"></i>done</span><span class="status status-partial"><i class="i i-partial"></i>partly done</span><span class="status status-missed"><i class="i i-x"></i>missed</span>
+  </div>
+
+  <!-- Phone: day by day -->
+  <nav class="strip phone-only" aria-label="Days">
+    <a class="past" href="#mon"><span class="dn">Mon</span><span class="dd">22</span><span class="dots"><i class="s-swim"></i><i class="s-strength"></i></span></a>
+    <a class="today" href="#tue" aria-current="true"><span class="dn">Tue</span><span class="dd">23</span><span class="dots"><i class="s-swim"></i><i class="s-run"></i><i class="s-other"></i></span></a>
+    <a href="#wed"><span class="dn">Wed</span><span class="dd">24</span><span class="dots"><i class="s-strength"></i><i class="s-bike"></i></span></a>
+    <a href="#thu"><span class="dn">Thu</span><span class="dd">25</span><span class="dots"><i class="s-swim"></i><i class="s-bike"></i></span></a>
+    <a href="#fri"><span class="dn">Fri</span><span class="dd">26</span><span class="dots"><i class="s-run"></i></span></a>
+    <a href="#sat"><span class="dn">Sat</span><span class="dd">27</span><span class="dots"><i class="s-bike"></i></span></a>
+    <a href="#sun"><span class="dn">Sun</span><span class="dd">28</span><span class="dots"><i class="s-run"></i><i class="s-strength"></i></span></a>
+  </nav>
+  <a class="notes-row phone-only" href="#notes"><span><strong>3 changes</strong> by the app · <strong>3 trade-offs</strong> · other activities</span><i class="i i-chevron-down"></i></a>
+  <div class="phone-only days">
+    <div class="day" id="linked-mon">
+      <div class="day-head"><h2>Monday, Feb 22</h2><span class="side"><span><span class="dot dot-yellow"></span>Yellow</span></span></div>
+      <a class="folded" href="#"><span class="what"><span class="status status-done"><i class="i i-check"></i>1 done</span><span class="status status-partial"><i class="i i-partial"></i>1 partly done</span></span><i class="i i-chevron-down"></i></a>
+    </div>
+    <div class="day" id="linked-tue">
+      <div class="day-head"><h2>Tuesday, Feb 23 <span class="today-tag">Today</span></h2><span class="side"><span><span class="dot dot-yellow"></span>Yellow</span><span class="more" aria-label="Menu for Tuesday"><i class="i i-more"></i></span></span></div>
+      <div class="stack">
+        <a class="session s-swim is-done has-status" href="session.html?state=done"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Endurance swim</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span></div></div><span class="side-status status status-done"><i class="i i-check"></i>58 min</span></a>
+        <a class="session s-run is-done is-changed has-status" href="session.html"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">7:15</span> · Morning</span><div class="session-title">Easy run with strides</div><div class="session-meta"><span>40 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="linked-tag"><i class="i i-link"></i>Linked by you</span></div></div><span class="side-status status status-done"><i class="i i-check"></i>45 min</span></a>
+        <div class="card-slot"><div class="session event has-menu"><span class="sport-icon"><i class="i i-other"></i></span><div class="session-body"><span class="slot-tag"><span class="time">19:30</span> · Evening</span><div class="session-title">Hockey game</div><div class="session-meta"><span>Until 21:00</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></div></div></div><a class="card-more" href="#" aria-label="Actions"><i class="i i-more"></i></a></div>
+      </div>
+    </div>
+    <div class="day" id="linked-wed">
+      <div class="day-head"><h2>Wednesday, Feb 24</h2><span class="side"><span><i class="i i-cloud"></i>−2 °C</span><span class="more" aria-label="Menu for Wednesday"><i class="i i-more"></i></span></span></div>
+      <div class="stack">
+        <div class="card-slot"><a class="session s-strength has-menu" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div></a><a class="card-more" href="#" aria-label="Actions"><i class="i i-more"></i></a></div>
+        <div class="card-slot"><a class="session s-bike is-hard has-menu" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">18:00</span> · Evening</span><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a><a class="card-more" href="#" aria-label="Actions"><i class="i i-more"></i></a></div>
+      </div>
+    </div>
+    <div class="day" id="linked-thu">
+      <div class="day-head"><h2>Thursday, Feb 25</h2><span class="side"><span><i class="i i-sun"></i>−5 °C</span><span class="more" aria-label="Menu for Thursday"><i class="i i-more"></i></span></span></div>
+      <div class="stack">
+        <div class="card-slot"><a class="session s-swim is-hard has-menu" href="session.html?state=watch-failed"><span class="sport-icon"><i class="i i-swim"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Threshold swim (CSS)</div><div class="session-meta"><span>60 min</span><span><i class="i i-pool"></i>Pool</span><span class="watch failed"><i class="i i-watch"></i>Not sent: failed</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div></div></a><a class="card-more" href="#" aria-label="Actions"><i class="i i-more"></i></a></div>
+        <div class="blocked"><i class="i i-blocked"></i><span><strong>17:30–19:00:</strong> Busy</span></div>
+        <div class="card-slot"><a class="session s-bike has-menu" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">19:15</span> · Evening</span><div class="session-title">Cadence and recovery</div><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div></a><a class="card-more" href="#" aria-label="Actions"><i class="i i-more"></i></a></div>
+      </div>
+    </div>
+    <div class="day" id="linked-fri">
+      <div class="day-head"><h2>Friday, Feb 26</h2><span class="side"><span><i class="i i-rain"></i>Freezing rain</span><span class="more" aria-label="Menu for Friday"><i class="i i-more"></i></span></span></div>
+      <div class="stack">
+        <div class="card-slot"><a class="session s-run is-hard is-changed has-menu" href="session.html"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><div class="session-title">Hill repeats</div><div class="session-meta"><span>50 min</span><span><i class="i i-indoor"></i>Treadmill</span><span class="watch sent"><i class="i i-watch"></i>Updated</span></div><div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></div></div></a><a class="card-more" href="#" aria-label="Actions"><i class="i i-more"></i></a></div>
+        <p class="no-window">No evening window on Fridays.</p>
+      </div>
+    </div>
+    <div class="day" id="linked-sat">
+      <div class="day-head"><h2>Saturday, Feb 27</h2><span class="side"><span><i class="i i-snow"></i>−3 °C</span><span class="more" aria-label="Menu for Saturday"><i class="i i-more"></i></span></span></div>
+      <div class="stack">
+        <div class="card-slot"><a class="session s-bike has-menu" href="session.html"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long ride</div><div class="session-meta"><span>3 h</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></div></div></a><a class="card-more" href="#" aria-label="Actions"><i class="i i-more"></i></a></div>
+        <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
+      </div>
+    </div>
+    <div class="day" id="linked-sun">
+      <div class="day-head"><h2>Sunday, Feb 28</h2><span class="side"><span><i class="i i-sun"></i>−6 °C</span><span class="more" aria-label="Menu for Sunday"><i class="i i-more"></i></span></span></div>
+      <div class="stack">
+        <div class="card-slot"><a class="session s-run has-menu" href="session.html?state=long"><span class="sport-icon"><i class="i i-run"></i></span><div class="session-body"><span class="slot-tag"><span class="time">8:00</span> · Morning</span><div class="session-title">Long run</div><div class="session-meta"><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div><div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge"><i class="i i-fuel"></i>Fuel</span></div></div></a><a class="card-more" href="#" aria-label="Actions"><i class="i i-more"></i></a></div>
+        <div class="card-slot"><a class="session s-strength has-menu" href="session.html"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">10:00</span> · Morning</span><div class="session-title">Strength: full body</div><div class="session-meta"><span>45 min</span><span><i class="i i-indoor"></i>Gym</span></div></div></a><a class="card-more" href="#" aria-label="Actions"><i class="i i-more"></i></a></div>
+        <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panels">
+    <section class="card" aria-labelledby="linked-changes-default">
+      <div class="card-head"><h3 id="linked-changes-default">Changes the app made</h3></div>
+      <div class="change-item"><i class="i i-heart"></i><div style="flex: 1"><div class="what">Tuesday: tempo run became an easy run with strides</div><div class="muted">Readiness was yellow two days running.</div></div><button class="btn btn-sm"><i class="i i-undo"></i>Undo</button></div>
+      <div class="change-item"><i class="i i-rain"></i><div style="flex: 1"><div class="what">Friday: hill repeats moved to the treadmill</div><div class="muted">Freezing rain forecast 6–9 am.</div></div><button class="btn btn-sm"><i class="i i-undo"></i>Undo</button></div>
+      <div class="change-item"><i class="i i-x"></i><div style="flex: 1"><div class="what">Monday: technique swim dropped</div><div class="muted">It was missed and no other window this week has the pool open.</div></div></div>
+    </section>
+    <section class="card" aria-labelledby="linked-trade-default">
+      <div class="card-head"><h3 id="linked-trade-default">Trade-offs</h3></div>
+      <ul class="tradeoffs">
+        <li>Sweet-spot intervals are the day after the hockey game: no other evening is free.</li>
+        <li>Tuesday is at your limit of 3 sessions a day: swim, run and the game.</li>
+        <li>Long ride on the trainer: rides stay indoors until April.</li>
+      </ul>
+    </section>
+    <section class="card" aria-labelledby="linked-other-default">
+      <div class="card-head"><h3 id="linked-other-default">Other activities this week</h3></div>
+      <div class="activity-row"><div><div class="name strong">Hockey game</div><div class="muted">Tue 19:30 · 90 min · hard</div></div><button class="btn btn-sm">Remove</button></div>
+      <div class="activity-row removed"><div><div class="name strong">Hockey practice</div><div class="muted">Thu 20:00 · removed this week</div></div><button class="btn btn-sm">Restore</button></div>
+      <div class="activity-row"><div><div class="name strong">Busy</div><div class="muted">Thu 17:30–19:00 · blocked time</div></div><button class="btn btn-sm">Remove</button></div>
+      <div class="cluster" style="margin-top: var(--s3)"><button class="btn btn-sm"><i class="i i-plus"></i>Add for this week</button></div>
+      <p class="xsmall muted" style="margin-top: var(--s2)">Changes here apply to this week only. Your usual week is in Settings.</p>
+    </section>
+  </div>
+</main>
 </div>
 </section>
 

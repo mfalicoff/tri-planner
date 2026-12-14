@@ -58,7 +58,7 @@
         <strong>{{ e.name }}</strong>
         <span class="muted small">{% if e.status == "dropped" %}Dropped{% else %}{{ day_full[e.day] }}{% if e.start %} {{ e.start }}{% if e.end %}–{{ e.end }}{% endif %}{% endif %}{% if e.where %} · {{ e.where }}{% endif %}{% endif %}</span>
       </span>
-      {% if e.status == "dropped" %}<span class="badge badge-bad">Dropped</span>{% elif e.status == "done" %}<span class="badge">Done</span>{% endif %}
+      {% if e.status == "dropped" %}<span class="badge badge-bad">Dropped</span>{% elif e.linked %}<span class="badge"><i class="i i-link" aria-hidden="true"></i>Done, linked by you</span>{% elif e.status == "done" %}<span class="badge">Done</span>{% endif %}
       <span class="ex-cost num">{{ e.cost }}</span>
       <i class="i i-chevron-down" aria-hidden="true"></i>
     </summary>

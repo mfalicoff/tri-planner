@@ -43,3 +43,15 @@ main#main:focus { outline: none; }
 .counts-as:not(:has(input[value="swim"]:checked)) .hint[data-sport="swim"],
 .counts-as:not(:has(input[value="bike"]:checked)) .hint[data-sport="bike"],
 .counts-as:not(:has(input[value="run"]:checked)) .hint[data-sport="run"] { display: none; }
+
+/* A list to pick one from: Move…'s times, and Link an activity… or a planned session (week.css, today.css). */
+.choice { display: flex; gap: var(--s3); align-items: flex-start; min-height: var(--tap); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--text-sm); cursor: pointer; }
+.choice + .choice { margin-top: var(--s2); }
+.choice > span:last-child { display: grid; }
+.choice .radio { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--line-strong); }
+.choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.choice:has(input:checked) .radio { border: 6px solid var(--accent); }
+.choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.choice.off { border-style: dashed; color: var(--muted); cursor: default; }
+.choice .what { font-weight: 600; }
+.choice .num { font-variant-numeric: tabular-nums; }

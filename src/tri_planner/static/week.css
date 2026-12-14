@@ -234,16 +234,6 @@ table.week-grid thead th:has(.day-more[open]) { background: var(--surface-2); }
 .why-list { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: 4px; font-size: var(--text-sm); color: var(--muted); }
 .why-list li { display: flex; gap: 6px; align-items: flex-start; --icon: 16px; }
 .why-list .i { margin-top: 2px; }
-.choice { display: flex; gap: var(--s3); align-items: flex-start; min-height: var(--tap); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--text-sm); cursor: pointer; }
-.choice + .choice { margin-top: var(--s2); }
-.choice > span:last-child { display: grid; }
-.choice .radio { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--line-strong); }
-.choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
-.choice:has(input:checked) .radio { border: 6px solid var(--accent); }
-.choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.choice.off { border-style: dashed; color: var(--muted); cursor: default; }
-.choice .what { font-weight: 600; }
-.choice .num { font-variant-numeric: tabular-nums; }
 .panel-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s5); }
 
 /* A session's menu (…): Open session and Move…. On phone on every card; on desktop it shows for the keyboard. */
@@ -498,9 +488,9 @@ table.week-grid thead th.also-day > span.also-tag { display: inline-flex; }
 
 /* The actions */
 .acts-list { list-style: none; margin: 0; padding: 0; }
-.acts-list a { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: 0 var(--s1); color: var(--ink); text-decoration: none; font-weight: 600; --icon: 22px; }
-.acts-list a .i { color: var(--accent-ink); flex: none; }
-.acts-list a small { display: block; font-weight: 400; font-size: var(--text-sm); color: var(--muted); }
+.acts-list a, .acts-list button { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: 0 var(--s1); color: var(--ink); text-decoration: none; font-weight: 600; --icon: 22px; }
+.acts-list a .i, .acts-list button .i { color: var(--accent-ink); flex: none; }
+.acts-list a small, .acts-list button small { display: block; font-weight: 400; font-size: var(--text-sm); color: var(--muted); }
 .acts-list li + li { border-top: 1px solid var(--line); }
 
 /* Move: the days, each with what's there and whether the session can go */
@@ -555,3 +545,16 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
   .draft .panels { margin-top: 0; }
 }
 .days .mark .i { margin-right: 0; vertical-align: baseline; }
+
+/* Link to a planned session… (docs/design/screens/week.html: link) and a session linked by the athlete (linked). */
+.link-panel > p + p { margin-top: var(--s1); }
+.choice .note { color: var(--muted); }
+.choice .note.taken { color: var(--warn); }
+.linked-tag { display: inline-flex; align-items: center; gap: 3px; color: var(--accent-ink); font-weight: 600; --icon: 13px; }
+.menu form { margin: 0; }
+.menu > form > button { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: var(--radius); background: none; font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--ink); cursor: pointer; --icon: 18px; }
+.menu > form > button:hover, .menu > form > button:focus-visible { background: var(--accent-soft); color: var(--accent-ink); }
+.acts-list form { margin: 0; }
+.acts-list button { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.place .note { color: var(--muted); }
+.place .note.taken { color: var(--warn); }

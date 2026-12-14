@@ -66,6 +66,23 @@
   .effort { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); max-width: 320px; }
   .effort .chip { justify-content: center; padding: 0; font-variant-numeric: tabular-nums; }
   .effort-scale { display: flex; justify-content: space-between; max-width: 320px; font-size: var(--text-xs); color: var(--muted); }
+  /* Linking a session to the activity done for it: the list to pick from, and what it is linked to. */
+  .link-card > p { margin-top: var(--s1); }
+  .link-choices { margin-top: var(--s4); }
+  .choice { display: flex; gap: var(--s3); align-items: flex-start; min-height: var(--tap); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--text-sm); cursor: pointer; }
+  .choice + .choice { margin-top: var(--s2); }
+  .choice > span:last-child { display: grid; }
+  .choice .radio { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--line-strong); }
+  .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .choice:has(input:checked) .radio { border: 6px solid var(--accent); }
+  .choice .what { font-weight: 600; }
+  .choice .num { font-variant-numeric: tabular-nums; }
+  .choice .note { color: var(--muted); }
+  .choice .note.taken { color: var(--warn); }
+  .panel-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s4); }
+  .linked-list { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; gap: var(--s2); }
+  .linked-list li { display: flex; gap: var(--s2); align-items: flex-start; padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--surface-2); --icon: 18px; }
+  .linked-list .i { margin-top: 2px; color: var(--accent-ink); }
 </style>
 </head>
 <body>
@@ -715,6 +732,142 @@
           <dt>Fuelling</dt><dd>Under 90 min: water is enough</dd>
           <dt>Planned load</dt><dd class="num">38 TSS</dd>
         </dl>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="link" data-title="Link an activity: what the athlete did instead of a missed swim, any sport, from a few days around it">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
+  <div class="hero s-swim">
+    <span class="sport-icon"><i class="i i-swim"></i></span>
+    <div>
+      <h1>Technique and drills</h1>
+      <div class="session-meta"><span>Monday, Feb 22</span><span class="start"><i class="i i-clock"></i>6:00–6:45</span><span>45 min</span><span><i class="i i-pool"></i>Pool</span></div>
+      <div class="session-tags"><span class="badge badge-bad"><i class="i i-x"></i>Missed</span></div>
+    </div>
+  </div>
+  <div class="grid grid-main">
+    <div class="stack">
+      <section class="card link-card" id="link" aria-labelledby="link-h">
+        <div class="card-head"><h3 id="link-h">Link an activity</h3><span class="muted small">Any sport, from a few days around it</span></div>
+        <p class="small muted">Pick what you did for this session. It counts as done with that activity, in place of what the app matched.</p>
+        <div class="link-choices" role="radiogroup" aria-label="Activities">
+          <label class="choice"><input class="sr-only" type="radio" name="activity"><span class="radio"></span><span><span class="what">Pool swim</span><span class="num">Swim · Tue 6:00 · 58 min · 2,750 m</span><span class="note taken">Counts for Endurance swim</span></span></label>
+          <label class="choice"><input class="sr-only" type="radio" name="activity"><span class="radio"></span><span><span class="what">Indoor rowing</span><span class="num">Mon 12:15 · 40 min</span><span class="note">Not planned</span></span></label>
+          <label class="choice"><input class="sr-only" type="radio" name="activity"><span class="radio"></span><span><span class="what">Strength</span><span class="num">Mon 17:45 · 35 min</span><span class="note taken">Counts for Strength: full body</span></span></label>
+          <label class="choice"><input class="sr-only" type="radio" name="activity"><span class="radio"></span><span><span class="what">Indoor cycling</span><span class="num">Ride · Tue 7:05 · 45 min</span><span class="note">Not planned</span></span></label>
+        </div>
+        <div class="panel-actions"><button class="btn btn-primary"><i class="i i-link"></i>Link</button><button class="btn">Cancel</button></div>
+      </section>
+      <section class="card s-swim" aria-labelledby="structure-link">
+        <div class="card-head"><h3 id="structure-link">Workout</h3><span class="muted small num">CSS 1:52 /100 m</span></div>
+        <ol class="steps-list">
+          <li><span class="phase">Warm-up</span><div><div class="what">500 m easy</div><div class="target num">2:00 /100 m or easier</div></div><span class="zone">Z1–Z2</span></li>
+          <li><span class="phase">Main set</span><div><div class="what">10 × 50 m drill, 15 s rest</div><div class="target num">2:00 /100 m or easier. Pick 2 or 3 drills; swim each smoothly.</div></div><span class="zone hot">Z1–Z2</span></li>
+          <li><span class="phase">Main set</span><div><div class="what">6 × 100 m relaxed, 15 s rest</div><div class="target num">2:00–2:10 /100 m (CSS + 8–18 s)</div></div><span class="zone hot">Z2</span></li>
+          <li><span class="phase">Cool-down</span><div><div class="what">300 m easy choice</div><div class="target">Relaxed</div></div><span class="zone">Z1</span></li>
+        </ol>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card watch-card" aria-labelledby="watch-link">
+        <div class="card-head"><h3 id="watch-link"><i class="i i-watch"></i>Garmin watch</h3></div>
+        <div class="state-line">
+          <span class="light light-accent"><i class="i i-check"></i></span>
+          <div><div class="strong">Sent to your watch</div><p class="small muted">Sent Sunday 18:00.</p></div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="note-link">
+        <div class="card-head"><h3 id="note-link">How it went</h3></div>
+        <p class="small">Nothing was synced for this session on its day, so it counts as missed.</p>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="linked" data-title="Linked by you: indoor rowing counts as the missed swim, with Change and Unlink">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
+  <div class="hero s-swim">
+    <span class="sport-icon"><i class="i i-swim"></i></span>
+    <div>
+      <h1>Technique and drills</h1>
+      <div class="session-meta"><span>Monday, Feb 22</span><span class="start"><i class="i i-clock"></i>6:00–6:45</span><span><i class="i i-pool"></i>Pool</span></div>
+      <div class="session-tags"><span class="badge badge-good"><i class="i i-check"></i>Done at 12:15</span><span class="badge">Linked by you</span></div>
+    </div>
+  </div>
+  <div class="grid grid-main">
+    <div class="stack">
+      <section class="card" aria-labelledby="cmp-linked">
+        <div class="card-head"><h3 id="cmp-linked">Planned and done</h3></div>
+        <div class="table-wrap">
+          <table class="table compare">
+            <thead><tr><th></th><th class="num">Planned</th><th class="num">Done</th></tr></thead>
+            <tbody>
+              <tr><td>Sport</td><td class="num">Swim</td><td class="num under">Indoor rowing</td></tr>
+              <tr><td>Time</td><td class="num">45 min</td><td class="num">40 min</td></tr>
+              <tr><td>Heart rate</td><td class="num">zone 1–zone 2</td><td class="num">136 bpm avg</td></tr>
+              <tr><td>Load</td><td class="num">32 TSS</td><td class="num">43 TSS</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card s-swim" aria-labelledby="structure-linked">
+        <div class="card-head"><h3 id="structure-linked">Workout</h3><span class="muted small num">CSS 1:52 /100 m</span></div>
+        <ol class="steps-list">
+          <li><span class="phase">Warm-up</span><div><div class="what">500 m easy</div><div class="target num">2:00 /100 m or easier</div></div><span class="zone">Z1–Z2</span></li>
+          <li><span class="phase">Main set</span><div><div class="what">10 × 50 m drill, 15 s rest</div><div class="target num">2:00 /100 m or easier. Pick 2 or 3 drills; swim each smoothly.</div></div><span class="zone hot">Z1–Z2</span></li>
+          <li><span class="phase">Main set</span><div><div class="what">6 × 100 m relaxed, 15 s rest</div><div class="target num">2:00–2:10 /100 m (CSS + 8–18 s)</div></div><span class="zone hot">Z2</span></li>
+          <li><span class="phase">Cool-down</span><div><div class="what">300 m easy choice</div><div class="target">Relaxed</div></div><span class="zone">Z1</span></li>
+        </ol>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card watch-card" aria-labelledby="watch-linked">
+        <div class="card-head"><h3 id="watch-linked"><i class="i i-watch"></i>Garmin watch</h3></div>
+        <div class="state-line">
+          <span class="light light-accent"><i class="i i-check"></i></span>
+          <div><div class="strong">Sent to your watch</div><p class="small muted">Sent Sunday 18:00.</p></div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="note-linked">
+        <div class="card-head"><h3 id="note-linked">How it went</h3></div>
+        <p class="small">You linked Indoor rowing to this session. It counts as done: 40 of 45 minutes.</p>
+        <ul class="linked-list"><li><i class="i i-link"></i><div><div class="strong">Indoor rowing</div><div class="small muted num">Mon 12:15 · 40 min</div></div></li></ul>
+        <div class="cluster" style="margin-top: var(--s3)">
+          <button class="btn btn-sm"><i class="i i-edit"></i>Change</button>
+          <button class="btn btn-sm btn-quiet"><i class="i i-undo"></i>Unlink</button>
+        </div>
       </section>
     </div>
   </div>

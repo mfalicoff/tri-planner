@@ -45,6 +45,11 @@
   .effort .chip { justify-content: center; padding: 0; font-variant-numeric: tabular-nums; }
   .effort-scale { display: flex; justify-content: space-between; max-width: 320px; font-size: var(--text-xs); color: var(--muted); }
   .logged-by { font-size: var(--text-xs); color: var(--muted); }
+  /* Linking: an activity nothing planned, and a session linked by the athlete to what they did. */
+  .logged-by .i { --icon: 12px; margin-right: 3px; vertical-align: -1px; }
+  .session.unplanned { border-style: dashed; flex-wrap: wrap; }
+  .session.unplanned .unplanned-actions { flex-basis: 100%; margin-top: 0; padding-left: 52px; }
+  .session.unplanned .session-body { flex-basis: 0; }
 </style>
 </head>
 <body>
@@ -146,6 +151,245 @@
 
       <section class="tomorrow" aria-labelledby="tomorrow-default">
         <div class="section-title"><h4 id="tomorrow-default">Tomorrow</h4><a class="small" href="week.html">Week</a></div>
+        <div class="stack" style="--gap: var(--s2)">
+          <a class="session s-strength" href="session.html">
+            <span class="sport-icon"><i class="i i-strength"></i></span>
+            <div class="session-body"><div class="session-title">Strength: full body</div><div class="session-meta"><span class="start">6:00</span><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div>
+          </a>
+          <a class="session s-bike is-hard" href="session.html">
+            <span class="sport-icon"><i class="i i-bike"></i></span>
+            <div class="session-body"><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span class="start">18:00</span><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
+            <span class="badge badge-hard"><i class="i i-hard"></i>Hard</span>
+          </a>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="unplanned" data-title="Done but not planned: a ride this morning instead of the run, to link to a planned session">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html" aria-current="page"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Today</h1>
+      <p>Tuesday, February 23 · Week 13 of 28, Base</p>
+    </div>
+  </div>
+
+  <div class="banner banner-warn" style="margin-bottom: var(--s4)">
+    <i class="i i-x"></i>
+    <div class="banner-body">
+      <strong>Yesterday's technique and drills was missed</strong>
+    </div>
+  </div>
+
+  <div class="today-layout">
+    <div>
+      <div class="slot-label"><span>Morning window</span><span>5:45–8:30</span></div>
+      <div class="stack" style="--gap: var(--s2)">
+      <a class="session s-swim is-done" href="session.html?state=done">
+        <span class="sport-icon"><i class="i i-swim"></i></span>
+        <div class="session-body">
+          <div class="session-title">Endurance swim</div>
+          <div class="session-meta"><span class="start"><i class="i i-clock"></i>6:00–7:00</span><span><i class="i i-pool"></i>Pool</span><span>2,800 m</span></div>
+        </div>
+        <div class="session-side">
+          <span class="status status-done"><i class="i i-check"></i>Done</span>
+          <span class="muted num">58 min · 2,750 m</span>
+        </div>
+      </a>
+
+      <div class="session s-run is-changed">
+        <span class="sport-icon"><i class="i i-run"></i></span>
+        <div class="session-body">
+          <a class="session-title" href="session.html">Easy run with strides</a>
+          <div class="session-meta"><span class="status status-next">Next</span><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div>
+          <div class="target-box">30 min easy at 5:35–6:10 /km (zone 2), then 6 × 20 s strides with 1 min walk.</div>
+          <div class="forecast" style="margin-top: var(--s2)"><i class="i i-snow"></i><span class="num">−6 °C, feels −11 · light snow 30% · wind 15 km/h</span></div>
+          <div class="change"><i class="i i-info"></i><span>Changed from a tempo run: readiness has been yellow two days running. <a href="#">Undo</a></span></div>
+        </div>
+      </div>
+      </div>
+
+      <div class="slot-label"><span>Evening window</span><span>17:30–21:00</span></div>
+      <div class="session event">
+        <span class="sport-icon"><i class="i i-other"></i></span>
+        <div class="session-body">
+          <div class="session-title">Hockey game</div>
+          <div class="session-meta"><span><i class="i i-clock"></i>19:30–21:00</span><span>Other activity</span></div>
+          <div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge">Loads legs</span></div>
+        </div>
+      </div>
+      <div class="slot-label"><span>Done but not planned</span></div>
+      <div class="stack" style="--gap: var(--s2)">
+      <div class="session unplanned is-done s-bike">
+        <span class="sport-icon"><i class="i i-bike"></i></span>
+        <div class="session-body">
+          <div class="session-title">Indoor cycling</div>
+          <div class="session-meta"><span class="start"><i class="i i-clock"></i>7:05</span><span>Ride</span><span>Not planned</span></div>
+        </div>
+        <div class="session-side">
+          <span class="status status-done"><i class="i i-check"></i>Done</span>
+          <span class="muted num">45 min</span>
+        </div>
+        <div class="leg-actions unplanned-actions"><a class="btn btn-sm" href="week.html?state=link"><i class="i i-link"></i>Link to a planned session…</a></div>
+      </div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <section class="card" aria-labelledby="ready-unplanned">
+        <div class="card-head"><h3 id="ready-unplanned">Readiness</h3><span class="muted small">From last night</span></div>
+        <div class="readiness">
+          <span class="light light-yellow"><i class="i i-heart"></i></span>
+          <div>
+            <div class="strong">Yellow: take it a little easier</div>
+            <p class="small muted">Sleep was short. Your other signals are normal.</p>
+          </div>
+        </div>
+        <ul class="signal-list num">
+          <li><span>Sleep</span><span class="strong" style="color: var(--warn)">6 h 05 min · usual 7 h 30</span></li>
+          <li><span>HRV</span><span>61 ms · normal 55–72</span></li>
+          <li><span>Resting heart rate</span><span>51 bpm · baseline 50</span></li>
+          <li><span>Body battery</span><span>58 this morning</span></li>
+        </ul>
+      </section>
+
+      <section class="card" aria-labelledby="fuel-unplanned">
+        <div class="card-head"><h3 id="fuel-unplanned"><i class="i i-fuel"></i>Fuelling today</h3><span class="muted small">at 74 kg</span></div>
+        <div class="fuel-grid">
+          <div class="stat"><span class="label">Carbohydrate</span><span class="value num">370–520 <small>g</small></span><span class="muted small">5–7 g per kg</span></div>
+          <div class="stat"><span class="label">Protein</span><span class="value num">120–150 <small>g</small></span><span class="muted small">1.6–2.0 g per kg</span></div>
+        </div>
+        <p class="small muted" style="margin-top: var(--s3)">Saturday's long ride raises carbohydrate to 8–10 g per kg on Friday and Saturday.</p>
+      </section>
+
+      <section class="tomorrow" aria-labelledby="tomorrow-unplanned">
+        <div class="section-title"><h4 id="tomorrow-unplanned">Tomorrow</h4><a class="small" href="week.html">Week</a></div>
+        <div class="stack" style="--gap: var(--s2)">
+          <a class="session s-strength" href="session.html">
+            <span class="sport-icon"><i class="i i-strength"></i></span>
+            <div class="session-body"><div class="session-title">Strength: full body</div><div class="session-meta"><span class="start">6:00</span><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div>
+          </a>
+          <a class="session s-bike is-hard" href="session.html">
+            <span class="sport-icon"><i class="i i-bike"></i></span>
+            <div class="session-body"><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span class="start">18:00</span><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div></div>
+            <span class="badge badge-hard"><i class="i i-hard"></i>Hard</span>
+          </a>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="linked" data-title="Linked by you: the morning's ride counts as the easy run">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html" aria-current="page"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Today</h1>
+      <p>Tuesday, February 23 · Week 13 of 28, Base</p>
+    </div>
+  </div>
+
+  <div class="today-layout">
+    <div>
+      <div class="slot-label"><span>Morning window</span><span>5:45–8:30</span></div>
+      <div class="stack" style="--gap: var(--s2)">
+      <a class="session s-swim is-done" href="session.html?state=done">
+        <span class="sport-icon"><i class="i i-swim"></i></span>
+        <div class="session-body">
+          <div class="session-title">Endurance swim</div>
+          <div class="session-meta"><span class="start"><i class="i i-clock"></i>6:00–7:00</span><span><i class="i i-pool"></i>Pool</span><span>2,800 m</span></div>
+        </div>
+        <div class="session-side">
+          <span class="status status-done"><i class="i i-check"></i>Done</span>
+          <span class="muted num">58 min · 2,750 m</span>
+        </div>
+      </a>
+
+      <a class="session s-run is-done" href="session.html?state=linked">
+        <span class="sport-icon"><i class="i i-run"></i></span>
+        <div class="session-body">
+          <div class="session-title">Easy run with strides</div>
+          <div class="session-meta"><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span><i class="i i-outdoor"></i>Outdoors</span></div>
+          <div class="logged-by"><i class="i i-link"></i>Linked by you: Indoor cycling</div>
+        </div>
+        <div class="session-side">
+          <span class="status status-done"><i class="i i-check"></i>Done</span>
+          <span class="muted num">45 min</span>
+        </div>
+      </a>
+      </div>
+      </div>
+
+      <div class="slot-label"><span>Evening window</span><span>17:30–21:00</span></div>
+      <div class="session event">
+        <span class="sport-icon"><i class="i i-other"></i></span>
+        <div class="session-body">
+          <div class="session-title">Hockey game</div>
+          <div class="session-meta"><span><i class="i i-clock"></i>19:30–21:00</span><span>Other activity</span></div>
+          <div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge">Loads legs</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <section class="card" aria-labelledby="ready-linked">
+        <div class="card-head"><h3 id="ready-linked">Readiness</h3><span class="muted small">From last night</span></div>
+        <div class="readiness">
+          <span class="light light-yellow"><i class="i i-heart"></i></span>
+          <div>
+            <div class="strong">Yellow: take it a little easier</div>
+            <p class="small muted">Sleep was short. Your other signals are normal.</p>
+          </div>
+        </div>
+        <ul class="signal-list num">
+          <li><span>Sleep</span><span class="strong" style="color: var(--warn)">6 h 05 min · usual 7 h 30</span></li>
+          <li><span>HRV</span><span>61 ms · normal 55–72</span></li>
+          <li><span>Resting heart rate</span><span>51 bpm · baseline 50</span></li>
+          <li><span>Body battery</span><span>58 this morning</span></li>
+        </ul>
+      </section>
+
+      <section class="card" aria-labelledby="fuel-linked">
+        <div class="card-head"><h3 id="fuel-linked"><i class="i i-fuel"></i>Fuelling today</h3><span class="muted small">at 74 kg</span></div>
+        <div class="fuel-grid">
+          <div class="stat"><span class="label">Carbohydrate</span><span class="value num">370–520 <small>g</small></span><span class="muted small">5–7 g per kg</span></div>
+          <div class="stat"><span class="label">Protein</span><span class="value num">120–150 <small>g</small></span><span class="muted small">1.6–2.0 g per kg</span></div>
+        </div>
+        <p class="small muted" style="margin-top: var(--s3)">Saturday's long ride raises carbohydrate to 8–10 g per kg on Friday and Saturday.</p>
+      </section>
+
+      <section class="tomorrow" aria-labelledby="tomorrow-linked">
+        <div class="section-title"><h4 id="tomorrow-linked">Tomorrow</h4><a class="small" href="week.html">Week</a></div>
         <div class="stack" style="--gap: var(--s2)">
           <a class="session s-strength" href="session.html">
             <span class="sport-icon"><i class="i i-strength"></i></span>

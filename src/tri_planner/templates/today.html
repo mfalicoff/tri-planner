@@ -124,7 +124,8 @@
           {% if c.part %}<span class="part"><i class="i i-link" aria-hidden="true"></i>{{ c.part.label }}</span>{% endif %}
           {% if c.whole %}<div class="whole-line">{% if c.placement.minutes %}{{ c.whole }}{% else %}The commute is today's whole {{ "ride" if c.sport == "bike" else "run" }}: {{ c.whole.split(": ", 1)[1]|replace(" · ", ", ") }}.{% endif %}</div>{% endif %}
           <div class="session-meta">{% if c.is_next %}<span class="status status-next">Next</span>{% endif %}<span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span><span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% if c.asks %}<span>{{ c.duration }}</span>{% endif %}{% if c.metres %}<span>{{ "{:,}".format(c.metres) }} m</span>{% endif %}{% set m = watch_marker(c.day, c.placement) %}{% if m and not c.status %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div>
-          {% if c.result.log and c.result.done %}<div class="logged-by">Logged by you</div>{% endif %}
+          {% if c.result.log and c.result.done %}<div class="logged-by">Logged by you</div>
+          {% elif c.result.linked %}<div class="logged-by"><i class="i i-link" aria-hidden="true"></i>Linked by you: {{ c.result.activities|map(attribute="name")|map("default", "activity", true)|join(" and ") }}</div>{% endif %}
           {% set tags = parts.badges(c) %}{% if tags|trim %}<div class="session-tags">{{ tags }}</div>{% endif %}
           {% if not c.status and not c.asks %}
           <div class="target-box">{{ c.workout.summary }}</div>
@@ -161,6 +162,22 @@
     {% for e in slot.events %}{{ parts.event_card(e) }}{% endfor %}
     </div>
     {% endfor %}
+    {% if unplanned %}
+    <div class="slot-label"><span>Done but not planned</span></div>
+    <div class="stack" style="--gap: var(--s2)">
+    {% for u in unplanned %}
+      <div class="session unplanned is-done s-{{ u.sport }}">
+        <span class="sport-icon"><i class="i i-{{ u.icon }}" aria-hidden="true"></i></span>
+        <div class="session-body">
+          <div class="session-title">{{ u.name }}</div>
+          <div class="session-meta"><span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ u.start }}</span><span>{{ u.word }}</span><span>Not planned</span></div>
+        </div>
+        <div class="session-side"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i>Done</span><span class="muted num">{{ duration(u.minutes) }}</span></div>
+        <div class="leg-actions unplanned-actions"><a class="btn btn-sm" href="{{ u.link }}"><i class="i i-link" aria-hidden="true"></i>Link to a planned session…</a></div>
+      </div>
+    {% endfor %}
+    </div>
+    {% endif %}
   </div>
   {% endif %}
 

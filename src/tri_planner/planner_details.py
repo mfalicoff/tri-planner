@@ -1802,6 +1802,15 @@ def text(details: dict, title: str = "") -> str:
     return "\n".join(lines) + "\n"
 
 
+def mark_linked(details: dict, linked: dict[str, str]) -> None:
+    """The sessions the athlete linked by hand to what they did (``linked``: session id to the activities' names):
+    "done, linked by you", whatever the solve that stored the details knew."""
+    for e in details.get("sessions", []):
+        if e["id"] in linked:
+            e["linked"] = linked[e["id"]]
+            e["summary"] = f"{e['summary']} Done, linked by you: {linked[e['id']]}."
+
+
 def week_words(settings: Settings, week, target: float, weeks: int) -> dict:
     """The week's place in the season and how its hours target was reached, for the inputs (the plan isn't stored
     with the solve: it comes from the settings, `plan.season`)."""

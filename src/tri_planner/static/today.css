@@ -108,3 +108,18 @@
 .effort-scale { display: flex; justify-content: space-between; max-width: 320px; font-size: var(--text-xs); color: var(--muted); }
 .log-minutes { width: 5em; }
 .logged-by { font-size: var(--text-xs); color: var(--muted); }
+
+/* Linking a session to the activity done for it (docs/design/screens/session.html: link, linked). */
+.link-card > p { margin-top: var(--s1); }
+.link-choices { margin-top: var(--s4); }
+.choice .note { color: var(--muted); }
+.choice .note.taken { color: var(--warn); }
+.panel-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s4); }
+.panel-actions form { margin: 0; }
+.linked-list { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; gap: var(--s2); }
+.linked-list li { display: flex; gap: var(--s2); align-items: flex-start; padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--surface-2); --icon: 18px; }
+.linked-list .i { margin-top: 2px; color: var(--accent-ink); }
+.logged-by .i { --icon: 12px; margin-right: 3px; vertical-align: -1px; }
+.session.unplanned { border-style: dashed; flex-wrap: wrap; }
+.session.unplanned .unplanned-actions { flex-basis: 100%; margin-top: 0; padding-left: 52px; }
+.session.unplanned .session-body { flex-basis: 0; }

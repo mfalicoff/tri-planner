@@ -79,6 +79,24 @@
 <div class="grid grid-main">
   <div class="stack">
     {% if watch and watch.state == "failed" and not over %}{{ watch_card(" phone-only") }}{% endif %}
+    {% if link_rows is not none %}{% set page = request.url.path ~ ("?from=today" if back == "today" else "") %}
+    <section class="card link-card" id="link" aria-labelledby="link-h">
+      <div class="card-head"><h3 id="link-h">Link an activity</h3><span class="muted small">Any sport, from a few days around it</span></div>
+      <p class="small muted">Pick what you did for this session. It counts as done with that activity, in place of what the app matched.</p>
+      {% if link_rows %}
+      <form method="post" action="{{ c.link_url }}">
+        <input type="hidden" name="back" value="{{ page }}">
+        <div class="link-choices" role="radiogroup" aria-label="Activities">
+          {% for r in link_rows %}<label class="choice"><input class="sr-only" type="radio" name="activity" value="{{ r.key }}" required><span class="radio" aria-hidden="true"></span><span><span class="what">{{ r.name }}</span><span class="num">{{ r.detail }}</span><span class="note{% if r.taken %} taken{% endif %}">{{ r.note }}</span></span></label>{% endfor %}
+        </div>
+        <div class="panel-actions"><button class="btn btn-primary"><i class="i i-link" aria-hidden="true"></i>Link</button><a class="btn" href="{{ page }}">Cancel</a></div>
+      </form>
+      {% else %}
+      <p class="small" style="margin-top: var(--s3)">Nothing was synced in the days around it.</p>
+      <div class="panel-actions"><a class="btn" href="{{ page }}">Cancel</a></div>
+      {% endif %}
+    </section>
+    {% endif %}
     {% if log_form %}
     <section class="card" id="log" aria-labelledby="log-h">
       <div class="card-head"><h3 id="log-h">{{ "Change your log" if logged else "Log this session" }}</h3><span class="muted small">{{ "Logged by you" if logged else "Nothing records it but you" }}</span></div>
@@ -161,11 +179,22 @@
     <section class="card" aria-labelledby="how-h">
       <div class="card-head"><h3 id="how-h">How it went</h3></div>
       <p class="small">{{ how }}</p>
-      {% if logged and not log_form %}
+      {% set page = request.url.path ~ ("?from=today" if back == "today" else "") %}
+      {% set link_page = request.url.path ~ "?link=1" ~ ("&from=today" if back == "today" else "") ~ "#link" %}
+      {% if linked %}
+      <ul class="linked-list">{% for a in linked %}<li><i class="i i-link" aria-hidden="true"></i><div><div class="strong">{{ a.name }}</div><div class="small muted num">{{ a.detail }}</div></div></li>{% endfor %}</ul>
+      <div class="cluster" style="margin-top: var(--s3)">
+        <a class="btn btn-sm" href="{{ link_page }}"><i class="i i-edit" aria-hidden="true"></i>Change</a>
+        <form method="post" action="{{ c.link_url[:-4] }}unlink"><input type="hidden" name="back" value="{{ page }}"><button class="btn btn-sm btn-quiet"><i class="i i-undo" aria-hidden="true"></i>Unlink</button></form>
+      </div>
+      {% elif logged and not log_form %}
       <div class="cluster" style="margin-top: var(--s3)">
         <a class="btn btn-sm" href="{{ request.url.path }}?change=1{% if back == 'today' %}&amp;from=today{% endif %}#log"><i class="i i-edit" aria-hidden="true"></i>Change</a>
-        <form method="post" action="{{ c.log_url }}/remove"><input type="hidden" name="back" value="{{ request.url.path ~ ('?from=today' if back == 'today' else '') }}"><button class="btn btn-sm btn-quiet"><i class="i i-undo" aria-hidden="true"></i>Remove log</button></form>
+        <form method="post" action="{{ c.log_url }}/remove"><input type="hidden" name="back" value="{{ page }}"><button class="btn btn-sm btn-quiet"><i class="i i-undo" aria-hidden="true"></i>Remove log</button></form>
+        {% if can_link and link_rows is none %}<a class="btn btn-sm btn-quiet" href="{{ link_page }}"><i class="i i-link" aria-hidden="true"></i>Link an activity…</a>{% endif %}
       </div>
+      {% elif can_link and link_rows is none and c.status in ("missed", "partial") %}
+      <div class="cluster" style="margin-top: var(--s3)"><a class="btn btn-sm" href="{{ link_page }}"><i class="i i-link" aria-hidden="true"></i>Link an activity…</a></div>
       {% endif %}
     </section>
     {% endif %}

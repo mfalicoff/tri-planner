@@ -14,7 +14,7 @@ from test_garmin import KEY, SERVER_SECRET, FakeGarmin, activity
 from test_health_import import metric, payload, post
 from test_macrofactor import workbook
 
-from tri_planner import garmin, health_import, macrofactor, personal_data, send_workouts, weather
+from tri_planner import garmin, health_import, links, macrofactor, personal_data, send_workouts, weather
 from tri_planner.app import create_app
 from tri_planner.logs import NoExceptionMessages, PathOnly
 from tri_planner.secret_box import SecretBox
@@ -145,6 +145,10 @@ def fill(c: TestClient) -> dict:
     ]
     r = c.post(f"/session/{MONDAY.isoformat()}/{past[0].session.id}/log", data={"how": "skipped"})
     assert r.status_code == 200
+    # A synced activity linked by hand to a session of the week (Link to a planned session…).
+    done = next(a for a in store.activities() if links.in_week(a, MONDAY, store.settings().zone()))
+    linked = {"activity": links.activity_key(done), "session": schedule.placements[-1].session.id}
+    assert c.post(f"/week/{MONDAY.isoformat()}/link", data=linked).status_code == 200
     assert c.get("/season").status_code == 200  # reads the FIT files for training load
     return {"token": token}
 

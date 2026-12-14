@@ -181,6 +181,11 @@ SCENARIOS: dict[str, Scenario] = {
     # The design date with Show planner details on and the commute: week 14 planned with its details (Planner
     # details, default); week 13, drawn rather than planned, has none (Planner details, missing).
     "details": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # Tuesday 9:10: Monday's technique swim was missed (the pool was closed) and rowed instead at 12:15; this
+    # morning's easy run was a ride on the trainer at 7:05. Neither is planned yet (Week, link; Session details, link;
+    # Today, unplanned); then the athlete linked each to its session (Week, Session details and Today, linked).
+    "link": Scenario(_at(date(2027, 2, 23), 9, 10)),
+    "linked": Scenario(_at(date(2027, 2, 23), 9, 10)),
 }
 
 
@@ -1445,6 +1450,23 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_activity(_activity(RUN, "crowded-walk", "Springfield Running", monday, time(20, 0), 25))
         tuesday = WEEK_13 + timedelta(days=1)
         store.save_activity(_activity(RUN, "crowded-early", "Springfield Running", tuesday, time(5, 0), 30))
+    if variant in ("link", "linked"):
+        row = replace(
+            _activity(RUN, "w13-row", "Indoor rowing", WEEK_13, time(12, 15), 40),
+            sport="other",
+            type_key="indoor_rowing",
+            distance_m=8200,
+            avg_power=None,
+        )
+        ride = replace(
+            _activity(BIKE, "w13-ride", "Indoor cycling", WEEK_13 + timedelta(days=1), time(7, 5), 45),
+            distance_m=None,
+        )
+        for a in (row, ride):
+            store.save_activity(a)
+        if variant == "linked":
+            store.link(row, WEEK_13, "swim-1", now=_at(today, 8, 50))
+            store.link(ride, WEEK_13, "run-3", now=_at(today, 8, 52))
     if variant == "commute-whole":  # Thursday's threshold swim, done this morning
         swim = _activity(SWIM, "w13-swim-3", "Pool swim", WEEK_13 + timedelta(days=3), time(6, 0), 61)
         store.save_activity(replace(swim, distance_m=2600, avg_hr=146))

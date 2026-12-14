@@ -44,28 +44,42 @@ def athlete_zone(store: Store, now: datetime) -> tzinfo:
     return zone_now(store.settings().zone(), store.edits, now)
 
 
+def week_activities(store: Store, monday: date) -> list[Activity]:
+    """Every activity done in the week, on the clock where it was done, each piece of training once."""
+    tz = store.settings().zone()
+    return without_duplicates(store.activities_done(monday, monday + timedelta(days=6), tz), tz)
+
+
 def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
     """The week's sessions against the activities synced for it."""
     start = schedule.week_start
-    # Every activity done in the week, on the clock where it was done.
     tz = store.settings().zone()
-    activities = store.activities_done(start, start + timedelta(days=6), tz)
-    synced = without_duplicates(activities, tz)
-    actuals = match_week(schedule, synced, tz, today, tracked_by_sport(store.first_days()))
-    apply_logs(actuals, schedule, kept_logs(store.logs(schedule.week_start), synced, tz))
+    synced = week_activities(store, start)
+    links = {key: session_id for key, (_, session_id) in store.links(start).items()}
+    actuals = match_week(schedule, synced, tz, today, tracked_by_sport(store.first_days()), links)
+    apply_logs(actuals, schedule, kept_logs(store.logs(start), synced, tz, linked=store.linked_sessions()))
     return actuals
 
 
 def done_logs(store: Store, tz) -> list[Activity]:
     """The sessions logged done by hand that no synced activity replaced, as activities."""
     activities = store.activities()
-    return [log_activity(log) for log in kept_logs(store.logs(), activities, tz, store.schedules()) if log.done]
+    logs = kept_logs(store.logs(), activities, tz, store.schedules(), store.linked_sessions())
+    return [log_activity(log) for log in logs if log.done]
 
 
 def done_minutes_by_week(store: Store) -> dict[date, int]:
     """Swim, bike and run minutes done in each week, synced or logged by hand, by Monday."""
     tz = store.settings().zone()
-    return tri_minutes_by_week(store.activities() + done_logs(store, tz), tz)
+    schedules = store.schedules()
+    tri = {
+        (monday, p.session.id)
+        for monday, s in schedules.items()
+        for p in s.placements
+        if p.session.sport.value in ("swim", "bike", "run", "brick")
+    }
+    linked = {key for key, session in store.links().items() if session in tri}
+    return tri_minutes_by_week(store.activities() + done_logs(store, tz), tz, linked)
 
 
 # Recent training is the average of up to this many weeks before the plan's first open week, and needs at least

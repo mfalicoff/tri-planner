@@ -27,6 +27,7 @@ from . import (
     garmin,
     health,
     health_import,
+    links,
     macrofactor,
     nutrition,
     personal_data,
@@ -182,7 +183,7 @@ from .settings import (
     threshold_records,
     window_at,
 )
-from .store import SessionLog, Store
+from .store import Activity, SessionLog, Store
 from .sync_status import job_rows
 from .zones import format_pace, parse_pace, run_pace_shown, run_pace_stored, run_pace_unit, zones
 
@@ -354,10 +355,13 @@ def create_app(
         back: str | None = Query(None, alias="from"),
         change: bool = False,
         error: str | None = None,
+        link: bool = False,
     ):
         if redirect := to_setup():
             return redirect
-        view = today_page.session_view(store, today(), monday, session_id, runner.now(), edit_log=change)
+        view = today_page.session_view(
+            store, today(), monday, session_id, runner.now(), edit_log=change, link_open=link
+        )
         if view is None:
             raise HTTPException(404, "That session is not in the plan.")
         c = view["card"]
@@ -432,6 +436,54 @@ def create_app(
         form = await request.form()
         store.delete_log(monday, session_id)
         return RedirectResponse(log_back(str(form.get("back") or ""), monday, session_id), status_code=303)
+
+    def linked_activity(value: str, monday: date) -> Activity:
+        """The activity a link form names, done in the week of ``monday``."""
+        key = links.parse_key(value)
+        activity = store.activity(*key) if key else None
+        if activity is None or not links.in_week(activity, monday, store.settings().zone()):
+            raise HTTPException(400, "Pick an activity done this week.")
+        return activity
+
+    def link_to(monday: date, session_id: str, activity: Activity) -> None:
+        week = plan_week_of(monday)
+        schedule = week_schedule(store, week, today(), runner.now())
+        try:
+            links.link(store, schedule, session_id, activity, runner.now())
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+        # The rules that change the plan run again: a linked key session is no longer made up.
+        adapt_after_log(store, today(), runner.now())
+
+    @app.post("/session/{monday}/{session_id}/link")
+    async def link_activity(request: Request, monday: date, session_id: str):
+        """Link an activity…: the session counts as done with the activity picked, whatever automatic matching
+        would give it (`links`)."""
+        form = await request.form()
+        back = log_back(str(form.get("back") or ""), monday, session_id)
+        link_to(monday, session_id, linked_activity(str(form.get("activity") or ""), monday))
+        return RedirectResponse(back, status_code=303)
+
+    @app.post("/session/{monday}/{session_id}/unlink")
+    async def unlink_activity(request: Request, monday: date, session_id: str):
+        """Unlink: automatic matching takes the session and its activities again."""
+        form = await request.form()
+        back = str(form.get("back") or "")
+        store.unlink_session(monday, session_id)
+        adapt_after_log(store, today(), runner.now())
+        if back == "week":
+            return to_week(monday)
+        return RedirectResponse(log_back(back, monday, session_id), status_code=303)
+
+    @app.post("/week/{monday}/link")
+    async def link_from_week(request: Request, monday: date):
+        """Link to a planned session…: an activity that wasn't planned counts for the session picked."""
+        form = await request.form()
+        session_id = str(form.get("session") or "")
+        link_to(monday, session_id, linked_activity(str(form.get("activity") or ""), monday))
+        if form.get("back") == "today":
+            return RedirectResponse("/today", status_code=303)
+        return to_week(monday)
 
     @app.post("/session/{monday}/{session_id}/version")
     def another_version(monday: date, session_id: str, back: str | None = Query(None, alias="from")):
@@ -550,6 +602,13 @@ def create_app(
             weeks = season(settings)
             target = adjusted_week(week, store.edits(monday)).hours
             details["week"] = planner_details.week_words(settings, week, target, len(weeks))
+            actuals = actuals_for(store, schedule, today())
+            linked = {
+                p.session.id: " and ".join(links.activity_name(a) for a in actuals.session(p).activities)
+                for p in schedule.placements
+                if actuals.session(p).linked
+            }
+            planner_details.mark_linked(details, linked)
         return week, schedule, details
 
     @app.get("/week/{monday}/details", response_class=HTMLResponse)
@@ -632,6 +691,7 @@ def create_app(
         planned = not (is_past(week, today()) and store.schedule(monday) is None)
 
         draft_context = draft_page(settings, week, schedule, edits, windows, actuals, params) if planned else {}
+        linking = link_panel(settings, schedule, actuals, params) if planned else None
         response = templates.TemplateResponse(
             request,
             "week.html",
@@ -714,10 +774,12 @@ def create_app(
                 "this_week": monday_of(today()),
                 "hm": hours_minutes,
                 "activity_name": activity_name,
+                "link_key": links.activity_key,
                 "applied_rows": drafts.applied_rows(settings, edits, schedule),
                 "draft": None,
                 "drag": None,
                 "moving": None,
+                "linking": linking,
                 "movable": set(),
                 "activity_keys": {},
                 "confirm": None,
@@ -749,6 +811,46 @@ def create_app(
             error_id = form_refill.ERROR_ID if i == 0 else f"{form_id}-error"
             page = form_refill.refill(page, form_id, posted or {}, problem, error_id=error_id)
         return HTMLResponse(page, status_code=400)
+
+    def link_panel(settings: Settings, schedule: Schedule, actuals, params) -> dict | None:
+        """Link to a planned session… for the activity ``?link=`` names (docs/design/screens/week.html: link): the
+        week's sessions, the ones not done first."""
+        key = links.parse_key(params.get("link") or "")
+        activity = store.activity(*key) if key else None
+        if activity is None or not links.in_week(activity, schedule.week_start, settings.zone()):
+            return None
+        current = store.links(schedule.week_start).get(key)
+        rows = []
+        for ch in links.session_choices(schedule, activity, actuals, settings.zone()):
+            p = ch.placement
+            if ch.linked and ch.done_with:
+                note = f"Linked to {ch.done_with}"
+            elif ch.done_with:
+                note = f"Done with {ch.done_with}"
+            elif ch.missed:
+                note = "Missed"
+            else:
+                note = "Not done yet"
+            rows.append(
+                {
+                    "value": p.session.id,
+                    "what": p.session.name,
+                    "sport": p.session.sport.value,
+                    "detail": f"{DAY_NAMES[p.day]} {format_clock(p.start)} · {duration(p.total_minutes)}",
+                    "note": note,
+                    "done": ch.done,
+                    "checked": current is not None and current[1] == p.session.id,
+                }
+            )
+        return {
+            "key": links.activity_key(activity),
+            "name": activity_name(activity),
+            "sport": activity.sport,
+            "icon": activity.sport if activity.sport in ("swim", "bike", "run", "strength") else "other",
+            "detail": " · ".join(today_page.activity_facts(settings, activity)),
+            "rows": rows,
+            "back": "today" if params.get("from") == "today" else "week",
+        }
 
     def opens_at(settings: Settings, week: Week) -> int:
         """The first minute a move can start on today (0 on a week that hasn't started)."""
@@ -846,6 +948,12 @@ def create_app(
                 "line": week_phone.actions_line(thing, card),
                 "href": f"/session/{week.start.isoformat()}/{p.session.id}" if p is not None else None,
             }
+            if p is not None and store.tracked_from() is not None and week.start + timedelta(days=p.day) <= now:
+                # Done another way: link it to what was done (`links`), or unlink it.
+                base = f"/session/{week.start.isoformat()}/{p.session.id}"
+                out["acting"]["link"] = f"{base}?link=1&from=week#link"
+                if actuals.session(p).linked:
+                    out["acting"]["unlink"] = f"{base}/unlink"
         key = params.get("move")
         if key in things:
             out["moving"] = move_panel(
