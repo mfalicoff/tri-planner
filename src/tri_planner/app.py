@@ -3062,6 +3062,8 @@ SETTING_SECTIONS = {
         "facilities",
         "home_trainer",
         "home_treadmill",
+        "gym_bikes",
+        "gym_treadmills",
         "home_hours",
         "outdoor_ride_months",
         "travel_minutes",
@@ -3566,10 +3568,13 @@ def run_limit_from_form(current: Settings, form, today: date) -> RunLimit | None
 
 
 def equipment_from_form(current: Settings, form) -> dict:
-    """The "At home" switches. A form without the Facilities section keeps the current equipment."""
-    if "equipment" not in form:
-        return {"home_trainer": current.home_trainer, "home_treadmill": current.home_treadmill}
-    return {"home_trainer": "home_trainer" in form, "home_treadmill": "home_treadmill" in form}
+    """The "At home" switches and what the gym has ("At the gym"). A form without them keeps the current equipment."""
+    out = {"home_trainer": current.home_trainer, "home_treadmill": current.home_treadmill}
+    if "equipment" in form:
+        out = {"home_trainer": "home_trainer" in form, "home_treadmill": "home_treadmill" in form}
+    if "gym_kit" in form:
+        return {**out, "gym_bikes": "gym_bikes" in form, "gym_treadmills": "gym_treadmills" in form}
+    return {**out, "gym_bikes": current.gym_bikes, "gym_treadmills": current.gym_treadmills}
 
 
 def activities_from_form(current: Settings, form) -> list[OtherActivity]:

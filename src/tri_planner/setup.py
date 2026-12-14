@@ -91,7 +91,16 @@ STEP_FIELDS = {
     2: ("plan_start", "min_hours", "max_hours"),
     3: ("weaker_sports", "run_limit", "strength_sessions", "strength_split"),
     4: ("routine", "max_sessions_per_day"),
-    5: ("facilities", "home_trainer", "home_treadmill", "home_hours", "travel_minutes", "same_building"),
+    5: (
+        "facilities",
+        "home_trainer",
+        "home_treadmill",
+        "gym_bikes",
+        "gym_treadmills",
+        "home_hours",
+        "travel_minutes",
+        "same_building",
+    ),
     6: ("activities",),
     7: (
         "location",

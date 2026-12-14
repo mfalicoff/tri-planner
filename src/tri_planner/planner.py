@@ -40,6 +40,7 @@ from .scheduler import (
     ScheduleRequest,
     closed,
     explain,
+    indoor_place,
     leg_penalty,
     minute_of,
     morning_after,
@@ -48,6 +49,7 @@ from .scheduler import (
 )
 from .settings import (
     DAY_NAMES,
+    FACILITY_LABELS,
     LEGACY_HOCKEY,
     Settings,
     SlotName,
@@ -1188,9 +1190,11 @@ def _place_words(settings: Settings, p: Placement) -> str:
     """Where a session moved, in a sentence: "the treadmill", "the trainer", "the evening"."""
     if not p.indoor:
         return f"the {p.window.lower()}"
+    if (there := indoor_place(settings, p)) is not None:  # outside the home training hours, or nothing at home
+        return f"the {FACILITY_LABELS[there].lower()}"
     if p.session.sport is Sport.RUN:
         return "the treadmill" if settings.home_treadmill else "an indoor run"
-    return "the trainer" if settings.home_trainer else "the gym"
+    return "the trainer" if settings.home_trainer else "an indoor ride"
 
 
 def describe_windows(settings: Settings, day: int, windows: list[Window]) -> str:

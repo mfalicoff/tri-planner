@@ -576,13 +576,18 @@ def place_ranges(
         return settings.open_ranges(day, span, Facility.GYM) if settings.has_gym else [span]
     if not indoor:
         return [span]
+    kit = settings.home_treadmill if sport is Sport.RUN else settings.home_trainer  # a ride or brick: the trainer
+    home = settings.home_ranges(day, span) if kit else []
+    away_from_home = [r for f in indoor_places(settings, sport) for r in settings.open_ranges(day, span, f)]
+    return _merged(home + away_from_home)
+
+
+def indoor_places(settings: Settings, sport: Sport) -> tuple[Facility, ...]:
+    """The places away from home an indoor run, ride or brick can use: the indoor track for a run, and the gym only
+    with the equipment the athlete ticked for it (`Settings.gym_bikes`, `Settings.gym_treadmills`), never assumed."""
     if sport is Sport.RUN:
-        home = settings.home_ranges(day, span) if settings.home_treadmill else []
-        return _merged(
-            home + settings.open_ranges(day, span, Facility.TRACK) + settings.open_ranges(day, span, Facility.GYM)
-        )
-    home = settings.home_ranges(day, span) if settings.home_trainer else []  # bike and brick
-    return _merged(home + settings.open_ranges(day, span, Facility.GYM))
+        return (Facility.TRACK, Facility.GYM) if settings.gym_treadmills else (Facility.TRACK,)
+    return (Facility.GYM,) if settings.gym_bikes else ()
 
 
 def at_home(settings: Settings, day: int, sport: Sport, indoor: bool, away: frozenset[str] | None = None) -> bool:
@@ -614,8 +619,7 @@ def _indoor_facility(settings: Settings, sport: Sport, day: int, start: int, end
 
     if at_home(settings, day, sport, True) and covers(settings.home_ranges(day, span)):
         return None
-    places = (Facility.TRACK, Facility.GYM) if sport is Sport.RUN else (Facility.GYM,)
-    return next((f for f in places if covers(settings.open_ranges(day, span, f))), None)
+    return next((f for f in indoor_places(settings, sport) if covers(settings.open_ranges(day, span, f))), None)
 
 
 def session_place(
@@ -720,6 +724,10 @@ def brick_run_outdoors(
     )
 
 
+# An indoor run or ride at the gym or track rather than on the home trainer or treadmill costs this much: with the
+# home training hours open later in the window, it goes there (MAZ-465), even with no travel time set.
+AWAY_FROM_HOME = 1
+
 # A threshold test outdoors weighs the forecast's penalty this many times: a test in heat, wind or rain reads low and
 # sets every zone for the next block too easy (docs/training-science.md, Heat), so it goes to better hours or indoors
 # before any other session would.
@@ -798,13 +806,19 @@ def _window_options(
         # place leaves the trip there after the window opens and the trip home before it closes.
         groups: list[tuple[tuple, list[int]]] = []
         lo, hi = minute_of(w.start), minute_of(w.end)
+        indoor_kit = indoor and s.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK)
         for st in starts:
-            place = session_place(settings, req.away, s, day, st, minutes, indoor) if settings.travels else None
+            place = (
+                session_place(settings, req.away, s, day, st, minutes, indoor)
+                if settings.travels or indoor_kit
+                else None
+            )
             trip = settings.travel_to(place)
             if trip and (st - trip < lo or st + minutes + trip > hi):
                 continue
             pen = 0 if indoor else span_penalty(req.weather, day, st, st + minutes) * (TEST_WEATHER if s.test else 1)
-            own = 0
+            # The home trainer or treadmill over the gym's or track's, where the home training hours allow it.
+            own = AWAY_FROM_HOME if indoor_kit and place is not None else 0
             if not indoor:
                 own += dark_cost(settings, s, light, st, minutes, True)
             if brick_run_outdoors(settings, req.away, s, day, st, minutes, indoor):

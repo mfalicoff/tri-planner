@@ -131,7 +131,7 @@
 
 {% elif step == 5 %}
   <h1>Where can you train?</h1>
-  <p class="lead">Swims only go when the pool is open. Indoor runs need a track, a gym or a treadmill.</p>
+  <p class="lead">Swims only go when the pool is open. Indoor rides need a trainer or a gym with bikes; indoor runs a treadmill, a track or a gym with treadmills.</p>
   <div class="card">
     <input type="hidden" name="fac_switches" value="1">
     {% for f in facilities %}
@@ -146,13 +146,16 @@
       {% endif %}
       {% if f.used %}<label class="input-group"><span class="unit">From home</span><input class="input short" name="travel_{{ f.key }}" inputmode="numeric" value="{{ f.travel or '' }}" placeholder="0"><span class="unit">min, one way</span></label>{% endif %}
       {% if f.named %}<span class="small muted">Name the days when it isn't open every day. Days not named are closed.</span>{% endif %}
+      {% if f.key == "gym" %}<div class="gym-kit"><input type="hidden" name="gym_kit" value="1"><span class="small muted" id="gym-kit-label">It has</span>
+        <div class="chips" role="group" aria-labelledby="gym-kit-label"><label class="chip toggle"><input type="checkbox" name="gym_bikes"{% if s.gym_bikes %} checked{% endif %}><i class="i i-check" aria-hidden="true"></i>Indoor bikes</label><label class="chip toggle"><input type="checkbox" name="gym_treadmills"{% if s.gym_treadmills %} checked{% endif %}><i class="i i-check" aria-hidden="true"></i>Treadmills</label></div>
+        <span class="small muted">Indoor rides and runs go to the gym only when it has these.</span></div>{% endif %}
       </div>
       {% if f.key == "gym" %}<span class="small muted no-gym">No gym: strength sessions are body weight at home.</span>{% endif %}
     </div>
     {% endfor %}
     {% if building_choices %}
     <fieldset class="field same-building"><input type="hidden" name="same_shown" value="1"><legend class="label">In the same building <span class="muted">(optional)</span></legend>
-      <div class="chips">{% for c in building_choices %}<label class="chip"><input type="checkbox" name="same" value="{{ c.value }}"{% if c.checked %} checked{% endif %}>{{ c.label }}</label>{% endfor %}</div>
+      <div class="chips">{% for c in building_choices %}<label class="chip toggle"><input type="checkbox" name="same" value="{{ c.value }}"{% if c.checked %} checked{% endif %}><i class="i i-check" aria-hidden="true"></i>{{ c.label }}</label>{% endfor %}</div>
       <span class="hint">Travel is optional: the plan leaves it between sessions in different places. In one building, only the changeover.</span>
     </fieldset>
     {% endif %}

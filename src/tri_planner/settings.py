@@ -981,11 +981,15 @@ class Settings(BaseModel):
     # Rides default to indoors outside these months (1 = January). They follow the hemisphere when the place is set,
     # unless the athlete changed them (`outdoor_months_for`).
     outdoor_ride_months: tuple[int, int] = NORTH_RIDE_MONTHS
-    # Home equipment. With a trainer, rides can go indoors in any slot; without one they need a gym
-    # (spin bike), and winter rides with neither go outdoors under the weather rules. With a
-    # treadmill, runs can go indoors in any slot; without one they need a track or a gym.
+    # Home equipment. With a trainer, rides can go indoors in any slot; without one they need a gym with indoor
+    # bikes, and winter rides with neither go outdoors under the weather rules. With a treadmill, runs can go indoors
+    # in any slot; without one they need an indoor track or a gym with treadmills.
     home_trainer: bool = True
     home_treadmill: bool = False
+    # What the gym has for indoor rides and runs: never assumed (MAZ-465), so a ride outside the home training hours
+    # doesn't go to a gym with no bike for it. The indoor track is a place to run whatever these say.
+    gym_bikes: bool = False
+    gym_treadmills: bool = False
     # When the trainer and treadmill at home can be used, for quiet hours in an apartment: a session on them starts
     # and ends inside these hours. A day group with no hours: any time (`home_on`). Days away aren't affected.
     home_hours: FacilityHours = Field(default_factory=FacilityHours)
@@ -1046,6 +1050,24 @@ class Settings(BaseModel):
     thresholds_updated: date | None = None
     # Every day the swim, bike or run threshold changed, oldest first (see `threshold_records`).
     threshold_history: list[ThresholdRecord] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate_home_hours(cls, data):
+        # Home training hours saved with every day of a group listed and none of them with hours: nothing was set
+        # for that group, so it is any time, not closed (MAZ-465). A group with some days named keeps the others
+        # closed, as the athlete wrote it.
+        if not isinstance(data, dict) or not isinstance(data.get("home_hours"), dict):
+            return data
+        hours = data["home_hours"]
+        days = hours.get("days")
+        if not isinstance(days, dict) or not days:
+            return data
+        days = {int(d): r for d, r in days.items()}
+        for group in (WEEKDAYS, WEEKENDS):
+            if any(d in days for d in group) and not any(days.get(d) for d in group):
+                days = {d: r for d, r in days.items() if d not in group}
+        return {**data, "home_hours": {**hours, "days": days}}
 
     @model_validator(mode="before")
     @classmethod

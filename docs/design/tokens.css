@@ -454,6 +454,11 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); padding: 0 var(--s4); border-radius: var(--radius-pill); border: 1px solid var(--line-strong); font-weight: 600; font-size: var(--text-sm); background: var(--surface); --icon: 18px; }
 .chip[aria-checked="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+/* A chip that turns one thing on or off ("In the same building"): filled, with a check mark, when on, so its state
+   reads without comparing it with its neighbours */
+.chip.toggle .i-check { display: none; --icon: 16px; }
+.chip.toggle[aria-checked="true"], .chip.toggle:has(:checked) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.chip.toggle[aria-checked="true"] .i-check, .chip.toggle:has(:checked) .i-check { display: inline-block; }
 
 /* Switch */
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: var(--tap); }

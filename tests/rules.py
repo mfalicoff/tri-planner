@@ -20,6 +20,7 @@ from tri_planner.scheduler import (
     commute_eligible,
     commute_slack,
     day_light,
+    indoor_place,
     minute_of,
     placement_place,
     run_in_dark,
@@ -30,8 +31,10 @@ from tri_planner.settings import DAY_NAMES, Facility, Settings, TimeRange, Windo
 
 
 def _merged_open(settings: Settings, day: int, sport: Sport, window: Window) -> list[TimeRange]:
-    """When a gym (or for a run, a track) is open in the window: an indoor session there needs no home hours."""
-    places = [Facility.GYM] + ([Facility.TRACK] if sport is Sport.RUN else [])
+    """When a gym with the equipment for it (bikes, or for a run, treadmills) or, for a run, an indoor track is open in
+    the window: an indoor session there needs no home hours. A gym's equipment is never assumed."""
+    gym = settings.gym_treadmills if sport is Sport.RUN else settings.gym_bikes
+    places = ([Facility.GYM] if gym else []) + ([Facility.TRACK] if sport is Sport.RUN else [])
     return [r for place in places for r in settings.open_ranges(day, window.span, place)]
 
 
@@ -134,6 +137,11 @@ def assert_hard_rules(
             at_place = _merged_open(settings, p.day, p.session.sport, window)
             inside = any(minute_of(r.start) <= start and end <= minute_of(r.end) for r in home + at_place)
             assert inside, f"{name} ({p.start}–{p.end}) is on home equipment outside the home training hours"
+        # An indoor run or ride at the gym needs the gym's treadmills or bikes, ticked in Settings: never assumed.
+        if p.indoor and not (away and p.day in away) and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
+            if indoor_place(settings, p) is Facility.GYM:
+                kit = settings.gym_treadmills if p.session.sport is Sport.RUN else settings.gym_bikes
+                assert kit, f"{name} is at a gym without {'treadmills' if p.session.sport is Sport.RUN else 'bikes'}"
         # Strength needs a gym, or is body weight when there is none.
         if p.session.sport is Sport.STRENGTH and not settings.has_gym and not (away and p.day in away):
             assert p.session.name.startswith(BODY_WEIGHT), f"{name} needs a gym, and there is none"

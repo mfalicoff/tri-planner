@@ -244,7 +244,7 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 
 /* Running: the limit's fields and hint only while Limited is picked */
 #training:not(:has(input[name=run_limited][value="1"]:checked)) .run-limited { display: none; }
-.no-gym { margin-top: var(--s3); }
+.no-gym, .gym-kit { margin-top: var(--s3); }
 .input-group .input.hours { width: 11em; min-width: 0; }
 
 /* Calendar: the subscription link (calendar-* states) */

@@ -34,6 +34,7 @@
   .win-name { width: 5.5em; font-weight: 600; font-size: var(--text-sm); }
   .win-row .input.time { width: 5em; min-height: 40px; font-variant-numeric: tabular-nums; }
   .facility { display: flex; flex-direction: column; gap: var(--s2); padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+  .gym-kit { display: flex; flex-direction: column; gap: var(--s2); }
   /* The usual time wraps on a phone: the minutes and their unit go under the day and time together. */
   .activity .input-group { flex-wrap: wrap; } .activity .input-group .input-group { flex-wrap: nowrap; }
   .activity { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -167,13 +168,13 @@
   <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span><span></span></div>
   <p class="eyebrow">Step 5 of 7 · Facilities</p>
   <h1>Where can you train?</h1>
-  <p class="lead">Swims only go when the pool is open. Indoor runs need a track, a gym or a treadmill.</p>
+  <p class="lead">Swims only go when the pool is open. Indoor rides need a trainer or a gym with bikes; indoor runs a treadmill, a track or a gym with treadmills.</p>
   <div class="card">
       <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-pool"></i> Pool</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Weekdays</span><input class="input" value="6:00–8:30, 11:30–13:30"></div><div class="input-group"><span class="unit">Weekends</span><input class="input" value="8:00–12:00"></div><div class="input-group"><span class="unit">From home</span><input class="input short" placeholder="0"><span class="unit">min, one way</span></div></div>
-      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-indoor"></i> Gym</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Usual hours</span><input class="input" value="5:30–22:00"></div><div class="input-group"><span class="unit">From home</span><input class="input short" placeholder="0"><span class="unit">min, one way</span></div></div>
+      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-indoor"></i> Gym</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Usual hours</span><input class="input" value="5:30–22:00"></div><div class="input-group"><span class="unit">From home</span><input class="input short" placeholder="0"><span class="unit">min, one way</span></div><div class="gym-kit"><span class="small muted">It has</span><div class="chips"><span class="chip toggle" role="checkbox"><i class="i i-check"></i>Indoor bikes</span><span class="chip toggle" role="checkbox"><i class="i i-check"></i>Treadmills</span></div><span class="small muted">Indoor rides and runs go to the gym only when it has these.</span></div></div>
       <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-run"></i> Indoor track</span><span class="switch"></span></div></div>
       <div class="field"><span class="label">In the same building <span class="muted">(optional)</span></span>
-        <div class="cluster"><span class="chip" role="checkbox">Pool and gym</span></div>
+        <div class="cluster"><span class="chip toggle" role="checkbox"><i class="i i-check"></i>Pool and gym</span></div>
         <span class="hint">Travel is optional: the plan leaves it between sessions in different places. In one building, only the changeover.</span>
       </div>
       <h4 style="margin-top: var(--s2)">At home</h4>
@@ -348,7 +349,7 @@
   <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span><span></span></div>
   <p class="eyebrow">Step 5 of 7 · Facilities</p>
   <h1>Where can you train?</h1>
-  <p class="lead">Swims only go when the pool is open. Indoor runs need a track, a gym or a treadmill.</p>
+  <p class="lead">Swims only go when the pool is open. Indoor rides need a trainer or a gym with bikes; indoor runs a treadmill, a track or a gym with treadmills.</p>
   <div class="card">
       <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-pool"></i> Pool</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Weekdays</span><input class="input" value="Mon, Wed, Fri 6:00–7:30"></div><div class="input-group"><span class="unit">Weekends</span><input class="input" value="Sat 8:00–10:00"></div><div class="input-group"><span class="unit">From home</span><input class="input short" placeholder="0"><span class="unit">min, one way</span></div><span class="small muted">Name the days when it isn't open every day. Days not named are closed.</span></div>
       <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-indoor"></i> Gym</span><span class="switch"></span></div><span class="small muted">No gym: strength sessions are body weight at home.</span></div>
@@ -374,13 +375,13 @@
   <div class="steps" aria-hidden="true"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span><span class="current"></span><span></span><span></span><span></span></div>
   <p class="eyebrow">Step 5 of 7 · Facilities</p>
   <h1>Where can you train?</h1>
-  <p class="lead">Swims only go when the pool is open. Indoor runs need a track, a gym or a treadmill.</p>
+  <p class="lead">Swims only go when the pool is open. Indoor rides need a trainer or a gym with bikes; indoor runs a treadmill, a track or a gym with treadmills.</p>
   <div class="card">
       <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-pool"></i> Pool</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Weekdays</span><input class="input" value="6:00–8:30, 11:30–13:30"></div><div class="input-group"><span class="unit">Weekends</span><input class="input" value="8:00–12:00"></div><div class="input-group"><span class="unit">From home</span><input class="input short" value="15"><span class="unit">min, one way</span></div></div>
-      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-indoor"></i> Gym</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Usual hours</span><input class="input" value="5:30–22:00"></div><div class="input-group"><span class="unit">From home</span><input class="input short" value="15"><span class="unit">min, one way</span></div></div>
+      <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-indoor"></i> Gym</span><span class="switch" aria-checked="true"></span></div><div class="input-group"><span class="unit">Usual hours</span><input class="input" value="5:30–22:00"></div><div class="input-group"><span class="unit">From home</span><input class="input short" value="15"><span class="unit">min, one way</span></div><div class="gym-kit"><span class="small muted">It has</span><div class="chips"><span class="chip toggle" role="checkbox"><i class="i i-check"></i>Indoor bikes</span><span class="chip toggle" role="checkbox"><i class="i i-check"></i>Treadmills</span></div><span class="small muted">Indoor rides and runs go to the gym only when it has these.</span></div></div>
       <div class="facility"><div class="switch-row"><span class="strong"><i class="i i-run"></i> Indoor track</span><span class="switch"></span></div></div>
       <div class="field"><span class="label">In the same building <span class="muted">(optional)</span></span>
-        <div class="cluster"><span class="chip" role="checkbox" aria-checked="true">Pool and gym</span></div>
+        <div class="cluster"><span class="chip toggle" role="checkbox" aria-checked="true"><i class="i i-check"></i>Pool and gym</span></div>
         <span class="hint">Travel is optional: the plan leaves it between sessions in different places. In one building, only the changeover.</span>
       </div>
       <h4 style="margin-top: var(--s2)">At home</h4>

@@ -106,7 +106,7 @@ def place(settings: Settings, p: Placement, monday: date | None = None) -> tuple
         return FACILITY_LABELS[there], "indoor"
     if sport is Sport.RUN:
         return ("Treadmill" if settings.home_treadmill else "Indoors"), "indoor"
-    ride = "Indoor trainer" if settings.home_trainer else "Gym"
+    ride = "Indoor trainer" if settings.home_trainer else "Indoors"  # a gym's bikes only when ticked: `indoor_place`
     if p.run_outdoors:  # a brick: the ride indoors, the run off the bike outdoors
         return f"{ride}, then run outdoors", "indoor"
     return ride, "indoor"
