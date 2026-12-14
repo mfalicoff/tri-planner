@@ -144,8 +144,10 @@ def test_move_a_session_on_a_phone_then_apply_and_undo(target, own_page, fresh, 
     capture(page, "move")
     go(page, page.locator('#move a.chip[aria-checked="false"]').first)
     page.locator("#move label.choice").first.wait_for()
-    choice = page.locator("#move label.choice:not(:has(input:checked))").first
-    choice.click()
+    # Another place that day, if there is one; a day with one place has it chosen already.
+    others = page.locator("#move label.choice:not(:has(input:checked))")
+    if others.count():
+        others.first.click()
     go(page, page.locator("#move button", has_text="Move into draft"))
     page.locator("#draft").wait_for()
     capture(page, "draft")
