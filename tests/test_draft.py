@@ -757,18 +757,18 @@ def test_move_says_what_a_rule_across_days_costs_and_the_draft_names_the_rule(st
     saturday = next(p for p in store.schedule(week.start).placements if p.day == 5 and p.session.long)
     # Either the long session moves off Saturday, or (dropping it costs more than any place, and moving it may cost
     # more than not keeping the move) the move isn't kept: both name the rule, never "to make room".
-    long_row = next((r for r in view["rows"] if r["name"] == saturday.session.name), None)
-    if long_row is not None:
+    not_kept = next((r for r in view["rows"] if r["kind"] == "not-kept"), None)
+    if not_kept is None:
+        long_row = next(r for r in view["rows"] if r["name"] == saturday.session.name)
         assert "to make room" not in long_row["note"] and "Saturday" in long_row["note"]
         assert "a long session doesn't follow leg strength" in long_row["note"]
         drafts.apply(store, week, TODAY, draft_id=draft.id)
         row = drafts.applied_rows(store.settings(), store.edits(week.start), store.schedule(week.start))[0]
         assert "a long session doesn't follow leg strength" in row["why"]
     else:
-        row = next(r for r in view["rows"] if r["kind"] == "not-kept")
-        assert row["name"] == thursday.session.name
-        assert f"{saturday.session.name} is the next day" in row["reason"]
-        assert "leg strength doesn't go the day before a long session" in row["reason"]
+        assert not_kept["name"] == thursday.session.name
+        assert f"{saturday.session.name} is the next day" in not_kept["reason"]
+        assert "leg strength doesn't go the day before a long session" in not_kept["reason"]
 
 
 def apply_one(store, week, prefix, avoid=()):

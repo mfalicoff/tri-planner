@@ -13,7 +13,7 @@ import threading
 import weakref
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, time, timedelta, tzinfo
+from datetime import date, datetime, timedelta, tzinfo
 
 from . import adaptation
 from .decisions import Decision, from_dict
@@ -33,7 +33,7 @@ from .plan import Week, is_past, keep_finished_weeks, monday_of, race_type, reco
 from .planner import ChangeKind, Choice, Keep, WeekEdits, plan_week, week_sessions, zone_now
 from .readiness import Level, stored
 from .scheduler import Pin, Placement, Schedule
-from .settings import ActivityIntensity, PostRace, Settings, StartingVolume
+from .settings import ActivityIntensity, PostRace, Settings, StartingVolume, parse_clock
 from .store import Activity, Store
 from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
 
@@ -818,7 +818,7 @@ def _answer(edits: WeekEdits, schedule: Schedule, d: Decision, kind: str, index:
         raise ValueError("no such choice")
     o = options[index]
     if kind == "move" and o.weekday is not None and o.window and o.start:
-        start = time.fromisoformat(o.start)
+        start = parse_clock(o.start)
         edits.keep_session(Keep(session=sid, weekday=o.weekday, window=o.window, start=start, indoor=o.indoor))
         edits.choices.append(
             Choice(session=sid, action="move", name=d.name, rules=o.rules, weekday=o.weekday, start=start,
