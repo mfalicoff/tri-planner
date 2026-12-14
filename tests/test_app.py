@@ -409,7 +409,7 @@ def test_changing_the_race_date_keeps_finished_weeks(tmp_path):
         assert client.get("/week/2026-12-07").text.split("<h1>")[1].split("</h1>")[0] == week_1
         assert client.get("/week/2027-08-23").status_code == 200
         page = client.get("/season").text
-        assert 'aria-label="Weekly hours: planned and done, 38 weeks"' in page and "Week 13 of 38" in page
+        assert 'aria-label="Weekly hours by sport: planned and done, 38 weeks.' in page and "Week 13 of 38" in page
 
 
 def test_facilities_section_shows_places_and_home_equipment(client):

@@ -46,7 +46,7 @@ from . import today as today_page
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .hours_chart import DESKTOP as HOURS_DESKTOP
 from .hours_chart import PHONE as HOURS_PHONE
-from .hours_chart import WeekHours
+from .hours_chart import WeekHours, counted, hours_row
 from .hours_chart import chart as hours_chart
 from .jobs import AlreadyRunning, Job, JobRunner, UnknownJob
 from .jobs import add_routes as add_job_routes
@@ -146,9 +146,10 @@ from .service import (
     after_week_edit,
     athlete_zone,
     choose,
-    done_minutes_by_week,
+    done_by_sport_by_week,
     ensure_solved,
     next_season,
+    planned_by_sport,
     save_and_replan,
     season_with,
     undo,
@@ -525,18 +526,23 @@ def create_app(
             # No data source: done is what was logged, from the week of the first log.
             tracked_from = monday_of(min(log_day(log, settings.zone()) for log in logs))
         tracked = tracked_from is not None
-        done = done_minutes_by_week(store) if tracked else {}
+        done = done_by_sport_by_week(store) if tracked else {}
         rows = []
         for w in weeks:
             s = solved.get(w.start)
+            # Done for weeks that have started and end after the first synced activity, per sport.
+            done_sports = (
+                done.get(w.start, {})
+                if tracked and w.start <= today() and w.start + timedelta(days=7) > tracked_from
+                else None
+            )
             rows.append(
                 {
                     "week": w,
                     "planned": s.planned_minutes / 60 if s else None,
-                    # Done hours for weeks that have started and end after the first synced activity.
-                    "done": done.get(w.start, 0) / 60
-                    if tracked and w.start <= today() and w.start + timedelta(days=7) > tracked_from
-                    else None,
+                    "planned_sports": planned_by_sport(s) if s else None,
+                    "done": counted(done_sports) / 60 if done_sports is not None else None,
+                    "done_sports": done_sports,
                     "dropped": len(s.dropped) if s else 0,
                     "current": w.start <= today() < w.start + timedelta(days=7),
                     "past": is_past(w, today()),
@@ -549,7 +555,7 @@ def create_app(
         now = today()
         in_plan = weeks[0].start <= now < weeks[-1].start + timedelta(days=7)
         load = season_load(store, settings, weeks, now)
-        hours = [WeekHours(r["week"], r["planned"], r["done"], r["dropped"]) for r in rows]
+        hours = [WeekHours(r["week"], r["planned_sports"], r["done_sports"], r["dropped"]) for r in rows]
         today_index = (now - weeks[0].start).days // 7 if in_plan else None
         return templates.TemplateResponse(
             request,
@@ -579,6 +585,7 @@ def create_app(
                 "today_tested": today_index is not None and weeks[today_index].test,
                 "hours_desktop": hours_chart(hours, now, HOURS_DESKTOP),
                 "hours_phone": hours_chart(hours, now, HOURS_PHONE),
+                "hours_rows": [hours_row(h, r["current"]) for h, r in zip(hours, rows, strict=True)],
                 "next_test": next_test_week(weeks, now),
                 "estimate": race_estimate(settings, race_type(settings), weeks, now),
                 "start_note": starting_note(settings, weeks),

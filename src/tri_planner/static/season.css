@@ -22,19 +22,26 @@
 .phase-list li.current, .phase-list li.current strong { color: var(--accent-ink); }
 .next-test, .start-note { margin-top: var(--s2); }
 
-/* Weekly hours: planned and done per week, each column a link to its week */
+/* Weekly hours: stacked by sport, planned and done; each column a link to its week */
 .chart .planned { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 1; }
 .chart .planned.future { fill: none; stroke-dasharray: 3 2; }
-.chart .done { fill: var(--accent); }
+.chart .seg:not(.s-strength) { fill: var(--c); }
+.chart .seg.ahead:not(.s-strength) { fill: color-mix(in srgb, var(--c) 35%, var(--surface)); }
+.chart .stripes .bg { fill: color-mix(in srgb, var(--strength) 35%, var(--surface)); }
+.chart .stripes .ln { fill: var(--strength); }
+.chart .stripes.light .bg { fill: var(--surface-2); }
+.chart .stripes.light .ln { fill: color-mix(in srgb, var(--strength) 45%, var(--surface)); }
 .chart .test { fill: var(--ink); }
 .chart.hours .hit { fill: transparent; }
 .chart.hours a:hover .planned, .chart.hours a:focus-visible .planned { stroke: var(--accent); }
 .chart.hours a:focus-visible { outline: none; }
 .chart.hours a:focus-visible .hit { fill: var(--accent-soft); }
-.key .sw.done { background: var(--accent); }
+.key .sw.s-swim, .key .sw.s-bike, .key .sw.s-run { background: var(--c); }
+.key .sw.s-strength { background: repeating-linear-gradient(45deg, var(--strength) 0 1.5px, color-mix(in srgb, var(--strength) 35%, var(--surface)) 1.5px 3px); }
 .key .sw.planned { background: var(--surface-2); border: 1px solid var(--line-strong); }
-.key .sw.ahead { background: none; border: 1px dashed var(--line-strong); }
+.key .sw.ahead { background: linear-gradient(90deg, color-mix(in srgb, var(--bike) 35%, var(--surface)) 0 33.3%, color-mix(in srgb, var(--swim) 35%, var(--surface)) 33.3% 66.6%, color-mix(in srgb, var(--run) 35%, var(--surface)) 66.6%); }
 .key .tri { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid var(--ink); }
+.hours-note { margin-top: var(--s2); }
 
 /* Fitness, fatigue and form */
 .load-now { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s3); max-width: 480px; margin-bottom: var(--s3); }

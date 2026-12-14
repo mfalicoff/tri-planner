@@ -1,9 +1,13 @@
-{# One size of the weekly hours chart (docs/design/screens/season.html). Each column links to its week. #}
+{# One size of the weekly hours chart (docs/design/screens/season.html), stacked by sport. Each column links to its week. #}
 {% set f = c.frame %}
-<svg class="chart hours" viewBox="0 0 {{ f.width }} {{ f.height }}" role="img" aria-label="Weekly hours: planned and done, {{ c.count }} weeks">
+<svg class="chart hours" viewBox="0 0 {{ f.width }} {{ f.height }}" role="img" aria-label="Weekly hours by sport: planned and done, {{ c.count }} weeks. Swim, bike and run are the weekly hours; strength is striped and not counted">
+<defs><pattern id="strength-{{ f.name }}" class="stripes" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><rect class="bg" width="4" height="4"/><rect class="ln" width="2" height="4"/></pattern><pattern id="strength-{{ f.name }}-light" class="stripes light" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><rect class="bg" width="4" height="4"/><rect class="ln" width="1.5" height="4"/></pattern></defs>
 {%- for g in c.grid %}<line class="grid" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text class="axis" x="{{ f.label_x }}" y="{{ g.label_y }}" text-anchor="end">{{ g.label }}</text>{% endfor -%}
-{%- for col in c.columns %}{% set p = col.planned %}<a href="{{ col.href }}"><title>{{ col.title }}</title><rect class="hit" x="{{ col.hit_x }}" y="{{ f.top }}" width="{{ col.hit_width }}" height="{{ f.height - f.top }}"/><rect class="{{ p.cls }}" x="{{ p.x }}" y="{{ p.y }}" width="{{ p.width }}" height="{{ p.height }}" rx="2"/>
-{%- if col.done %}<rect class="done" x="{{ col.done.x }}" y="{{ col.done.y }}" width="{{ col.done.width }}" height="{{ col.done.height }}" rx="1.5"/>{% endif -%}
+{%- for col in c.columns %}<a href="{{ col.href }}"><title>{{ col.title }}</title><rect class="hit" x="{{ col.hit_x }}" y="{{ f.top }}" width="{{ col.hit_width }}" height="{{ f.height - f.top }}"/>
+{%- if col.planned %}{% set p = col.planned %}<rect class="{{ p.cls }}" x="{{ p.x }}" y="{{ p.y }}" width="{{ p.width }}" height="{{ p.height }}" rx="2"/>{% endif -%}
+{%- if col.planned_strength %}{% set p = col.planned_strength %}<rect class="planned-strength" x="{{ p.x }}" y="{{ p.y }}" width="{{ p.width }}" height="{{ p.height }}" rx="2" fill="url(#strength-{{ f.name }}-light)"/>{% endif -%}
+{%- for s in col.ahead %}<rect class="{{ s.cls }}" x="{{ s.x }}" y="{{ s.y }}" width="{{ s.width }}" height="{{ s.height }}" rx="1.5"{% if s.sport == "strength" %} fill="url(#strength-{{ f.name }}-light)"{% endif %}/>{% endfor -%}
+{%- for s in col.done %}<rect class="{{ s.cls }}" x="{{ s.x }}" y="{{ s.y }}" width="{{ s.width }}" height="{{ s.height }}" rx="1.5"{% if s.sport == "strength" %} fill="url(#strength-{{ f.name }})"{% endif %}/>{% endfor -%}
 {%- if col.label %}<text class="axis" x="{{ col.label_x }}" y="{{ f.labels_y }}" text-anchor="middle">{{ col.label }}</text>{% endif -%}
 {%- if col.test %}<path class="test" d="{{ col.test }}"/>{% endif %}</a>{% endfor -%}
 {% if c.today_x is not none %}<line class="today" x1="{{ c.today_x }}" x2="{{ c.today_x }}" y1="{{ f.top }}" y2="{{ f.zero }}"/>{% endif %}

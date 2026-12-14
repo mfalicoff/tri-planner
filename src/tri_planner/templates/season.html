@@ -45,11 +45,27 @@
   <div class="desktop-only">{% with c = hours_desktop %}{% include "_hours_chart.html" %}{% endwith %}</div>
   <div class="phone-only">{% with c = hours_phone %}{% include "_hours_chart.html" %}{% endwith %}</div>
   <div class="key">
-    {% if tracked %}<span><span class="sw done"></span>Done</span>{% endif %}
+    {% for sport, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}<span><span class="sw s-{{ sport }}"></span>{{ label }}</span>{% endfor %}
+    <span><span class="sw s-strength"></span>Strength, not counted</span>
     <span><span class="sw planned"></span>Planned</span>
     <span><span class="sw ahead"></span>Ahead</span>
     {% if tests %}<span><span class="tri"></span>Test week</span>{% endif %}
   </div>
+  <p class="small muted hours-note">The weekly hours are swim, bike and run, with the other activities that count as one of them. Strength is drawn on top and isn't counted in them.</p>
+  <details class="hours-table">
+    <summary class="small">Hours by sport, week by week</summary>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Week</th><th class="num">Swim</th><th class="num">Bike</th><th class="num">Run</th><th class="num">Weekly hours</th><th class="num">Strength</th></tr></thead>
+        <tbody>
+        {% for r in hours_rows %}
+          <tr{% if r.current %} class="current"{% endif %}><th scope="row"><a href="/week/{{ r.week.start.isoformat() }}">{{ r.week.number }}</a></th>{% for cell in r.cells %}<td class="num">{% if cell is none %}<span class="muted">–</span>{% elif cell[0] is none %}{{ cell[1] }}{% else %}{{ cell[0] }} <span class="muted">of {{ cell[1] }}</span>{% endif %}</td>{% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">Hours {{ "logged" if load.from_logs else "done" }} of the hours planned; weeks ahead, planned.</p>
+  </details>
 </section>
 
 <section class="card load-card" aria-labelledby="load-h">

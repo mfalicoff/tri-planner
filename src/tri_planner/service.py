@@ -22,6 +22,7 @@ from .matching import (
     WeekActuals,
     apply_logs,
     counts_as_training,
+    is_multisport,
     kept_logs,
     local_day,
     log_activity,
@@ -32,10 +33,11 @@ from .matching import (
 from .plan import Week, is_past, keep_finished_weeks, monday_of, race_type, recovery_weeks_after, season, week_for
 from .planner import ChangeKind, Choice, Keep, WeekEdits, plan_week, week_sessions, zone_now
 from .readiness import Level, stored
-from .scheduler import Pin, Placement, Schedule
+from .scheduler import FixedKind, Pin, Placement, Schedule
 from .settings import ActivityIntensity, PostRace, Settings, StartingVolume, parse_clock
 from .store import Activity, Store
 from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
+from .workouts import brick_run
 
 log = logging.getLogger(__name__)
 
@@ -81,6 +83,62 @@ def done_minutes_by_week(store: Store) -> dict[date, int]:
     }
     linked = {key for key, session in store.links().items() if session in tri}
     return tri_minutes_by_week(store.activities() + done_logs(store, tz), tz, linked)
+
+
+# The sports the Season chart stacks. Swim, bike and run are the weekly hours; strength is drawn but not counted.
+CHART_SPORTS = ("swim", "bike", "run", "strength")
+
+
+def _split(sport: str, minutes: float) -> dict[str, float]:
+    """Minutes of one sport, or a brick's (multisport) as its ride and its run off the bike (`workouts.brick_run`)."""
+    if sport != "brick":
+        return {sport: minutes} if sport in CHART_SPORTS else {}
+    run = min(minutes, brick_run(round(minutes)))
+    return {"bike": minutes - run, "run": run}
+
+
+def planned_by_sport(schedule: Schedule) -> dict[str, float]:
+    """A solved week's planned minutes per sport, a brick as its ride and its run, and an other activity that counts
+    as a sport (a club ride) in that sport, as `Schedule.planned_minutes` counts them; strength too."""
+    out: dict[str, float] = defaultdict(float)
+    for p in schedule.placements:
+        for sport, m in _split(p.session.sport.value, p.total_minutes).items():
+            out[sport] += m
+    for f in schedule.fixed:
+        if f.kind is FixedKind.ACTIVITY and f.sport:
+            for sport, m in _split(f.sport, f.minutes).items():
+                out[sport] += m
+    return dict(out)
+
+
+def done_by_sport_by_week(store: Store) -> dict[date, dict[str, float]]:
+    """Minutes done per sport in each week, by Monday: synced activities (each piece of training once) and sessions
+    logged done by hand that no synced activity replaced.
+
+    A swim, ride or run counts as itself and a multisport activity as a brick (its ride and its run). Strength counts
+    as strength. Any other activity counts only when the athlete linked it to a planned session (`links`): then as
+    that session's sport. As in `done_minutes_by_week`, a swim, ride or run linked to a strength session stays itself.
+    """
+    tz = store.settings().zone()
+    sessions = {
+        (monday, p.session.id): p.session.sport.value for monday, s in store.schedules().items() for p in s.placements
+    }
+    linked = {key: sessions[session] for key, session in store.links().items() if session in sessions}
+    weeks: dict[date, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for a in without_duplicates(store.activities(), tz) + done_logs(store, tz):
+        if is_multisport(a):
+            sport = "brick"
+        elif counts_as_training(a) or a.sport == "strength":
+            sport = a.sport
+        elif (key := (a.source, a.source_id)) in linked:
+            sport = linked[key]
+        else:
+            continue
+        day = local_day(a, tz)
+        week = weeks[day - timedelta(days=day.weekday())]
+        for s, m in _split(sport, a.duration_s / 60).items():
+            week[s] += m
+    return {monday: dict(sports) for monday, sports in weeks.items()}
 
 
 # Recent training is the average of up to this many weeks before the plan's first open week, and needs at least
