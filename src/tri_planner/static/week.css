@@ -12,8 +12,11 @@
 .done-summary .hours { font-size: var(--text-lg); font-weight: 700; }
 
 /* The grid: days across, slots down. */
-.grid-wrap { overflow-x: auto; }
-table.week-grid { border-collapse: separate; border-spacing: 6px; width: calc(100% + 12px); min-width: 860px; margin: -6px; table-layout: fixed; }
+/* The border spacing's outer 6 px hang outside the content, so the grid's edges line up with the page. They hang on
+   the box that scrolls, not on the table inside it: there they were clipped on the left (cutting into the row labels)
+   and scrolled on the right, so the grid scrolled sideways at every width. */
+.grid-wrap { overflow-x: auto; margin: -6px; }
+table.week-grid { border-collapse: separate; border-spacing: 6px; width: 100%; min-width: 872px; table-layout: fixed; }
 table.week-grid thead th { vertical-align: top; padding: var(--s2) var(--s1) var(--s1); border-radius: var(--radius); text-align: center; font-weight: 650; }
 table.week-grid thead th > span { display: block; font-weight: 400; color: var(--muted); font-size: var(--text-sm); }
 table.week-grid thead th.today { background: var(--accent-soft); color: var(--accent-ink); }
@@ -369,7 +372,8 @@ table.week-grid thead th.away-preview > span.away-tag.preview-tag { display: inl
   .app { --content: 3200px; }
   .week-body { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: var(--s5); align-items: start; }
   .week-body > .panels { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
-  table.week-grid { border-spacing: 8px; width: calc(100% + 16px); margin: -8px; }
+  .grid-wrap { margin: -8px; }
+  table.week-grid { border-spacing: 8px; }
   table.week-grid thead th:first-child { width: 112px; }
   table.week-grid thead th { font-size: var(--text-lg); }
   table.week-grid thead th > span, table.week-grid th.slot { font-size: var(--text-md); }
