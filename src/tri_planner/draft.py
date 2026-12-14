@@ -67,7 +67,17 @@ from .scheduler import (
     ways,
 )
 from .service import actuals_for, plan, solve_week
-from .settings import DAY_FULL, DAY_NAMES, FACILITY_LABELS, Facility, Settings, TimeRange, Window, format_clock
+from .settings import (
+    DAY_FULL,
+    DAY_NAMES,
+    FACILITY_LABELS,
+    Facility,
+    Settings,
+    TimeRange,
+    Window,
+    format_clock,
+    format_ranges,
+)
 from .store import Store, _schedule_to_json
 
 Item = Placement | FixedEvent
@@ -217,6 +227,24 @@ class Target:
     # What the re-plan would move because of it, with the rule: "Sunday's long run would move: leg strength doesn't
     # go the day before a long session".
     cost: list[str] = field(default_factory=list)
+    # Each quarter hour it can start at in the window, and why not at the others (`times`).
+    times: list[TimeChoice] = field(default_factory=list)
+
+
+@dataclass
+class TimeChoice:
+    """A start on the quarter hour in a window: whether the thing can start then, and why not ("the hockey game is
+    19:30–21:00"), or what it means there ("outdoors after dark (sunset 17:52)", "the swim moves")."""
+
+    start: time
+    end: time
+    ok: bool
+    reason: str = ""
+    note: str = ""
+
+    @property
+    def times(self) -> str:
+        return f"{format_clock(self.start)}–{format_clock(self.end)}"
 
 
 def _in_window(item: Item, w: Window) -> bool:
@@ -385,6 +413,107 @@ def slots(
         else:
             shifts = ""
         out.append(Slot(k, _clock(new_start), _clock(new_start + thing.minutes), label, shifts, note))
+    return out
+
+
+def _where_words(settings: Settings, s: Session, ranges: list[TimeRange]) -> str:
+    """ "the pool is open 6:00–8:30": the hours a session can be done in a window, where they are a place's."""
+    hours = format_ranges(ranges) if ranges else ""
+    if s.sport is Sport.SWIM:
+        return f"the pool is open {hours}" if hours else "the pool is closed then"
+    if s.sport is Sport.STRENGTH and settings.has_gym:
+        return f"the gym is open {hours}" if hours else "the gym is closed then"
+    return f"it can be done {hours} here" if hours else "it can't be done in this window"
+
+
+def times(
+    settings: Settings,
+    schedule: Schedule,
+    thing: Movable,
+    day: int,
+    w: Window,
+    gap: int,
+    earliest: int = 0,
+    away: dict | None = None,
+    held: set[str] | frozenset[str] = frozenset(),
+) -> list[TimeChoice]:
+    """Each start on the quarter hour (`scheduler.GRID`) in the window, from ``earliest``, with whether the thing can
+    start there: the place's hours (a pool, a gym, the home training hours), the other activities and blocked time
+    with the changeover, the trips to the place, and the sessions that stay where they are (``held``: done, kept or
+    placed by the athlete). The note says what it means there: indoors or outdoors in the dark (`dark_cost`, a soft
+    rule the athlete may choose to break), and a session the re-plan moves to make room."""
+    minutes = thing.minutes
+    lo, hi = minute_of(w.start), minute_of(w.end)
+    s = thing.placement.session if thing.placement is not None else None
+    month = (schedule.week_start + timedelta(days=day)).month
+    light = None if s is None else day_light(settings, schedule.week_start, day)
+    items = [
+        i
+        for i in schedule.on(day)
+        if i is not thing.placement
+        and i is not thing.event
+        and not (isinstance(i, Placement) and s is not None and i.session.id == s.id)
+    ]
+    # Each way it can be done (outdoors, indoors) and the hours it can in the window.
+    hours = (
+        {
+            indoor: session_ranges(settings, away, s, day, w.span, indoor)
+            for indoor, _ in ways(settings, away, s, day, w.span, month)
+        }
+        if s is not None
+        else {}
+    )
+    out: list[TimeChoice] = []
+    first = -(-max(lo, earliest) // GRID) * GRID
+    for st in range(first, hi - minutes + 1, GRID):
+        end = st + minutes
+        choice = TimeChoice(_clock(st), _clock(end), True)
+        out.append(choice)
+        place = None
+        if s is not None:
+            usable = [
+                indoor
+                for indoor, ranges in hours.items()
+                if any(minute_of(r.start) <= st and end <= minute_of(r.end) for r in ranges)
+            ]
+            if not usable:
+                choice.ok = False
+                choice.reason = _where_words(settings, s, next(iter(hours.values())))
+                continue
+            dark = False in usable and bool(dark_cost(settings, s, light, st, minutes, True))
+            words = dark_words(light, st, end) if dark and light is not None else None
+            # Outdoors where it can be, indoors when outdoors is in the dark and indoors is open.
+            indoor = True in usable and (False not in usable or dark)
+            if words:
+                choice.note = f"indoors: outdoors it would be {words}" if indoor else f"outdoors {words}"
+            legs = thing.placement is not None and thing.placement.legs
+            place = (
+                session_place(settings, away, s, day, st, minutes, indoor) if settings.travels and not legs else None
+            )
+        trip = settings.travel_to(place)
+        if trip and (st - trip < lo or end + trip > hi):
+            choice.ok = False
+            choice.reason = f"no room for the {trip} min trip each way to the {FACILITY_LABELS[place].lower()}"
+            continue
+        moves: list[str] = []
+        for i in items:
+            a, b = minute_of(i.start), minute_of(i.start) + max(i.minutes, 1)
+            if isinstance(i, FixedEvent) or (isinstance(i, Placement) and (i.session.id in held or a < earliest)):
+                if a < end + gap + trip and st - trip < b + gap:
+                    span = f"{format_clock(i.start)}–{format_clock(_clock(b))}"
+                    blocked = isinstance(i, FixedEvent) and i.kind is FixedKind.BLOCKED
+                    if a < end and st < b:
+                        choice.reason = f"busy {span}" if blocked else f"{noun(i)} is {span}"
+                    else:
+                        trip_words = f" and the {trip} min trip" if trip else ""
+                        what = "the busy time" if blocked else noun(i)
+                        choice.reason = f"too close to {what} ({span}): the {gap} min changeover{trip_words}"
+                    choice.ok = False
+                    break
+            elif a < end + gap and st < b + gap:
+                moves.append(f"{noun(i)} moves")
+        if choice.ok and moves:
+            choice.note = ", ".join(filter(None, [choice.note, *moves]))
     return out
 
 
@@ -704,7 +833,9 @@ def targets(
                 out.append(Target(day, w, False, f"No room for {thing.minutes} min", long))
                 continue
             cost = knock_on(on_day, thing.placement, day, first_open, held) if thing.placement and not swap else []
-            out.append(Target(day, w, True, slots=found, swap=swap, cost=cost))
+            stay = held.sessions if held is not None else set()
+            quarters = times(settings, on_day, thing, day, w, gap, earliest, away, stay)
+            out.append(Target(day, w, True, slots=found, swap=swap, cost=cost, times=quarters))
     return out
 
 
@@ -843,9 +974,11 @@ def move(
     position: int,
     opens: int = 0,
     now: datetime | None = None,
+    start: time | None = None,
 ) -> Schedule:
-    """Put a session or an other activity in a window of the draft, before or after what is there, and re-plan the
-    draft around it. Opens the draft on the first move. Nothing goes in the part of today that is over (``opens``,
+    """Put a session or an other activity in a window of the draft, before or after what is there (``position``) or
+    at a time the athlete chose (``start``, a quarter hour from `times`), and re-plan the draft around it. Opens the
+    draft on the first move. Nothing goes in the part of today that is over (``opens``,
     from `opens_at`; ``now`` keeps the re-plan out of it too). A drop where it already is changes nothing; a drop
     on a day whose session of the same kind it swaps with (`Swap`) moves that one to where it was."""
     thing, found = target_list(store, week, today, key, opens, now)
@@ -853,7 +986,15 @@ def move(
     if target is None or not target.ok:
         raise ValueError(target.long_reason if target else "no such window")
     slot = next((s for s in target.slots if s.position == position), None)
-    if slot is None:
+    if start is not None:
+        # At the time chosen: the draft pins it there (`ScheduleRequest.pinned`), and the re-plan moves the rest.
+        choice = next((c for c in target.times if c.start == start), None)
+        if choice is None:
+            raise ValueError(f"{format_clock(start)} isn't a time in the {target.window} window")
+        if not choice.ok:
+            raise ValueError(f"not at {format_clock(start)}: {choice.reason}")
+        slot = Slot(-1, start, choice.end, "", "")
+    elif slot is None:
         # A place before something that has started since the page was drawn is refused, not silently swapped.
         if opens:
             _, before_now = target_list(store, week, today, key, now=now)
@@ -864,12 +1005,14 @@ def move(
     row = store.draft(week.start)
     draft = row[0] if row else Draft()
     active, _ = movable_now(store, week, today, now)
-    if _where_it_is(active, thing, target, slot):
+    if _where_it_is(active, thing, target, slot) or (start is not None and (thing.day, thing.start) == (day, start)):
         return active  # dropped where it already is: nothing changes, and no draft opens for it
     week_schedule = store.schedule(week.start)
     was = {p.session.id: p for p in week_schedule.placements} if week_schedule else {}
 
-    def session_move(p: Placement, to_day: int, to_window: str, start: time, swap: str | None = None) -> DraftMove:
+    def session_move(
+        p: Placement, to_day: int, to_window: str, start: time, swap: str | None = None, at_time: bool = False
+    ) -> DraftMove:
         origin = was.get(p.session.id, p)
         earlier = draft.move(session_key(p))
         from_day, from_start = (earlier.from_weekday, earlier.from_start) if earlier else (origin.day, origin.start)
@@ -881,6 +1024,7 @@ def move(
             from_weekday=from_day,
             from_start=from_start,
             swap=swap,
+            at_time=at_time,
         )
 
     def unlink(moves: list[DraftMove], sid: str) -> list[DraftMove]:
@@ -896,6 +1040,8 @@ def move(
             return False
         if thing.placement is not None and m.session == thing.placement.session.id and week_schedule is not None:
             home = Movable(key, w.session.name, w.day, w.start, w.minutes, placement=w)
+            if start is not None:
+                return (w.day, w.window, w.start) == (day, window, start)
             return _where_it_is(week_schedule, home, target, slot)
         return (w.day, w.window, w.start) == (m.weekday, m.window, m.start)
 
@@ -904,7 +1050,7 @@ def move(
         p = thing.placement
         sid = p.session.id
         moves = unlink([m for m in draft.moves if m.key != key], sid)
-        new = [session_move(p, day, window, slot.start, swap.placement.session.id if swap else None)]
+        new = [session_move(p, day, window, slot.start, swap.placement.session.id if swap else None, start is not None)]
         if swap is not None:
             o = swap.placement
             moves = unlink([m for m in moves if m.session != o.session.id], o.session.id)

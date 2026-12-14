@@ -230,6 +230,9 @@ class DraftMove(BaseModel):
     from_start: time
     # A swap: the session this one traded places with (each of the two moves names the other).
     swap: str | None = None
+    # Put at a time the athlete chose (dragged to it, or picked in Move…): the re-plan keeps that time, not only the
+    # window (`Pin.exact`).
+    at_time: bool = False
 
     @property
     def key(self) -> str:
@@ -240,7 +243,7 @@ class DraftMove(BaseModel):
 
     @property
     def pin(self) -> Pin:
-        return Pin(self.weekday, self.window, self.start)
+        return Pin(self.weekday, self.window, self.start, exact=self.at_time)
 
 
 def activity_key(o: Occurrence) -> str:

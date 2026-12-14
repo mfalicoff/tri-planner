@@ -1,6 +1,6 @@
 {#- Move… on a phone (docs/design/screens/week-phone.html: move-day, move-time), a sheet in two steps: the days, each
     with what is on it and, in its row, whether the session can go there (draft.py's targets, `week_phone.move_days`),
-    then the places in the day picked, with Move into draft in the footer. A page of its own without JavaScript
+    then the time in the day picked, in 15-minute steps (_time_picker.html), with Move into draft in the footer. A page of its own without JavaScript
     (?move=, then &day=). The desktop's Move… dialog is _move_panel.html. -#}
 {% set base = "/week/" ~ week.start.isoformat() %}
 {% set days_href = base ~ "?move=" ~ (moving.key|urlencode) %}
@@ -30,15 +30,10 @@
       <div class="sh-body">
         <a class="back" href="{{ days_href }}" data-sheet><i class="i i-chevron-left" aria-hidden="true"></i>Days</a>
         <p class="step" id="places-h">2 of 2 · Pick a time on {{ moving.day_name }}</p>
-        <div class="places" role="radiogroup" aria-labelledby="places-h">
-          {% for c in moving.choices %}
-          {% if c.ok %}<label class="place"><input class="sr-only" type="radio" name="where" value="{{ c.value }}"{% if c.checked %} checked{% endif %}><span class="radio" aria-hidden="true"></span><span><span class="t">{{ c.what }} · {{ c.times }}</span><br><span class="m">{{ c.more }}{% if c.now %} Where it is now.{% endif %}</span></span></label>
-          {% else %}<div class="place off" aria-disabled="true"><span class="radio" aria-hidden="true"></span><span><span class="t">{{ c.what }}</span><br><span class="m">{{ c.detail }}{% if not c.detail.endswith('.') %}.{% endif %}</span></span></div>{% endif %}
-          {% endfor %}
-        </div>
+        {% set labelled = "places-h" %}{% include "_time_picker.html" %}
         <p class="small muted sh-note">The re-plan may move other sessions to make room; the draft shows what and why.</p>
       </div>
-      <div class="sh-foot"><a class="btn" href="{{ days_href }}" data-sheet>Back</a><button class="btn btn-primary"><i class="i i-check" aria-hidden="true"></i>Move into draft</button></div>
+      <div class="sh-foot"><a class="btn" href="{{ days_href }}" data-sheet>Back</a><button class="btn btn-primary"{% if not moving.can_move %} disabled{% endif %}><i class="i i-check" aria-hidden="true"></i>Move into draft</button></div>
     </form>
     {% endif %}
   </div>

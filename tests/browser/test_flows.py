@@ -149,6 +149,40 @@ def test_drag_a_session_into_another_window_then_apply_and_undo(target, own_page
     assert where(page, key) == before
 
 
+@pytest.mark.devices("desktop")
+def test_the_drag_guide_snaps_to_the_quarter_hour_and_esc_cancels(target, page, shared, capture):
+    """While a session is dragged over a window it can go into, the guide there says the quarter hour it would start
+    at ("Thu 17:15–18:00"), or why not then and where it drops instead; Esc puts everything back."""
+    page.goto(f"{shared.base}/week/{MONDAY}")
+    data = json.loads(page.locator("#drag-data").text_content())
+    key, drop = next(
+        (k, d)
+        for k, v in data.items()
+        if k.startswith("s:")
+        for d, t in v["targets"].items()
+        if t["ok"] and any(ok for *_, ok, _ in t["times"]) and d != where(page, k)
+    )
+    address = page.url
+    card = page.locator(f'[data-move="{key}"]').first
+    card.hover()
+    page.mouse.down()
+    start = card.bounding_box()
+    page.mouse.move(start["x"] + start["width"] / 2 + 8, start["y"] + start["height"] / 2 + 8, steps=2)
+    cell = page.locator(f'td[data-drop="{drop}"] .cell')
+    cell.scroll_into_view_if_needed()
+    box = cell.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=5)
+    zone = cell.locator(".drop-zone")
+    zone.wait_for()
+    text = zone.inner_text()
+    assert re.match(r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+:(00|15|30|45)–\d+:\d\d|Not at \d+:(00|15|30|45): ", text), text
+    capture(page, "drag guide")
+    page.keyboard.press("Escape")
+    assert page.locator(".drop-zone").count() == 0 and page.locator(".is-source").count() == 0
+    page.mouse.up()
+    assert page.url == address and page.locator("#draft").count() == 0
+
+
 @pytest.mark.devices("phone")
 def test_move_a_session_on_a_phone_then_apply_and_undo(target, own_page, fresh, capture):
     """A session's "…" opens its actions in a sheet over the week; Move… goes on in the sheet, the day then the time;
@@ -165,10 +199,10 @@ def test_move_a_session_on_a_phone_then_apply_and_undo(target, own_page, fresh, 
     sheet.locator(".days-list").wait_for()
     capture(page, "move day")
     sheet.locator("a.dl:not(.here)").first.click()
-    sheet.locator(".places").wait_for()
+    sheet.locator(".tpick").wait_for()
     capture(page, "move time")
-    # Another place that day, if there is one; a day with one place has it chosen already.
-    others = sheet.locator("label.place:not(:has(input:checked))")
+    # Another time that day, if there is one; a day with one time has it chosen already.
+    others = sheet.locator("label.q:not(:has(input:checked))")
     if others.count():
         others.first.click()
     go(page, sheet.locator("button", has_text="Move into draft"))

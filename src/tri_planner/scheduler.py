@@ -412,6 +412,9 @@ class Pin:
     minutes: int | None = None
     indoor: bool | None = None
     legs: tuple[Leg, ...] = ()
+    # A draft pin at a time the athlete chose (`planner.DraftMove.at_time`): another start in its window costs as
+    # much as another place (`DRAG_PIN`), so the re-plan keeps the time unless a hard rule stops it.
+    exact: bool = False
 
     @property
     def place(self) -> tuple[int, str]:
@@ -1220,7 +1223,8 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
         pin = req.pinned.get(s.id)
         if pin is not None:
             # Where the athlete put it, at their start time: no extra cost; elsewhere in that window (before or
-            # after other sessions than they chose) as much as a move; anywhere else, or on the commute, the drag pin.
+            # after other sessions than they chose) as much as a move, or the drag pin for a time they chose;
+            # anywhere else, or on the commute, the drag pin.
             at = minute_of(pin.start)
             exact = []
             for j in range(first, len(options)):
@@ -1228,7 +1232,8 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 if (o.day, o.window) == pin.place and not o.legs:
                     if at in o.starts:
                         exact.append(replace(o, starts=(at,)))
-                    options[j] = replace(o, cost=o.cost + p.moved, parts=(*o.parts, ("moved", p.moved)))
+                    extra = ("drag_pin", DRAG_PIN) if pin.exact else ("moved", p.moved)
+                    options[j] = replace(o, cost=o.cost + extra[1], parts=(*o.parts, extra))
                 else:
                     options[j] = replace(o, cost=o.cost + DRAG_PIN, parts=(*o.parts, ("drag_pin", DRAG_PIN)))
             options += exact
@@ -2257,7 +2262,7 @@ def _day_reason(
     for w in windows:
         reason = _room(settings, req, s, Pin(day, w.name, w.start), on_day)
         if reason is None:
-            return "the rest of the week couldn't be planned around it without breaking a rule"
+            return UNSAID
         found.append(reason)
     return found[0]
 
@@ -2301,7 +2306,10 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
     if clash is not None:
         there, test = clash
         return f"{there.session.name} is on {name}, and strength on a test's day spares {MUSCLE_WORDS[test.sport]}"
-    return "the rest of the week couldn't be planned around it without breaking a rule"
+    return UNSAID
+
+
+UNSAID = "the rest of the week couldn't be planned around it without breaking a rule"
 
 
 def across_days(
@@ -2348,10 +2356,16 @@ def not_kept(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> di
     """The pinned sessions the solve didn't keep where the athlete put them, each with the reason."""
     where = {p.session.id: (p.day, p.window) for p in schedule.placements}
     out: dict[str, str] = {}
+    starts = {p.session.id: p.start for p in schedule.placements}
     for s in req.sessions:
         pin = req.pinned.get(s.id)
         if pin is not None and where.get(s.id) != pin.place:
             out[s.id] = why_not(settings, req, schedule, s, pin)
+        elif pin is not None and pin.exact and starts.get(s.id) != pin.start:
+            reason = why_not(settings, req, schedule, s, pin)
+            if reason == UNSAID:
+                reason = f"{format_clock(pin.start)} isn't free once the rest of the week is planned"
+            out[s.id] = f"at {format_clock(starts[s.id])} instead of {format_clock(pin.start)}: {reason}"
     return out
 
 

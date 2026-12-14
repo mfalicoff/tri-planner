@@ -69,8 +69,8 @@
 <div class="phone-only">{% with editor_px = "sheet-" %}{% include "_window_editor.html" %}{% endwith %}</div>
 {% endif %}
 {% if drag and not unplanned %}
-<div class="banner banner-info drag-hint" hidden><i class="i i-move" aria-hidden="true"></i><div class="banner-body"><strong>Moving <span class="drag-name"></span></strong><span>Drop it in a window, before or after what is there. The app re-plans the rest of the week around it in a draft under this week; this week stays as it is. Esc cancels.</span></div></div>
-<form id="drop-form" method="post" action="/week/{{ week.start.isoformat() }}/draft/move" hidden><input type="hidden" name="key"><input type="hidden" name="day"><input type="hidden" name="window"><input type="hidden" name="position"></form>
+<div class="banner banner-info drag-hint" hidden><i class="i i-move" aria-hidden="true"></i><div class="banner-body"><strong>Moving <span class="drag-name"></span></strong><span>Drop it at a time, in 15-minute steps: the guide in each window says when it would be, or why not then. The app re-plans the rest of the week around it in a draft under this week; this week stays as it is. Esc cancels.</span></div></div>
+<form id="drop-form" method="post" action="/week/{{ week.start.isoformat() }}/draft/move" hidden><input type="hidden" name="key"><input type="hidden" name="day"><input type="hidden" name="window"><input type="hidden" name="position"><input type="hidden" name="start"></form>
 <script type="application/json" id="drag-data">{{ drag|tojson }}</script>
 <script src="/static/week-drag.js" defer></script>
 <script src="/static/menus.js" defer></script>

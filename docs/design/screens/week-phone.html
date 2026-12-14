@@ -125,16 +125,21 @@
   .dl.here { background: var(--surface-2); margin: 0 calc(-1 * var(--s2)); padding: var(--s2); border-radius: var(--radius); }
   .dl .go { color: var(--muted); --icon: 18px; }
 
-  /* Move: the places in the chosen day */
-  .places { display: grid; gap: var(--s2); }
-  .place { display: flex; align-items: flex-start; gap: var(--s3); padding: var(--s3); border: 1px solid var(--line-strong); border-radius: var(--radius); }
-  .place .radio { flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--line-strong); }
-  .place[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
-  .place[aria-checked="true"] .radio { border: 6px solid var(--accent); }
-  .place .t { font-weight: 650; }
-  .place .m { font-size: var(--text-sm); color: var(--muted); }
-  .place.off { border-style: dashed; color: var(--muted); }
-  .place.off .t { font-weight: 600; }
+  /* Move: the time in the chosen day, in 15-minute steps; the times that can't work struck through, and why */
+  .tpick { display: grid; gap: var(--s4); }
+  .twin-head { display: flex; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s2); font-size: var(--text-sm); }
+  .twin-head .t { font-weight: 650; }
+  .twin-head .num { color: var(--muted); }
+  .twin.off .twin-head { color: var(--muted); }
+  .qgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
+  .q { display: flex; align-items: center; justify-content: center; min-height: var(--tap); border: 1px solid var(--line-strong); border-radius: var(--radius); font-weight: 600; font-size: var(--text-sm); background: var(--surface); }
+  .q:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+  .q.off { border-style: dashed; color: var(--muted); background: transparent; }
+  .q.off s { text-decoration-thickness: 1px; }
+  .why-list { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: 4px; font-size: var(--text-xs); color: var(--muted); }
+  .why-list li { display: flex; gap: 6px; align-items: flex-start; --icon: 16px; }
+  .why-list .i { margin-top: 2px; }
+  .sheet .sh-note { margin-top: var(--s3); }
 
   /* Review: what the draft changes */
   .chg { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; }
@@ -248,7 +253,7 @@
 </section>
 
 <!-- ============ Move: pick a time ============ -->
-<section class="state" data-state="move-time" data-widths="phone" data-title="Move…, the time: the places in Sunday's windows with their starts, and Move into draft in thumb reach">
+<section class="state" data-state="move-time" data-widths="phone" data-title="Move…, the time: Thursday's windows in 15-minute steps, the times that can't work struck through with why, and Move into draft in thumb reach">
 <div class="frame">
 <div class="app">
 <header class="topbar">
@@ -258,7 +263,7 @@
 <main class="page"><div class="wk-head"><div><h1>Week 13 · Base</h1></div></div></main>
 </div>
 <div class="scrim"></div>
-<div class="sheet" role="dialog"><span class="grab"></span><div class="sh-head s-bike is-hard"><span class="sport-icon"><i class="i i-bike"></i></span><div class="body"><h2 id="sheet-h">Move Sweet-spot intervals</h2><p>To Sunday, Feb 28</p></div></div><div class="sh-body"><a class="back" href="#"><i class="i i-chevron-left"></i>Days</a><p class="step" id="places-h">2 of 2 · Pick a time on Sunday</p><div class="places" role="radiogroup"><div class="place" role="radio" aria-checked="true"><span class="radio"></span><span><span class="t">Morning, before the run · 7:00–8:15</span><br><span class="m">The run moves to 8:25, strength moves to 10:10.</span></span></div><div class="place" role="radio"><span class="radio"></span><span><span class="t">Morning, after the run · 9:45–11:00</span><br><span class="m">Strength moves to 11:10.</span></span></div><div class="place" role="radio"><span class="radio"></span><span><span class="t">Evening · 16:00–17:15</span><br><span class="m">The window is free.</span></span></div></div><p class="small muted" style="margin-top: var(--s3)">The re-plan may move other sessions to make room; the draft shows what and why.</p></div><div class="sh-foot"><a class="btn" href="#">Back</a><a class="btn btn-primary" href="#"><i class="i i-check"></i>Move into draft</a></div></div>
+<div class="sheet" role="dialog"><span class="grab" aria-hidden="true"></span><div class="sh-head s-bike is-hard"><span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span><div class="body"><h2 id="sheet-h">Move Sweet-spot intervals</h2><p>To Thursday, Feb 25</p></div></div><div class="sh-body"><a class="back" href="#" data-sheet=""><i class="i i-chevron-left" aria-hidden="true"></i>Days</a><p class="step" id="places-h">2 of 2 · Pick a time on Thursday</p><div class="tpick" role="group" aria-labelledby="places-h"><div class="twin"><div class="twin-head"><span class="t">Morning</span><span class="num">5:45–8:30</span></div><div class="qgrid" role="radiogroup" aria-label="Morning, 5:45–8:30"><label class="q" title="5:45–7:00"><input class="sr-only" type="radio" name="where" value="Morning@5:45" checked=""><span class="num">5:45</span></label><label class="q" title="6:00–7:15"><input class="sr-only" type="radio" name="where" value="Morning@6:00"><span class="num">6:00</span></label><label class="q" title="6:15–7:30"><input class="sr-only" type="radio" name="where" value="Morning@6:15"><span class="num">6:15</span></label><label class="q" title="6:30–7:45"><input class="sr-only" type="radio" name="where" value="Morning@6:30"><span class="num">6:30</span></label><label class="q" title="6:45–8:00"><input class="sr-only" type="radio" name="where" value="Morning@6:45"><span class="num">6:45</span></label><label class="q" title="7:00–8:15"><input class="sr-only" type="radio" name="where" value="Morning@7:00"><span class="num">7:00</span></label><label class="q" title="7:15–8:30"><input class="sr-only" type="radio" name="where" value="Morning@7:15"><span class="num">7:15</span></label></div><ul class="why-list"><li><i class="i i-info" aria-hidden="true"></i><span>Swaps with the cadence and recovery, which goes to Wednesday 17:30.</span></li></ul></div><div class="twin"><div class="twin-head"><span class="t">Evening</span><span class="num">17:30–21:00</span></div><div class="qgrid" role="radiogroup" aria-label="Evening, 17:30–21:00"><span class="q off" title="Not at 17:30: busy 17:30–19:00" aria-disabled="true"><s class="num">17:30</s><span class="sr-only">, not possible: busy 17:30–19:00</span></span><span class="q off" title="Not at 17:45: busy 17:30–19:00" aria-disabled="true"><s class="num">17:45</s><span class="sr-only">, not possible: busy 17:30–19:00</span></span><span class="q off" title="Not at 18:00: busy 17:30–19:00" aria-disabled="true"><s class="num">18:00</s><span class="sr-only">, not possible: busy 17:30–19:00</span></span><span class="q off" title="Not at 18:15: busy 17:30–19:00" aria-disabled="true"><s class="num">18:15</s><span class="sr-only">, not possible: busy 17:30–19:00</span></span><span class="q off" title="Not at 18:30: busy 17:30–19:00" aria-disabled="true"><s class="num">18:30</s><span class="sr-only">, not possible: busy 17:30–19:00</span></span><span class="q off" title="Not at 18:45: busy 17:30–19:00" aria-disabled="true"><s class="num">18:45</s><span class="sr-only">, not possible: busy 17:30–19:00</span></span><span class="q off" title="Not at 19:00: too close to the busy time (17:30–19:00): the 10 min changeover" aria-disabled="true"><s class="num">19:00</s><span class="sr-only">, not possible: too close to the busy time (17:30–19:00): the 10 min changeover</span></span><label class="q" title="19:15–20:30"><input class="sr-only" type="radio" name="where" value="Evening@19:15"><span class="num">19:15</span></label><label class="q" title="19:30–20:45"><input class="sr-only" type="radio" name="where" value="Evening@19:30"><span class="num">19:30</span></label><label class="q" title="19:45–21:00"><input class="sr-only" type="radio" name="where" value="Evening@19:45"><span class="num">19:45</span></label></div><ul class="why-list"><li><i class="i i-blocked" aria-hidden="true"></i><span><strong class="num">Starting 17:30–18:45:</strong> Busy 17:30–19:00.</span></li><li><i class="i i-blocked" aria-hidden="true"></i><span><strong class="num">Starting at 19:00:</strong> Too close to the busy time (17:30–19:00): the 10 min changeover.</span></li><li><i class="i i-info" aria-hidden="true"></i><span>Swaps with the cadence and recovery, which goes to Wednesday 17:30.</span></li></ul></div></div><p class="small muted sh-note">The re-plan may move other sessions to make room; the draft shows what and why.</p></div><div class="sh-foot"><a class="btn" href="#" data-sheet="">Back</a><button class="btn btn-primary"><i class="i i-check" aria-hidden="true"></i>Move into draft</button></div></div>
 </div>
 </section>
 

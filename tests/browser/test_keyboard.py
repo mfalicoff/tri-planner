@@ -1,6 +1,8 @@
 """The keyboard, in every engine on a desktop: the Week menus' arrow keys and Escape, the skip link, and where focus
 goes after a Settings save."""
 
+from datetime import date
+
 import pytest
 from conftest import MONDAY
 from playwright.sync_api import expect
@@ -9,6 +11,7 @@ from test_flows import slow
 pytestmark = pytest.mark.devices("desktop")
 
 ACTIVE = "document.activeElement"
+MONDAY_DATE = date.fromisoformat(MONDAY)
 
 
 def active(page, js: str):
@@ -55,6 +58,28 @@ def test_week_menus_work_with_the_arrow_keys_and_escape(target, page, shared, me
     page.keyboard.press("ArrowUp")
     assert focused() == names[-1]
     page.keyboard.press("Escape")
+
+
+def test_move_picks_a_time_with_the_arrow_keys(target, own_page, fresh):
+    """Move…'s times are radio buttons: the arrow keys go from one quarter hour to the next, and Move into draft puts
+    the session there, all without a mouse."""
+    page = own_page
+    page.goto(f"{fresh.base}/week/{MONDAY}")
+    key = page.locator("[data-move^='s:']").first.get_attribute("data-move")
+    page.goto(f"{fresh.base}/week/{MONDAY}?move={key}#move")
+    picked = page.locator("#move input[name=where]:checked")
+    picked.focus()
+    was = picked.get_attribute("value")
+    page.keyboard.press("ArrowRight")
+    now = active(page, "a.value")
+    assert now != was and active(page, "a.checked")
+    while active(page, "a.tagName") != "BUTTON":
+        page.keyboard.press("Tab")
+    assert "Move into draft" in active(page, "a.textContent")
+    with slow(page), page.expect_navigation():
+        page.keyboard.press("Enter")
+    window, at = now.split("@")
+    assert fresh.store.draft(MONDAY_DATE)[0].moves[0].start.strftime("%-H:%M") == at
 
 
 @pytest.mark.parametrize("path", ["/today", f"/week/{MONDAY}", "/settings"])

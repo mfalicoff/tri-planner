@@ -913,10 +913,14 @@ def create_app(
             )
             drag[key] = {
                 "name": thing.name,
+                "minutes": thing.minutes,
                 "targets": {
                     f"{t.day}|{t.window.name}": {
                         "ok": t.ok,
                         "reason": t.reason,
+                        "from": minute_of(t.window.start),
+                        "to": minute_of(t.window.end),
+                        "times": time_runs(t.times),
                         "slots": [
                             {"p": sl.position, "label": sl.label, "times": sl.times, "light": sl.light}
                             for sl in t.slots
@@ -1202,8 +1206,17 @@ def create_app(
         where = str(form.get("where", ""))
         key = str(form.get("key", ""))
         try:
-            window, position = where.rsplit("|", 1) if where else (str(form["window"]), str(form.get("position", 0)))
+            # A time ("Evening@17:15", or a drop's window and start) or a place before or after what is there.
+            at = str(form.get("start", ""))
+            if "@" in where:
+                window, at = where.rsplit("@", 1)
+                position = "0"
+            else:
+                window, position = (
+                    where.rsplit("|", 1) if where else (str(form["window"]), str(form.get("position", 0)))
+                )
             day, pos = int(str(form["day"])), int(position)
+            start = parse_clock(at) if at else None
         except (KeyError, ValueError):
             chosen = str(form.get("day", ""))
             params = {"move": key, **({"day": chosen} if chosen else {})}
@@ -1211,7 +1224,7 @@ def create_app(
 
         def move(week: Week) -> object:
             opens = opens_at(store.settings(), week)
-            return drafts.move(store, week, today(), key, day, window, pos, opens, runner.now())
+            return drafts.move(store, week, today(), key, day, window, pos, opens, runner.now(), start)
 
         return await draft_action(request, monday, move, {"move": key, "day": str(day)})
 
@@ -2531,6 +2544,34 @@ def week_grid(
 
 DAY_FULL_NAMES = DAY_FULL
 
+
+def _sentence(text: str) -> str:
+    """ "The pool is open 6:00–8:30.": a reason as a sentence."""
+    text = text.strip()
+    if not text:
+        return ""
+    return text[:1].upper() + text[1:] + ("" if text.endswith(".") else ".")
+
+
+def clock_span(first: int, last: int) -> str:
+    """ "8:00–9:15", or "8:00" for one start: the starts of a run of quarter hours, in minutes after midnight."""
+    a, b = format_clock(time(first // 60, first % 60)), format_clock(time(last // 60, last % 60))
+    return a if first == last else f"{a}–{b}"
+
+
+def time_runs(choices: list) -> list[list]:
+    """A window's quarter hours (`draft.times`) for the drag guide, as runs of starts that read the same:
+    ``[first start, last start, ok, why not or what it means]``, in minutes after midnight."""
+    runs: list[list] = []
+    for c in choices:
+        st, text = minute_of(c.start), c.note if c.ok else c.reason
+        if runs and runs[-1][2] == c.ok and runs[-1][3] == text and runs[-1][1] == st - 15:
+            runs[-1][1] = st
+        else:
+            runs.append([st, st, c.ok, text])
+    return runs
+
+
 # What the Week page says after a form that came too late (`to_week`): from a page left open in another tab or
 # window, or on a week that is over.
 WEEK_NOTICES = {
@@ -2573,36 +2614,54 @@ def move_panel(
     day = int(chosen) if chosen and chosen.isdigit() and int(chosen) in open_days else None
     if day is None:
         day = thing.day if thing.day in open_days else (open_days[0] if open_days else None)
-    choices = []
+    windows = []
     for t in targets:
         if t.day != day:
             continue
+        span = f"{format_clock(t.window.start)}–{format_clock(t.window.end)}"
         if not t.ok:
             text = t.long_reason or t.reason or ""
-            choices.append({"ok": False, "what": t.window.name, "detail": text[:1].upper() + text[1:]})
+            windows.append({"name": t.window.name, "span": span, "ok": False, "reason": _sentence(text)})
             continue
-        for sl in t.slots:
-            label = (
-                t.window.name if sl.label == t.window.name else f"{t.window.name}, {sl.label[:1].lower()}{sl.label[1:]}"
-            )
-            more = [x for x in (sl.shifts, sl.light, t.swap.text if t.swap else "", "; ".join(t.cost)) if x]
-            detail = " · ".join([sl.times, *more])
-            current = thing.day == t.day and thing.start == sl.start
-            # On a phone: the place and its times, then what else it means ("The window is free." when nothing).
-            free = sl.label == t.window.name and not more
-            choices.append(
-                {
-                    "ok": True,
-                    "what": label,
-                    "detail": detail,
-                    "value": f"{t.window.name}|{sl.position}",
-                    "now": current,
-                    "times": sl.times,
-                    "more": "The window is free." if free else ". ".join(m[:1].upper() + m[1:] for m in more) + ".",
-                }
-            )
+        more = [x for x in (t.swap.text if t.swap else "", "; ".join(t.cost)) if x]
+        times = [
+            {
+                "label": format_clock(c.start),
+                "value": f"{t.window.name}@{format_clock(c.start)}",
+                "ok": c.ok,
+                "now": thing.day == t.day and thing.start == c.start,
+                "why": c.reason,
+                "title": f"{c.times}: {c.note}"
+                if c.ok and c.note
+                else c.times
+                if c.ok
+                else f"Not at {format_clock(c.start)}: {c.reason}",
+            }
+            for c in t.times
+        ]
+        notes = [
+            {
+                "icon": "info" if ok else "blocked",
+                "span": clock_span(first, last),
+                "text": _sentence(text),
+            }
+            for first, last, ok, text in time_runs(t.times)
+            if text
+        ]
+        windows.append(
+            {
+                "name": t.window.name,
+                "span": span,
+                "ok": any(c["ok"] for c in times),
+                "reason": "" if times else _sentence(f"the {t.window} window has no room for {thing.minutes} minutes"),
+                "more": ". ".join(_sentence(m) for m in more),
+                "times": times,
+                "notes": notes,
+            }
+        )
+    choices = [c for w in windows for c in w.get("times", []) if c["ok"]]
     # Where it is now, if that is still to come; otherwise the first time open.
-    first = next((c for c in choices if c.get("now")), next((c for c in choices if c["ok"]), None))
+    first = next((c for c in choices if c["now"]), choices[0] if choices else None)
     if first is not None:
         first["checked"] = True
     where = ""
@@ -2624,7 +2683,8 @@ def move_panel(
         "day": day,
         "day_name": DAY_FULL_NAMES[day] if day is not None else None,
         "notes": notes,
-        "choices": choices,
+        "windows": windows,
+        "can_move": bool(choices),
         # The phone's sheet: its sport, the time step only once a day was picked.
         "sport": thing.placement.session.sport.value if thing.placement is not None else "other",
         "icon": week_card(settings, thing.placement)["sport_icon"] if thing.placement is not None else "other",

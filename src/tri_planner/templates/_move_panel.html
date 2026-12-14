@@ -21,15 +21,10 @@
     </div>
     {% if moving.day is not none %}
     <div class="field">
-      <span class="label">Time on {{ moving.day_name }}</span>
-      <div role="radiogroup" aria-label="Time on {{ moving.day_name }}">
-        {% for c in moving.choices %}
-          {% if c.ok %}<label class="choice"><input class="sr-only" type="radio" name="where" value="{{ c.value }}"{% if c.checked %} checked{% endif %}><span class="radio" aria-hidden="true"></span><span><span class="what">{{ c.what }}</span><span class="num">{{ c.detail }}{% if c.now %} · where it is now{% endif %}</span></span></label>
-          {% else %}<div class="choice off" aria-disabled="true"><span class="radio" aria-hidden="true"></span><span><span class="what">{{ c.what }}</span><span>{{ c.detail }}</span></span></div>{% endif %}
-        {% endfor %}
-      </div>
+      <span class="label" id="move-time-h">Time on {{ moving.day_name }}, in 15-minute steps</span>
+      {% set labelled = "move-time-h" %}{% include "_time_picker.html" %}
     </div>
     {% endif %}
-    <div class="panel-actions">{% if moving.day is not none %}<button class="btn btn-primary"><i class="i i-move" aria-hidden="true"></i>Move into draft</button>{% endif %}<a class="btn" href="{{ base }}{% if draft %}#draft{% endif %}">Cancel</a></div>
+    <div class="panel-actions">{% if moving.day is not none and moving.can_move %}<button class="btn btn-primary"><i class="i i-move" aria-hidden="true"></i>Move into draft</button>{% endif %}<a class="btn" href="{{ base }}{% if draft %}#draft{% endif %}">Cancel</a></div>
   </form>
 </section>

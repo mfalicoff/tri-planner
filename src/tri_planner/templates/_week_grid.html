@@ -116,7 +116,7 @@
           {% set menu = menus and (key in movable or lk or ul) %}
           {% if menu %}<div class="card-slot">{% endif %}
           {% set c = card_info(item) %}
-          <a class="mini s-{{ s.sport.value }}{% if c.hard %} is-hard{% endif %}{% if r.status and r.status.value == "done" %} is-done{% elif r.status and r.status.value == "missed" %} is-missed{% endif %}{% if changed %} is-changed{% endif %}{% if mk %} is-{{ mk.kind }}{% endif %}" href="{{ href }}" data-needs="{{ c.needs }}"{% if drop and key in movable %} draggable="true" data-move="{{ key }}"{% endif %}>
+          <a class="mini s-{{ s.sport.value }}{% if c.hard %} is-hard{% endif %}{% if r.status and r.status.value == "done" %} is-done{% elif r.status and r.status.value == "missed" %} is-missed{% endif %}{% if changed %} is-changed{% endif %}{% if mk %} is-{{ mk.kind }}{% endif %}" href="{{ href }}" data-needs="{{ c.needs }}"{% if drop and key in movable %} draggable="false" data-move="{{ key }}" data-at="{{ item.start.hour * 60 + item.start.minute }}"{% endif %}>
             <span class="when">{{ format_clock(item.start) }}</span>
             <span class="t">{{ s.name }}</span>
             {{ part_lines(item, cv.part_at(item, none)) }}
@@ -130,7 +130,7 @@
         {% elif is_fixed(item) %}
           {% set r = actuals.event(item) %}{% set key = activity_keys.get((item.day, item.start, item.label)) if activity_keys else none %}
           {% if menus and key in movable %}<div class="card-slot">{% endif %}
-          <div class="mini fixed fixed-{{ item.kind.value }}{% if item.kind.value == "activity" %} event{% elif item.kind.value == "race" %} s-race{% endif %}{% if item.kind.value == "activity" and item.hard %} is-hard{% endif %}{% if r.done %} is-done{% endif %}"{% if drop and key in movable %} draggable="true" data-move="{{ key }}"{% endif %}>
+          <div class="mini fixed fixed-{{ item.kind.value }}{% if item.kind.value == "activity" %} event{% elif item.kind.value == "race" %} s-race{% endif %}{% if item.kind.value == "activity" and item.hard %} is-hard{% endif %}{% if r.done %} is-done{% endif %}"{% if drop and key in movable %} draggable="false" data-move="{{ key }}" data-at="{{ item.start.hour * 60 + item.start.minute }}"{% endif %}>
             <span class="when">{{ format_clock(item.start) }}{% if item.minutes %}–{{ format_clock(item.real_end) }}{% endif %}</span>
             <span class="t">{{ item.label }}</span>
             {% if item.sport %}<span class="m">Counts as {{ COUNTS_AS[item.sport] }}</span>{% endif %}

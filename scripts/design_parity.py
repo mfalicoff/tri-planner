@@ -150,17 +150,15 @@ def _drag_strength(page) -> None:
         page.click('.days a.card-more[data-key="s:strength-2"]')
         page.wait_for_selector("#sheet .acts-list")
         return
-    page.evaluate(
-        """() => {
-          const card = document.querySelector('[data-move="s:strength-2"]');
-          const td = document.querySelector('td[data-drop="3|Morning"]');
-          const dt = new DataTransfer();
-          card.dispatchEvent(new DragEvent("dragstart", {bubbles: true, dataTransfer: dt}));
-          const last = [...td.querySelectorAll(".mini")].pop().getBoundingClientRect();
-          td.dispatchEvent(new DragEvent("dragover", {bubbles: true, cancelable: true, dataTransfer: dt,
-            clientX: last.left + 10, clientY: last.bottom + 4}));
-        }"""
-    )
+    # Picked up with the pointer, and held over Thursday morning low in the window: the guide at the quarter hour
+    # after the swim.
+    card = page.locator('[data-move="s:strength-2"]').first
+    box = card.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 2 + 10, box["y"] + box["height"] / 2 + 10, steps=2)
+    cell = page.locator('td[data-drop="3|Morning"] .cell').bounding_box()
+    page.mouse.move(cell["x"] + 20, cell["y"] + cell["height"] * 0.55, steps=4)
     page.wait_for_timeout(50)
 
 
@@ -209,7 +207,7 @@ STATES = [
     State("week-phone", "agenda", "base", W13),
     State("week-phone", "actions", "base", f"{W13}?act=s:bike-2"),
     State("week-phone", "move-day", "base", f"{W13}?move=s:bike-2"),
-    State("week-phone", "move-time", "base", f"{W13}?move=s:bike-2&day=6"),
+    State("week-phone", "move-time", "base", f"{W13}?move=s:bike-2&day=3"),
     State("week-phone", "draft", "draft-phone", W13),
     State("week-phone", "draft-review", "draft-phone", f"{W13}?review=1"),
     State("week", "link", "link", f"{W13}?link=garmin:w13-row#link"),

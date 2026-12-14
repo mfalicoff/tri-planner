@@ -1,0 +1,23 @@
+{#- Move…'s time on the day picked, in 15-minute steps (docs/design/screens/week-phone.html: move-time; week.html:
+    move): each window with its starts as radio buttons (arrow keys move between them), the ones that can't work
+    struck through, and under them why, by stretch of starts ("8:00–9:15: the long run is 8:00–9:15"). -#}
+<div class="tpick" role="group" aria-labelledby="{{ labelled }}">
+  {% for w in moving.windows %}
+  <div class="twin{% if not w.ok %} off{% endif %}">
+    <div class="twin-head"><span class="t">{{ w.name }}</span><span class="num">{{ w.span }}</span></div>
+    {% if w.times %}
+    <div class="qgrid" role="radiogroup" aria-label="{{ w.name }}, {{ w.span }}">
+      {% for c in w.times %}
+      {% if c.ok %}<label class="q" title="{{ c.title }}"><input class="sr-only" type="radio" name="where" value="{{ c.value }}"{% if c.checked %} checked{% endif %}><span class="num">{{ c.label }}</span>{% if c.now %}<span class="sr-only"> (where it is now)</span>{% endif %}</label>
+      {% else %}<span class="q off" title="{{ c.title }}" aria-disabled="true"><s class="num">{{ c.label }}</s><span class="sr-only">, not possible: {{ c.why }}</span></span>{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if w.reason or w.notes or w.more %}<ul class="why-list">
+      {% if w.reason %}<li><i class="i i-blocked" aria-hidden="true"></i><span>{{ w.reason }}</span></li>{% endif %}
+      {% for n in w.notes %}<li><i class="i i-{{ n.icon }}" aria-hidden="true"></i><span><strong class="num">Starting {% if "–" not in n.span %}at {% endif %}{{ n.span }}:</strong> {{ n.text }}</span></li>{% endfor %}
+      {% if w.more %}<li><i class="i i-info" aria-hidden="true"></i><span>{{ w.more }}</span></li>{% endif %}
+    </ul>{% endif %}
+  </div>
+  {% endfor %}
+</div>

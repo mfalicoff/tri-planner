@@ -291,7 +291,7 @@ def page_move(client) -> tuple[str, str, str]:
 
 def test_week_page_drag_data_move_dialog_draft_apply_and_undo(client):
     r = client.get(MONDAY)
-    assert 'id="drag-data"' in r.text and 'draggable="true"' in r.text
+    assert 'id="drag-data"' in r.text and 'data-move="' in r.text
     key, day, other = page_move(client)
     r = client.get(MONDAY, params={"move": key})
     assert "Move into draft" in r.text and "Time on " in r.text
@@ -450,14 +450,17 @@ def test_move_sheet_and_drag_targets_start_today_from_now(evening_client):
     r = client.get(MONDAY)
     drag = json.loads(re.search(r'<script[^>]*id="drag-data"[^>]*>(.*?)</script>', r.text, re.S).group(1))
     key = next(k for k, v in drag.items() if k.startswith("s:") and v["targets"]["2|Midday"]["ok"])
-    assert drag[key]["targets"]["2|Morning"] == {"ok": False, "reason": "Already over", "slots": []}
+    morning = drag[key]["targets"]["2|Morning"]
+    assert (morning["ok"], morning["reason"], morning["slots"], morning["times"]) == (False, "Already over", [], [])
+    assert all(first >= 12 * 60 + 15 for first, *_ in drag[key]["targets"]["2|Midday"]["times"])
     assert all(s["times"] >= "12:05" for s in drag[key]["targets"]["2|Midday"]["slots"])
     r = client.get(MONDAY, params={"move": key, "day": 2})
     assert "Time on Wednesday" in r.text
-    assert re.search(r'<span class="what">Morning</span><span>Already over</span>', r.text)
     panel = r.text[r.text.index('id="move"') :]
-    times = re.findall(r'<span class="num">(\d+:\d\d)–', panel[: panel.index("</section>")])
-    assert times and all(t >= "12:05" for t in times)
+    panel = panel[: panel.index("</section>")]
+    assert re.search(r'<span class="t">Morning</span>.*?<span>Already over\.</span>', panel, re.S)
+    times = re.findall(r'name="where" value="Midday@(\d+:\d\d)"', panel)
+    assert times and all(t >= "12:15" for t in times)
     # Moving into the morning is refused with the reason; the evening is fine.
     r = client.post(f"{MONDAY}/draft/move", data={"key": key, "day": 2, "window": "Morning", "position": 0})
     assert r.status_code == 400 and "already over" in r.text
@@ -581,10 +584,10 @@ def test_move_sheet_shows_why_a_time_is_not_in_daylight(lit_store, lit_week):
     thing, found = drafts.target_list(lit_store, lit_week, TODAY, f"s:{run.session.id}")
     dark = next(t for t in found if t.ok and t.slots[0].light)
     panel = move_panel(settings, lit_week, thing, found, str(dark.day), drafts.first_open_day(lit_week, TODAY))
-    choices = [c for c in panel["choices"] if c["ok"] and c["what"].startswith(dark.window.name)]
-    # The daylight note, wherever a swap note follows it.
-    assert choices and all(dark.slots[0].light in c["detail"] for c in choices[:1])
-    assert any(w in choices[0]["detail"] for w in ("before sunrise", "after dark"))
+    window = next(w for w in panel["windows"] if w["name"] == dark.window.name)
+    # The daylight note on the times it holds for, by stretch of starts, and on each time's own title.
+    assert any(w in n["text"] for n in window["notes"] for w in ("before sunrise", "after dark"))
+    assert any(w in c["title"] for c in window["times"] if c["ok"] for w in ("before sunrise", "after dark"))
 
 
 def test_drag_data_carries_each_slots_daylight_note(client):
