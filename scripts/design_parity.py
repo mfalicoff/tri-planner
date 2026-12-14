@@ -164,6 +164,18 @@ def _drag_strength(page) -> None:
     page.wait_for_timeout(50)
 
 
+def _open_long_run(page) -> None:
+    """Planner details with the long run's explanation open."""
+    page.evaluate(
+        """() => [...document.querySelectorAll("details.ex-session")]
+          .find((d) => d.querySelector(".ex-title strong").textContent.trim() === "Long run").open = true"""
+    )
+
+
+def _week_menu(page) -> None:
+    page.click(".week-more > summary")
+
+
 W13 = "/week/2027-02-22"
 W14 = "2027-03-01"
 STATES = [
@@ -207,6 +219,10 @@ STATES = [
     State("session", "log", "logged", "/session/2027-02-22/run-3?from=today"),
     State("session", "logged", "logged-run", "/session/2027-02-22/run-3?from=today"),
     State("session", "after-dark", "after-dark", "/session/2027-02-22/run-5?from=week"),
+    State("planner-details", "default", "details", f"/week/{W14}/details"),
+    State("planner-details", "session", "details", f"/week/{W14}/details", _open_long_run),
+    State("planner-details", "missing", "details", f"{W13}/details"),
+    State("planner-details", "week-menu", "details", W13, _week_menu),
     State("season", "default", "base", "/season"),
     State("season", "no-data", "logged", "/season"),
     State("nutrition", "default", "base", "/nutrition"),

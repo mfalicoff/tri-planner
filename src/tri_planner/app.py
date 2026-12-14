@@ -14,7 +14,7 @@ from typing import Protocol
 from zoneinfo import ZoneInfo, available_timezones
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
@@ -30,6 +30,7 @@ from . import (
     macrofactor,
     nutrition,
     personal_data,
+    planner_details,
     readiness,
     send_workouts,
     threshold_tests,
@@ -537,6 +538,65 @@ def create_app(
             return to_week(monday_of(monday))
         return render_week(request, monday, request.query_params)
 
+    def details_of(monday: date) -> tuple[Week, Schedule, dict | None]:
+        """A week's stored planner details with the week's place in the season (`planner_details.week_words`)."""
+        settings = store.settings()
+        week = plan_week_of(monday)
+        schedule = week_schedule(store, week, today(), runner.now())
+        details = store.planner_details(monday)
+        if details is not None and details.get("version") != planner_details.VERSION:
+            details = None
+        if details is not None:
+            weeks = season(settings)
+            target = adjusted_week(week, store.edits(monday)).hours
+            details["week"] = planner_details.week_words(settings, week, target, len(weeks))
+        return week, schedule, details
+
+    @app.get("/week/{monday}/details", response_class=HTMLResponse)
+    def planner_details_page(request: Request, monday: date):
+        """Planner details: why the week is as it is (`planner_details.py`), with "Show planner details" on."""
+        if redirect := to_setup():
+            return redirect
+        if monday.weekday() != 0:
+            return RedirectResponse(f"/week/{monday_of(monday).isoformat()}/details", status_code=303)
+        if not store.settings().show_planner_details:
+            return to_week(monday)
+        week, schedule, details = details_of(monday)
+        dates = [monday + timedelta(days=i) for i in range(7)]
+        context = {
+            "week": week,
+            "details": details,
+            "text": planner_details.text(details, f"Week {week.number}") if details else "",
+            "week_dates": week_dates(dates[0], dates[6], today().year),
+            "over": is_past(week, today()),
+            "day_names": DAY_NAMES,
+            "day_full": DAY_FULL_NAMES,
+        }
+        return templates.TemplateResponse(request, "planner_details.html", context)
+
+    @app.get("/week/{monday}/details.txt")
+    def planner_details_text(monday: date):
+        if not store.settings().show_planner_details:
+            raise HTTPException(404)
+        week, _, details = details_of(monday_of(monday))
+        if details is None:
+            raise HTTPException(404)
+        name = f"planner-details-week-{week.number}.txt"
+        return PlainTextResponse(
+            planner_details.text(details, f"Week {week.number}"),
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
+    @app.get("/week/{monday}/details.json")
+    def planner_details_json(monday: date):
+        if not store.settings().show_planner_details:
+            raise HTTPException(404)
+        week, _, details = details_of(monday_of(monday))
+        if details is None:
+            raise HTTPException(404)
+        name = f"planner-details-week-{week.number}.json"
+        return JSONResponse(details, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
     def render_week(request: Request, monday: date, params, rejected: WeekRejected | None = None, posted=None):
         """The Week page, with `params` as its query (which editor or Move… is open). With `rejected` (an edit that
         was refused, nothing saved), the forms it names show what was `posted`, with the error next to its field, or
@@ -597,6 +657,7 @@ def create_app(
                 ),
                 # The week's target after the hours rules' changes, for the header.
                 "target_hours": adjusted_week(week, edits).hours,
+                "show_planner_details": settings.show_planner_details,
                 "window_changes": window_changes(settings, monday, edits, schedule),
                 "editor": editor,
                 "changed_days": set(edits.windows) - away_days,
@@ -3128,7 +3189,7 @@ SETTING_SECTIONS = {
         "week_start",
         "body_weight_kg",
     ),
-    "rules": ("penalties", "weather", "adaptation"),
+    "rules": ("penalties", "weather", "adaptation", "show_planner_details"),
 }
 SETTING_FIELDS = {
     "goal_seconds": "goal_time",
@@ -3233,6 +3294,8 @@ def settings_from_form(
         with form.section("rules", loc=lambda loc: f"ad_{loc[0]}"):
             adapt = adaptation_from_form(current, form)
         rules = {"penalties": penalties, "weather": weather, "adaptation": adapt}
+    if "show_planner_details_shown" in form:
+        rules["show_planner_details"] = "show_planner_details" in form
 
     settings = current.model_copy(
         update={

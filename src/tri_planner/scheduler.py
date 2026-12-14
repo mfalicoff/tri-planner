@@ -18,6 +18,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import date, time, timedelta
 from enum import StrEnum
+from time import perf_counter
 
 from ortools.sat.python import cp_model
 
@@ -434,6 +435,9 @@ class Schedule:
     # Why each other dropped session fit no day (`drop_reasons`): the rule or place that kept it off each day, by
     # session id.
     drop_reasons: dict[str, str] = field(default_factory=dict)
+    # The planner details of this solve (`planner_details.build`), with "Show planner details" on: every choice and
+    # the alternatives it was weighed against. Stored beside the week, not in it (`Store.save_schedule`).
+    details: dict | None = field(default=None, repr=False, compare=False)
 
     def on(self, day: int) -> list[Placement | FixedEvent]:
         """Everything on a day, in time order."""
@@ -477,6 +481,9 @@ class _Option:
     # Where it happens: the pool, gym or indoor track, or None at home, from the door or on a day away
     # (`session_place`). With travel times set, the trips there and back sit around it (`solve`).
     place: Facility | None = None
+    # What ``cost`` is made of, by rule name (`Penalties` field names, or the scheduler's constants in lower case):
+    # the planner details (`planner_details.py`) name each part. They add up to ``cost``.
+    parts: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass
@@ -816,10 +823,11 @@ def _window_options(
     shortened: bool = False,
     legs: tuple[Leg, ...] = (),
     weather: int = 0,
+    parts: tuple[tuple[str, int], ...] = (),
 ) -> list[_Option]:
     """The ways ``minutes`` of a session fit a window, each at ``cost`` plus its own: indoors, and outdoors one option
     per stretch of starts with the same forecast. ``legs`` and ``weather`` are the commute legs it comes with and
-    their forecast's penalty."""
+    their forecast's penalty. ``parts`` names what ``cost`` is made of (`_Option.parts`)."""
     p = settings.penalties
     month = (req.week_start + timedelta(days=day)).month
     light = None if day in req.elsewhere else day_light(settings, req.week_start, day)
@@ -845,16 +853,19 @@ def _window_options(
                 continue
             pen = 0 if indoor else span_penalty(req.weather, day, st, st + minutes) * weather_weight(s)
             # The home trainer or treadmill over the gym's or track's, where the home training hours allow it.
-            own = AWAY_FROM_HOME if indoor_kit and there is not None else 0
+            terms: list[tuple[str, int]] = []
+            if indoor_kit and there is not None:
+                terms.append(("away_from_home", AWAY_FROM_HOME))
             if not indoor:
-                own += dark_cost(settings, s, light, st, minutes, True)
+                terms.append(dark_term(settings, s, light, st, minutes, True))
             if brick_run_outdoors(settings, req.away, s, day, st, minutes, indoor):
                 # The run off an indoor ride is outdoors: it meets the forecast and the dark.
                 run = (st + minutes - brick_run(minutes), st + minutes)
                 pen = span_penalty(req.weather, day, *run)
-                own += dark_cost(settings, s, light, st, minutes, False)
+                terms.append(dark_term(settings, s, light, st, minutes, False))
             if s.long and st >= LATE:
-                own += p.long_late
+                terms.append(("long_late", p.long_late))
+            own = tuple(t for t in terms if t[1])
             key = (pen, own, place)
             if groups and groups[-1][0] == key and groups[-1][1][-1] == st - GRID:
                 groups[-1][1].append(st)
@@ -862,21 +873,40 @@ def _window_options(
                 groups.append((key, [st]))
         for (pen, own, place), sts in groups:
             total = max(pen, weather)
-            price = cost + extra + pen + weather + own
-            out.append(_Option(s, day, w.name, minutes, indoor, shortened, total, price, tuple(sts), legs, place=place))
+            price = cost + extra + pen + weather + sum(c for _, c in own)
+            way = (("long_run_indoor" if s.sport is Sport.RUN and s.long else "indoor", extra),)
+            named = _named(*parts, *way, ("weather", pen), ("commute_weather", weather), *own)
+            out.append(
+                _Option(
+                    s, day, w.name, minutes, indoor, shortened, total, price, tuple(sts), legs, place=place, parts=named
+                )
+            )
     return out
+
+
+def _named(*parts: tuple[str, int]) -> tuple[tuple[str, int], ...]:
+    """An option's cost parts (`_Option.parts`) without the zeros."""
+    return tuple(t for t in parts if t[1])
 
 
 def dark_cost(
     settings: Settings, s: Session, light: tuple[int, int] | None, start: int, minutes: int, ride_outdoors: bool
 ) -> int:
+    """`dark_term`'s cost."""
+    return dark_term(settings, s, light, start, minutes, ride_outdoors)[1]
+
+
+def dark_term(
+    settings: Settings, s: Session, light: tuple[int, int] | None, start: int, minutes: int, ride_outdoors: bool
+) -> tuple[str, int]:
     """The daylight rule's cost of a session's outdoor minutes ``start``–``start + minutes`` (or of only an indoor
-    brick's run off the bike, without ``ride_outdoors``). Fast running in the dark (`workouts.fast_running`) costs
-    `Penalties.fast_run_after_dark`, kept one below the session's priority so a last resort beats dropping it; easy
-    running in the dark is free with `Settings.easy_runs_after_dark`; anything else outdoors in the dark (rides, a
-    brick's ride, every run with the setting off) costs `Penalties.outdoors_after_dark`."""
+    brick's run off the bike, without ``ride_outdoors``), with the rule's name. Fast running in the dark
+    (`workouts.fast_running`) costs `Penalties.fast_run_after_dark`, kept one below the session's priority so a last
+    resort beats dropping it; easy running in the dark is free with `Settings.easy_runs_after_dark`; anything else
+    outdoors in the dark (rides, a brick's ride, every run with the setting off) costs
+    `Penalties.outdoors_after_dark`."""
     if light is None or not minutes or s.sport not in (Sport.RUN, Sport.BIKE, Sport.BRICK):
-        return 0
+        return "outdoors_after_dark", 0
     p = settings.penalties
     end = start + minutes
     if s.sport is Sport.BRICK:
@@ -888,10 +918,10 @@ def dark_cost(
     ride_dark = ride_outdoors and ride is not None and dark(light, *ride)
     run_dark = run is not None and dark(light, *run)
     if run_dark and fast_running(s):
-        return max(min(p.fast_run_after_dark, s.priority - 1), p.outdoors_after_dark)
+        return "fast_run_after_dark", max(min(p.fast_run_after_dark, s.priority - 1), p.outdoors_after_dark)
     if ride_dark or (run_dark and not settings.easy_runs_after_dark):
-        return p.outdoors_after_dark
-    return 0
+        return "outdoors_after_dark", p.outdoors_after_dark
+    return "outdoors_after_dark", 0
 
 
 def run_in_dark(settings: Settings, p: Placement, light: tuple[int, int] | None) -> bool:
@@ -1007,23 +1037,44 @@ def _commute_options(
         if weather and not commute.bad_weather:
             continue
         cost = -p.commute_bonus
+        parts = [("commute_bonus", -p.commute_bonus)]
         if s.sport is Sport.BIKE and any(leg_in_dark(light, leg) for leg in legs):
             cost += p.outdoors_after_dark  # a ride home with lights: allowed, at the cost of any ride in the dark
+            parts.append(("outdoors_after_dark", p.outdoors_after_dark))
         prev = req.previous.get(s.id)
         if not rest:
             if prev is not None and prev != (day, COMMUTE):
                 cost += p.moved
+                parts.append(("moved", p.moved))
             total = sum(leg.minutes for leg in legs)
             if total < s.minutes:
                 cost += p.moved  # short of the planned length (legs over it pay for a trim): exact legs are better
+                parts.append(("moved", p.moved))
             first = minute_of(legs[0].start)
             over = max(total - s.minutes, 0)
             cost += over // 10  # a point for each full 10 minutes over: legs closest to the session first
-            out.append(_Option(s, day, COMMUTE, 0, False, False, weather, cost + weather, (first,), legs, over=over))
+            parts.append(("commute_over", over // 10))
+            named = _named(*parts, ("commute_weather", weather))
+            out.append(
+                _Option(
+                    s, day, COMMUTE, 0, False, False, weather, cost + weather, (first,), legs, over=over, parts=named
+                )
+            )
             continue
         for w in windows:
             extra = p.moved if prev is not None and prev != (day, w.name) else 0
-            out += _window_options(settings, req, s, day, w, rest, cost + extra, legs=legs, weather=weather)
+            out += _window_options(
+                settings,
+                req,
+                s,
+                day,
+                w,
+                rest,
+                cost + extra,
+                legs=legs,
+                weather=weather,
+                parts=(*parts, ("moved", extra)),
+            )
     return out
 
 
@@ -1085,23 +1136,41 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
             for w in today:
                 for minutes, shortened in lengths:
                     cost = 0
+                    parts = []
                     if shortened:
                         cost += p.shortened
+                        parts.append(("shortened", p.shortened))
                     if s.long and day < 5:
                         cost += p.long_on_weekday
+                        parts.append(("long_on_weekday", p.long_on_weekday))
                     cost += race_week_cost(s, day, race_days)
+                    parts.append(("race_week_cost", race_week_cost(s, day, race_days)))
                     prev = req.previous.get(s.id)
                     if prev is not None and prev != (day, w.name):
                         cost += p.moved
-                    options += _window_options(settings, req, s, day, w, minutes, cost, shortened=shortened)
+                        parts.append(("moved", p.moved))
+                    options += _window_options(
+                        settings, req, s, day, w, minutes, cost, shortened=shortened, parts=tuple(parts)
+                    )
             swap = req.swaps.get(s.id)
             if swap is not None and day in req.away and (kept is None or day != kept.day):
                 for w in today:
-                    options += _window_options(settings, req, swap, day, w, swap.minutes, SWAP_COST)
+                    options += _window_options(
+                        settings, req, swap, day, w, swap.minutes, SWAP_COST, parts=(("swap_cost", SWAP_COST),)
+                    )
             if kept is None or day != kept.day:
                 for version in req.switches.get(s.id, []):
                     for w in today:
-                        options += _window_options(settings, req, version, day, w, version.minutes, p.test_day_switch)
+                        options += _window_options(
+                            settings,
+                            req,
+                            version,
+                            day,
+                            w,
+                            version.minutes,
+                            p.test_day_switch,
+                            parts=(("test_day_switch", p.test_day_switch),),
+                        )
             options += _commute_options(settings, req, s, day, today, busy[day])
         pin = req.pinned.get(s.id)
         if pin is not None:
@@ -1114,9 +1183,9 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 if (o.day, o.window) == pin.place and not o.legs:
                     if at in o.starts:
                         exact.append(replace(o, starts=(at,)))
-                    options[j] = replace(o, cost=o.cost + p.moved)
+                    options[j] = replace(o, cost=o.cost + p.moved, parts=(*o.parts, ("moved", p.moved)))
                 else:
-                    options[j] = replace(o, cost=o.cost + DRAG_PIN)
+                    options[j] = replace(o, cost=o.cost + DRAG_PIN, parts=(*o.parts, ("drag_pin", DRAG_PIN)))
             options += exact
         if kept is not None:
             # Only the kept place, as it was, at no cost. If it can't hold the session any more (a closed
@@ -1174,6 +1243,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                         (at,),
                         kept.legs,
                         trim=trim,
+                        parts=_named(("weather", pen if inside else 0)),
                         place=None
                         if over or not settings.travels
                         else session_place(settings, req.away, s, kept.day, at, rest, indoor),
@@ -1245,7 +1315,7 @@ def _trims(req: ScheduleRequest, options: list[_Option]) -> list[_Option]:
         for trim in range(GRID, over[s.sport] + GRID, GRID):
             if s.minutes - trim < shortest(s):
                 break
-            out.append(replace(o, minutes=s.minutes - trim, cost=o.cost + 1, trim=trim))
+            out.append(replace(o, minutes=s.minutes - trim, cost=o.cost + 1, trim=trim, parts=(*o.parts, ("trim", 1))))
     return out
 
 
@@ -1287,7 +1357,21 @@ def _without_kept(req: ScheduleRequest, s: Session) -> ScheduleRequest:
     )
 
 
-def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) -> Schedule:
+def solve(
+    settings: Settings,
+    req: ScheduleRequest,
+    time_limit: float = 10.0,
+    *,
+    force: dict[int, int] | None = None,
+) -> Schedule:
+    """The week: the options the solver picks (`_options`), with each hard rule a constraint and each soft rule a
+    penalty. With "Show planner details" on (`Settings.show_planner_details`), the schedule carries why each choice
+    was made (`planner_details.build`).
+
+    ``force`` (for tests of the planner details) holds the options to place, by index in `_options`, each at its
+    start: every other option is left out, so the solve only checks that week and prices it.
+    """
+    began = perf_counter()
     pen = settings.penalties
     model = cp_model.CpModel()
     options = _options(settings, req)
@@ -1554,6 +1638,11 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
 
     objective.extend(o.cost * x[i] for i, o in enumerate(options) if o.cost)
     model.minimize(sum(objective))
+    if force is not None:
+        for i in range(len(options)):
+            model.add(x[i] == (1 if i in force else 0))
+            if i in force:
+                model.add(start[i] == force[i])
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = time_limit
@@ -1599,6 +1688,11 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
     schedule.drop_reasons = drop_reasons(settings, req, schedule)
     schedule.tradeoffs = explain(settings, schedule, elsewhere=req.elsewhere, kept=set(req.kept))
     schedule.not_kept = not_kept(settings, req, schedule)
+    if settings.show_planner_details and force is None:
+        from .planner_details import Solved, build  # it reads this module
+
+        solved = Solved(solver.status_name(status), schedule.cost, perf_counter() - began, solver.wall_time)
+        schedule.details = build(settings, req, options, {i: starts[i] for i, _ in chosen}, schedule, solved)
     return schedule
 
 

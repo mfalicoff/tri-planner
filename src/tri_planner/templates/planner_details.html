@@ -1,0 +1,144 @@
+{# Planner details (docs/design/screens/planner-details.html): why the week is as it is, from the explanation saved
+   with its solve (`planner_details.build`). Plain sentences first; each rule's internal name and weight in small type. #}
+{% extends "base.html" %}
+{% set tab = "week" %}
+{% block styles %}<link rel="stylesheet" href="/static/details.css">{% endblock %}
+{% block title %}Planner details · Week {{ week.number }} · Tri Planner{% endblock %}
+{% macro signed(n) %}{{ "%+d"|format(n) }}{% endmacro %}
+{% macro rule(name, value=none) %}<code class="rule">{{ name }}{% if value is not none %} {{ value }}{% endif %}</code>{% endmacro %}
+{% macro when(r) %}{{ day_names[r.day] }}{% if r.start %} {{ r.start }}{% endif %}{% if r.window and r.window != "Commute" %} · {{ r.window }}{% endif %}{% endmacro %}
+{% block head %}
+<section class="details-head">
+  <a class="back" href="/week/{{ week.start.isoformat() }}"><i class="i i-chevron-left" aria-hidden="true"></i>Week {{ week.number }}</a>
+  <div class="details-title">
+    <div>
+      <h1>Planner details</h1>
+      <p class="muted">Week {{ week.number }} · {{ week.phase.value }} · {{ week_dates }}{% if details %} · {{ details.solver.status|lower }}, total cost {{ details.solver.objective }}{% endif %}</p>
+    </div>
+    {% if details %}<div class="cluster">
+      <button type="button" class="btn btn-sm btn-primary" data-copy="details-text"><i class="i i-copy" aria-hidden="true"></i><span>Copy as text</span></button>
+      <a class="btn btn-sm" href="/week/{{ week.start.isoformat() }}/details.json" download><i class="i i-download" aria-hidden="true"></i>JSON</a>
+    </div>{% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block content %}
+{% if not details %}
+<section class="card empty-details">
+  <h2>No details for this week yet</h2>
+  <p class="muted">The planner keeps its details with each week it plans while Show planner details is on. This week was planned before that{% if over %}, and it is over, so it stays as it was{% endif %}.</p>
+  {% if not over %}<form method="post" action="/week/{{ week.start.isoformat() }}/resolve"><button class="btn btn-primary btn-sm"><i class="i i-refresh" aria-hidden="true"></i>Re-plan this week</button></form>{% endif %}
+</section>
+{% else %}
+{% set d = details %}
+<p class="banner banner-info"><i class="i i-info" aria-hidden="true"></i><span class="banner-body">{{ d.estimate }}</span></p>
+
+<div class="details-grid">
+<section class="card" aria-labelledby="cost-h">
+  <div class="card-head"><h2 id="cost-h">Where the cost comes from</h2><span class="muted small num">total {{ d.solver.objective }}</span></div>
+  {% if d.totals %}
+  <ul class="terms">
+    {% for t in d.totals %}<li><span>{{ t.words|capitalize }}</span><span class="cost num">{{ signed(t.cost) }}</span>{{ rule(t.rule) }}</li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted small">Nothing: every session went where it costs nothing.</p>{% endif %}
+  <dl class="kv solver">
+    <dt>Solver</dt><dd>{{ d.solver.status|capitalize }}, {{ d.solver.options }} options weighed</dd>
+    <dt>Time</dt><dd class="num">Solved in {{ "%.2f"|format(d.solver.seconds) }} s, explained in {{ "%.2f"|format(d.solver.explain_seconds) }} s</dd>
+    {% if d.week %}<dt>Hours</dt><dd>{{ "%g"|format(d.week.hours) }} h, {{ d.week.phase }}. {{ d.week.how }}</dd>{% endif %}
+  </dl>
+</section>
+
+<section aria-labelledby="sessions-h" class="sessions">
+  <h2 id="sessions-h">Sessions</h2>
+  {% for e in d.sessions %}
+  <details class="card ex-session s-{{ e.sport }}{% if e.intensity == 'hard' %} is-hard{% endif %}"{% if e.status == "dropped" %} open{% endif %}>
+    <summary>
+      <span class="sport-icon"><i class="i i-{{ e.sport }}" aria-hidden="true"></i></span>
+      <span class="ex-title">
+        <strong>{{ e.name }}</strong>
+        <span class="muted small">{% if e.status == "dropped" %}Dropped{% else %}{{ day_full[e.day] }}{% if e.start %} {{ e.start }}{% if e.end %}–{{ e.end }}{% endif %}{% endif %}{% if e.where %} · {{ e.where }}{% endif %}{% endif %}</span>
+      </span>
+      {% if e.status == "dropped" %}<span class="badge badge-bad">Dropped</span>{% elif e.status == "done" %}<span class="badge">Done</span>{% endif %}
+      <span class="ex-cost num">{{ e.cost }}</span>
+      <i class="i i-chevron-down" aria-hidden="true"></i>
+    </summary>
+    <div class="ex-body">
+      <p>{{ e.summary }}</p>
+      {% if e.not_kept %}<p class="small">Not kept where you put it: {{ e.not_kept }}.</p>{% endif %}
+      {% if e.fixed_reason %}<p class="small muted">{{ e.fixed_reason|capitalize }}.</p>{% endif %}
+      {% if e.terms %}
+      <h3>Costs it carries</h3>
+      <ul class="terms">
+        {% for t in e.terms %}<li><span>{{ t.words|capitalize }}{% if t.why and t.why != t.words %}<span class="muted">: {{ t.why }}</span>{% endif %}</span><span class="cost num">{{ signed(t.cost) }}</span>{{ rule(t.rule) }}</li>{% endfor %}
+        {% if e.drop_delta is defined %}<li class="muted"><span>Dropping it instead</span><span class="cost num">{{ signed(e.drop_delta) }}</span>{{ rule("drop", e.priority) }}</li>{% endif %}
+      </ul>
+      {% endif %}
+      {% if e.shaped_by %}
+      <h3>Hard rules that ruled out places</h3>
+      <ul class="shaped">{% for r in e.shaped_by %}<li>{{ r.words|capitalize }} <span class="muted num">× {{ r.count }}</span> {{ rule(r.rule) }}</li>{% endfor %}</ul>
+      {% endif %}
+      {% if e.alternatives %}
+      <h3>Alternatives</h3>
+      <ol class="alts">
+        {% for r in e.alternatives %}
+        <li class="{{ 'ok' if r.allowed else 'no' }}">
+          <span class="alt-when num">{{ when(r) }}</span>
+          <span class="alt-where">{{ r.where }}</span>
+          <span class="alt-cost num">{% if r.allowed %}{{ signed(r.delta) }}{% else %}Not allowed{% endif %}</span>
+          <span class="alt-why">{% if r.allowed %}{% for c in r.changes %}{{ c.words|capitalize if loop.first else c.words }} {{ signed(c.cost) }} {{ rule(c.rule) }}{% if not loop.last %}; {% endif %}{% else %}<span class="muted">No other change</span>{% endfor %}{% else %}{% for x in r.rules %}{{ x.words }} {{ rule(x.rule) }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% endif %}
+    </div>
+  </details>
+  {% endfor %}
+</section>
+
+<section class="card" aria-labelledby="commute-h">
+  <div class="card-head"><h2 id="commute-h">Commute</h2>{% if d.commute.set %}<span class="muted small">{{ d.commute.route }} · at most {{ d.commute.max_days }} days</span>{% endif %}</div>
+  {% if not d.commute.set %}<p class="muted small">No commute in Settings.</p>{% else %}
+  <ul class="legs">
+    {% for day in d.commute.days %}{% for leg in day.legs %}
+    <li>
+      <span class="leg-when num">{{ day_names[day.day] }} · {{ leg.leg }} {{ leg.start }}</span>
+      {% if leg.used_by %}<span><span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Used</span> {{ leg.used_by }}</span>
+      {% else %}<span><span class="badge">Not used</span>{% for r in leg.reasons %} {{ r.words }} {{ rule(r.rule) }}{% if not loop.last %};{% else %}.{% endif %}{% endfor %}</span>{% endif %}
+    </li>
+    {% endfor %}{% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+<section class="card" aria-labelledby="inputs-h">
+  <div class="card-head"><h2 id="inputs-h">What the planner was given</h2><span class="muted small num">{{ d.inputs.planned_minutes }} min of swim, bike and run</span></div>
+  <ul class="days-in">
+    {% for day in d.inputs.days %}
+    <li>
+      <span class="leg-when">{{ day_names[day.day] }}</span>
+      <span>Windows {{ day.windows|join(", ") or "none" }}{% for ev in day.events %}; {{ ev.label }} {{ ev.times }}{% if ev.flags %} ({{ ev.flags }}){% endif %}{% endfor %}{% if day.daylight %}; daylight {{ day.daylight }}{% endif %}{% if day.weather_hours %}; bad weather at {{ day.weather_hours|join(", ") }}{% endif %}{% for n in day.notes %}; {{ n }}{% endfor %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  <h3>Sessions</h3>
+  <ul class="days-in">{% for s in d.inputs.sessions %}<li><span class="leg-when">{{ s.name }}</span><span>{{ s.minutes }} min, {{ s.intensity }}{% if s.flags %}, {{ s.flags }}{% endif %} {{ rule("priority", s.priority) }}</span></li>{% endfor %}</ul>
+  <dl class="kv">
+    <dt>Facilities</dt><dd>{% for f in d.inputs.facilities %}{{ f.place }}: {{ f.hours }}{% if f.travel %}, {{ f.travel }} min away{% endif %}{% if not loop.last %}. {% endif %}{% endfor %}</dd>
+    <dt>Equipment</dt><dd>{% for k, v in d.inputs.equipment.items() %}{{ k|capitalize if loop.first else k }} {{ "yes" if v else "no" }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+    <dt>Home training</dt><dd>{{ d.inputs.home_hours|capitalize }}</dd>
+    <dt>Settings</dt><dd>{% for k, v in d.inputs.settings.items() %}{{ k|capitalize if loop.first else k }}: {{ "yes" if v is sameas true else "no" if v is sameas false else (v if v is not none else "not set") }}{% if not loop.last %}; {% endif %}{% endfor %}</dd>
+    <dt>Last Sunday</dt><dd>{{ d.inputs.last_sunday|capitalize }}</dd>
+  </dl>
+</section>
+
+<section class="card" aria-labelledby="weights-h">
+  <div class="card-head"><h2 id="weights-h">Soft-rule weights</h2><span class="muted small"><a href="/settings#rules">Change in Settings</a></span></div>
+  <ul class="weights">
+    {% for w in d.weights %}<li><span>{{ w.words|capitalize }} {{ rule(w.name) }}</span><span class="num">{{ w.value }}</span></li>{% endfor %}
+  </ul>
+</section>
+</div>
+<pre id="details-text" hidden>{{ text }}</pre>
+<script src="/static/copy.js" defer></script>
+{% endif %}
+{% endblock %}

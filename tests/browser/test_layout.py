@@ -32,6 +32,8 @@ PAGES = {
     # Off with the default settings, it leads back to Settings; Design parity measures it with the link on.
     "/settings/calendar/regenerate": ["/settings/calendar/regenerate"],
     "/settings/data/delete": ["/settings/data/delete"],
+    # Off with the default settings, it leads back to the week; test_planner_details.py measures it with the switch on.
+    "/week/{monday}/details": [f"/week/{MONDAY}/details"],
     "/settings/data/reset": ["/settings/data/reset"],
     "/setup/{step}": [f"/setup/{n}" for n in range(1, 8)],
     "/setup/summary": ["/setup/summary"],

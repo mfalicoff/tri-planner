@@ -88,7 +88,7 @@ def make_app(tmp_path, fake=None, fetch=None):
 def fill(c: TestClient) -> dict:
     """Every kind of data the app keeps, through the same routes and jobs a real instance uses."""
     store = c.app.state.store
-    store.save_settings(Settings(location=PLACE, body_weight_kg=WEIGHT))
+    store.save_settings(Settings(location=PLACE, body_weight_kg=WEIGHT, show_planner_details=True))
     # The week planned ahead, from its Monday, as an instance's weeks are: a week solved for the first time on its
     # Wednesday leaves Monday and Tuesday empty, and the log below needs a session earlier this week.
     ensure_solved(store, MONDAY, through=MONDAY)

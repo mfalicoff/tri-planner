@@ -86,6 +86,7 @@ from tri_planner.store import Activity, HealthDay, JobRun, SessionLog, Store
 TZ = ZoneInfo("America/Toronto")
 PASSWORD = "design-parity-only"  # signs the capture browser in; the instance is thrown away
 WEEK_13 = date(2027, 2, 22)
+WEEK_14 = date(2027, 3, 1)
 WEEK_15 = date(2027, 3, 8)
 WEEK_16 = date(2027, 3, 15)
 AM, MID, PM = SlotName.AM, SlotName.MID, SlotName.PM
@@ -177,6 +178,9 @@ SCENARIOS: dict[str, Scenario] = {
     "logged": Scenario(_at(date(2027, 2, 23), 9, 10)),
     # The same, with the run logged at 8:02: 35 of 40 minutes at effort 6.
     "logged-run": Scenario(_at(date(2027, 2, 23), 9, 10)),
+    # The design date with Show planner details on and the commute: week 14 planned with its details (Planner
+    # details, default); week 13, drawn rather than planned, has none (Planner details, missing).
+    "details": Scenario(_at(date(2027, 2, 23), 7, 30)),
 }
 
 
@@ -1523,6 +1527,13 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
     if variant == "other-sport":
         hockey = HOCKEY_GAME.model_copy(update={"times": [ActivityTime(weekday=2, start=time(19, 30))]})
         store.save_settings(store.settings().model_copy(update={"activities": [CLUB_RIDE, SWIM_SQUAD, hockey]}))
+    if variant == "details":
+        details = store.settings().model_copy(update={"show_planner_details": True, "commute": COMMUTE})
+        store.save_settings(details)
+        week = next(w for w in season(details) if w.start == WEEK_14)
+        with _one_worker():
+            schedule = plan_week(details, week, store.edits(WEEK_14), previous_week=store.schedule(WEEK_13))
+        store.save_schedule(schedule)
     store.close()
     return scenario
 

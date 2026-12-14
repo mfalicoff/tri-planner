@@ -53,6 +53,7 @@ TABLES: dict[str, Table] = {
     "week_edits": Table(),
     "drafts": Table(),  # draft weeks: moves and the week solved around them
     "schedules": Table(),
+    "planner_details": Table(),  # why each solved week is as it is, with "Show planner details" on
     "state": Table(),  # small named values; the synced ones are in SYNCED_STATE
     "jobs": Table(),  # what ran and whether it worked
     "watch_workouts": Table(),  # workouts sent to the watch: event ids and when, never the key

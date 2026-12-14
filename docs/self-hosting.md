@@ -380,6 +380,12 @@ an older version isn't supported: to go back, restore the backup made before upg
 Everything about the athlete (race, hours, routine and commute, facilities, other activities, thresholds, units, location,
 rule penalties, weather thresholds) is set in the app, under **Settings**.
 
+**Settings → Rules → Show planner details** (off by default) keeps, with every week the planner solves, why it put each
+session where it did and what else it weighed. It adds well under a second to each solve, and the explanation is
+stored in the database beside the week (the `planner_details` table, in the export). The Week page's week menu (…)
+opens it, with **Copy as text** and a JSON download for pasting into an issue. Turning it on or off re-plans the weeks
+not over yet, so their details appear or go.
+
 ## Troubleshooting
 
 | You see | Why | Fix |

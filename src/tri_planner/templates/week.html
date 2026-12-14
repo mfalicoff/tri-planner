@@ -21,6 +21,9 @@
     {% if prev %}<a class="btn btn-sm" href="/week/{{ prev.isoformat() }}" aria-label="Week {{ week.number - 1 }}"><i class="i i-chevron-left" aria-hidden="true"></i><span class="desktop-only">Week {{ week.number - 1 }}</span></a>{% endif %}
     <a class="btn btn-sm desktop-only" href="/week"{% if week.start == this_week %} aria-current="page"{% endif %}>This week</a>
     {% if next %}<a class="btn btn-sm" href="/week/{{ next.isoformat() }}" aria-label="Week {{ week.number + 1 }}"><span class="desktop-only">Week {{ week.number + 1 }}</span><i class="i i-chevron-right" aria-hidden="true"></i></a>{% endif %}
+    {% if show_planner_details %}<details class="week-more"><summary class="btn btn-sm" aria-label="Menu for week {{ week.number }}"><i class="i i-more" aria-hidden="true"></i></summary>
+      <div class="menu" role="menu"><a role="menuitem" href="/week/{{ week.start.isoformat() }}/details"><i class="i i-info" aria-hidden="true"></i>Planner details</a></div>
+    </details><script src="/static/menus.js" defer></script>{% endif %}
   </div>
 </section>
 {#- The hours as one bar stacked by sport: done solid, the rest of the plan light (phone). -#}

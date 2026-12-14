@@ -1049,6 +1049,9 @@ class Settings(BaseModel):
     # stays in daylight or indoors either way (`workouts.fast_running`, docs/training-science.md, "Running in the
     # dark"). Rides aren't changed.
     easy_runs_after_dark: bool = False
+    # Planner details (`planner_details.py`): each solve keeps why it put every session where it did and what else it
+    # weighed, shown from the Week page's week menu. Off: no solve spends the time on it.
+    show_planner_details: bool = False
     # Used when no data source sends a weight.
     body_weight_kg: float | None = Field(default=None, ge=20, le=300)
     # Optional, for energy availability on the Nutrition page (per kg of fat-free mass).

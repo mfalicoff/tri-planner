@@ -30,7 +30,10 @@
   "/setup/{step}": "setup",
   "/sign-in": "sign-in",
   "/today": "today",
-  "/week/{monday}": "week"
+  "/week/{monday}": "week",
+  "/week/{monday}/details": "planner-details",
+  "/week/{monday}/details.txt": "not a screen: the planner details as a text download",
+  "/week/{monday}/details.json": "not a screen: the planner details as a JSON download"
  },
  "states": {
   "health/default": {"verdict": "matches", "difference": {"phone-light": 0.02, "phone-dark": 0.02, "desktop-light": 0.01, "desktop-dark": 0.01}},
@@ -57,7 +60,7 @@
   "session/done": {"verdict": "matches", "difference": {"phone-light": 0.12, "phone-dark": 0.11, "desktop-light": 0.05, "desktop-dark": 0.04}},
   "session/long": {"verdict": "deviates", "difference": {"phone-light": 10.03, "phone-dark": 10.09, "desktop-light": 2.44, "desktop-dark": 3.04}, "note": "Week 14's long run (solved by the planner) is 75 min at midday (design 100 min, morning), zone edges, the purpose badge (not drawn in this state), send window. See docs/design/README.md, What keeps screens from matching."},
   "session/watch-failed": {"verdict": "deviates", "difference": {"phone-light": 6.36, "phone-dark": 6.45, "desktop-light": 3.03, "desktop-dark": 3.35}, "note": "Warm-up and cool-down distances (700 m and 500 m: the design's 400 m and 300 m don't fill 60 minutes at a 1:52 CSS), zone edges, planned load, the purpose badge (not drawn in this state). See docs/design/README.md, What keeps screens from matching."},
-  "settings/default": {"verdict": "deviates", "difference": {"phone-light": 10.07, "phone-dark": 9.93, "desktop-light": 5.99, "desktop-dark": 5.94}, "note": "The phone page now fits 390 px; also Running and the home training hours (drawn only in the facilities and running-limit states), settings the design doesn't draw, zones, suggested hours. See docs/design/README.md, What keeps screens from matching."},
+  "settings/default": {"verdict": "deviates", "difference": {"phone-light": 10.36, "phone-dark": 10.17, "desktop-light": 6.09, "desktop-dark": 6.06}, "note": "The phone page now fits 390 px; also Running and the home training hours (drawn only in the facilities and running-limit states), settings the design doesn't draw, zones, suggested hours. See docs/design/README.md, What keeps screens from matching."},
   "settings/confirm-delete": {"verdict": "matches", "difference": {"phone-light": 0.37, "phone-dark": 0.36, "desktop-light": 0.19, "desktop-dark": 0.19}},
   "setup/step-1": {"verdict": "matches", "difference": {"phone-light": 0.39, "phone-dark": 0.38, "desktop-light": 0.14, "desktop-dark": 0.14}},
   "setup/step-2": {"verdict": "deviates", "difference": {"phone-light": 0.6, "phone-dark": 0.59, "desktop-light": 0.32, "desktop-dark": 0.29}, "note": "Native date field and suggested hours 12–15 (design 8–14). The plan preview now follows the planner (Prep 4, Base 12). See docs/design/README.md, What keeps screens from matching."},
@@ -115,6 +118,10 @@
   "session/log": {"verdict": "deviates", "note": "Built: Log this session (Done or Skipped, time, effort) and How a log counts. Differs by the workout library's run (zone edges, the strides step) and When and where's rows.", "difference": {"phone-light": 4.75, "phone-dark": 4.8, "desktop-light": 2.31, "desktop-dark": 2.28}},
   "session/logged": {"verdict": "deviates", "note": "Built: planned against logged (time, effort, load), How it went with Change and Remove log. Differs by the workout library's run (zone edges, the strides step).", "difference": {"phone-light": 4.02, "phone-dark": 3.92, "desktop-light": 0.62, "desktop-dark": 0.58}},
   "session/after-dark": {"verdict": "deviates", "note": "Built: the place line Outdoors, after sunset: wear lights, and Why it's here, as drawn. Differs by the workout library's run (warm-up, zone edges), the profile, the forecast card, the watch not sent yet and What the words mean. See docs/design/README.md, What keeps screens from matching.", "difference": {"phone-light": 10.2, "phone-dark": 10.33, "desktop-light": 7.63, "desktop-dark": 8.01}},
-  "season/no-data": {"verdict": "deviates", "note": "Built: hours and load from the sessions logged, fitness from the training before the plan, and the sentence that says so. The scenario logs week 13 only, so earlier weeks have no done bars and the load chart follows the plan.", "difference": {"phone-light": 9.19, "phone-dark": 8.86, "desktop-light": 4.63, "desktop-dark": 4.47}}
+  "season/no-data": {"verdict": "deviates", "note": "Built: hours and load from the sessions logged, fitness from the training before the plan, and the sentence that says so. The scenario logs week 13 only, so earlier weeks have no done bars and the load chart follows the plan.", "difference": {"phone-light": 9.19, "phone-dark": 8.86, "desktop-light": 4.63, "desktop-dark": 4.47}},
+  "planner-details/default": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.03, "desktop-light": 0.0, "desktop-dark": 0.0}},
+  "planner-details/session": {"verdict": "matches", "difference": {"phone-light": 0.01, "phone-dark": 0.01, "desktop-light": 0.0, "desktop-dark": 0.0}},
+  "planner-details/missing": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
+  "planner-details/week-menu": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}}
  }
 }

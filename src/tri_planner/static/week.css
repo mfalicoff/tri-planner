@@ -4,6 +4,11 @@
 .week-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s4); }
 
 .pager { display: flex; gap: var(--s2); }
+/* The week menu (Planner details), with "Show planner details" on. */
+.week-more { position: relative; }
+.week-more > summary { list-style: none; cursor: pointer; }
+.week-more > summary::-webkit-details-marker { display: none; }
+.week-more[open] .menu { position: absolute; z-index: 4; top: calc(100% + 4px); right: 0; margin: 0; width: 220px; }
 .notice-line { margin-bottom: var(--s4); }
 .banner.overfull { margin-bottom: var(--s4); }
 .banner.overfull .tradeoffs { margin-top: var(--s2); }

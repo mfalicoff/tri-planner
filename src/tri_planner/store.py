@@ -31,6 +31,8 @@ create table if not exists schedules (
     json text not null,
     solved_at text not null
 );
+-- Each solved week's planner details (`planner_details.py`), with "Show planner details" on: saved with the week.
+create table if not exists planner_details (week_start text primary key, json text not null);
 create table if not exists jobs (
     name text primary key,
     started_at text not null,
@@ -509,16 +511,35 @@ class Store:
         return _schedule_from_json(row[0]) if row else None
 
     def save_schedule(self, schedule: Schedule) -> None:
+        """Save a solved week, with its planner details when the solve made them; a solve without them (the switch
+        off) removes the week's older ones, which no longer explain it."""
+        week = schedule.week_start.isoformat()
         with self.db:
             self.db.execute(
                 "insert into schedules (week_start, json, solved_at) values (?, ?, ?) "
                 "on conflict(week_start) do update set json = excluded.json, solved_at = excluded.solved_at",
-                (schedule.week_start.isoformat(), _schedule_to_json(schedule), datetime.now().isoformat()),
+                (week, _schedule_to_json(schedule), datetime.now().isoformat()),
             )
+            if schedule.details is None:
+                self.db.execute("delete from planner_details where week_start = ?", (week,))
+            else:
+                self.db.execute(
+                    "insert into planner_details (week_start, json) values (?, ?) "
+                    "on conflict(week_start) do update set json = excluded.json",
+                    (week, json.dumps(schedule.details)),
+                )
+
+    def planner_details(self, week_start: date) -> dict | None:
+        """The planner details saved with a week's solve, or None (`planner_details.py`)."""
+        row = self.db.execute(
+            "select json from planner_details where week_start = ?", (week_start.isoformat(),)
+        ).fetchone()
+        return json.loads(row[0]) if row else None
 
     def delete_schedule(self, week_start: date) -> None:
         with self.db:
             self.db.execute("delete from schedules where week_start = ?", (week_start.isoformat(),))
+            self.db.execute("delete from planner_details where week_start = ?", (week_start.isoformat(),))
 
     def last_solved_at(self) -> datetime | None:
         """When a week was last solved (any week), timezone-aware."""
@@ -906,6 +927,7 @@ def _dt(value: str | None) -> datetime | None:
 
 def _schedule_to_json(schedule: Schedule) -> str:
     data = asdict(schedule)
+    data.pop("details", None)  # saved on its own (`Store.planner_details`)
     data["week_start"] = schedule.week_start.isoformat()
     return json.dumps(data, default=_json_default)
 
