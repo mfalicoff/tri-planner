@@ -40,8 +40,14 @@
     const today = strip.querySelector("a.today");
     const target = today && document.getElementById(today.getAttribute("href").slice(1));
     if (phone.matches && target && !location.hash && !document.getElementById("sheet") && days.indexOf(target) > 0) {
-      target.scrollIntoView({ block: "start" });
-      requestAnimationFrame(() => mark(today));
+      // Once the fonts are in (they change the height of everything above), today's day goes right under the strip.
+      // Scrolled to by its own position, the same in every engine.
+      const toToday = () => {
+        const top = target.getBoundingClientRect().top + window.scrollY - (header + strip.offsetHeight + 6);
+        window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+        mark(today);
+      };
+      (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => requestAnimationFrame(toToday));
     }
   }
 

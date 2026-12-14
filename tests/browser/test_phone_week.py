@@ -26,10 +26,14 @@ def strip_bottom(page) -> float:
 
 def test_the_week_opens_on_today_under_the_day_strip(target, page, shared, capture):
     page.goto(f"{shared.base}/week/{MONDAY}")
-    today = page.locator(f"#{TODAY_ID}")
-    page.wait_for_function("window.scrollY > 0")
-    top = today.bounding_box()["y"]
-    assert strip_bottom(page) - 1 <= top <= strip_bottom(page) + 40, "today's day starts right under the strip"
+    # Today's day settles right under the strip (the page scrolls there once its fonts are in).
+    page.wait_for_function(
+        f"""() => {{
+          const s = document.querySelector("nav.strip").getBoundingClientRect().bottom;
+          const t = document.getElementById("{TODAY_ID}").getBoundingClientRect().top;
+          return window.scrollY > 0 && t >= s - 1 && t <= s + 40;
+        }}"""
+    )
     assert page.locator("nav.strip a.today").get_attribute("aria-current") == "true"
     capture(page, "agenda")
     # The days that are over fold to one line, which opens them.
