@@ -317,3 +317,36 @@ def test_a_trip_names_the_sessions_own_place_in_a_shared_building():
     assert lifts and all(" the gym for " in w for w in lifts)
     swims = [w for w, _ in trips if any(n.name in w.split(" for ")[1] for n in names.values() if n.sport is Sport.SWIM)]
     assert all(" the pool for " in w for w in swims)
+
+
+DETAILS_JSON = """
+import json
+from datetime import time
+from tri_planner.plan import season
+from tri_planner.planner import plan_week
+from tri_planner.settings import Commute, Settings
+s = Settings(show_planner_details=True, commute=Commute(run_minutes=25, leave_home=time(8), leave_work=time(17, 30)))
+d = plan_week(s, season(s)[10]).details
+d.pop("solver")
+print(json.dumps(d))
+"""
+
+
+def test_the_explanation_reads_the_same_in_every_process():
+    """No set's order reaches the explanation: two processes with other hash seeds write the same details for the same
+    week (the Design parity check captures it in another process than the one that drew it)."""
+    import os
+    import subprocess
+    import sys
+
+    runs = [
+        subprocess.run(
+            [sys.executable, "-c", DETAILS_JSON],
+            env={**os.environ, "PYTHONHASHSEED": seed},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for seed in ("1", "2")
+    ]
+    assert runs[0] and runs[0] == runs[1]

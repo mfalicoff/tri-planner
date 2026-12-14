@@ -183,7 +183,8 @@ def test_the_next_7_days_are_sent_once_and_left_alone_when_nothing_changed(tmp_p
     assert all(mark(day, p).long == "On watch" for day, p in window(store))
 
 
-def test_a_moved_session_is_updated_and_a_dropped_one_removed(tmp_path, fake):
+def test_a_moved_session_is_updated_and_a_dropped_one_removed(tmp_path, fake, one_worker):
+    one_worker()
     store = connected_store(tmp_path)
     send(store, fake)
     settings = store.settings()
@@ -192,19 +193,25 @@ def test_a_moved_session_is_updated_and_a_dropped_one_removed(tmp_path, fake):
     ahead = [p for p in schedule.placements if p.day > TODAY.weekday() and p.session.sport in (Sport.BIKE, Sport.RUN)]
     moved = ahead[0]
     event_id = sw.sent(store)[sw.key_of(week.start, moved.session.id)].event_id
-    # Keep the session in another free window later in the week.
-    other = next(
+    # Keep the session in another free window later in the week: the first the re-plan keeps it in (a window on a
+    # day that already has a run or a ride, for one, can't take it, whichever equally good week the solver picked).
+    free = [
         (d, w)
         for d in range(6, TODAY.weekday(), -1)
         for w in settings.windows(d)
         if (d, w.name) != (moved.day, moved.window) and w.minutes >= moved.minutes and not schedule.in_window(d, w)
-    )
-    edits = store.edits(week.start)
-    edits.keep_session(
-        Keep(session=moved.session.id, weekday=other[0], window=other[1].name, start=other[1].start, indoor=True)
-    )
-    store.save_edits(week.start, edits)
-    after_week_edit(store, week, TODAY)
+    ]
+    usual = store.edits(week.start).model_copy(deep=True)
+    other = None
+    for d, w in free:
+        edits = usual.model_copy(deep=True)
+        edits.keep_session(Keep(session=moved.session.id, weekday=d, window=w.name, start=w.start, indoor=True))
+        store.save_edits(week.start, edits)
+        after_week_edit(store, week, TODAY)
+        if next(p for p in store.schedule(week.start).placements if p.session.id == moved.session.id).day == d:
+            other = (d, w)
+            break
+    assert other is not None, "some free window later in the week keeps it"
     result = send(store, fake, now=NOW + timedelta(hours=2))
     assert result.updated >= 1
     assert fake.events[event_id]["start_date_local"].startswith((week.start + timedelta(days=other[0])).isoformat())

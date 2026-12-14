@@ -414,7 +414,9 @@ class _Evaluator:
                     trip = "trip to" if way == "there" else "trip home from"
                     v.breaches.append(
                         Breach(
-                            "travel", f"the {trip} the {place} for {label(i)} runs into {what}", names({i, j} - {None})
+                            "travel",
+                            f"the {trip} the {place} for {label(i)} runs into {what}",
+                            names([x for x in (i, j) if x is not None]),
                         )
                     )
                     break
@@ -504,7 +506,13 @@ class _Evaluator:
         # Hard and long the same day; strength on an easy day.
         if len(hard) + len(longs) >= 2:
             v.terms.append(
-                Term("hard_with_long", p.hard_with_long, names(set(hard) | set(longs)), f"hard and long on {name}", day)
+                Term(
+                    "hard_with_long",
+                    p.hard_with_long,
+                    names(list(dict.fromkeys(hard + longs))),
+                    f"hard and long on {name}",
+                    day,
+                )
             )
         activity = next((f for f in fixed if f.hard_activity), None)
         if activity is not None:
@@ -803,7 +811,7 @@ class _Evaluator:
                 )
         # Legs over a session take their extra from another easy session of the sport, nothing beyond it; what no
         # session gives grows the week's easy minutes, at the cost of a move.
-        for sport in self.over_sports:
+        for sport in sorted(self.over_sports, key=lambda sp: sp.value):
             extra = sum(opts[i].over for i in chosen if opts[i].over and opts[i].session.sport is sport)
             given = sum(opts[i].trim for i in chosen if opts[i].trim and opts[i].session.sport is sport)
             who = names([i for i in chosen if opts[i].session.sport is sport and (opts[i].over or opts[i].trim)])
@@ -1280,7 +1288,7 @@ def build(
         # The hard rules that ruled out places, most first.
         counts: dict[str, int] = defaultdict(int)
         for r in rows:
-            for rule in {x["rule"] for x in r["rules"]}:
+            for rule in dict.fromkeys(x["rule"] for x in r["rules"]):
                 counts[rule] += 1
         entry["shaped_by"] = [
             {"rule": r, "words": rule_words(r), "count": c} for r, c in sorted(counts.items(), key=lambda rc: -rc[1])
