@@ -21,10 +21,11 @@ import inspect
 import re
 from calendar import month_name
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import scheduler as sch
 from .plan import ALL_MUSCLES, Session, Sport
+from .races import BODY_WEIGHT
 from .scheduler import (
     COMMUTE,
     DRAG_PIN,
@@ -109,7 +110,7 @@ HARD_WORDS = {
     "readiness": "low readiness: no hard session",
     "recovery": "a made-up hard session stays off recovery days",
     "red_day": "red readiness: nothing new that day",
-    "kept": "kept where you put it",
+    "kept": "you kept it where it is: other places are priced as if the keep were lifted",
     "done": "done or under way: it stays where it happened",
     "no_window": "no training window that day",
     "closed": "the place is closed then, or there is none",
@@ -407,7 +408,8 @@ class _Evaluator:
         for t, i, way in trips:
             for s, j in items:
                 if s.building != t.building and sch._overlaps((t.start, t.end), (s.start, s.end)):
-                    place = FACILITY_LABELS.get(t.building, "the place").lower() if t.building else "the place"
+                    own = opts[i].place
+                    place = FACILITY_LABELS[own].lower() if own is not None else "place"
                     what = label(j) if j is not None else self._event_at(day, s.start, s.end)
                     trip = "trip to" if way == "there" else "trip home from"
                     v.breaches.append(
@@ -953,9 +955,28 @@ def _no_option(settings: Settings, req: ScheduleRequest, s: Session, day: int, w
         return "closed", reason
     if day == req.first_open_day and req.opens and minute_of(window.end) <= req.opens:
         return "past", f"the {window.name.lower()} window on {name} is already over"
-    trip = max((settings.travel_to(f) for f in Facility), default=0) if settings.travels else 0
+    trip = settings.travel_to(_own_place(settings, req, s, day))
     extra = f", with the trips there and back ({trip} min each way)" if trip else ""
     return "no_room", f"the {window.name.lower()} window ({window}) has no start for {s.minutes} min{extra}"
+
+
+def _own_place(settings: Settings, req: ScheduleRequest, s: Session, day: int) -> Facility | None:
+    """The place a session always goes to, for the trips around it: the pool for a swim, the gym for gym strength.
+    None for a run, ride or brick (outdoors or at home is possible), body-weight strength and a day away."""
+    if day in req.away:
+        return None
+    if s.sport is Sport.SWIM:
+        return Facility.POOL
+    if s.sport is Sport.STRENGTH and settings.has_gym and not (s.swapped_from or s.name == BODY_WEIGHT):
+        return Facility.GYM
+    return None
+
+
+def _keep_words(pin) -> str:
+    """ "you kept it on Thursday 18:00", "you kept it on the commute on Tuesday"."""
+    if pin.legs and not pin.minutes:
+        return f"you kept it on the commute on {DAY_FULL[pin.day]}"
+    return f"you kept it on {DAY_FULL[pin.day]} {format_clock(pin.start)}"
 
 
 @dataclass(frozen=True)
@@ -976,7 +997,11 @@ class Alternative:
     """One other way a session could have gone, priced against the final week with everything else held still.
 
     ``option`` is its index in the solve's options (None: no option was made for that day and window, and ``rules``
-    says why). ``delta`` is the change in the week's total cost when allowed; ``rules`` the hard rules it breaks."""
+    says why). ``delta`` is the change in the week's total cost when allowed; ``rules`` the hard rules it breaks.
+
+    For a session the athlete kept somewhere (``kept``), every other place is off by their keep (the first of
+    ``rules``), and ``delta`` (with ``changes`` and the rest of ``rules``) prices it as if the keep were lifted: what
+    the keep costs or saves."""
 
     session_id: str
     day: int
@@ -988,6 +1013,7 @@ class Alternative:
     delta: int | None
     changes: tuple[Change, ...] = ()
     rules: tuple[Breach, ...] = ()
+    kept: bool = False
 
     def as_dict(self) -> dict:
         return {
@@ -999,6 +1025,7 @@ class Alternative:
             "delta": self.delta,
             "changes": [{"rule": c.rule, "cost": c.cost, "words": c.words, "why": c.why} for c in self.changes],
             "rules": [{"rule": b.rule, "words": b.words} for b in self.rules],
+            "kept": self.kept,
         }
 
 
@@ -1011,7 +1038,8 @@ class Explainer:
     def __init__(self, settings: Settings, req: ScheduleRequest, options: list[_Option], chosen: dict[int, int]):
         self.settings = settings
         self.req = req
-        self.options = options
+        # A copy: the places a keep holds a session off are added to it (`alternatives`).
+        self.options = options = list(options)
         self.chosen = dict(chosen)
         self.evaluator = _Evaluator(settings, req, options)
         self.base = self.evaluator.evaluate(self.chosen)
@@ -1020,6 +1048,7 @@ class Explainer:
             self.by_session[o.session.id].append(i)
         self.at = {options[i].session.id: i for i in self.chosen}
         self._cache: dict[frozenset, Verdict] = {}
+        self._unkept_cache: dict[str, list[int]] = {}
 
     @classmethod
     def for_schedule(cls, settings: Settings, req: ScheduleRequest, schedule: Schedule) -> Explainer:
@@ -1091,8 +1120,35 @@ class Explainer:
             return []
         i0 = self.at.get(session_id)
         rows: dict[tuple, Alternative] = {}
+        unkept = self._unkept(session)
+        for j in unkept:
+            o = self.options[j]
+            here = self.options[i0] if i0 is not None else None
+            if here is not None and _key(o) == _key(here) and self.chosen[i0] in o.starts:
+                continue  # where it is kept
+            before, after, st = self.price(session_id, j)
+            ok = not after.breaches
+            delta = after.cost - before.cost
+            k = _key(o)
+            row = rows.get(k)
+            if row is not None and (row.delta is not None, -(row.delta or 0)) >= (ok, -delta if ok else 0):
+                continue
+            keep = Breach("kept", _keep_words(req.kept[session_id]), (session_id,))
+            rows[k] = Alternative(
+                session_id,
+                o.day,
+                o.window,
+                j,
+                st,
+                _where_words(self.settings, o, st),
+                False,
+                delta if ok else None,
+                tuple(_diff(before, after)) if ok else (),
+                (keep, *_distinct(after.breaches)),
+                kept=True,
+            )
         for j in self.by_session.get(session_id, []):
-            if j == i0:
+            if j == i0 or unkept:
                 continue
             before, after, st = self.price(session_id, j)
             o = self.options[j]
@@ -1115,7 +1171,7 @@ class Explainer:
                 tuple(_distinct(after.breaches)),
             )
         windows = req.windows or self.settings.routine.week()
-        seen = {(self.options[j].day, self.options[j].window) for j in self.by_session.get(session_id, [])}
+        seen = {(self.options[j].day, self.options[j].window) for j in [*self.by_session.get(session_id, []), *unkept]}
         for day in range(7):
             for w in (windows[day] if day < len(windows) else []) or [None]:
                 if (day, w.name if w else "") in seen:
@@ -1126,8 +1182,32 @@ class Explainer:
                 )
         return sorted(
             rows.values(),
-            key=lambda r: (not r.allowed, r.delta if r.allowed else 0, r.option is None, r.day, r.start or 0),
+            key=lambda r: (
+                not r.allowed,
+                r.delta is None,
+                r.delta if r.delta is not None else 0,
+                r.option is None,
+                r.day,
+                r.start or 0,
+            ),
         )
+
+    def _unkept(self, session: Session) -> list[int]:
+        """For a session a keep holds at one place, its options as if the keep were lifted (added to `options`, by
+        index); empty for any other session, or one whose keep the solve couldn't hold (it was placed as usual)."""
+        pin = self.req.kept.get(session.id)
+        if pin is None or session.id in self.req.locked:
+            return []
+        own = self.by_session.get(session.id, [])
+        if any((self.options[j].day, self.options[j].window) != pin.place for j in own):
+            return []
+        if session.id not in self._unkept_cache:
+            free = replace(self.req, kept={k: v for k, v in self.req.kept.items() if k != session.id})
+            extra = [o for o in sch._options(self.settings, free) if o.session.id == session.id]
+            first = len(self.options)
+            self.options.extend(extra)
+            self._unkept_cache[session.id] = list(range(first, len(self.options)))
+        return self._unkept_cache[session.id]
 
 
 def build(
@@ -1192,6 +1272,7 @@ def build(
             entry["fixed_reason"] = HARD_WORDS["done"]
         elif s.id in req.kept:
             entry["fixed_reason"] = "you kept it where it was (Undo of a change the app made): it goes only there"
+            entry["kept"] = True
         if i0 is not None and s.id not in req.locked:
             entry["drop_delta"] = ex.drop_delta(s.id)
         rows = _merged([a.as_dict() for a in ex.alternatives(s.id)])
@@ -1236,7 +1317,7 @@ def _merged(rows: list[dict]) -> list[dict]:
     out: list[dict] = []
     same: dict[tuple, dict] = {}
     for r in rows:
-        if r["allowed"]:
+        if r["allowed"] or r.get("kept"):
             out.append(r)
             continue
         k = (r["day"], r["window"], tuple(x["words"] for x in r["rules"]))
@@ -1289,6 +1370,13 @@ def _summary(entry: dict) -> str:
     head = f"{name}: {when}, {entry['where']}" if entry.get("where") else f"{name}: {when}"
     if entry["status"] == "done":
         return f"{head}. Done or under way, so it stays."
+    if entry.get("kept"):
+        free = [r for r in entry["alternatives"] if r.get("kept") and r["delta"] is not None]
+        if not free:
+            return f"{head}. Where you kept it."
+        best = free[0]
+        other = _when(best["day"], minute_of(_t(best["start"])) if best["start"] else None, best["window"])
+        return f"{head}. Where you kept it. Without your keep, the best other place, {other}, costs {best['delta']:+d}."
     allowed = [r for r in entry["alternatives"] if r["allowed"]]
     if not allowed:
         return f"{head}. The only place the hard rules allow."
@@ -1572,6 +1660,13 @@ def _inputs(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dic
 def _row_text(r: dict) -> str:
     when = _when(r["day"], minute_of(_t(r["start"])) if r["start"] else None, r["window"])
     where = f", {r['where']}" if r["where"] else ""
+    if r.get("kept"):
+        keep, *rules = r["rules"]
+        head = f"{when}{where}: {keep['words']} [kept]; without your keep: "
+        if r["delta"] is None:
+            return head + "not allowed, " + "; ".join(f"{x['words']} [{x['rule']}]" for x in rules)
+        changes = "; ".join(f"{c['words']} {c['cost']:+d}" for c in r["changes"])
+        return head + f"{r['delta']:+d}" + (f" ({changes})" if changes else " (no change)")
     if r["allowed"]:
         changes = "; ".join(f"{c['words']} {c['cost']:+d}" for c in r["changes"])
         return f"{when}{where}: {r['delta']:+d}" + (f" ({changes})" if changes else " (no change)")

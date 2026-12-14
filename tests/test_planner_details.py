@@ -1,5 +1,6 @@
 """Planner details (`planner_details.py`): the explanation of a solved week agrees with the solver itself."""
 
+from dataclasses import replace
 from datetime import date, time
 
 import pytest
@@ -10,11 +11,11 @@ from test_app import _settings_form
 from tri_planner import planner
 from tri_planner import scheduler as sch
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, season
+from tri_planner.plan import Intensity, Sport, season
 from tri_planner.planner import plan_week
-from tri_planner.planner_details import Explainer, rule_words, text, weights
+from tri_planner.planner_details import Explainer, _no_option, rule_words, text, weights
 from tri_planner.scheduler import ScheduleRequest, _options, solve
-from tri_planner.settings import Commute, Penalties, Settings
+from tri_planner.settings import DAY_FULL, Commute, Facility, Penalties, Settings, Window, format_clock
 from tri_planner.store import Store
 
 
@@ -257,3 +258,62 @@ def test_the_switch_the_week_menu_and_the_exports(client):
     del form["show_planner_details"]
     client.post("/settings", data=form)
     assert not client.app.state.store.settings().show_planner_details
+
+
+def test_a_kept_session_names_its_keep_and_prices_every_other_place_without_it():
+    """A session the athlete kept at one place: every other place says so, priced as if the keep were lifted, never
+    "no start fits" for a window that has room; and its summary says where it was kept."""
+    settings = Settings(show_planner_details=True)
+    week = season(settings)[10]
+    schedule, req = _with_request(settings, week)
+    p = next(p for p in schedule.placements if p.session.sport is Sport.RUN and not p.session.long and not p.legs)
+    kept = solve(settings, replace(req, kept={p.session.id: p.pin}))
+    e = next(e for e in kept.details["sessions"] if e["id"] == p.session.id)
+    assert e["kept"] and "Where you kept it" in e["summary"]
+    rows = e["alternatives"]
+    priced = [r for r in rows if r["kept"]]
+    assert priced and any(r["delta"] is not None for r in priced)
+    day = DAY_FULL[p.day]
+    assert all(
+        r["rules"][0] == {"rule": "kept", "words": f"you kept it on {day} {format_clock(p.start)}"} for r in priced
+    )
+    assert not any(x["rule"] == "no_room" for r in rows for x in r["rules"])
+    out = text(kept.details)
+    assert f"you kept it on {day} {format_clock(p.start)} [kept]; without your keep: " in out
+    assert "The only place the hard rules allow" not in e["summary"]
+
+
+def test_no_room_names_only_the_trips_to_the_sessions_own_place():
+    settings = Settings(travel_minutes={Facility.POOL: 15, Facility.GYM: 30})
+    week = season(settings)[10]
+    _, req = _with_request(settings, week)
+    tiny = Window(name="Early", start=time(6, 0), end=time(6, 20))
+    by_sport = {s.sport: s for s in req.sessions}
+    swim = _no_option(settings, req, by_sport[Sport.SWIM], 0, tiny)
+    assert swim[0] == "no_room" and "(15 min each way)" in swim[1]
+    run = _no_option(settings, req, by_sport[Sport.RUN], 0, tiny)
+    assert run[0] == "no_room" and "trips" not in run[1]
+    lift = _no_option(settings, req, by_sport[Sport.STRENGTH], 0, Window(name="Early", start=time(6), end=time(6, 20)))
+    assert "(30 min each way)" in lift[1]
+
+
+def test_a_trip_names_the_sessions_own_place_in_a_shared_building():
+    """The pool and the gym in one building: the trip for a gym session is to the gym, not the building's pool."""
+    settings = Settings(
+        travel_minutes={Facility.POOL: 30, Facility.GYM: 30}, same_building=[(Facility.POOL, Facility.GYM)]
+    )
+    week = season(settings)[10]
+    schedule, req = _with_request(settings, week)
+    ex = Explainer.for_schedule(settings, req, schedule)
+    trips = [
+        (b.words, a.session_id)
+        for p in schedule.placements
+        for a in ex.alternatives(p.session.id)
+        for b in a.rules
+        if b.rule == "travel"
+    ]
+    names = {s.id: s for s in req.sessions}
+    lifts = [w for w, _ in trips if "Strength" in w.split(" for ")[1].split(" runs into ")[0]]
+    assert lifts and all(" the gym for " in w for w in lifts)
+    swims = [w for w, _ in trips if any(n.name in w.split(" for ")[1] for n in names.values() if n.sport is Sport.SWIM)]
+    assert all(" the pool for " in w for w in swims)

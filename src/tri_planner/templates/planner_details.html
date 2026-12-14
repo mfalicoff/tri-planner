@@ -81,11 +81,11 @@
       <h3>Alternatives</h3>
       <ol class="alts">
         {% for r in e.alternatives %}
-        <li class="{{ 'ok' if r.allowed else 'no' }}">
+        <li class="{{ 'kept' if r.kept else 'ok' if r.allowed else 'no' }}">
           <span class="alt-when num">{{ when(r) }}</span>
           <span class="alt-where">{{ r.where }}</span>
-          <span class="alt-cost num">{% if r.allowed %}{{ signed(r.delta) }}{% else %}Not allowed{% endif %}</span>
-          <span class="alt-why">{% if r.allowed %}{% for c in r.changes %}{{ c.words|capitalize if loop.first else c.words }} {{ signed(c.cost) }} {{ rule(c.rule) }}{% if not loop.last %}; {% endif %}{% else %}<span class="muted">No other change</span>{% endfor %}{% else %}{% for x in r.rules %}{{ x.words }} {{ rule(x.rule) }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</span>
+          <span class="alt-cost num">{% if r.kept %}Kept{% elif r.allowed %}{{ signed(r.delta) }}{% else %}Not allowed{% endif %}</span>
+          <span class="alt-why">{% if r.kept %}{{ r.rules[0].words|capitalize }} {{ rule("kept") }}; without your keep: {% if r.delta is not none %}{{ signed(r.delta) }}{% for c in r.changes %}{{ " (" if loop.first else "; " }}{{ c.words }} {{ signed(c.cost) }} {{ rule(c.rule) }}{{ ")" if loop.last }}{% endfor %}{% else %}not allowed, {% for x in r.rules[1:] %}{{ x.words }} {{ rule(x.rule) }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}{% elif r.allowed %}{% for c in r.changes %}{{ c.words|capitalize if loop.first else c.words }} {{ signed(c.cost) }} {{ rule(c.rule) }}{% if not loop.last %}; {% endif %}{% else %}<span class="muted">No other change</span>{% endfor %}{% else %}{% for x in r.rules %}{{ x.words }} {{ rule(x.rule) }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</span>
         </li>
         {% endfor %}
       </ol>
