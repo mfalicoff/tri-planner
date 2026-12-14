@@ -216,7 +216,9 @@ def placed_setup(tmp_path, sport: Sport, **update):
     return store, settings, week, first, p
 
 
-def test_a_ride_the_athlete_placed_goes_indoors_at_its_time_and_undo_keeps_it_out(tmp_path):
+def test_a_ride_the_athlete_placed_goes_indoors_at_its_time_and_undo_keeps_it_out(tmp_path, one_worker):
+    # One week of the equally good ones: in some, every weekend ride is indoors and there is none to place outdoors.
+    one_worker(0)
     store, settings, week, first, was = placed_setup(tmp_path, Sport.BIKE)
     hours = weather.hour_weather(settings, weather.current_forecast(store, settings, EVENING), MONDAY, THURSDAY)
     forced = forced_by_weather(first, hours, 3, 6, set())
