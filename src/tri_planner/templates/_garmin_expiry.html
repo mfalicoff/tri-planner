@@ -14,7 +14,7 @@
         <span>Create a new Personal API key in Garmin Connect and paste it in Settings. Until then, syncing works as usual.</span>
       {% endif %}
       <div class="banner-actions">
-        <a class="btn btn-sm" href="/settings#sources">Open data sources</a>
+        <a class="btn btn-sm" href="/settings/connections/garmin">Open Garmin</a>
         {% if not expiry.expired %}<form method="post" action="/garmin/remind-later"><button class="btn btn-sm btn-quiet">Remind me in 3 days</button></form>{% endif %}
       </div>
     </div>

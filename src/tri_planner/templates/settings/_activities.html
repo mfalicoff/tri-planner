@@ -1,0 +1,69 @@
+{# Settings → Other activities: each with its form behind Edit (?edit=<activity id> opens it), and Add. #}
+{% from "_counts_as.html" import counts_as_field with context %}
+<div class="card">
+  <input type="hidden" name="activities_shown" value="1">
+  {% set day_full = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] %}
+  {% for a in s.activities %}
+    {% set i = loop.index0 %}
+    {% set p = "act_" ~ i %}
+    <div class="activity">
+      <input type="hidden" name="{{ p }}_id" value="{{ a.id }}">
+      <details class="act-edit"{% if editing_activity == a.id %} open{% endif %}>
+        <summary class="spread"><span class="strong">{{ a.name }}</span><span class="btn btn-sm btn-quiet"><i class="i i-edit" aria-hidden="true"></i>Edit</span></summary>
+        <div class="act-fields">
+          <label>Name <input name="{{ p }}_name" value="{{ a.name }}" maxlength="60" required></label>
+          <label>Intensity <select name="{{ p }}_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v == a.intensity %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
+          <label>Usual length (min) <input type="number" min="15" max="600" step="5" name="{{ p }}_minutes" value="{{ a.minutes }}"></label>
+          {{ counts_as_field(p ~ "_sport", a.sport.value if a.sport else "", long_note=true) }}
+          <label class="check"><input type="checkbox" name="{{ p }}_legs"{% if a.legs %} checked{% endif %}> Loads legs (no long session later that day or the next, unless you say so)</label>
+          <div class="act-times">
+            <span class="small muted">Usual times</span>
+            {% for t in a.times %}
+              {% set q = p ~ "_time_" ~ loop.index0 %}
+              <div class="row">
+                <select name="{{ q }}_weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}"{% if loop.index0 == t.weekday %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+                <input class="input time" type="time" name="{{ q }}_start" value="{{ '%02d:%02d'|format(t.start.hour, t.start.minute) }}" aria-label="Start time">
+                <label class="check"><input type="checkbox" name="{{ q }}_remove"> remove</label>
+              </div>
+            {% endfor %}
+            <div class="row">
+              <select name="{{ p }}_newtime_weekday" aria-label="Add a usual day"><option value="">Add a time…</option>{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
+              <input class="input time" type="time" name="{{ p }}_newtime_start" value="18:00" aria-label="Start time">
+            </div>
+          </div>
+          <label class="check"><input type="checkbox" name="{{ p }}_delete"> Delete this activity</label>
+        </div>
+      </details>
+      <div class="cluster">
+        {% if a.sport %}<span class="badge badge-sport s-{{ a.sport.value }}"><i class="i i-{{ a.sport.value }}" aria-hidden="true"></i>Counts as {{ COUNTS_AS[a.sport.value] }}</span>{% endif %}
+        {% if a.intensity.value == "hard" %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>
+        {% elif a.intensity.value == "moderate" %}<span class="badge badge-moderate">Moderate</span>
+        {% else %}<span class="badge">Easy</span>{% endif %}
+        {% if a.legs %}<span class="badge">Loads legs</span>{% endif %}
+        <span class="badge">{{ a.minutes }} min</span>
+        {% if a.times %}
+          <span class="muted small">{% for t in a.times %}{{ day_full[t.weekday] }} {{ format_clock(t.start) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+        {% else %}
+          <span class="muted small">No usual time: add it on the weeks you go</span>
+        {% endif %}
+      </div>
+    </div>
+  {% else %}
+    <p class="small muted">None yet. Add hockey, climbing, coaching or a fixed family evening, and the plan works around it.</p>
+  {% endfor %}
+  <details id="act-new">
+    <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add</summary>
+    <div class="act-fields">
+      <span class="strong">New activity</span>
+      <label>Name <input name="act_new_name" maxlength="60" placeholder="Climbing"></label>
+      <label>Intensity <select name="act_new_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v.value == "moderate" %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
+      <label>Usual length (min) <input type="number" min="15" max="600" step="5" name="act_new_minutes" value="60"></label>
+      {{ counts_as_field("act_new_sport", "", long_note=true) }}
+      <label class="check"><input type="checkbox" name="act_new_legs"> Loads legs (no long session later that day or the next, unless you say so)</label>
+      <div class="row">
+        <select name="act_new_newtime_weekday" aria-label="Usual day"><option value="">No usual time</option>{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
+        <input class="input time" type="time" name="act_new_newtime_start" value="18:00" aria-label="Start time">
+      </div>
+    </div>
+  </details>
+</div>

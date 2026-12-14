@@ -1,0 +1,18 @@
+{# Settings → Strength. #}
+<div class="card">
+  <div class="form-grid">
+    <div class="field"><label for="strength-sessions">Sessions a week</label>
+      <div class="stepper">
+        <button type="button" data-step="-1" aria-label="One fewer" tabindex="-1"><i class="i i-minus" aria-hidden="true"></i></button>
+        <input class="value" id="strength-sessions" type="number" inputmode="numeric" min="0" max="6" name="strength_sessions" value="{{ s.strength_sessions }}">
+        <button type="button" data-step="1" aria-label="One more" tabindex="-1"><i class="i i-plus" aria-hidden="true"></i></button>
+      </div>
+      <span class="hint">0 to 6. One fewer in recovery weeks and in Build weeks at your most hours, fewer in Peak, one or none in Taper.</span></div>
+    <fieldset class="field"><legend class="label">Split</legend>
+      <div class="seg">{% for value, label in strength_splits.items() %}<label><input type="radio" name="strength_split" value="{{ value.value }}"{% if value == s.strength_split %} checked{% endif %}>{{ label }}</label>{% endfor %}</div>
+      <span class="hint">Leg strength the day before a long session or a test, or earlier that day, is your call.</span></fieldset>
+    <div class="field"><input type="hidden" name="strength_fixed_shown" value="1">
+      <label class="switch-row"><span>My program is fixed</span><input class="switch" type="checkbox" role="switch" name="strength_fixed"{% if s.strength_fixed %} checked{% endif %}></label>
+      <span class="hint">On a test day the plan switches strength to muscles the test doesn't use. With a fixed program it moves the session or drops it instead.</span></div>
+  </div>
+</div>

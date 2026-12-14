@@ -690,7 +690,7 @@ def install(app: FastAPI, store: Store, today: Callable[[], date]) -> None:
     ensure_tables(store)
 
     def back(query: str) -> RedirectResponse:
-        return RedirectResponse(f"/settings?{query}#macrofactor", status_code=303)
+        return RedirectResponse(f"/settings/connections/macrofactor?{query}", status_code=303)
 
     @app.post(PATH)
     async def upload(request: Request) -> RedirectResponse:

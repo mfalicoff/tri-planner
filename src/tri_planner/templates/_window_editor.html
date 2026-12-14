@@ -3,7 +3,7 @@
    format_clock. Remove and Restore toggle a checkbox; Save posts the whole day, or with Away the days away. #}
 {% set e = editor %}{% set px = editor_px|default("") %}{% set a = e.away %}
 <form class="win-editor{% if px %} win-sheet{% endif %}" id="{{ px }}editor" method="post" action="/week/{{ week.start.isoformat() }}/{{ 'away' if a else 'windows' }}/{{ e.day }}" aria-labelledby="{{ px }}we-h">
-  <div><h3 id="{{ px }}we-h">{% if a and px %}Away from home{% else %}{{ e.name }}'s windows{% endif %}</h3><p class="{{ 'small' if px else 'xsmall' }} muted">This week only. Your usual windows{% if a and px %} and facilities{% endif %} stay in <a href="/settings#routine">Settings</a>.</p></div>
+  <div><h3 id="{{ px }}we-h">{% if a and px %}Away from home{% else %}{{ e.name }}'s windows{% endif %}</h3><p class="{{ 'small' if px else 'xsmall' }} muted">This week only. Your usual windows{% if a and px %} and facilities{% endif %} stay in <a href="/settings/routine">Settings</a>.</p></div>
   {% if a %}
   <div class="we-away">
     <label class="switch-row"><span><i class="i i-away" aria-hidden="true"></i>Away from home</span><input type="checkbox" class="switch" role="switch" name="away" value="1" checked aria-label="Away from home"></label>

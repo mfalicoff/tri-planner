@@ -157,7 +157,7 @@ def test_the_pages_and_the_fifth_tab(tmp_path):
     store = client.app.state.store
     store.save_settings(Settings())
     r = client.get("/health")
-    assert r.status_code == 200 and "No health data yet" in r.text and "/settings#sources" in r.text
+    assert r.status_code == 200 and "No health data yet" in r.text and "/settings/connections" in r.text
     tabs = re.search(r'<nav class="tabs".*?</nav>', client.get("/today").text, re.S).group(0)
     assert tabs.count('class="tab"') == 5 and "i-heart" in tabs and 'href="/health"' in tabs
     for h in synthetic():

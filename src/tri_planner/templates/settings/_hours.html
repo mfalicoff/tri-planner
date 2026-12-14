@@ -1,0 +1,67 @@
+{# Settings → Hours and sports: the start, the hours, the weaker sports, running limited and the split, with the
+   Advanced split by phase as a row that opens. #}
+<div class="card">
+  <div class="form-grid">
+    <div class="field"><label for="start">Training starts</label><input class="input" id="start" type="date" name="plan_start" value="{{ s.plan_start.isoformat() }}" aria-describedby="start-hint">
+      <span class="hint" id="start-hint">{{ limits[0] }} to {{ limits[1] }} weeks before the race. This plan: {{ weeks }} weeks.</span></div>
+    <div class="field"><span class="label" id="hours-label">Weekly hours</span>
+      <div class="input-group" role="group" aria-labelledby="hours-label"><input class="input short" type="number" step="0.5" name="min_hours" value="{{ "%g"|format(s.min_hours) }}" aria-label="Least hours a week"><span class="unit">to</span><input class="input short" type="number" step="0.5" name="max_hours" value="{{ "%g"|format(s.max_hours) }}" aria-label="Most hours a week"><span class="unit">hours</span></div>
+      <span class="hint">Suggested {% if race.key == "custom" %}for these distances{% else %}for {{ "an" if race.label[0] in "AEIOU" else "a" }} {{ race.label }}{% endif %}: {{ "%g"|format(race.hours[0]) }}–{{ "%g"|format(race.hours[1]) }} hours. Strength is not counted.</span>
+    </div>
+    <div class="field full"><label for="starting-hours">Starting fitness <span class="muted">(optional)</span></label>
+      <div class="input-group"><input class="input short" id="starting-hours" type="number" step="0.5" min="0" max="40" name="starting_hours_override" value="{{ "%g"|format(s.starting_hours_override) if s.starting_hours_override is not none else "" }}" placeholder="{{ "%g"|format(s.starting_volume.hours) if s.starting_volume else "" }}" aria-describedby="starting-hours-hint"><span class="unit">hours a week</span></div>
+      <span class="hint" id="starting-hours-hint">{{ starting_hint }}</span>
+    </div>
+    <div class="field full"><span class="label" id="phases-label">Resulting phases</span>
+      <div class="phase-preview" id="phase-preview" role="group" aria-labelledby="phases-label" aria-live="polite">
+        {% for p in phases %}<span style="flex: {{ p.count }}"><strong>{{ p.phase.value }}</strong>{{ p.count }}{% if p.count >= 3 %} wk{% endif %}</span>{% endfor %}
+      </div>
+    </div>
+    <fieldset class="field full"><legend class="label">Weaker sports</legend>
+      <input type="hidden" name="weaker_shown" value="1">
+      <div class="chips" id="weaker">
+        {% for sport, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}
+        <label class="chip"><input type="checkbox" name="weaker" value="{{ sport }}"{% if sport in s.weaker_sports %} checked{% endif %}><i class="i i-{{ sport }}" aria-hidden="true"></i>{{ label }}</label>
+        {% endfor %}
+        <label class="chip"><input type="checkbox" name="weaker" value="none"{% if not s.weaker_sports %} checked{% endif %}>None</label>
+      </div>
+      <span class="hint">Weaker sports get more of the week. The split below follows from this and the race distance.{% if goal_emphasis and goal_emphasis.value not in s.weaker_sports %} Your goal time adds the {{ goal_emphasis.value }}: it is furthest behind its goal.{% endif %}</span>
+    </fieldset>
+    <fieldset class="field full" id="running"><legend class="label">Running</legend>
+      <div class="seg" role="radiogroup"><label><input type="radio" name="run_limited" value="0"{% if not s.run_limit %} checked{% endif %}>Normal</label><label><input type="radio" name="run_limited" value="1"{% if s.run_limit %} checked{% endif %}>Limited, back from injury</label></div>
+      <span class="hint run-limited">Every run is easy run-walk, written as intervals for your watch. No run test, no race-pace or hard runs; the time they would take goes to the bike. Switch back to Normal when you run without pain.</span>
+    </fieldset>
+    {% set limit = s.run_limit %}
+    <div class="field run-limited"><label for="run-longest">Longest run now</label><div class="input-group"><input class="input short" id="run-longest" type="number" inputmode="numeric" min="5" max="120" name="run_longest" value="{{ limit.longest_minutes if limit else 20 }}"><span class="unit">min</span></div><span class="hint">{{ run_hints.longest }}</span></div>
+    <div class="field run-limited"><span class="label" id="run-walk-label">Run-walk</span><div class="cluster" role="group" aria-labelledby="run-walk-label"><div class="input-group"><input class="input short" type="number" inputmode="numeric" min="1" max="30" name="run_run" value="{{ limit.run_minutes if limit else 4 }}" aria-label="Minutes running"><span class="unit">min run</span></div><div class="input-group"><input class="input short" type="number" inputmode="numeric" min="0" max="10" name="run_walk" value="{{ limit.walk_minutes if limit else 1 }}" aria-label="Minutes walking"><span class="unit">min walk</span></div></div><span class="hint">{{ run_hints.run_walk }}</span></div>
+    <div class="field full"><span class="label" id="split-label">Sport split, {{ first_split[1] }}</span>
+      {% set base = bar_split %}
+      <div class="split-bar" id="split-bar" data-group="{{ first_split[0].value }}"{% if s.run_limit %} data-fixed="1"{% endif %} role="img" aria-labelledby="split-label" aria-describedby="split-text">
+        {% for sport, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}<span class="s-{{ sport }}" data-sport="{{ loop.index0 }}" style="flex: {{ base[loop.index0] }}">{{ label }} {{ base[loop.index0] }}%</span>{% endfor %}
+      </div>
+      <span class="sr-only" id="split-text">Swim {{ base[0] }}%, bike {{ base[1] }}%, run {{ base[2] }}%.</span>
+      {% if s.run_limit %}<span class="hint">Running's share follows the longest run while running is limited.</span>{% endif %}
+    </div>
+  </div>
+</div>
+<div class="card flush">
+  <ul class="set-rows">
+    <li><details class="row-open" id="split-advanced" data-own="{{ "1" if own_split else "" }}">
+      <summary class="set-row"><span class="body"><span class="name">Sport split by phase <span class="badge">Advanced</span></span><span class="value">{{ "Your own split" if own_split else "As suggested" }}</span></span><span class="end"><i class="i i-chevron-right" aria-hidden="true"></i></span></summary>
+      <div class="row-body table-wrap">
+        <table class="table">
+          <thead><tr><th>Phase</th><th class="num">Swim %</th><th class="num">Bike %</th><th class="num">Run %</th></tr></thead>
+          <tbody>
+          {% for group, label in split_labels.items() %}
+            <tr><td>{{ label }}</td>
+            {% for sport in ["swim", "bike", "run"] %}
+              <td class="num"><input class="input short" type="number" min="0" max="100" step="1" name="split_{{ group.value }}_{{ sport }}" value="{{ split[group][loop.index0] }}" aria-label="{{ label }}, {{ sport }} %"></td>
+            {% endfor %}</tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <div class="cluster split-foot"><span class="hint small muted">{% if own_split %}Your own split. {% endif %}Each row adds up to 100%.</span><button class="btn btn-sm btn-quiet" name="split_reset" value="1">Reset to suggested</button></div>
+      </div>
+    </details></li>
+  </ul>
+</div>

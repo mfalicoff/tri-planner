@@ -293,7 +293,7 @@ def client(tmp_path):
 def test_settings_show_the_measured_figure_and_save_the_override(client):
     store = client.app.state.store
     store.save_settings(plan(3, run=1))
-    page = client.get("/settings").text
+    page = client.get("/settings/hours").text
     assert "Measured from your synced training: 3 h a week." in page
     assert 'name="starting_hours_override" value=""' in page
     form = _settings_form(client)

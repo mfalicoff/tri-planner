@@ -15,6 +15,8 @@ import pytest
 from conftest import MONDAY, PHONE_WIDTH
 from pages import pressable, too_wide
 
+from tri_planner import settings_view
+
 # The widths measured: the designs' phone, a small Android phone, and a phone (or laptop) at 200% zoom.
 WIDTHS = (PHONE_WIDTH, 360, 320)
 PARITY = Path(__file__).parents[2] / "docs" / "design" / "parity.json"
@@ -28,7 +30,13 @@ PAGES = {
     "/health": ["/health"],
     "/health/readiness": ["/health/readiness"],
     "/health/{key}": ["/health/hrv", "/health/resting-hr?range=3m"],
-    "/settings": ["/settings", "/settings?edit=pool"],
+    "/settings": ["/settings"],
+    "/settings/connections": ["/settings/connections"],
+    "/settings/{slug}": [
+        *(p.path for p in settings_view.PAGES.values() if p.section),
+        "/settings/facilities?edit=pool",
+    ],
+    "/settings/connections/{slug}": [f"/settings/connections/{slug}" for slug in settings_view.SERVICES],
     # Off with the default settings, it leads back to Settings; Design parity measures it with the link on.
     "/settings/calendar/regenerate": ["/settings/calendar/regenerate"],
     "/settings/data/delete": ["/settings/data/delete"],
@@ -50,7 +58,7 @@ def test_every_screen_page_is_measured():
 def open_everything(page, path: str) -> None:
     if path.startswith("/settings"):
         # The Advanced split table and every activity's editor open, as an athlete opens them.
-        page.evaluate("document.querySelectorAll('#split-advanced, .act-edit').forEach(d => d.open = true)")
+        page.evaluate("document.querySelectorAll('details.row-open, .act-edit').forEach(d => d.open = true)")
 
 
 def every_path(page, base: str) -> list[str]:
@@ -113,7 +121,7 @@ def test_running_limited_and_home_hours_fit_a_phone(target, page, shared, width)
     steps 3 and 5. Nothing is saved."""
     page.set_viewport_size({"width": width, "height": 844})
     wide = {}
-    for path in ("/settings", "/setup/3", "/setup/5"):
+    for path in ("/settings/hours", "/settings/facilities", "/setup/3", "/setup/5"):
         page.goto(shared.base + path)
         if page.locator('input[name=run_limited][value="1"]').count():
             page.check('input[name=run_limited][value="1"]', force=True)
@@ -139,7 +147,7 @@ def test_the_header_and_tabs_are_on_screen_and_can_be_pressed(target, page, shar
         tabs = page.locator("nav.tabs a.tab")
         checks = {tabs.nth(i).inner_text().strip(): tabs.nth(i) for i in range(tabs.count())}
         if not scrolled:  # the header scrolls away with the page; the tabs stay
-            checks |= {"brand": page.locator(".topbar .brand"), "Settings": page.locator(".topbar .icon-button")}
+            checks |= {"brand": page.locator(".topbar .brand"), "Settings": page.locator(".settings-link")}
         for name, locator in checks.items():
             if problem := pressable(page, locator):
                 problems[f"{path} {name}"] = problem

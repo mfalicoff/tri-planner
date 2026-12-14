@@ -960,7 +960,7 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
                 else "Check that Health Auto Export is still sending, or upload a new MacroFactor export."
             ),
             "action": "Upload" if macrofactor_only else "Sources",
-            "href": "/settings#macrofactor" if macrofactor_only else "/settings#sources",
+            "href": "/settings/connections/macrofactor" if macrofactor_only else "/settings/connections",
         }
 
     # Under-fuelling: well under expenditure on 3 or more of the days logged in the last 7.

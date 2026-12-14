@@ -232,7 +232,7 @@ def test_the_switch_the_week_menu_and_the_exports(client):
     r = client.get(f"/week/{monday}/details", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith(f"/week/{monday}")
     assert client.get(f"/week/{monday}/details.json").status_code == 404
-    assert "Show planner details" in client.get("/settings").text
+    assert "Show planner details" in client.get("/settings/app").text
 
     form = _settings_form(client)
     form.update({"show_planner_details_shown": "1", "show_planner_details": "on", "section": "rules"})

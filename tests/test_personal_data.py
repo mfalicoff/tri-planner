@@ -255,7 +255,7 @@ def test_delete_asks_first_with_what_it_deletes(full):
     assert "Delete all synced data?" in page
     assert "This deletes 3 activities, " in page and "days of health data and " in page
     assert "Type <strong>delete</strong> to confirm" in page
-    assert 'action="/settings/data/delete"' in page and 'href="/settings#data"' in page
+    assert 'action="/settings/data/delete"' in page and 'href="/settings/app#data"' in page
 
 
 def test_delete_needs_the_word(full):
@@ -269,7 +269,7 @@ def test_delete_synced_data_keeps_the_plan_and_settings(full):
     store = full.app.state.store
     synced_through = store.state(garmin.SYNCED_THROUGH)
     r = full.post("/settings/data/delete", data={"confirm": " Delete "}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/settings?deleted=true#data"
+    assert r.status_code == 303 and r.headers["location"] == "/settings/app?deleted=true"
     counts = table_counts(store)
     for name, spec in personal_data.TABLES.items():
         assert (counts[name] == 0) == spec.synced, name
@@ -318,11 +318,12 @@ def test_delete_and_reset_are_refused_from_other_sites(full):
 
 
 def test_settings_shows_export_and_delete_and_sign_out(full):
-    page = full.get("/settings").text
-    assert 'class="card set danger-zone" id="data"' in page and "Export and delete" in page
+    page = full.get("/settings/app").text
+    assert '<section aria-labelledby="a-data" id="data">' in page and "Your data" in page
     assert 'href="/settings/data/export"' in page
     assert 'href="/settings/data/delete"' in page and 'href="/settings/data/reset"' in page
     assert '<form method="post" action="/sign-out">' in page
+    assert '<form method="post" action="/sign-out">' in full.get("/settings").text  # on the index too
 
 
 def test_sign_out_from_settings(full):

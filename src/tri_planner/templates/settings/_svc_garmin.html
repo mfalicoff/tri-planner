@@ -1,0 +1,57 @@
+{# Settings → Connections → garmin (the card Settings' Data sources held). #}
+{% set gj = garmin_job %}
+{% set failing = garmin_key and gj and gj.failing %}
+{% macro long_date(d) %}{{ d.strftime("%B") }} {{ d.day }}, {{ d.year }}{% endmacro %}
+<div class="card">
+  <div class="source">
+    <span class="sport-icon"><i class="i i-watch" aria-hidden="true"></i></span>
+    <div class="source-body">
+      <div class="source-title">Garmin
+        {% if failing %}<span class="badge badge-bad"><i class="i i-alert" aria-hidden="true"></i>Failing</span>
+        {% elif garmin_key and garmin_key.expired %}<span class="badge badge-bad"><i class="i i-alert" aria-hidden="true"></i>Key expired</span>
+        {% elif garmin_key and garmin_key.expiring %}<span class="badge badge-warn"><i class="i i-alert" aria-hidden="true"></i>Key expires soon</span>
+        {% elif garmin_key %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Connected</span>{% endif %}
+      </div>
+      {% if failing %}
+        <div class="error-detail">{{ gj.error }}</div>
+      {% else %}
+        <p class="small muted">Activities, HRV, sleep, resting heart rate and body battery, every hour.</p>
+      {% endif %}
+      {% if garmin_disconnected and not garmin_key %}<p class="notice good" role="status">Garmin disconnected. The key is forgotten and the hourly sync stopped; what it synced stays.</p>{% endif %}
+      {% if garmin_saved and garmin_key %}<p class="notice good">Key saved. Only its last 4 characters, {{ garmin_key.last4 }}, show from now on.</p>{% endif %}
+      <form method="post" action="/settings/garmin/key" class="source-body">
+        <div class="field">
+          <label for="garmin-key">Personal API key</label>
+          <div class="input-group key-group">
+            <input class="input mono" id="garmin-key" name="key" type="password" value="" autocomplete="off" spellcheck="false"
+              placeholder="{{ 'Paste a new key to replace it' if garmin_key else 'Paste your key' }}"{% if not secret_ready %} disabled{% endif %}>
+            <label class="unit" for="garmin-expires">expires</label>
+            <input class="input date" id="garmin-expires" name="expires_on" type="date" title="As Garmin Connect shows it next to the key, if the key doesn't carry it. You're warned two weeks before."{% if not secret_ready %} disabled{% endif %}>
+            <button class="btn btn-sm"{% if not secret_ready %} disabled{% endif %}>Save key</button>
+          </div>
+          {% if not secret_ready %}
+            <span class="error"><i class="i i-alert" aria-hidden="true"></i>{{ secret_error or "Set TRI_PLANNER_SECRET_KEY on the server to save a key: it encrypts the key before it is stored." }}</span>
+          {% elif garmin_error %}
+            <span class="error"><i class="i i-alert" aria-hidden="true"></i>Not saved: {{ garmin_error }}</span>
+          {% endif %}
+          <span class="hint">{% if failing %}Create a new key in Garmin Connect, under Personal API, and paste it here.{% else %}Create it in Garmin Connect, under Personal API. Once saved, only its last 4 characters show.{% endif %}</span>
+        </div>
+      </form>
+      {% if garmin_key %}
+        <p class="small">Saved key ends in <span class="code">{{ garmin_key.last4 }}</span>
+          {%- if garmin_key.expires_on %} · {{ "expired" if garmin_key.expired else "expires" }} {% if failing %}{{ long_date(garmin_key.expires_on) }}{% else %}<strong>{{ long_date(garmin_key.expires_on) }}</strong>{% endif %}{% endif %}
+          {%- if failing %}
+            · {{ gj.last.failures }} failed tr{{ "ies" if gj.last.failures != 1 else "y" }} since {{ gj.failing_since or gj.last_at }}
+            {%- if gj.next_at %} · next try {{ gj.next_at }}{% endif %}
+          {%- else %}
+            {%- if gj and gj.last_ok_at %} · last sync {{ gj.last_ok_at }}{% endif %}
+            {%- if garmin_weeks %} · {{ garmin_weeks }} week{{ "s" if garmin_weeks != 1 }} of history loaded{% endif %}
+          {%- endif %}</p>
+        <form method="post" action="/settings/garmin/disconnect" class="cluster"><button class="btn btn-sm btn-quiet"><i class="i i-trash" aria-hidden="true"></i>Disconnect</button><span class="hint">Forgets the key and stops the sync. What was synced stays.</span></form>
+      {% endif %}
+      {% if failing %}
+        <form method="post" action="/settings/jobs/{{ gj.name }}/run" class="cluster"><button class="btn btn-sm btn-primary"><i class="i i-refresh" aria-hidden="true"></i>Try now</button></form>
+      {% endif %}
+    </div>
+  </div>
+</div>

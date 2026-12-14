@@ -1,0 +1,23 @@
+{# Settings → Race. #}
+<div class="card">
+  <div class="form-grid">
+    <div class="field full"><span class="label" id="race-type-label">Distance</span>
+      <div class="seg" role="radiogroup" aria-labelledby="race-type-label">
+      {% for r in race_types %}
+        <label><input type="radio" name="race_type" value="{{ r.key }}"{% if r.key == s.race_type %} checked{% endif %}>{{ r.label }}</label>
+      {% endfor %}
+      </div>
+      {% for r in race_types %}
+        <span class="hint race-hint" data-race="{{ r.key }}">{{ r.summary_in(s.miles) }} Custom lets you set each leg.</span>
+      {% endfor %}
+      <div class="input-group custom-legs">
+        {% for leg, label in [("swim", "Swim"), ("bike", "Bike"), ("run", "Run")] %}
+          <label>{{ label }} <input class="input short" type="number" step="any" min="0.1" name="custom_{{ leg }}_km" value="{{ "%g"|format(leg_shown(s, leg)) }}"> <span class="unit">{{ s.distance_unit_word() }}</span></label>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="field"><label for="race-name">Name</label><input class="input" id="race-name" name="race_name" value="{{ s.race_name }}"></div>
+    <div class="field"><label for="race-date">Date</label><input class="input" id="race-date" type="date" name="race_date" value="{{ s.race_date.isoformat() }}"></div>
+    <div class="field"><label for="race-goal">Goal time <span class="muted">(optional)</span></label><input class="input short" id="race-goal" name="goal_time" placeholder="h:mm:ss" value="{{ format_goal(s.goal_seconds) }}"></div>
+  </div>
+</div>

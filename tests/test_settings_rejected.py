@@ -52,7 +52,8 @@ class Page(HTMLParser):
         return [a for t, a in self.stack if t == "details"]
 
     def _section(self) -> str | None:
-        return next((a.get("id") for t, a in reversed(self.stack) if t == "section"), None)
+        # The settings section (its id), not a card inside it.
+        return next((a["id"] for t, a in reversed(self.stack) if t == "section" and a.get("id")), None)
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -135,7 +136,7 @@ class Page(HTMLParser):
         return posted
 
 
-def page_form(client, path="/settings") -> list[tuple[str, str]]:
+def page_form(client, path: str) -> list[tuple[str, str]]:
     return Page(client.get(path).text).form()
 
 
@@ -166,7 +167,9 @@ def _multi(form):
 
 
 def test_race_a_bad_goal_time_keeps_what_was_typed(client):
-    form = changed(page_form(client), race_name="Lakeside Sprint", goal_time="5h45", race_type="olympic")
+    form = changed(
+        page_form(client, "/settings/race"), race_name="Lakeside Sprint", goal_time="5h45", race_type="olympic"
+    )
     page, _ = save(client, form)
     assert page.value("race_name") == "Lakeside Sprint" and page.value("goal_time") == "5h45"
     assert page.ticked("race_type", "olympic") and not page.ticked("race_type", "70.3")
@@ -175,13 +178,13 @@ def test_race_a_bad_goal_time_keeps_what_was_typed(client):
 
 
 def test_race_a_race_before_the_training_start(client):
-    page, _ = save(client, changed(page_form(client), race_date="2026-11-01"))
+    page, _ = save(client, changed(page_form(client, "/settings/race"), race_date="2026-11-01"))
     assert page.value("race_date") == "2026-11-01"
     assert page.invalid() == ["race_date"] and "after the training start" in page.error
 
 
 def test_an_error_shows_once_and_the_top_of_the_page_points_to_it(client):
-    r = client.post("/settings", data=_multi(changed(page_form(client), race_date="2026-11-01")))
+    r = client.post("/settings", data=_multi(changed(page_form(client, "/settings/race"), race_date="2026-11-01")))
     assert r.status_code == 400
     assert r.text.count("The race must be after the training start.") == 1
     assert 'id="not-saved">Not saved. <a href="#form-error">See what to change</a>.</p>' in r.text
@@ -194,44 +197,49 @@ def test_an_error_no_field_or_section_shows_stays_at_the_top(client, monkeypatch
         raise app_module.Rejected("The plan can't be built.", None, None)
 
     monkeypatch.setattr(app_module, "settings_from_form", refuse)
-    r = client.post("/settings", data=_multi(page_form(client)))
+    r = client.post("/settings", data=_multi(page_form(client, "/settings/race")))
     assert r.status_code == 400
     assert 'id="not-saved">Not saved: The plan can&#39;t be built.</p>' in r.text
 
 
 def test_training_hours_out_of_order(client):
-    page, _ = save(client, changed(page_form(client), min_hours="15", max_hours="9", starting_hours_override="7"))
+    page, _ = save(
+        client,
+        changed(page_form(client, "/settings/hours"), min_hours="15", max_hours="9", starting_hours_override="7"),
+    )
     assert (page.value("min_hours"), page.value("max_hours")) == ("15", "9")
     assert page.value("starting_hours_override") == "7"
     assert page.invalid() == ["min_hours"] and "Minimum hours" in page.error
 
 
 def test_training_a_split_that_does_not_add_up(client):
-    page, _ = save(client, changed(page_form(client), split_base_swim="50"))
+    page, _ = save(client, changed(page_form(client, "/settings/hours"), split_base_swim="50"))
     assert page.value("split_base_swim") == "50" and page.is_open("split_base_swim")
     assert page.invalid() == ["split_base_swim"] and "100%" in page.error
 
 
 def test_training_a_season_too_long(client):
-    page, _ = save(client, changed(page_form(client), plan_start="2026-01-05"))
+    page, _ = save(client, changed(page_form(client, "/settings/hours"), plan_start="2026-01-05"))
     assert page.value("plan_start") == "2026-01-05"
     assert page.invalid() == ["plan_start"] and "weeks before the race" in page.error
 
 
 def test_thresholds_a_bad_pace(client):
-    page, _ = save(client, changed(page_form(client), ftp="250", run_pace="fast"))
+    page, _ = save(client, changed(page_form(client, "/settings/thresholds"), ftp="250", run_pace="fast"))
     assert page.value("ftp") == "250" and page.value("run_pace") == "fast"
     assert page.invalid() == ["run_pace"] and "m:ss" in page.error
 
 
 def test_strength_a_count_that_is_not_a_number(client):
-    page, _ = save(client, changed(page_form(client), strength_sessions="two", strength_split="full_body"))
+    page, _ = save(
+        client, changed(page_form(client, "/settings/strength"), strength_sessions="two", strength_split="full_body")
+    )
     assert page.value("strength_sessions") == "two" and page.ticked("strength_split", "full_body")
     assert page.invalid() == ["strength_sessions"] and page.error == "Strength sessions: a whole number from 0 to 6."
 
 
 def test_routine_a_bad_window_time(client):
-    form = page_form(client)
+    form = page_form(client, "/settings/routine")
     page, _ = save(client, changed(form, rt_wd_0_start="25:00", rt_wd_0_name="Dawn"))
     assert page.value("rt_wd_0_start") == "25:00" and page.value("rt_wd_0_name") == "Dawn"
     assert page.invalid() == ["rt_wd_0_start"] and "25:00 is not a time of day" in page.error
@@ -239,7 +247,9 @@ def test_routine_a_bad_window_time(client):
 
 
 def test_routine_add_a_window_stays_open_with_what_was_typed(client):
-    form = changed(page_form(client), rt_wd_new_name="Lunch", rt_wd_new_start="12:00", rt_wd_new_end="11:00")
+    form = changed(
+        page_form(client, "/settings/routine"), rt_wd_new_name="Lunch", rt_wd_new_start="12:00", rt_wd_new_end="11:00"
+    )
     page, _ = save(client, form)
     assert page.is_open("rt_wd_new_start")
     assert (page.value("rt_wd_new_name"), page.value("rt_wd_new_start"), page.value("rt_wd_new_end")) == (
@@ -252,7 +262,7 @@ def test_routine_add_a_window_stays_open_with_what_was_typed(client):
 
 def test_routine_a_half_filled_new_commute_stays_open(client):
     assert client.app.state.store.settings().commute is None
-    form = page_form(client)
+    form = page_form(client, "/settings/routine")
     assert not any(k == "cm_route" for k, _ in form)  # closed, its fields are left out
     new = {"cm_route": "River path", "cm_km": "6", "cm_run": "on", "cm_run_minutes": "30", "cm_leave_home": "7:45"}
     page, _ = save(client, changed(form, **new, cm_days="2"))
@@ -266,27 +276,36 @@ def test_routine_a_half_filled_new_commute_stays_open(client):
 def test_routine_a_saved_commute_with_a_bad_time(client):
     store = client.app.state.store
     store.save_settings(store.settings().model_copy(update={"commute": Commute(route="Bridge")}))
-    page, _ = save(client, changed(page_form(client), cm_leave_work="17:75", cm_route="Bridge and park"))
+    page, _ = save(
+        client, changed(page_form(client, "/settings/routine"), cm_leave_work="17:75", cm_route="Bridge and park")
+    )
     assert page.value("cm_route") == "Bridge and park" and page.value("cm_leave_work") == "17:75"
     assert page.invalid() == ["cm_leave_work"]
 
 
 def test_routine_adjust_a_single_day_stays_open(client):
-    form = changed(page_form(client), rt_new_day="2", changeover_minutes="lots")
+    form = changed(page_form(client, "/settings/routine"), rt_new_day="2", changeover_minutes="lots")
     page, _ = save(client, form)
     assert page.is_open("rt_new_day") and page.value("rt_new_day") == "2"
     assert page.invalid() == ["changeover_minutes"] and page.value("changeover_minutes") == "lots"
 
 
 def test_facilities_bad_hours_keep_the_edit_row(client):
-    form = changed(page_form(client, "/settings?edit=pool"), fac_pool_weekdays="6 till 8", home_treadmill="on")
+    form = changed(
+        page_form(client, "/settings/facilities?edit=pool"), fac_pool_weekdays="6 till 8", home_treadmill="on"
+    )
     page, _ = save(client, form)
     assert page.value("fac_pool_weekdays") == "6 till 8" and page.ticked("home_treadmill")
     assert page.invalid() == ["fac_pool_weekdays"] and page.error.startswith("Pool")
 
 
 def test_other_activities_a_new_one_stays_open(client):
-    form = changed(page_form(client), act_new_name="Climbing", act_new_minutes="lots", act_new_intensity="easy")
+    form = changed(
+        page_form(client, "/settings/activities"),
+        act_new_name="Climbing",
+        act_new_minutes="lots",
+        act_new_intensity="easy",
+    )
     page, _ = save(client, form)
     assert page.is_open("act_new_name") and page.value("act_new_name") == "Climbing"
     assert page.value("act_new_intensity") == "easy"
@@ -294,7 +313,7 @@ def test_other_activities_a_new_one_stays_open(client):
 
 
 def test_other_activities_an_edited_one_stays_open(client):
-    form = changed(page_form(client), act_0_name="  ", act_0_minutes="80")
+    form = changed(page_form(client, "/settings/activities"), act_0_name="  ", act_0_minutes="80")
     page, _ = save(client, form)
     assert page.is_open("act_0_name") and page.value("act_0_minutes") == "80"
     assert page.invalid() == ["act_0_name"] and "needs a name" in page.error
@@ -302,20 +321,25 @@ def test_other_activities_an_edited_one_stays_open(client):
 
 
 def test_location_a_place_not_found(client):
-    page, _ = save(client, changed(page_form(client), place="Nowhere at all", body_weight="70.5", distance_unit="mi"))
+    page, _ = save(
+        client,
+        changed(
+            page_form(client, "/settings/location"), place="Nowhere at all", body_weight="70.5", distance_unit="mi"
+        ),
+    )
     assert page.value("place") == "Nowhere at all" and page.value("body_weight") == "70.5"
     assert page.ticked("distance_unit", "mi")
     assert page.invalid() == ["place"] and "No place found" in page.error
 
 
 def test_location_a_half_sweat_test_opens_its_box(client):
-    page, _ = save(client, changed(page_form(client), sweat_before="71", sweat_after="70.2"))
+    page, _ = save(client, changed(page_form(client, "/settings/location"), sweat_before="71", sweat_after="70.2"))
     assert page.is_open("sweat_before") and page.value("sweat_after") == "70.2"
     assert page.invalid() == ["sweat_minutes"]
 
 
 def test_rules_a_bad_weather_limit_opens_its_group(client):
-    form = page_form(client)
+    form = page_form(client, "/settings/app")
     wind = next(k for k, _ in form if k.startswith("wx_"))
     page, _ = save(client, changed(form, **{wind: "gusty", "pen_indoor": "9"}))
     assert page.is_open(wind) and page.value(wind) == "gusty" and page.value("pen_indoor") == "9"
@@ -325,24 +349,25 @@ def test_rules_a_bad_weather_limit_opens_its_group(client):
 
 
 def test_an_empty_penalty(client):
-    form = page_form(client)
+    form = page_form(client, "/settings/app")
     penalty = next(k for k, _ in form if k.startswith("pen_"))
     page, _ = save(client, changed(form, **{penalty: ""}))
     assert page.invalid() == [penalty] and page.value(penalty) == ""
 
 
 def test_the_error_sits_with_its_field_and_takes_the_focus(client):
-    _, r = save(client, changed(page_form(client), goal_time="soon"))
+    _, r = save(client, changed(page_form(client, "/settings/race"), goal_time="soon"))
     page = Page(r.text)
     field = page.field("goal_time")["attrs"]
     assert "autofocus" in field and ERROR_ID in field["aria-describedby"] and "invalid" in field["class"]
     # The message is inside the goal time's field, under its input.
     assert any("field" in (a.get("class") or "").split() for _, a in page.error_parents)
-    assert page.notices == []  # not again at the top of the section
+    # Not again at the top of the section: the top only points to it.
+    assert page.notices == [("race", "Not saved. See what to change.")]
 
 
 def test_a_save_that_works_still_saves(client):
-    r = client.post("/settings", data=_multi(changed(page_form(client), race_name="Harbour 70.3")))
+    r = client.post("/settings", data=_multi(changed(page_form(client, "/settings/race"), race_name="Harbour 70.3")))
     assert r.status_code == 200 and "Saved." in r.text
     assert client.app.state.store.settings().race_name == "Harbour 70.3"
 
@@ -385,15 +410,15 @@ def test_refill_unticks_a_box_left_unticked_but_not_a_disabled_one():
 
 
 def test_routine_overlapping_windows_point_at_a_window(client):
-    form = dict(page_form(client))
-    page, _ = save(client, changed(page_form(client), rt_wd_1_start=form["rt_wd_0_start"]))
+    form = dict(page_form(client, "/settings/routine"))
+    page, _ = save(client, changed(page_form(client, "/settings/routine"), rt_wd_1_start=form["rt_wd_0_start"]))
     assert page.value("rt_wd_1_start") == form["rt_wd_0_start"] and "overlap" in page.error
     assert page.invalid() in (["rt_wd_0_name"], ["rt_wd_1_name"])
 
 
 def test_an_error_no_field_shows_goes_at_the_top_of_its_section(client):
-    form = dict(page_form(client))
-    page, _ = save(client, changed(page_form(client), rt_wd_1_name=form["rt_wd_0_name"]))
+    form = dict(page_form(client, "/settings/routine"))
+    page, _ = save(client, changed(page_form(client, "/settings/routine"), rt_wd_1_name=form["rt_wd_0_name"]))
     assert page.invalid() == [] and page.error == ""
     assert page.notices == [("routine", "Not saved: Weekdays: two windows share a name.")]
     assert page.value("rt_wd_1_name") == form["rt_wd_0_name"]

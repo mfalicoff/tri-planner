@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from pathlib import Path
 from typing import Protocol
+from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo, available_timezones
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
@@ -35,6 +36,7 @@ from . import (
     planner_details,
     readiness,
     send_workouts,
+    settings_view,
     threshold_tests,
     weather,
     week_phone,
@@ -1420,81 +1422,158 @@ def create_app(
             "calendar_error": request.query_params.get("calendar_error"),
         }
 
+    def saved_text(request: Request) -> str | None:
+        """What a page says after its save: re-planned, nothing moved, or a new season."""
+        q = request.query_params
+        if q.get("saved") != "true":
+            return None
+        if q.get("season") == "new":
+            return new_season_text(store.settings())
+        if q.get("replanned") == "0":
+            return "Saved. Nothing you changed moves a session, so the weeks stay as they were."
+        return "Saved. The remaining weeks were re-solved."
+
+    def legacy_settings_url(request: Request) -> str | None:
+        """Where a link to the one-page Settings goes now: its query named a section, a place or activity to edit,
+        or a connection's result. None for the index itself."""
+        q = request.query_params
+        rest = urlencode([(k, v) for k, v in q.multi_items() if k != "section"])
+        rest = f"?{rest}" if rest else ""
+        if "edit" in q:
+            edit = q["edit"]
+            slug = "facilities" if edit in {f.value for f in Facility} else "activities"
+            return f"/settings/{slug}{rest}"
+        section = q.get("section")
+        if section in settings_view.PAGE_OF_SECTION:
+            return f"{settings_view.PAGE_OF_SECTION[section].path}{rest}"
+        for keys, path in (
+            (("garmin_saved", "garmin_error", "garmin_disconnected"), "/settings/connections/garmin"),
+            (("health_token",), "/settings/connections/apple-health"),
+            (("calendar_off", "calendar_error"), "/settings/connections/calendar"),
+            (("watch_saved", "watch_error", "watch_disconnected"), "/settings/connections/watch"),
+            (("macrofactor", "macrofactor_error"), "/settings/connections/macrofactor"),
+            (("deleted",), "/settings/app"),
+        ):
+            if any(k in q for k in keys):
+                return f"{path}{rest}"
+        return None
+
     @app.get("/settings", response_class=HTMLResponse)
-    def settings_page(
+    def settings_index(request: Request):
+        """Settings: an index of groups, each row with its current value (settings_view)."""
+        moved = legacy_settings_url(request)
+        if moved:
+            return RedirectResponse(moved, status_code=303)
+        settings = store.settings()
+        weeks = season(settings)
+        src = sources_context(request, False, None)
+        new_tests = test_results_view(settings, threshold_tests.latest(store, weeks, today())) is not None
+        return templates.TemplateResponse(
+            request,
+            "settings/index.html",
+            {
+                **src,
+                "nav": settings_view.nav(None),
+                "groups": settings_view.index_groups(settings, src, STRENGTH_LABELS, new_tests),
+                "saved": saved_text(request),
+                "anchors": settings_view.ANCHORS,
+            },
+        )
+
+    @app.get("/settings/connections", response_class=HTMLResponse)
+    def settings_connections(request: Request):
+        src = sources_context(request, False, None)
+        return templates.TemplateResponse(
+            request,
+            "settings/connections.html",
+            {
+                **src,
+                "nav": settings_view.nav("connections"),
+                "page": settings_view.PAGES["connections"],
+                "rows": settings_view.connection_rows(src),
+            },
+        )
+
+    @app.get("/settings/connections/{slug}", response_class=HTMLResponse)
+    def settings_service(
         request: Request,
-        saved: bool = False,
-        error: str | None = None,
+        slug: str,
         garmin_saved: bool = False,
         garmin_error: str | None = None,
-        edit: str | None = None,
-        deleted: bool = False,
         health_token: str | None = None,
     ):
-        replanned = request.query_params.get("replanned") != "0"
-        new_season = request.query_params.get("season") == "new"
+        service = settings_view.SERVICES.get(slug)
+        if service is None:
+            raise HTTPException(404, "No such connection.")
         token = health_tokens.shown(store, health_token, runner.now()) if health_token else None
-        section = request.query_params.get("section")
-        response = render_settings(
+        response = templates.TemplateResponse(
             request,
-            saved,
-            error,
-            garmin_saved,
-            garmin_error,
-            health_token=token,
-            edit=edit,
-            deleted=deleted,
-            replanned=replanned,
-            saved_section=section if section in SAVE_SECTIONS else None,
-            new_season=new_season,
+            "settings/service.html",
+            {
+                **sources_context(request, garmin_saved, garmin_error, token),
+                "nav": settings_view.nav("connections"),
+                "service": service,
+            },
         )
-        if token or calendar_feed.is_on(store):  # the page shows a secret: a token, or the calendar link
+        if token or (slug == "calendar" and calendar_feed.is_on(store)):  # the page shows a secret
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    @app.get("/settings/{slug}", response_class=HTMLResponse)
+    def settings_page(request: Request, slug: str, edit: str | None = None, deleted: bool = False):
+        page = settings_view.PAGES.get(slug)
+        if page is None or page.section is None:
+            raise HTTPException(404, "No such page in Settings.")
+        return render_settings(request, page, edit=edit, deleted=deleted)
+
+    # The scripts each page needs beyond the save's progress.
+    PAGE_SCRIPTS = {
+        "hours": ("phases.js", "split.js"),
+        "strength": ("stepper.js",),
+        "routine": ("stepper.js", "add-commute.js"),
+    }
+
     def render_settings(
         request: Request,
-        saved: bool = False,
+        page: settings_view.Page,
         error: str | None = None,
-        garmin_saved: bool = False,
-        garmin_error: str | None = None,
-        health_token: str | None = None,
         edit: str | None = None,
         deleted: bool = False,
         posted=None,
         problem: form_refill.Problem | None = None,
-        replanned: bool = True,
-        saved_section: str | None = None,
-        new_season: bool = False,
     ):
-        """The Settings page. With `posted` (a rejected save), the page shows what was posted, nothing saved, with
-        the error next to its field (`form_refill`)."""
+        """One Settings page with its section of the settings form. With `posted` (a rejected save), the page shows
+        what was posted, nothing saved, with the error next to its field (`form_refill`)."""
         settings = store.settings()
         if posted is not None:
             # A facility whose hours were being edited stays in its edit row.
             edit = next((f.value for f in Facility if f"fac_{f.value}_weekdays" in posted), edit)
+        saved = saved_text(request) if posted is None else None
         response = templates.TemplateResponse(
             request,
-            "settings.html",
+            "settings/page.html",
             {
                 "s": settings,
+                "page": page,
+                "nav": settings_view.nav(page.slug),
+                "bar": page.slug != "app",
+                "scripts": PAGE_SCRIPTS.get(page.slug, ()),
                 "race": race_type(settings),
                 "race_types": all_types(settings),
                 "weeks": len(weeks := season(settings)),
                 "phases": phase_rows(weeks, today()),
                 "limits": (MIN_WEEKS, MAX_WEEKS),
                 "format_goal": format_goal,
-                "saved": saved,
-                "new_season": new_season_text(settings) if new_season and saved else None,
-                "replanned": replanned,
-                "saved_section": saved_section,
-                "save_sections": SAVE_SECTIONS,
+                "saved": saved is not None,
+                "new_season": saved if request.query_params.get("season") == "new" else None,
+                "replanned": request.query_params.get("replanned") != "0",
                 "error": error,
                 "penalty_fields": PENALTY_LABELS,
                 "ask_rules": ASK_LABELS,
                 "adapt_fields": ADAPT_LABELS,
                 "weather_fields": weather_labels(settings),
                 "weather_value": lambda key: weather_display(settings, key),
+                "rule_values": rule_values(settings),
                 "timezones": timezone_choices(settings.timezone),
                 "strength_splits": STRENGTH_LABELS,
                 "split": race_type(settings).sport_split(settings),
@@ -1508,7 +1587,6 @@ def create_app(
                 "home_hours": home_hours_text(settings),
                 "intensities": list(ActivityIntensity),
                 "months": MONTHS,
-                **sources_context(request, garmin_saved, garmin_error, health_token),
                 "facilities": facility_rows(settings),
                 "building_choices": building_choices(settings),
                 "editing_facility": edit,
@@ -1526,14 +1604,14 @@ def create_app(
         )
         if posted is None:
             return response
-        page = form_refill.refill(response.body.decode(), "settings-form", posted, problem)
-        if problem is not None and form_refill.ERROR_ID in page:
+        html = form_refill.refill(response.body.decode(), "settings-form", posted, problem)
+        if problem is not None and form_refill.ERROR_ID in html:
             # Shown once, where it is about; the top of the page only says so and links to it.
             pointer = f'Not saved. <a href="#{form_refill.ERROR_ID}">See what to change</a>.'
-            page = re.sub(
-                r'(<p class="notice bad" role="alert" id="not-saved">).*?(</p>)', rf"\1{pointer}\2", page, count=1
+            html = re.sub(
+                r'(<p class="notice bad" role="alert" id="not-saved">).*?(</p>)', rf"\1{pointer}\2", html, count=1
             )
-        return HTMLResponse(page, status_code=400)
+        return HTMLResponse(html, status_code=400)
 
     @app.post("/settings/garmin/key")
     async def save_garmin_key(request: Request):
@@ -1544,20 +1622,21 @@ def create_app(
                 store, box()[0], str(form.get("key") or ""), date.fromisoformat(expires) if expires else None
             )
         except garmin.KeyRejected as e:
-            return RedirectResponse(f"/settings?garmin_error={_short(e)}#sources", status_code=303)
+            return RedirectResponse(f"/settings/connections/garmin?garmin_error={_short(e)}", status_code=303)
         except ValueError:
             return RedirectResponse(
-                f"/settings?garmin_error={_short(ValueError('Check the expiry date.'))}#sources", status_code=303
+                f"/settings/connections/garmin?garmin_error={_short(ValueError('Check the expiry date.'))}",
+                status_code=303,
             )
         if runner.started:
             # Sync straight away with the new key (the first sync loads 8 weeks of history).
             asyncio.get_running_loop().create_task(_run_quietly(runner, garmin.JOB))
-        return RedirectResponse("/settings?garmin_saved=true#sources", status_code=303)
+        return RedirectResponse("/settings/connections/garmin?garmin_saved=true", status_code=303)
 
     @app.post("/settings/garmin/disconnect")
     def disconnect_garmin():
         garmin.disconnect(store)
-        return RedirectResponse("/settings?garmin_disconnected=true#sources", status_code=303)
+        return RedirectResponse("/settings/connections/garmin?garmin_disconnected=true", status_code=303)
 
     @app.post("/settings/health/token")
     async def new_health_token(request: Request):
@@ -1565,7 +1644,7 @@ def create_app(
         # (`TokenRequests`): the URL carries the form's id, never the token.
         form = await request.form()
         shown_as = health_tokens.create(store, str(form.get("request") or ""), runner.now())
-        return RedirectResponse(f"/settings?health_token={shown_as}#health", status_code=303)
+        return RedirectResponse(f"/settings/connections/apple-health?health_token={shown_as}", status_code=303)
 
     @app.post("/settings/calendar/on")
     def calendar_on():
@@ -1573,13 +1652,13 @@ def create_app(
         try:
             calendar_feed.turn_on(store, box()[0])
         except calendar_feed.CalendarError as e:
-            return RedirectResponse(f"/settings?calendar_error={_short(e)}#calendar", status_code=303)
-        return RedirectResponse("/settings#calendar", status_code=303)
+            return RedirectResponse(f"/settings/connections/calendar?calendar_error={_short(e)}", status_code=303)
+        return RedirectResponse("/settings/connections/calendar", status_code=303)
 
     @app.get("/settings/calendar/regenerate", response_class=HTMLResponse)
     def confirm_calendar_regenerate(request: Request):
         if not calendar_feed.is_on(store):
-            return RedirectResponse("/settings#calendar", status_code=303)
+            return RedirectResponse("/settings/connections/calendar", status_code=303)
         return templates.TemplateResponse(request, "confirm_calendar.html", {})
 
     @app.post("/settings/calendar/regenerate")
@@ -1589,23 +1668,24 @@ def create_app(
     @app.post("/settings/calendar/off")
     def calendar_off():
         calendar_feed.turn_off(store)
-        return RedirectResponse("/settings?calendar_off=true#calendar", status_code=303)
+        return RedirectResponse("/settings/connections/calendar?calendar_off=true", status_code=303)
 
     @app.post("/settings/calendar/private")
     async def calendar_private(request: Request):
         form = await request.form()
         calendar_feed.set_private_only(store, form.get("private_only") == "on")
-        return RedirectResponse("/settings#calendar", status_code=303)
+        return RedirectResponse("/settings/connections/calendar", status_code=303)
 
     @app.post("/settings/jobs/{name}/run")
-    async def run_job_now(name: str):
+    async def run_job_now(request: Request, name: str):
         try:
             await runner.run(name)
         except UnknownJob as e:
             raise HTTPException(404, "No such job.") from e
         except AlreadyRunning:
             pass
-        return RedirectResponse("/settings#sync", status_code=303)
+        # Back where Run now or Try now was pressed: Connections, or the service's own page.
+        return RedirectResponse(_back_in_settings(request, "/settings/connections#sync"), status_code=303)
 
     @app.post("/garmin/remind-later")
     def garmin_remind_later():
@@ -1625,18 +1705,27 @@ def create_app(
                     store, current, current.model_copy(update=update), today(), runner.now(), later=background.add_task
                 )
             except NotApplied:
-                return render_settings(request, error=NOT_APPLIED)
+                return render_settings(request, settings_view.PAGES["thresholds"], error=NOT_APPLIED)
             return RedirectResponse(
-                f"/settings?saved=true{'' if n else '&replanned=0'}&section=thresholds#thresholds", status_code=303
+                f"/settings/thresholds?saved=true{'' if n else '&replanned=0'}#saved", status_code=303
             )
-        return RedirectResponse("/settings?saved=true&section=thresholds#thresholds", status_code=303)
+        return RedirectResponse("/settings/thresholds?saved=true#saved", status_code=303)
 
     @app.post("/settings")
     async def save_settings(request: Request, background: BackgroundTasks):
         form = await request.form()
         current = store.settings()
+        # Each page posts its own section; the rest of the settings stay as they are. A form naming no page (the
+        # setup's, an old tab) is read whole.
+        page = settings_view.PAGES.get(str(form.get("page") or ""))
+        sections = {page.section} if page and page.section else None
+
+        # A rejected save is shown again on the page it came from, or the page of the section it is about.
+        def shown_on(section: str | None) -> settings_view.Page:
+            return page or settings_view.PAGE_OF_SECTION.get(section or "", settings_view.PAGES["hours"])
+
         try:
-            settings = settings_from_form(current, form, geocode, today())
+            settings = settings_from_form(current, form, geocode, today(), sections=sections)
             # A race after the one that is over starts a new season; the finished one stays readable.
             settings, finished_season = next_season(store, current, settings, today())
             if finished_season is None:
@@ -1646,24 +1735,32 @@ def create_app(
             season(settings)
         except Rejected as e:
             # Shown again as it was posted, with the error next to its field; nothing is saved.
-            return render_settings(request, error=str(e), posted=form, problem=e.problem())
+            return render_settings(request, shown_on(e.section), error=str(e), posted=form, problem=e.problem())
         except (ValueError, ValidationError, KeyError, GeocodingError) as e:
-            problem = form_refill.Problem(_message(e), section="training")
-            return render_settings(request, error=_message(e), posted=form, problem=problem)
+            to = shown_on(None)
+            problem = form_refill.Problem(_message(e), section=to.section)
+            return render_settings(request, to, error=_message(e), posted=form, problem=problem)
         # The next weeks re-plan now; the rest of the season after the page is back (`service.replan_rest`). If they
         # can't, nothing is saved.
         section = str(form.get("section") or "")
         try:
             n = save_and_replan(store, current, settings, today(), runner.now(), later=background.add_task)
         except NotApplied:
-            problem = form_refill.Problem(NOT_APPLIED, section=section if section in SAVE_SECTIONS else "training")
-            return render_settings(request, error=NOT_APPLIED, posted=form, problem=problem)
+            to = page or settings_view.PAGE_OF_SECTION.get(section, settings_view.PAGES["hours"])
+            problem = form_refill.Problem(NOT_APPLIED, section=to.section)
+            return render_settings(request, to, error=NOT_APPLIED, posted=form, problem=problem)
+        # Back to the page whose Save was pressed, its Saved message beside that Save.
+        back = page or settings_view.PAGE_OF_SECTION.get(section)
+        path = back.path if back else "/settings"
+        # A button inside a row that opens (Adjust a single day, Use weekdays, Remove the commute) comes back with
+        # that row open (settings-nav.js opens the row an anchor names).
+        # Otherwise to the Saved note beside the Save, so it is on screen and the next Tab goes on from there.
+        row = next((anchor for names, anchor in ROW_BUTTONS if any(form.get(n) for n in names)), "")
+        row = row or ("#saved" if back and back.slug != "app" else "")
         if finished_season is not None:
             store.save_past_season(finished_season)
-            return RedirectResponse("/settings?saved=true&season=new", status_code=303)
-        # Back to the section whose Save was pressed, its Saved message beside that Save (focus starts there).
-        to = f"&section={section}#{section}" if section in SAVE_SECTIONS else ""
-        return RedirectResponse(f"/settings?saved=true{'' if n else '&replanned=0'}{to}", status_code=303)
+            return RedirectResponse(f"{path}?saved=true&season=new", status_code=303)
+        return RedirectResponse(f"{path}?saved=true{'' if n else '&replanned=0'}{row}", status_code=303)
 
     @app.get("/api/split")
     def split_preview(request: Request) -> JSONResponse:
@@ -1697,6 +1794,9 @@ def create_app(
 
     return app
 
+
+# The buttons inside a Settings row that opens, and the row to come back to with it open.
+ROW_BUTTONS = ((("rt_new_day", "rt_use_group"), "#days-differ"), (("cm_remove",), "#commute"))
 
 # A settings save whose re-plan failed (`service.save_and_replan`): nothing was saved.
 NOT_APPLIED = (
@@ -3212,6 +3312,29 @@ def _message(e: Exception) -> str:
     return form_refill.in_words(e)
 
 
+def _back_in_settings(request: Request, default: str) -> str:
+    """The Settings page a form was posted from (its Referer, when it is one of this app's Settings pages)."""
+    referer = request.headers.get("referer") or ""
+    path = urlsplit(referer).path
+    if path.startswith("/settings/") and urlsplit(referer).netloc == request.url.netloc:
+        return path
+    return default
+
+
+def rule_values(s: Settings) -> dict[str, str]:
+    """What each Rules row says while closed (Settings → Rules, export, setup)."""
+    asks = sum(1 for key in ASK_RULES if getattr(s.ask, key))
+    penalties = "As suggested" if s.penalties == Penalties() else "Your own"
+    chill, heat = (f"{float(weather_display(s, key)):g}".replace("-", "−") for key in ("wind_chill_c", "heat_feels_c"))
+    degrees = "°F" if s.temperature_unit is TemperatureUnit.FAHRENHEIT else "°C"
+    return {
+        "ask": f"Ask me for {asks} of {len(ASK_RULES)} · dropping a session always asks",
+        "penalties": f"{penalties} · {len(PENALTY_LABELS)} rules",
+        "weather": f"Rain from {s.weather.rain_probability}%, wind chill below {chill} {degrees}, "
+        f"feels like over {heat} {degrees}",
+    }
+
+
 def _short(e: Exception) -> str:
     from urllib.parse import quote
 
@@ -3219,7 +3342,8 @@ def _short(e: Exception) -> str:
 
 
 def settings_with_dates(current: Settings, form, today: date) -> Settings:
-    """`current` with the form's distance, race date and training start (empty: the next Monday)."""
+    """`current` with the form's distance, race date and training start (empty: the next Monday). A form without a
+    field keeps its current value."""
     kind = form.get("race_type") or current.race_type
     custom_legs = dict(current.custom_legs_km)
     if kind == CUSTOM:
@@ -3238,7 +3362,9 @@ def settings_with_dates(current: Settings, form, today: date) -> Settings:
             "race_type": kind,
             "custom_legs_km": custom_legs,
             "race_date": _date(form, "race_date") or current.race_date,
-            "plan_start": _date(form, "plan_start") or next_monday(today),
+            "plan_start": (_date(form, "plan_start") or next_monday(today))
+            if "plan_start" in form
+            else current.plan_start,
         }
     )
     draft = Settings.model_validate(draft.model_dump())
@@ -3472,106 +3598,146 @@ SETTING_FIELDS = {
 
 
 def settings_from_form(
-    current: Settings, form, geocode: Geocoder = open_meteo_geocode, today: date | None = None
+    current: Settings,
+    form,
+    geocode: Geocoder = open_meteo_geocode,
+    today: date | None = None,
+    sections: set[str] | None = None,
 ) -> Settings:
     """The settings as submitted. A form that can't be saved raises `Rejected`, naming the section of the page
-    and, when it can tell, the field."""
+    and, when it can tell, the field. With `sections` (a page's, `settings_view.Page.section`), only those sections
+    are read and the rest stay as they are."""
     today = today or date.today()
     form = _ReadForm(form)
 
-    with form.section("race"):
-        dated = settings_with_dates(current, form, today)
-        kind, custom_legs = dated.race_type, dated.custom_legs_km
-        race = {
-            "race_name": form["race_name"].strip() or current.race_name,
-            "race_type": kind,
-            "custom_legs_km": custom_legs,
-            "race_date": dated.race_date,
-            "plan_start": dated.plan_start,
-        }
-    with form.section("race", field="goal_time"):
-        race["goal_seconds"] = parse_goal(form.get("goal_time", ""))
+    def read(section: str) -> bool:
+        return sections is None or section in sections
 
-    with form.section("training"):
-        min_hours, max_hours = (
-            _number(form, "min_hours", setting="Settings.min_hours"),
-            _number(form, "max_hours", setting="Settings.max_hours"),
-        )
-        if kind != current.race_type:
-            # Hours the athlete left at the old distance's suggestion follow the new distance.
-            old = race_type(current).hours
-            if (min_hours, max_hours) == old:
-                draft = current.model_copy(update={"race_type": kind, "custom_legs_km": custom_legs})
-                min_hours, max_hours = race_type(Settings.model_validate(draft.model_dump())).hours
-        training = {
-            "min_hours": min_hours,
-            "max_hours": max_hours,
-            "starting_hours_override": starting_override_from_form(current, form),
-            "weaker_sports": weaker_from_form(form) if "weaker_shown" in form else current.weaker_sports,
-            "run_limit": run_limit_from_form(current, form, today),
-        }
+    race: dict = {}
+    kind, custom_legs = current.race_type, current.custom_legs_km
+    if read("race") or read("training"):
+        with form.section("race" if read("race") else "training"):
+            dated = settings_with_dates(current, form, today)
+            kind, custom_legs = dated.race_type, dated.custom_legs_km
+            race = {"race_type": kind, "custom_legs_km": custom_legs, "race_date": dated.race_date}
+            if read("training"):
+                race["plan_start"] = dated.plan_start
+            if read("race"):
+                race["race_name"] = str(form.get("race_name") or "").strip() or current.race_name
+    if read("race"):
+        with form.section("race", field="goal_time"):
+            race["goal_seconds"] = parse_goal(form.get("goal_time", ""))
 
-    with form.section("thresholds"):
-        thresholds = thresholds_from_form(current, form, today)
+    training: dict = {}
+    if read("training") or kind != current.race_type:
+        with form.section("training"):
+            if read("training"):
+                min_hours = _number(form, "min_hours", setting="Settings.min_hours")
+                max_hours = _number(form, "max_hours", setting="Settings.max_hours")
+            else:
+                min_hours, max_hours = current.min_hours, current.max_hours
+            if kind != current.race_type:
+                # Hours the athlete left at the old distance's suggestion follow the new distance.
+                old = race_type(current).hours
+                if (min_hours, max_hours) == old:
+                    draft = current.model_copy(update={"race_type": kind, "custom_legs_km": custom_legs})
+                    min_hours, max_hours = race_type(Settings.model_validate(draft.model_dump())).hours
+            training = {"min_hours": min_hours, "max_hours": max_hours}
+            if read("training"):
+                training.update(
+                    {
+                        "starting_hours_override": starting_override_from_form(current, form),
+                        "weaker_sports": weaker_from_form(form) if "weaker_shown" in form else current.weaker_sports,
+                        "run_limit": run_limit_from_form(current, form, today),
+                    }
+                )
 
-    with form.section("strength"):
-        strength = {
-            "strength_sessions": _whole(
-                form, "strength_sessions", current.strength_sessions, "Settings.strength_sessions"
-            ),
-            "strength_split": StrengthSplit(form.get("strength_split") or current.strength_split),
-            "strength_fixed": "strength_fixed" in form if "strength_fixed_shown" in form else current.strength_fixed,
-        }
+    thresholds: dict = {}
+    if read("thresholds"):
+        with form.section("thresholds"):
+            thresholds = thresholds_from_form(current, form, today)
 
-    with form.section("routine"):
-        routine = {
-            "routine": routine_from_form(current.routine, form) or current.routine,
-            "commute": commute_from_form(current, form),
-            "max_sessions_per_day": _whole(
-                form, "max_sessions_per_day", current.max_sessions_per_day, "Settings.max_sessions_per_day"
-            ),
-            "changeover_minutes": _whole(
-                form, "changeover_minutes", current.changeover_minutes, "Settings.changeover_minutes"
-            ),
-        }
+    strength: dict = {}
+    if read("strength"):
+        with form.section("strength"):
+            strength = {
+                "strength_sessions": _whole(
+                    form, "strength_sessions", current.strength_sessions, "Settings.strength_sessions"
+                ),
+                "strength_split": StrengthSplit(form.get("strength_split") or current.strength_split),
+                "strength_fixed": "strength_fixed" in form
+                if "strength_fixed_shown" in form
+                else current.strength_fixed,
+            }
 
-    with form.section("facilities"):
-        facilities = {
-            "outdoor_ride_months": (_whole(form, "outdoor_from"), _whole(form, "outdoor_to")),
-            **equipment_from_form(current, form),
-            "facilities": facilities_from_form(current, form),
-            "home_hours": home_hours_from_form(current, form),
-            **travel_from_form(current, form),
-        }
+    routine: dict = {}
+    if read("routine"):
+        with form.section("routine"):
+            routine = {
+                "routine": routine_from_form(current.routine, form) or current.routine,
+                "commute": commute_from_form(current, form),
+                "max_sessions_per_day": _whole(
+                    form, "max_sessions_per_day", current.max_sessions_per_day, "Settings.max_sessions_per_day"
+                ),
+                "changeover_minutes": _whole(
+                    form, "changeover_minutes", current.changeover_minutes, "Settings.changeover_minutes"
+                ),
+            }
 
-    with form.section("other", loc=lambda loc: _activity_field(form, loc)):
-        activities = activities_from_form(current, form)
+    facilities: dict = {}
+    if read("facilities"):
+        with form.section("facilities"):
+            facilities = {
+                "outdoor_ride_months": (_whole(form, "outdoor_from"), _whole(form, "outdoor_to")),
+                **equipment_from_form(current, form),
+                "facilities": facilities_from_form(current, form),
+                "home_hours": home_hours_from_form(current, form),
+                **travel_from_form(current, form),
+            }
 
-    with form.section("location"):
-        location = {**location_from_form(current, form, geocode), **nutrition.settings_from_form(in_kg(current, form))}
-    if facilities["outdoor_ride_months"] != current.outdoor_ride_months:
-        location.pop("outdoor_ride_months", None)  # changed by hand in this save: the athlete's months stay
+    activities: dict = {}
+    if read("other"):
+        with form.section("other", loc=lambda loc: _activity_field(form, loc)):
+            activities = {"activities": activities_from_form(current, form)}
 
-    if "rules_reset" in form:  # Rules' Reset to defaults: the penalties, weather limits and adaptation thresholds
-        rules = {
-            "penalties": Penalties(),
-            "weather": WeatherThresholds(),
-            "adaptation": AdaptationThresholds(),
-            "ask": AskRules(),
-        }
-    else:
-        with form.section("rules", loc=lambda loc: f"pen_{loc[0]}"):
-            penalties = Penalties(**{k: _whole(form, f"pen_{k}") for k in PENALTY_LABELS})
-        with form.section("rules", loc=lambda loc: f"wx_{loc[0]}"):
-            weather = weather_from_form(current, form)
-        with form.section("rules", loc=lambda loc: f"ad_{loc[0]}"):
-            adapt = adaptation_from_form(current, form)
-        rules = {"penalties": penalties, "weather": weather, "adaptation": adapt}
-        if "ask_shown" in form:
-            # Your call: each rule Ask me or Automatic (`settings.AskRules`).
-            rules["ask"] = AskRules(**{r: form.get(f"ask_{r}") == "ask" for r in ASK_RULES})
-    if "show_planner_details_shown" in form:
-        rules["show_planner_details"] = "show_planner_details" in form
+    location: dict = {}
+    if read("location"):
+        with form.section("location"):
+            location = {
+                **location_from_form(current, form, geocode),
+                **nutrition.settings_from_form(in_kg(current, form)),
+            }
+        if facilities and facilities["outdoor_ride_months"] != current.outdoor_ride_months:
+            location.pop("outdoor_ride_months", None)  # changed by hand in this save: the athlete's months stay
+
+    rules: dict = {}
+    if read("rules"):
+        if "rules_reset" in form:  # Rules' Reset to defaults: the penalties, weather limits and adaptation thresholds
+            rules = {
+                "penalties": Penalties(),
+                "weather": WeatherThresholds(),
+                "adaptation": AdaptationThresholds(),
+                "ask": AskRules(),
+            }
+        else:
+            with form.section("rules", loc=lambda loc: f"pen_{loc[0]}"):
+                penalties = Penalties(
+                    **{
+                        # A form without the field keeps it; an emptied one is refused.
+                        k: _whole(form, f"pen_{k}", None if f"pen_{k}" in form else getattr(current.penalties, k))
+                        for k in PENALTY_LABELS
+                    }
+                )
+            with form.section("rules", loc=lambda loc: f"wx_{loc[0]}"):
+                weather = weather_from_form(current, form)
+            with form.section("rules", loc=lambda loc: f"ad_{loc[0]}"):
+                adapt = adaptation_from_form(current, form)
+            rules = {"penalties": penalties, "weather": weather, "adaptation": adapt}
+            if "ask_shown" in form:
+                # Your call: each rule Ask me or Automatic (`settings.AskRules`).
+                rules["ask"] = AskRules(**{r: form.get(f"ask_{r}") == "ask" for r in ASK_RULES})
+        if "show_planner_details_shown" in form:
+            rules["show_planner_details"] = "show_planner_details" in form
 
     settings = current.model_copy(
         update={
@@ -3580,7 +3746,7 @@ def settings_from_form(
             **strength,
             **routine,
             **facilities,
-            "activities": activities,
+            **activities,
             **rules,
             **location,
             **thresholds,

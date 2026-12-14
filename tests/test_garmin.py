@@ -424,7 +424,7 @@ def app_with(tmp_path, fake: FakeGarmin | None = None, secret: str | None = SERV
 def test_settings_refuses_to_save_a_key_without_the_server_secret(tmp_path):
     with TestClient(app_with(tmp_path, secret=None)) as client:
         sign_in(client)
-        page = client.get("/settings").text
+        page = client.get("/settings/connections/garmin").text
         assert "Set TRI_PLANNER_SECRET_KEY on the server" in page
         assert 'name="key" type="password" value="" autocomplete="off" spellcheck="false"' in page
         r = client.post("/settings/garmin/key", data={"key": KEY}, follow_redirects=False)
@@ -435,11 +435,11 @@ def test_settings_refuses_to_save_a_key_without_the_server_secret(tmp_path):
 def test_settings_saves_the_key_and_shows_only_its_last_4_characters(tmp_path):
     with TestClient(app_with(tmp_path)) as client:
         sign_in(client)
-        page = client.get("/settings").text
+        page = client.get("/settings/connections/garmin").text
         assert "Personal API key" in page and "Paste your key" in page and "Connected" not in page
         r = client.post("/settings/garmin/key", data={"key": KEY, "expires_on": "2027-11-30"}, follow_redirects=False)
-        assert r.status_code == 303 and r.headers["location"] == "/settings?garmin_saved=true#sources"
-        page = client.get("/settings?garmin_saved=true").text
+        assert r.status_code == 303 and r.headers["location"] == "/settings/connections/garmin?garmin_saved=true"
+        page = client.get(r.headers["location"]).text
         assert KEY not in page
         assert 'Saved key ends in <span class="code">7c2e</span>' in page
         assert "<strong>November 30, 2027</strong>" in page and "Connected" in page
@@ -454,17 +454,17 @@ def test_sync_status_shows_each_job_with_run_now(tmp_path):
     with TestClient(app_with(tmp_path, fake)) as client:
         sign_in(client)
         client.post("/settings/garmin/key", data={"key": KEY})
-        page = client.get("/settings").text
+        page = client.get("/settings/connections").text
         assert "Sync status" in page and "Garmin sync" in page and "Not run yet" in page
         r = client.post("/settings/jobs/garmin/run", follow_redirects=False)
-        assert r.headers["location"] == "/settings#sync"
-        page = client.get("/settings").text
+        assert r.headers["location"] == "/settings/connections#sync"
+        page = client.get("/settings/connections").text
         assert '<i class="i i-check" aria-hidden="true"></i>12:00</span>' in page
-        assert "last sync 12:00 · 8 weeks of history loaded" in page
+        assert "last sync 12:00 · 8 weeks of history loaded" in client.get("/settings/connections/garmin").text
         assert client.post("/settings/jobs/nope/run").status_code == 404
         # In the design's order: Garmin sync, Send workouts, Forecast, Evening re-plan
         sync = page[page.index('id="sync"') :]
-        rows = [sync.index(f'<td class="strong">{label}</td>') for label in JOB_ORDER]
+        rows = [sync.index(f'<span class="strong">{label}</span>') for label in JOB_ORDER]
         assert rows == sorted(rows)
 
 
@@ -473,18 +473,21 @@ def test_a_failing_sync_shows_as_the_design_draws_it(tmp_path):
         sign_in(client)
         client.post("/settings/garmin/key", data={"key": KEY})
         client.post("/settings/jobs/garmin/run")
-        page = client.get("/settings").text
-    assert "Garmin sync has failed since 12:00" in page
-    assert "No sync has worked yet." in page
-    # The banner opens the page, above its title, as states.html draws it
-    assert page.index("Garmin sync has failed since") < page.index("<h1>Settings</h1>")
-    assert "Failing</span>" in page
+        index = client.get("/settings").text
+        page = client.get("/settings/connections").text
+        source = client.get("/settings/connections/garmin").text
+    for p in (index, page, source):
+        assert "Garmin sync has failed since 12:00" in p
+        assert "No sync has worked yet." in p
+        assert "Failing</span>" in p
+    # The banner opens Settings, above its title, as states.html draws it
+    assert index.index("Garmin sync has failed since") < index.index("<h1>Settings</h1>")
     reason = "Garmin refused the key (401). Check that it&#39;s registered and active in Garmin&#39;s developer portal"
     # On the Garmin source and in its Sync status row
-    assert page.count(reason) == 2
-    assert page.index(reason, page.index('id="sync-h"')) < page.index("Last good: none yet")
-    assert "GarminSyncError" not in page
-    assert "1 failed try since 12:00" in page and "Try now" in page
+    assert source.count(reason) == 1 and page.count(reason) == 1
+    assert page.index(reason, page.index('id="c-sync"')) < page.index("Last good: none yet")
+    assert "GarminSyncError" not in page + source
+    assert "1 failed try since 12:00" in source and "Try now" in source
     assert "12:00 failed" in page and "Last good: none yet" in page
 
 
@@ -494,7 +497,7 @@ def test_the_key_expiring_banner_shows_two_weeks_before_and_can_wait_3_days(tmp_
         client.post("/settings/garmin/key", data={"key": KEY, "expires_on": "2027-11-30"})
         week = client.get("/").text
         assert "Your Garmin key expires in 14 days, on November 30" in week
-        assert "Remind me in 3 days" in week and 'href="/settings#sources"' in week
+        assert "Remind me in 3 days" in week and 'href="/settings/connections/garmin"' in week
         client.post("/garmin/remind-later")
         assert "Your Garmin key expires" not in client.get("/").text
 
@@ -537,20 +540,20 @@ def test_disconnect_forgets_the_key_and_stops_the_sync_but_keeps_what_was_synced
     with TestClient(app_with(tmp_path, fake)) as client:
         sign_in(client)
         store = client.app.state.store
-        assert 'action="/settings/garmin/disconnect"' not in client.get("/settings").text
+        assert 'action="/settings/garmin/disconnect"' not in client.get("/settings/connections/garmin").text
         client.post("/settings/garmin/key", data={"key": KEY})
         client.post("/settings/jobs/garmin/run")
         synced = store.activities()
-        assert synced and 'action="/settings/garmin/disconnect"' in client.get("/settings").text
+        assert synced and 'action="/settings/garmin/disconnect"' in client.get("/settings/connections/garmin").text
         job = client.app.state.jobs.jobs[garmin.JOB]
         assert job.on()
         r = client.post("/settings/garmin/disconnect", follow_redirects=False)
-        assert r.headers["location"] == "/settings?garmin_disconnected=true#sources"
+        assert r.headers["location"] == "/settings/connections/garmin?garmin_disconnected=true"
         page = client.get(r.headers["location"]).text
         assert store.saved_secret(garmin.KEY_NAME) is None and store.secret_ciphertext(garmin.KEY_NAME) is None
         assert "Garmin disconnected. The key is forgotten and the hourly sync stopped; what it synced stays." in page
         assert "Saved key ends in" not in page and "Connected" not in page
-        assert "Stopped: not connected" in page and not job.on()
+        assert "stopped: not connected" in client.get("/settings/connections").text and not job.on()
         # The synced activities and the sync history stay.
         assert store.activities() == synced and store.job_run(garmin.JOB) is not None
         assert client.app.state.jobs.status()[0]["next_run"] is None

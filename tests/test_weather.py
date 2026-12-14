@@ -317,10 +317,10 @@ def test_the_week_shows_the_forecast_per_day_and_weather_changes(weather_client)
 
 def test_settings_show_the_weather_source(weather_client):
     c = weather_client
-    section = c.get("/settings").text.split('id="weather"')[1].split("</section>")[0]
+    section = c.get("/settings/connections/weather").text.split('id="weather"')[1].split("</section>")[0]
     assert "Open-Meteo forecast for Testville, every 3 hours." in section and "Working" not in section
     c.post("/api/jobs/forecast/run")
-    section = c.get("/settings").text.split('id="weather"')[1].split("</section>")[0]
+    section = c.get("/settings/connections/weather").text.split('id="weather"')[1].split("</section>")[0]
     assert "Working" in section
 
 

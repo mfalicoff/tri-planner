@@ -1,0 +1,16 @@
+{# Settings → Connections → one service on its own page: what its Settings card held (the key, its states,
+   Disconnect; the calendar's calendar-* states). #}
+{% extends "settings/_layout.html" %}
+{% block title %}{{ service.title }} · Connections · Settings · Tri Planner{% endblock %}
+{% block more_scripts %}<script src="/static/copy.js" defer></script>{% endblock %}
+{% block head %}{% endblock %}
+{% block settings %}
+<a class="back" href="/settings/connections"><i class="i i-chevron-left" aria-hidden="true"></i>Connections</a>
+<div class="sub-head">
+  <h1>{{ service.title }}</h1>
+</div>
+{% if service.slug == "garmin" %}{% include "_sync_failing.html" %}{% endif %}
+<div class="stack set">
+{% include "settings/_svc_" ~ service.slug ~ ".html" %}
+</div>
+{% endblock %}

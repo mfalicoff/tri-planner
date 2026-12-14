@@ -87,7 +87,7 @@ openssl rand -base64 48
   [Run it](#run-it)). Surrounding whitespace, such as the trailing newline `openssl` writes, is ignored.
 - `TRI_PLANNER_SECRET_KEY`: the value itself, in an environment variable. It wins over the file.
 
-Without a secret, everything works except saving an API key: the key fields in **Settings → Data sources** say
+Without a secret, everything works except saving an API key: the key fields in **Settings → Connections** say
 "Set TRI_PLANNER_SECRET_KEY on the server to save a key".
 
 **Keep it** somewhere other than your database backups, for example in a password manager. Backups of the
@@ -96,7 +96,7 @@ database and of the secret should not sit together, or the encryption protects n
 **If it is lost or changed**, nothing else is lost: the plan, settings, synced history, the password and the
 Health Auto Export token don't use it. Only the saved Garmin and intervals.icu keys become unreadable:
 
-- Garmin sync and sending workouts stop. Each shows **Failing** in **Settings → Data sources** with "A saved
+- Garmin sync and sending workouts stop. Each shows **Failing** in **Settings → Connections** with "A saved
   secret can't be read: TRI_PLANNER_SECRET_KEY has changed since it was saved." The Garmin banner says the sync
   has failed; the plan itself is fine.
 - To recover, set the new secret, restart the app, and paste both keys again in Settings. If you don't have the
@@ -155,15 +155,15 @@ sport for the Health page. A metric your watch doesn't record is simply absent.
 
 1. Set the [server secret](#the-server-secret-tri_planner_secret_key) first.
 2. In Garmin Connect, create a Personal API key (under Personal API) and copy it.
-3. In Tri Planner, open **Settings → Data sources → Garmin**, paste the key and press **Save key**. If Garmin
+3. In Tri Planner, open **Settings → Connections → Garmin**, paste the key and press **Save key**. If Garmin
    Connect shows an expiry date next to the key and the key doesn't carry one itself, enter it under **Key expires
    on**.
 
-![Settings, Data sources: Garmin connected, workouts sent through intervals.icu, Health Auto Export receiving](images/data-sources.png)
+![Settings, Connections (formerly Data sources): Garmin connected, workouts sent through intervals.icu, Health Auto Export receiving](images/data-sources.png)
 
 From then on only the key's last 4 characters show. The first sync goes back 8 weeks; the plan then starts from the training that history shows (as Settings → Hours
 and sports says), unless you set your own figure there. Connected after the plan's first week, the finished weeks
-stay as they were and the weeks still to plan start from that history. After that the app syncs every hour. **Settings → Sync status** lists each background job's last and next run, with **Run now**.
+stay as they were and the weeks still to plan start from that history. After that the app syncs every hour. **Settings → Connections → Sync status** lists each background job's last and next run, with **Run now**.
 
 **When the key expires.** Two weeks before, a banner on every page says when, with **Remind me in 3 days**, and
 the Garmin row shows **Key expires soon**. Create a new key in Garmin Connect and paste it over the old one;
@@ -186,8 +186,8 @@ Garmin's Personal API only reads, so planned workouts reach the watch another wa
 ## Workouts on the watch: intervals.icu or FIT files
 
 Planned swim, bike and run sessions can go to the Garmin watch, with their steps and targets in your watts, paces
-or heart rate. Strength and other activities are not sent. Pick one way under **Settings → Data sources → Send
-workouts to Garmin**:
+or heart rate. Strength and other activities are not sent. Pick one way under **Settings → Connections → Workouts on the
+watch**:
 
 - **intervals.icu** (automatic). In intervals.icu, connect your Garmin account with planned workouts uploaded, then
   copy the API key from Settings, Developer settings. Choose **intervals.icu** in Tri Planner, paste the key and
@@ -210,7 +210,7 @@ Your planned swim, bike, run and strength sessions (bricks, tests and commute le
 Other activities (hockey, your own activities, a club ride that counts as a ride) are never in it. It is off until
 you turn it on.
 
-1. Open **Settings → Calendar** and press **Turn on calendar link**. The link needs the server secret
+1. Open **Settings → Connections → Calendar** and press **Turn on calendar link**. The link needs the server secret
    (`TRI_PLANNER_SECRET_KEY`): the token in it is stored encrypted with it, like the Garmin key, so Settings can
    show the link again.
 2. On the iPhone or Mac, press **Add to Calendar** (it opens the `webcal://…/cal/<token>.ics` link and Calendar
@@ -255,7 +255,7 @@ random bits) is then all that protects your plan.
 that posts Apple Health data to a URL. Tri Planner uses it for daily calories, carbohydrate, protein, fat and body
 weight (from MacroFactor or any app that writes them to Apple Health). It is optional.
 
-1. In Tri Planner, open **Settings → Data sources → Apple Health**. Copy the **URL** (`https://<your
+1. In Tri Planner, open **Settings → Connections → Apple Health**. Copy the **URL** (`https://<your
    host>/api/health`) and press **Create token**. Copy the token now: it shows for a few minutes, and afterwards
    only its last 4 characters. A double-click or a reload doesn't make another token: the one shown is the one in
    force.
@@ -278,7 +278,7 @@ old one; only the token's SHA-256 hash is stored, so the server secret isn't inv
 
 ## MacroFactor and other strength logs
 
-Under **Settings → Data sources → MacroFactor export**, upload MacroFactor's `.xlsx` data export: strength
+Under **Settings → Connections → MacroFactor**, upload MacroFactor's `.xlsx` data export: strength
 workouts with their sets (matched to the day's planned strength session, and counted toward training load whether
 planned or not), leg sets and volume per day from the muscle-group sheets, and each day's expenditure estimate,
 trend weight, scale weight, intake and steps. Importing an export that overlaps an earlier one replaces the
@@ -380,11 +380,11 @@ an older version isn't supported: to go back, restore the backup made before upg
 Everything about the athlete (race, hours, routine and commute, facilities, other activities, thresholds, units, location,
 rule penalties, weather thresholds) is set in the app, under **Settings**.
 
-**Settings → Rules → When a session's best place breaks a rule** sets, rule by rule, whether the planner asks (the
+**Settings → Rules, export, setup → When to ask you** sets, rule by rule, whether the planner asks (the
 session is marked **Your call** on the Week page and Today, and the athlete keeps it, moves it or skips it) or decides on
 its own and says so under Trade-offs. Dropping a session always asks.
 
-**Settings → Rules → Show planner details** (off by default) keeps, with every week the planner solves, why it put each
+**Settings → Rules, export, setup → Planner details** (off by default) keeps, with every week the planner solves, why it put each
 session where it did and what else it weighed. It adds well under a second to each solve, and the explanation is
 stored in the database beside the week (the `planner_details` table, in the export). The Week page's week menu (…)
 opens it, with **Copy as text** and a JSON download for pasting into an issue. Turning it on or off re-plans the weeks

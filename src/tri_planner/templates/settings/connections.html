@@ -1,0 +1,46 @@
+{# Settings → Connections: every outside service in one place, data coming in and the plan going out, each opening
+   its own page, then the sync status (docs/design/screens/navigation.html, settings-connections). #}
+{% extends "settings/_layout.html" %}
+{% from "settings/_badge.html" import badge %}
+{% block title %}Connections · Settings · Tri Planner{% endblock %}
+{% block head %}{% endblock %}
+{% block settings %}
+<a class="back" href="/settings"><i class="i i-chevron-left" aria-hidden="true"></i>Settings</a>
+<div class="sub-head">
+  <h1>Connections</h1>
+  <p>{{ page.lead }}</p>
+</div>
+{% include "_sync_failing.html" %}
+<div class="stack" style="--gap: var(--s5)">
+  {% for direction, label in [("in", "Data coming in"), ("out", "The plan going out")] %}
+  <section aria-labelledby="c-{{ direction }}">
+    <h2 class="group-head" id="c-{{ direction }}">{{ label }}</h2>
+    <ul class="card flush set-rows">
+      {% for r in rows[direction] %}
+      <li><a class="set-row" href="{{ r.service.path }}"><span class="tile"><i class="i {{ r.service.icon }}" aria-hidden="true"></i></span><span class="body"><span class="name">{{ r.service.title }}</span><span class="value">{{ r.value }}</span>{{ badge(r.badge) }}</span><span class="end"><i class="i i-chevron-right" aria-hidden="true"></i></span></a></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+  <section aria-labelledby="c-sync" id="sync">
+    <h2 class="group-head" id="c-sync">Sync status</h2>
+    <div class="card">
+      <table class="conn-sync">
+        <tbody>
+        {% for r in job_rows %}
+          <tr>
+            <td><span class="strong">{{ r.label }}</span>{% if r.failing and r.error %}<div class="xsmall">{{ r.error }}</div><div class="xsmall muted">Last good: {{ r.last_ok_at or "none yet" }}</div>{% endif %}</td>
+            <td>{% if r.running %}<span class="status status-next"><i class="i i-refresh" aria-hidden="true"></i>Running</span>
+              {%- elif not r.last %}<span class="status status-planned">Not run yet</span>
+              {%- elif r.failing %}<span class="status status-missed"><i class="i i-x" aria-hidden="true"></i>{{ r.last_at }} failed</span>
+              {%- else %}<span class="status status-done"><i class="i i-check" aria-hidden="true"></i>{{ r.last_at }}</span>{% endif %}
+              {%- if r.stopped %} · stopped: not connected{% elif r.next_at %} · next {{ r.next_at }}{% endif %}</td>
+            <td class="run"><form method="post" action="/settings/jobs/{{ r.name }}/run"><button class="btn btn-sm btn-quiet"{% if r.running %} disabled{% endif %} aria-label="Run {{ r.label }} now">Run now</button></form></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,7 +1,7 @@
-{# Calendar: the private link to subscribe in Apple Calendar (docs/design/screens/settings.html, calendar-* states). #}
+{# Settings → Connections → Calendar: the private link to subscribe in Apple Calendar (docs/design/screens/settings.html,
+   calendar-* states). #}
 {% set cv = calendar %}
-<section class="card set" id="calendar" aria-labelledby="cal-h">
-  <div class="card-head"><h2 id="cal-h">Calendar</h2></div>
+<div class="card" id="calendar">
   {% if calendar_off and not cv.on %}
   <div class="banner banner-info calendar-banner" role="status">
     <i class="i i-info" aria-hidden="true"></i>
@@ -50,4 +50,4 @@
     </div>
   </div>
   <script src="/static/autosubmit.js" defer></script>
-</section>
+</div>

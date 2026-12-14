@@ -547,11 +547,13 @@ def test_a_clock_time_falls_in_its_window_or_the_nearest():
 
 def test_settings_facilities_table_edits_hours(client):
     sign_in(client)
-    page = client.get("/settings").text
-    section = page.split('id="facilities"')[1].split("</section>")[0]
+    page = client.get("/settings/facilities").text
+    section = page.split('id="facilities"')[1].split('class="save-bar"')[0]
     assert "6:00–8:30, 11:30–13:30" in section and "5:30–22:00" in section
-    assert 'href="/settings?edit=pool#facilities"' in section
-    section = client.get("/settings?edit=track").text.split('id="facilities"')[1].split("</section>")[0]
+    assert 'href="/settings/facilities?edit=pool"' in section
+    section = (
+        client.get("/settings/facilities?edit=track").text.split('id="facilities"')[1].split('class="save-bar"')[0]
+    )
     assert 'name="fac_track_weekdays" value="17:00–21:00"' in section
 
 
@@ -568,7 +570,7 @@ def _rows(form: dict, prefix: str, windows: list[Window]) -> dict:
 
 
 def _routine_card(client) -> str:
-    return client.get("/settings").text.split('id="routine"')[1].split("</section>")[0]
+    return client.get("/settings/routine").text.split('id="routine"')[1].split('class="save-bar"')[0]
 
 
 def test_settings_saves_the_windows_by_group_with_days_that_differ(client):

@@ -6,8 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 from signin import sign_in
 from test_app import _settings_form
+from test_settings_rejected import _multi, changed, page_form
 
-from tri_planner import service
+from tri_planner import service, settings_view
 from tri_planner.app import create_app
 from tri_planner.plan import is_past, season
 from tri_planner.service import REPLAN_NOW_WEEKS, after_settings_change, ensure_solved, weeks_to_replan
@@ -112,35 +113,40 @@ def client(tmp_path):
 
 
 def test_the_page_says_whether_the_weeks_were_re_planned(client):
-    form = _settings_form(client)
-    client.post("/settings", data=form)
-    form.update(thresholds_shown="1", ftp="240")
-    r = client.post("/settings", data=form, follow_redirects=False)
-    assert r.headers["location"].endswith("replanned=0")
+    form = changed(page_form(client, "/settings/thresholds"), ftp="240")
+    r = client.post("/settings", data=_multi(form), follow_redirects=False)
+    assert r.headers["location"] == "/settings/thresholds?saved=true&replanned=0#saved"
     assert "Nothing you changed moves a session" in client.get(r.headers["location"]).text
     assert client.app.state.store.settings().ftp_w == 240
-    form["max_sessions_per_day"] = "2"
-    r = client.post("/settings", data=form, follow_redirects=False)
-    assert r.headers["location"] == "/settings?saved=true"
+    form = changed(page_form(client, "/settings/routine"), max_sessions_per_day="2")
+    r = client.post("/settings", data=_multi(form), follow_redirects=False)
+    assert r.headers["location"] == "/settings/routine?saved=true#saved"
     page = client.get(r.headers["location"]).text
     assert "The remaining weeks were re-solved." in page
     assert '<script src="/static/save-progress.js" defer></script>' in page
 
 
-def test_a_save_comes_back_to_its_section_with_saved_beside_its_save(client):
-    # Each section's Save names it ("Save Strength") and brings the page back there, so focus isn't lost at the
-    # top; the Saved message is beside that Save, not at the top of the page.
-    page = client.get("/settings").text
-    assert 'name="section" value="strength" aria-label="Save Strength"' in page
-    assert page.count('name="section"') == 8
-    form = _settings_form(client)
-    form.update(strength_sessions="2", section="strength")
-    r = client.post("/settings", data=form, follow_redirects=False)
-    assert r.headers["location"] == "/settings?saved=true&section=strength#strength"
+def test_a_save_comes_back_to_its_page_with_saved_beside_its_save(client):
+    # Each page's Save names it ("Save Strength") and brings the athlete back to that page, the Saved message
+    # beside that Save, not at the top of the page.
+    for page in settings_view.PAGES.values():
+        if page.section is None or page.slug == "app":
+            continue
+        html = client.get(page.path).text
+        assert f'name="section" value="{page.section}" aria-label="Save {page.title}"' in html
+        assert html.count('name="section"') == 1
+    form = changed(page_form(client, "/settings/strength"), strength_sessions="2")
+    r = client.post("/settings", data=_multi(form), follow_redirects=False)
+    assert r.headers["location"] == "/settings/strength?saved=true#saved"
     page = client.get(r.headers["location"]).text
-    section = page[page.index('id="strength"') : page.index('id="routine"')]
-    assert '<p class="saved-note" role="status">' in section and "Saved." in section
+    bar = page[page.index('class="save-bar"') : page.index("</form>")]
+    assert '<p class="saved-note" role="status" id="saved">' in bar and "Saved." in bar
     assert page.count("Saved. The remaining weeks") + page.count("Saved. Nothing you changed") == 1
-    # An unknown section is ignored.
-    form.update(strength_sessions="3", section="nowhere")
+    # A form naming no page goes back to its section's page, and an unknown section is ignored.
+    form = _settings_form(client)
+    form.update(strength_sessions="3", section="strength")
+    assert client.post("/settings", data=form, follow_redirects=False).headers["location"] == (
+        "/settings/strength?saved=true#saved"
+    )
+    form.update(strength_sessions="2", section="nowhere")
     assert client.post("/settings", data=form, follow_redirects=False).headers["location"] == "/settings?saved=true"

@@ -242,11 +242,11 @@ def test_log_a_session_by_hand(target, own_page, fresh, capture):
 
 def test_settings_saves_and_shows_an_error_by_its_field(target, own_page, fresh, capture):
     page = own_page
-    page.goto(f"{fresh.base}/settings")
+    page.goto(f"{fresh.base}/settings/thresholds")
     page.fill("#ftp", "231")
     with slow(page):
         page.locator('button[aria-label="Save Thresholds and zones"]').click()
-        page.wait_for_url("**/settings?saved=true*#thresholds")
+        page.wait_for_url("**/settings/thresholds?saved=true*")
     note = page.locator("#thresholds .saved-note")
     assert note.is_visible() and note.inner_text().startswith("Saved")
     assert page.locator("#ftp").input_value() == "231"

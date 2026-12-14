@@ -132,7 +132,7 @@
 </section>
 
 <section class="card" aria-labelledby="weights-h">
-  <div class="card-head"><h2 id="weights-h">Soft-rule weights</h2><span class="muted small"><a href="/settings#rules">Change in Settings</a></span></div>
+  <div class="card-head"><h2 id="weights-h">Soft-rule weights</h2><span class="muted small"><a href="/settings/app#planner-details">Change in Settings</a></span></div>
   <ul class="weights">
     {% for w in d.weights %}<li><span>{{ w.words|capitalize }} {{ rule(w.name) }}</span><span class="num">{{ w.value }}</span></li>{% endfor %}
   </ul>

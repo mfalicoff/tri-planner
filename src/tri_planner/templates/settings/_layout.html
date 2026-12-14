@@ -1,0 +1,20 @@
+{# Settings as an index and pages (docs/design/screens/navigation.html): the desktop side menu with an Overview,
+   and one page at a time beside it. Pages set `nav` (settings_view.nav) and fill the `settings` block. #}
+{% extends "base.html" %}
+{% set tab = "settings" %}
+{% block styles %}<link rel="stylesheet" href="/static/settings.css"><script src="/static/settings-nav.js" defer></script>{% block more_scripts %}{% endblock %}{% endblock %}
+{% block content %}
+<div class="settings-layout">
+  <nav class="side-nav" aria-label="Settings">
+    <ul>
+    {% for item in nav %}
+      {% if item.group %}<li class="group">{{ item.group }}</li>
+      {% else %}<li><a href="{{ item.href }}"{% if item.current %} aria-current="page"{% endif %}><i class="i {{ item.icon }}" aria-hidden="true"></i>{{ item.title }}</a></li>{% endif %}
+    {% endfor %}
+    </ul>
+  </nav>
+  <div class="settings-main">
+  {% block settings %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

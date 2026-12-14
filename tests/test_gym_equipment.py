@@ -41,7 +41,7 @@ def fresh(tmp_path):
         yield sign_in(c)
 
 
-def post_settings(client, unticked: tuple[str, ...] = (), path: str = "/settings", **values) -> Settings:
+def post_settings(client, unticked: tuple[str, ...] = (), path: str = "/settings/facilities", **values) -> Settings:
     """Save the Settings page as the athlete would: its form as shown, these fields typed, these boxes unticked."""
     form = [(k, v) for k, v in page_form(client, path) if k not in unticked]
     data: dict[str, list[str]] = {}
@@ -189,11 +189,11 @@ def test_the_trip_home_from_the_gym_fits_the_window():
 def test_the_gym_equipment_is_saved_from_settings_and_never_assumed(client):
     s = client.app.state.store.settings()
     assert not s.gym_bikes and not s.gym_treadmills
-    html = client.get("/settings").text
+    html = client.get("/settings/facilities").text
     assert 'name="gym_bikes"' in html and 'name="gym_treadmills"' in html
     s = post_settings(client, gym_bikes="on")
     assert s.gym_bikes and not s.gym_treadmills
-    assert 'name="gym_bikes" checked' in client.get("/settings").text
+    assert 'name="gym_bikes" checked' in client.get("/settings/facilities").text
     s = post_settings(client, unticked=("gym_bikes",), gym_treadmills="on")
     assert not s.gym_bikes and s.gym_treadmills
 
@@ -201,7 +201,7 @@ def test_the_gym_equipment_is_saved_from_settings_and_never_assumed(client):
 def test_the_same_building_chips_show_a_check_when_ticked(client):
     s = post_settings(client, travel_pool="15", travel_gym="15", same="pool-gym")
     assert (Facility.POOL, Facility.GYM) in s.same_building
-    html = client.get("/settings").text
+    html = client.get("/settings/facilities").text
     assert '<label class="chip toggle"><input type="checkbox" name="same" value="pool-gym" checked>' in html
 
 

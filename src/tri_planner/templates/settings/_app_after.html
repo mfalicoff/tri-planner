@@ -1,0 +1,19 @@
+{# Settings → Rules, export, setup: your data and the app (outside the settings form). #}
+<div class="stack after-form">
+  <section aria-labelledby="a-data" id="data">
+    <h2 class="group-head" id="a-data">Your data</h2>
+    {% if deleted %}<p class="notice good" role="status">Synced data deleted. Your plan and settings stay.</p>{% endif %}
+    <ul class="card flush set-rows">
+      <li><a class="set-row" href="/settings/data/export" download><span class="tile"><i class="i i-download" aria-hidden="true"></i></span><span class="body"><span class="name">Download everything</span><span class="value">One JSON file: settings, plans, activities, daily health and nutrition</span></span></a></li>
+      <li><a class="set-row danger" href="/settings/data/delete"><span class="tile"><i class="i i-trash" aria-hidden="true"></i></span><span class="body"><span class="name">Delete synced data</span><span class="value">Activities, health and nutrition. Keeps your plan and settings.</span></span><span class="end"><i class="i i-chevron-right" aria-hidden="true"></i></span></a></li>
+      <li><a class="set-row danger" href="/settings/data/reset"><span class="tile"><i class="i i-trash" aria-hidden="true"></i></span><span class="body"><span class="name">Reset this instance</span><span class="value">Deletes everything and starts setup again</span></span><span class="end"><i class="i i-chevron-right" aria-hidden="true"></i></span></a></li>
+    </ul>
+  </section>
+  <section aria-labelledby="a-app">
+    <h2 class="group-head" id="a-app">The app</h2>
+    <ul class="card flush set-rows">
+      <li><form method="post" action="/setup/restart"><button class="set-row"><span class="tile"><i class="i i-refresh" aria-hidden="true"></i></span><span class="body"><span class="name">Run setup again</span><span class="value">The seven steps, filled in with what you have now</span></span><span class="end"><i class="i i-chevron-right" aria-hidden="true"></i></span></button></form></li>
+      <li><form method="post" action="/sign-out"><button class="set-row quiet"><span class="tile"><i class="i i-lock" aria-hidden="true"></i></span><span class="body"><span class="name">Sign out</span><span class="value">On this browser</span></span></button></form></li>
+    </ul>
+  </section>
+</div>

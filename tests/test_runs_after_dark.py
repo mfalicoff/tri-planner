@@ -239,12 +239,12 @@ def test_the_settings_switch_saves_and_a_form_without_it_keeps_the_setting(tmp_p
     assert location_from_form(current, {"easy_runs_after_dark_shown": "1"}, nowhere)["easy_runs_after_dark"] is False
     assert "easy_runs_after_dark" not in location_from_form(current, {}, nowhere)
     with TestClient(create_app(tmp_path / "t.db", today=lambda: date(2026, 12, 7), run_jobs=False)) as c:
-        html = sign_in(c).get("/settings").text
+        html = sign_in(c).get("/settings/location").text
         assert 'name="easy_runs_after_dark"' in html and "Easy and long runs can be outdoors after dark" in html
         assert "Off: every run keeps to daylight when it can." in html
         store = c.app.state.store
         store.save_settings(store.settings().model_copy(update={"easy_runs_after_dark": True}))
-        html = c.get("/settings").text
+        html = c.get("/settings/location").text
         assert 'name="easy_runs_after_dark" checked' in html and "Wear lights." in html
 
 

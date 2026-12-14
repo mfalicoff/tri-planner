@@ -242,14 +242,15 @@ def test_today_shows_a_decision_about_today_or_tomorrow(client):
 def test_settings_switch_a_rule_to_automatic(client):
     from test_app import _settings_form
 
-    form = {**_settings_form(client), "ask_shown": "1"}
+    form = {**_settings_form(client), "ask_shown": "1", "section": "rules"}
     form.update({f"ask_{k}": "ask" for k in AskRules.model_fields})
     form["ask_hard_back_to_back"] = "auto"
     r = client.post("/settings", data=form, follow_redirects=False)
     assert r.status_code == 303, r.text
     ask = client.app.state.store.settings().ask
     assert not ask.hard_back_to_back and ask.hard_with_long
-    page = client.get("/settings").text
+    assert r.headers["location"].startswith("/settings/app?saved=true")
+    page = client.get("/settings/app").text
     assert 'name="ask_hard_back_to_back" value="auto" checked' in page
 
 

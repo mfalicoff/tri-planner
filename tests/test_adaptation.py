@@ -579,7 +579,7 @@ def test_under_fuelling_after_an_import_restores_the_banners_sentence(client):
 
 
 def test_the_settings_page_has_the_adaptation_thresholds(client):
-    text = client.get("/settings").text
+    text = client.get("/settings/app").text
     assert "When the plan adapts" in text and 'name="ad_form_floor" value="-30"' in text
 
 

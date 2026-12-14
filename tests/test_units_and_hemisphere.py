@@ -112,8 +112,8 @@ def test_with_miles_the_pages_show_miles_and_pounds(client):
     )
     season = client.get("/season").text
     assert "· 70 mi" in season and "113 km" not in season
-    settings = client.get("/settings").text
-    assert "1.2 mi swim, 56 mi bike, 13.1 mi run." in settings
+    assert "1.2 mi swim, 56 mi bike, 13.1 mi run." in client.get("/settings/race").text
+    settings = client.get("/settings/location").text
     assert 'name="body_weight" type="number" min="44" max="660" step="0.1" value="149.9"' in settings
     assert '<span class="unit">lb, used when no source sends it</span>' in settings
     assert 'name="sweat_before" type="number" min="44" max="660" step="0.1" value="149.9"' in settings

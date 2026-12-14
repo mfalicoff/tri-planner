@@ -32,12 +32,12 @@
         <div class="option card">
           <span class="sport-icon"><i class="i i-link"></i></span>
           <div class="grow"><div class="strong">Apple Health, through Health Auto Export</div><p class="small muted">Calories, carbohydrate, protein, fat and weight, every hour from your iPhone.</p></div>
-          <a class="btn btn-sm" href="/settings#sources">Set up</a>
+          <a class="btn btn-sm" href="/settings/connections">Set up</a>
         </div>
         <div class="option card">
           <span class="sport-icon"><i class="i i-file"></i></span>
           <div class="grow"><div class="strong">MacroFactor export</div><p class="small muted">Upload the .xlsx file: intake, expenditure, weight and strength workouts.</p></div>
-          <a class="btn btn-sm" href="/settings#macrofactor">Upload</a>
+          <a class="btn btn-sm" href="/settings/connections/macrofactor">Upload</a>
         </div>
       </div>
     </section>
@@ -50,7 +50,7 @@
         <div class="stat"><span class="label">Protein</span><span class="value num">{{ p.today.protein_g|span }} <small>g</small></span></div>
       </div>
       {% else %}
-      <p class="small">Add your body weight in <a href="/settings#location">Settings</a> and the app shows daily carbohydrate and protein targets and fuelling on long sessions.</p>
+      <p class="small">Add your body weight in <a href="/settings/location">Settings</a> and the app shows daily carbohydrate and protein targets and fuelling on long sessions.</p>
       {% endif %}
     </section>
   </div>
@@ -103,7 +103,7 @@
         <span><span class="sw low"></span>More than 500 kcal under</span>
       </div>
       {% else %}
-      <p class="small muted">No calories logged in the last 4 weeks{% if not p.weight_kg %}, and no body weight for the resting estimate: add it in <a href="/settings#location">Settings</a>{% endif %}.</p>
+      <p class="small muted">No calories logged in the last 4 weeks{% if not p.weight_kg %}, and no body weight for the resting estimate: add it in <a href="/settings/location">Settings</a>{% endif %}.</p>
       {% endif %}
     </section>
     <div class="grid grid-2">

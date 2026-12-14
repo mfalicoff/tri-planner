@@ -100,16 +100,16 @@ def test_the_skip_link_is_the_first_stop_and_goes_to_the_content(target, page, s
 
 def test_focus_after_a_settings_save_starts_at_its_section(target, own_page, fresh):
     page = own_page
-    page.goto(f"{fresh.base}/settings")
+    page.goto(f"{fresh.base}/settings/thresholds")
     page.fill("#ftp", "236")
     page.locator('button[aria-label="Save Thresholds and zones"]').focus()
     with slow(page):
         page.keyboard.press("Enter")
-        page.wait_for_url("**/settings?saved=true*#thresholds")
+        page.wait_for_url("**/settings/thresholds?saved=true*")
     note = page.locator("#thresholds .saved-note")
     box, size = note.bounding_box(), page.viewport_size
     assert box and 0 <= box["y"] and box["y"] + box["height"] <= size["height"], "the Saved note is on screen"
     page.keyboard.press("Tab")
-    assert active(page, "a.closest('section') && a.closest('section').id") == "thresholds", (
+    assert active(page, "a.closest('section.set') && a.closest('section.set').id") == "thresholds", (
         "the next Tab after a save is in the section that was saved"
     )

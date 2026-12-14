@@ -399,7 +399,7 @@ def test_season_page_without_activities_counts_what_is_logged(tmp_path):
     sign_in(client)
     page = client.get("/season").text
     assert "No data source, so this counts the sessions you log on Today" in page
-    assert "Sessions you haven't logged count as planned" in page and 'href="/settings#training"' in page
+    assert "Sessions you haven't logged count as planned" in page and 'href="/settings/hours"' in page
     assert "No activities synced yet" not in page
 
 

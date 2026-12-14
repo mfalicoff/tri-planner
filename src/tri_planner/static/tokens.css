@@ -200,7 +200,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: var(--s4) 0; }
   --icon: 22px;
 }
 .icon-button[aria-current="page"] { color: var(--accent-ink); }
-.icon-button .label { display: none; }
+/* Settings is named on a phone too, not only an icon (navigation.html). */
+.icon-button .label { display: inline; font-size: var(--text-sm); }
 .page { order: 2; flex: 1; width: 100%; max-width: var(--content); margin: 0 auto; padding: var(--s4) var(--s4) var(--s6); }
 
 .tabs {
@@ -235,7 +236,6 @@ hr { border: 0; border-top: 1px solid var(--line); margin: var(--s4) 0; }
   .tab { flex-direction: row; gap: var(--s2); padding: 0 var(--s3); height: 40px; border-radius: var(--radius); font-size: var(--text-sm); --icon: 18px; }
   .tab[aria-current="page"] { background: var(--accent-soft); }
   .tab[aria-current="page"]::before { content: none; }
-  .icon-button .label { display: inline; font-size: var(--text-sm); }
   .icon-button { --icon: 18px; padding: 0 var(--s3); }
   .icon-button[aria-current="page"] { background: var(--accent-soft); }
   .page { grid-row: 2; padding: var(--s5) var(--s5) var(--s7); }

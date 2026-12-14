@@ -368,7 +368,7 @@ def test_upload_from_settings(client):
         files={"file": ("MacroFactor-export.xlsx", export(), "application/octet-stream")},
         follow_redirects=False,
     )
-    assert r.status_code == 303 and r.headers["location"] == "/settings?macrofactor=imported#macrofactor"
+    assert r.status_code == 303 and r.headers["location"] == "/settings/connections/macrofactor?macrofactor=imported"
     page = client.get(r.headers["location"]).text
     assert "MacroFactor export" in page
     assert "Imported 2 workouts and 2 days of nutrition." in page
@@ -385,7 +385,7 @@ def test_upload_shows_why_a_file_was_refused(client):
 
 
 def test_settings_without_an_import(client):
-    page = client.get("/settings").text
+    page = client.get("/settings/connections/macrofactor").text
     assert 'id="macrofactor"' in page and "Last import" not in page and "Not imported" not in page
 
 

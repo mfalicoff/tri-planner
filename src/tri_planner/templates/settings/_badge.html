@@ -1,0 +1,4 @@
+{# A row's badge (settings_view.Badge). #}
+{% macro badge(b) -%}
+{% if b %}<span class="row-badge"><span class="badge badge-{{ b.kind }}">{% if b.icon %}<i class="i {{ b.icon }}" aria-hidden="true"></i>{% endif %}{{ b.text }}</span></span>{% endif %}
+{%- endmacro %}

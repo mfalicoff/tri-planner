@@ -86,7 +86,7 @@
     <span><span class="ln dash"></span>Projected from the plan</span>
   </div>
   <p class="small muted load-note">Projected race-day fitness {{ load.race.fitness|round|int }} and form {{ signed(load.race.form) }}. Form below {{ signed(settings.adaptation.form_floor) }} cuts next week's volume.</p>
-  {% if load.from_logs %}<p class="small muted load-note">No data source, so this counts the sessions you log on Today, from your effort and time. Sessions you haven't logged count as planned. Fitness starts from the {{ "%g"|format(load.seed_hours) }} h a week you trained before the plan (<a href="/settings#training">Settings</a>).</p>{% endif %}
+  {% if load.from_logs %}<p class="small muted load-note">No data source, so this counts the sessions you log on Today, from your effort and time. Sessions you haven't logged count as planned. Fitness starts from the {{ "%g"|format(load.seed_hours) }} h a week you trained before the plan (<a href="/settings/hours">Settings</a>).</p>{% endif %}
 </section>
 
 <section class="card race-estimate" aria-labelledby="split-h">
@@ -107,15 +107,15 @@
       {% if estimate.known %}
       <p><strong>From your thresholds</strong>{{ estimate.source }}: {{ estimate.known }}.</p>
       <p>Assumes {{ estimate.assumes }}. Hills, heat and wind will change it.</p>
-      {% if estimate.missing %}<p>The {{ estimate.missing }} {{ "is" if estimate.missing_count == 1 else "are" }} at a typical pace until {{ "its threshold is" if estimate.missing_count == 1 else "their thresholds are" }} in <a href="/settings#thresholds">Settings</a>.</p>{% endif %}
+      {% if estimate.missing %}<p>The {{ estimate.missing }} {{ "is" if estimate.missing_count == 1 else "are" }} at a typical pace until {{ "its threshold is" if estimate.missing_count == 1 else "their thresholds are" }} in <a href="/settings/thresholds">Settings</a>.</p>{% endif %}
       {% else %}
-      <p><strong>No thresholds yet</strong>, so every leg is at a typical pace. Enter your test results in <a href="/settings#thresholds">Settings</a>.</p>
+      <p><strong>No thresholds yet</strong>, so every leg is at a typical pace. Enter your test results in <a href="/settings/thresholds">Settings</a>.</p>
       {% endif %}
       <p>Updated after every test week.{% if next_test %} Next: week {{ next_test.number }}.{% endif %}</p>
       {% if estimate.out_of_reach %}
       <div class="goal-warn">
         <p><strong>The goal looks out of reach.</strong> {{ estimate.out_of_reach|join(" ") }}</p>
-        <p>A realistic goal is about {{ estimate.realistic }}. The plan keeps your {{ "%g"|format(settings.min_hours) }}–{{ "%g"|format(settings.max_hours) }} hours a week; <a href="/settings#race">change the goal</a> in Settings.</p>
+        <p>A realistic goal is about {{ estimate.realistic }}. The plan keeps your {{ "%g"|format(settings.min_hours) }}–{{ "%g"|format(settings.max_hours) }} hours a week; <a href="/settings/race">change the goal</a> in Settings.</p>
       </div>
       {% endif %}
       {% if estimate.goal_detail and estimate.targets %}<p><strong>Race-pace sessions</strong> aim for {{ estimate.targets }}: your goal, or today's pace where you are ahead of it{% if estimate.out_of_reach %} and what you can reach where it is out of reach{% endif %}.</p>{% endif %}

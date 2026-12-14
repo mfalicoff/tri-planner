@@ -883,7 +883,7 @@ def install(
             query["watch_withdrawn"] = text
         if done.left:
             query["watch_left"] = "true"
-        return RedirectResponse(f"/settings?{urlencode(query)}#watch", status_code=303)
+        return RedirectResponse(f"/settings/connections/watch?{urlencode(query)}", status_code=303)
 
     @app.post("/settings/watch")
     async def save_watch(request: Request):
@@ -892,7 +892,9 @@ def install(
         try:
             save(store, box(), how, str(form.get("key") or ""))
         except KeyRejected as e:
-            return RedirectResponse(f"/settings?{urlencode({'watch_error': str(e)})}#watch", status_code=303)
+            return RedirectResponse(
+                f"/settings/connections/watch?{urlencode({'watch_error': str(e)})}", status_code=303
+            )
         if runner.started and connected(store):
             asyncio.get_running_loop().create_task(_run_quietly(runner))
         # Switching to FIT files only: nothing keeps the workouts already sent up to date, so they go.

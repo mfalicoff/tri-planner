@@ -1,0 +1,73 @@
+{# Settings → Rules, export, setup: the rules, each a row that opens (docs/design/screens/navigation.html,
+   settings-app). Your data and the app's own rows are outside the form, in settings/_app_after.html. #}
+{% macro row_foot(reset=false) -%}
+<div class="row-foot">{% if reset %}<button class="btn btn-sm btn-quiet" name="rules_reset" value="1">Reset all rules to defaults</button>{% endif %}<button class="btn btn-sm btn-primary" name="section" value="rules" aria-label="Save Rules">Save</button></div>
+{%- endmacro %}
+<section aria-labelledby="a-rules">
+  <h2 class="group-head" id="a-rules">Rules</h2>
+  <ul class="card flush set-rows">
+    <li><details class="row-open" id="ask">
+      <summary class="set-row"><span class="body"><span class="name">When to ask you</span><span class="value">{{ rule_values.ask }}</span></span><span class="end"><i class="i i-chevron-right" aria-hidden="true"></i></span></summary>
+      <div class="row-body field ask-rules"><input type="hidden" name="ask_shown" value="1">
+        <span class="hint">When a session's best place breaks a rule. Ask me: the plan puts the session there marked <strong>Your call</strong>, and you keep it, move it or skip it. Automatic: the plan decides and says so under Trade-offs. The penalties change where the plan puts a session, not whether it asks. Dropping a session always asks; weather and red readiness changes are always automatic, with Undo.</span>
+        <ul class="rule-list">
+        {% for key, (label, note) in ask_rules.items() %}
+          <li><fieldset class="ask-rule"><legend><span class="t">{{ label }}</span>{% if note %}<span class="m">{{ note }}</span>{% endif %}</legend>
+            <span class="seg"><label><input type="radio" name="ask_{{ key }}" value="ask"{% if s.ask[key] %} checked{% endif %}>Ask me</label><label><input type="radio" name="ask_{{ key }}" value="auto"{% if not s.ask[key] %} checked{% endif %}>Automatic</label></span></fieldset></li>
+        {% endfor %}
+        </ul>
+        {{ row_foot() }}
+      </div>
+    </details></li>
+    <li><details class="row-open" id="penalties">
+      <summary class="set-row"><span class="body"><span class="name">Scheduling penalties <span class="badge">Advanced</span></span><span class="value">{{ rule_values.penalties }}</span></span><span class="end"><i class="i i-chevron-right" aria-hidden="true"></i></span></summary>
+      <div class="row-body table-wrap">
+        <p class="hint">Penalties tell the scheduler how much to avoid something. The defaults suit most athletes.</p>
+        <table class="table rule-table">
+          <tbody>
+          {% for key, label in penalty_fields.items() %}
+            <tr><td><label for="pen-{{ key }}">{{ label }}</label></td><td class="num"><input class="input" id="pen-{{ key }}" type="number" min="0" max="50" name="pen_{{ key }}" value="{{ s.penalties[key] }}"></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {{ row_foot(reset=true) }}
+      </div>
+    </details></li>
+    <li><details class="row-open" id="weather-limits">
+      <summary class="set-row"><span class="body"><span class="name">Weather limits</span><span class="value">{{ rule_values.weather }}</span></span><span class="end"><i class="i i-chevron-right" aria-hidden="true"></i></span></summary>
+      <div class="row-body table-wrap">
+        <p class="hint">Penalties apply to outdoor runs and rides in the hours of the forecast that cross them, and count half more than 3 days ahead.</p>
+        <table class="table rule-table">
+          <tbody>
+          {% for key, label in weather_fields.items() %}
+            <tr><td><label for="wx-{{ key }}">{{ label }}</label></td><td class="num"><input class="input" id="wx-{{ key }}" type="number" step="any" name="wx_{{ key }}" value="{{ weather_value(key) }}"></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {{ row_foot() }}
+      </div>
+    </details></li>
+    <li><details class="row-open" id="adapt">
+      <summary class="set-row"><span class="body"><span class="name">When the plan adapts</span><span class="value">Missed key sessions, readiness, fatigue, ramp, fuelling</span></span><span class="end"><i class="i i-chevron-right" aria-hidden="true"></i></span></summary>
+      <div class="row-body table-wrap">
+        <p class="hint">After each sync the plan adapts to missed sessions, readiness, fatigue, a fast ramp and under-fuelling. Every change shows on the week page with its reason and Undo.</p>
+        <table class="table rule-table">
+          <tbody>
+          {% for key, label in adapt_fields.items() %}
+            <tr><td><label for="ad-{{ key }}">{{ label }}</label></td><td class="num"><input class="input" id="ad-{{ key }}" type="number" step="any" name="ad_{{ key }}" value="{{ "%g"|format(s.adaptation[key]) }}"></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {{ row_foot() }}
+      </div>
+    </details></li>
+    <li><details class="row-open" id="planner-details">
+      <summary class="set-row"><span class="body"><span class="name">Planner details</span><span class="value">{{ "On: why each session is where it is" if s.show_planner_details else "Off" }}</span></span><span class="end"><i class="i i-chevron-right" aria-hidden="true"></i></span></summary>
+      <div class="row-body field"><input type="hidden" name="show_planner_details_shown" value="1">
+        <label class="switch-row"><span>Show planner details</span><input class="switch" type="checkbox" role="switch" name="show_planner_details"{% if s.show_planner_details %} checked{% endif %}></label>
+        <span class="hint">{% if s.show_planner_details %}The Week page's week menu opens why the planner put each session where it did and what else it weighed. Each week's details are kept from its next re-plan.{% else %}Off: the planner doesn't keep why it chose each place.{% endif %}</span>
+        {{ row_foot() }}
+      </div>
+    </details></li>
+  </ul>
+</section>

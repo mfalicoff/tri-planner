@@ -434,15 +434,15 @@ def a_ride(store, today=TODAY):
 
 def test_settings_connects_intervals_and_shows_the_last_send(tmp_path, fake):
     with app_client(tmp_path, fake) as c:
-        html = c.get("/settings").text
+        html = c.get("/settings/connections/watch").text
         assert "Send workouts to Garmin" in html and 'value="fit" checked' in html
         r = c.post("/settings/watch", data={"how": "intervals", "key": ""}, follow_redirects=False)
         assert "watch_error" in r.headers["location"]
         assert "Paste your intervals.icu API key first" in c.get(r.headers["location"]).text
         r = c.post("/settings/watch", data={"how": "intervals", "key": KEY}, follow_redirects=False)
-        assert r.headers["location"] == "/settings?watch_saved=true#watch"
+        assert r.headers["location"] == "/settings/connections/watch?watch_saved=true"
         c.post("/settings/jobs/send-workouts/run")
-        html = c.get("/settings").text
+        html = c.get("/settings/connections/watch").text
         assert KEY not in html and f'<span class="code">{KEY[-4:]}</span>' in html
         assert 'value="intervals" checked' in html and "Working" in html
         fake.key = "anotherMadeUpKey0000"  # the key was revoked on intervals.icu
@@ -450,14 +450,14 @@ def test_settings_connects_intervals_and_shows_the_last_send(tmp_path, fake):
         row = next(iter(sw.sent(store).values()))
         sw.save_sent(store, sw._replace(row, fingerprint="changed"))
         c.post("/settings/jobs/send-workouts/run")
-        html = c.get("/settings").text
+        html = c.get("/settings/connections/watch").text
         assert "Failing" in html and '<div class="error-detail">intervals.icu refused the API key.' in html
         assert "StopSending" not in html
         # The changed workout wasn't sent, so the last send doesn't claim it.
         assert "sent; intervals.icu refused the API key · " in html
         fake.key = KEY
         c.post("/settings/jobs/send-workouts/run")
-        html = c.get("/settings").text
+        html = c.get("/settings/connections/watch").text
         n = len(fake.events)
         assert n and f": {n} workout" in html and "Last send" in html
         # Back to FIT files only: the key stays saved, nothing more is sent.
@@ -589,7 +589,7 @@ def test_disconnect_intervals_forgets_the_key_and_removes_what_was_sent(tmp_path
         c.post("/settings/watch", data={"how": "intervals", "key": KEY})
         c.post("/settings/jobs/send-workouts/run")
         n = len(fake.events)
-        assert 'action="/settings/watch/disconnect"' in c.get("/settings").text
+        assert 'action="/settings/watch/disconnect"' in c.get("/settings/connections/watch").text
         r = c.post("/settings/watch/disconnect", follow_redirects=False)
         html = c.get(r.headers["location"]).text
         assert fake.events == {} and sw.sent(store) == {}
@@ -598,7 +598,7 @@ def test_disconnect_intervals_forgets_the_key_and_removes_what_was_sent(tmp_path
         assert "intervals.icu disconnected: the key is forgotten and nothing more is sent." in html
         assert f"The {n} workouts sent to intervals.icu were removed" in html
         assert 'action="/settings/watch/disconnect"' not in html and "Saved key ends in" not in html
-        assert "Stopped: not connected" in html
+        assert "stopped: not connected" in c.get("/settings/connections").text
         assert store.job_run(sw.JOB) is not None  # the sync history stays
     assert KEY not in caplog.text and KEY not in html
 

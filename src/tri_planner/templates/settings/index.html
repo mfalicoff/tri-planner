@@ -1,0 +1,32 @@
+{# Settings: an index of four groups, each row with its current value and opening its own page
+   (docs/design/screens/navigation.html, settings-index). #}
+{% extends "settings/_layout.html" %}
+{% from "settings/_badge.html" import badge %}
+{% block title %}Settings · Tri Planner{% endblock %}
+{% block head %}
+{% include "_sync_failing.html" %}
+<div class="page-head">
+  <div>
+    <h1>Settings</h1>
+    <p>Changing a setting re-plans the weeks not done yet. Finished weeks stay as they were.</p>
+  </div>
+</div>
+{% endblock %}
+{% block settings %}
+{% if saved %}<p class="notice good" role="status">{{ saved }}</p>{% endif %}
+<div class="groups" data-anchors='{{ anchors|tojson }}'>
+  {% for g in groups %}
+  <section aria-labelledby="g-{{ g.key }}">
+    <h2 class="group-head" id="g-{{ g.key }}">{{ g.label }}</h2>
+    <ul class="card flush set-rows">
+      {% for r in g.rows %}
+      <li><a class="set-row" href="{{ r.page.path }}"><span class="tile{% if r.page.tile %} {{ r.page.tile }} c{% endif %}"><i class="i {{ r.page.icon }}" aria-hidden="true"></i></span><span class="body"><span class="name">{{ r.page.row_title }}</span><span class="value">{{ r.value }}</span>{{ badge(r.badge) }}</span><span class="end"><i class="i i-chevron-right" aria-hidden="true"></i></span></a></li>
+      {% endfor %}
+      {% if g.key == "app" %}
+      <li><form method="post" action="/sign-out"><button class="set-row quiet"><span class="tile"><i class="i i-lock" aria-hidden="true"></i></span><span class="body"><span class="name">Sign out</span></span></button></form></li>
+      {% endif %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

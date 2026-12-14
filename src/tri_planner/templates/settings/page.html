@@ -1,0 +1,34 @@
+{# One Settings section on its own page (docs/design/screens/navigation.html, settings-page): back to Settings, the
+   section alone in the settings form, and its Save, sticky above the tabs on a phone and at the section's end on a
+   desktop. The section's fields are in settings/_<slug>.html; settings/_<slug>_after.html holds what isn't part of
+   the form (the Rules page's data and setup rows). A rejected save refills this form (`form_refill`). #}
+{% extends "settings/_layout.html" %}
+{% block title %}{{ page.title }} · Settings · Tri Planner{% endblock %}
+{% block more_scripts %}{% for src in scripts %}<script src="/static/{{ src }}" defer></script>{% endfor %}<script src="/static/save-progress.js" defer></script>{% endblock %}
+{% block head %}{% endblock %}
+{% block settings %}
+<a class="back" href="/settings"><i class="i i-chevron-left" aria-hidden="true"></i>Settings</a>
+{% set saved_text = new_season if new_season else ("Saved. The remaining weeks were re-solved." if replanned else "Saved. Nothing you changed moves a session, so the weeks stay as they were.") %}
+<section class="set" id="{{ page.section }}" aria-labelledby="page-h">
+  <div class="sub-head">
+    <h1 id="page-h">{{ page.title }}</h1>
+    <p>{{ page.lead }}</p>
+  </div>
+  {% if error %}<p class="notice bad" role="alert" id="not-saved">Not saved: {{ error }}</p>{% endif %}
+  {% if saved and not bar %}<p class="notice good" role="status">{{ saved_text }}</p>{% endif %}
+  <form method="post" action="/settings" class="settings" id="settings-form">
+    <input type="hidden" name="page" value="{{ page.slug }}">
+    <div class="stack">
+      {% if page.week_note %}<div class="banner banner-info"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><p>This is your usual week. To change one week only, use a day's … menu on the <a href="/week">Week page</a>.</p></div></div>{% endif %}
+      {% include "settings/_" ~ page.slug ~ ".html" %}
+    </div>
+    {% if bar %}
+    <div class="save-bar">
+      {% if saved %}<p class="saved-note" role="status" id="saved"><i class="i i-check" aria-hidden="true"></i>{{ saved_text }}</p>{% else %}<p>Saving re-plans the weeks not done yet.</p>{% endif %}
+      <button class="btn btn-primary" name="section" value="{{ page.section }}" aria-label="Save {{ page.title }}">Save</button>
+    </div>
+    {% endif %}
+  </form>
+  {% include "settings/_" ~ page.slug ~ "_after.html" ignore missing %}
+</section>
+{% endblock %}

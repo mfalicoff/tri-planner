@@ -363,19 +363,22 @@ def test_the_feed_says_when_a_calendar_last_fetched_it(client):
 
 
 def test_settings_shows_the_calendar_off_then_the_link(client):
-    page = client.get("/settings").text
-    assert 'href="#calendar"' in page and 'id="calendar"' in page
+    assert 'href="/settings/connections/calendar"' in client.get("/settings/connections").text
+    page = client.get("/settings/connections/calendar").text
+    assert 'id="calendar"' in page
     assert "Turn on calendar link" in page and "/cal/" not in page
     assert "Calendar apps that fetch from the internet, like Google Calendar, can't reach it." in page
     token = turn_on(client)
-    r = client.get("/settings")
+    r = client.get("/settings/connections/calendar")
     assert r.headers["cache-control"] == "no-store"
     link = f"webcal://testserver/cal/{token}.ics"
     assert f'id="calendar-link">{link}<' in r.text and f'href="{link}"' in r.text
     assert "Regenerate link" in r.text and "Turn off" in r.text
     assert 'name="private_only" data-autosubmit checked' in r.text
     fetch(client, token)
-    assert "Last fetched by a calendar today 8:00 · "  # noon UTC in New York in client.get("/settings").text
+    assert (
+        "Last fetched by a calendar today 8:00 · "
+    )  # noon UTC in New York in client.get("/settings/connections/calendar").text
 
 
 def test_regenerate_asks_first(client):
@@ -385,7 +388,7 @@ def test_regenerate_asks_first(client):
     assert "Regenerate the calendar link?" in page and "stops working at once" in page
     assert old not in page
     r = client.post("/settings/calendar/regenerate", follow_redirects=False)
-    assert r.headers["location"] == "/settings#calendar"
+    assert r.headers["location"] == "/settings/connections/calendar"
     new = cf.token(client.app.state.store, box())
     assert new != old and fetch(client, old).status_code == 404
 

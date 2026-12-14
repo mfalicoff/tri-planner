@@ -310,7 +310,7 @@ def test_settings_offer_the_synced_test_results_and_use_them(tmp_path):
         results = latest(store, season(store.settings()), today)
         assert results is not None and results.values() == {"ftp_w": 256} and results.week.number == 8
 
-        page = client.get("/settings").text
+        page = client.get("/settings/thresholds").text
         assert "Week 8's tests" in page and "FTP 256 W" in page and "Use these" in page
         r = client.post("/settings/thresholds/tests", follow_redirects=False)
         assert r.status_code == 303
@@ -318,7 +318,7 @@ def test_settings_offer_the_synced_test_results_and_use_them(tmp_path):
         assert s.ftp_w == 256 and s.thresholds_updated == today
         assert [(r.day, r.ftp_w) for r in s.threshold_history] == [(date(2026, 12, 18), 245), (today, 256)]
         # Used: no longer offered.
-        assert "Use these" not in client.get("/settings").text
+        assert "Use these" not in client.get("/settings/thresholds").text
 
 
 def _build_sessions(settings: Settings):

@@ -195,7 +195,7 @@ def test_the_week_page_shows_the_switch_and_undo_restores_the_session(client):
 
 def test_settings_saves_a_fixed_program(client):
     store = client.app.state.store
-    page = client.get("/settings").text
+    page = client.get("/settings/strength").text
     assert 'name="strength_fixed"' in page and "My program is fixed" in page
     assert not store.settings().strength_fixed
     form = {**_settings_form(client), "strength_fixed_shown": "1", "strength_fixed": "on"}

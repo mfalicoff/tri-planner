@@ -380,12 +380,13 @@ def test_the_page_is_in_the_navigation(client):
 def test_body_fat_and_the_sweat_test_are_saved_in_settings(client):
     form = _settings_form(client)
     form.update(body_fat="14.5", sweat_before="74.2", sweat_after="73.4", sweat_drunk="400", sweat_minutes="75")
+    form["section"] = "location"  # Save on Location and units
     r = client.post("/settings", data=form)
     assert r.status_code == 200 and "Saved." in r.text
     s = client.app.state.store.settings()
     assert s.body_fat_percent == 14.5
     assert s.sweat_test == SweatTest(before_kg=74.2, after_kg=73.4, drunk_ml=400, minutes=75)
-    assert "about 1.0 L an hour now" in client.get("/settings").text
+    assert "about 1.0 L an hour now" in client.get("/settings/location").text
     form.update(body_fat="", sweat_before="", sweat_after="", sweat_drunk="", sweat_minutes="")
     client.post("/settings", data=form)
     s = client.app.state.store.settings()
@@ -478,7 +479,7 @@ def test_stale_intake_doesnt_act_and_the_page_asks_for_an_import(client):
     assert "You ate well under" not in text
     assert "No intake logged since Feb 8" in text
     assert "Upload a new MacroFactor export to bring it up to date." in text
-    assert 'href="/settings#macrofactor"' in text
+    assert 'href="/settings/connections/macrofactor"' in text
 
 
 def test_stale_apple_health_points_to_its_sources(client):
@@ -486,7 +487,7 @@ def test_stale_apple_health_points_to_its_sources(client):
     add_days(store, "health-auto-export", _export_ending(TODAY - timedelta(days=5), under_days=0))
     text = client.get("/nutrition").text
     assert "No intake logged since Feb 11" in text and "Check that Health Auto Export is still sending" in text
-    assert 'href="/settings#sources"' in text
+    assert 'href="/settings/connections"' in text
 
 
 def test_the_carbohydrate_card_and_the_daily_table_agree_on_a_target(client):

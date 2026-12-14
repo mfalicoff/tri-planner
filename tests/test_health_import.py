@@ -223,7 +223,10 @@ def test_other_api_paths_still_need_a_session(client):
 
 def test_settings_shows_url_and_creates_a_token_shown_once(client):
     sign_in(client)
-    page = client.get("/settings", headers={"x-forwarded-proto": "https", "x-forwarded-host": "tri.example.net"})
+    page = client.get(
+        "/settings/connections/apple-health",
+        headers={"x-forwarded-proto": "https", "x-forwarded-host": "tri.example.net"},
+    )
     assert "Apple Health, through Health Auto Export" in page.text
     assert "https://tri.example.net/api/health" in page.text
     assert "Create token" in page.text and "Receiving" not in page.text
@@ -234,13 +237,13 @@ def test_settings_shows_url_and_creates_a_token_shown_once(client):
     token = r.text.split('id="health-token">')[1].split("<")[0]
     assert token.endswith(status.last4) and hi.check_token(client.app.state.store, token)
 
-    again = client.get("/settings").text
+    again = client.get("/settings/connections/apple-health").text
     assert token not in again
     assert f"••••••••••••{status.last4}" in again and "New token" in again
     assert "No data yet" in again
 
     post(client, FULL_DAY, token)
-    again = client.get("/settings").text
+    again = client.get("/settings/connections/apple-health").text
     assert "Receiving" in again and "Last data " in again
 
 
@@ -352,12 +355,16 @@ def form_id(page: str) -> str:
 def test_a_double_click_makes_one_token_and_shows_the_one_in_force(client):
     sign_in(client)
     store = client.app.state.store
-    request = form_id(client.get("/settings").text)
+    request = form_id(client.get("/settings/connections/apple-health").text)
     first = client.post("/settings/health/token", data={"request": request}, follow_redirects=False)
     second = client.post("/settings/health/token", data={"request": request}, follow_redirects=False)
     # Post/redirect/get: both land on the same GET, and the URL never carries the token.
     assert first.status_code == second.status_code == 303
-    assert first.headers["location"] == second.headers["location"] == f"/settings?health_token={request}#health"
+    assert (
+        first.headers["location"]
+        == second.headers["location"]
+        == f"/settings/connections/apple-health?health_token={request}"
+    )
     page = client.get(second.headers["location"])
     assert page.headers["cache-control"] == "no-store"
     token = token_on(page.text)

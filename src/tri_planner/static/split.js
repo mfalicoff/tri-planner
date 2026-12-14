@@ -1,5 +1,5 @@
-// Settings, Hours and sports and Strength: the Weaker sports chips (None or any of the sports),
-// the split they suggest before saving, and the strength stepper. The server works out the
+// Settings, Hours and sports: the Weaker sports chips (None or any of the sports), and
+// the split they suggest before saving. The server works out the
 // split (GET /api/split), so the rule lives in one place.
 (() => {
   const form = document.querySelector("form.settings");
@@ -65,16 +65,4 @@
   form.addEventListener("change", (event) => {
     if (raceFields.includes(event.target.name)) suggest();
   });
-
-  // The steppers: strength sessions, and the most sessions in a day.
-  for (const stepper of document.querySelectorAll(".stepper")) {
-    const input = stepper.querySelector("input");
-    if (!input) continue;
-    for (const button of stepper.querySelectorAll("button[data-step]")) {
-      button.addEventListener("click", () => {
-        const value = Number(input.value || 0) + Number(button.dataset.step);
-        input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), value)));
-      });
-    }
-  }
 })();
