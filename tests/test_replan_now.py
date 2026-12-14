@@ -119,7 +119,7 @@ def test_a_resolve_puts_nothing_new_before_now_and_keeps_what_already_started(tm
 def test_now_closes_today_only_in_the_week_under_way():
     week = week_for(commuter(), MONDAY)
     assert opens_at(week, MONDAY, SIX_PM) == 18 * 60
-    assert opens_at(week, MONDAY, datetime.combine(MONDAY, time(18, 1), tzinfo=UTC)) == 18 * 60 + 5
+    assert opens_at(week, MONDAY, datetime.combine(MONDAY, time(18, 1), tzinfo=UTC)) == 18 * 60 + 15
     # Without a clock, a clock on another day, or a week that hasn't started: the whole of today is open.
     assert opens_at(week, MONDAY, None) == 0
     assert opens_at(week, MONDAY + timedelta(days=1), SIX_PM) == 0

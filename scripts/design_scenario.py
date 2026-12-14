@@ -689,19 +689,21 @@ def key_week_3() -> Schedule:
 
 
 class _OneWorker(cp_model.CpSolver):
+    seed = 0
+
     def solve(self, model, *args, **kwargs):
         self.parameters.num_workers = 1
-        self.parameters.random_seed = 0
+        self.parameters.random_seed = self.seed
         self.parameters.max_time_in_seconds = 120
         return super().solve(model, *args, **kwargs)
 
 
 @contextmanager
-def _one_worker():
+def _one_worker(seed: int = 0):
     """The scheduler solves with `_OneWorker` inside: one worker and a fixed seed, so a week with equally good
-    placements gets the same one every run, whatever the machine's load."""
+    placements gets the same one every run, whatever the machine's load. The seed picks which of them."""
     original = scheduler.cp_model.CpSolver
-    scheduler.cp_model.CpSolver = _OneWorker
+    scheduler.cp_model.CpSolver = type("_Seeded", (_OneWorker,), {"seed": seed})
     try:
         yield
     finally:
@@ -1533,7 +1535,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         from tri_planner import draft
 
         week = next(w for w in season(store.settings()) if w.start == WEEK_13)
-        with _one_worker():
+        # Seed 3: of the equally good re-plans on the quarter hour, the one closest to the week the mockup drew.
+        with _one_worker(3):
             draft.move(store, week, today, "s:bike-2", 6, "Evening", 0)
     if variant in COMMUTE_VARIANTS:
         # Set last, so the weeks before 13 and their history stay as the other mockups draw them.

@@ -341,8 +341,8 @@ def test_week_page_refuses_a_move_into_a_past_day_and_discards(client):
 
 def test_opens_at_is_now_rounded_up_on_today_and_zero_otherwise(store, week):
     assert drafts.opens_at(week, TODAY, datetime(2027, 1, 6, 19, 30)) == 19 * 60 + 30
-    assert drafts.opens_at(week, TODAY, datetime(2027, 1, 6, 19, 31)) == 19 * 60 + 35
-    assert drafts.opens_at(week, TODAY, datetime(2027, 1, 6, 19, 30, 1)) == 19 * 60 + 35
+    assert drafts.opens_at(week, TODAY, datetime(2027, 1, 6, 19, 31)) == 19 * 60 + 45
+    assert drafts.opens_at(week, TODAY, datetime(2027, 1, 6, 19, 30, 1)) == 19 * 60 + 45
     # A week that hasn't started, a clock on another day, no clock.
     assert drafts.opens_at(week, week.start - timedelta(days=1), datetime(2027, 1, 3, 19, 30)) == 0
     assert drafts.opens_at(week, TODAY, datetime(2027, 1, 5, 19, 30)) == 0

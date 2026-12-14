@@ -91,15 +91,15 @@ def test_a_swim_then_a_run_from_home_leaves_the_trip_home():
 
 
 def test_two_places_take_both_trips_and_one_building_only_the_changeover():
-    # A swim and strength in 2 h 10: 15 there, 45, the changeover, 45 and 15 home fit in one building; through home
-    # they take 2 h 40, so one of them doesn't fit.
-    windows = monday_only("6:00", "8:10")
+    # A swim and strength in 2 h 15: 15 there, 45, the changeover to the quarter hour, 45 and 15 home fit in one
+    # building; through home they take 2 h 45, so one of them doesn't fit.
+    windows = monday_only("6:00", "8:15")
     apart_places = athlete(pool=15, gym=15)
     assert len(week_of(apart_places, windows, swim(), strength(45)).placements) == 1
     one_building = apart_places.model_copy(update={"same_building": [(Facility.POOL, Facility.GYM)]})
     placed = by_id(week_of(one_building, windows, swim(), strength(45)))
     assert set(placed) == {"swim-1", "strength-1"}
-    assert apart(placed["swim-1"], placed["strength-1"]) == one_building.changeover_minutes
+    assert one_building.changeover_minutes <= apart(placed["swim-1"], placed["strength-1"]) < 15 + 15
 
 
 def test_a_window_too_short_for_the_trips_leaves_the_session_out():
@@ -184,10 +184,10 @@ def test_dragging_strength_next_to_a_run_leaves_the_trip_and_a_refused_window_sa
     gap = s.changeover_minutes
     roomy = Window(name="Morning", start=time(6), end=time(9))
     found = draft.slots(s, schedule, thing, 0, roomy, gap)
-    # Before the run: 15 min to the gym after 6:00, and the run waits for the trip home and the changeover. After
-    # it: 6:40, the changeover and 15 min to the gym.
-    assert [(sl.start, sl.end) for sl in found] == [(time(6, 15), time(7, 15)), (time(7, 5), time(8, 5))]
-    assert "moves to 7:40" in found[0].shifts
+    # Before the run: 15 min to the gym after 6:00, and the run waits for the trip home and the changeover, to the
+    # quarter hour. After it: 6:40, the changeover and 15 min to the gym, then the quarter hour.
+    assert [(sl.start, sl.end) for sl in found] == [(time(6, 15), time(7, 15)), (time(7, 15), time(8, 15))]
+    assert "moves to 7:45" in found[0].shifts
     windows = monday_only("6:00", "8:00")
     windows[2] = [Window(name="Morning", start=time(6), end=time(9))]
     targets = draft.targets(s, schedule, windows, thing, 0, gap)

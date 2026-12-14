@@ -41,6 +41,7 @@ from .planner import (
     opens_at as opens_at,  # the draft targets and the solve share it
 )
 from .scheduler import (
+    GRID,
     LATE,
     FixedEvent,
     FixedKind,
@@ -350,6 +351,11 @@ def slots(
             else:
                 at = placement_place(settings, item) if not item.legs else None
                 st = max(after(at), minute_of(item.start)) if j > k else minute_of(item.start)
+                if st != minute_of(item.start):
+                    # Pushed on, it goes to the quarter hour after, as the re-plan puts it, where that fits.
+                    quarter = -(-st // GRID) * GRID
+                    if quarter + item.minutes + settings.travel_to(at) <= hi:
+                        st = quarter
                 if st + item.minutes + (settings.travel_to(at) if j > k else 0) > hi:
                     return None
                 if st != minute_of(item.start):
