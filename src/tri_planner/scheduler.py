@@ -22,7 +22,7 @@ from enum import StrEnum
 from ortools.sat.python import cp_model
 
 from .daylight import dark, sun_times
-from .plan import Session, Sport
+from .plan import ALL_MUSCLES, Session, Sport
 from .races import BODY_WEIGHT, shortest
 from .settings import (
     COUNTS_AS,
@@ -213,6 +213,9 @@ class DayBefore:
 
     hard: bool = False
     strength: bool = False
+    # The muscle groups Sunday's strength worked (`Session.muscles`); empty with strength saved before they were
+    # kept, which counts as every group.
+    strength_muscles: tuple[str, ...] = ()
     # A hard other activity: a key session on Monday costs a penalty.
     hard_activity: bool = False
     # Leg strength or a leg-loading activity: no long session on Monday.
@@ -228,7 +231,15 @@ class DayBefore:
         d = dict(d)
         if "game" in d:  # saved before other activities
             d["hard_activity"] = d.pop("game")
+        d["strength_muscles"] = tuple(d.get("strength_muscles") or ())
         return cls(**d)
+
+    @property
+    def muscles(self) -> frozenset[str]:
+        """The muscle groups Sunday's strength worked: none without strength, every group when not known."""
+        if not self.strength:
+            return frozenset()
+        return frozenset(self.strength_muscles) or ALL_MUSCLES
 
 
 @dataclass(frozen=True)
@@ -420,6 +431,9 @@ class Schedule:
     # Long sessions dropped because an other activity left no day for them (`blocked_by`): the activity's day and
     # start ("5@06:00"), by session id. The week says so and offers to skip that activity this week.
     blocked_by: dict[str, str] = field(default_factory=dict)
+    # Why each other dropped session fit no day (`drop_reasons`): the rule or place that kept it off each day, by
+    # session id.
+    drop_reasons: dict[str, str] = field(default_factory=dict)
 
     def on(self, day: int) -> list[Placement | FixedEvent]:
         """Everything on a day, in time order."""
@@ -1439,8 +1453,9 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
 
     before = req.before or DayBefore()
     if before.strength and req.first_open_day == 0:
-        # Once Monday is past, what happened there stays, whatever last Sunday became.
-        model.add(strength[0] == 0)
+        # No strength on Monday that works a muscle group Sunday's did. Once Monday is past, what happened there
+        # stays, whatever last Sunday became.
+        model.add(on_day(0, lambda o: bool(o.session.muscles & before.muscles)) == 0)
     if before.hard:
         objective.append(pen.hard_back_to_back * hard_day[0])
     if before.hard_activity:
@@ -1454,7 +1469,20 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         model.add(open_long(0) == 0)
 
     for day in range(6):
-        model.add(strength[day] + strength[day + 1] <= 1)
+        # Strength on two days running works different muscles (upper body one day, the legs the other): no muscle
+        # group two days running (MAZ-471, docs/training-science.md).
+        for group in ALL_MUSCLES:
+            model.add(
+                on_day(day, lambda o, g=group: g in o.session.muscles)
+                + on_day(day + 1, lambda o, g=group: g in o.session.muscles)
+                <= 1
+            )
+        # Leg strength never the day before a bike or run test: the test needs fresh legs.
+        legs_before_test = on_day(
+            day, lambda o: o.session.sport is Sport.STRENGTH and o.session.legs and o.session.id not in req.locked
+        )
+        leg_tests = on_day(day + 1, lambda o: leg_test(o.session) and o.session.id not in req.locked)
+        model.add(legs_before_test + leg_tests <= 1)
         if req.runs_apart:
             # A run that can still move never comes the day before or after another run.
             for i in by_day.get(day, []) + by_day.get(day + 1, []):
@@ -1568,6 +1596,7 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
     )
     schedule.test_drops = _test_drops(req, options, schedule)
     schedule.blocked_by = blocked_by(req, schedule)
+    schedule.drop_reasons = drop_reasons(settings, req, schedule)
     schedule.tradeoffs = explain(settings, schedule, elsewhere=req.elsewhere, kept=set(req.kept))
     schedule.not_kept = not_kept(settings, req, schedule)
     return schedule
@@ -1687,16 +1716,20 @@ def _test_day_strength(req, model, options, x, by_day) -> None:
 
 def _test_drops(req: ScheduleRequest, options: list[_Option], schedule: Schedule) -> dict[str, int]:
     """The strength sessions dropped because of a test's day (`_test_day_strength`): it had a place on that day,
-    loads the test's muscles, and no other strength session that day or next to it kept it off (one a day, never
-    on days that follow each other). The test's day, by session id."""
+    loads the test's muscles, and no other strength session that day, or next to it working the same muscles, kept it
+    off (one a day, no muscle group two days running). The test's day, by session id."""
     out: dict[str, int] = {}
     tests = [p for p in schedule.placements if p.session.test]
-    lifts = {p.day for p in schedule.placements if p.session.sport is Sport.STRENGTH}
+    lifts = [p for p in schedule.placements if p.session.sport is Sport.STRENGTH]
     for s in schedule.dropped:
         if s.sport is not Sport.STRENGTH or s.id in req.as_planned:
             continue
         days = {o.day for o in options if o.session.id == s.id and not o.session.switched_from}
-        days = {d for d in days if not {d - 1, d, d + 1} & lifts}
+        days = {
+            d
+            for d in days
+            if not any(p.day == d or (abs(p.day - d) == 1 and p.session.muscles & s.muscles) for p in lifts)
+        }
         test = next((p for p in tests if p.day in days and loads_test(s, p.session)), None)
         if test is not None:
             out[s.id] = test.day
@@ -1708,10 +1741,10 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
 
     Hard: a threshold test never comes after leg strength or a long session the same day; it goes first, or on
     another day. Soft (`test_not_fresh`): a test after a hard activity earlier the same day; a bike or run test the
-    day after leg strength, a long session or a hard or leg-loading activity, or after a leg-loading one earlier the
-    same day (the swim test needs the arms more than the legs); a swim test the day after strength that loads the
-    arms, shoulders and back. What comes later the same day doesn't tire the legs the test uses. Soft
-    (`test_day_full`): a test on a full day, with two other things (sessions or activities). Soft
+    day after leg strength (hard too: `solve`), a long session or a hard or leg-loading activity, or after a
+    leg-loading one earlier the same day (the swim test needs the arms more than the legs); a swim test the day after
+    strength that loads the arms, shoulders and back. What comes later the same day doesn't tire the legs the test
+    uses. Soft (`test_day_full`): a test on a full day, with two other things (sessions or activities). Soft
     (`key_after_strength`): a key interval session after leg strength the same day. Sessions already done, or kept
     where they were, don't bind each other.
     """
@@ -2014,6 +2047,11 @@ def closed(
     hours = settings.facilities.get(place)
     ranges = hours.on(day) if hours is not None else []
     word = FACILITY_NAMES[place]
+    trip = settings.travel_to(place)
+    if trip and any(r.overlap(window.span) for r in ranges):
+        # Open in the window, but not long enough for the trip there, the session and the trip home.
+        hours = ", ".join(str(r) for r in ranges)
+        return f"the {word} is open {hours} and {trip} min away, too short a time there in the {window.name.lower()}"
     before = [r for r in ranges if r.end <= window.start]
     if before and not any(r.start >= window.end for r in ranges):
         return f"the {word} closes at {format_clock(max(r.end for r in before))}"
@@ -2038,6 +2076,50 @@ def _room(settings: Settings, req: ScheduleRequest, session: Session, pin: Pin, 
                 if not any(_overlaps((st, st + minutes + gap), b) for b in busy):
                     return None
     return f"the {w.name.lower()} window ({w}) has no room for {session.minutes} minutes"
+
+
+def drop_reasons(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dict[str, str]:
+    """Why each dropped session fit no day of the week: for each open day, the hard rule or place that kept it off
+    (one session of a sport a day, strength next to strength that works the same muscles, leg strength the day before
+    a long session or a test, the gym's hours and the trip there, no room in the windows), as one line naming each
+    rule once with its days: "Mon and Wed: strength is already on that day; Sat: …". The sessions dropped for a
+    test's day or an other activity have their own lines (`test_drops`, `blocked_by`)."""
+    windows = req.windows or settings.routine.week()
+    out: dict[str, str] = {}
+    for s in schedule.dropped:
+        if s.id in schedule.test_drops or s.id in schedule.blocked_by:
+            continue
+        reasons: dict[str, list[int]] = {}
+        for day in range(req.first_open_day, 7):
+            reasons.setdefault(_day_reason(settings, req, schedule, s, day, windows[day]), []).append(day)
+        if reasons:
+            out[s.id] = "; ".join(f"{_and([DAY_NAMES[d] for d in days])}: {why}" for why, days in reasons.items())
+    return out
+
+
+def _day_reason(
+    settings: Settings, req: ScheduleRequest, schedule: Schedule, s: Session, day: int, windows: list[Window]
+) -> str:
+    """The hard rule or place that keeps a dropped session off ``day`` in the solved week (`drop_reasons`)."""
+    name = DAY_FULL[day]
+    if any(f.day == day and f.kind is FixedKind.RACE for f in req.fixed):
+        return "race day"
+    others = [p for p in schedule.placements if p.session.id != s.id]
+    on_day = [p for p in others if p.day == day]
+    if reason := day_conflict(settings, s, day, on_day, [f for f in req.fixed if f.day == day]):
+        # Without the day's name, so days with the same reason read as one: "strength is already on that day".
+        return reason.replace(f"on {name}", "on that day").replace(f"{name} already", "that day already")
+    if reason := across_days(s, day, others, req.fixed, req.before):
+        return reason
+    if not windows:
+        return "no training window"
+    found = []
+    for w in windows:
+        reason = _room(settings, req, s, Pin(day, w.name, w.start), on_day)
+        if reason is None:
+            return "the rest of the week couldn't be planned around it without breaking a rule"
+        found.append(reason)
+    return found[0]
 
 
 def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, session: Session, pin: Pin) -> str:
@@ -2086,9 +2168,9 @@ def across_days(
     session: Session, day: int, others: list[Placement], fixed: list[FixedEvent], before: DayBefore | None
 ) -> str | None:
     """The hard rule across days a session would break on ``day`` next to ``others`` (the week's other placements),
-    the week's ``fixed`` events and the last day of the week ``before``: strength days don't follow each other, leg
-    strength doesn't go the day before a long session, and a long session doesn't follow leg strength or a day that
-    loads the legs. None when it fits."""
+    the week's ``fixed`` events and the last day of the week ``before``: strength doesn't go next to strength that
+    works the same muscles, leg strength doesn't go the day before a long session or a bike or run test, and a long
+    session doesn't follow leg strength or a day that loads the legs. None when it fits."""
     before = before or DayBefore()
 
     def placed(d: int, pred) -> Placement | None:
@@ -2096,12 +2178,22 @@ def across_days(
 
     if session.sport is Sport.STRENGTH:
         for d in (day - 1, day + 1):
-            if 0 <= d < 7 and placed(d, lambda s: s.sport is Sport.STRENGTH):
-                return f"strength is on {DAY_FULL[d]} too, and strength days don't follow each other"
-        if day == 0 and before.strength:
-            return "strength was on Sunday, and strength days don't follow each other"
+            if 0 <= d < 7 and (other := placed(d, lambda s: bool(s.muscles & session.muscles))):
+                return (
+                    f"{other.session.name} on {DAY_FULL[d]} works the same muscles, and strength doesn't go on the"
+                    " day next to strength that works the same muscles"
+                )
+        if day == 0 and session.muscles & before.muscles:
+            return (
+                "strength on Sunday worked the same muscles, and strength doesn't go on the day next to strength that"
+                " works the same muscles"
+            )
         if session.legs and day < 6 and (long := placed(day + 1, lambda s: s.long)):
             return f"{long.session.name} is the next day, and leg strength doesn't go the day before a long session"
+        if session.legs and day < 6 and (test := placed(day + 1, leg_test)):
+            return f"{test.session.name} is the next day, and leg strength doesn't go the day before a bike or run test"
+    if leg_test(session) and day > 0 and (legs := placed(day - 1, lambda s: s.sport is Sport.STRENGTH and s.legs)):
+        return f"{legs.session.name} is the day before, and a bike or run test doesn't follow leg strength"
     if session.long:
         if day > 0 and (legs := placed(day - 1, lambda s: s.sport is Sport.STRENGTH and s.legs)):
             return f"{legs.session.name} is the day before, and a long session doesn't follow leg strength"
@@ -2293,7 +2385,10 @@ def explain(
                 " Other activities this week and it comes back."
             )
             continue
-        notes.append(f"Dropped: {s.name} ({s.minutes} min). No window fit it without breaking a rule.")
+        if why := schedule.drop_reasons.get(s.id):
+            notes.append(f"Dropped: {s.name} ({s.minutes} min). {why}.")
+        else:
+            notes.append(f"Dropped: {s.name} ({s.minutes} min). No window fit it without breaking a rule.")
     for p in schedule.placements:
         day = DAY_NAMES[p.day]
         if p.shortened:

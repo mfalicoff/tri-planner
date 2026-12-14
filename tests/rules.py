@@ -217,11 +217,27 @@ def assert_hard_rules(
             )
         assert len(todays) + len(fixed) <= max(settings.max_sessions_per_day, len(fixed))
 
-    strength_days = sorted({p.day for p in schedule.placements if p.session.sport is Sport.STRENGTH})
-    for a, b in zip(strength_days, strength_days[1:], strict=False):
-        assert b - a > 1, f"strength on consecutive days {a} and {b}"
+    # Strength on two days running works different muscles (upper body one day, the legs the other): no muscle group
+    # two days running, nor on Monday after Sunday's strength worked it.
+    lifts = [p for p in schedule.placements if p.session.sport is Sport.STRENGTH]
+    for a in lifts:
+        for b in lifts:
+            if b.day == a.day + 1 and not (a.session.id in locked and b.session.id in locked):
+                same = a.session.muscles & b.session.muscles
+                assert not same, f"strength on days {a.day} and {b.day} works {sorted(same)} both days"
     if before is not None and before.strength:
-        assert 0 not in strength_days, "strength on Monday after strength on Sunday"
+        for p in lifts:
+            if p.day == 0 and p.session.id not in locked:
+                assert not p.session.muscles & before.muscles, "strength on Monday works muscles Sunday's did"
+    # Leg strength never the day before a bike or run test.
+    leg_test_days = {
+        p.day
+        for p in schedule.placements
+        if p.session.test and p.session.sport in (Sport.BIKE, Sport.RUN) and p.session.id not in locked
+    }
+    for p in lifts:
+        if p.session.legs and p.session.id not in locked:
+            assert p.day + 1 not in leg_test_days, f"leg strength on day {p.day}, the day before a bike or run test"
     # Leg strength and leg-loading other activities never come the day before a long session.
     legs_days = {p.day for p in schedule.placements if p.session.sport is Sport.STRENGTH and p.session.legs}
     legs_days |= {f.day for f in schedule.fixed if f.kind is FixedKind.ACTIVITY and f.legs}

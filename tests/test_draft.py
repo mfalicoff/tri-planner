@@ -127,7 +127,8 @@ def test_a_pin_that_breaks_a_hard_rule_is_not_kept_and_says_which(settings):
         pinned={b.session.id: Pin(day, window.name, window.start)},
     )
     assert b.session.id in schedule.not_kept
-    assert "strength days don't follow each other" in schedule.not_kept[b.session.id]
+    same_muscles = "strength doesn't go on the day next to strength that works the same muscles"
+    assert same_muscles in schedule.not_kept[b.session.id]
     assert (placed(schedule, b.session.id).day, placed(schedule, b.session.id).window) != (day, window.name)
     assert_hard_rules(settings, schedule, locked={p.session.id for p in base.placements if p.day <= a.day})
 
@@ -966,5 +967,5 @@ def test_a_draft_with_a_move_it_could_not_keep_renders_the_week(tmp_path, monkey
         assert f"Not kept: it stays on {was_on}." in text
     else:
         assert f"Not kept: it goes to {went_to} (it was on {was_on})." in text
-    assert "strength days don't follow each other" in text
+    assert "strength doesn't go on the day next to strength that works the same muscles" in text
     assert "couldn't stay on" in text

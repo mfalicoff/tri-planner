@@ -928,6 +928,7 @@ def _schedule_from_json(text: str) -> Schedule:
         not_kept=d.get("not_kept") or {},
         test_drops=d.get("test_drops") or {},
         blocked_by=d.get("blocked_by") or {},
+        drop_reasons=d.get("drop_reasons") or {},
     )
 
 

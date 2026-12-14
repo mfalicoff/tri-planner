@@ -93,6 +93,11 @@ class Session:
         return self.part in UPPER_PARTS
 
     @property
+    def muscles(self) -> frozenset[str]:
+        """The muscle groups a strength session works (`strength_muscles`); empty for other sports."""
+        return strength_muscles(self.part) if self.sport is Sport.STRENGTH else frozenset()
+
+    @property
     def endurance(self) -> bool:
         return self.sport is not Sport.STRENGTH
 
@@ -724,7 +729,15 @@ def sessions_for(settings: Settings, week: Week) -> list[Session]:
         return sessions
     minutes = _strength_minutes(week)
     note = strength_note(settings, week)
-    for i, part in enumerate(strength_parts(settings.strength_split, strength_count(settings, week))):
+    count = strength_count(settings, week)
+    if week_split(settings.strength_split, count) is not settings.strength_split:
+        split = (
+            f"This week's {count} strength sessions are an upper/lower split, not full body: more than "
+            f"{MOST_FULL_BODY} full-body sessions don't fit on days apart, and upper and lower body can go on days "
+            "running."
+        )
+        note = f"{note} {split}" if note else split
+    for i, part in enumerate(strength_parts(settings.strength_split, count)):
         sessions.append(
             Session(
                 id=f"strength-{i + 1}",
@@ -783,8 +796,44 @@ LOWER_AND_CORE = "lower body and core"
 STRENGTH_PREFIX = "Strength: "
 
 
+# The muscle groups strength works, for the rule that strength on two days running works different muscles
+# (`scheduler`, docs/training-science.md): pressing (chest, shoulders, triceps), pulling (back, biceps) and the legs.
+# Core goes with every session and doesn't count. A part not named here works everything.
+PUSH, PULL, LEGS = "push", "pull", "legs"
+ALL_MUSCLES = frozenset({PUSH, PULL, LEGS})
+PART_MUSCLES = {
+    "full body": ALL_MUSCLES,
+    "body weight": ALL_MUSCLES,
+    "upper": frozenset({PUSH, PULL}),
+    "upper body and core": frozenset({PUSH, PULL}),
+    "body weight, upper body and core": frozenset({PUSH, PULL}),
+    "push": frozenset({PUSH}),
+    "pull": frozenset({PULL}),
+    "lower": frozenset({LEGS}),
+    "legs": frozenset({LEGS}),
+    "lower body and core": frozenset({LEGS}),
+    "body weight, lower body and core": frozenset({LEGS}),
+}
+# The most full-body sessions a week holds on days apart, every week: four fit Monday, Wednesday, Friday and Sunday,
+# but then the next Monday can't hold one. More than this, and a full-body week becomes an upper/lower split.
+MOST_FULL_BODY = 3
+
+
+def strength_muscles(part: str) -> frozenset[str]:
+    """The muscle groups a strength session ("full body", "upper body and core", "push") works."""
+    return PART_MUSCLES.get(part, ALL_MUSCLES)
+
+
+def week_split(split: StrengthSplit, count: int) -> StrengthSplit:
+    """The split a week's strength takes: full body as set, unless the week asks for more full-body sessions than fit
+    on days apart (`MOST_FULL_BODY`); then upper/lower, which may go on days running (MAZ-471)."""
+    if split is StrengthSplit.FULL_BODY and count > MOST_FULL_BODY:
+        return StrengthSplit.UPPER_LOWER
+    return split
+
+
 def strength_parts(split: StrengthSplit, count: int) -> list[str]:
-    rotation = STRENGTH_ROTATION[split]
+    rotation = STRENGTH_ROTATION[week_split(split, count)]
     return [rotation[i % len(rotation)] for i in range(count)]
 
 

@@ -762,6 +762,7 @@ def day_before(previous_week: Schedule | None, changeover: int = 0) -> DayBefore
     return DayBefore(
         hard=any(hard_effort(p.session) for p in sunday) or any(f.hard for f in fixed),
         strength=any(p.session.sport is Sport.STRENGTH for p in sunday),
+        strength_muscles=tuple(sorted({m for p in sunday for m in p.session.muscles})),
         hard_activity=any(f.hard_activity for f in fixed),
         legs=any(p.session.sport is Sport.STRENGTH and p.session.legs for p in sunday) or any(f.legs for f in fixed),
         long=any(p.session.long for p in sunday),
