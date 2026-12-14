@@ -166,7 +166,8 @@ def _at(day: date, hour: int, minute: int) -> datetime:
 
 def test_a_long_brick_the_day_after_a_leg_loading_club_ride_is_placed_and_asked_about():
     """Tired legs is the athlete's call (MAZ-474): the long brick the day after the leg-loading club ride isn't dropped,
-    it is placed and asked about, the question naming the club ride. Skipping the ride this week takes its costs away."""
+    it is placed and asked about, the question naming the club ride. Skipping the ride this week takes its costs
+    away."""
     s = _club_athlete(CLUB_RIDE)
     build = [w for w in season(s) if w.phase in (Phase.BUILD, Phase.PEAK) and not w.recovery]
     asked = 0
