@@ -58,7 +58,7 @@ The science behind the plan, the scheduler's rules and the nutrition targets, wi
 ```bash
 uv sync                                  # install
 uv run tri-planner                       # run at http://127.0.0.1:8000 (TRI_PLANNER_DB, _HOST, _PORT; TRI_PLANNER_JOBS=0 turns background jobs off)
-uv run pytest                            # tests
+uv run pytest                            # tests (`-n auto`: one process per CPU, as CI runs them)
 uv run playwright install --with-deps firefox webkit   # the browsers for tests/browser (where they run)
 TRI_PLANNER_BROWSERS=webkit TRI_PLANNER_DEVICES=phone uv run pytest tests/browser   # one engine and device
 uv run ruff check . && uv run ruff format --check .

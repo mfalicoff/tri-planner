@@ -82,17 +82,18 @@ def open_menu(page, name: str):
 def drag(page, source, to) -> None:
     """A drag with the mouse, through a few places on the way as a hand moves (the page picks the slot as it goes).
     The target is found once the drag has started and the page has shown it (the hint above the grid moves it down),
-    and the pointer still moves a little over it before the drop, as a hand does."""
+    and the pointer still moves a little over it, and lets go only once the window shows where it would drop."""
     source.hover()
     page.mouse.down()
     start = source.bounding_box()
     page.mouse.move(start["x"] + start["width"] / 2 + 8, start["y"] + start["height"] / 2 + 8, steps=2)
-    page.wait_for_timeout(150)
+    page.locator(".is-source").wait_for()
     to.scroll_into_view_if_needed()
     box = to.bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     page.mouse.move(x, y, steps=5)
     page.mouse.move(x + 2, y + 2, steps=2)
+    to.locator(".drop-zone").wait_for()
     page.mouse.up()
 
 
@@ -136,7 +137,8 @@ def test_drag_a_session_into_another_window_then_apply_and_undo(target, own_page
         for k, v in data.items()
         if k.startswith("s:") and first_in_cell(k)
         for d, t in v["targets"].items()
-        if t["ok"] and not t.get("swap") and d != where(page, k)
+        # A window it can go to with a start that works there: a drop where no start works leaves the week as it was.
+        if t["ok"] and any(ok for *_, ok, _ in t["times"]) and not t.get("swap") and d != where(page, k)
     ]
     key, drop = min(moves, key=distance)
     before = where(page, key)
@@ -223,9 +225,10 @@ def test_move_a_session_on_a_phone_then_apply_and_undo(target, own_page, fresh, 
 def test_log_a_session_by_hand(target, own_page, fresh, capture):
     """A session from Monday, which is over: logged as done with its time and how hard it felt."""
     page = own_page
-    page.goto(f"{fresh.base}/week/{MONDAY}")
-    href = page.locator(f'a[href^="/session/{MONDAY}/"]').first.get_attribute("href")
-    page.goto(fresh.base + href)
+    # Monday's session from the solved week: every session's address starts with the week's Monday, so the Week
+    # page's first one can be a later day, not over yet and without the form, depending on the week the solver chose.
+    monday = next(p for p in fresh.store.schedule(date.fromisoformat(MONDAY)).placements if p.day == 0)
+    page.goto(f"{fresh.base}/session/{MONDAY}/{monday.session.id}")
     form = page.locator("form.log-form")
     form.locator("input[name=minutes]").fill("41")
     form.locator(".effort label.chip", has_text=re.compile(r"^\s*7\s*$")).click()

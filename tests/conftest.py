@@ -30,8 +30,27 @@ def _clock() -> datetime:
 _travel = time_machine.travel(_clock(), tick=True)
 
 
+def solver_threads() -> int:
+    """The most threads one CP-SAT solve may use in this test process: the machine's CPUs shared among the test
+    processes running side by side (pytest-xdist's workers), so parallel tests never ask for more threads than there
+    are CPUs. The app's own solves ask for 8; here each gets its share, at least one."""
+    cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    workers = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "1"))
+    return max(1, cpus // workers)
+
+
+class _SharedCpus(cp_model.CpSolver):
+    def solve(self, model, *args, **kwargs):
+        threads = solver_threads()
+        if self.parameters.num_workers == 0 or self.parameters.num_workers > threads:
+            self.parameters.num_workers = threads
+        return super().solve(model, *args, **kwargs)
+
+
 def pytest_configure(config):
     _travel.start()
+    # Every solve in the run, the app's included, takes its share of the CPUs; `one_worker` pins it to one thread.
+    scheduler.cp_model.CpSolver = _SharedCpus
 
 
 def pytest_unconfigure(config):
