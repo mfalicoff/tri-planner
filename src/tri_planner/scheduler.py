@@ -50,8 +50,9 @@ SHORT_FACTOR = 0.8
 GRID = 5
 DAY_MINUTES = 24 * 60
 # What it costs not to keep a session where the athlete put it in a draft week (`ScheduleRequest.pinned`): above
-# every soft-rule penalty Settings allows (50) and above dropping any one session, so only a hard rule stops it.
-DRAG_PIN = 100
+# every soft-rule penalty Settings allows (50) and above dropping any one session (a long session, 100), so only a
+# hard rule stops it.
+DRAG_PIN = 150
 # Placing a session's version for a day away (a ride as a run, gym strength as body weight) instead of the session:
 # above moving a session home, below dropping it.
 SWAP_COST = 4
@@ -737,6 +738,13 @@ AWAY_FROM_HOME = 1
 TEST_WEATHER = 2
 
 
+def weather_weight(s: Session) -> int:
+    """How many times a session outdoors weighs the forecast's penalty: a threshold test (`TEST_WEATHER`), and a long
+    session, out for hours in it, so freezing rain or heavy snow on the weekend still sends it indoors or to another
+    day over `Penalties.long_on_weekday` (MAZ-468)."""
+    return TEST_WEATHER if s.test or s.long else 1
+
+
 def span_penalty(weather: dict[tuple[int, int], int], day: int, start: int, end: int) -> int:
     """The worst outdoor penalty of the hours ``start``–``end`` (minutes after midnight) touch on a day."""
     if not weather:
@@ -820,7 +828,7 @@ def _window_options(
             trip = settings.travel_to(place)
             if trip and (st - trip < lo or st + minutes + trip > hi):
                 continue
-            pen = 0 if indoor else span_penalty(req.weather, day, st, st + minutes) * (TEST_WEATHER if s.test else 1)
+            pen = 0 if indoor else span_penalty(req.weather, day, st, st + minutes) * weather_weight(s)
             # The home trainer or treadmill over the gym's or track's, where the home training hours allow it.
             own = AWAY_FROM_HOME if indoor_kit and there is not None else 0
             if not indoor:
@@ -1179,7 +1187,7 @@ def _kept_weather(
         return 0
     pen = leg_penalty(req.weather, day, legs) if legs else 0
     if minutes and not indoor:
-        pen = max(pen, span_penalty(req.weather, day, start, start + minutes) * (TEST_WEATHER if s.test else 1))
+        pen = max(pen, span_penalty(req.weather, day, start, start + minutes) * weather_weight(s))
     elif brick_run_outdoors(settings, req.away, s, day, start, minutes, indoor):
         pen = max(pen, span_penalty(req.weather, day, start + minutes - brick_run(minutes), start + minutes))
     return pen

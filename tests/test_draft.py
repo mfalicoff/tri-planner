@@ -571,7 +571,8 @@ def test_move_sheet_shows_why_a_time_is_not_in_daylight(lit_store, lit_week):
     dark = next(t for t in found if t.ok and t.slots[0].light)
     panel = move_panel(settings, lit_week, thing, found, str(dark.day), drafts.first_open_day(lit_week, TODAY))
     choices = [c for c in panel["choices"] if c["ok"] and c["what"].startswith(dark.window.name)]
-    assert choices and all(c["detail"].endswith(dark.slots[0].light) for c in choices[:1])
+    # The daylight note, wherever a swap note follows it.
+    assert choices and all(dark.slots[0].light in c["detail"] for c in choices[:1])
     assert any(w in choices[0]["detail"] for w in ("before sunrise", "after dark"))
 
 
