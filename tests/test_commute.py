@@ -603,7 +603,9 @@ def test_legs_over_a_run_with_nothing_to_give_grow_the_week():
     assert alone.placements[0].legs
 
 
-def test_a_kept_trimmed_run_stays_trimmed():
+def test_a_kept_trimmed_run_stays_trimmed(one_worker):
+    # One of the equally good weeks, the same each run: not all of them trim a run for the legs.
+    one_worker()
     settings = qa_settings(days=[0])
     runs = easy_run(35, "run-1"), easy_run(30, "run-2")
     first = solve_one(settings, *runs)
