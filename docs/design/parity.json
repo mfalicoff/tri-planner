@@ -120,8 +120,8 @@
   "session/after-dark": {"verdict": "deviates", "note": "Built: the place line Outdoors, after sunset: wear lights, and Why it's here, as drawn. Differs by the workout library's run (warm-up, zone edges), the profile, the forecast card, the watch not sent yet and What the words mean. See docs/design/README.md, What keeps screens from matching.", "difference": {"phone-light": 10.2, "phone-dark": 10.33, "desktop-light": 7.63, "desktop-dark": 8.01}},
   "season/no-data": {"verdict": "deviates", "note": "Built: hours and load from the sessions logged, fitness from the training before the plan, and the sentence that says so. The scenario logs week 13 only, so earlier weeks have no done bars and the load chart follows the plan.", "difference": {"phone-light": 9.19, "phone-dark": 8.86, "desktop-light": 4.63, "desktop-dark": 4.47}},
   "planner-details/default": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
-  "planner-details/session": {"verdict": "matches", "difference": {"phone-light": 0.03, "phone-dark": 0.03, "desktop-light": 0.0, "desktop-dark": 0.0}},
+  "planner-details/session": {"verdict": "matches", "difference": {"phone-light": 0.04, "phone-dark": 0.03, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "planner-details/missing": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
-  "planner-details/week-menu": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}}
+  "planner-details/week-menu": {"verdict": "matches", "difference": {"phone-light": 0.08, "phone-dark": 0.08, "desktop-light": 0.0, "desktop-dark": 0.0}}
  }
 }
