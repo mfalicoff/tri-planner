@@ -113,13 +113,16 @@ def test_drag_a_session_into_another_window_then_apply_and_undo(target, own_page
     page = own_page
     page.goto(f"{fresh.base}/week/{MONDAY}")
     data = json.loads(page.locator("#drag-data").text_content())
-    key, drop = next(
+    # The nearest place a session can go, the same day first: a drag that needs the page to scroll on the way is
+    # unreliable in WebKit's automation.
+    moves = [
         (k, d)
         for k, v in data.items()
         if k.startswith("s:")
         for d, t in v["targets"].items()
         if t["ok"] and not t.get("swap") and d != where(page, k)
-    )
+    ]
+    key, drop = min(moves, key=lambda m: abs(int(m[1].split("|")[0]) - int(where(page, m[0]).split("|")[0])))
     before = where(page, key)
     with page.expect_navigation():
         drag(page, page.locator(f'[data-move="{key}"]').first, page.locator(f'td[data-drop="{drop}"] .cell'))
