@@ -1,10 +1,11 @@
-/* Planner details (docs/design/screens/planner-details.html). */
+/* Planner details (docs/design/screens/planner-details.html). Rule names in the design system's own font (Inter): a
+   system monospace font differs from machine to machine, so the page wouldn't match its design everywhere. */
 .details-head { margin-bottom: var(--s4); }
 .details-title { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3); }
 .details-grid { display: flex; flex-direction: column; gap: var(--s4); margin-top: var(--s4); }
 .details-grid h2 { font-size: var(--text-lg); }
 .details-grid h3 { font-size: var(--text-label); font-weight: 600; color: var(--muted); margin: var(--s4) 0 var(--s2); }
-.rule { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--text-xs); color: var(--muted); background: var(--surface-2); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+.rule { font-family: inherit; font-variant-numeric: tabular-nums; font-size: var(--text-xs); color: var(--muted); background: var(--surface-2); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
 
 .terms, .shaped, .alts, .legs, .days-in { list-style: none; margin: 0; padding: 0; }
 .terms > li { display: grid; grid-template-columns: 1fr auto auto; gap: var(--s3); align-items: baseline; padding: var(--s2) 0; border-top: 1px solid var(--line); font-size: var(--text-sm); }
