@@ -45,10 +45,36 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
+      # The browser downloads are cached by Playwright version and engine, so most runs download nothing. The
+      # system packages still come from apt every run.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(uv run python -c 'import importlib.metadata as m; print(m.version("playwright"))')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache ${{ matrix.engine }}
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ matrix.engine }}
+
+      # An apt mirror or a browser download sometimes fails for a moment (apt's exit 100, a 403): three attempts,
+      # with apt's lists refreshed each time and a longer wait between them. A failure after that says it was the
+      # install, not a test.
       - name: Install ${{ matrix.engine }}
         env:
           ENGINE: ${{ matrix.engine }}
-        run: uv run playwright install --with-deps "$ENGINE"
+        run: |
+          for attempt in 1 2 3; do
+            if sudo apt-get update && uv run playwright install --with-deps "$ENGINE"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning title=Browser install::Installing $ENGINE failed (attempt $attempt of 3); trying again."
+              sleep $((attempt * 30))
+            fi
+          done
+          echo "::error title=Browser install failed::Installing $ENGINE failed 3 times, before any test ran. This is not a test failure: re-run the job."
+          exit 1
 
       - name: Browser tests
         env:
