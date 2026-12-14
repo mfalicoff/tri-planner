@@ -1533,6 +1533,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         week = next(w for w in season(details) if w.start == WEEK_14)
         with _one_worker():
             schedule = plan_week(details, week, store.edits(WEEK_14), previous_week=store.schedule(WEEK_13))
+        # The solve's times as the mockup draws them: measured, they change with the machine's load.
+        schedule.details["solver"].update(seconds=0.9, solver_seconds=0.5, explain_seconds=0.4)
         store.save_schedule(schedule)
     store.close()
     return scenario

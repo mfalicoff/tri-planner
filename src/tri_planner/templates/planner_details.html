@@ -51,7 +51,7 @@
 <section aria-labelledby="sessions-h" class="sessions">
   <h2 id="sessions-h">Sessions</h2>
   {% for e in d.sessions %}
-  <details class="card ex-session s-{{ e.sport }}{% if e.intensity == 'hard' %} is-hard{% endif %}"{% if e.status == "dropped" %} open{% endif %}>
+  <details class="card ex-session is-{{ e.status }} s-{{ e.sport }}{% if e.intensity == 'hard' %} is-hard{% endif %}"{% if e.status == "dropped" %} open{% endif %}>
     <summary>
       <span class="sport-icon"><i class="i i-{{ e.sport }}" aria-hidden="true"></i></span>
       <span class="ex-title">

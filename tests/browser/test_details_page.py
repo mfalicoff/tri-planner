@@ -35,7 +35,7 @@ def test_the_week_menu_opens_the_planner_details(target, explained, capture):
         assert too_wide(page, width) is None, too_wide(page, width)
         capture(page, "closed")
 
-        session = page.locator("details.ex-session").first
+        session = page.locator("details.ex-session.is-placed").first
         session.locator("summary").click()
         assert session.evaluate("d => d.open")
         rows = session.locator(".alts > li")
