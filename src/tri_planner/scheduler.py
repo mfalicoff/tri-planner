@@ -739,10 +739,11 @@ TEST_WEATHER = 2
 
 
 def weather_weight(s: Session) -> int:
-    """How many times a session outdoors weighs the forecast's penalty: a threshold test (`TEST_WEATHER`), and a long
+    """How many times a session outdoors weighs the forecast's penalty: a threshold test (`TEST_WEATHER`); a long
     session, out for hours in it, so freezing rain or heavy snow on the weekend still sends it indoors or to another
-    day over `Penalties.long_on_weekday` (MAZ-468)."""
-    return TEST_WEATHER if s.test or s.long else 1
+    day over `Penalties.long_on_weekday`; and a hard session, since heat strain and the risk of heat illness rise with
+    intensity, so intervals go to cooler hours or indoors over a hard day back to back (MAZ-468)."""
+    return TEST_WEATHER if s.test or s.long or s.hard else 1
 
 
 def span_penalty(weather: dict[tuple[int, int], int], day: int, start: int, end: int) -> int:
@@ -2055,6 +2056,10 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
     on_day = [p for p in others if p.day == day]
     if reason := day_conflict(settings, session, day, on_day, [f for f in req.fixed if f.day == day]):
         return reason
+    # A rule across days before room: the window's other sessions could have moved to make room, but no
+    # rearrangement of that day keeps strength off the day after strength.
+    if reason := across_days(session, day, others, req.fixed, req.before):
+        return reason
     if reason := _room(settings, req, session, pin, on_day):
         return reason
     at = minute_of(pin.start)
@@ -2074,8 +2079,6 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
     if clash is not None:
         there, test = clash
         return f"{there.session.name} is on {name}, and strength on a test's day spares {MUSCLE_WORDS[test.sport]}"
-    if reason := across_days(session, day, others, req.fixed, req.before):
-        return reason
     return "the rest of the week couldn't be planned around it without breaking a rule"
 
 

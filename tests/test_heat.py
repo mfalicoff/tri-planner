@@ -102,10 +102,11 @@ def test_a_threshold_test_weighs_the_weather_double():
     req = ScheduleRequest(week_start=week.start, sessions=sessions_for(settings, week), weather=weather.penalties(w))
     options = _options(settings, req)
     test = [o for o in options if o.session.test and not o.indoor and o.weather and not o.legs]
-    other = [o for o in options if not (o.session.test or o.session.long) and not o.indoor and o.weather and not o.legs]
+    outdoors = [o for o in options if not o.indoor and o.weather and not o.legs]
+    other = [o for o in outdoors if not (o.session.test or o.session.long or o.session.hard)]
     assert test and other
-    # The heat's penalty (half on days more than 3 days ahead), double for the test (and for a long session).
-    long = [o for o in options if o.session.long and not o.indoor and o.weather and not o.legs]
+    # The heat's penalty (half on days more than 3 days ahead), double for the test (and for a long or hard session).
+    long = [o for o in options if (o.session.long or o.session.hard) and not o.indoor and o.weather and not o.legs]
     assert {o.weather for o in long} <= {5 * TEST_WEATHER, 3 * TEST_WEATHER}
     assert {o.weather for o in other} == {5, 3}
     assert {o.weather for o in test} <= {5 * TEST_WEATHER, 3 * TEST_WEATHER}
