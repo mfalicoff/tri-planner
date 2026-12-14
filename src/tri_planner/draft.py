@@ -1206,10 +1206,10 @@ def undo_apply(
     """Undo an applied draft: only its own moves come off. The sessions it placed lose its keeps (back to the keep
     they had before it, if any), the sessions it changed go back where they were when that still fits (the place the
     re-plan keeps the week stable around, not a keep: only what the athlete moved is held), and the other activities
-    it moved go back. What a draft applied after it placed or moved stays, and its row stays true: if that can't hold without
-    this draft (the later one moved something into the room this one made), Undo is refused with the reason, naming
-    the later draft by its moves. Undo never drops a session either (`_dropped_by`): when the re-plan would, it is
-    refused the same way. Nothing goes back onto a day, or a part of today, that is over. The draft is the one at
+    it moved go back. What a draft applied after it placed or moved stays, and its row stays true: if that can't hold
+    without this draft (the later one moved something into the room this one made), Undo is refused with the reason,
+    naming the later draft by its moves. Undo never drops a session either (`_dropped_by`): when the re-plan would, it
+    is refused the same way. Nothing goes back onto a day, or a part of today, that is over. The draft is the one at
     ``index``, or the one applied from ``draft_id`` when the form says (`Stale` when it was already undone)."""
     settings = store.settings()
     edits = store.edits(week.start)

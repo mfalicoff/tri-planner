@@ -11,7 +11,7 @@
     <div class="sh-head s-{{ d.sport }}{% if d.hard %} is-hard{% endif %}"><span class="sport-icon"><i class="i i-{{ d.sport }}" aria-hidden="true"></i></span><div class="body"><span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>Your call</span><h2 id="decide-h">{{ d.name }}</h2><p>{{ d.minutes }} min{% if d.weekday is not none %} · {{ day_full[d.weekday] }} {{ d.start }}{% endif %}</p></div></div>
     <form class="sh-form" method="post" action="{{ base }}/decide/{{ d.session|urlencode }}">
       <div class="sh-body">
-        <div class="why-box"><i class="i i-alert" aria-hidden="true"></i><span>{{ d.cost }}{% if not d.dropped %} The plan holds it here until you choose.{% endif %}</span></div>
+        <div class="why-box"><i class="i i-alert" aria-hidden="true"></i><span>{{ d.cost }}{% if not d.cost.endswith(".") %}.{% endif %}{% if not d.dropped %} The plan holds it here until you choose.{% endif %}</span></div>
         <fieldset class="opts-group"><legend class="sr-only">What happens to {{ d.name }}</legend>
         {% set ns = namespace(first=true) %}
         {% for kind, label in [("keep", "Keep it here"), ("move", "Move it"), ("free", "Make room"), ("skip", "Or")] %}

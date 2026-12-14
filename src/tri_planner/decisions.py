@@ -132,10 +132,10 @@ def _skip_words(session: Session) -> str:
     return f"The week loses {session.minutes} min of {what}."
 
 
-def _moves(settings: Settings, ex, session_id: str) -> list[Option]:
+def _moves(settings: Settings, ex, session_id: str, now: set[str] | None = None) -> list[Option]:
     """Up to `MOVES` other places, one per day and window: those with no cost that asks first, then the cheapest.
-    Each says the costs the session would carry there (not only what changes), so a place that keeps the same
-    trade-off says so."""
+    Each says the costs the session would carry there (not only what changes). A place that keeps every asking cost
+    ``now`` has is left out: it doesn't answer the question."""
     rows = []
     seen: set[tuple[int, str]] = set()
     for alt in ex.alternatives(session_id):
@@ -145,6 +145,8 @@ def _moves(settings: Settings, ex, session_id: str) -> list[Option]:
         _, after, _ = ex.price(session_id, alt.option)
         mine = [t for t in after.terms if session_id in t.sessions and t.cost > 0 and t.rule != "drop"]
         asks = [t for t in mine if settings.ask.asks(t.rule)]
+        if now and asks and {settings.ask.rule_of(t.rule) for t in asks} >= now:
+            continue  # every cost it has where it is, and maybe more: no answer to the question
         level = "ask" if asks else "small" if mine else "none"
         rows.append(({"none": 0, "small": 1, "ask": 2}[level], alt.delta or 0, alt, mine, asks, level))
     out: list[Option] = []
@@ -256,7 +258,7 @@ def find(
                 f"{names.get(sid, p.session.name)}, {DAY_FULL[p.day]} {format_clock(p.start)}",
                 cost,
                 False,
-                [keep, *_moves(settings, ex, sid), skip],
+                [keep, *_moves(settings, ex, sid, set(rules)), skip],
             )
         )
     freeing = _freeing(settings, req, schedule)

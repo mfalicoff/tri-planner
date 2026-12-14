@@ -19,6 +19,12 @@ from tri_planner.scheduler import DROP, Pin, ScheduleRequest, drop_cost, solve
 from tri_planner.settings import AskRules, Settings, Window, parse_clock
 
 
+@pytest.fixture(autouse=True)
+def _one_week(one_worker):
+    """One worker and a fixed seed: of the equally good weeks, the same one every run (the tests read its decisions)."""
+    one_worker(0)
+
+
 def _with_request(settings: Settings, week, **kw):
     """The week planned, with the request its solve had."""
     seen: list[ScheduleRequest] = []
@@ -192,21 +198,18 @@ def test_skip_it_takes_it_out_of_the_week(client):
 
 
 def test_move_it_puts_it_where_the_athlete_picked(client):
-    # A move to a day after today (Wednesday): part of today may be over by the time the answer re-plans.
-    later = [
-        (x, i, o)
-        for x in _open(client)
-        for i, o in enumerate(y for y in x.options if y.kind == "move")
-        if o.weekday > 2
-    ]
-    if not later:
-        pytest.skip("no decision this week offers a move to a later day")
-    d, i, o = later[0]
-    client.post(f"/week/{MONDAY}/decide/{d.session}", data={"choice": f"move:{i}"})
-    schedule = client.app.state.store.schedule(date.fromisoformat(MONDAY))
+    # Next week, every day still open.
+    monday = "2027-01-11"
+    client.get(f"/week/{monday}")
+    store = client.app.state.store
+    found = [decisions.from_dict(d) for d in store.schedule(date.fromisoformat(monday)).decisions]
+    d, o = next((x, o) for x in found for o in x.options if o.kind == "move")
+    i = [y for y in d.options if y.kind == "move"].index(o)
+    client.post(f"/week/{monday}/decide/{d.session}", data={"choice": f"move:{i}"})
+    schedule = store.schedule(date.fromisoformat(monday))
     p = next(p for p in schedule.placements if p.session.id == d.session)
     assert (p.day, p.window) == (o.weekday, o.window)
-    assert client.app.state.store.edits(date.fromisoformat(MONDAY)).choices[-1].action == "move"
+    assert store.edits(date.fromisoformat(monday)).choices[-1].action == "move"
 
 
 def test_accept_all_as_planned_answers_every_decision(client):
