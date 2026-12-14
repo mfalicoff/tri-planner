@@ -260,9 +260,10 @@ def test_the_switch_the_week_menu_and_the_exports(client):
     assert not client.app.state.store.settings().show_planner_details
 
 
-def test_a_kept_session_names_its_keep_and_prices_every_other_place_without_it():
+def test_a_kept_session_names_its_keep_and_prices_every_other_place_without_it(one_worker):
     """A session the athlete kept at one place: every other place says so, priced as if the keep were lifted, never
     "no start fits" for a window that has room; and its summary says where it was kept."""
+    one_worker()  # one of the equally good weeks, the same each run
     settings = Settings(show_planner_details=True)
     week = season(settings)[10]
     schedule, req = _with_request(settings, week)
