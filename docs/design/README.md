@@ -99,7 +99,7 @@ uv run scripts/design_parity.py lint               # no browser: every state and
 
 ## The Week page on a phone
 
-From the [UX audit](../ux/audit-2026-12.md), section 1. Drawn in [week-phone.html](screens/week-phone.html), at phone width only; not built yet (every state is `not-built`). When it is built, the phone renders of [week.html](screens/week.html)'s states are redrawn on it in the same change. The desktop grid, dragging and the desktop Move… dialog stay as they are.
+From the [UX audit](../ux/audit-2026-12.md), section 1. Drawn in [week-phone.html](screens/week-phone.html), at phone width only, and built; the phone renders of [week.html](screens/week.html)'s states are drawn on the same layout (the head and hours bar, the day strip, the days with Monday folded, and on `drag`, `move`, `edit-windows`, `edit-windows-days` and `away` the sheet over the week). The desktop grid, dragging and the desktop Move… dialog stay as they are.
 
 - **The head is one line and a bar.** "Week 13 · Base" with the week arrows beside it, the dates under it, then the hours: done and planned in one bar stacked by sport (done solid, still to do light), with the figures under it. It replaces the title, the three week buttons and the hours card, about 600 px, with about 230.
 - **The day strip** sits under the header and stays there while the days scroll: seven days with their dates and a dot per session in its sport's colour (hollow when missed). Today is outlined; the day in view is filled. Tapping a day scrolls to it. The current week opens on today.
