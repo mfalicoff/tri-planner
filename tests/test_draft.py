@@ -48,6 +48,24 @@ def placed(schedule, sid):
     return next(p for p in schedule.placements if p.session.id == sid)
 
 
+def back_or_as_good(store, week, shown, after, sid, was):
+    """Undo took ``sid``'s keep off: the re-solve (``after``, from ``shown``) puts it back on the day it had (``was``),
+    or on another day that is as good. The solver's workers can return either of two equally good weeks, so another
+    day passes when the week with it pinned back where it was costs the same."""
+    if placed(after, sid).day == was.day:
+        return
+    back = drafts.plan(
+        store,
+        week,
+        TODAY,
+        edits=store.edits(week.start),
+        pinned={sid: Pin(was.day, was.window, was.start)},
+        last_solve=shown,
+    )
+    assert sid not in back.not_kept and placed(back, sid).day == was.day
+    assert after.cost == back.cost, f"{sid} moved off {was.day} to a worse week"
+
+
 def ok_targets(store, week, key, other_day=True):
     thing, found = drafts.target_list(store, week, TODAY, key)
     return thing, [t for t in found if t.ok and t.swap is None and (not other_day or t.day != thing.day)]
@@ -188,10 +206,11 @@ def test_apply_replaces_the_rest_of_the_week_keeps_the_placements_and_never_touc
 
     again = after_week_edit(store, week, TODAY)
     assert (placed(again, sid).day, placed(again, sid).window) == (t.day, t.window.name)
-    # Undo puts the week back as it was.
+    # Undo puts the week back as it was (or as good: the session is free again).
+    shown = store.schedule(week.start)
     drafts.undo_apply(store, week, TODAY, 0)
     back = store.schedule(week.start)
-    assert placed(back, sid).day == placed(before, sid).day
+    back_or_as_good(store, week, shown, back, sid, placed(before, sid))
     assert store.edits(week.start).applied == []
 
 
@@ -337,10 +356,19 @@ def test_todays_windows_start_from_now_and_past_ones_are_already_over(store, wee
         assert today["Morning"].long_reason == "already over"
         assert all(s.start >= time(12, 5) for t in today.values() for s in t.slots)
         open_today += any(t.ok for t in today.values())
-        # Tomorrow and the rest of the week are as before.
+        # Tomorrow and the rest of the week are as before, but for swaps: one sends the other session to where the
+        # dragged one is, and that place may be over now (a session this morning), whichever week the solver chose.
         _, before = drafts.target_list(store, week, TODAY, key)
-        later = [(t.day, t.window.name, t.ok, [s.start for s in t.slots]) for t in found if t.day > 2]
-        assert later == [(t.day, t.window.name, t.ok, [s.start for s in t.slots]) for t in before if t.day > 2]
+        swaps = {(t.day, t.window.name) for t in before if t.swap is not None}
+
+        def later(targets, swaps=swaps):
+            return [
+                (t.day, t.window.name, t.ok, [s.start for s in t.slots])
+                for t in targets
+                if t.day > 2 and (t.day, t.window.name) not in swaps
+            ]
+
+        assert later(found) == later(before)
     assert open_today
 
 
@@ -693,13 +721,18 @@ def test_a_finished_week_is_a_record_with_no_undo_remove_or_day_edits(tmp_path):
 
 
 def test_move_says_what_a_rule_across_days_costs_and_the_draft_names_the_rule(store, week):
-    # Thursday's full-body strength to Friday evening: Saturday's long run can't follow leg strength.
-    _, found = drafts.target_list(store, week, TODAY, "s:strength-2")
-    friday = next(t for t in found if t.ok and t.day == 4 and t.window.name == "Evening")
+    # Thursday's full-body strength to Friday: Saturday's long run can't follow leg strength. Which strength
+    # session is on Thursday depends on which of the equally good weeks the solver returned.
+    thursday = next(
+        p for p in store.schedule(week.start).placements if p.day == 3 and p.session.sport is Sport.STRENGTH
+    )
+    key = f"s:{thursday.session.id}"
+    _, found = drafts.target_list(store, week, TODAY, key)
+    friday = next(t for t in found if t.ok and t.day == 4)  # the evening, or a window free in that week
     # The solver can find two equally good weeks, one with another session next to Friday that would move too, so
     # the list is checked for the long run, not for its exact contents or order.
     assert "Saturday's long run would move: leg strength doesn't go the day before a long session" in friday.cost
-    drafts.move(store, week, TODAY, "s:strength-2", 4, "Evening", friday.slots[0].position)
+    drafts.move(store, week, TODAY, key, 4, friday.window.name, friday.slots[0].position)
     draft, schedule = drafts.current(store, week, TODAY)
     view = drafts.view(store.settings(), week, store.schedule(week.start), draft, schedule, set(), 2)
     long_run = next(r for r in view["rows"] if r["name"] == "Long run")
@@ -711,12 +744,14 @@ def test_move_says_what_a_rule_across_days_costs_and_the_draft_names_the_rule(st
     assert "a long session doesn't follow leg strength" in row["why"]
 
 
-def apply_one(store, week, prefix, avoid=()):
-    """Move the first session with ``prefix`` (none in ``avoid``) to another day in a draft and apply it."""
+def apply_one(store, week, prefix, avoid=(), not_on=()):
+    """Move the first session with ``prefix`` (none in ``avoid``) to another day (none in ``not_on``) in a draft and
+    apply it."""
     for key in drafts.movable_now(store, week, TODAY)[1]:
         if not key.startswith(prefix) or key in avoid:
             continue
         _, found = ok_targets(store, week, key)
+        found = [t for t in found if t.day not in not_on]
         if found:
             t = found[-1]
             drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
@@ -728,12 +763,28 @@ def apply_one(store, week, prefix, avoid=()):
 def test_undo_of_one_applied_draft_leaves_the_ones_applied_after_it(store, week):
     before = store.schedule(week.start)
     first = apply_one(store, week, "s:run")
-    second = apply_one(store, week, "s:", avoid={f"s:{first}"})
-    edits = store.edits(week.start)
-    later = edits.kept(second)
-    assert len(edits.applied) == 2 and later is not None
-    row = drafts.applied_rows(store.settings(), edits, store.schedule(week.start))[1]["what"]
-    drafts.undo_apply(store, week, TODAY, 0)
+    # A second draft that doesn't need the first's moves. Which ones do depends on which of the equally good weeks
+    # the solver returned, so the sessions are tried in turn: where Undo of the first is refused (the later draft
+    # needs its room) nothing changed, and that second draft is taken back before the next is tried. None goes to the
+    # day the first left: two runs can't share a day, and Undo should then be refused too, which this test isn't
+    # about.
+    tried: set[str] = {f"s:{first}"}
+    while True:
+        pre = store.schedule(week.start)
+        second = apply_one(store, week, "s:", avoid=tried, not_on={placed(before, first).day})
+        tried.add(f"s:{second}")
+        edits = store.edits(week.start)
+        later = edits.kept(second)
+        assert len(edits.applied) == 2 and later is not None
+        shown = store.schedule(week.start)
+        row = drafts.applied_rows(store.settings(), edits, shown)[1]["what"]
+        try:
+            drafts.undo_apply(store, week, TODAY, 0)
+            break
+        except ValueError as e:
+            assert "Undo the later draft first" in str(e)
+            assert store.edits(week.start) == edits and store.schedule(week.start).placements == shown.placements
+            drafts.undo_apply(store, week, TODAY, 1)
     edits = store.edits(week.start)
     after = store.schedule(week.start)
     # Only the first draft is gone: the second's keep, row and placement stay.
@@ -741,14 +792,14 @@ def test_undo_of_one_applied_draft_leaves_the_ones_applied_after_it(store, week)
     p = placed(after, second)
     assert (p.day, p.window, p.start) == (later.weekday, later.window, later.start)
     assert drafts.applied_rows(store.settings(), edits, after)[0]["what"] == row
-    # The first draft's session is back where it was, and nothing went onto a day that is over.
-    assert placed(after, first).day == placed(before, first).day
+    # The first draft's session is back where it was (or as good), and nothing went onto a day that is over.
+    back_or_as_good(store, week, shown, after, first, placed(before, first))
     first_open = (TODAY - week.start).days
     assert [p for p in after.placements if p.day < first_open] == [p for p in before.placements if p.day < first_open]
-    # Undo of the second now leaves the week as it was before both.
+    # Undo of the second now leaves the week as it was before both (or as good).
     drafts.undo_apply(store, week, TODAY, 0)
     assert store.edits(week.start).applied == []
-    assert placed(store.schedule(week.start), second).day == placed(before, second).day
+    back_or_as_good(store, week, after, store.schedule(week.start), second, placed(pre, second))
 
 
 def test_undo_of_a_draft_a_later_one_needs_is_refused_with_the_reason(store, week, monkeypatch):
