@@ -40,6 +40,7 @@ from .scheduler import (
     ScheduleRequest,
     closed,
     explain,
+    hard_effort,
     indoor_place,
     leg_penalty,
     minute_of,
@@ -759,7 +760,7 @@ def day_before(previous_week: Schedule | None, changeover: int = 0) -> DayBefore
     sunday = [p for p in previous_week.placements if p.day == 6]
     fixed = [f for f in previous_week.fixed if f.day == 6]
     return DayBefore(
-        hard=any(p.session.endurance and p.session.hard for p in sunday) or any(f.hard for f in fixed),
+        hard=any(hard_effort(p.session) for p in sunday) or any(f.hard for f in fixed),
         strength=any(p.session.sport is Sport.STRENGTH for p in sunday),
         hard_activity=any(f.hard_activity for f in fixed),
         legs=any(p.session.sport is Sport.STRENGTH and p.session.legs for p in sunday) or any(f.legs for f in fixed),

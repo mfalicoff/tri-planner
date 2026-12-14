@@ -467,7 +467,6 @@ def commute_rows(settings: Settings) -> dict | None:
         return None
     unit = settings.distance_unit.value
     distance = _distance(settings, c.km)
-    first, last = settings.outdoor_ride_months
     return {
         "title": f"{c.route} · {distance} {unit}" if distance else c.route,
         "route": c.route,
@@ -477,7 +476,6 @@ def commute_rows(settings: Settings) -> dict | None:
             ("run", "Run", c.run, c.run_minutes),
             ("bike", "Bike", c.bike, c.bike_minutes),
         ],
-        "outdoor": f"{MONTHS[first - 1]} to {MONTHS[last - 1]}",
         "leave_home": format_clock(c.leave_home),
         "leave_work": format_clock(c.leave_work),
         "days": [(d, DAY_NAMES[d], d in c.days) for d in range(7)],
@@ -489,22 +487,6 @@ def commute_rows(settings: Settings) -> dict | None:
         "min_remainder": c.min_remainder,
         "key": f"Commute: to work {format_clock(c.leave_home)}, home {format_clock(c.leave_work)}",
     }
-
-
-MONTHS = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-]
 
 
 def new_commute_rows(settings: Settings) -> dict:

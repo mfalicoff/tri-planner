@@ -48,7 +48,7 @@
   </a>
 </div></td>
 {%- elif cell.transit %}
-<td><div class="cell leg{% if cell.past %} past{% endif %}"><span class="transit">{% if cell.weather %}<i class="i i-rain" aria-hidden="true"></i> {{ cell.transit }}{% elif cell.skipped %}Skipped<br>by you{% else %}{{ cell.transit }}{% endif %}</span></div></td>
+<td><div class="cell leg{% if cell.past %} past{% endif %}"><span class="transit">{% if cell.weather %}<i class="i i-rain" aria-hidden="true"></i> {{ cell.transit }}{% elif cell.skipped %}Skipped<br>by you{% else %}{{ cell.transit }}{% if cell.why %}<span class="why">{{ cell.why }}</span>{% endif %}{% endif %}</span></div></td>
 {%- else %}
 {% if cell.away %}<td class="away"><div class="cell leg none away"><i class="i i-away" aria-hidden="true"></i>Away</div></td>{% else %}<td class="none"><div class="cell leg none">{{ cell.off }}</div></td>{% endif %}
 {%- endif %}

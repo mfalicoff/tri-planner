@@ -703,14 +703,19 @@ class Penalties(BaseModel):
     hard_back_to_back: int = 5
     hard_with_long: int = 4
     strength_on_easy_day: int = 3
-    long_on_weekday: int = 6
+    # A long session on a weekday: weekends hold them. Above a hard day back to back plus a key session after a hard
+    # activity, so a crowded week (a hard activity, the race rehearsal) moves a hard session next to another rather
+    # than the long run to a weekday morning (MAZ-468).
+    long_on_weekday: int = 10
     third_session: int = 2
     shortened: int = 3
     indoor: int = 1
     long_run_indoor: int = 2
     moved: int = 1
-    # Taken off for each session on a commute: it frees a window (`scheduler._commute_options`).
-    commute_bonus: int = 2
+    # Taken off for each session on a commute: it frees a window and saves the athlete the time of a session
+    # (`scheduler._commute_options`). Above a move and a week grown by legs over a session, so a commute day takes
+    # an easy run or ride whenever one fits (MAZ-468).
+    commute_bonus: int = 3
     # A threshold test the day after leg strength, a long session or a hard or leg-loading activity, or after such
     # an activity earlier the same day: a test on tired legs reads low and sets every zone too easy
     # (docs/training-science.md). Above the other soft rules, below dropping the test or a strength session.
@@ -735,6 +740,26 @@ class Penalties(BaseModel):
     long_late: int = 2
     # A long session after strength the same day: strength goes after it, or on another day.
     long_after_strength: int = 3
+    # "Hard session on a hard activity's day": a hard swim, ride or run on the day of a hard other activity (a hockey
+    # game), before or after it. Two maximal efforts in one day: the second is done on tired legs, and the day's
+    # recovery is cut short (docs/training-science.md, "Other activities"). Above the other soft rules except the
+    # test and dark-running ones, so a hard session takes the day only when no other day has room (Trade-offs says
+    # so), and below dropping it.
+    hard_on_activity_day: int = 10
+
+    @model_validator(mode="before")
+    @classmethod
+    def _migrate_defaults(cls, data):
+        # Saved before the hard-activity-day rule, when a long session on a weekday cost 6 by default: a week with a
+        # hard activity and the race rehearsal put the long run on a weekday morning to save a hard day back to back.
+        # The default is now 10; a 6 saved then was the default (the Rules table never told them apart).
+        # Likewise a session on a commute was taken 2 off, now 3.
+        if isinstance(data, dict) and "hard_on_activity_day" not in data:
+            if data.get("long_on_weekday") == 6:
+                data = {**data, "long_on_weekday": 10}
+            if data.get("commute_bonus") == 2:
+                data = {**data, "commute_bonus": 3}
+        return data
 
 
 class WeatherThresholds(BaseModel):

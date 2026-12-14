@@ -2645,6 +2645,7 @@ PENALTY_LABELS = {
     "outdoors_after_dark": "Outdoor session before sunrise or after sunset",
     "long_late": "Long session starting at noon or later",
     "long_after_strength": "Long session after strength the same day",
+    "hard_on_activity_day": "Hard session (or the race rehearsal) on the day of a hard other activity",
 }
 
 WEATHER_LABELS = {

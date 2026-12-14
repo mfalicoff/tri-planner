@@ -11,7 +11,16 @@ from dataclasses import dataclass
 from datetime import time
 
 from .plan import Session, Sport
-from .scheduler import Leg, Placement, Schedule, commute_eligible, commute_misfit, minute_of
+from .scheduler import (
+    Leg,
+    Placement,
+    Schedule,
+    _uses,
+    commute_eligible,
+    commute_legs,
+    commute_misfit,
+    minute_of,
+)
 from .settings import DAY_FULL, Commute, CommuteLegs, Direction, Settings, format_clock
 
 LEG_ICONS = {Direction.TO_WORK: "commute", Direction.HOME: "home"}
@@ -207,8 +216,53 @@ def leg_cells(
             cell["transit"] = "Transit home"
         else:
             cell["transit"] = "Transit"
+            cell["why"] = unused_reason(settings, schedule, d, direction)
         cells.append(cell)
     return cells
+
+
+def unused_reason(settings: Settings, schedule: Schedule, day: int, direction: Direction) -> str | None:
+    """Why a commute day's leg carries nothing while an easy run or ride of the week is in a window or dropped:
+    "Easy run would make it 80 min, more than double the 35 planned", "Hockey at 17:00", "3 commute days a week at
+    most", "Already a run that day". None when no easy session was left for it, or for no reason the page can name
+    (another rule placed it better)."""
+    c = settings.commute
+    if c is None:
+        return None
+    on_legs = {p.session.id for p in schedule.placements if p.legs}
+    left = [
+        s
+        for s in [p.session for p in schedule.placements] + schedule.dropped
+        if s.id not in on_legs and commute_eligible(s) and c.minutes(s.sport.value) is not None
+    ]
+    if not left:
+        return None
+    days = {p.day for p in schedule.placements if p.legs}
+    if len(days) >= c.max_days:
+        return f"{c.max_days} commute day{'s' if c.max_days > 1 else ''} a week at most"
+    start = minute_of(c.leaves(direction))
+    for s in left:
+        sets = [legs for legs, _ in commute_legs(c, s) if any(leg.direction is direction for leg in legs)]
+        if not sets:
+            directions = [d for d in c.leg_sets() if direction in d]
+            misfit = next((m for d in directions if (m := commute_misfit(c, s, len(d)))), None)
+            if misfit:
+                return f"{s.name} {misfit}"
+            continue
+        end = start + (c.minutes(s.sport.value) or 0)
+        busy = next(
+            (
+                f
+                for f in schedule.fixed
+                if f.day == day and minute_of(f.start) < end and start < minute_of(f.start) + f.minutes
+            ),
+            None,
+        )
+        if busy is not None:
+            return f"{busy.label} at {format_clock(busy.start)}"
+        if any(p.day == day and s.sport in _uses(p.session) for p in schedule.placements):
+            return f"Already a {sport_word(s)} that day"
+    return None
 
 
 def weather_word(reason: str | None) -> str:

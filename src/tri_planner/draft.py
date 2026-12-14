@@ -54,6 +54,7 @@ from .scheduler import (
     dark_words,
     day_conflict,
     day_light,
+    hard_effort,
     home_hours_words,
     minute_of,
     placement_place,
@@ -1198,7 +1199,7 @@ def sport_totals(schedule: Schedule) -> dict[str, int]:
 
 
 def hard_days(schedule: Schedule) -> list[int]:
-    days = {p.day for p in schedule.placements if p.session.endurance and p.session.hard}
+    days = {p.day for p in schedule.placements if hard_effort(p.session)}
     days |= {f.day for f in schedule.fixed if f.hard}
     return sorted(days)
 

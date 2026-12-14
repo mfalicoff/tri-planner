@@ -62,12 +62,15 @@ LATE = 12 * 60
 RACE_WEEK_COST = 3
 # The window name of a session the commute legs cover whole: it has no part in a training window.
 COMMUTE = "Commute"
-# A set of commute legs carries a session only when the legs come close to its length: within the shorter of these
-# minutes and this share of it, over or under (docs/training-science.md, commutes). Further off, the session goes in a
-# window. Legs over the session take the extra from another easy session of the sport that week (`_trims`), so the
-# sport's planned minutes never grow; legs under it leave the session that much shorter.
+# A set of commute legs carries a session alone when the legs come close to its length or run over it: under it,
+# within the shorter of these minutes and this share of it; over it, up to double the session (`COMMUTE_OVER`), since
+# the commute is the athlete's own transport and saves them a window (docs/training-science.md, commutes). Further
+# off, the session goes in a window. Legs over the session take the extra from another easy session of the sport that
+# week when there is one (`_trims`); otherwise the week's easy running or riding grows by it.
 COMMUTE_SLACK = 10
 COMMUTE_SLACK_SHARE = 0.2
+# The most commute legs may carry, as a multiple of the easy session they replace.
+COMMUTE_OVER = 2
 
 
 def minute_of(t: time) -> int:
@@ -909,16 +912,17 @@ def commute_slack(session: Session) -> int:
     return min(COMMUTE_SLACK, round(session.minutes * COMMUTE_SLACK_SHARE))
 
 
-def commute_legs(commute: Commute, session: Session, month_outdoors: bool) -> list[tuple[tuple[Leg, ...], int]]:
+def commute_legs(commute: Commute, session: Session) -> list[tuple[tuple[Leg, ...], int]]:
     """Each set of legs a session can be done on, with the minutes left for a window (0: the legs carry it).
 
     Legs have a fixed length. A set uses only the legs the session needs (unless every commute day has both), and
-    leaves nothing or at least the commute's ``min_remainder``. Legs that come within `commute_slack` of the session
-    carry it alone, a little longer or shorter than planned; further over, the set isn't offered. Bike legs follow
-    the outdoor months.
+    leaves nothing or at least the commute's ``min_remainder``. Legs within `commute_slack` under the session, or over
+    it up to double its length (`COMMUTE_OVER`) when no set comes in at or under it, carry it alone. Bike legs don't
+    follow the outdoor riding months: a commute is the athlete's own transport, ridden whenever they set it up
+    (daylight and the weather still count).
     """
     leg = commute.minutes(session.sport.value)
-    if leg is None or (session.sport is Sport.BIKE and not month_outdoors):
+    if leg is None:
         return []
     out = []
     for directions in commute.leg_sets():
@@ -929,22 +933,33 @@ def commute_legs(commute: Commute, session: Session, month_outdoors: bool) -> li
             continue
         rest = session.minutes - leg * len(legs)
         out.append((legs, rest if rest >= commute.min_remainder else 0))
+    if any(leg * len(legs) <= session.minutes for legs, _ in out):
+        # Legs over the session only when nothing comes in at or under it.
+        out = [(legs, rest) for legs, rest in out if leg * len(legs) <= session.minutes]
     return out
 
 
 def commute_misfit(commute: Commute, session: Session, legs: int) -> str | None:
-    """Why ``legs`` legs don't carry the session (`commute_legs`): "would make it 80 min, 35 more than planned",
-    "would leave 15 min, too short on its own". None when they do, or with no leg for the sport."""
+    """Why ``legs`` legs don't carry the session (`commute_legs`): "would make it 80 min, more than double the 35
+    planned", "would leave 15 min, too short on its own". None when they do, or with no leg for the sport."""
     leg = commute.minutes(session.sport.value)
     if leg is None:
         return None
-    rest = session.minutes - leg * legs
-    slack = commute_slack(session)
-    if -rest > slack:
-        return f"would make it {leg * legs} min, {-rest} more than planned"
-    if slack < rest < commute.min_remainder:
+    total = leg * legs
+    rest = session.minutes - total
+    if total > COMMUTE_OVER * session.minutes:
+        return f"would make it {total} min, more than double the {session.minutes} planned"
+    if commute_slack(session) < rest < commute.min_remainder:
         return f"would leave {rest} min, too short on its own"
     return None
+
+
+def leg_in_dark(light: tuple[int, int] | None, leg: Leg) -> bool:
+    """Whether a commute leg is before sunrise or after sunset (False without a location)."""
+    if light is None:
+        return False
+    a = minute_of(leg.start)
+    return a < light[0] or a + leg.minutes > light[1]
 
 
 def _commute_options(
@@ -956,10 +971,10 @@ def _commute_options(
         return []
     if s.id in req.window_only:
         return []
-    month = (req.week_start + timedelta(days=day)).month
     p = settings.penalties
+    light = day_light(settings, req.week_start, day)
     out: list[_Option] = []
-    for legs, rest in commute_legs(commute, s, settings.ride_outdoors(month)):
+    for legs, rest in commute_legs(commute, s):
         spans = [(minute_of(leg.start), minute_of(leg.start) + leg.minutes) for leg in legs]
         if any(_overlaps(a, b) for a in spans for b in busy):
             continue
@@ -969,6 +984,8 @@ def _commute_options(
         if weather and not commute.bad_weather:
             continue
         cost = -p.commute_bonus
+        if s.sport is Sport.BIKE and any(leg_in_dark(light, leg) for leg in legs):
+            cost += p.outdoors_after_dark  # a ride home with lights: allowed, at the cost of any ride in the dark
         prev = req.previous.get(s.id)
         if not rest:
             if prev is not None and prev != (day, COMMUTE):
@@ -978,6 +995,7 @@ def _commute_options(
                 cost += p.moved  # short of the planned length (legs over it pay for a trim): exact legs are better
             first = minute_of(legs[0].start)
             over = max(total - s.minutes, 0)
+            cost += over // 10  # a point for each full 10 minutes over: legs closest to the session first
             out.append(_Option(s, day, COMMUTE, 0, False, False, weather, cost + weather, (first,), legs, over=over))
             continue
         for w in windows:
@@ -1367,12 +1385,24 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
 
         h = model.new_bool_var(f"hard{day}")
         hard_sessions = [x[i] for i in by_day.get(day, []) if options[i].session.endurance and options[i].session.hard]
+        # A hard day for the back-to-back rule: a hard session, a hard activity, or the race rehearsal (race effort).
+        rehearsals = [x[i] for i in by_day.get(day, []) if options[i].session.rehearsal]
+        if any(f.hard_activity for f in fixed_by_day[day]):
+            # Hard session on a hard activity's day (`Penalties.hard_on_activity_day`); ones already done stay.
+            objective.append(
+                pen.hard_on_activity_day
+                * sum(
+                    x[i]
+                    for i in by_day.get(day, [])
+                    if hard_effort(options[i].session) and options[i].session.id not in req.locked
+                )
+            )
         if any(f.hard for f in fixed_by_day[day]):
             model.add(h == 1)
         else:
-            for v in hard_sessions:
+            for v in hard_sessions + rehearsals:
                 model.add(h >= v)
-            model.add(h <= sum(hard_sessions))
+            model.add(h <= sum(hard_sessions) + sum(rehearsals))
         hard_day.append(h)
         strength.append(on_day(day, lambda o: o.session.sport is Sport.STRENGTH))
 
@@ -1473,11 +1503,17 @@ def solve(settings: Settings, req: ScheduleRequest, time_limit: float = 10.0) ->
         done = sum(1 for o in options if o.legs and o.session.id in req.locked)
         if on_commute:
             model.add(sum(on_commute) <= max(commute.max_days, done))
-    # Legs over a session take their extra from another session of the sport: the sport's minutes never grow.
+    # Legs over a session take their extra from another easy session of the sport when one can give it; otherwise
+    # the week's easy running or riding grows by it (`COMMUTE_OVER`), at the cost of a move (as a trim costs). Nothing
+    # is taken off beyond what the legs run over.
     for sport in {o.session.sport for o in options if o.over}:
         extra = sum(o.over * x[i] for i, o in enumerate(options) if o.over and o.session.sport is sport)
         given = sum(o.trim * x[i] for i, o in enumerate(options) if o.trim and o.session.sport is sport)
-        model.add(extra <= given)
+        most = sum(o.over for o in options if o.over and o.session.sport is sport)
+        grew = model.new_bool_var(f"grew_{sport.value}")
+        model.add(extra <= given + most * grew)
+        model.add(given <= extra)
+        objective.append(pen.moved * grew)
 
     objective.extend(o.cost * x[i] for i, o in enumerate(options) if o.cost)
     model.minimize(sum(objective))
@@ -1568,6 +1604,12 @@ def blocked_by(req: ScheduleRequest, schedule: Schedule) -> dict[str, str]:
             if s.id in out:
                 break
     return out
+
+
+def hard_effort(session: Session) -> bool:
+    """A hard swim, ride or run, or the race rehearsal brick (at race effort): never on a hard activity's day when
+    another day has room (`Penalties.hard_on_activity_day`)."""
+    return (session.endurance and session.hard) or session.rehearsal
 
 
 def tires_legs(session: Session) -> bool:
@@ -2197,7 +2239,7 @@ def explain(
             hard_activity[f.day] = f.label
         count[f.day] += f.counts_as_session
     for p in schedule.placements:
-        hard[p.day] |= p.session.endurance and p.session.hard
+        hard[p.day] |= hard_effort(p.session)
         count[p.day] += 1
 
     for s in [p.session for p in schedule.placements] + schedule.dropped:
@@ -2323,6 +2365,10 @@ def explain(
         long_day = any(q.session.long for q in schedule.placements if q.day == p.day)
         if p.session.sport is Sport.STRENGTH and not hard[p.day] and not long_day:
             notes.append(f"Strength on {day} falls on an easy day.")
+        if hard_effort(p.session) and (
+            game := next((f for f in schedule.fixed if f.day == p.day and f.hard_activity), None)
+        ):
+            notes.append(hard_on_activity_note(schedule, p, game))
         if p.day > 0 and hard_activity[p.day - 1] and p.session.key and not p.session.test:
             notes.append(f"{p.session.name} on {day} comes the day after {hard_activity[p.day - 1]}, a hard activity.")
         if reason := not_fresh(schedule, p):
@@ -2438,15 +2484,15 @@ def _home_edge(settings: Settings, p: Placement) -> str | None:
     return None
 
 
-def hard_with_long_note(schedule: Schedule, p: Placement, long: Placement) -> str:
-    """Why a hard session shares the long session's day: what keeps it off each other day of the week."""
+def _kept_off(schedule: Schedule, p: Placement) -> list[str]:
+    """What keeps a hard session off each other day of the week: "Mon and Sat already have a hard session"."""
     before = schedule.before or DayBefore()
     hard = [False] * 7
     for f in schedule.fixed:
         hard[f.day] |= f.hard
     for q in schedule.placements:
         if q is not p:
-            hard[q.day] |= q.session.endurance and q.session.hard
+            hard[q.day] |= hard_effort(q.session)
     race_days = {f.day for f in schedule.fixed if f.kind is FixedKind.RACE}
     rehearsal = {q.day for q in schedule.placements if q.session.rehearsal}
     word = SPORT_WORDS[p.session.sport]
@@ -2467,14 +2513,32 @@ def hard_with_long_note(schedule: Schedule, p: Placement, long: Placement) -> st
         else:
             why = ("has no window it fits without breaking another rule", "have no window it fits")
         reasons.setdefault(why, []).append(day)
-    parts = [
+    return [
         f"{_and([DAY_NAMES[d] for d in days])} {one if len(days) == 1 else many}"
         for (one, many), days in reasons.items()
     ]
-    name = p.session.name[:1].lower() + p.session.name[1:]
-    other = long.session.name[:1].lower() + long.session.name[1:]
-    note = f"{DAY_NAMES[p.day]} has {name} on the same day as the {other}"
+
+
+def _lower(name: str) -> str:
+    return name[:1].lower() + name[1:]
+
+
+def hard_with_long_note(schedule: Schedule, p: Placement, long: Placement) -> str:
+    """Why a hard session shares the long session's day: what keeps it off each other day of the week."""
+    parts = _kept_off(schedule, p)
+    note = f"{DAY_NAMES[p.day]} has {_lower(p.session.name)} on the same day as the {_lower(long.session.name)}"
     return f"{note}: {'; '.join(parts)}." if parts else f"{note}."
+
+
+def hard_on_activity_note(schedule: Schedule, p: Placement, activity: FixedEvent) -> str:
+    """Why a hard session (or the race rehearsal) shares a hard activity's day (`Penalties.hard_on_activity_day`):
+    two hard efforts in one day, and what keeps it off each other day."""
+    parts = _kept_off(schedule, p)
+    note = (
+        f"{p.session.name} on {DAY_NAMES[p.day]} shares the day with {activity.label}, a hard activity: two hard "
+        "efforts in one day"
+    )
+    return f"{note}, because {'; '.join(parts)}." if parts else f"{note}."
 
 
 # Daylight needs coordinates (`day_light`): without a town, outdoor sessions can land in the dark unremarked.
@@ -2524,7 +2588,7 @@ def commute_notes(settings: Settings, schedule: Schedule) -> list[str]:
         day = DAY_NAMES[p.day]
         note = f"{p.session.name} on {day} goes on the commute: {describe_parts(p)}."
         if p.total_minutes != p.session.minutes:
-            note += f" That is {p.total_minutes} min for {p.session.minutes}: a leg always takes its usual time"
+            note += f" That is {p.total_minutes} min (plan {p.session.minutes}): a leg always takes its usual time"
             gave = [q for q in schedule.placements if q.trimmed and q.session.sport is p.session.sport]
             if p.total_minutes > p.session.minutes and gave:
                 note += ", so " + " and ".join(
@@ -2532,34 +2596,14 @@ def commute_notes(settings: Settings, schedule: Schedule) -> list[str]:
                 )
             note += "."
         notes.append(note)
-    if commute.bike:
-        months = [(schedule.week_start + timedelta(days=d)).month for d in commute.days]
-        bikes = [p.session for p in schedule.placements] + schedule.dropped
-        if any(commute_eligible(s) and s.sport is Sport.BIKE for s in bikes) and not any(
-            settings.ride_outdoors(m) for m in months
-        ):
-            first, last = settings.outdoor_ride_months
-            notes.append(
-                f"No bike commutes this week: rides are outdoors from {MONTH_NAMES[first - 1]} to "
-                f"{MONTH_NAMES[last - 1]} (Facilities)."
-            )
+    light = [day_light(settings, schedule.week_start, d) for d in range(7)]
+    for p in schedule.placements:
+        if p.legs and p.session.sport is Sport.BIKE:
+            dark = [leg for leg in p.legs if leg_in_dark(light[p.day], leg)]
+            if dark:
+                way = " and ".join(DIRECTION_LABELS[leg.direction].lower() for leg in dark)
+                notes.append(f"{p.session.name} on {DAY_NAMES[p.day]}: the ride {way} is in the dark. Use lights.")
     return notes
-
-
-MONTH_NAMES = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-]
 
 
 def times_of(item: Placement | FixedEvent) -> str:
