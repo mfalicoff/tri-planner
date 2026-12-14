@@ -267,13 +267,20 @@ def test_a_kept_session_names_its_keep_and_prices_every_other_place_without_it(o
     settings = Settings(show_planner_details=True)
     week = season(settings)[10]
     schedule, req = _with_request(settings, week)
-    p = next(p for p in schedule.placements if p.session.sport is Sport.RUN and not p.session.long and not p.legs)
-    kept = solve(settings, replace(req, kept={p.session.id: p.pin}))
-    e = next(e for e in kept.details["sessions"] if e["id"] == p.session.id)
+    # A session with another place free in the week as solved (the week holds every session it can, so not every
+    # one has): an easy one, not long and not on the commute.
+    for p in schedule.placements:
+        if p.session.long or p.session.hard or p.legs or not p.minutes:
+            continue
+        kept = solve(settings, replace(req, kept={p.session.id: p.pin}))
+        e = next(e for e in kept.details["sessions"] if e["id"] == p.session.id)
+        priced = [r for r in e["alternatives"] if r["kept"]]
+        if any(r["delta"] is not None for r in priced):
+            break
+    else:
+        pytest.fail("no easy session has another place free")
     assert e["kept"] and "Where you kept it" in e["summary"]
     rows = e["alternatives"]
-    priced = [r for r in rows if r["kept"]]
-    assert priced and any(r["delta"] is not None for r in priced)
     day = DAY_FULL[p.day]
     assert all(
         r["rules"][0] == {"rule": "kept", "words": f"you kept it on {day} {format_clock(p.start)}"} for r in priced
