@@ -131,10 +131,11 @@ def fill(c: TestClient) -> dict:
     day = re.search(r'name="day" value="(\d)"', move).group(1)
     r = c.post(f"/week/{MONDAY.isoformat()}/draft/move", data={"key": key, "day": day, "where": where.group(1)})
     assert r.status_code == 200 and store.draft(MONDAY) is not None
-    # A session logged by hand: the first earlier this week that nothing synced shows done, skipped.
+    # A session logged by hand: the first this week up to today that nothing synced shows done, skipped (which
+    # days hold sessions depends on the week the solver picks; today's can be logged too).
     schedule = store.schedule(MONDAY)
     actuals = actuals_for(store, schedule, TODAY)
-    past = [p for p in schedule.placements if MONDAY + timedelta(days=p.day) < TODAY and not actuals.session(p).done]
+    past = [p for p in schedule.placements if MONDAY + timedelta(days=p.day) <= TODAY and not actuals.session(p).done]
     r = c.post(f"/session/{MONDAY.isoformat()}/{past[0].session.id}/log", data={"how": "skipped"})
     assert r.status_code == 200
     assert c.get("/season").status_code == 200  # reads the FIT files for training load
