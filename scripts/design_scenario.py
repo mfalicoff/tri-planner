@@ -258,7 +258,6 @@ def settings() -> Settings:
         outdoor_ride_months=(4, 10),
         home_trainer=True,
         home_treadmill=True,
-        gym_treadmills=True,
         penalties=Penalties(
             key_after_game=4,
             hard_back_to_back=5,

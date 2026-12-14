@@ -29,8 +29,9 @@ EVENING = datetime.combine(THURSDAY, time(18, 10), tzinfo=UTC)
 
 
 def trainer_only(**update) -> Settings:
-    """A trainer at home, no treadmill, a gym closed at weekends and no track: a weekend brick's run is outdoors."""
-    settings = Settings(location=PLACE, **update)
+    """A trainer at home, no treadmill, a gym with treadmills closed at weekends and no track: a weekend brick's run
+    is outdoors."""
+    settings = Settings(location=PLACE, **{"gym_treadmills": True, **update})
     settings.facilities[Facility.GYM] = FacilityHours(
         weekdays=[TimeRange(start=time(5, 30), end=time(22))], weekends=[]
     )

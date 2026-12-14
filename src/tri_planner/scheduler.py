@@ -808,17 +808,18 @@ def _window_options(
         lo, hi = minute_of(w.start), minute_of(w.end)
         indoor_kit = indoor and s.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK)
         for st in starts:
-            place = (
+            there = (
                 session_place(settings, req.away, s, day, st, minutes, indoor)
                 if settings.travels or indoor_kit
                 else None
             )
+            place = there if settings.travels else None  # the trips around it; none without travel times
             trip = settings.travel_to(place)
             if trip and (st - trip < lo or st + minutes + trip > hi):
                 continue
             pen = 0 if indoor else span_penalty(req.weather, day, st, st + minutes) * (TEST_WEATHER if s.test else 1)
             # The home trainer or treadmill over the gym's or track's, where the home training hours allow it.
-            own = AWAY_FROM_HOME if indoor_kit and place is not None else 0
+            own = AWAY_FROM_HOME if indoor_kit and there is not None else 0
             if not indoor:
                 own += dark_cost(settings, s, light, st, minutes, True)
             if brick_run_outdoors(settings, req.away, s, day, st, minutes, indoor):

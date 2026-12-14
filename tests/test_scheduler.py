@@ -264,6 +264,7 @@ def _ride_places(settings, week, day, window):
 
 def test_without_a_home_trainer_indoor_rides_need_the_gym(settings):
     settings.home_trainer = False
+    settings.gym_bikes = True
     settings.routine = Routine(
         weekdays=[w("Morning", "6:00", "9:00"), w("Evening", "17:00", "21:00")], weekends=settings.routine.weekends
     )

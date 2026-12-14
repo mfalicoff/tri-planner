@@ -295,6 +295,7 @@ def commute_client(tmp_path):
         s.routine = design_settings().routine
         s.activities = []
         s.commute = design_settings(days=[0, 1, 2, 3], max_days=3).commute
+        s.gym_bikes = s.gym_treadmills = True  # the week these tests were written for
         store.save_settings(s)
         yield c
 

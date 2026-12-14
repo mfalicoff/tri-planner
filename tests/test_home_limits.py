@@ -77,13 +77,13 @@ def test_home_hours_clip_the_trainer_and_treadmill_and_nothing_else():
     # Outdoors, and a pool, aren't the home's equipment.
     assert place_ranges(s, 0, morning, Sport.RUN, False) == [morning]
     assert place_ranges(s, 0, morning, Sport.SWIM, True) == [r("6:00", "8:30")]
-    # A gym open earlier still takes an indoor ride there.
+    # A gym open earlier takes an indoor ride there only with its bikes ticked: never assumed.
+    early_gym = {"facilities": {**s.facilities, Facility.GYM: FacilityHours.from_text("5:30–22:00", "")}}
+    assert place_ranges(s, 0, morning, Sport.BIKE, True) == place_ranges(
+        s.model_copy(update=early_gym), 0, morning, Sport.BIKE, True
+    )
     assert place_ranges(s, 0, morning, Sport.BIKE, True) != place_ranges(
-        s.model_copy(update={"facilities": {**s.facilities, Facility.GYM: FacilityHours.from_text("5:30–22:00", "")}}),
-        0,
-        morning,
-        Sport.BIKE,
-        True,
+        s.model_copy(update={**early_gym, "gym_bikes": True}), 0, morning, Sport.BIKE, True
     )
     # Days away don't use the home's equipment or its hours.
     assert place_ranges(s, 0, morning, Sport.BIKE, True, frozenset({"indoor_bike"})) == [morning]
@@ -98,8 +98,10 @@ def test_without_home_hours_home_equipment_is_any_time():
     assert s.home_on(6) is None and s.home_on(0) == [r("7:00", "21:00")]
     s = apartment(home_hours=FacilityHours.from_text("Mon, Wed 7:00–21:00", ""))
     assert s.home_on(1) == [] and s.home_ranges(1, r("17:30", "22:00")) == []
-    # The gym, open till 20:00, still takes an indoor ride.
-    assert place_ranges(s, 1, r("17:30", "22:00"), Sport.BIKE, True) == [r("17:30", "20:00")]
+    # The gym, open till 20:00, takes an indoor ride with its bikes ticked.
+    assert place_ranges(s, 1, r("17:30", "22:00"), Sport.BIKE, True) == []
+    with_bikes = s.model_copy(update={"gym_bikes": True})
+    assert place_ranges(with_bikes, 1, r("17:30", "22:00"), Sport.BIKE, True) == [r("17:30", "20:00")]
 
 
 def test_no_home_hours_plans_exactly_as_before():

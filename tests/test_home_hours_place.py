@@ -13,8 +13,9 @@ MONDAY = date(2027, 1, 4)
 
 
 def apartment() -> Settings:
-    """A trainer and a treadmill at home usable 7:00–21:00 on weekdays, a gym open Mon, Wed, Fri early and late."""
-    s = Settings(home_trainer=True, home_treadmill=True)
+    """A trainer and a treadmill at home usable 7:00–21:00 on weekdays, a gym with bikes and treadmills open Mon,
+    Wed, Fri early and late."""
+    s = Settings(home_trainer=True, home_treadmill=True, gym_bikes=True, gym_treadmills=True)
     gym = FacilityHours.from_text("Mon, Wed, Fri 6:00–8:00, 17:00–20:00", "8:00–12:00")
     return s.model_copy(
         update={
@@ -82,3 +83,12 @@ def test_with_running_limited_the_long_run_line_goes():
     notes = " ".join(x.trade_off for x in home_versions(s, sessions_for(s, w), w.start))
     assert "Running is limited" in notes
     assert "race's usual" not in notes
+
+
+def test_without_the_gyms_bikes_a_ride_before_home_training_starts_has_no_place():
+    """The gym's equipment is never assumed (MAZ-465): with nothing ticked, a ride before the home hours isn't at the
+    gym."""
+    s = apartment().model_copy(update={"gym_bikes": False, "gym_treadmills": False})
+    early = ride(time(6, 0))
+    assert indoor_place(s, early) is None and today_page.place(s, early)[0] == "Indoor trainer"
+    assert not any("at the gym" in n for n in explain(s, week(early)))
