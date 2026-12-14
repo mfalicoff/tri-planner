@@ -41,14 +41,15 @@ from .planner import (
     opens_at as opens_at,  # the draft targets and the solve share it
 )
 from .scheduler import (
-    GRID,
     LATE,
     FixedEvent,
     FixedKind,
     Placement,
     Schedule,
+    _grid_starts,
     _uses,
     across_days,
+    clock,
     closed,
     dark_cost,
     dark_words,
@@ -65,7 +66,7 @@ from .scheduler import (
     ways,
 )
 from .service import actuals_for, plan, solve_week
-from .settings import DAY_FULL, DAY_NAMES, FACILITY_LABELS, Facility, Settings, Window, format_clock
+from .settings import DAY_FULL, DAY_NAMES, FACILITY_LABELS, Facility, Settings, TimeRange, Window, format_clock
 from .store import Store, _schedule_to_json
 
 Item = Placement | FixedEvent
@@ -223,6 +224,18 @@ def _in_window(item: Item, w: Window) -> bool:
     return item.start < w.end and item.end > w.start
 
 
+def _after(earliest: int, ranges: list[TimeRange], minutes: int) -> list[int]:
+    """The starts the re-plan uses from ``earliest`` in the ranges (`scheduler._grid_starts`): the quarter hours, and
+    ``earliest`` itself (the end of what is before, with its changeover) when the quarter hour after it leaves no
+    room."""
+    out: list[int] = []
+    for r in ranges:
+        lo = max(earliest, minute_of(r.start))
+        if lo < minute_of(r.end):
+            out += _grid_starts([TimeRange(start=clock(lo), end=r.end)], minutes)
+    return out
+
+
 def _fits(
     settings: Settings,
     schedule: Schedule,
@@ -241,8 +254,8 @@ def _fits(
     Without, the earliest start any way."""
     minutes = thing.minutes
     if thing.placement is None:
-        lo = -(-max(earliest, minute_of(w.start)) // GRID) * GRID
-        return (lo, "") if lo + minutes <= minute_of(w.end) else None
+        starts = _after(earliest, [w.span], minutes)
+        return (starts[0], "") if starts else None
     s = thing.placement.session
     month = (schedule.week_start + timedelta(days=day)).month
     light = day_light(settings, schedule.week_start, day)
@@ -250,8 +263,7 @@ def _fits(
     best: tuple[int, int, bool] | None = None  # (cost, start, indoor)
     for indoor, extra in ways(settings, away, s, day, w.span, month):
         for r in session_ranges(settings, away, s, day, w.span, indoor):
-            lo = -(-max(earliest, minute_of(r.start)) // GRID) * GRID
-            for st in range(lo, minute_of(r.end) - minutes + 1, GRID):
+            for st in _after(earliest, [r], minutes):
                 cost = 0
                 if prefer:
                     cost = extra + (p.long_late if s.long and st >= LATE else 0)

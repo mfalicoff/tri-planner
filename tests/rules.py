@@ -13,9 +13,11 @@ from tri_planner.scheduler import (
     DayBefore,
     FixedKind,
     Schedule,
+    _grid_starts,
     _uses,
     at_home,
     brick_run_outdoors,
+    busy_spans,
     clock,
     commute_eligible,
     commute_slack,
@@ -27,6 +29,7 @@ from tri_planner.scheduler import (
     run_in_dark,
     session_ranges,
     trimmable,
+    trip_minutes,
 )
 from tri_planner.settings import DAY_NAMES, Facility, Settings, TimeRange, Window
 
@@ -300,6 +303,37 @@ def assert_hard_rules(
     assert_hard_activity_days(schedule, locked)
     assert_daylight_rules(settings, schedule, windows, locked, away)
     assert_travel_rules(settings, schedule, windows, locked, away)
+    assert_quarter_hours(settings, schedule, windows, locked, away, before)
+
+
+def assert_quarter_hours(
+    settings: Settings,
+    schedule: Schedule,
+    windows: list[list[Window]] | None = None,
+    locked: set[str] = frozenset(),
+    away: dict[int, frozenset[str]] | None = None,
+    before: DayBefore | None = None,
+    chosen: set[str] = frozenset(),
+) -> None:
+    """The planner's starts are on the quarter hour (`scheduler.GRID`). The exceptions are starts something fixed
+    decides, and only when the quarter hour after it leaves no room: a window or the session's place opening, and the
+    end of an other activity or blocked time with the changeover (and the trip to the place). Commute legs are at
+    the leave times; ``chosen`` sessions are where the athlete put them (`ScheduleRequest.kept` or ``pinned``)."""
+    windows = windows or settings.routine.week()
+    busy = busy_spans(schedule.fixed, settings.changeover_minutes, before)
+    for p in schedule.placements:
+        if p.session.id in locked or p.session.id in chosen or not p.minutes:
+            continue
+        start = minute_of(p.start)
+        if start % GRID == 0:
+            continue
+        window = next(w for w in windows[p.day] if w.name == p.window)
+        ranges = session_ranges(settings, away, p.session, p.day, window.span, bool(p.indoor))
+        fixed = busy.get(p.day, [])
+        allowed = set(_grid_starts(ranges, p.minutes, fixed, trip_minutes(settings)))
+        assert start in allowed, (
+            f"{p.session.name} on {DAY_NAMES[p.day]} starts at {p.start:%H:%M}, off the quarter hour with room on it"
+        )
 
 
 def assert_travel_rules(
@@ -391,7 +425,7 @@ def assert_daylight_rules(
             window = next(w for w in windows[p.day] if w.name == p.window)
             for indoor in (False, True):
                 for r in session_ranges(settings, away, p.session, p.day, window.span, indoor):
-                    for st in range(minute_of(r.start), minute_of(r.end) - p.minutes + 1, GRID):
+                    for st in _grid_starts([r], p.minutes):
                         run_out = brick_run_outdoors(settings, away, p.session, p.day, st, p.minutes, indoor)
                         moved = replace(p, start=clock(st), indoor=indoor, run_outdoors=run_out)
                         if not run_in_dark(settings, moved, light) and _free(schedule, p, st, st + p.minutes, gap):

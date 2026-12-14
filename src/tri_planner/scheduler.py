@@ -47,8 +47,13 @@ from .settings import (
 from .workouts import brick_run, fast_running
 
 SHORT_FACTOR = 0.8
-# Start times are multiples of this many minutes.
-GRID = 5
+# Start times the planner picks are on the quarter hour (:00, :15, :30, :45), so they read well in a calendar. A
+# start fixed by something else (the end of an other activity or blocked time plus the changeover or the trip, a
+# window or facility opening off the quarter hour) is used as it is only when the quarter hour after it leaves no
+# room (`_grid_starts`); commute legs are at the leave times, and a session the athlete kept stays at its time.
+GRID = 15
+# Lengths change (a commute's trims) by this many minutes.
+STEP = 5
 DAY_MINUTES = 24 * 60
 # What it costs not to keep a session where the athlete put it in a draft week (`ScheduleRequest.pinned`): above
 # every soft-rule penalty Settings allows (50) and above dropping any one session (a long session, 100), so only a
@@ -774,12 +779,33 @@ def span_penalty(weather: dict[tuple[int, int], int], day: int, start: int, end:
     return max((weather.get((day, h), 0) for h in range(start // 60, (max(end, start + 1) - 1) // 60 + 1)), default=0)
 
 
-def _grid_starts(ranges: list[TimeRange], minutes: int) -> list[int]:
+def _grid_starts(
+    ranges: list[TimeRange],
+    minutes: int,
+    busy: list[tuple[int, int]] | None = None,
+    trips: tuple[int, ...] = (0,),
+    at: int | None = None,
+) -> list[int]:
+    """The starts for ``minutes`` in each range: the quarter hours (`GRID`), and a start something else fixes when
+    the quarter hour after it leaves no room before the range ends or the next thing ``busy`` starts. Those are the
+    range's own start and the ends of ``busy`` (with its changeover) plus each of the ``trips``. ``at``: a start
+    the athlete chose (a kept or pinned session's), taken as it is wherever it fits a range."""
+    busy = busy or []
     starts: list[int] = []
     for r in ranges:
-        lo = math.ceil(minute_of(r.start) / GRID) * GRID
-        hi = (minute_of(r.end) - minutes) // GRID * GRID
+        a0, a1 = minute_of(r.start), minute_of(r.end)
+        lo = math.ceil(a0 / GRID) * GRID
+        hi = (a1 - minutes) // GRID * GRID
         starts.extend(range(lo, hi + 1, GRID))
+        anchors = {a0} | {end + trip for _, end in busy for trip in trips}
+        for a in sorted(anchors):
+            if not a % GRID or not a0 <= a <= a1 - minutes:
+                continue
+            limit = min([a1] + [b0 for b0, _ in busy if b0 >= a])
+            if a + minutes <= limit < math.ceil(a / GRID) * GRID + minutes:
+                starts.append(a)
+        if at is not None and a0 <= at <= a1 - minutes:
+            starts.append(at)
     return sorted(set(starts))
 
 
@@ -824,16 +850,20 @@ def _window_options(
     legs: tuple[Leg, ...] = (),
     weather: int = 0,
     parts: tuple[tuple[str, int], ...] = (),
+    at: int | None = None,
 ) -> list[_Option]:
     """The ways ``minutes`` of a session fit a window, each at ``cost`` plus its own: indoors, and outdoors one option
     per stretch of starts with the same forecast. ``legs`` and ``weather`` are the commute legs it comes with and
-    their forecast's penalty. ``parts`` names what ``cost`` is made of (`_Option.parts`)."""
+    their forecast's penalty. ``parts`` names what ``cost`` is made of (`_Option.parts`); ``at`` is a start the
+    athlete chose there, kept even off the quarter hour."""
     p = settings.penalties
     month = (req.week_start + timedelta(days=day)).month
     light = None if day in req.elsewhere else day_light(settings, req.week_start, day)
     out: list[_Option] = []
+    busy = busy_spans(req.fixed, req.changeover, req.before).get(day, [])
     for indoor, extra in ways(settings, req.away, s, day, w.span, month):
-        starts = _grid_starts(session_ranges(settings, req.away, s, day, w.span, indoor), minutes)
+        ranges = session_ranges(settings, req.away, s, day, w.span, indoor)
+        starts = _grid_starts(ranges, minutes, busy, trip_minutes(settings), at)
         if day == req.first_open_day and req.opens:
             starts = [st for st in starts if st >= req.opens]
         # Starts in a row with the same forecast, darkness, time of day and place are one option. A session at a
@@ -887,6 +917,11 @@ def _window_options(
 def _named(*parts: tuple[str, int]) -> tuple[tuple[str, int], ...]:
     """An option's cost parts (`_Option.parts`) without the zeros."""
     return tuple(t for t in parts if t[1])
+
+
+def trip_minutes(settings: Settings) -> tuple[int, ...]:
+    """The trips a session can start after, from the end of something fixed: none, and each place's travel time."""
+    return (0, *sorted({m for m in settings.travel_minutes.values() if m > 0}))
 
 
 def dark_cost(
@@ -1016,7 +1051,13 @@ def leg_in_dark(light: tuple[int, int] | None, leg: Leg) -> bool:
 
 
 def _commute_options(
-    settings: Settings, req: ScheduleRequest, s: Session, day: int, windows: list[Window], busy: list[tuple[int, int]]
+    settings: Settings,
+    req: ScheduleRequest,
+    s: Session,
+    day: int,
+    windows: list[Window],
+    busy: list[tuple[int, int]],
+    at: int | None = None,
 ) -> list[_Option]:
     """The ways a session can go on the commute on ``day``: its legs, and the rest in one of the day's windows."""
     commute = req.the_commute(settings)
@@ -1074,6 +1115,7 @@ def _commute_options(
                 legs=legs,
                 weather=weather,
                 parts=(*parts, ("moved", extra)),
+                at=at,
             )
     return out
 
@@ -1122,7 +1164,10 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
         lengths = [(s.minutes, False)]
         if s.long:
             lengths.append((int(round(s.minutes * SHORT_FACTOR / 5) * 5), True))
+        mine = req.pinned.get(s.id) or kept
         for day in range(7):
+            # The start the athlete chose that day, a valid start even off the quarter hour.
+            chosen = minute_of(mine.start) if mine is not None and mine.day == day else None
             if kept is None or day != kept.day:
                 if day < req.first_open_day or day in race_days:
                     continue
@@ -1150,7 +1195,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                         cost += p.moved
                         parts.append(("moved", p.moved))
                     options += _window_options(
-                        settings, req, s, day, w, minutes, cost, shortened=shortened, parts=tuple(parts)
+                        settings, req, s, day, w, minutes, cost, shortened=shortened, parts=tuple(parts), at=chosen
                     )
             swap = req.swaps.get(s.id)
             if swap is not None and day in req.away and (kept is None or day != kept.day):
@@ -1171,7 +1216,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                             p.test_day_switch,
                             parts=(("test_day_switch", p.test_day_switch),),
                         )
-            options += _commute_options(settings, req, s, day, today, busy[day])
+            options += _commute_options(settings, req, s, day, today, busy[day], chosen)
         pin = req.pinned.get(s.id)
         if pin is not None:
             # Where the athlete put it, at their start time: no extra cost; elsewhere in that window (before or
@@ -1312,7 +1357,7 @@ def _trims(req: ScheduleRequest, options: list[_Option]) -> list[_Option]:
             continue
         if sessions.get(s.id) is not s or s.id in req.locked or s.id in req.kept or not trimmable(s):
             continue
-        for trim in range(GRID, over[s.sport] + GRID, GRID):
+        for trim in range(STEP, over[s.sport] + STEP, STEP):
             if s.minutes - trim < shortest(s):
                 break
             out.append(replace(o, minutes=s.minutes - trim, cost=o.cost + 1, trim=trim, parts=(*o.parts, ("trim", 1))))
@@ -2166,7 +2211,8 @@ def _room(settings: Settings, req: ScheduleRequest, session: Session, pin: Pin, 
     lengths = [session.minutes] + ([int(round(session.minutes * SHORT_FACTOR / 5) * 5)] if session.long else [])
     for minutes in lengths:
         for indoor in (True, False):
-            for st in _grid_starts(session_ranges(settings, req.away, session, pin.day, w.span, indoor), minutes):
+            ranges = session_ranges(settings, req.away, session, pin.day, w.span, indoor)
+            for st in _grid_starts(ranges, minutes, busy, trip_minutes(settings)):
                 if not any(_overlaps((st, st + minutes + gap), b) for b in busy):
                     return None
     return f"the {w.name.lower()} window ({w}) has no room for {session.minutes} minutes"
@@ -2658,7 +2704,7 @@ def travel_notes(settings: Settings, schedule: Schedule) -> list[str]:
                 continue
             a, b = placement_place(settings, before), placement_place(settings, after)
             need = gap + settings.travel_to(a) + settings.travel_to(b)
-            if minute_of(after.start) - (minute_of(before.start) + before.minutes) < need + GRID:
+            if minute_of(after.start) - (minute_of(before.start) + before.minutes) < need + STEP:
                 other = before.session.name[:1].lower() + before.session.name[1:]
                 notes.append(
                     f"{after.session.name} on {DAY_NAMES[day]} at {format_clock(after.start)}: {words} after the"
