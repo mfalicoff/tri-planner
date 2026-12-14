@@ -1182,6 +1182,8 @@ def build(
             entry["terms"] = [{"rule": "drop", "cost": entry["cost"], "words": rule_words("drop"), "why": ""}]
             if s.id in schedule.blocked_by and (f := sch.blocking_event(schedule, s.id)) is not None:
                 entry["blocked_by"] = sch.blocked_words(f)
+            if reason := getattr(schedule, "drop_reasons", {}).get(s.id):
+                entry["blocked_by"] = reason
             if s.id in schedule.test_drops:
                 entry["blocked_by"] = f"a test on {DAY_FULL[schedule.test_drops[s.id]]} needs the muscles it loads"
         if s.id in schedule.not_kept:
