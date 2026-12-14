@@ -134,7 +134,7 @@ def fill(c: TestClient) -> dict:
     assert r.status_code == 200 and store.draft(MONDAY) is not None
     # A session logged by hand: the first this week that is over (one today once it has ended by noon, the app's
     # clock) and that nothing synced shows done, skipped. Which days hold sessions, and whether today's is over,
-    # depends on the week the solver picks.
+    # depends on the week the solver picks: its callers pin it (`one_worker`), as not every equally good week has one.
     schedule = store.schedule(MONDAY)
     actuals = actuals_for(store, schedule, TODAY)
     noon = NOON.hour * 60 + NOON.minute
@@ -150,7 +150,8 @@ def fill(c: TestClient) -> dict:
 
 
 @pytest.fixture
-def full(tmp_path):
+def full(tmp_path, one_worker):
+    one_worker(0)  # a week with a session over by the app's noon that nothing synced, for `fill` to log by hand
     with TestClient(make_app(tmp_path)) as c:
         sign_in(c)
         c.extra = fill(c)
@@ -329,7 +330,8 @@ def test_sign_out_from_settings(full):
 # Logs: what ran and whether it worked, never the values
 
 
-def test_syncs_and_imports_keep_values_out_of_the_logs(tmp_path, caplog):
+def test_syncs_and_imports_keep_values_out_of_the_logs(tmp_path, caplog, one_worker):
+    one_worker(0)  # as `full`
     caplog.set_level(logging.DEBUG)
     with TestClient(make_app(tmp_path)) as c:
         sign_in(c)
