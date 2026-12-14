@@ -147,3 +147,50 @@ def test_the_draft_bar_sits_over_the_tabs(target, fresh, capture):
         assert not page.js_errors, page.js_errors
     finally:
         page.context.close()
+
+
+def whole(page, capture, name: str) -> None:
+    """A capture of the whole page as it reads from the top: the screen as tall as the page, so the sticky header,
+    day strip and draft bar sit where they rest instead of where the screen ends."""
+    size = dict(page.viewport_size)
+    page.evaluate("window.scrollTo(0, 0)")
+    height = page.evaluate("Math.ceil(document.documentElement.scrollHeight)")
+    page.set_viewport_size({"width": size["width"], "height": max(height, size["height"])})
+    capture(page, name)
+    page.set_viewport_size(size)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_every_phone_state_fits_in_light_and_dark(target, fresh, capture, scheme):
+    """The agenda, a session's actions, Move…'s two steps, the draft and its Review, each fitting the screen in light
+    and dark (whole-page captures of each, when captures are asked for)."""
+    page = open_page(target, fresh.base)
+    try:
+        page.emulate_media(color_scheme=scheme)
+        width = page.viewport_size["width"]
+        base = f"{fresh.base}/week/{MONDAY}"
+        page.goto(base)
+        key = page.locator(".days a.card-more").filter(visible=True).first.get_attribute("data-key")
+        day = None
+        steps = [("agenda", base), ("actions", f"{base}?act={key}"), ("move day", f"{base}?move={key}")]
+        problems = {}
+        for name, url in steps:
+            page.goto(url)
+            if name == "move day":
+                day = page.locator("#sheet a.dl:not(.here)").first.get_attribute("href")
+            if problem := too_wide(page, width):
+                problems[name] = problem
+            whole(page, capture, f"{name} {scheme}")
+        page.goto(fresh.base + day)
+        whole(page, capture, f"move time {scheme}")
+        go(page, page.locator("#sheet button", has_text="Move into draft"))
+        page.locator(".draft-bar").wait_for()
+        whole(page, capture, f"draft {scheme}")
+        page.goto(f"{base}?review=1")
+        if problem := too_wide(page, width):
+            problems["review"] = problem
+        whole(page, capture, f"draft review {scheme}")
+        assert not problems, problems
+        assert not page.js_errors, page.js_errors
+    finally:
+        page.context.close()

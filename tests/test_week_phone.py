@@ -15,7 +15,7 @@ from tri_planner.app import create_app
 from tri_planner.matching import Result, Status, WeekActuals
 from tri_planner.plan import season
 from tri_planner.service import week_schedule
-from tri_planner.settings import Settings
+from tri_planner.settings import DAY_FULL, Settings
 from tri_planner.store import Store
 
 TODAY = date(2027, 1, 6)  # a Wednesday: Monday and Tuesday are over
@@ -142,13 +142,11 @@ def test_the_actions_line(store, week):
     card = {"hard": True, "moderate": False, "duration": "75 min", "place": "Trainer"}
     line = week_phone.actions_line(thing, card)
     assert line.endswith(" · 75 min · Trainer · Hard, key")
-    assert line.startswith(f"{('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')[thing.day]} ")
+    assert line.startswith(f"{DAY_FULL[thing.day]} ")
     assert re.search(r" \d{1,2}:\d\d–\d{1,2}:\d\d · ", line)
     event = next((t for t in things.values() if t.event is not None), None)
     if event is not None:
-        assert week_phone.actions_line(event, None).startswith(
-            ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-        )
+        assert week_phone.actions_line(event, None).startswith(DAY_FULL[event.day])
 
 
 def sheet(page: str) -> str:

@@ -7,7 +7,7 @@ from datetime import date, time
 
 from rules import assert_hard_rules, assert_travel_rules
 
-from tri_planner import draft
+from tri_planner import draft, week_phone
 from tri_planner.draft import Movable
 from tri_planner.plan import Intensity, Session, Sport, season
 from tri_planner.planner import day_before, plan_week
@@ -198,3 +198,18 @@ def test_dragging_strength_next_to_a_run_leaves_the_trip_and_a_refused_window_sa
     # Without travel the same window takes it.
     near = athlete()
     assert [t for t in draft.targets(near, schedule, windows, thing, 0, gap) if t.day == 0][0].ok
+
+
+def test_the_phones_move_sheet_says_in_the_days_row_when_the_trip_leaves_no_room():
+    # Move… on a phone gives each day's reason in its row, travel's too (week_phone.move_days).
+    s = athlete(gym=15)
+    easy = Placement(run(), 0, "Morning", time(6), 40, False, False)
+    lift = Placement(strength(), 2, "Morning", time(7), 60, True, False)
+    schedule = Schedule(MONDAY, [easy, lift], [], [], [], 0, True)
+    thing = Movable("s:strength-1", lift.session.name, 2, lift.start, 60, placement=lift)
+    windows = monday_only("6:00", "8:00")
+    windows[2] = [Window(name="Morning", start=time(6), end=time(9))]
+    targets = draft.targets(s, schedule, windows, thing, 0, s.changeover_minutes)
+    monday = next(r for r in week_phone.move_days(schedule, thing, targets, 0) if r["day"] == 0)
+    assert (monday["kind"], monday["go"]) == ("no", False)
+    assert monday["text"] == "No room for the trip: 60 min and 15 min each way to the gym"
