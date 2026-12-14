@@ -131,7 +131,7 @@
   "session/link": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "session/linked": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "season/no-data": {"verdict": "deviates", "note": "Built: hours and load from the sessions logged, fitness from the training before the plan, and the sentence that says so. The scenario logs week 13 only, so earlier weeks have no done bars and the load chart follows the plan.", "difference": {"phone-light": 9.19, "phone-dark": 8.86, "desktop-light": 4.63, "desktop-dark": 4.47}},
-  "planner-details/default": {"verdict": "matches", "difference": {"phone-light": 0.02, "phone-dark": 0.02, "desktop-light": 0.0, "desktop-dark": 0.0}},
+  "planner-details/default": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "planner-details/session": {"verdict": "matches", "difference": {"phone-light": 0.01, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "planner-details/missing": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "planner-details/week-menu": {"verdict": "matches", "difference": {"phone-light": 0.08, "phone-dark": 0.08, "desktop-light": 0.0, "desktop-dark": 0.0}}
