@@ -55,6 +55,10 @@ def setup(tmp_path) -> tuple[Store, Settings]:
 
 def test_the_evening_replan_on_a_red_monday_keeps_wednesdays_commute_run_off_monday(tmp_path):
     store, settings = setup(tmp_path)
+    # Commutes on Monday and Wednesday only: with Friday too, the second commute run goes on Wednesday or Friday in
+    # two equally good weeks, and the solver's workers return either.
+    settings = settings.model_copy(update={"commute": settings.commute.model_copy(update={"days": [0, 2]})})
+    store.save_settings(settings)
     week = week_for(settings, MONDAY)
     first = solve_week(store, week, MONDAY, now=SIX_AM)
     wednesday = commuted(first, 2)
