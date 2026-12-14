@@ -20,6 +20,7 @@ from tri_planner.logs import NoExceptionMessages, PathOnly
 from tri_planner.secret_box import SecretBox
 from tri_planner.service import actuals_for, ensure_solved
 from tri_planner.settings import Location, Settings
+from tri_planner.today import is_over
 
 TODAY = date(2027, 5, 12)
 NOON = datetime(2027, 5, 12, 12, tzinfo=UTC)
@@ -131,11 +132,17 @@ def fill(c: TestClient) -> dict:
     day = re.search(r'name="day" value="(\d)"', move).group(1)
     r = c.post(f"/week/{MONDAY.isoformat()}/draft/move", data={"key": key, "day": day, "where": where.group(1)})
     assert r.status_code == 200 and store.draft(MONDAY) is not None
-    # A session logged by hand: the first this week up to today that nothing synced shows done, skipped (which
-    # days hold sessions depends on the week the solver picks; today's can be logged too).
+    # A session logged by hand: the first this week that is over (one today once it has ended by noon, the app's
+    # clock) and that nothing synced shows done, skipped. Which days hold sessions, and whether today's is over,
+    # depends on the week the solver picks.
     schedule = store.schedule(MONDAY)
     actuals = actuals_for(store, schedule, TODAY)
-    past = [p for p in schedule.placements if MONDAY + timedelta(days=p.day) <= TODAY and not actuals.session(p).done]
+    noon = NOON.hour * 60 + NOON.minute
+    past = [
+        p
+        for p in schedule.placements
+        if is_over(p, MONDAY + timedelta(days=p.day), TODAY, noon) and not actuals.session(p).done
+    ]
     r = c.post(f"/session/{MONDAY.isoformat()}/{past[0].session.id}/log", data={"how": "skipped"})
     assert r.status_code == 200
     assert c.get("/season").status_code == 200  # reads the FIT files for training load

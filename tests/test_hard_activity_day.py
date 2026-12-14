@@ -13,6 +13,7 @@ from tri_planner.plan import Intensity, Session, Sport, season, sessions_for
 from tri_planner.planner import plan_week
 from tri_planner.scheduler import ScheduleRequest, hard_effort, solve
 from tri_planner.settings import (
+    DAY_NAMES,
     ActivityIntensity,
     ActivityTime,
     Commute,
@@ -117,12 +118,16 @@ def test_the_commute_carries_the_easy_sessions_and_nothing_hard_shares_the_game_
     assert all(p.day in settings.commute.days for p in schedule.placements if p.legs)
     # Nothing hard (nor the race rehearsal) on the game's day.
     assert not [p.session.name for p in schedule.placements if p.day == 2 and hard_effort(p.session)]
-    # The long run is on the weekend; the day after the rehearsal holds nothing hard.
+    # The long run is on the weekend. The rehearsal counts as a hard day for the back-to-back rule: a hard session the
+    # day after it is a pair of hard days, and Trade-offs says so. The rule is soft, and the week may have to pay it
+    # once somewhere: after the rehearsal or between two other days, in equally good weeks the solver returns either.
     long_run = next(p for p in schedule.placements if p.session.long and p.session.sport is Sport.RUN)
     assert long_run.day >= 5
     rehearsal = next((p for p in schedule.placements if p.session.rehearsal), None)
     if rehearsal is not None and rehearsal.day < 6:
-        assert not any(p.day == rehearsal.day + 1 and p.session.hard for p in schedule.placements)
+        if any(p.day == rehearsal.day + 1 and p.session.hard for p in schedule.placements):
+            pair = f"{DAY_NAMES[rehearsal.day]} and {DAY_NAMES[rehearsal.day + 1]}"
+            assert any(t.startswith("Hard days back to back") and pair in t for t in schedule.tradeoffs)
     assert took < 5
 
 

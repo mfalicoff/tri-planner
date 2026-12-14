@@ -1,18 +1,18 @@
 """Draft weeks: drags as strong soft pins, the reasons a pin isn't kept, apply, discard and undo."""
 
 import json
+import os
 import re
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from ortools.sat.python import cp_model
 from rules import assert_hard_rules
 from signin import sign_in
 
 from tri_planner import draft as drafts
-from tri_planner import scheduler, send_workouts
+from tri_planner import send_workouts
 from tri_planner.app import create_app, move_panel
 from tri_planner.daylight import dark
 from tri_planner.plan import Sport, season
@@ -27,6 +27,15 @@ TODAY = date(2027, 1, 6)  # a Wednesday: Monday and Tuesday are over
 
 def week_of(settings: Settings, day: date):
     return next(w for w in season(settings) if w.start <= day < w.start + timedelta(days=7))
+
+
+@pytest.fixture(autouse=True)
+def _one_week(one_worker):
+    """The weeks here are solved on one worker with a fixed seed: of the equally good weeks, the same one every run.
+    Many tests need a week of a certain shape (a session today with time left, a free Sunday morning, strength on
+    Thursday), which not every equally good week has. TRI_PLANNER_TEST_SEED solves with another seed, to see which
+    tests depend on the week."""
+    one_worker(int(os.environ.get("TRI_PLANNER_TEST_SEED", "0")))
 
 
 @pytest.fixture
@@ -825,22 +834,12 @@ def placed_ids(schedule) -> set[str]:
     return {p.session.id for p in schedule.placements}
 
 
-class _OneWorker(cp_model.CpSolver):
-    """The solver on one worker with a fixed seed: of the equally good weeks, the same one every run."""
-
-    def solve(self, model, *args, **kwargs):
-        self.parameters.num_workers = 1
-        self.parameters.random_seed = 1
-        self.parameters.max_time_in_seconds = 120
-        return super().solve(model, *args, **kwargs)
-
-
-def test_undo_of_a_draft_whose_room_a_later_one_took_is_refused_and_names_that_draft(tmp_path, monkeypatch):
+def test_undo_of_a_draft_whose_room_a_later_one_took_is_refused_and_names_that_draft(tmp_path, one_worker):
     """A moves a run off its day; B puts another run in another window that day (one run a day). Undo of A would put
     A's run back where it was, beside B's, so the re-plan would drop one: Undo is refused, saying which draft to undo
     first, and nothing changes. (B in A's run's own place isn't this case: Undo then lets the run go elsewhere.) Some
     of the equally good weeks have no such pair of runs, so the solver returns the same week every run."""
-    monkeypatch.setattr(scheduler.cp_model, "CpSolver", _OneWorker)
+    one_worker(1)
     store = Store(tmp_path / "undo.db")
     store.save_settings(Settings())
     store.mark_set_up()

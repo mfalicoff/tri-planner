@@ -3,7 +3,9 @@ from datetime import UTC, datetime
 
 import pytest
 import time_machine
+from ortools.sat.python import cp_model
 
+from tri_planner import scheduler
 from tri_planner.settings import Settings
 
 # Background jobs are off in tests; a test that needs them passes run_jobs=True to create_app.
@@ -39,3 +41,23 @@ def pytest_unconfigure(config):
 @pytest.fixture
 def settings() -> Settings:
     return Settings()
+
+
+@pytest.fixture
+def one_worker(monkeypatch):
+    """Pins the solver for a test whose setup needs one particular week: one worker and a fixed seed, so of the
+    equally good weeks it returns the same one every run (on parallel workers it returns any, more so on a loaded
+    machine). ``one_worker(seed)``; the seed picks the week."""
+    real = cp_model.CpSolver
+
+    def pin(seed: int = 0) -> None:
+        class OneWorker(real):
+            def solve(self, model, *args, **kwargs):
+                self.parameters.num_workers = 1
+                self.parameters.random_seed = seed
+                self.parameters.max_time_in_seconds = 120
+                return super().solve(model, *args, **kwargs)
+
+        monkeypatch.setattr(scheduler.cp_model, "CpSolver", OneWorker)
+
+    return pin

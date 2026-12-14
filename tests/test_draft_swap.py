@@ -32,7 +32,10 @@ def store(tmp_path):
 
 
 @pytest.fixture
-def week(store):
+def week(store, one_worker):
+    # The scenario is one of the equally good weeks: the solver returns it every run. In others the weekend's
+    # mornings hold more sessions, and the brick and the long run can't swap.
+    one_worker(0)
     w = next(w for w in season(store.settings()) if w.start == MONDAY)
     week_schedule(store, w, TODAY)
     return w
