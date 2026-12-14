@@ -451,6 +451,9 @@ class Schedule:
     # The trade-offs the athlete decides this week (Your call, `decisions.find`), JSON-ready: made by the re-plan
     # (`planner.plan`), which knows the athlete's earlier answers.
     decisions: list[dict] = field(default_factory=list)
+    # The request and the options this week was solved from (`solve`), for explaining it without making the options
+    # again (`planner_details.Explainer.for_schedule`). Never stored.
+    solved: tuple | None = field(default=None, repr=False, compare=False)
     # The planner details of this solve (`planner_details.build`), with "Show planner details" on: every choice and
     # the alternatives it was weighed against. Stored beside the week, not in it (`Store.save_schedule`).
     details: dict | None = field(default=None, repr=False, compare=False)
@@ -1746,6 +1749,7 @@ def solve(
         optimal=status == cp_model.OPTIMAL,
         before=req.before,
     )
+    schedule.solved = (req, options)
     schedule.test_drops = _test_drops(req, options, schedule)
     schedule.blocked_by = blocked_by(req, schedule)
     schedule.drop_reasons = drop_reasons(settings, req, schedule)

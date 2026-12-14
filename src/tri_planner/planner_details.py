@@ -1056,13 +1056,17 @@ class Explainer:
             self.by_session[o.session.id].append(i)
         self.at = {options[i].session.id: i for i in self.chosen}
         self._cache: dict[frozenset, Verdict] = {}
+        self._prices: dict[tuple[str, int | None], tuple[Verdict, Verdict, int | None]] = {}
+        self._alternatives: dict[str, list[Alternative]] = {}
         self._unkept_cache: dict[str, list[int]] = {}
 
     @classmethod
     def for_schedule(cls, settings: Settings, req: ScheduleRequest, schedule: Schedule) -> Explainer:
         """The explainer of a week solved from ``req`` (the options are made again and each placement matched to its
         own): for a caller that kept the schedule but not the solve."""
-        options = sch._options(settings, req)
+        # The solve's own options when the schedule came from a solve of this very request (`Schedule.solved`).
+        solved = getattr(schedule, "solved", None)
+        options = solved[1] if solved is not None and solved[0] is req else sch._options(settings, req)
         chosen: dict[int, int] = {}
         for p in schedule.placements:
             st = minute_of(p.start)
@@ -1094,6 +1098,12 @@ class Explainer:
     def price(self, session_id: str, option: int | None) -> tuple[Verdict, Verdict, int | None]:
         """The session moved to ``option`` (None: dropped), everything else held: the verdicts on the days it touches
         before and after, and the best start."""
+        key = (session_id, option)
+        if key not in self._prices:
+            self._prices[key] = self._price(session_id, option)
+        return self._prices[key]
+
+    def _price(self, session_id: str, option: int | None) -> tuple[Verdict, Verdict, int | None]:
         i0 = self.at.get(session_id)
         week = {k: v for k, v in self.chosen.items() if k != i0}
         touched = {self.options[i].day for i in (i0, option) if i is not None}
@@ -1122,6 +1132,11 @@ class Explainer:
         """Every other day, window and way a session could take, best first: each priced (allowed, with the change in
         cost) or forbidden (with the hard rules). Options that read the same keep the best of them. Days and windows
         with no option at all come last, with why. Empty for a session done or under way."""
+        if session_id not in self._alternatives:
+            self._alternatives[session_id] = self._alternatives_of(session_id)
+        return self._alternatives[session_id]
+
+    def _alternatives_of(self, session_id: str) -> list[Alternative]:
         req = self.req
         session = next((s for s in req.sessions if s.id == session_id), None)
         if session is None or session_id in req.locked:
