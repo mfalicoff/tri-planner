@@ -15,7 +15,7 @@ from tri_planner import decisions, planner
 from tri_planner.app import create_app
 from tri_planner.plan import Intensity, Session, Sport, season
 from tri_planner.planner import plan_week
-from tri_planner.scheduler import DROP, Pin, ScheduleRequest, drop_cost, solve
+from tri_planner.scheduler import DROP, UNSAID, Pin, ScheduleRequest, drop_cost, solve
 from tri_planner.settings import AskRules, Settings, Window, parse_clock
 
 
@@ -268,4 +268,4 @@ def test_a_session_the_athlete_moved_is_kept_there_or_says_which_rule_stops_it(d
     p = placed[run.session.id]
     if (p.day, p.window) != pin.place:
         why = schedule.not_kept.get(run.session.id)
-        assert why and why != "the rest of the week couldn't be planned around it without breaking a rule", why
+        assert why and why != UNSAID, why
