@@ -193,6 +193,8 @@ table.week-grid thead th:has(.day-more[open]) { background: var(--surface-2); }
 .draft-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .draft .banner { margin-bottom: var(--s4); }
 .draft .banner-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+/* A long session name wraps inside its button rather than widening the page on a phone. */
+.draft .banner-actions .btn { max-width: 100%; white-space: normal; text-align: left; }
 .draft .banner-actions form, .panel-actions form, .card-foot form, .move-item form { margin: 0; }
 .draft .panels { margin-top: var(--s4); }
 .compare { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); align-items: center; margin-bottom: var(--s4); font-size: var(--text-sm); }
