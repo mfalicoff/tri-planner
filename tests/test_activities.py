@@ -16,8 +16,9 @@ def _with(settings: Settings, *activities: OtherActivity) -> Settings:
     return settings.model_copy(update={"activities": [*settings.activities, *activities]})
 
 
-def test_a_leg_loading_activity_is_never_the_day_before_a_long_session(settings):
-    # A Friday-evening activity that loads the legs, and one on Saturday: no long session Saturday or Sunday.
+def test_a_long_session_the_day_after_a_leg_loading_activity_is_the_athletes_call(settings):
+    # A Friday-evening activity that loads the legs: a long session on Saturday has tired legs (MAZ-474), which the
+    # planner avoids and, when it can't, asks about (Your call).
     football = OtherActivity(
         id="football",
         name="Football",
@@ -31,7 +32,10 @@ def test_a_leg_loading_activity_is_never_the_day_before_a_long_session(settings)
     for week in season(s):
         schedule = plan_week(s, week, previous_week=previous)
         assert_hard_rules(s, schedule, day_before(previous))
-        assert not [p for p in schedule.placements if p.day == 5 and p.session.long], week.number
+        asked = {d["session"]: d["rules"] for d in schedule.decisions}
+        for p in schedule.placements:
+            if p.day == 5 and p.session.long:
+                assert "tired_legs" in asked.get(p.session.id, []), week.number
         previous = schedule
 
 

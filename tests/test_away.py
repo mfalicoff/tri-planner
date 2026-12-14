@@ -218,12 +218,15 @@ def test_days_away_take_only_what_is_there_and_keep_every_hard_rule():
 
 def test_a_pool_session_moves_home_and_gym_strength_becomes_body_weight():
     settings = design_settings()
-    week = season(settings)[12]
-    home = plan_week(settings, week, WeekEdits())
     edits = away_week(AwayThing.RUN_OUTDOORS, AwayThing.TREADMILL)
-    schedule = plan_week(settings, week, edits, last_solve=home)
-    was_away = {p.session.id for p in home.placements if p.day in (2, 3, 4) and p.session.sport is Sport.SWIM}
+    # A week with a swim on the days away (which weeks have one depends on how the planner arranges them).
+    for week in season(settings)[12:]:
+        home = plan_week(settings, week, WeekEdits())
+        was_away = {p.session.id for p in home.placements if p.day in (2, 3, 4) and p.session.sport is Sport.SWIM}
+        if was_away:
+            break
     assert was_away
+    schedule = plan_week(settings, week, edits, last_solve=home)
     for p in schedule.placements:
         if p.session.id in was_away:
             assert p.day not in (2, 3, 4) and p.mark == "Moved" and p.mark_from.startswith("was ")

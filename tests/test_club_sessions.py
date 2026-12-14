@@ -164,28 +164,29 @@ def _at(day: date, hour: int, minute: int) -> datetime:
     return datetime(day.year, day.month, day.day, hour, minute, tzinfo=UTC)
 
 
-def test_a_leg_loading_club_ride_that_leaves_no_day_for_the_long_brick_says_so_and_offers_a_skip():
+def test_a_long_brick_the_day_after_a_leg_loading_club_ride_is_placed_and_asked_about():
+    """Tired legs is the athlete's call (MAZ-474): the long brick the day after the leg-loading club ride isn't dropped,
+    it is placed and asked about, the question naming the club ride. Skipping the ride this week takes its costs away."""
     s = _club_athlete(CLUB_RIDE)
     build = [w for w in season(s) if w.phase in (Phase.BUILD, Phase.PEAK) and not w.recovery]
-    blocked = 0
+    asked = 0
     for week in build:
         schedule = plan_week(s, week)
-        long = [x for x in schedule.dropped if x.long]
-        if not long:
+        assert not [x for x in schedule.dropped if x.long], week.number
+        club = next(f for f in schedule.fixed if f.label == "Club ride")
+        after = [p for p in schedule.placements if p.session.long and p.day == club.day + 1]
+        if not after:
             continue
-        blocked += 1
-        note = next(t for t in schedule.tradeoffs if t.startswith(f"Dropped: {long[0].name}"))
-        assert "the Club ride on Sat leaves no day for it" in note and "No window fit" not in note
-        skips = activity_skips(s, None, schedule)
-        assert [k["kind"] for k in skips] == ["blocks"]
-        assert skips[0]["label"] == "Skip the club ride on Saturday"
-        # Skipping it this week brings the long session back.
+        asked += 1
+        d = next(d for d in schedule.decisions if d["session"] == after[0].session.id)
+        assert "tired_legs" in d["rules"] and "Club ride on Saturday" in d["cost"]
+        # Without the club ride this week, the long session's legs are fresh.
         current = occurrences_for(s, None)
-        del current[skips[0]["index"]]
+        current = [o for o in current if o.activity != CLUB_RIDE.id]
         again = plan_week(s, week, WeekEdits(activities=current))
         assert_hard_rules(s, again)
-        assert long[0].id in {p.session.id for p in again.placements}, week.number
-    assert blocked, "the club ride never blocked a long brick: the test no longer covers it"
+        assert not [d for d in again.decisions if "Club ride" in d["cost"]], week.number
+    assert asked, "no long session followed the club ride: the test no longer covers it"
 
 
 def test_race_week_names_a_hard_activity_the_day_before_the_race_and_offers_to_skip_it():
@@ -236,7 +237,9 @@ def test_the_blocking_activity_is_kept_when_the_week_is_stored(tmp_path):
     s = _club_athlete(CLUB_RIDE)
     week = next(w for w in season(s) if w.phase is Phase.BUILD and not w.recovery)
     schedule = plan_week(s, week)
-    assert schedule.blocked_by
+    # The club ride no longer blocks a long session (tired legs is the athlete's call, MAZ-474): one that leaves no
+    # room is stored the same way.
+    schedule.blocked_by = {"bike-1": "5@06:00"}
     assert _schedule_from_json(_schedule_to_json(schedule)).blocked_by == schedule.blocked_by
 
 

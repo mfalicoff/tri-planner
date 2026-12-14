@@ -104,7 +104,8 @@ def test_without_home_hours_home_equipment_is_any_time():
     assert place_ranges(with_bikes, 1, r("17:30", "22:00"), Sport.BIKE, True) == [r("17:30", "20:00")]
 
 
-def test_no_home_hours_plans_exactly_as_before():
+def test_no_home_hours_plans_exactly_as_before(one_worker):
+    one_worker()  # of the equally good weeks, the same one both times
     plain = apartment(home_hours=FacilityHours())
     week = season(plain)[2]
     again = plan_week(plain.model_copy(update={"home_hours": FacilityHours()}), week)
