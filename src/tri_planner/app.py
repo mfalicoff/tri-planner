@@ -728,7 +728,9 @@ def create_app(
             out["confirm"] = confirm if confirm in ("apply", "discard") else None
             # The phone lists the days the draft changes (all those still to come while it changes none), with its
             # day strip, and Review opens what it changes in a sheet.
-            shown = week_phone.changed_days(schedule, draft_schedule, view["ghosts"], first_open)
+            shown = week_phone.changed_days(
+                schedule, draft_schedule, view["ghosts"], first_open, draft.moves, set(view["marks"])
+            )
             out["draft_days"] = shown or list(range(first_open, 7))
             out["reviewing"] = params.get("review") == "1"
             # A window the move emptied: "Evening · free in the draft".

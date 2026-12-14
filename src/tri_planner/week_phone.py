@@ -121,12 +121,24 @@ def fold(schedule: Schedule, actuals: WeekActuals | None, day: int) -> list[dict
     return out
 
 
-def changed_days(before: Schedule, after: Schedule, ghosts: list[dict], first_open: int) -> list[int]:
+def changed_days(
+    before: Schedule,
+    after: Schedule,
+    ghosts: list[dict],
+    first_open: int,
+    moves: list | None = None,
+    marked: set[str] | frozenset[str] = frozenset(),
+) -> list[int]:
     """The days a draft changes: a session gone from it, come to it, or at another time or length there, and the
-    days a move that wasn't kept was put on. Days that are over don't change."""
+    days a move that wasn't kept was put on. The athlete's own ``moves`` always show: the day each went to and came
+    from, and the day each ``marked`` session is on in the draft, even when the re-plan put it back where it was.
+    Days that are over don't change."""
     was = {p.session.id: (p.day, p.window, p.start, p.minutes) for p in before.placements}
     now = {p.session.id: (p.day, p.window, p.start, p.minutes) for p in after.placements}
     days = {g["day"] for g in ghosts}
+    for m in moves or []:
+        days |= {m.weekday, m.from_weekday}
+    days |= {p.day for p in after.placements if p.session.id in marked}
     for sid in was.keys() | now.keys():
         a, b = was.get(sid), now.get(sid)
         if a != b:

@@ -14,6 +14,7 @@ from tri_planner import week_phone
 from tri_planner.app import create_app
 from tri_planner.matching import Result, Status, WeekActuals
 from tri_planner.plan import season
+from tri_planner.planner import DraftMove
 from tri_planner.service import week_schedule
 from tri_planner.settings import DAY_FULL, Settings
 from tri_planner.store import Store
@@ -110,6 +111,22 @@ def test_the_draft_lists_the_days_it_changes(store, week):
     assert all(d >= 2 for d in days), "days that are over don't change"
     assert week_phone.changed_days(before, before, [], 2) == []
     assert week_phone.changed_days(before, before, [{"day": 5}], 2) == [5]
+
+
+def test_the_draft_lists_the_athletes_move_even_when_the_replan_put_it_back(store, week):
+    # The re-plan didn't keep the move and gave no rule for it: the session is where it was, and still the draft
+    # shows the move's days, the session marked on its own day.
+    before = store.schedule(week.start)
+    p = next(x for x in before.placements if x.day >= 3)
+    move = DraftMove(
+        session=p.session.id, weekday=2, window=p.window, start=p.start, from_weekday=p.day, from_start=p.start
+    )
+    assert week_phone.changed_days(before, before, [], 2) == []
+    days = week_phone.changed_days(before, before, [], 2, [move], {p.session.id})
+    assert days == sorted({2, p.day})
+    # A move from a day that is over lists only the days still to come.
+    gone = move.model_copy(update={"from_weekday": 0})
+    assert week_phone.changed_days(before, before, [], 2, [gone]) == [2]
 
 
 def test_move_days_say_in_each_row_whether_it_can_go(store, week):
