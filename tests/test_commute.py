@@ -240,7 +240,9 @@ def test_bad_weather_takes_a_session_off_the_commute_with_undo():
     again = plan_week(settings, week, last_solve=first, weather=storm, weather_reasons={(p.day, 8): "Freezing rain"})
     q = next(q for q in again.placements if q.session.id == p.session.id)
     assert not q.legs
-    assert q.weather_change and "commute run moved to" in q.weather_change
+    # The run or the ride, whichever of the equally good weeks put on the commute.
+    word = "run" if p.session.sport is Sport.RUN else "ride"
+    assert q.weather_change and f"commute {word} moved to" in q.weather_change
     assert q.was_legs == p.legs
 
 
