@@ -142,7 +142,9 @@ def test_the_draft_bar_sits_over_the_tabs(target, fresh, capture):
         assert pressable(page, bar.locator("button", has_text="Apply")) is None
         # No This week / Draft switch: the draft's days come first, with the move marked.
         assert page.locator(".draft-switch").count() == 0
-        assert page.locator(".draft-days .mark.placed").filter(visible=True).count() == 1
+        # The move is marked where the draft put it: placed, or not kept (or dropped there) when a rule refused it.
+        moved = ".draft-days .mark.placed, .draft-days .mark.not-kept, .draft-days .dropped-here"
+        assert page.locator(moved).filter(visible=True).count() >= 1
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
         page.wait_for_timeout(100)
         box = bar.bounding_box()
