@@ -565,3 +565,44 @@ def assert_weather_replan_rules(schedule: Schedule, before: Schedule, forced: se
                 assert "run off the bike still outdoors" in p.weather_change, p.weather_change
         if p.day != last.day and p.session.endurance and p.session.hard:
             assert p.day not in recover, f"{p.session.name} moved onto day {p.day}, after red readiness"
+
+
+def assert_asks_the_athlete(
+    settings: Settings, req, schedule: Schedule, accepted: dict[str, set[str]] | None = None
+) -> None:
+    """Your call (docs/training-science.md): no session is dropped while a place exists for it, and every cost of a
+    rule set to ask is a decision for the athlete.
+
+    A dropped session has no place the hard rules allow with the rest of the week where it is (the planner drops one
+    only when nothing else fits: a place it could take would cost less than dropping it), and it is a decision unless
+    the athlete skipped it. Each cost the week carries under a rule set to ask concerns a session with a decision,
+    unless every open session it concerns was answered for that rule (``accepted``, `WeekEdits.accepted`), or it is
+    a move indoors (asked only when the forecast or the dark doesn't force it, which the explainer checks)."""
+    from tri_planner.planner_details import Explainer
+
+    ex = Explainer.for_schedule(settings, req, schedule)
+    asked = {d["session"] for d in schedule.decisions}
+    sessions = {s.id for s in req.sessions}
+    for s in schedule.dropped:
+        if s.id not in sessions:
+            continue
+        free = [a for a in ex.alternatives(s.id) if a.allowed]
+        assert not free, f"{s.name} dropped though {DAY_NAMES[free[0].day]} {free[0].window} is allowed"
+        assert s.id in asked, f"{s.name} dropped without asking"
+    first, opens = req.first_open_day, req.opens
+    open_ids = {
+        p.session.id
+        for p in schedule.placements
+        if p.session.id not in req.locked
+        and p.session.id in ex.at
+        and (p.day > first or (p.day == first and minute_of(p.start) >= opens))
+    }
+    for t in ex.base.terms:
+        if t.rule == "drop" or t.cost <= 0 or not settings.ask.asks(t.rule):
+            continue
+        concerned = [sid for sid in t.sessions if sid in open_ids]
+        if not concerned or t.rule in ("indoor", "long_run_indoor"):
+            continue
+        assert any(sid in asked for sid in concerned) or all(
+            settings.ask.rule_of(t.rule) in (accepted or {}).get(sid, set()) for sid in concerned
+        ), f"{t.rule} ({t.words}) asks nobody"

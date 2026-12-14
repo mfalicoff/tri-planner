@@ -1,0 +1,315 @@
+"""Your call: the trade-offs the athlete decides instead of the planner (docs/training-science.md, "Your call").
+
+After a week is solved, each session whose place carries the cost of a rule set to ask (`settings.AskRules`) becomes a
+decision, and so does each session the week dropped: the planner drops one only when no place is left for it
+(`scheduler.drop_cost`). A decision offers to keep the session where it is, with that cost; up to `MOVES` other
+places, each with what it costs, priced by the Planner details' explainer (`planner_details.Explainer`); to free the
+sessions the athlete kept in place when they are what leaves no room; or to skip it this week. The athlete's answer is
+a `planner.Choice` week edit, applied by `service.choose`; a re-plan keeps it, and the session isn't asked about again
+that week for what was accepted.
+
+Pure, apart from the one extra solve that checks whether freeing kept sessions makes room (`_freeing`).
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field, replace
+from datetime import time
+
+from .plan import Session, Sport
+from .scheduler import Schedule, ScheduleRequest, clock, minute_of, solve
+from .settings import ASK_LABELS, DAY_FULL, DAY_NAMES, Settings, format_clock
+
+# The most other places a decision offers.
+MOVES = 3
+# Costs that come from the forecast or the dark: an indoor session they keep inside isn't the athlete's call.
+_OUTDOOR_COSTS = {"weather", "commute_weather", "fast_run_after_dark", "outdoors_after_dark"}
+# How long the solve that checks whether freeing kept sessions makes room may take, in seconds.
+FREE_SECONDS = 5.0
+
+
+@dataclass
+class Option:
+    """One answer to a decision: ``kind`` is keep, move, free or skip. ``level`` says how its cost reads: none, small
+    (an automatic rule's), ask (a rule set to ask) or skip."""
+
+    kind: str
+    label: str
+    note: str
+    cost: str
+    level: str
+    weekday: int | None = None
+    window: str | None = None
+    start: str | None = None
+    indoor: bool = False
+    rules: list[str] = field(default_factory=list)
+    # free: the sessions whose keeps come off, by id.
+    free: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Decision:
+    """A session the athlete decides about: where it is (None when dropped), why it asks, and the answers."""
+
+    session: str
+    name: str
+    sport: str
+    hard: bool
+    minutes: int
+    weekday: int | None
+    start: str | None
+    window: str | None
+    indoor: bool
+    # The `ASK_RULES` names that ask about it.
+    rules: list[str]
+    question: str
+    cost: str
+    dropped: bool
+    options: list[Option]
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def from_dict(d: dict) -> Decision:
+    return Decision(**{**d, "options": [Option(**o) for o in d.get("options", [])]})
+
+
+def _when(day: int, start: int | None) -> str:
+    return f"{DAY_FULL[day]} {format_clock(clock(start))}" if start is not None else DAY_FULL[day]
+
+
+def _span(day: int, start: int, minutes: int) -> str:
+    return f"{DAY_FULL[day]} {format_clock(clock(start))}–{format_clock(clock(start + minutes))}"
+
+
+def _place(p_indoor: bool, where: str) -> str:
+    return where[:1].upper() + where[1:] + "." if where else ("Indoors." if p_indoor else "Outdoors.")
+
+
+def _rule_words(term: str) -> str:
+    from .planner_details import rule_words
+
+    return rule_words(term)
+
+
+def _term_words(t) -> str:
+    """A cost in words: the rule, and what it is about here when that says more ("hard days back to back: Monday and
+    Tuesday both hard")."""
+    rule = _rule_words(t.rule)
+    return f"{rule}: {t.words}" if t.words and t.words != rule else rule
+
+
+def _sentence(words: list[str]) -> str:
+    text = "; ".join(dict.fromkeys(w for w in words if w))
+    return text[:1].upper() + text[1:] if text else ""
+
+
+def _owner(ex, term, session_ids: set[str]) -> str | None:
+    """The session a cost between several is asked about: the latest in the week of those still open."""
+    placed = {sid: ex.options[i] for sid, i in ex.at.items()}
+    open_ = [sid for sid in term.sessions if sid in session_ids and sid in placed]
+    if not open_:
+        return None
+    return max(open_, key=lambda sid: (placed[sid].day, ex.chosen[ex.at[sid]]))
+
+
+def _indoor_is_choice(ex, session_id: str) -> bool:
+    """Whether the session could have been outdoors on its day without the forecast or the dark against it: only then
+    is indoors the athlete's call (a move indoors for the weather stays automatic)."""
+    o = ex.options[ex.at[session_id]]
+    for alt in ex.alternatives(session_id):
+        if not alt.allowed or alt.day != o.day or alt.option is None or ex.options[alt.option].indoor:
+            continue
+        if not any(c.cost > 0 and c.rule in _OUTDOOR_COSTS for c in alt.changes):
+            return True
+    return False
+
+
+def _skip_words(session: Session) -> str:
+    sport = {Sport.SWIM: "swimming", Sport.BIKE: "riding", Sport.RUN: "running", Sport.BRICK: "riding and running"}
+    what = sport.get(session.sport, "strength")
+    return f"The week loses {session.minutes} min of {what}."
+
+
+def _moves(settings: Settings, ex, session_id: str) -> list[Option]:
+    """Up to `MOVES` other places, one per day and window: those with no cost that asks first, then the cheapest.
+    Each says the costs the session would carry there (not only what changes), so a place that keeps the same
+    trade-off says so."""
+    rows = []
+    seen: set[tuple[int, str]] = set()
+    for alt in ex.alternatives(session_id):
+        if not alt.allowed or alt.option is None or (alt.day, alt.window) in seen:
+            continue
+        seen.add((alt.day, alt.window))
+        _, after, _ = ex.price(session_id, alt.option)
+        mine = [t for t in after.terms if session_id in t.sessions and t.cost > 0 and t.rule != "drop"]
+        asks = [t for t in mine if settings.ask.asks(t.rule)]
+        level = "ask" if asks else "small" if mine else "none"
+        rows.append(({"none": 0, "small": 1, "ask": 2}[level], alt.delta or 0, alt, mine, asks, level))
+    out: list[Option] = []
+    for _, _, alt, mine, asks, level in sorted(rows, key=lambda r: (r[0], r[1]))[:MOVES]:
+        o = ex.options[alt.option]
+        if level == "ask":
+            cost = _sentence([_term_words(t) for t in asks])
+        elif level == "small":
+            cost = "Small: " + "; ".join(dict.fromkeys(_rule_words(t.rule) for t in mine))
+        else:
+            cost = "No trade-off"
+        start = alt.start if alt.start is not None else 0
+        out.append(
+            Option(
+                "move",
+                _span(alt.day, start, o.minutes) if o.minutes else _when(alt.day, None),
+                _place(o.indoor, alt.where),
+                cost,
+                level,
+                alt.day,
+                alt.window,
+                format_clock(clock(start)),
+                o.indoor,
+                sorted({r for t in asks if (r := settings.ask.rule_of(t.rule))}),
+            )
+        )
+    return sorted(out, key=lambda x: (x.weekday or 0, x.start or ""))
+
+
+def _freeing(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dict[str, list[str]]:
+    """For each dropped session, the kept sessions (`ScheduleRequest.kept`) that would have to move to make room for
+    it: the week solved again with those keeps as soft pins, so a kept session moves only to place a dropped one."""
+    if not req.kept or not schedule.dropped:
+        return {}
+    quiet = settings.model_copy(update={"show_planner_details": False})
+    trial = solve(quiet, replace(req, kept={}, pinned={**req.kept, **req.pinned}), time_limit=FREE_SECONDS)
+    placed = {p.session.id: p for p in trial.placements}
+    moved = [
+        sid for sid, pin in req.kept.items() if sid in placed and (placed[sid].day, placed[sid].window) != pin.place
+    ]
+    return {s.id: moved for s in schedule.dropped if s.id in placed and moved}
+
+
+def find(
+    settings: Settings,
+    req: ScheduleRequest,
+    schedule: Schedule,
+    accepted: dict[str, set[str]] | None = None,
+    skipped: set[str] | None = None,
+) -> list[Decision]:
+    """The week's decisions, in the week's order (dropped sessions last). ``accepted`` holds, by session, the rules
+    the athlete already accepted this week (`planner.Choice`); ``skipped`` the sessions they skipped."""
+    from .planner_details import Explainer, labels
+
+    accepted = accepted or {}
+    skipped = skipped or set()
+    names = labels(req.sessions)
+    ex = Explainer.for_schedule(settings, req, schedule)
+    open_ids = {
+        p.session.id
+        for p in schedule.placements
+        if p.session.id not in req.locked
+        and p.session.id in ex.at
+        and (p.day > req.first_open_day or (p.day == req.first_open_day and minute_of(p.start) >= req.opens))
+    }
+    # Each asking cost, on the session it is asked about.
+    asked: dict[str, list] = {}
+    for t in ex.base.terms:
+        if t.rule == "drop" or t.cost <= 0 or not settings.ask.asks(t.rule):
+            continue
+        sid = _owner(ex, t, open_ids)
+        if sid is None or settings.ask.rule_of(t.rule) in accepted.get(sid, set()):
+            continue
+        if t.rule in ("indoor", "long_run_indoor") and not _indoor_is_choice(ex, sid):
+            continue
+        asked.setdefault(sid, []).append(t)
+    out: list[Decision] = []
+    by_id = {p.session.id: p for p in schedule.placements}
+    for sid in sorted(asked, key=lambda s: (by_id[s].day, minute_of(by_id[s].start))):
+        p, terms = by_id[sid], asked[sid]
+        st = minute_of(p.start)
+        rules = sorted({r for t in terms if (r := settings.ask.rule_of(t.rule))})
+        cost = _sentence([_term_words(t) for t in terms])
+        keep = Option(
+            "keep",
+            _span(p.day, st, p.minutes) if p.minutes else _when(p.day, None),
+            "Where it is now.",
+            cost,
+            "ask",
+            p.day,
+            p.window,
+            format_clock(p.start),
+            p.indoor,
+            rules,
+        )
+        skip = Option("skip", "Skip it this week", "", _skip_words(p.session), "skip")
+        out.append(
+            Decision(
+                sid,
+                names.get(sid, p.session.name),
+                p.session.sport.value,
+                p.session.hard,
+                p.minutes,
+                p.day,
+                format_clock(p.start),
+                p.window,
+                p.indoor,
+                rules,
+                f"{names.get(sid, p.session.name)}, {DAY_FULL[p.day]} {format_clock(p.start)}",
+                cost,
+                False,
+                [keep, *_moves(settings, ex, sid), skip],
+            )
+        )
+    freeing = _freeing(settings, req, schedule)
+    for s in schedule.dropped:
+        if s.id in skipped or s.id not in {x.id for x in req.sessions}:
+            continue
+        why = schedule.drop_reasons.get(s.id) or schedule.not_kept.get(s.id) or ""
+        if s.id in schedule.test_drops:
+            why = f"a test on {DAY_FULL[schedule.test_drops[s.id]]} needs the muscles it loads"
+        name = names.get(s.id, s.name)
+        options: list[Option] = []
+        if free := freeing.get(s.id):
+            kept_names = ", ".join(names.get(k, k) for k in free)
+            options.append(
+                Option(
+                    "free",
+                    f"Free {kept_names}",
+                    "You kept them where they are; the week re-plans around them to make room.",
+                    "They may move to another place, said under Changes the app made.",
+                    "small",
+                    free=free,
+                )
+            )
+        options.append(Option("skip", "Skip it this week", "", _skip_words(s), "skip"))
+        out.append(
+            Decision(
+                s.id,
+                name,
+                s.sport.value,
+                s.hard,
+                s.minutes,
+                None,
+                None,
+                None,
+                False,
+                [],
+                f"No place for {name} this week",
+                f"No place fits it: {why}." if why else "No place in the week fits it.",
+                True,
+                options,
+            )
+        )
+    return out
+
+
+def rule_label(rule: str) -> str:
+    return ASK_LABELS.get(rule, (rule, ""))[0]
+
+
+def kept_words(choice_rules: list[str]) -> str:
+    """What the athlete accepted, in words: "hard days back to back; a long session on a weekday"."""
+    return "; ".join(rule_label(r).lower() for r in choice_rules)
+
+
+def short_day(day: int, start: time | None) -> str:
+    return f"{DAY_NAMES[day]} {format_clock(start)}" if start is not None else DAY_NAMES[day]

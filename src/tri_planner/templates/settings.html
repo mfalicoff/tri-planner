@@ -361,6 +361,15 @@
   <div class="field"><span class="label">Planner details</span><input type="hidden" form="settings-form" name="show_planner_details_shown" value="1">
     <label class="switch-row"><span>Show planner details</span><input class="switch" form="settings-form" type="checkbox" role="switch" name="show_planner_details"{% if s.show_planner_details %} checked{% endif %}></label>
     <span class="hint">{% if s.show_planner_details %}The Week page's week menu opens why the planner put each session where it did and what else it weighed. Each week's details are kept from its next re-plan.{% else %}Off: the planner doesn't keep why it chose each place.{% endif %}</span></div>
+  <div class="field ask-rules"><span class="label">When a session's best place breaks a rule</span><input type="hidden" form="settings-form" name="ask_shown" value="1">
+    <span class="hint">Ask me: the plan puts the session there marked <strong>Your call</strong>, and you keep it, move it or skip it. Automatic: the plan decides and says so under Trade-offs. The penalties below change where the plan puts a session, not whether it asks. Dropping a session always asks; weather and red readiness changes are always automatic, with Undo.</span>
+    <ul class="rule-list">
+    {% for key, (label, note) in ask_rules.items() %}
+      <li><fieldset class="ask-rule"><legend><span class="t">{{ label }}</span>{% if note %}<span class="m">{{ note }}</span>{% endif %}</legend>
+        <span class="seg"><label><input type="radio" form="settings-form" name="ask_{{ key }}" value="ask"{% if s.ask[key] %} checked{% endif %}>Ask me</label><label><input type="radio" form="settings-form" name="ask_{{ key }}" value="auto"{% if not s.ask[key] %} checked{% endif %}>Automatic</label></span></fieldset></li>
+    {% endfor %}
+    </ul>
+  </div>
   <details class="disclosure rules-group" open>
     <summary class="disclosure-head"><span>Scheduling penalties</span><i class="i i-chevron-down" aria-hidden="true"></i></summary>
     <div class="disclosure-body table-wrap">

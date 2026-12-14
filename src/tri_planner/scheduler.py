@@ -2,8 +2,9 @@
 
 Each day has its windows (`settings.Window`). A window holds any number of sessions one after another, each with
 a start time, with the changeover between them; other activities and blocked time sit in the day at their own times.
-Hard rules are constraints. Soft rules are penalties in the objective. Every session may be dropped at a cost
-equal to its priority, so the solver always returns a week, and says what it gave up.
+Hard rules are constraints. Soft rules are penalties in the objective. Every session may be dropped, at a cost above
+any place it could take (`drop_cost`), so the solver always returns a week, and drops a session only when no place is
+left for it; the athlete then decides (`decisions.py`).
 
 Start times are on a 5-minute grid. Each way a session can happen (day, window, length, indoors or out, and for
 outdoor sessions a stretch of start times with the same forecast) is one option with its own start variable,
@@ -59,6 +60,10 @@ DAY_MINUTES = 24 * 60
 # every soft-rule penalty Settings allows (50) and above dropping any one session (a long session, 100), so only a
 # hard rule stops it.
 DRAG_PIN = 150
+# Dropping a session costs this more than its priority: above any sum of soft-rule costs a place can carry, so the
+# planner never drops a session while a place exists (docs/training-science.md, "Your call"). Between sessions that
+# can't all fit, the lowest priority still goes first.
+DROP = 1000
 # Placing a session's version for a day away (a ride as a run, gym strength as body weight) instead of the session:
 # above moving a session home, below dropping it.
 SWAP_COST = 4
@@ -443,6 +448,9 @@ class Schedule:
     # Why each other dropped session fit no day (`drop_reasons`): the rule or place that kept it off each day, by
     # session id.
     drop_reasons: dict[str, str] = field(default_factory=dict)
+    # The trade-offs the athlete decides this week (Your call, `decisions.find`), JSON-ready: made by the re-plan
+    # (`planner.plan`), which knows the athlete's earlier answers.
+    decisions: list[dict] = field(default_factory=list)
     # The planner details of this solve (`planner_details.build`), with "Show planner details" on: every choice and
     # the alternatives it was weighed against. Stored beside the week, not in it (`Store.save_schedule`).
     details: dict | None = field(default=None, repr=False, compare=False)
@@ -565,6 +573,12 @@ class ScheduleRequest:
         if self.no_commute:
             return None
         return self.commute or settings.commute
+
+
+def drop_cost(req: ScheduleRequest, s: Session) -> int:
+    """What leaving a session out of the week costs: `DROP` and its priority, and `DRAG_PIN` more for one the athlete
+    put somewhere in a draft."""
+    return DROP + s.priority + (DRAG_PIN if s.id in req.pinned else 0)
 
 
 def _uses(session: Session) -> set[Sport]:
@@ -1446,8 +1460,7 @@ def solve(
         if s.id in req.locked and idx:
             model.add(placed[s.id] == 1)
         # Dropping a session the athlete put somewhere costs as much as not keeping it there.
-        weight = s.priority + (DRAG_PIN if s.id in req.pinned else 0)
-        objective.append(weight * (1 - placed[s.id]))
+        objective.append(drop_cost(req, s) * (1 - placed[s.id]))
 
     # No two things at once in a day, with the changeover after each. Sessions already done stay where they
     # happened even if that overlaps something.
@@ -2306,10 +2319,29 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
     if clash is not None:
         there, test = clash
         return f"{there.session.name} is on {name}, and strength on a test's day spares {MUSCLE_WORDS[test.sport]}"
+    if reason := _explained(settings, req, schedule, session, pin):
+        return reason
     return UNSAID
 
 
 UNSAID = "the rest of the week couldn't be planned around it without breaking a rule"
+
+
+def _explained(settings: Settings, req: ScheduleRequest, schedule: Schedule, session: Session, pin: Pin) -> str | None:
+    """The hard rule the Planner details' explainer finds against a pin, with the rest of the week where it is, or the
+    soft costs keeping it there would add, when the quick checks above name none (MAZ-470: a move not kept always
+    says why)."""
+    from .planner_details import Explainer  # the explainer reads this module
+
+    ex = Explainer.for_schedule(settings, req, schedule)
+    at = [a for a in ex.alternatives(session.id) if (a.day, a.window) == pin.place]
+    forbidden = next((a for a in at if not a.allowed and a.rules), None)
+    if at and all(not a.allowed for a in at) and forbidden is not None:
+        return forbidden.rules[0].words
+    allowed = next((a for a in at if a.allowed), None)
+    if allowed is not None and (up := [c for c in allowed.changes if c.cost > 0]):
+        return "keeping it there costs more than the place it went: " + "; ".join(dict.fromkeys(c.words for c in up))
+    return None
 
 
 def across_days(

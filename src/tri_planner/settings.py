@@ -697,7 +697,7 @@ _OLD_SPLITS = {
 
 
 class Penalties(BaseModel):
-    """Soft-rule weights. A dropped session costs its own priority instead."""
+    """Soft-rule weights. A dropped session costs more than any of them (`scheduler.drop_cost`)."""
 
     key_after_game: int = 4
     hard_back_to_back: int = 5
@@ -760,6 +760,80 @@ class Penalties(BaseModel):
             if data.get("commute_bonus") == 2:
                 data = {**data, "commute_bonus": 3}
         return data
+
+
+# Your call (docs/training-science.md, "Your call"): each rule a session's best place may break, with the soft rules
+# (`Penalties` names, or the scheduler's in lower case) it covers, in Settings → Rules' order. A rule set to ask puts
+# the session there marked Your call and the athlete keeps it, moves it or skips it; an automatic one is said under
+# Trade-offs. Dropping a session always asks and has no switch.
+ASK_RULES: dict[str, tuple[str, ...]] = {
+    "hard_back_to_back": ("hard_back_to_back",),
+    "hard_activity": ("key_after_game", "hard_on_activity_day"),
+    "hard_with_long": ("hard_with_long",),
+    "long_on_weekday": ("long_on_weekday",),
+    "test": ("test_not_fresh", "test_day_full"),
+    "dark": ("fast_run_after_dark", "outdoors_after_dark"),
+    "shortened": ("shortened",),
+    "indoor": ("indoor", "long_run_indoor"),
+    "third_session": ("third_session",),
+    "strength": ("strength_on_easy_day", "long_after_strength", "key_after_strength", "test_day_switch"),
+    "moved": ("moved",),
+    "long_late": ("long_late",),
+    "race_week": ("race_week_cost",),
+    "commute": ("commute_bonus", "commute_over", "trim"),
+    "away": ("swap_cost",),
+}
+ASK_LABELS: dict[str, tuple[str, str]] = {
+    "hard_back_to_back": ("Hard days back to back", "A hard other activity, like a game, counts as a hard day."),
+    "hard_activity": ("A hard or key session on or after a hard activity's day", ""),
+    "hard_with_long": ("A hard and a long session the same day", ""),
+    "long_on_weekday": ("A long session on a weekday", ""),
+    "test": ("A threshold test not on fresh legs, or on a full day", ""),
+    "dark": (
+        "Outdoors in the dark when you haven't allowed it",
+        "Fast running; easy runs unless “Easy runs after dark” is on; rides.",
+    ),
+    "shortened": ("A session shortened", "To 80% at most."),
+    "indoor": ("Indoors when it could be outdoors", "Including a long run. Moves for the weather stay automatic."),
+    "third_session": ("A third session in a day", ""),
+    "strength": (
+        "Strength's order and days",
+        "On an easy day, before a long or key session the same day, or switched to other muscles for a test.",
+    ),
+    "moved": ("A session moved within its day", ""),
+    "long_late": ("A long session at noon or later", ""),
+    "race_week": ("Race week's order", ""),
+    "commute": ("Commute legs", ""),
+    "away": ("A session's version for days away", ""),
+}
+
+
+class AskRules(BaseModel):
+    """Which rules ask the athlete (Your call) and which the planner decides (Trade-offs), by `ASK_RULES` name. The
+    defaults are the owner's list (docs/training-science.md, "Your call")."""
+
+    hard_back_to_back: bool = True
+    hard_activity: bool = True
+    hard_with_long: bool = True
+    long_on_weekday: bool = True
+    test: bool = True
+    dark: bool = True
+    shortened: bool = True
+    indoor: bool = True
+    third_session: bool = True
+    strength: bool = True
+    moved: bool = False
+    long_late: bool = False
+    race_week: bool = False
+    commute: bool = False
+    away: bool = False
+
+    def asks(self, term: str) -> bool:
+        """Whether a soft rule's cost (a `Penalties` name) asks the athlete."""
+        return any(getattr(self, rule) for rule, terms in ASK_RULES.items() if term in terms)
+
+    def rule_of(self, term: str) -> str | None:
+        return next((rule for rule, terms in ASK_RULES.items() if term in terms), None)
 
 
 class WeatherThresholds(BaseModel):
@@ -1031,6 +1105,8 @@ class Settings(BaseModel):
     # Other activities count.
     max_sessions_per_day: int = Field(default=3, ge=1, le=4)
     penalties: Penalties = Field(default_factory=Penalties)
+    # Which rules ask the athlete (Your call) and which stay automatic (`AskRules`).
+    ask: AskRules = Field(default_factory=AskRules)
     weather: WeatherThresholds = Field(default_factory=WeatherThresholds)
     readiness: ReadinessThresholds = Field(default_factory=ReadinessThresholds)
     adaptation: AdaptationThresholds = Field(default_factory=AdaptationThresholds)

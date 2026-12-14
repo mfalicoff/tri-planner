@@ -252,3 +252,17 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .calendar-banner + .source { border-top: 0; padding-top: 0; }
 .confirm-card.confirm-quiet { border-color: var(--line); }
 .same-building { margin-top: var(--s3); border: 0; padding: 0; }
+
+/* Rules: each rule Ask me or Automatic (Your call, docs/design/screens/decisions.html, settings). */
+.ask-rules .rule-list { list-style: none; margin: var(--s2) 0 0; padding: 0; }
+.ask-rules .rule-list li { padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.ask-rules .rule-list li:first-child { border-top: 0; }
+.ask-rule { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); border: 0; margin: 0; padding: 0; min-width: 0; }
+.ask-rule legend { float: left; flex: 1 1 220px; min-width: 0; padding: 0; font-size: var(--text-sm); }
+.ask-rule legend .t { display: block; font-weight: 650; color: var(--ink); }
+.ask-rule legend .m { display: block; color: var(--muted); }
+.ask-rule .seg { flex: none; }
+.ask-rule .seg label { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border-radius: 9px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); cursor: pointer; }
+.ask-rule .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ask-rule .seg label:has(input:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.ask-rule .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -285,3 +285,29 @@ def test_days_away(target, own_page, fresh, capture):
     capture(page, "away")
     go(page, page.locator('form[action*="/away/"][action$="/undo"] button').filter(visible=True).first)
     assert not fresh.store.edits(date.fromisoformat(MONDAY)).away_days()
+
+
+def test_your_call_keep_a_decision_then_undo(target, own_page, fresh, capture):
+    """Your call: the week's decisions grouped, the sheet (a dialog on a desktop) with Keep it here chosen, Use this,
+    then the answer under Changes the app made with Undo."""
+    page = own_page
+    page.goto(f"{fresh.base}/week/{MONDAY}")
+    decide = page.locator('a[href*="?decide="]')
+    if not decide.count():
+        pytest.skip("this week has no decision")
+    before = decide.count()
+    go(page, decide.first)
+    sheet = page.locator("#decide")
+    assert sheet.is_visible()
+    assert pressable(page, sheet.locator("button", has_text="Use this")) is None
+    assert sheet.locator('input[value="keep"]').is_checked()
+    capture(page, "decide")
+    with slow(page):
+        go(page, sheet.locator("button", has_text="Use this"))
+    assert page.locator('a[href*="?decide="]').count() < before
+    undo = page.locator('form[action*="/choices/"] button')
+    assert undo.count() == 1
+    with slow(page):
+        go(page, undo)
+    assert page.locator('a[href*="?decide="]').count() == before
+    assert not page.js_errors, page.js_errors

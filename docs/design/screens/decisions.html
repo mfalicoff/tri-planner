@@ -700,7 +700,7 @@
     </div>
     <p class="sh-note">Your choice holds for this week: a re-plan keeps it and you won't be asked again. Undo is under Changes the app made.</p>
   </div>
-  <div class="sh-foot"><a class="btn" href="#">Not now</a><a class="btn btn-primary" href="#"><i class="i i-check"></i>Keep it here</a></div>
+  <div class="sh-foot"><a class="btn" href="#">Not now</a><a class="btn btn-primary" href="#"><i class="i i-check"></i>Use this</a></div>
 </div>
 </div>
 </section>
@@ -880,7 +880,7 @@
         <h3 id="ask-today">Sweet-spot intervals, the day after tonight's game?</h3>
         <p class="small">Wednesday 18:00 is the best place left, but it makes hard days back to back: the game, the intervals, then Thursday's threshold swim.</p>
         <div class="acts">
-          <a class="btn btn-primary btn-sm" href="#">Keep it Wednesday</a>
+          <a class="btn btn-primary btn-sm" href="#">Keep it here</a>
           <a class="btn btn-sm" href="#">Move it…</a>
           <a class="btn btn-sm" href="#">Skip it this week</a>
         </div>
@@ -951,5 +951,13 @@
 </div>
 </section>
 
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
 </body>
 </html>

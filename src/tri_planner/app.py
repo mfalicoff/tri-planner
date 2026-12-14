@@ -23,6 +23,7 @@ from . import (
     adaptation,
     calendar_feed,
     commute_view,
+    decisions_view,
     form_refill,
     garmin,
     health,
@@ -139,22 +140,27 @@ from .scheduler import (
 from .secret_box import SecretBox, SecretError, secret_box_from_env
 from .service import (
     NotApplied,
+    accept_all,
     actuals_for,
     adapt_after_log,
     after_week_edit,
     athlete_zone,
+    choose,
     done_minutes_by_week,
     ensure_solved,
     next_season,
     save_and_replan,
     season_with,
     undo,
+    undo_choice,
     unmeasured_reason,
     week_schedule,
     with_starting_volume,
 )
 from .settings import (
     ACTIVITY_SPORTS,
+    ASK_LABELS,
+    ASK_RULES,
     COUNTS_AS,
     COUNTS_AS_HINT,
     DAY_FULL,
@@ -162,6 +168,7 @@ from .settings import (
     ActivityIntensity,
     ActivityTime,
     AdaptationThresholds,
+    AskRules,
     DistanceUnit,
     Facility,
     FieldError,
@@ -776,6 +783,9 @@ def create_app(
                 "activity_name": activity_name,
                 "link_key": links.activity_key,
                 "applied_rows": drafts.applied_rows(settings, edits, schedule),
+                # Your call (docs/design/screens/decisions.html): the decisions waiting, the sessions they are about,
+                # the athlete's answers with Undo, and the one open in its sheet (?decide=).
+                **decision_context(schedule, edits, first_open, params, is_past(week, today())),
                 "draft": None,
                 "drag": None,
                 "moving": None,
@@ -991,6 +1001,59 @@ def create_app(
             return render_week(request, monday, params or {}, WeekRejected.of(e, forms), posted)
         store.save_edits(monday, edits)
         after_week_edit(store, week, today(), runner.now())
+        return to_week(monday)
+
+    def decision_context(schedule, edits, first_open: int, params, finished: bool) -> dict:
+        waiting = [] if finished else decisions_view.open_decisions(schedule, first_open)
+        sid = params.get("decide")
+        return {
+            "decisions": waiting,
+            "asking": {d.session for d in waiting if not d.dropped},
+            "chose": decisions_view.chosen(edits),
+            "choice_rows": decisions_view.choice_rows(edits),
+            "deciding": next((d for d in waiting if d.session == sid), None),
+        }
+
+    @app.post("/week/{monday}/decide/accept-all")
+    async def decide_accept_all(request: Request, monday: date):
+        """Accept all as planned: every open decision kept where it is (`service.accept_all`)."""
+        week = open_week_of(monday)
+        try:
+            accept_all(store, week, today(), runner.now())
+        except ValueError as e:
+            if str(e) == "no such decision":
+                return to_week(monday, "decided")
+            return refused(request, monday, e)
+        return to_week(monday)
+
+    @app.post("/week/{monday}/decide/{session_id}")
+    async def decide(request: Request, monday: date, session_id: str):
+        """The athlete's answer to a decision (Your call): keep, move:<n>, free:<n> or skip (`service.choose`)."""
+        week = open_week_of(monday)
+        form = await request.form()
+        kind, _, index = str(form.get("choice") or "").partition(":")
+        if kind not in ("keep", "move", "free", "skip") or (index and not index.isdigit()):
+            return refused(request, monday, ValueError("Pick what happens to the session."), {"decide": session_id})
+        try:
+            choose(store, week, session_id, kind, today(), runner.now(), int(index) if index else None)
+        except ValueError as e:
+            if str(e) in ("no such decision", "no such choice"):
+                return to_week(monday, "decided")
+            return refused(request, monday, e)
+        if form.get("back") == "today":
+            return RedirectResponse("/today", status_code=303)
+        return to_week(monday)
+
+    @app.post("/week/{monday}/choices/{index}/undo")
+    async def undo_decision(request: Request, monday: date, index: int):
+        """Undo an answer to a decision: the session goes back to the planner (`service.undo_choice`)."""
+        week = open_week_of(monday)
+        try:
+            undo_choice(store, week, index, today(), runner.now())
+        except ValueError as e:
+            if str(e) == "no such change":
+                return to_week(monday, "undone")
+            return refused(request, monday, e)
         return to_week(monday)
 
     def refused(request: Request, monday: date, e: Exception, params: dict | None = None):
@@ -1395,6 +1458,7 @@ def create_app(
                 "save_sections": SAVE_SECTIONS,
                 "error": error,
                 "penalty_fields": PENALTY_LABELS,
+                "ask_rules": ASK_LABELS,
                 "adapt_fields": ADAPT_LABELS,
                 "weather_fields": weather_labels(settings),
                 "weather_value": lambda key: weather_display(settings, key),
@@ -2583,6 +2647,7 @@ WEEK_NOTICES = {
     "discarded": "That draft is gone: it was discarded in another tab or window, so the week is as it was.",
     "gone": "That draft is gone: it was applied or discarded in another tab or window.",
     "undone": "That was already undone, in another tab or window.",
+    "decided": "That was already decided, or the week changed since: the week below is up to date.",
 }
 
 
@@ -3357,7 +3422,7 @@ SETTING_SECTIONS = {
         "week_start",
         "body_weight_kg",
     ),
-    "rules": ("penalties", "weather", "adaptation", "show_planner_details"),
+    "rules": ("penalties", "weather", "adaptation", "ask", "show_planner_details"),
 }
 SETTING_FIELDS = {
     "goal_seconds": "goal_time",
@@ -3453,7 +3518,12 @@ def settings_from_form(
         location.pop("outdoor_ride_months", None)  # changed by hand in this save: the athlete's months stay
 
     if "rules_reset" in form:  # Rules' Reset to defaults: the penalties, weather limits and adaptation thresholds
-        rules = {"penalties": Penalties(), "weather": WeatherThresholds(), "adaptation": AdaptationThresholds()}
+        rules = {
+            "penalties": Penalties(),
+            "weather": WeatherThresholds(),
+            "adaptation": AdaptationThresholds(),
+            "ask": AskRules(),
+        }
     else:
         with form.section("rules", loc=lambda loc: f"pen_{loc[0]}"):
             penalties = Penalties(**{k: _whole(form, f"pen_{k}") for k in PENALTY_LABELS})
@@ -3462,6 +3532,9 @@ def settings_from_form(
         with form.section("rules", loc=lambda loc: f"ad_{loc[0]}"):
             adapt = adaptation_from_form(current, form)
         rules = {"penalties": penalties, "weather": weather, "adaptation": adapt}
+        if "ask_shown" in form:
+            # Your call: each rule Ask me or Automatic (`settings.AskRules`).
+            rules["ask"] = AskRules(**{r: form.get(f"ask_{r}") == "ask" for r in ASK_RULES})
     if "show_planner_details_shown" in form:
         rules["show_planner_details"] = "show_planner_details" in form
 

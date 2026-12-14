@@ -540,11 +540,16 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         "week_log": None,
         "efforts": EFFORT_WORDS,
         "unplanned": [],
+        "decisions": [],
     }
     if found is None:
         return view
     week, schedule = found
     view["week"] = week
+    # Your call about today's or tomorrow's sessions (docs/design/screens/decisions.html, today).
+    from .decisions_view import for_days, open_decisions
+
+    view["decisions"] = for_days(open_decisions(schedule, today.weekday()), {today.weekday(), today.weekday() + 1})
     weight = body_weight(store, settings, today)
     actuals = actuals_for(store, schedule, today)
     weekday = today.weekday()

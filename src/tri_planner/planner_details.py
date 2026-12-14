@@ -28,7 +28,6 @@ from .plan import ALL_MUSCLES, Session, Sport
 from .races import BODY_WEIGHT
 from .scheduler import (
     COMMUTE,
-    DRAG_PIN,
     FixedKind,
     Schedule,
     ScheduleRequest,
@@ -72,14 +71,14 @@ ESTIMATE = (
 # Soft rules in plain words, by their name in `Penalties` (or the scheduler's constants in lower case). A rule not
 # here reads as its name.
 RULE_WORDS = {
-    "drop": "dropped from the week (its priority)",
+    "drop": "dropped from the week (above any place, and its priority)",
     "key_after_game": "a key session the day after a hard activity",
     "hard_back_to_back": "hard days back to back",
     "hard_with_long": "a hard session on the long-session day",
     "strength_on_easy_day": "strength on an easy day",
     "long_on_weekday": "a long session on a weekday",
     "third_session": "a third thing in one day",
-    "shortened": "a long session shortened",
+    "shortened": "a session shortened",
     "indoor": "indoors rather than outdoors",
     "long_run_indoor": "the long run indoors",
     "moved": "moved from where the last plan had it",
@@ -141,6 +140,7 @@ HARD_WORDS = {
 
 # The scheduler's own fixed weights, with what each is for (read from its constants).
 CONSTANTS = (
+    ("drop", "DROP"),
     ("drag_pin", "DRAG_PIN"),
     ("swap_cost", "SWAP_COST"),
     ("race_week_cost", "RACE_WEEK_COST"),
@@ -343,7 +343,7 @@ class _Evaluator:
         placed = {opts[i].session.id for i in chosen}
         for s in self.req.sessions:
             if s.id not in placed:
-                weight = s.priority + (DRAG_PIN if s.id in self.req.pinned else 0)
+                weight = sch.drop_cost(self.req, s)
                 v.terms.append(Term("drop", weight, (s.id,), f"{self.labels[s.id]} is dropped"))
         for i in chosen:
             o = opts[i]
@@ -1266,7 +1266,7 @@ def build(
             entry["cost"] = sum(t.cost for t in terms)
         else:
             entry["status"] = "dropped"
-            entry["cost"] = s.priority + (DRAG_PIN if s.id in req.pinned else 0)
+            entry["cost"] = sch.drop_cost(req, s)
             entry["terms"] = [{"rule": "drop", "cost": entry["cost"], "words": rule_words("drop"), "why": ""}]
             if s.id in schedule.blocked_by and (f := sch.blocking_event(schedule, s.id)) is not None:
                 entry["blocked_by"] = sch.blocked_words(f)

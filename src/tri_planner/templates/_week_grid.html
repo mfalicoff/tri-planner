@@ -116,13 +116,14 @@
           {% set menu = menus and (key in movable or lk or ul) %}
           {% if menu %}<div class="card-slot">{% endif %}
           {% set c = card_info(item) %}
-          <a class="mini s-{{ s.sport.value }}{% if c.hard %} is-hard{% endif %}{% if r.status and r.status.value == "done" %} is-done{% elif r.status and r.status.value == "missed" %} is-missed{% endif %}{% if changed %} is-changed{% endif %}{% if mk %} is-{{ mk.kind }}{% endif %}" href="{{ href }}" data-needs="{{ c.needs }}"{% if drop and key in movable %} draggable="false" data-move="{{ key }}" data-at="{{ item.start.hour * 60 + item.start.minute }}"{% endif %}>
+          <a class="mini s-{{ s.sport.value }}{% if c.hard %} is-hard{% endif %}{% if r.status and r.status.value == "done" %} is-done{% elif r.status and r.status.value == "missed" %} is-missed{% endif %}{% if changed %} is-changed{% endif %}{% if mk %} is-{{ mk.kind }}{% elif marks is none and s.id in asking %} is-ask{% elif marks is none and s.id in chose %} is-placed{% endif %}" href="{{ href }}" data-needs="{{ c.needs }}"{% if drop and key in movable %} draggable="false" data-move="{{ key }}" data-at="{{ item.start.hour * 60 + item.start.minute }}"{% endif %}>
             <span class="when">{{ format_clock(item.start) }}</span>
             <span class="t">{{ s.name }}</span>
             {{ part_lines(item, cv.part_at(item, none)) }}
             <span class="m"><span>{{ c.duration }}</span><span><i class="i i-{{ c.icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% set m = watch_marker(dates[d], item) %}{% if m and not r.status %}<span class="watch {{ m.css }}" title="{{ m.long }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.short }}{% if not m.short %}<span class="sr-only">{{ m.long }}</span>{% endif %}</span>{% endif %}{% if r.linked %}<span class="linked-tag"><i class="i i-link" aria-hidden="true"></i>Linked</span>{% endif %}</span>
             {% if mk %}<span class="mark {{ mk.kind }}"><i class="i i-{{ 'grip' if mk.kind == 'placed' else 'alert' if mk.kind == 'not-kept' else 'move' }}" aria-hidden="true"></i>{{ mk.label }} <span class="from">· {{ mk.from }}</span></span>
             {% elif item.mark and marks is none %}<span class="mark moved"><i class="i i-{{ 'refresh' if item.mark in ('Swapped', 'Switched') else 'move' }}" aria-hidden="true"></i>{{ item.mark }} <span class="from">· {{ item.mark_from }}</span></span>{% endif %}
+            {% if marks is none and s.id in asking %}<span class="icons"><span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>Your call</span></span>{% elif marks is none and s.id in chose %}<span class="chose-tag"><i class="i i-user" aria-hidden="true"></i>{{ chose[s.id] }}</span>{% endif %}
             {% set wpart = cv.part_at(item, none) %}{{ status(r) }}{% if not r.status and marks is none and s.id == next_session and not (wpart and wpart.n > 1) %}<span class="status status-next">Next</span>{% endif %}
             {{ badges(c, s, item) }}
           </a>
@@ -228,7 +229,7 @@
         {% set href = "/session/" ~ week.start.isoformat() ~ "/" ~ s.id %}
         {% set menu = menus and key in movable %}
         {% if menu %}<div class="card-slot">{% endif %}
-        <a class="session s-{{ s.sport.value }}{% if c.hard %} is-hard{% endif %}{% if res.status and res.status.value == "done" %} is-done{% elif res.status and res.status.value == "missed" %} is-missed{% endif %}{% if changed %} is-changed{% endif %}{% if mk %} is-{{ mk.kind }}{% endif %}{% if menu %} has-menu{% endif %}{% if res.status %} has-status{% endif %}" href="{{ href }}">
+        <a class="session s-{{ s.sport.value }}{% if c.hard %} is-hard{% endif %}{% if res.status and res.status.value == "done" %} is-done{% elif res.status and res.status.value == "missed" %} is-missed{% endif %}{% if changed %} is-changed{% endif %}{% if mk %} is-{{ mk.kind }}{% elif marks is none and s.id in asking %} is-ask{% elif marks is none and s.id in chose %} is-placed{% endif %}{% if menu %} has-menu{% endif %}{% if res.status %} has-status{% endif %}" href="{{ href }}">
           <span class="sport-icon"><i class="i i-{{ c.sport_icon }}" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">{{ format_clock(item.start) }}</span> · {{ row.name }}</span>
@@ -239,6 +240,7 @@
             {% elif marks is none and item.was_legs and item.weather_change and not finished %}<div class="change"><i class="i i-info" aria-hidden="true"></i><span>Was the commute: {{ cv.lower_reason(item.weather_reason) }} <form class="undo-inline" method="post" action="/week/{{ week.start.isoformat() }}/changes/weather-{{ s.id }}/undo"><button class="link-button">Undo</button></form></span></div>{% endif %}
             {% if mk %}<span class="mark {{ mk.kind }}"><i class="i i-{{ 'pin' if mk.kind == 'placed' else 'alert' if mk.kind == 'not-kept' else 'move' }}" aria-hidden="true"></i>{{ mk.label }} <span class="from">· {{ mk.from }}</span></span>
             {% elif item.mark and marks is none %}<span class="mark moved"><i class="i i-{{ 'refresh' if item.mark in ('Swapped', 'Switched') else 'move' }}" aria-hidden="true"></i>{{ item.mark }} <span class="from">· {{ item.mark_from }}</span></span>{% endif %}
+            {% if marks is none and s.id in asking %}<div class="session-tags"><span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>Your call</span></div>{% elif marks is none and s.id in chose %}<span class="chose-tag"><i class="i i-user" aria-hidden="true"></i>{{ chose[s.id] }}</span>{% endif %}
             {{ badges(c, s, item, cls="session-tags") }}
           </div>
           {{ side_status(res, item.minutes) }}

@@ -79,6 +79,18 @@
 </div>
 {% endfor %}
 
+{% for d in decisions %}
+<section class="card today-ask" aria-labelledby="ask-{{ d.session }}">
+  <span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>Your call {{ "for today" if d.weekday == today.weekday() else "for tomorrow" }}</span>
+  <h3 id="ask-{{ d.session }}" aria-level="2">{{ d.question }}</h3>
+  <p class="small">{{ d.cost }}</p>
+  <div class="acts">
+    <form method="post" action="/week/{{ week.start.isoformat() }}/decide/{{ d.session|urlencode }}"><input type="hidden" name="choice" value="keep"><input type="hidden" name="back" value="today"><button class="btn btn-primary btn-sm">Keep it here</button></form>
+    <a class="btn btn-sm" href="/week/{{ week.start.isoformat() }}?decide={{ d.session|urlencode }}#decide">Move it…</a>
+    <form method="post" action="/week/{{ week.start.isoformat() }}/decide/{{ d.session|urlencode }}"><input type="hidden" name="choice" value="skip"><input type="hidden" name="back" value="today"><button class="btn btn-sm">Skip it this week</button></form>
+  </div>
+</section>
+{% endfor %}
 {% set red = readiness and readiness.level and readiness.level.value == "red" %}
 <div class="today-layout">
   {% if not week %}

@@ -380,6 +380,10 @@ an older version isn't supported: to go back, restore the backup made before upg
 Everything about the athlete (race, hours, routine and commute, facilities, other activities, thresholds, units, location,
 rule penalties, weather thresholds) is set in the app, under **Settings**.
 
+**Settings → Rules → When a session's best place breaks a rule** sets, rule by rule, whether the planner asks (the
+session is marked **Your call** on the Week page and Today, and the athlete keeps it, moves it or skips it) or decides on
+its own and says so under Trade-offs. Dropping a session always asks.
+
 **Settings → Rules → Show planner details** (off by default) keeps, with every week the planner solves, why it put each
 session where it did and what else it weighed. It adds well under a second to each solve, and the explanation is
 stored in the database beside the week (the `planner_details` table, in the export). The Week page's week menu (…)

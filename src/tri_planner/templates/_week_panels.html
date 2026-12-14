@@ -13,7 +13,11 @@
     <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div><div class="muted">{{ c.why }}</div></div>
       {%- if not finished %}<form method="post" action="/week/{{ week.start.isoformat() }}/applied/{{ c.index }}/undo">{% if c.draft %}<input type="hidden" name="draft" value="{{ c.draft }}">{% endif %}<button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
   {% endfor %}
-  {% if not (changes or window_changes or applied_rows) %}<p class="small muted">None this week.</p>{% endif %}
+  {% for c in choice_rows %}
+    <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div>{% if c.why %}<div class="muted">{{ c.why }}</div>{% endif %}</div>
+      {%- if not finished %}<form method="post" action="/week/{{ week.start.isoformat() }}/choices/{{ c.index }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
+  {% endfor %}
+  {% if not (changes or window_changes or applied_rows or choice_rows) %}<p class="small muted">None this week.</p>{% endif %}
   {% for c in changes %}
     <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div>{% if c.why %}<div class="muted">{{ c.why }}</div>{% endif %}</div>
       {%- if c.undo and not finished %}<form method="post" action="/week/{{ week.start.isoformat() }}/changes/{{ c.undo }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
@@ -85,5 +89,20 @@
   <form method="post" action="{{ base }}/activities/reset"><button class="btn btn-sm btn-quiet">Go back to your usual week</button></form>
   {% endif %}
   {% endif %}
+</section>
+{% endmacro %}
+
+{#- Your call (docs/design/screens/decisions.html, week): the week's decisions grouped, one short row each, and Accept
+    all as planned. Needs the Week page's context. -#}
+{% macro ask_panel() %}
+<section class="card ask-card" id="your-call" aria-labelledby="ask-h">
+  <div class="card-head"><h3 id="ask-h" aria-level="2"><i class="i i-ask" aria-hidden="true"></i>Your call</h3><span class="small muted">{{ decisions|length }} to decide</span></div>
+  {% for d in decisions %}
+    <div class="decision">
+      <div><div class="q">{{ d.question }}</div><div class="cost">{{ d.cost }}</div></div>
+      <div class="acts"><a class="btn btn-sm" href="/week/{{ week.start.isoformat() }}?decide={{ d.session|urlencode }}#decide" aria-label="Decide about {{ d.name }}">Decide…</a></div>
+    </div>
+  {% endfor %}
+  <form class="accept-all" method="post" action="/week/{{ week.start.isoformat() }}/decide/accept-all"><span class="small muted">Each stays where it is marked until you choose.</span><button class="btn btn-primary btn-sm"><i class="i i-check" aria-hidden="true"></i>Accept all as planned</button></form>
 </section>
 {% endmacro %}

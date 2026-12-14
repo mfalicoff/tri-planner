@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from . import decisions
 from .plan import (
     LOWER_AND_CORE,
     STRENGTH_PREFIX,
@@ -262,6 +263,26 @@ class Draft(BaseModel):
         return next((m for m in self.moves if m.key == key), None)
 
 
+class Choice(BaseModel):
+    """The athlete's answer to a decision (Your call, `decisions.py`): ``action`` is keep (it stays where it is, with
+    its cost), move (to the place they picked), free (the sessions they kept in place come loose to make room for it)
+    or skip (not this week). ``rules`` are the asking rules accepted with it (`settings.ASK_RULES` names): the session
+    isn't asked about them again this week. Undo under "Changes the app made" takes it back."""
+
+    session: str
+    action: str
+    name: str = ""
+    rules: list[str] = Field(default_factory=list)
+    # keep and move: where it went, and the keep that held the session before, if any, for Undo.
+    weekday: int | None = Field(default=None, ge=0, le=6)
+    start: time | None = None
+    keep_before: Keep | None = None
+    # free: the keeps that came off, for Undo.
+    freed: list[Keep] = Field(default_factory=list)
+    # What it cost, in words, for the row.
+    cost: str = ""
+
+
 class AppliedDraft(BaseModel):
     """A draft the athlete applied, with what Undo needs: the keeps and other activities the week had before, and
     where each session the draft changed was."""
@@ -412,6 +433,19 @@ class WeekEdits(BaseModel):
     # Strength sessions the athlete kept as planned on a threshold test's day (Undo of the switch or the drop, see
     # `strength_versions`): no other muscles for them, and the test-day rule doesn't move them.
     as_planned: list[str] = Field(default_factory=list)
+    # The athlete's answers to this week's decisions (Your call), in order (`Choice`).
+    choices: list[Choice] = Field(default_factory=list)
+
+    def skipped(self) -> set[str]:
+        """Sessions the athlete skipped this week (Your call): not in the week."""
+        return {c.session for c in self.choices if c.action == "skip"}
+
+    def accepted(self) -> dict[str, set[str]]:
+        """The asking rules the athlete accepted for each session this week (Your call)."""
+        out: dict[str, set[str]] = {}
+        for c in self.choices:
+            out.setdefault(c.session, set()).update(c.rules)
+        return out
 
     @field_validator("windows")
     @classmethod
@@ -691,6 +725,9 @@ def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> li
     sessions = [easy_version(s) if s.id in easier and s.hard else s for s in sessions]
     for c in edits.active(ChangeKind.TEST) if edits else []:
         sessions = carried_test(sessions, Sport(c.sport))
+    if edits and (skipped := edits.skipped()):
+        # Skipped this week by the athlete (Your call).
+        sessions = [s for s in sessions if s.id not in skipped]
     return sessions
 
 
@@ -1005,6 +1042,13 @@ def plan_week(
         schedule.placements = sorted(schedule.placements + back, key=lambda p: (p.day, minute_of(p.start)))
         schedule.dropped = [s for s in schedule.dropped if s.id not in ids]
         schedule.tradeoffs = explain(settings, schedule, elsewhere=request.elsewhere, kept=set(request.kept))
+    # Your call: what the athlete decides, with what they already answered this week.
+    schedule.decisions = [
+        d.as_dict()
+        for d in decisions.find(
+            settings, request, schedule, edits.accepted() if edits else None, edits.skipped() if edits else None
+        )
+    ]
     return schedule
 
 

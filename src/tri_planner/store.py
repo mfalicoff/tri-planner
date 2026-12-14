@@ -1009,6 +1009,7 @@ def _schedule_from_json(text: str) -> Schedule:
         test_drops=d.get("test_drops") or {},
         blocked_by=d.get("blocked_by") or {},
         drop_reasons=d.get("drop_reasons") or {},
+        decisions=d.get("decisions") or [],
     )
 
 

@@ -1,0 +1,36 @@
+{#- A decision (docs/design/screens/decisions.html: decide, no-place): a sheet from the bottom on a phone, a dialog over
+    the week on a desktop, opened with ?decide=. Keep it here with its cost, up to three moves with theirs, free what
+    was kept in place, or skip it this week; one form, Use this. -#}
+{% set base = "/week/" ~ week.start.isoformat() %}
+{% set close = base ~ "#your-call" %}
+{% set d = deciding %}
+<div class="sheet-layer decide-layer" id="sheet" data-key="decide:{{ d.session }}" data-close="{{ close }}">
+  <a class="scrim" href="{{ close }}" tabindex="-1" aria-hidden="true"></a>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="decide-h" id="decide">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="sh-head s-{{ d.sport }}{% if d.hard %} is-hard{% endif %}"><span class="sport-icon"><i class="i i-{{ d.sport }}" aria-hidden="true"></i></span><div class="body"><span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>Your call</span><h2 id="decide-h">{{ d.name }}</h2><p>{{ d.minutes }} min{% if d.weekday is not none %} · {{ day_full[d.weekday] }} {{ d.start }}{% endif %}</p></div></div>
+    <form class="sh-form" method="post" action="{{ base }}/decide/{{ d.session|urlencode }}">
+      <div class="sh-body">
+        <div class="why-box"><i class="i i-alert" aria-hidden="true"></i><span>{{ d.cost }}{% if not d.dropped %} The plan holds it here until you choose.{% endif %}</span></div>
+        <fieldset class="opts-group"><legend class="sr-only">What happens to {{ d.name }}</legend>
+        {% set ns = namespace(first=true) %}
+        {% for kind, label in [("keep", "Keep it here"), ("move", "Move it"), ("free", "Make room"), ("skip", "Or")] %}
+          {% set group = d.options|selectattr("kind", "equalto", kind)|list %}
+          {% if group %}
+          <p class="opt-label">{{ label }}</p>
+          <div class="opts">
+            {% for o in group %}
+            {% set value = kind ~ (":" ~ loop.index0 if kind in ("move", "free") else "") %}
+            <label class="opt"><input type="radio" name="choice" value="{{ value }}"{% if ns.first %} checked{% endif %}>{% set ns.first = false %}<span class="body"><span class="t">{% if kind == "skip" %}<i class="i i-x" aria-hidden="true"></i> {% endif %}{{ o.label }}</span>{% if o.note %}<br><span class="m">{{ o.note }}</span>{% endif %}<span class="price {{ o.level }}"><i class="i i-{{ 'alert' if o.level == 'ask' else 'check' if o.level == 'none' else 'minus' if o.level == 'skip' else 'info' }}" aria-hidden="true"></i>{{ o.cost }}</span></span></label>
+            {% endfor %}
+          </div>
+          {% endif %}
+        {% endfor %}
+        </fieldset>
+        {% if d.dropped %}<p class="sh-note small muted">To make room another way, <a href="#other-activities">change this week's other activities</a> or <a href="/settings#routine">add time in Settings</a>.</p>{% endif %}
+        <p class="sh-note small muted">Your choice holds for this week: a re-plan keeps it and you won't be asked again. Undo is under Changes the app made.</p>
+      </div>
+      <div class="sh-foot"><a class="btn" href="{{ close }}" data-close>Not now</a><button class="btn btn-primary"><i class="i i-check" aria-hidden="true"></i>Use this</button></div>
+    </form>
+  </div>
+</div>

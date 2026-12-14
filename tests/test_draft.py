@@ -503,13 +503,14 @@ def lit_week(lit_store):
 
 
 def easy_run(store, week):
-    """An easy run still to come (outdoors, one that can go anywhere)."""
+    """An easy run still to come (outdoors, one that can go anywhere): the week's last, so a weekend morning is free of
+    runs for it (a week holds one run a day, and the planner places every run it can)."""
     schedule = store.schedule(week.start)
-    return next(
+    return [
         p
         for p in schedule.placements
         if p.session.sport is Sport.RUN and not p.session.long and not p.session.hard and p.day >= 2
-    )
+    ][-1]
 
 
 def test_an_outdoor_session_is_offered_after_sunrise_or_says_why_not(lit_store, lit_week):
@@ -526,9 +527,10 @@ def test_an_outdoor_session_is_offered_after_sunrise_or_says_why_not(lit_store, 
         else:
             assert rises[t.day] <= start and not dark(day_light(settings, lit_week.start, t.day), start, end)
     # A weekend morning window opens before sunrise: the run is offered from sunrise, not from the window's start.
-    morning = next(t for t in found if t.ok and t.day == 6 and t.window.name == "Morning")
-    assert minute_of(morning.window.start) < rises[6]
-    assert minute_of(morning.slots[-1].start) >= rises[6] and not morning.slots[-1].light
+    # Saturday's or Sunday's, whichever has no run of its own in the solver's week.
+    morning = next(t for t in found if t.ok and t.day >= 5 and t.window.name == "Morning")
+    assert minute_of(morning.window.start) < rises[morning.day]
+    assert minute_of(morning.slots[-1].start) >= rises[morning.day] and not morning.slots[-1].light
     # Weekday mornings end before sunrise and evenings start after sunset: those slots say why not in daylight.
     dark_windows = [
         t for t in found if t.ok and (t.window.name == "Evening" or (t.window.name == "Morning" and t.day < 5))
@@ -540,12 +542,12 @@ def test_the_draft_puts_the_session_at_the_time_the_target_offered(lit_store, li
     run = easy_run(lit_store, lit_week)
     key = f"s:{run.session.id}"
     _, found = drafts.target_list(lit_store, lit_week, TODAY, key)
-    t = next(t for t in found if t.ok and t.day == 6 and t.window.name == "Morning")
+    t = next(t for t in found if t.ok and t.day >= 5 and t.window.name == "Morning")
     slot = next(s for s in t.slots if not s.light)
     schedule = drafts.move(lit_store, lit_week, TODAY, key, t.day, t.window.name, slot.position)
     assert run.session.id not in schedule.not_kept
     p = placed(schedule, run.session.id)
-    assert (p.day, p.window, p.start, p.indoor) == (6, "Morning", slot.start, False)
+    assert (p.day, p.window, p.start, p.indoor) == (t.day, "Morning", slot.start, False)
     assert_hard_rules(lit_store.settings(), schedule, locked={q.session.id for q in schedule.placements if q.day < 2})
 
 
@@ -746,17 +748,27 @@ def test_move_says_what_a_rule_across_days_costs_and_the_draft_names_the_rule(st
     friday = next(t for t in found if t.ok and t.day == 4)  # the evening, or a window free in that week
     # The solver can find two equally good weeks, one with another session next to Friday that would move too, so
     # the list is checked for the long run, not for its exact contents or order.
-    assert "Saturday's long run would move: leg strength doesn't go the day before a long session" in friday.cost
+    # Saturday's long run or long ride, whichever the week puts there.
+    rule = "would move: leg strength doesn't go the day before a long session"
+    assert any(c.startswith("Saturday's long ") and c.endswith(rule) for c in friday.cost), friday.cost
     drafts.move(store, week, TODAY, key, 4, friday.window.name, friday.slots[0].position)
     draft, schedule = drafts.current(store, week, TODAY)
     view = drafts.view(store.settings(), week, store.schedule(week.start), draft, schedule, set(), 2)
-    long_run = next(r for r in view["rows"] if r["name"] == "Long run")
-    # Moved off Saturday or dropped, the rule is named, not "to make room".
-    assert "to make room" not in long_run["note"] and "Saturday" in long_run["note"]
-    assert "strength: full body is the day before, and a long session doesn't follow leg strength" in long_run["note"]
-    drafts.apply(store, week, TODAY, draft_id=draft.id)
-    row = drafts.applied_rows(store.settings(), store.edits(week.start), store.schedule(week.start))[0]
-    assert "a long session doesn't follow leg strength" in row["why"]
+    saturday = next(p for p in store.schedule(week.start).placements if p.day == 5 and p.session.long)
+    # Either the long session moves off Saturday, or (dropping it costs more than any place, and moving it may cost
+    # more than not keeping the move) the move isn't kept: both name the rule, never "to make room".
+    long_row = next((r for r in view["rows"] if r["name"] == saturday.session.name), None)
+    if long_row is not None:
+        assert "to make room" not in long_row["note"] and "Saturday" in long_row["note"]
+        assert "a long session doesn't follow leg strength" in long_row["note"]
+        drafts.apply(store, week, TODAY, draft_id=draft.id)
+        row = drafts.applied_rows(store.settings(), store.edits(week.start), store.schedule(week.start))[0]
+        assert "a long session doesn't follow leg strength" in row["why"]
+    else:
+        row = next(r for r in view["rows"] if r["kind"] == "not-kept")
+        assert row["name"] == thursday.session.name
+        assert f"{saturday.session.name} is the next day" in row["reason"]
+        assert "leg strength doesn't go the day before a long session" in row["reason"]
 
 
 def apply_one(store, week, prefix, avoid=()):
@@ -838,12 +850,12 @@ def placed_ids(schedule) -> set[str]:
     return {p.session.id for p in schedule.placements}
 
 
-def test_undo_of_a_draft_whose_room_a_later_one_took_is_refused_and_names_that_draft(tmp_path, one_worker):
-    """A moves a run off its day; B puts another run in another window that day (one run a day). Undo of A would put
-    A's run back where it was, beside B's, so the re-plan would drop one: Undo is refused, saying which draft to undo
-    first, and nothing changes. (B in A's run's own place isn't this case: Undo then lets the run go elsewhere.) Some
-    of the equally good weeks have no such pair of runs, so the solver returns the same week every run."""
-    one_worker(1)
+def test_undo_of_a_draft_whose_room_a_later_one_took_lets_the_run_go_elsewhere(tmp_path, one_worker):
+    """A moves a run off its day; B puts another run in another window that day (one run a day). Undo of A takes back
+    only A's own move: A's run would like its old day back, but that is a preference, not a keep (MAZ-470: only what
+    the athlete moved is held), so it goes elsewhere and B's run stays where B put it. Nothing is dropped. Some of the
+    equally good weeks have no such pair of runs, so the solver returns the same week every run."""
+    one_worker(0)
     store = Store(tmp_path / "undo.db")
     store.save_settings(Settings())
     store.mark_set_up()
@@ -881,25 +893,12 @@ def test_undo_of_a_draft_whose_room_a_later_one_took_is_refused_and_names_that_d
         pytest.fail("no run's day could take another run once it moved off")
     drafts.move(store, week, TODAY, f"s:{y.session.id}", x.day, onto.window.name, onto.slots[0].position)
     drafts.apply(store, week, TODAY)
-    edits = store.edits(week.start)
-    shown = store.schedule(week.start)
-    later_row = drafts.applied_rows(store.settings(), edits, shown)[1]["what"].removeprefix("You applied a draft: ")
-    with pytest.raises(ValueError) as refused:
-        drafts.undo_apply(store, week, TODAY, 0)
-    message = str(refused.value)
-    assert message.endswith("Undo the later draft first.")
-    # Either the run would be dropped or the later draft's run would lose its place (which one is the solver's tie):
-    # both name the later draft by its moves.
-    assert f"raft you applied after this one ({later_row})" in message
-    # Nothing changed, and no session was dropped.
-    assert store.edits(week.start) == edits
-    assert store.schedule(week.start).placements == shown.placements
-    # Undo of the later draft first, then of this one, works.
-    drafts.undo_apply(store, week, TODAY, 1)
     drafts.undo_apply(store, week, TODAY, 0)
-    assert store.edits(week.start).applied == []
-    assert x.session.id in placed_ids(store.schedule(week.start))
-    store.close()
+    after = store.schedule(week.start)
+    assert x.session.id in placed_ids(after) and not after.dropped
+    assert (placed(after, y.session.id).day, placed(after, y.session.id).window) == (x.day, onto.window.name)
+    edits = store.edits(week.start)
+    assert len(edits.applied) == 1 and edits.kept(x.session.id) is None and edits.kept(y.session.id) is not None
 
 
 def test_undo_drops_nothing_when_no_later_draft_took_the_room(store, week):
@@ -972,3 +971,15 @@ def test_a_draft_with_a_move_it_could_not_keep_renders_the_week(tmp_path, monkey
         assert f"Not kept: it goes to {went_to} (it was on {was_on})." in text
     assert "strength doesn't go on the day next to strength that works the same muscles" in text
     assert "couldn't stay on" in text
+
+
+def test_undo_of_a_draft_holds_nothing_the_athlete_didnt_move(store, week):
+    """Undo of an applied draft puts the sessions it moved to make room back where they were as the re-plan's
+    preference, never as keeps: a keep holds a session for the whole week, and a week of them dropped a session
+    silently (MAZ-470, the owner's Week 1)."""
+    before = store.edits(week.start).keep
+    key, _, t = a_move(store, week, "s:run", last=True)
+    drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
+    drafts.apply(store, week, TODAY)
+    drafts.undo_apply(store, week, TODAY, 0)
+    assert store.edits(week.start).keep == before

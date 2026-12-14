@@ -13,9 +13,10 @@ import threading
 import weakref
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta, tzinfo
 
 from . import adaptation
+from .decisions import Decision, from_dict
 from .macrofactor import without_duplicates
 from .matching import (
     WeekActuals,
@@ -29,7 +30,7 @@ from .matching import (
     tri_minutes_by_week,
 )
 from .plan import Week, is_past, keep_finished_weeks, monday_of, race_type, recovery_weeks_after, season, week_for
-from .planner import ChangeKind, Keep, WeekEdits, plan_week, week_sessions, zone_now
+from .planner import ChangeKind, Choice, Keep, WeekEdits, plan_week, week_sessions, zone_now
 from .readiness import Level, stored
 from .scheduler import Pin, Placement, Schedule
 from .settings import ActivityIntensity, PostRace, Settings, StartingVolume
@@ -778,5 +779,109 @@ def undo(store: Store, week: Week, key: str, today: date, now: datetime | None =
                     indoor=bool(change.indoor),
                 )
             )
+    store.save_edits(week.start, edits)
+    return after_week_edit(store, week, today, now)
+
+
+# Your call (`decisions.py`): the athlete's answers to the week's decisions, as week edits (`planner.Choice`).
+
+
+def decision_of(schedule: Schedule | None, session: str) -> Decision | None:
+    """The week's open decision about a session, or None (answered, or the week changed since)."""
+    for d in schedule.decisions if schedule is not None else []:
+        if d.get("session") == session:
+            return from_dict(d)
+    return None
+
+
+def _answer(edits: WeekEdits, schedule: Schedule, d: Decision, kind: str, index: int | None = None) -> None:
+    """Record one answer: keep it where it is, move it to the decision's option at ``index``, free the sessions kept
+    in place that leave it no room, or skip it this week."""
+    sid = d.session
+    earlier = edits.kept(sid)
+    if kind == "keep" and not d.dropped:
+        p = next((p for p in schedule.placements if p.session.id == sid), None)
+        if p is None:
+            raise ValueError("no such decision")
+        edits.keep_session(Keep.of(p))
+        edits.choices.append(
+            Choice(session=sid, action="keep", name=d.name, rules=d.rules, weekday=p.day, start=p.start,
+                   keep_before=earlier, cost=d.cost)
+        )  # fmt: skip
+        return
+    if kind == "skip" or (kind == "keep" and d.dropped):
+        edits.keep = [k for k in edits.keep if k.session != sid]
+        edits.choices.append(Choice(session=sid, action="skip", name=d.name, keep_before=earlier, cost=d.cost))
+        return
+    options = [o for o in d.options if o.kind == kind]
+    if index is None or not 0 <= index < len(options):
+        raise ValueError("no such choice")
+    o = options[index]
+    if kind == "move" and o.weekday is not None and o.window and o.start:
+        start = time.fromisoformat(o.start)
+        edits.keep_session(Keep(session=sid, weekday=o.weekday, window=o.window, start=start, indoor=o.indoor))
+        edits.choices.append(
+            Choice(session=sid, action="move", name=d.name, rules=o.rules, weekday=o.weekday, start=start,
+                   keep_before=earlier, cost=o.cost)
+        )  # fmt: skip
+        return
+    if kind == "free" and o.free:
+        freed = [k for k in edits.keep if k.session in o.free]
+        edits.keep = [k for k in edits.keep if k.session not in o.free]
+        edits.choices.append(Choice(session=sid, action="free", name=d.name, freed=freed, cost=o.label))
+        return
+    raise ValueError("no such choice")
+
+
+def choose(
+    store: Store,
+    week: Week,
+    session: str,
+    kind: str,
+    today: date,
+    now: datetime | None = None,
+    index: int | None = None,
+) -> Schedule:
+    """The athlete's answer to a decision (Your call), then the week re-planned around it."""
+    from .decisions_view import open_decisions
+
+    schedule = store.schedule(week.start)
+    # As the page offered them: the moves numbered without those to days now over.
+    first_open = max(0, (today - week.start).days)
+    d = next((x for x in open_decisions(schedule, first_open) if x.session == session), None)
+    if d is None or schedule is None:
+        raise ValueError("no such decision")
+    edits = store.edits(week.start)
+    _answer(edits, schedule, d, kind, index)
+    store.save_edits(week.start, edits)
+    return after_week_edit(store, week, today, now)
+
+
+def accept_all(store: Store, week: Week, today: date, now: datetime | None = None) -> Schedule:
+    """Accept all as planned: every open decision kept where it is (a session with no place, skipped), in one
+    re-plan."""
+    schedule = store.schedule(week.start)
+    if schedule is None or not schedule.decisions:
+        raise ValueError("no such decision")
+    edits = store.edits(week.start)
+    for raw in schedule.decisions:
+        _answer(edits, schedule, from_dict(raw), "keep")
+    store.save_edits(week.start, edits)
+    return after_week_edit(store, week, today, now)
+
+
+def undo_choice(store: Store, week: Week, index: int, today: date, now: datetime | None = None) -> Schedule:
+    """Undo an answer: the session goes back to the planner, asked about again if it still costs the same."""
+    edits = store.edits(week.start)
+    if not 0 <= index < len(edits.choices):
+        raise ValueError("no such change")
+    c = edits.choices.pop(index)
+    if c.action in ("keep", "move", "skip"):
+        edits.keep = [k for k in edits.keep if k.session != c.session]
+        if c.keep_before is not None:
+            edits.keep_session(c.keep_before)
+    elif c.action == "free":
+        for k in c.freed:
+            edits.keep_session(k)
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today, now)

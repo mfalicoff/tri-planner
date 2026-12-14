@@ -56,7 +56,10 @@ def open_everything(page, path: str) -> None:
 def every_path(page, base: str) -> list[str]:
     page.goto(f"{base}/week/{MONDAY}")
     session = page.locator('a[href^="/session/"]').first.get_attribute("href")
-    return [*(path for paths in PAGES.values() for path in paths), session]
+    # A decision's sheet (Your call), when the week has one: the default week does.
+    decide = page.locator('a[href*="?decide="]').first
+    sheet = [decide.get_attribute("href").split("#")[0]] if decide.count() else []
+    return [*(path for paths in PAGES.values() for path in paths), session, *sheet]
 
 
 def test_no_page_is_wider_than_its_screen(target, page, shared, capture):
