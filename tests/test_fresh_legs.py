@@ -247,17 +247,18 @@ def test_why_a_test_cant_go_after_strength_the_same_day(settings):
     week = next(wk for wk in season(settings) if wk.test)
     sessions = sessions_for(settings, week)
     strength = next(s for s in sessions if s.sport is Sport.STRENGTH and s.legs)
-    bike_test = next(s for s in sessions if s.test and s.sport is Sport.BIKE)
+    swim_test = next(s for s in sessions if s.test and s.sport is Sport.SWIM)
     req = ScheduleRequest(week_start=week.start, sessions=sessions)
     placed = Placement(strength, 5, "Morning", time(7), strength.minutes, True, False)
     schedule = Schedule(week.start, [placed], [], [], [], 0, True)
-    reason = why_not(settings, req, schedule, bike_test, Pin(5, "Morning", time(9)))
-    assert reason == (f"{strength.name} is earlier on Saturday, and a test goes before leg strength or a long session")
+    reason = why_not(settings, req, schedule, swim_test, Pin(5, "Morning", time(9)))
+    rule = "a test goes before a long session the same day, and a swim test before leg strength"
+    assert reason == f"{strength.name} is earlier on Saturday, and {rule}"
     # Strength dragged in front of a test says the same, the other way round.
-    test_placed = Placement(bike_test, 5, "Morning", time(9), bike_test.minutes, True, False)
+    test_placed = Placement(swim_test, 5, "Morning", time(9), swim_test.minutes, True, False)
     schedule = Schedule(week.start, [test_placed], [], [], [], 0, True)
     reason = why_not(settings, req, schedule, strength, Pin(5, "Morning", time(7)))
-    assert reason.startswith(f"{bike_test.name} is later on Saturday")
+    assert reason.startswith(f"{swim_test.name} is later on Saturday")
 
 
 def test_a_draft_cannot_put_a_test_after_strength(settings):

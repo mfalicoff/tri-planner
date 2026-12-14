@@ -35,7 +35,7 @@ from .planner import ChangeKind, Choice, Keep, WeekEdits, plan_week, week_sessio
 from .readiness import Level, stored
 from .scheduler import FixedKind, Pin, Placement, Schedule
 from .settings import ActivityIntensity, PostRace, Settings, StartingVolume, parse_clock
-from .store import Activity, Store
+from .store import KEEPS_CLEANED, Activity, Store
 from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
 from .workouts import brick_run
 
@@ -518,11 +518,39 @@ def week_schedule(store: Store, week: Week, today: date, now: datetime | None = 
 
 
 def ensure_solved(store: Store, today: date, through: date | None = None, now: datetime | None = None) -> None:
+    replan_cleaned(store, today, now)
     for week in season(store.settings()):
         if through is not None and week.start > through:
             break
         if not is_past(week, today) and store.schedule(week.start) is None:
             solve_week(store, week, today, now=now)
+
+
+def replan_cleaned(store: Store, today: date, now: datetime | None = None) -> None:
+    """The weeks the one-time clean-up of old keeps changed (`Store._clean_keeps`, MAZ-474), re-planned once: those
+    not over that were planned. A week that fails to solve keeps its last plan."""
+    weeks = set(store.keeps_cleaned())
+    if not weeks:
+        return
+    store.set_state(KEEPS_CLEANED, None)
+    for week in season(store.settings()):
+        if week.start in weeks and not is_past(week, today) and store.schedule(week.start) is not None:
+            try:
+                solve_week(store, week, today, now=now)
+            except RuntimeError:
+                log.exception("Re-planning a week after its old keeps came off failed")
+
+
+def rearrange(store: Store, week: Week, today: date, now: datetime | None = None) -> Schedule:
+    """Week ⋯ → Let the planner rearrange this week (MAZ-474): every keep on a day still open comes off, with Undo
+    under Changes the app made (`undo_choice`), and the week is re-planned."""
+    edits = store.edits(week.start)
+    first_open = max(0, (today - week.start).days)
+    if not edits.can_rearrange(first_open):
+        raise ValueError("nothing kept")
+    edits.rearrange(first_open)
+    store.save_edits(week.start, edits)
+    return after_week_edit(store, week, today, now)
 
 
 def after_week_edit(
@@ -877,9 +905,12 @@ def _answer(edits: WeekEdits, schedule: Schedule, d: Decision, kind: str, index:
     o = options[index]
     if kind == "move" and o.weekday is not None and o.window and o.start:
         start = parse_clock(o.start)
-        edits.keep_session(Keep(session=sid, weekday=o.weekday, window=o.window, start=start, indoor=o.indoor))
+        # The other session of a cost between two moves instead (MAZ-474: the legs, not the brick).
+        moving, name = (o.session, o.name) if o.session else (sid, d.name)
+        earlier = edits.kept(moving)
+        edits.keep_session(Keep(session=moving, weekday=o.weekday, window=o.window, start=start, indoor=o.indoor))
         edits.choices.append(
-            Choice(session=sid, action="move", name=d.name, rules=o.rules, weekday=o.weekday, start=start,
+            Choice(session=moving, action="move", name=name, rules=o.rules, weekday=o.weekday, start=start,
                    keep_before=earlier, cost=o.cost)
         )  # fmt: skip
         return
@@ -941,5 +972,9 @@ def undo_choice(store: Store, week: Week, index: int, today: date, now: datetime
     elif c.action == "free":
         for k in c.freed:
             edits.keep_session(k)
+    elif c.action == "rearrange":
+        for k in c.freed:
+            edits.keep_session(k)
+        edits.choices[index:index] = c.restored
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today, now)

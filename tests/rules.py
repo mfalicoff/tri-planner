@@ -232,32 +232,8 @@ def assert_hard_rules(
         for p in lifts:
             if p.day == 0 and p.session.id not in locked:
                 assert not p.session.muscles & before.muscles, "strength on Monday works muscles Sunday's did"
-    # Leg strength never the day before a bike or run test.
-    leg_test_days = {
-        p.day
-        for p in schedule.placements
-        if p.session.test and p.session.sport in (Sport.BIKE, Sport.RUN) and p.session.id not in locked
-    }
-    for p in lifts:
-        if p.session.legs and p.session.id not in locked:
-            assert p.day + 1 not in leg_test_days, f"leg strength on day {p.day}, the day before a bike or run test"
-    # Leg strength and leg-loading other activities never come the day before a long session.
-    legs_days = {p.day for p in schedule.placements if p.session.sport is Sport.STRENGTH and p.session.legs}
-    legs_days |= {f.day for f in schedule.fixed if f.kind is FixedKind.ACTIVITY and f.legs}
-    long_days = {p.day for p in schedule.placements if p.session.long}
-    # An activity that is the week's long session (a club ride) counts as one, for leg strength the day before.
-    strength_legs = {
-        p.day
-        for p in schedule.placements
-        if p.session.sport is Sport.STRENGTH and p.session.legs and p.session.id not in locked
-    }
-    for f in schedule.fixed:
-        if f.long:
-            assert f.day - 1 not in strength_legs, f"leg strength on day {f.day - 1}, the day before {f.label}"
-    for d in legs_days:
-        assert d + 1 not in long_days, f"legs loaded on day {d}, the day before a long session"
-    if before is not None and before.legs:
-        assert 0 not in long_days, "long session on Monday after loading the legs on Sunday"
+    # Leg strength or a leg-loading activity before a long session or a bike or run test, the same day or the day
+    # before, is tired legs (MAZ-474): a soft cost the athlete decides, checked by `assert_asks_the_athlete`.
     # The race rehearsal brick goes on fresh legs: no hard session and no long one the day before it.
     rehearsal_days = {p.day for p in schedule.placements if p.session.rehearsal and p.session.id not in locked}
     for p in schedule.placements:
@@ -267,12 +243,14 @@ def assert_hard_rules(
             )
     if before is not None and (before.hard or before.long):
         assert 0 not in rehearsal_days, "race rehearsal brick on Monday after a hard or long Sunday"
-    # A threshold test never comes after leg strength or a long session the same day.
+    # A threshold test never comes after a long session the same day, nor a swim test after leg strength (leg strength
+    # before a bike or run test is tired legs, soft).
     for p in schedule.placements:
         if not p.session.test or p.session.id in locked:
             continue
         for q in schedule.placements:
-            tires = q.session.long or (q.session.sport is Sport.STRENGTH and q.session.legs)
+            legs = q.session.sport is Sport.STRENGTH and q.session.legs
+            tires = q.session.long or (legs and p.session.sport is Sport.SWIM)
             if q.day == p.day and q is not p and tires and q.session.id not in locked:
                 assert minute_of(q.start) > minute_of(p.start), (
                     f"{p.session.name} on day {p.day} comes after {q.session.name}"

@@ -608,7 +608,7 @@ class OtherActivity(BaseModel):
     """A sport or commitment the week is planned around: hockey, climbing, coaching, a family evening.
 
     Hard ones count as hard days, and a key session the day after one costs a penalty. Ones that
-    load the legs follow the leg-strength rule: never the day before a long session.
+    load the legs follow the leg-strength rule (`Penalties.tired_legs`): no long session later that day or the next.
 
     With a ``sport`` (a club ride, a swim squad), it counts as a session of that sport at its length and intensity:
     toward the week's and the sport's hours, in place of the planned session of that sport it is closest to
@@ -738,8 +738,14 @@ class Penalties(BaseModel):
     fast_run_after_dark: int = 30
     # A long session starting at noon or later: long sessions go in the morning when a window there is free.
     long_late: int = 2
-    # A long session after strength the same day: strength goes after it, or on another day.
+    # A long session after upper-body strength the same day: strength goes after it, or on another day. Leg strength
+    # is `tired_legs` instead.
     long_after_strength: int = 3
+    # Tired legs (MAZ-474): a long session or a bike or run test after leg strength or a leg-loading other activity
+    # earlier the same day or the day before, the same either way. As high as a test on tired legs: the planner avoids
+    # it whenever another place costs less, and it is the athlete's call (Your call) when it can't
+    # (docs/training-science.md).
+    tired_legs: int = 12
     # "Hard session on a hard activity's day": a hard swim, ride or run on the day of a hard other activity (a hockey
     # game), before or after it. Two maximal efforts in one day: the second is done on tired legs, and the day's
     # recovery is cut short (docs/training-science.md, "Other activities"). Above the other soft rules except the
@@ -772,6 +778,7 @@ ASK_RULES: dict[str, tuple[str, ...]] = {
     "hard_with_long": ("hard_with_long",),
     "long_on_weekday": ("long_on_weekday",),
     "test": ("test_not_fresh", "test_day_full"),
+    "tired_legs": ("tired_legs",),
     "dark": ("fast_run_after_dark", "outdoors_after_dark"),
     "shortened": ("shortened",),
     "indoor": ("indoor", "long_run_indoor"),
@@ -789,6 +796,10 @@ ASK_LABELS: dict[str, tuple[str, str]] = {
     "hard_with_long": ("A hard and a long session the same day", ""),
     "long_on_weekday": ("A long session on a weekday", ""),
     "test": ("A threshold test not on fresh legs, or on a full day", ""),
+    "tired_legs": (
+        "Leg strength before a long session or a test",
+        "Earlier the same day or the day before; a leg-loading other activity too.",
+    ),
     "dark": (
         "Outdoors in the dark when you haven't allowed it",
         "Fast running; easy runs unless “Easy runs after dark” is on; rides.",
@@ -817,6 +828,7 @@ class AskRules(BaseModel):
     hard_with_long: bool = True
     long_on_weekday: bool = True
     test: bool = True
+    tired_legs: bool = True
     dark: bool = True
     shortened: bool = True
     indoor: bool = True

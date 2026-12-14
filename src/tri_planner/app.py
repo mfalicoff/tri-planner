@@ -150,6 +150,7 @@ from .service import (
     ensure_solved,
     next_season,
     planned_by_sport,
+    rearrange,
     save_and_replan,
     season_with,
     undo,
@@ -196,6 +197,17 @@ from .sync_status import job_rows
 from .zones import format_pace, parse_pace, run_pace_shown, run_pace_stored, run_pace_unit, zones
 
 HERE = Path(__file__).parent
+
+
+class FreshStatic(StaticFiles):
+    """The stylesheets, scripts and fonts, checked with the server on every load (`no-cache`, with the ETag: an
+    unchanged file is a 304). Without it a browser keeps a file by its own guess for days after an upgrade: a page
+    from the new version then used an icon the old `app.css` didn't have, drawn as a blank box (MAZ-474)."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def create_app(
@@ -262,7 +274,7 @@ def create_app(
     # Same windows on (the day editor): "Wed to Fri", and the banner's "Thursday's and Friday's".
     templates.env.globals["days_name"] = days_name
     templates.env.globals["possessive_days"] = [f"{d}'s" for d in DAY_FULL]
-    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    app.mount("/static", FreshStatic(directory=HERE / "static"), name="static")
     if trusted_user_header is None:
         trusted_user_header = os.environ.get("TRI_PLANNER_TRUSTED_USER_HEADER")
     auth = signin.Auth(store, signin.session_key(db_path), trusted_user_header)
@@ -732,6 +744,8 @@ def create_app(
                 # The week's target after the hours rules' changes, for the header.
                 "target_hours": adjusted_week(week, edits).hours,
                 "show_planner_details": settings.show_planner_details,
+                # Week ⋯ → Let the planner rearrange this week: only with a keep on a day still open (MAZ-474).
+                "can_rearrange": not is_past(week, today()) and edits.can_rearrange(first_open),
                 "window_changes": window_changes(settings, monday, edits, schedule),
                 "editor": editor,
                 "changed_days": set(edits.windows) - away_days,
@@ -1049,6 +1063,18 @@ def create_app(
             return refused(request, monday, e)
         if form.get("back") == "today":
             return RedirectResponse("/today", status_code=303)
+        return to_week(monday)
+
+    @app.post("/week/{monday}/rearrange")
+    async def rearrange_week(request: Request, monday: date):
+        """Let the planner rearrange this week: every keep comes off, with Undo (`service.rearrange`)."""
+        week = open_week_of(monday)
+        try:
+            rearrange(store, week, today(), runner.now())
+        except ValueError as e:
+            if str(e) == "nothing kept":
+                return to_week(monday, "rearranged")
+            return refused(request, monday, e)
         return to_week(monday)
 
     @app.post("/week/{monday}/choices/{index}/undo")
@@ -2655,6 +2681,7 @@ WEEK_NOTICES = {
     "gone": "That draft is gone: it was applied or discarded in another tab or window.",
     "undone": "That was already undone, in another tab or window.",
     "decided": "That was already decided, or the week changed since: the week below is up to date.",
+    "rearranged": "Nothing is kept in place this week any more: the planner already arranges all of it.",
 }
 
 
@@ -2993,7 +3020,8 @@ PENALTY_LABELS = {
     "key_after_strength": "Key session after leg strength the same day",
     "outdoors_after_dark": "Outdoor session before sunrise or after sunset",
     "long_late": "Long session starting at noon or later",
-    "long_after_strength": "Long session after strength the same day",
+    "long_after_strength": "Long session after upper-body strength the same day",
+    "tired_legs": "Long session or bike or run test after leg strength or a leg-loading activity",
     "hard_on_activity_day": "Hard session (or the race rehearsal) on the day of a hard other activity",
 }
 

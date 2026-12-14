@@ -123,7 +123,8 @@ def test_day_before_keeps_sundays_muscles():
     assert_hard_rules(settings, second, day_before(first))
 
 
-def test_leg_strength_never_the_day_before_a_bike_or_run_test():
+def test_leg_strength_the_day_before_a_bike_or_run_test_is_no_hard_rule():
+    """Tired legs (MAZ-474) is a soft cost the athlete decides, not a rule across days that refuses a day."""
     test = Session(
         "run-1",
         Sport.RUN,
@@ -135,10 +136,8 @@ def test_leg_strength_never_the_day_before_a_bike_or_run_test():
         priority=60,
     )
     legs = strength("strength-1", "legs")
-    assert across_days(legs, 2, [_at(test, 3)], [], None).endswith(
-        "leg strength doesn't go the day before a bike or run test"
-    )
-    assert across_days(test, 3, [_at(legs, 2)], [], None).endswith("a bike or run test doesn't follow leg strength")
+    assert across_days(legs, 2, [_at(test, 3)], [], None) is None
+    assert across_days(test, 3, [_at(legs, 2)], [], None) is None
     assert across_days(strength("strength-2", "push"), 2, [_at(test, 3)], [], None) is None
 
 

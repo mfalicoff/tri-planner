@@ -8,7 +8,7 @@
 .week-more { position: relative; }
 .week-more > summary { list-style: none; cursor: pointer; }
 .week-more > summary::-webkit-details-marker { display: none; }
-.week-more[open] .menu { position: absolute; z-index: 4; top: calc(100% + 4px); right: 0; margin: 0; width: 220px; }
+.week-more[open] .menu { position: absolute; z-index: 4; top: calc(100% + 4px); right: 0; margin: 0; width: max-content; min-width: 220px; max-width: calc(100vw - 32px); }
 .notice-line { margin-bottom: var(--s4); }
 .banner.overfull { margin-bottom: var(--s4); }
 .banner.overfull .tradeoffs { margin-top: var(--s2); }
@@ -571,7 +571,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 .choice .note.taken { color: var(--warn); }
 .linked-tag { display: inline-flex; align-items: center; gap: 3px; color: var(--accent-ink); font-weight: 600; --icon: 13px; }
 .menu form { margin: 0; }
-.menu > form > button { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: var(--radius); background: none; font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--ink); cursor: pointer; --icon: 18px; }
+.menu > form > button { display: flex; align-items: center; gap: var(--s2); width: 100%; text-align: left; min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: var(--radius); background: none; font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--ink); cursor: pointer; --icon: 18px; }
 .menu > form > button:hover, .menu > form > button:focus-visible { background: var(--accent-soft); color: var(--accent-ink); }
 .acts-list form { margin: 0; }
 .acts-list button { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }

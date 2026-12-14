@@ -3,7 +3,6 @@
 import json
 import os
 import re
-from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
@@ -60,8 +59,9 @@ def placed(schedule, sid):
 
 def back_or_as_good(store, week, shown, after, sid, was):
     """Undo took ``sid``'s keep off: the re-solve (``after``, from ``shown``) puts it back on the day it had (``was``),
-    or on another day that is as good. The solver's workers can return either of two equally good weeks, so another
-    day passes when the week with it pinned back where it was costs the same."""
+    or on another day that is as good or better. The solver's workers can return either of two equally good weeks, so
+    another day passes when the week with it pinned back where it was costs the same; and since the sessions kept in
+    place pay their costs (MAZ-474), going back can cost more than the re-plan's place."""
     if placed(after, sid).day == was.day:
         return
     back = drafts.plan(
@@ -73,7 +73,7 @@ def back_or_as_good(store, week, shown, after, sid, was):
         last_solve=shown,
     )
     assert sid not in back.not_kept and placed(back, sid).day == was.day
-    assert after.cost == back.cost, f"{sid} moved off {was.day} to a worse week"
+    assert after.cost <= back.cost, f"{sid} moved off {was.day} to a worse week"
 
 
 def ok_targets(store, week, key, other_day=True):
@@ -81,12 +81,12 @@ def ok_targets(store, week, key, other_day=True):
     return thing, [t for t in found if t.ok and t.swap is None and (not other_day or t.day != thing.day)]
 
 
-def a_move(store, week, prefix: str = "s:", last: bool = False):
+def a_move(store, week, prefix: str = "s:", last: bool = False, avoid=()):
     """The first session whose key starts with ``prefix`` that has a place on another day (not a swap), and that
     place (the last one with ``last``). Where the solver puts sessions varies with the machine's load, so the first
     session may have nowhere else to go; a drop where a session already is opens no draft."""
     for key in drafts.movable_now(store, week, TODAY)[1]:
-        if not key.startswith(prefix):
+        if not key.startswith(prefix) or key in avoid:
             continue
         thing, found = ok_targets(store, week, key)
         if found:
@@ -166,7 +166,8 @@ def test_targets_say_why_a_window_cant_take_the_session(store, week):
 def test_moves_accumulate_in_one_draft_that_survives_a_reload_and_undo(store, week):
     key, thing, t = a_move(store, week, "s:run")
     drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
-    other, _, t2 = a_move(store, week, "s:swim")
+    # Another session (the week may leave its swims no other day).
+    other, _, t2 = a_move(store, week, "s:", avoid={key})
     drafts.move(store, week, TODAY, other, t2.day, t2.window.name, t2.slots[0].position)
     again = Store(store.path)
     draft, schedule = drafts.current(again, week, TODAY)
@@ -606,37 +607,35 @@ def movable(p):
 
 
 def test_a_target_a_rule_across_days_refuses_says_so_while_dragging():
+    # Strength next to strength that works the same muscles (full body twice). Leg strength the day before a long
+    # session is no longer a rule across days: it is tired legs, a cost the athlete decides (MAZ-474).
     settings = Settings()
     week = season(settings)[8]
     base = plan_week(settings, week)
-    long_run = next(p for p in base.placements if p.session.long and p.session.sport is Sport.RUN)
-    strength = next(p for p in base.placements if p.session.sport is Sport.STRENGTH and p.day != long_run.day)
-    assert strength.session.legs
-    # Leg strength sits on the day before the long run's day.
-    day = long_run.day
-    moved = replace(strength, day=day - 1)
-    schedule = replace(base, placements=[moved if p is strength else p for p in base.placements])
+    lifts = [p for p in base.placements if p.session.sport is Sport.STRENGTH]
     windows = settings.routine.week()
 
     def on(found, d):
         return [t for t in found if t.day == d]
 
-    # Where the re-plan may still move the strength, the long run's day stays a target.
-    free = drafts.targets(settings, schedule, windows, movable(long_run), 0, 10, held=drafts.Holds())
-    assert not any("doesn't follow leg strength" in (t.long_reason or "") for t in on(free, day))
+    def next_to(a, b):
+        """A day next to ``a`` that isn't ``b``'s and that ``b`` could take were ``a`` free to move."""
+        free = drafts.targets(settings, base, windows, movable(b), 0, 10, held=drafts.Holds())
+        for d in (a.day - 1, a.day + 1):
+            if 0 <= d < 7 and d != b.day and any(t.ok for t in on(free, d)):
+                return d, free
+        return None, free
+
+    a, b, day, free = next((a, b, *next_to(a, b)) for a in lifts for b in lifts if a is not b and next_to(a, b)[0])
+    assert a.session.muscles & b.session.muscles
+    # Where the re-plan may still move the other strength session, the day stays a target.
+    assert not any("works the same muscles" in (t.long_reason or "") for t in on(free, day) if t.ok)
     # Once it stays where it is (done, kept, or put there by the athlete), the target says why not.
-    held = drafts.Holds(sessions={strength.session.id})
-    found = drafts.targets(settings, schedule, windows, movable(long_run), 0, 10, held=held)
+    held = drafts.Holds(sessions={a.session.id})
+    found = drafts.targets(settings, base, windows, movable(b), 0, 10, held=held)
     assert on(found, day) and all(not t.ok for t in on(found, day))
-    assert all(
-        "is the day before, and a long session doesn't follow leg strength" in t.long_reason for t in on(found, day)
-    )
-    assert on(found, day)[0].reason.startswith(strength.session.name)
-    # And the other way: the strength can't go the day before the long run while the long run stays.
-    held = drafts.Holds(sessions={long_run.session.id})
-    found = drafts.targets(settings, base, windows, movable(strength), 0, 10, held=held)
-    before = [t for t in on(found, day - 1) if t.long_reason and "day before a long session" in t.long_reason]
-    assert before or all(not t.ok for t in on(found, day - 1))
+    assert all("works the same muscles" in t.long_reason for t in on(found, day))
+    assert on(found, day)[0].reason.startswith(a.session.name)
 
 
 def test_a_hard_session_target_on_a_day_made_easy_for_readiness_is_refused():
@@ -738,37 +737,42 @@ def test_a_finished_week_is_a_record_with_no_undo_remove_or_day_edits(tmp_path):
 
 
 def test_move_says_what_a_rule_across_days_costs_and_the_draft_names_the_rule(store, week):
-    # Thursday's full-body strength to Friday: Saturday's long run can't follow leg strength. Which strength
-    # session is on Thursday depends on which of the equally good weeks the solver returned.
-    thursday = next(
-        p for p in store.schedule(week.start).placements if p.day == 3 and p.session.sport is Sport.STRENGTH
-    )
-    key = f"s:{thursday.session.id}"
-    _, found = drafts.target_list(store, week, TODAY, key)
-    friday = next(t for t in found if t.ok and t.day == 4)  # the evening, or a window free in that week
-    # The solver can find two equally good weeks, one with another session next to Friday that would move too, so
-    # the list is checked for the long run, not for its exact contents or order.
-    # Saturday's long run or long ride, whichever the week puts there.
-    rule = "would move: leg strength doesn't go the day before a long session"
-    assert any(c.startswith("Saturday's long ") and c.endswith(rule) for c in friday.cost), friday.cost
-    drafts.move(store, week, TODAY, key, 4, friday.window.name, friday.slots[0].position)
+    # A full-body strength session moved next to another (still open): that one would move, by the rule that keeps
+    # strength off the day next to strength working the same muscles. Which sessions are where depends on which of
+    # the equally good weeks the solver returned, so the pair is looked for.
+    first_open = (TODAY - week.start).days
+    lifts = [
+        p for p in store.schedule(week.start).placements if p.session.sport is Sport.STRENGTH and p.day >= first_open
+    ]
+    rule = f"would move: {SAME}"
+    found = None
+    for p in lifts:
+        _, targets = drafts.target_list(store, week, TODAY, f"s:{p.session.id}")
+        for other in lifts:
+            for t in targets:
+                if other is not p and t.ok and t.swap is None and abs(t.day - other.day) == 1 and t.day != p.day:
+                    if any(c.startswith(f"{DAY_FULL[other.day]}'s ") and c.endswith(rule) for c in t.cost):
+                        found = found or (p, other, t)
+    assert found, "no strength session can go next to another"
+    p, other, t = found
+    key = f"s:{p.session.id}"
+    drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
     draft, schedule = drafts.current(store, week, TODAY)
-    view = drafts.view(store.settings(), week, store.schedule(week.start), draft, schedule, set(), 2)
-    saturday = next(p for p in store.schedule(week.start).placements if p.day == 5 and p.session.long)
-    # Either the long session moves off Saturday, or (dropping it costs more than any place, and moving it may cost
-    # more than not keeping the move) the move isn't kept: both name the rule, never "to make room".
+    view = drafts.view(store.settings(), week, store.schedule(week.start), draft, schedule, set(), first_open)
+    # Either the other strength session moves, or the move isn't kept: both name the rule, never "to make room".
     not_kept = next((r for r in view["rows"] if r["kind"] == "not-kept"), None)
     if not_kept is None:
-        long_row = next(r for r in view["rows"] if r["name"] == saturday.session.name)
-        assert "to make room" not in long_row["note"] and "Saturday" in long_row["note"]
-        assert "a long session doesn't follow leg strength" in long_row["note"]
+        row = next(r for r in view["rows"] if r["kind"] == "by-app" and r["name"] == other.session.name)
+        assert "to make room" not in row["note"] and "works the same muscles" in row["note"]
         drafts.apply(store, week, TODAY, draft_id=draft.id)
-        row = drafts.applied_rows(store.settings(), store.edits(week.start), store.schedule(week.start))[0]
-        assert "a long session doesn't follow leg strength" in row["why"]
+        applied = drafts.applied_rows(store.settings(), store.edits(week.start), store.schedule(week.start))[0]
+        assert "works the same muscles" in applied["why"]
     else:
-        assert not_kept["name"] == thursday.session.name
-        assert f"{saturday.session.name} is the next day" in not_kept["reason"]
-        assert "leg strength doesn't go the day before a long session" in not_kept["reason"]
+        assert not_kept["name"] == p.session.name
+        assert "works the same muscles" in not_kept["reason"]
+
+
+SAME = "strength doesn't go on the day next to strength that works the same muscles"
 
 
 def apply_one(store, week, prefix, avoid=()):

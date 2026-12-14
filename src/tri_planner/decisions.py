@@ -22,6 +22,9 @@ from .settings import ASK_LABELS, DAY_FULL, DAY_NAMES, Settings, format_clock
 
 # The most other places a decision offers.
 MOVES = 3
+# The most places it offers for the other session of a cost between two (legs in the morning, the brick that evening:
+# move the legs, or the brick), MAZ-474.
+OTHER_MOVES = 2
 # Costs that come from the forecast or the dark: an indoor session they keep inside isn't the athlete's call.
 _OUTDOOR_COSTS = {"weather", "commute_weather", "fast_run_after_dark", "outdoors_after_dark"}
 # How long the solve that checks whether freeing kept sessions makes room may take, in seconds.
@@ -45,6 +48,9 @@ class Option:
     rules: list[str] = field(default_factory=list)
     # free: the sessions whose keeps come off, by id.
     free: list[str] = field(default_factory=list)
+    # move: the session that moves, when it isn't the decision's own (the other one of a cost between two).
+    session: str | None = None
+    name: str = ""
 
 
 @dataclass
@@ -132,14 +138,19 @@ def _skip_words(session: Session) -> str:
     return f"The week loses {session.minutes} min of {what}."
 
 
-def _moves(settings: Settings, ex, session_id: str, now: set[str] | None = None) -> list[Option]:
-    """Up to `MOVES` other places, one per day and window: those with no cost that asks first, then the cheapest.
+def _moves(
+    settings: Settings, ex, session_id: str, now: set[str] | None = None, most: int = MOVES, other: str | None = None
+) -> list[Option]:
+    """Up to ``most`` other places, one per day and window: those with no cost that asks first, then the cheapest.
     Each says the costs the session would carry there (not only what changes). A place that keeps every asking cost
-    ``now`` has is left out: it doesn't answer the question."""
+    ``now`` has is left out: it doesn't answer the question. ``other`` names the session when it isn't the
+    decision's own: the move is of the other session of a cost between two."""
     rows = []
     seen: set[tuple[int, str]] = set()
     for alt in ex.alternatives(session_id):
-        if not alt.allowed or alt.option is None or (alt.day, alt.window) in seen:
+        # A kept session's places are priced without its keep (MAZ-474: kept sessions are asked about too).
+        movable = alt.allowed or (alt.kept and alt.delta is not None)
+        if not movable or alt.option is None or (alt.day, alt.window) in seen:
             continue
         seen.add((alt.day, alt.window))
         _, after, _ = ex.price(session_id, alt.option)
@@ -150,7 +161,7 @@ def _moves(settings: Settings, ex, session_id: str, now: set[str] | None = None)
         level = "ask" if asks else "small" if mine else "none"
         rows.append(({"none": 0, "small": 1, "ask": 2}[level], alt.delta or 0, alt, mine, asks, level))
     out: list[Option] = []
-    for _, _, alt, mine, asks, level in sorted(rows, key=lambda r: (r[0], r[1]))[:MOVES]:
+    for _, _, alt, mine, asks, level in sorted(rows, key=lambda r: (r[0], r[1]))[:most]:
         o = ex.options[alt.option]
         if level == "ask":
             cost = _sentence([_term_words(t) for t in asks])
@@ -159,10 +170,11 @@ def _moves(settings: Settings, ex, session_id: str, now: set[str] | None = None)
         else:
             cost = "No trade-off"
         start = alt.start if alt.start is not None else 0
+        where = _span(alt.day, start, o.minutes) if o.minutes else _when(alt.day, None)
         out.append(
             Option(
                 "move",
-                _span(alt.day, start, o.minutes) if o.minutes else _when(alt.day, None),
+                f"{other} to {where}" if other else where,
                 _place(o.indoor, alt.where),
                 cost,
                 level,
@@ -171,9 +183,16 @@ def _moves(settings: Settings, ex, session_id: str, now: set[str] | None = None)
                 format_clock(clock(start)),
                 o.indoor,
                 sorted({r for t in asks if (r := settings.ask.rule_of(t.rule))}),
+                session=session_id if other else None,
+                name=other or "",
             )
         )
     return sorted(out, key=lambda x: (x.weekday or 0, x.start or ""))
+
+
+def _others(terms, sid: str, open_ids: set[str]) -> list[str]:
+    """The other open sessions of the costs a decision is about, each once, in order: moving one answers it too."""
+    return list(dict.fromkeys(x for t in terms for x in t.sessions if x != sid and x in open_ids))
 
 
 def _freeing(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dict[str, list[str]]:
@@ -258,7 +277,16 @@ def find(
                 f"{names.get(sid, p.session.name)}, {DAY_FULL[p.day]} {format_clock(p.start)}",
                 cost,
                 False,
-                [keep, *_moves(settings, ex, sid, set(rules)), skip],
+                [
+                    keep,
+                    *_moves(settings, ex, sid, set(rules)),
+                    *(
+                        o
+                        for other in _others(terms, sid, open_ids)
+                        for o in _moves(settings, ex, other, set(rules), OTHER_MOVES, names.get(other, other))
+                    ),
+                    skip,
+                ],
             )
         )
     freeing = _freeing(settings, req, schedule)

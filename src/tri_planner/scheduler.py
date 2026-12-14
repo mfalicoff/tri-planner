@@ -1255,7 +1255,9 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     options[j] = replace(o, cost=o.cost + DRAG_PIN, parts=(*o.parts, ("drag_pin", DRAG_PIN)))
             options += exact
         if kept is not None:
-            # Only the kept place, as it was, at no cost. If it can't hold the session any more (a closed
+            # Only the kept place, as it was, with the soft costs it has there (MAZ-474: a keep means "don't move it
+            # without asking", not "free"): a long session on a weekday, in the dark, indoors. Not a move, and the
+            # forecast only as `_kept_weather` says. If it can't hold the session any more (a closed
             # facility, a shorter window, a leg that the weather or the commute settings rule out) the session is
             # placed as usual; on a day that is over it stays regardless.
             at = minute_of(kept.start)
@@ -1297,6 +1299,12 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 # The forecast over its outdoor hours, so Trade-offs says when it is outdoors in bad weather. Only
                 # with an indoor way to weigh it against does it cost anything.
                 pen = 0 if over else _kept_weather(settings, req, s, kept.day, at, rest, indoor, kept.legs)
+                # The cheapest way there, as the place it is kept at (`session_place`: home over the gym when it can).
+                own = (
+                    ()
+                    if over
+                    else tuple(t for t in min(there, key=lambda o: o.cost).parts if t[0] not in _NOT_KEPT_COSTS)
+                )
                 options.append(
                     _Option(
                         s,
@@ -1306,11 +1314,11 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                         indoor,
                         False,
                         pen,
-                        pen if inside else 0,
+                        (pen if inside else 0) + sum(c for _, c in own),
                         (at,),
                         kept.legs,
                         trim=trim,
-                        parts=_named(("weather", pen if inside else 0)),
+                        parts=_named(*own, ("weather", pen if inside else 0)),
                         place=None
                         if over or not settings.travels
                         else session_place(settings, req.away, s, kept.day, at, rest, indoor),
@@ -1321,6 +1329,10 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 del options[first:]
                 options += [o for o in _options(settings, _without_kept(req, s)) if o.session.id == s.id]
     return options + _trims(req, options)
+
+
+# The costs of the kept place a kept session doesn't pay: it isn't a move, and the forecast is `_kept_weather`'s.
+_NOT_KEPT_COSTS = frozenset({"moved", "drag_pin", "weather", "commute_weather"})
 
 
 def _kept_weather(
@@ -1611,13 +1623,6 @@ def solve(
     if before.hard_activity:
         objective.append(pen.key_after_game * on_day(0, lambda o: o.session.key))
 
-    # Sessions already done stay where they happened, even where a rule would not put them now.
-    def open_long(day: int) -> cp_model.LinearExpr:
-        return on_day(day, lambda o: o.session.long and o.session.id not in req.locked)
-
-    if before.legs:
-        model.add(open_long(0) == 0)
-
     for day in range(6):
         # Strength on two days running works different muscles (upper body one day, the legs the other): no muscle
         # group two days running (MAZ-471, docs/training-science.md).
@@ -1627,12 +1632,6 @@ def solve(
                 + on_day(day + 1, lambda o, g=group: g in o.session.muscles)
                 <= 1
             )
-        # Leg strength never the day before a bike or run test: the test needs fresh legs.
-        legs_before_test = on_day(
-            day, lambda o: o.session.sport is Sport.STRENGTH and o.session.legs and o.session.id not in req.locked
-        )
-        leg_tests = on_day(day + 1, lambda o: leg_test(o.session) and o.session.id not in req.locked)
-        model.add(legs_before_test + leg_tests <= 1)
         if req.runs_apart:
             # A run that can still move never comes the day before or after another run.
             for i in by_day.get(day, []) + by_day.get(day + 1, []):
@@ -1640,26 +1639,10 @@ def solve(
                 if Sport.RUN in _uses(o.session) and o.session.id not in req.locked:
                     other = day + 1 if o.day == day else day
                     model.add(x[i] + on_day(other, lambda q: Sport.RUN in _uses(q.session)) <= 1)
-        legs_today = on_day(day, lambda o: o.session.sport is Sport.STRENGTH and o.session.legs)
-        long_tomorrow = on_day(day + 1, lambda o: o.session.long)
-        model.add(legs_today + long_tomorrow <= 1)
-        if any(f.long for f in fixed_by_day[day + 1]):
-            # An activity that is the long session follows the leg-strength rule too.
-            model.add(
-                on_day(
-                    day,
-                    lambda o: o.session.sport is Sport.STRENGTH and o.session.legs and o.session.id not in req.locked,
-                )
-                == 0
-            )
 
         both = model.new_bool_var(f"bb{day}")
         model.add(both >= hard_day[day] + hard_day[day + 1] - 1)
         objective.append(pen.hard_back_to_back * both)
-
-        # A leg-loading activity follows the leg-strength rule.
-        if any(f.legs for f in fixed_by_day[day]):
-            model.add(open_long(day + 1) == 0)
 
         if any(f.hard_activity for f in fixed_by_day[day]):
             objective.append(pen.key_after_game * on_day(day + 1, lambda o: o.session.key))
@@ -1682,6 +1665,7 @@ def solve(
     _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, on_day, objective)
     _test_day_strength(req, model, options, x, by_day)
     _long_first(settings, req, model, options, x, start, by_day, objective)
+    _tired_legs(settings, req, model, options, x, start, by_day, fixed_by_day, objective)
 
     commute = req.the_commute(settings)
     if commute is not None:
@@ -1745,7 +1729,7 @@ def solve(
         fixed=list(req.fixed),
         dropped=dropped,
         tradeoffs=[],
-        cost=int(solver.objective_value),
+        cost=round(solver.objective_value),  # a float a hair off the integer (21.9999…)
         optimal=status == cp_model.OPTIMAL,
         before=req.before,
     )
@@ -1906,11 +1890,13 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
     leg-loading one earlier the same day (the swim test needs the arms more than the legs); a swim test the day after
     strength that loads the arms, shoulders and back. What comes later the same day doesn't tire the legs the test
     uses. Soft (`test_day_full`): a test on a full day, with two other things (sessions or activities). Soft
-    (`key_after_strength`): a key interval session after leg strength the same day. Sessions already done, or kept
-    where they were, don't bind each other.
+    (`key_after_strength`): a key interval session after leg strength the same day. A bike or run test after leg
+    strength, earlier the same day or the day before, is `_tired_legs`. Sessions already done, or kept where they
+    were, don't bind each other by the hard rule; a kept session still pays the soft costs (MAZ-474).
     """
     pen = settings.penalties
     fixed_place = set(req.locked) | set(req.kept)
+    done = set(req.locked)
 
     for day in range(7):
         idx = by_day.get(day, [])
@@ -1922,12 +1908,16 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
             sj = options[j].session
             for i in tired:
                 si = options[i].session
-                if si.id == sj.id or (si.id in fixed_place and sj.id in fixed_place):
+                if si.id == sj.id:
                     continue
                 if sj.test:
+                    if leg_test(sj) and leg_lift(si):
+                        continue  # tired legs (`_tired_legs`)
+                    if si.id in fixed_place and sj.id in fixed_place:
+                        continue
                     # The test starts before the other one does (they never overlap).
                     model.add(start[j] < start[i]).only_enforce_if([x[i], x[j]])
-                elif si.sport is Sport.STRENGTH:
+                elif si.sport is Sport.STRENGTH and not (si.id in done and sj.id in done):
                     if after_strength is None:
                         after_strength = model.new_bool_var(f"keyafterstr{day}")
                         objective.append(pen.key_after_strength * after_strength)
@@ -1942,10 +1932,10 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
                 continue
             for i in idx:
                 si = options[i].session
-                if si.id == sj.id or not before_test(si) or (si.id in fixed_place and sj.id in fixed_place):
+                if si.id == sj.id or not before_test(si) or (si.id in done and sj.id in done):
                     continue
                 if tires_legs(si) and options[i].minutes:
-                    continue  # already hard above
+                    continue  # already hard above, or tired legs
                 if second is None:
                     second = model.new_bool_var(f"testsecond{day}")
                     objective.append(pen.test_not_fresh * second)
@@ -1986,13 +1976,12 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
             model.add(count <= 2 + 10 * full + 10 * (1 - tests))
             objective.append(pen.test_day_full * full)
         if day > 0:
-            for pred in (
-                lambda o: o.session.sport is Sport.STRENGTH and o.session.legs,
-                lambda o: o.session.long,
-            ):
-                both = model.new_bool_var(f"testafter{day}")
-                model.add(both >= on_day(day, lambda o: leg_test(o.session)) + on_day(day - 1, pred) - 1)
-                objective.append(pen.test_not_fresh * both)
+            # A long session the day before (leg strength the day before is tired legs).
+            both = model.new_bool_var(f"testafter{day}")
+            model.add(
+                both >= on_day(day, lambda o: leg_test(o.session)) + on_day(day - 1, lambda o: o.session.long) - 1
+            )
+            objective.append(pen.test_not_fresh * both)
             # A swim test the day after strength that loads the arms, shoulders and back.
             arms = model.new_bool_var(f"swimafter{day}")
             upper = on_day(day - 1, lambda o: o.session.sport is Sport.STRENGTH and o.session.upper)
@@ -2026,23 +2015,92 @@ def _long_run_longest(req, model, options, x) -> None:
 
 
 def _long_first(settings, req, model, options, x, start, by_day, objective) -> None:
-    """A long session before strength the same day (soft, `long_after_strength`): strength after it, or on another
-    day, so the long session isn't done on legs that just lifted (docs/training-science.md). A day holds at most one
-    of each. Sessions already done, or kept where they were, don't bind each other."""
-    fixed_place = set(req.locked) | set(req.kept)
+    """A long session before upper-body strength the same day (soft, `long_after_strength`): strength after it, or on
+    another day (docs/training-science.md); leg strength before it is tired legs (`_tired_legs`). A day holds at most
+    one of each. Sessions already done don't bind each other; a kept session pays it (MAZ-474)."""
+    done = set(req.locked)
     for day in range(7):
         idx = by_day.get(day, [])
         longs = [i for i in idx if options[i].session.long and options[i].minutes]
-        lifts = [i for i in idx if options[i].session.sport is Sport.STRENGTH and options[i].minutes]
+        lifts = [i for i in idx if options[i].session.sport is Sport.STRENGTH and not options[i].session.legs]
+        lifts = [i for i in lifts if options[i].minutes]
         after = None
         for j in longs:
             for i in lifts:
-                if options[i].session.id in fixed_place and options[j].session.id in fixed_place:
+                if options[i].session.id in done and options[j].session.id in done:
                     continue
                 if after is None:
                     after = model.new_bool_var(f"longafterstr{day}")
                     objective.append(settings.penalties.long_after_strength * after)
                 model.add(start[j] < start[i]).only_enforce_if([x[i], x[j], after.Not()])
+
+
+def leg_lift(session: Session) -> bool:
+    """Leg strength: what tires the legs a long session or a bike or run test needs (`_tired_legs`)."""
+    return session.sport is Sport.STRENGTH and session.legs
+
+
+def tired_target(session: Session) -> bool:
+    """A session that wants rested legs: a long one, or a bike or run test (`_tired_legs`)."""
+    return session.long or leg_test(session)
+
+
+def _tired_legs(settings, req, model, options, x, start, by_day, fixed_by_day, objective) -> None:
+    """Tired legs (soft, `Penalties.tired_legs`, MAZ-474): one rule for leg fatigue before a long session or a bike or
+    run test. Leg strength earlier the same day or the day before costs the same, once a day; so does a leg-loading
+    other activity before a long session (earlier the same day, the day before, or last Sunday), and leg strength
+    before an activity that is the long session (a club ride). A leg-loading activity before a test is
+    `test_not_fresh`. Sessions already done don't bind each other; a kept one pays it, and it asks (Your call)."""
+    done = set(req.locked)
+    before = req.before or DayBefore()
+    for day in range(7):
+        idx = by_day.get(day, [])
+        targets = [i for i in idx if tired_target(options[i].session)]
+        long_events = [f for f in fixed_by_day[day] if f.long]
+        if not targets and not long_events:
+            continue
+        lifts = [i for i in idx if leg_lift(options[i].session)]
+        lifts_before = [i for i in by_day.get(day - 1, []) if leg_lift(options[i].session)] if day else []
+        loads = [f for f in fixed_by_day[day] if f.legs]
+        loaded_before = (day > 0 and any(f.legs for f in fixed_by_day[day - 1])) or (day == 0 and before.legs)
+        # Once a day, whatever tired them (the solve leaves it 0 when nothing does).
+        tired = model.new_bool_var(f"tiredlegs{day}")
+        objective.append(settings.penalties.tired_legs * tired)
+        for j in targets:
+            oj = options[j]
+            for i in lifts_before:
+                if not (oj.session.id in done and options[i].session.id in done):
+                    model.add(tired >= x[i] + x[j] - 1)
+            for i in lifts:
+                if (oj.session.id in done and options[i].session.id in done) or not (oj.minutes and options[i].minutes):
+                    continue
+                # The long session or test goes first, or its legs are tired.
+                model.add(start[j] < start[i]).only_enforce_if([x[i], x[j], tired.Not()])
+            if not oj.session.long or oj.session.id in done:
+                continue
+            if loaded_before:
+                model.add(tired >= x[j])
+            for f in loads:
+                at = minute_of(f.start)
+                if not oj.minutes or max(oj.starts) < at:
+                    continue
+                if min(oj.starts) > at:
+                    model.add(tired >= x[j])
+                else:
+                    model.add(start[j] < at).only_enforce_if([x[j], tired.Not()])
+        for f in long_events:
+            at = minute_of(f.start)
+            for i in lifts_before:
+                if options[i].session.id not in done:
+                    model.add(tired >= x[i])
+            for i in lifts:
+                o = options[i]
+                if o.session.id in done or not o.minutes or min(o.starts) > at:
+                    continue
+                if max(o.starts) < at:
+                    model.add(tired >= x[i])
+                else:
+                    model.add(start[i] > at).only_enforce_if([x[i], tired.Not()])
 
 
 def before_test(session: Session) -> bool:
@@ -2307,10 +2365,12 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
     if reason := _room(settings, req, session, pin, on_day):
         return reason
     at = minute_of(pin.start)
-    if session.test and (tired := next((p for p in on_day if tires_legs(p.session) and minute_of(p.start) < at), None)):
-        return f"{tired.session.name} is earlier on {name}, and a test goes before leg strength or a long session"
-    if tires_legs(session) and (test := next((p for p in on_day if p.session.test and minute_of(p.start) > at), None)):
-        return f"{test.session.name} is later on {name}, and a test goes before leg strength or a long session"
+    if session.test and (
+        tired := next((p for p in on_day if _test_first(session, p.session) and minute_of(p.start) < at), None)
+    ):
+        return f"{tired.session.name} is earlier on {name}, and {_TEST_FIRST}"
+    if test := next((p for p in on_day if _test_first(p.session, session) and minute_of(p.start) > at), None):
+        return f"{test.session.name} is later on {name}, and {_TEST_FIRST}"
     # Strength on a test's day doesn't load the test's muscles (`_test_day_strength`).
     clash = None
     if session.id not in req.as_planned:
@@ -2329,6 +2389,13 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
 
 
 UNSAID = "the rest of the week couldn't be planned around it without breaking a rule"
+_TEST_FIRST = "a test goes before a long session the same day, and a swim test before leg strength"
+
+
+def _test_first(test: Session, other: Session) -> bool:
+    """Whether ``test`` goes before ``other`` the same day by the hard rule (`_fresh_legs`): a long session, or leg
+    strength before a swim test. Leg strength before a bike or run test is tired legs (`_tired_legs`), soft."""
+    return test.test and test.endurance and tires_legs(other) and not (leg_test(test) and leg_lift(other))
 
 
 def _explained(settings: Settings, req: ScheduleRequest, schedule: Schedule, session: Session, pin: Pin) -> str | None:
@@ -2353,8 +2420,8 @@ def across_days(
 ) -> str | None:
     """The hard rule across days a session would break on ``day`` next to ``others`` (the week's other placements),
     the week's ``fixed`` events and the last day of the week ``before``: strength doesn't go next to strength that
-    works the same muscles, leg strength doesn't go the day before a long session or a bike or run test, and a long
-    session doesn't follow leg strength or a day that loads the legs. None when it fits."""
+    works the same muscles. Leg strength the day before a long session or a test is tired legs, a soft cost the
+    athlete decides (`_tired_legs`, MAZ-474). None when it fits."""
     before = before or DayBefore()
 
     def placed(d: int, pred) -> Placement | None:
@@ -2372,19 +2439,6 @@ def across_days(
                 "strength on Sunday worked the same muscles, and strength doesn't go on the day next to strength that"
                 " works the same muscles"
             )
-        if session.legs and day < 6 and (long := placed(day + 1, lambda s: s.long)):
-            return f"{long.session.name} is the next day, and leg strength doesn't go the day before a long session"
-        if session.legs and day < 6 and (test := placed(day + 1, leg_test)):
-            return f"{test.session.name} is the next day, and leg strength doesn't go the day before a bike or run test"
-    if leg_test(session) and day > 0 and (legs := placed(day - 1, lambda s: s.sport is Sport.STRENGTH and s.legs)):
-        return f"{legs.session.name} is the day before, and a bike or run test doesn't follow leg strength"
-    if session.long:
-        if day > 0 and (legs := placed(day - 1, lambda s: s.sport is Sport.STRENGTH and s.legs)):
-            return f"{legs.session.name} is the day before, and a long session doesn't follow leg strength"
-        if day > 0 and (event := next((f for f in fixed if f.day == day - 1 and f.legs), None)):
-            return f"{event.label} is the day before, and a long session doesn't follow a day that loads the legs"
-        if day == 0 and before.legs:
-            return "last Sunday loaded the legs, and a long session doesn't follow that"
     return None
 
 

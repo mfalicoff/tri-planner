@@ -183,7 +183,7 @@
         <span class="hint">0 to 6. One fewer in recovery weeks and in Build weeks at your most hours, fewer in Peak, one or none in Taper.</span></div>
       <fieldset class="field"><legend class="label">Split</legend>
         <div class="seg">{% for value, label in strength_splits.items() %}<label><input type="radio" name="strength_split" value="{{ value.value }}"{% if value == s.strength_split %} checked{% endif %}>{{ label }}</label>{% endfor %}</div>
-        <span class="hint">Sessions that train legs are never the day before a long session.</span></fieldset>
+        <span class="hint">Leg strength the day before a long session or a test, or earlier that day, is your call.</span></fieldset>
       <div class="field"><input type="hidden" name="strength_fixed_shown" value="1">
         <label class="switch-row"><span>My program is fixed</span><input class="switch" type="checkbox" role="switch" name="strength_fixed"{% if s.strength_fixed %} checked{% endif %}></label>
         <span class="hint">On a test day the plan switches strength to muscles the test doesn't use. With a fixed program it moves the session or drops it instead.</span></div>
@@ -262,7 +262,7 @@
             <label>Intensity <select name="{{ p }}_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v == a.intensity %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
             <label>Usual length (min) <input type="number" min="15" max="600" step="5" name="{{ p }}_minutes" value="{{ a.minutes }}"></label>
             {{ counts_as_field(p ~ "_sport", a.sport.value if a.sport else "", long_note=true) }}
-            <label class="check"><input type="checkbox" name="{{ p }}_legs"{% if a.legs %} checked{% endif %}> Loads legs (never the day before a long session)</label>
+            <label class="check"><input type="checkbox" name="{{ p }}_legs"{% if a.legs %} checked{% endif %}> Loads legs (no long session later that day or the next, unless you say so)</label>
             <div class="act-times">
               <span class="small muted">Usual times</span>
               {% for t in a.times %}
@@ -306,7 +306,7 @@
         <label>Intensity <select name="act_new_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v.value == "moderate" %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
         <label>Usual length (min) <input type="number" min="15" max="600" step="5" name="act_new_minutes" value="60"></label>
         {{ counts_as_field("act_new_sport", "", long_note=true) }}
-        <label class="check"><input type="checkbox" name="act_new_legs"> Loads legs (never the day before a long session)</label>
+        <label class="check"><input type="checkbox" name="act_new_legs"> Loads legs (no long session later that day or the next, unless you say so)</label>
         <div class="row">
           <select name="act_new_newtime_weekday" aria-label="Usual day"><option value="">No usual time</option>{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
           <input class="input time" type="time" name="act_new_newtime_start" value="18:00" aria-label="Start time">

@@ -215,7 +215,7 @@ def move_days(schedule: Schedule, thing: Movable, targets: list[Target], first_o
 
 def passed_line(first_open: int) -> str:
     """ "Monday is over." for the days Move… leaves out, then what the re-plan checks."""
-    rules = "Rules across days, like strength the day before a long session, are checked by the re-plan."
+    rules = "Rules across days, like strength next to strength on the same muscles, are checked by the re-plan."
     if first_open <= 0:
         return rules
     days = [DAY_FULL[d] for d in range(min(first_open, 7))]

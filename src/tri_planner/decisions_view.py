@@ -45,6 +45,10 @@ def choice_rows(edits: WeekEdits) -> list[dict]:
             what, why = f"{day}you kept {name}{at}", c.cost
         elif c.action == "move":
             what, why = f"{day}you moved {name} here{at}", c.cost
+        elif c.action == "rearrange":
+            n = len(c.freed)
+            what = "You let the planner rearrange the week"
+            why = f"{n} session{'s' if n != 1 else ''} you had kept in place may move."
         elif c.action == "free":
             what = f"You freed what you had kept, to make room for {name}"
             why = c.cost

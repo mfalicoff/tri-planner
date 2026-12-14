@@ -267,7 +267,10 @@ class Choice(BaseModel):
     """The athlete's answer to a decision (Your call, `decisions.py`): ``action`` is keep (it stays where it is, with
     its cost), move (to the place they picked), free (the sessions they kept in place come loose to make room for it)
     or skip (not this week). ``rules`` are the asking rules accepted with it (`settings.ASK_RULES` names): the session
-    isn't asked about them again this week. Undo under "Changes the app made" takes it back."""
+    isn't asked about them again this week. Undo under "Changes the app made" takes it back.
+
+    ``action`` rearrange is Week ⋯ → Let the planner rearrange this week (MAZ-474): every keep on a day still open came
+    off (``freed``), with the answers that kept or moved a session (``restored``), which its Undo puts back."""
 
     session: str
     action: str
@@ -277,8 +280,10 @@ class Choice(BaseModel):
     weekday: int | None = Field(default=None, ge=0, le=6)
     start: time | None = None
     keep_before: Keep | None = None
-    # free: the keeps that came off, for Undo.
+    # free and rearrange: the keeps that came off, for Undo.
     freed: list[Keep] = Field(default_factory=list)
+    # rearrange: the answers that kept or moved a session, taken back with their keeps, for Undo.
+    restored: list[Choice] = Field(default_factory=list)
     # What it cost, in words, for the row.
     cost: str = ""
 
@@ -530,6 +535,45 @@ class WeekEdits(BaseModel):
 
     def keep_session(self, keep: Keep) -> None:
         self.keep = [k for k in self.keep if k.session != keep.session] + [keep]
+
+    def placed_by_athlete(self) -> set[str]:
+        """The sessions whose keep the athlete made themselves (MAZ-474): moved in a draft they applied, put back with
+        Undo of a weather move or of a missed or postponed session moved, or kept or moved answering a decision. Not
+        a session an Undo of a draft put back where it was before #175 kept them (`clean_keeps`)."""
+        out = {k.session for a in self.applied for k in a.own_keeps() if k.session}
+        out |= {k.session for k in self.keep if k.weather_ok}
+        out |= {c.session for c in self.choices if c.action in ("keep", "move")}
+        out |= {
+            c.session
+            for c in self.changes
+            if c.undone and c.session and c.kind in (ChangeKind.RETRY, ChangeKind.POSTPONE) and c.pin is not None
+        }
+        return out
+
+    def clean_keeps(self) -> bool:
+        """Keep only the keeps the athlete made (`placed_by_athlete`); whether any came off. Once, for keeps saved
+        before #175, when an Undo of a draft kept every session it had moved to make room, freezing the week."""
+        mine = self.placed_by_athlete()
+        kept = [k for k in self.keep if k.session in mine]
+        if len(kept) == len(self.keep):
+            return False
+        self.keep = kept
+        return True
+
+    def can_rearrange(self, first_open: int) -> bool:
+        """Whether Let the planner rearrange this week has anything to free: a keep on a day still open."""
+        return any(k.weekday >= first_open for k in self.keep)
+
+    def rearrange(self, first_open: int) -> None:
+        """Let the planner rearrange this week (MAZ-474): every keep on a day still open comes off, with the answers
+        that kept or moved those sessions, as one `Choice` the athlete can undo. Days that are over stay as they
+        were."""
+        freed = [k for k in self.keep if k.weekday >= first_open]
+        ids = {k.session for k in freed}
+        restored = [c for c in self.choices if c.action in ("keep", "move") and c.session in ids]
+        self.keep = [k for k in self.keep if k.session not in ids]
+        self.choices = [c for c in self.choices if not any(c is r for r in restored)]
+        self.choices.append(Choice(session="", action="rearrange", freed=freed, restored=restored))
 
     @model_validator(mode="before")
     @classmethod

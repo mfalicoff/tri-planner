@@ -777,7 +777,7 @@ STRENGTH_ROTATION = {
     StrengthSplit.UPPER_LOWER: ("lower", "upper"),
     StrengthSplit.PUSH_PULL_LEGS: ("legs", "push", "pull"),
 }
-# Sessions that train legs: never the day before a long session.
+# Sessions that train legs: a long session or a test later that day or the next has tired legs (`Penalties.tired_legs`).
 LEG_PARTS = {"full body", "lower", "legs"}
 # Sessions that train the arms, shoulders and back (a swim test's muscles). Body weight (a day away) is full body.
 UPPER_PARTS = {

@@ -129,7 +129,7 @@ main#main:focus { outline: none; }
 .week-more { position: relative; }
 .week-more > summary { list-style: none; cursor: pointer; }
 .week-more > summary::-webkit-details-marker { display: none; }
-.week-more[open] .menu { position: absolute; z-index: 4; top: calc(100% + 4px); right: 0; margin: 0; width: 220px; }
+.week-more[open] .menu { position: absolute; z-index: 4; top: calc(100% + 4px); right: 0; margin: 0; width: max-content; min-width: 220px; max-width: calc(100vw - 32px); }
 .notice-line { margin-bottom: var(--s4); }
 .banner.overfull { margin-bottom: var(--s4); }
 .banner.overfull .tradeoffs { margin-top: var(--s2); }
@@ -285,7 +285,8 @@ table.week-grid thead th:has(.day-more[open]) { background: var(--surface-2); }
 .grid-title { display: flex; align-items: center; gap: var(--s2); margin: var(--s2) 0 var(--s3); font-size: var(--text-md); }
 .drag-hint { margin-bottom: var(--s3); }
 .drag-hint[hidden] { display: none; }
-.mini[draggable="true"] { cursor: grab; }
+.mini[data-move] { cursor: grab; -webkit-touch-callout: none; }
+body.dragging, body.dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 
 /* While dragging: windows it can drop into, and windows it can't, with the reason */
 .cell.drop-ok { border: 2px dashed color-mix(in srgb, var(--accent) 60%, var(--line)); background: color-mix(in srgb, var(--accent) 5%, transparent); }
@@ -295,6 +296,9 @@ table.week-grid thead th:has(.day-more[open]) { background: var(--surface-2); }
 .cell.drop-no > :not(.why) { opacity: 0.5; }
 .cell .why { margin-top: auto; display: flex; gap: 4px; align-items: flex-start; padding: 2px 4px; font-size: var(--text-xs); font-weight: 600; color: var(--muted); --icon: 14px; }
 .cell .why .i { margin-top: 1px; }
+.drop-zone.no { border-top-color: var(--bad); color: var(--bad); }
+.drop-zone .then { font-weight: 600; color: var(--muted); }
+.drag-ghost { position: fixed; z-index: 50; pointer-events: none; max-width: 220px; padding: 4px 8px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--text-xs); font-weight: 650; transform: translate(14px, calc(-100% - 10px)); }
 .drop-zone { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; border-top: 3px solid var(--accent); font-size: var(--text-xs); font-weight: 650; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
 .mini.is-source { border-style: dashed; border-color: var(--line-strong); background: transparent; color: var(--muted); }
 .mini.is-source::before { opacity: 0.35; }
@@ -646,6 +650,21 @@ a.dl:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; bor
 .place.off { border-style: dashed; color: var(--muted); cursor: default; }
 .place.off .t { font-weight: 600; }
 
+/* Move: the time in the chosen day, in 15-minute steps (_time_picker.html) */
+.tpick { display: grid; gap: var(--s4); }
+.twin-head { display: flex; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s2); font-size: var(--text-sm); }
+.twin-head .t { font-weight: 650; }
+.twin-head .num { color: var(--muted); }
+.twin.off .twin-head { color: var(--muted); }
+.qgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
+@media (min-width: 720px) { .qgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+.q { display: flex; align-items: center; justify-content: center; min-height: var(--tap); border: 1px solid var(--line-strong); border-radius: var(--radius); font-weight: 600; font-size: var(--text-sm); background: var(--surface); cursor: pointer; }
+.q:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.q:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.q.off { border-style: dashed; color: var(--muted); background: transparent; cursor: default; }
+.q.off s { text-decoration-thickness: 1px; }
+.twin .why-list { margin-top: var(--s2); font-size: var(--text-xs); }
+
 /* Review: what the draft changes */
 .chg { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; }
 .chg + .chg { border-top: 1px solid var(--line); }
@@ -673,7 +692,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 .choice .note.taken { color: var(--warn); }
 .linked-tag { display: inline-flex; align-items: center; gap: 3px; color: var(--accent-ink); font-weight: 600; --icon: 13px; }
 .menu form { margin: 0; }
-.menu > form > button { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: var(--radius); background: none; font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--ink); cursor: pointer; --icon: 18px; }
+.menu > form > button { display: flex; align-items: center; gap: var(--s2); width: 100%; text-align: left; min-height: var(--tap); padding: 0 var(--s3); border: 0; border-radius: var(--radius); background: none; font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--ink); cursor: pointer; --icon: 18px; }
 .menu > form > button:hover, .menu > form > button:focus-visible { background: var(--accent-soft); color: var(--accent-ink); }
 .acts-list form { margin: 0; }
 .acts-list button { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
@@ -812,7 +831,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-swim" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Technique and drills</strong>
-        <span class="muted small">Saturday 8:00–8:45 · at the pool</span>
+        <span class="muted small">Wednesday 6:00–6:45 · at the pool</span>
       </span>
       
       <span class="ex-cost num">0</span>
@@ -826,7 +845,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-swim" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Endurance swim</strong>
-        <span class="muted small">Friday 6:00–7:00 · at the pool</span>
+        <span class="muted small">Monday 6:00–7:00 · at the pool</span>
       </span>
       
       <span class="ex-cost num">0</span>
@@ -840,35 +859,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-swim" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Threshold intervals (CSS)</strong>
-        <span class="muted small">Thursday 6:00–7:00 · at the pool</span>
-      </span>
-      
-      <span class="ex-cost num">2</span>
-      <i class="i i-chevron-down" aria-hidden="true"></i>
-    </summary>
-    
-  </details>
-  
-  <details class="card ex-session is-placed s-bike">
-    <summary>
-      <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
-      <span class="ex-title">
-        <strong>Long ride</strong>
-        <span class="muted small">Sunday 7:00–9:45 · indoors</span>
-      </span>
-      
-      <span class="ex-cost num">0</span>
-      <i class="i i-chevron-down" aria-hidden="true"></i>
-    </summary>
-    
-  </details>
-  
-  <details class="card ex-session is-placed s-bike is-hard">
-    <summary>
-      <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
-      <span class="ex-title">
-        <strong>Sweet-spot intervals</strong>
-        <span class="muted small">Monday 17:30–18:55 · indoors</span>
+        <span class="muted small">Friday 6:00–7:00 · at the pool</span>
       </span>
       
       <span class="ex-cost num">5</span>
@@ -881,8 +872,36 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
     <summary>
       <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
       <span class="ex-title">
+        <strong>Long ride</strong>
+        <span class="muted small">Tuesday 5:45–8:30 · indoors</span>
+      </span>
+      
+      <span class="ex-cost num">5</span>
+      <i class="i i-chevron-down" aria-hidden="true"></i>
+    </summary>
+    
+  </details>
+  
+  <details class="card ex-session is-placed s-bike is-hard">
+    <summary>
+      <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
+      <span class="ex-title">
+        <strong>Sweet-spot intervals</strong>
+        <span class="muted small">Sunday 7:00–8:25 · indoors</span>
+      </span>
+      
+      <span class="ex-cost num">0</span>
+      <i class="i i-chevron-down" aria-hidden="true"></i>
+    </summary>
+    
+  </details>
+  
+  <details class="card ex-session is-placed s-bike">
+    <summary>
+      <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
+      <span class="ex-title">
         <strong>Endurance ride</strong>
-        <span class="muted small">Wednesday 5:45–6:55 · on the commute (home), 70 min in the window, indoors</span>
+        <span class="muted small">Wednesday 17:30–18:40 · on the commute (to work), 70 min in the window, indoors</span>
       </span>
       
       <span class="ex-cost num">-3</span>
@@ -896,10 +915,10 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Long run</strong>
-        <span class="muted small">Tuesday 5:45–7:00 · outdoors</span>
+        <span class="muted small">Saturday 7:00–8:15 · outdoors</span>
       </span>
       
-      <span class="ex-cost num">5</span>
+      <span class="ex-cost num">0</span>
       <i class="i i-chevron-down" aria-hidden="true"></i>
     </summary>
     
@@ -910,10 +929,10 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Tempo or hills</strong>
-        <span class="muted small">Saturday 7:00–7:50 · outdoors</span>
+        <span class="muted small">Thursday 7:00–7:50 · outdoors</span>
       </span>
       
-      <span class="ex-cost num">0</span>
+      <span class="ex-cost num">7</span>
       <i class="i i-chevron-down" aria-hidden="true"></i>
     </summary>
     
@@ -924,10 +943,10 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Easy run with strides (1)</strong>
-        <span class="muted small">Wednesday 17:30–17:50 · on the commute (to work), 20 min in the window, outdoors</span>
+        <span class="muted small">Sunday 8:45–9:20 · outdoors</span>
       </span>
       
-      <span class="ex-cost num">-3</span>
+      <span class="ex-cost num">0</span>
       <i class="i i-chevron-down" aria-hidden="true"></i>
     </summary>
     
@@ -938,10 +957,10 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Easy run with strides (2)</strong>
-        <span class="muted small">Monday 7:00–7:35 · outdoors</span>
+        <span class="muted small">Monday 7:15–7:35 · on the commute (to work), 20 min in the window, outdoors</span>
       </span>
       
-      <span class="ex-cost num">0</span>
+      <span class="ex-cost num">-3</span>
       <i class="i i-chevron-down" aria-hidden="true"></i>
     </summary>
     
@@ -966,7 +985,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-strength" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Strength: full body (2)</strong>
-        <span class="muted small">Sunday 10:00–11:00 · at the gym</span>
+        <span class="muted small">Saturday 8:30–9:30 · at the gym</span>
       </span>
       
       <span class="ex-cost num">0</span>
@@ -980,7 +999,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-strength" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Strength: full body (3)</strong>
-        <span class="muted small">Thursday 7:15–8:15 · at the gym</span>
+        <span class="muted small">Thursday 17:30–18:30 · at the gym</span>
       </span>
       
       <span class="ex-cost num">2</span>
@@ -998,44 +1017,44 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
     
     <li>
       <span class="leg-when num">Mon · To work 8:30</span>
-      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Easy run with strides (2) overlap on Monday; Monday would have two rides: Sweet-spot intervals and Endurance ride <code class="rule">overlap, one_per_sport</code>; Easy run with strides (1): Monday would have two runs: Easy run with strides (2) and Easy run with strides (1) <code class="rule">one_per_sport</code>; Easy run with strides (2): 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">commute_days</code>.</span>
-    </li>
-    
-    <li>
-      <span class="leg-when num">Mon · Home 17:00</span>
-      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Easy run with strides (2) overlap on Monday; Monday would have two rides: Sweet-spot intervals and Endurance ride <code class="rule">overlap, one_per_sport</code>; Easy run with strides (1): Monday would have two runs: Easy run with strides (2) and Easy run with strides (1) <code class="rule">one_per_sport</code>; Easy run with strides (2): 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">commute_days</code>.</span>
-    </li>
-    
-    <li>
-      <span class="leg-when num">Tue · To work 8:30</span>
-      <span><span class="badge">Not used</span> Endurance ride: Long run and Endurance ride overlap on Tuesday; Tuesday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (1): Long run and Easy run with strides (1) overlap on Tuesday; Tuesday would have two runs: Long run and Easy run with strides (1); Tuesday would have 4 things, the most is 3 <code class="rule">overlap, one_per_sport, max_sessions</code>; Easy run with strides (2): Long run and Easy run with strides (2) overlap on Tuesday; Tuesday would have two runs: Long run and Easy run with strides (2); Tuesday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">overlap, one_per_sport, max_sessions, commute_days</code>.</span>
-    </li>
-    
-    <li>
-      <span class="leg-when num">Tue · Home 17:00</span>
-      <span><span class="badge">Not used</span> Endurance ride: Tuesday would have 4 things, the most is 3 <code class="rule">max_sessions</code>; Easy run with strides (1): Long run and Easy run with strides (1) overlap on Tuesday; Tuesday would have two runs: Long run and Easy run with strides (1); Tuesday would have 4 things, the most is 3 <code class="rule">overlap, one_per_sport, max_sessions</code>; Easy run with strides (2): Long run and Easy run with strides (2) overlap on Tuesday; Tuesday would have two runs: Long run and Easy run with strides (2); Tuesday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">overlap, one_per_sport, max_sessions, commute_days</code>.</span>
-    </li>
-    
-    <li>
-      <span class="leg-when num">Wed · To work 8:30</span>
-      <span><span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Used</span> Easy run with strides (1)</span>
+      <span><span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Used</span> Easy run with strides (2)</span>
       
     </li>
     
     <li>
-      <span class="leg-when num">Wed · Home 17:00</span>
+      <span class="leg-when num">Mon · Home 17:00</span>
+      <span><span class="badge">Not used</span> Endurance ride: allowed, but +2 against the week as planned (a third thing in one day +2) <code class="rule">third_session</code>; Easy run with strides (1): Easy run with strides (1) and Endurance swim overlap on Monday; Monday would have two runs: Easy run with strides (2) and Easy run with strides (1); 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">overlap, one_per_sport, commute_days</code>; Easy run with strides (2): allowed, but +0 against the week as planned (no change) <code class="rule">cost</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
+    </li>
+    
+    <li>
+      <span class="leg-when num">Tue · To work 8:30</span>
+      <span><span class="badge">Not used</span> Endurance ride: Long ride and Endurance ride overlap on Tuesday; Tuesday would have two rides: Long ride and Endurance ride; Tuesday would have 4 things, the most is 3 <code class="rule">overlap, one_per_sport, max_sessions</code>; Easy run with strides (1): Long ride and Easy run with strides (1) overlap on Tuesday; Tuesday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">overlap, max_sessions, commute_days</code>; Easy run with strides (2): Long ride and Easy run with strides (2) overlap on Tuesday; Tuesday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
+    </li>
+    
+    <li>
+      <span class="leg-when num">Tue · Home 17:00</span>
+      <span><span class="badge">Not used</span> Endurance ride: Long ride and Endurance ride overlap on Tuesday; Tuesday would have two rides: Long ride and Endurance ride; Tuesday would have 4 things, the most is 3 <code class="rule">overlap, one_per_sport, max_sessions</code>; Easy run with strides (1): Long ride and Easy run with strides (1) overlap on Tuesday; Tuesday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">overlap, max_sessions, commute_days</code>; Easy run with strides (2): Long ride and Easy run with strides (2) overlap on Tuesday; Tuesday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
+    </li>
+    
+    <li>
+      <span class="leg-when num">Wed · To work 8:30</span>
       <span><span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Used</span> Endurance ride</span>
       
     </li>
     
     <li>
+      <span class="leg-when num">Wed · Home 17:00</span>
+      <span><span class="badge">Not used</span> Endurance ride: allowed, but +0 against the week as planned (no change) <code class="rule">cost</code>; Easy run with strides (1): Easy run with strides (1) and Technique and drills overlap on Wednesday; 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">overlap, commute_days</code>; Easy run with strides (2): allowed, but +2 against the week as planned (a third thing in one day +2) <code class="rule">third_session</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
+    </li>
+    
+    <li>
       <span class="leg-when num">Thu · To work 8:30</span>
-      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (1): Easy run with strides (1) and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (2): Easy run with strides (2) and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">overlap, max_sessions, commute_days</code>.</span>
+      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Tempo or hills overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (1): Thursday would have two runs: Tempo or hills and Easy run with strides (1); Thursday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">one_per_sport, max_sessions, commute_days</code>; Easy run with strides (2): Thursday would have two runs: Tempo or hills and Easy run with strides (2); Thursday would have 4 things, the most is 3 <code class="rule">one_per_sport, max_sessions</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
     </li>
     
     <li>
       <span class="leg-when num">Thu · Home 17:00</span>
-      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (1): Easy run with strides (1) and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (2): Easy run with strides (2) and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">overlap, max_sessions, commute_days</code>.</span>
+      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Tempo or hills overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (1): Thursday would have two runs: Tempo or hills and Easy run with strides (1); Thursday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">one_per_sport, max_sessions, commute_days</code>; Easy run with strides (2): Thursday would have two runs: Tempo or hills and Easy run with strides (2); Thursday would have 4 things, the most is 3 <code class="rule">one_per_sport, max_sessions</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
     </li>
     
   </ul>
@@ -1096,7 +1115,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 <section class="card" aria-labelledby="weights-h">
   <div class="card-head"><h2 id="weights-h">Soft-rule weights</h2><span class="muted small"><a href="/settings#rules">Change in Settings</a></span></div>
   <ul class="weights">
-    <li><span>A key session the day after a hard activity <code class="rule">key_after_game</code></span><span class="num">4</span></li><li><span>Hard days back to back <code class="rule">hard_back_to_back</code></span><span class="num">5</span></li><li><span>A hard session on the long-session day <code class="rule">hard_with_long</code></span><span class="num">4</span></li><li><span>Strength on an easy day <code class="rule">strength_on_easy_day</code></span><span class="num">3</span></li><li><span>A long session on a weekday <code class="rule">long_on_weekday</code></span><span class="num">3</span></li><li><span>A third thing in one day <code class="rule">third_session</code></span><span class="num">2</span></li><li><span>A session shortened <code class="rule">shortened</code></span><span class="num">3</span></li><li><span>Indoors rather than outdoors <code class="rule">indoor</code></span><span class="num">1</span></li><li><span>The long run indoors <code class="rule">long_run_indoor</code></span><span class="num">2</span></li><li><span>Moved from where the last plan had it <code class="rule">moved</code></span><span class="num">1</span></li><li><span>On the commute (frees a window) <code class="rule">commute_bonus</code></span><span class="num">3</span></li><li><span>A test not on fresh legs <code class="rule">test_not_fresh</code></span><span class="num">12</span></li><li><span>A test on a full day <code class="rule">test_day_full</code></span><span class="num">6</span></li><li><span>Strength switched to other muscles for a test <code class="rule">test_day_switch</code></span><span class="num">4</span></li><li><span>A key session after leg strength the same day <code class="rule">key_after_strength</code></span><span class="num">4</span></li><li><span>Outdoors in the dark <code class="rule">outdoors_after_dark</code></span><span class="num">0</span></li><li><span>Fast running outdoors in the dark <code class="rule">fast_run_after_dark</code></span><span class="num">30</span></li><li><span>A long session starting at noon or later <code class="rule">long_late</code></span><span class="num">2</span></li><li><span>A long session after strength the same day <code class="rule">long_after_strength</code></span><span class="num">3</span></li><li><span>A hard session on a hard other activity's day <code class="rule">hard_on_activity_day</code></span><span class="num">10</span></li><li><span>Rain in an hour outdoors <code class="rule">rain_penalty</code></span><span class="num">3</span></li><li><span>Storm in an hour outdoors <code class="rule">storm_penalty</code></span><span class="num">5</span></li><li><span>Snow in an hour outdoors <code class="rule">snow_penalty</code></span><span class="num">6</span></li><li><span>Freezing rain in an hour outdoors <code class="rule">freezing_rain_penalty</code></span><span class="num">8</span></li><li><span>Heat in an hour outdoors <code class="rule">heat_penalty</code></span><span class="num">5</span></li><li><span>Dropped from the week (above any place, and its priority) <code class="rule">drop</code></span><span class="num">1000</span></li><li><span>Not where you put it in the draft <code class="rule">drag_pin</code></span><span class="num">150</span></li><li><span>Its version for a day away <code class="rule">swap_cost</code></span><span class="num">4</span></li><li><span>Race week: race pace too close to the race, or the openers not the day before <code class="rule">race_week_cost</code></span><span class="num">3</span></li><li><span>At the gym or track rather than at home <code class="rule">away_from_home</code></span><span class="num">1</span></li><li><span>Test weather <code class="rule">test_weather</code></span><span class="num">2</span></li><li><span>Commute slack <code class="rule">commute_slack</code></span><span class="num">10</span></li>
+    <li><span>A key session the day after a hard activity <code class="rule">key_after_game</code></span><span class="num">4</span></li><li><span>Hard days back to back <code class="rule">hard_back_to_back</code></span><span class="num">5</span></li><li><span>A hard session on the long-session day <code class="rule">hard_with_long</code></span><span class="num">4</span></li><li><span>Strength on an easy day <code class="rule">strength_on_easy_day</code></span><span class="num">3</span></li><li><span>A long session on a weekday <code class="rule">long_on_weekday</code></span><span class="num">3</span></li><li><span>A third thing in one day <code class="rule">third_session</code></span><span class="num">2</span></li><li><span>A session shortened <code class="rule">shortened</code></span><span class="num">3</span></li><li><span>Indoors rather than outdoors <code class="rule">indoor</code></span><span class="num">1</span></li><li><span>The long run indoors <code class="rule">long_run_indoor</code></span><span class="num">2</span></li><li><span>Moved from where the last plan had it <code class="rule">moved</code></span><span class="num">1</span></li><li><span>On the commute (frees a window) <code class="rule">commute_bonus</code></span><span class="num">3</span></li><li><span>A test not on fresh legs <code class="rule">test_not_fresh</code></span><span class="num">12</span></li><li><span>A test on a full day <code class="rule">test_day_full</code></span><span class="num">6</span></li><li><span>Strength switched to other muscles for a test <code class="rule">test_day_switch</code></span><span class="num">4</span></li><li><span>A key session after leg strength the same day <code class="rule">key_after_strength</code></span><span class="num">4</span></li><li><span>Outdoors in the dark <code class="rule">outdoors_after_dark</code></span><span class="num">0</span></li><li><span>Fast running outdoors in the dark <code class="rule">fast_run_after_dark</code></span><span class="num">30</span></li><li><span>A long session starting at noon or later <code class="rule">long_late</code></span><span class="num">2</span></li><li><span>A long session after upper-body strength the same day <code class="rule">long_after_strength</code></span><span class="num">3</span></li><li><span>Tired legs: leg strength or a leg-loading activity earlier the same day or the day before <code class="rule">tired_legs</code></span><span class="num">12</span></li><li><span>A hard session on a hard other activity's day <code class="rule">hard_on_activity_day</code></span><span class="num">10</span></li><li><span>Rain in an hour outdoors <code class="rule">rain_penalty</code></span><span class="num">3</span></li><li><span>Storm in an hour outdoors <code class="rule">storm_penalty</code></span><span class="num">5</span></li><li><span>Snow in an hour outdoors <code class="rule">snow_penalty</code></span><span class="num">6</span></li><li><span>Freezing rain in an hour outdoors <code class="rule">freezing_rain_penalty</code></span><span class="num">8</span></li><li><span>Heat in an hour outdoors <code class="rule">heat_penalty</code></span><span class="num">5</span></li><li><span>Dropped from the week (above any place, and its priority) <code class="rule">drop</code></span><span class="num">1000</span></li><li><span>Not where you put it in the draft <code class="rule">drag_pin</code></span><span class="num">150</span></li><li><span>Its version for a day away <code class="rule">swap_cost</code></span><span class="num">4</span></li><li><span>Race week: race pace too close to the race, or the openers not the day before <code class="rule">race_week_cost</code></span><span class="num">3</span></li><li><span>At the gym or track rather than at home <code class="rule">away_from_home</code></span><span class="num">1</span></li><li><span>Test weather <code class="rule">test_weather</code></span><span class="num">2</span></li><li><span>Commute slack <code class="rule">commute_slack</code></span><span class="num">10</span></li>
   </ul>
 </section>
 </div>
@@ -1174,7 +1193,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-swim" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Technique and drills</strong>
-        <span class="muted small">Saturday 8:00–8:45 · at the pool</span>
+        <span class="muted small">Wednesday 6:00–6:45 · at the pool</span>
       </span>
       
       <span class="ex-cost num">0</span>
@@ -1188,7 +1207,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-swim" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Endurance swim</strong>
-        <span class="muted small">Friday 6:00–7:00 · at the pool</span>
+        <span class="muted small">Monday 6:00–7:00 · at the pool</span>
       </span>
       
       <span class="ex-cost num">0</span>
@@ -1202,35 +1221,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-swim" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Threshold intervals (CSS)</strong>
-        <span class="muted small">Thursday 6:00–7:00 · at the pool</span>
-      </span>
-      
-      <span class="ex-cost num">2</span>
-      <i class="i i-chevron-down" aria-hidden="true"></i>
-    </summary>
-    
-  </details>
-  
-  <details class="card ex-session is-placed s-bike">
-    <summary>
-      <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
-      <span class="ex-title">
-        <strong>Long ride</strong>
-        <span class="muted small">Sunday 7:00–9:45 · indoors</span>
-      </span>
-      
-      <span class="ex-cost num">0</span>
-      <i class="i i-chevron-down" aria-hidden="true"></i>
-    </summary>
-    
-  </details>
-  
-  <details class="card ex-session is-placed s-bike is-hard">
-    <summary>
-      <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
-      <span class="ex-title">
-        <strong>Sweet-spot intervals</strong>
-        <span class="muted small">Monday 17:30–18:55 · indoors</span>
+        <span class="muted small">Friday 6:00–7:00 · at the pool</span>
       </span>
       
       <span class="ex-cost num">5</span>
@@ -1243,8 +1234,36 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
     <summary>
       <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
       <span class="ex-title">
+        <strong>Long ride</strong>
+        <span class="muted small">Tuesday 5:45–8:30 · indoors</span>
+      </span>
+      
+      <span class="ex-cost num">5</span>
+      <i class="i i-chevron-down" aria-hidden="true"></i>
+    </summary>
+    
+  </details>
+  
+  <details class="card ex-session is-placed s-bike is-hard">
+    <summary>
+      <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
+      <span class="ex-title">
+        <strong>Sweet-spot intervals</strong>
+        <span class="muted small">Sunday 7:00–8:25 · indoors</span>
+      </span>
+      
+      <span class="ex-cost num">0</span>
+      <i class="i i-chevron-down" aria-hidden="true"></i>
+    </summary>
+    
+  </details>
+  
+  <details class="card ex-session is-placed s-bike">
+    <summary>
+      <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
+      <span class="ex-title">
         <strong>Endurance ride</strong>
-        <span class="muted small">Wednesday 5:45–6:55 · on the commute (home), 70 min in the window, indoors</span>
+        <span class="muted small">Wednesday 17:30–18:40 · on the commute (to work), 70 min in the window, indoors</span>
       </span>
       
       <span class="ex-cost num">-3</span>
@@ -1258,148 +1277,205 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Long run</strong>
-        <span class="muted small">Tuesday 5:45–7:00 · outdoors</span>
+        <span class="muted small">Saturday 7:00–8:15 · outdoors</span>
       </span>
       
-      <span class="ex-cost num">5</span>
+      <span class="ex-cost num">0</span>
       <i class="i i-chevron-down" aria-hidden="true"></i>
     </summary>
     <div class="ex-body">
-      <p>Long run: Tuesday 5:45, outdoors. The next best, Tue 5:45, morning, indoors, costs +2 more.</p>
+      <p>Long run: Saturday 7:00, outdoors. The next best, Sat 7:00, morning, indoors, costs +2 more.</p>
       
       
-      
-      <h3>Costs it carries</h3>
-      <ul class="terms">
-        <li><span>A long session on a weekday</span><span class="cost num">+3</span><code class="rule">long_on_weekday</code></li><li><span>A third thing in one day<span class="muted">: Tuesday has 3 things (sessions and other activities)</span></span><span class="cost num">+2</span><code class="rule">third_session</code></li>
-        <li class="muted"><span>Dropping it instead</span><span class="cost num">+1095</span><code class="rule">drop 100</code></li>
-      </ul>
       
       
       <h3>Hard rules that ruled out places</h3>
-      <ul class="shaped"><li>One session of each sport a day <span class="muted num">× 8</span> <code class="rule">one_per_sport</code></li><li>No long session the day after a day that loads the legs <span class="muted num">× 7</span> <code class="rule">long_after_legs</code></li><li>Nothing at the same time <span class="muted num">× 6</span> <code class="rule">overlap</code></li><li>No leg strength the day before a long session <span class="muted num">× 4</span> <code class="rule">legs_before_long</code></li><li>The most sessions in a day <span class="muted num">× 2</span> <code class="rule">max_sessions</code></li><li>One long session a day <span class="muted num">× 2</span> <code class="rule">one_long</code></li></ul>
+      <ul class="shaped"><li>One session of each sport a day <span class="muted num">× 8</span> <code class="rule">one_per_sport</code></li><li>Nothing at the same time <span class="muted num">× 6</span> <code class="rule">overlap</code></li><li>The most sessions in a day <span class="muted num">× 6</span> <code class="rule">max_sessions</code></li><li>One long session a day <span class="muted num">× 2</span> <code class="rule">one_long</code></li></ul>
       
       
       <h3>Alternatives</h3>
       <ol class="alts">
         
         <li class="ok">
-          <span class="alt-when num">Tue 5:45 · Morning</span>
+          <span class="alt-when num">Sat 7:00 · Morning</span>
           <span class="alt-where">indoors</span>
           <span class="alt-cost num">+2</span>
           <span class="alt-why">The long run indoors +2 <code class="rule">long_run_indoor</code></span>
         </li>
         
         <li class="ok">
-          <span class="alt-when num">Tue 5:45 · Morning</span>
+          <span class="alt-when num">Sat 7:00 · Morning</span>
           <span class="alt-where">outdoors, shortened to 60 min</span>
           <span class="alt-cost num">+3</span>
           <span class="alt-why">A session shortened +3 <code class="rule">shortened</code></span>
         </li>
         
         <li class="ok">
-          <span class="alt-when num">Tue 5:45 · Morning</span>
+          <span class="alt-when num">Sat 7:00 · Morning</span>
           <span class="alt-where">indoors, shortened to 60 min</span>
           <span class="alt-cost num">+5</span>
           <span class="alt-why">A session shortened +3 <code class="rule">shortened</code>; the long run indoors +2 <code class="rule">long_run_indoor</code></span>
         </li>
         
-        <li class="no">
-          <span class="alt-when num">Mon 5:45 · Morning</span>
-          <span class="alt-where">outdoors; indoors</span>
-          <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Long run and Easy run with strides (2) overlap on Monday <code class="rule">overlap</code>; Monday would have two runs: Easy run with strides (2) and Long run <code class="rule">one_per_sport</code>; last Sunday loaded the legs <code class="rule">long_after_legs</code></span>
+        <li class="ok">
+          <span class="alt-when num">Sat 16:00 · Evening</span>
+          <span class="alt-where">outdoors</span>
+          <span class="alt-cost num">+14</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; a long session starting at noon or later +2 <code class="rule">long_late</code></span>
+        </li>
+        
+        <li class="ok">
+          <span class="alt-when num">Sat 16:00 · Evening</span>
+          <span class="alt-where">indoors</span>
+          <span class="alt-cost num">+16</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; the long run indoors +2 <code class="rule">long_run_indoor</code>; a long session starting at noon or later +2 <code class="rule">long_late</code></span>
+        </li>
+        
+        <li class="ok">
+          <span class="alt-when num">Sat 16:00 · Evening</span>
+          <span class="alt-where">outdoors, shortened to 60 min</span>
+          <span class="alt-cost num">+17</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; a session shortened +3 <code class="rule">shortened</code>; a long session starting at noon or later +2 <code class="rule">long_late</code></span>
+        </li>
+        
+        <li class="ok">
+          <span class="alt-when num">Sat 16:00 · Evening</span>
+          <span class="alt-where">indoors, shortened to 60 min</span>
+          <span class="alt-cost num">+19</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; a session shortened +3 <code class="rule">shortened</code>; the long run indoors +2 <code class="rule">long_run_indoor</code>; a long session starting at noon or later +2 <code class="rule">long_late</code></span>
+        </li>
+        
+        <li class="ok">
+          <span class="alt-when num">Wed 7:00 · Morning</span>
+          <span class="alt-where">outdoors</span>
+          <span class="alt-cost num">+24</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; a key session the day after a hard activity +4 <code class="rule">key_after_game</code>; a long session on a weekday +3 <code class="rule">long_on_weekday</code>; strength on an easy day +3 <code class="rule">strength_on_easy_day</code>; a third thing in one day +2 <code class="rule">third_session</code></span>
+        </li>
+        
+        <li class="ok">
+          <span class="alt-when num">Wed 7:00 · Morning</span>
+          <span class="alt-where">indoors</span>
+          <span class="alt-cost num">+26</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; a key session the day after a hard activity +4 <code class="rule">key_after_game</code>; a long session on a weekday +3 <code class="rule">long_on_weekday</code>; strength on an easy day +3 <code class="rule">strength_on_easy_day</code>; the long run indoors +2 <code class="rule">long_run_indoor</code>; a third thing in one day +2 <code class="rule">third_session</code></span>
+        </li>
+        
+        <li class="ok">
+          <span class="alt-when num">Wed 19:00 · Evening</span>
+          <span class="alt-where">outdoors</span>
+          <span class="alt-cost num">+26</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; a key session the day after a hard activity +4 <code class="rule">key_after_game</code>; a long session on a weekday +3 <code class="rule">long_on_weekday</code>; strength on an easy day +3 <code class="rule">strength_on_easy_day</code>; a long session starting at noon or later +2 <code class="rule">long_late</code>; a third thing in one day +2 <code class="rule">third_session</code></span>
+        </li>
+        
+        <li class="ok">
+          <span class="alt-when num">Wed 7:00 · Morning</span>
+          <span class="alt-where">outdoors, shortened to 60 min</span>
+          <span class="alt-cost num">+27</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; a key session the day after a hard activity +4 <code class="rule">key_after_game</code>; a long session on a weekday +3 <code class="rule">long_on_weekday</code>; a session shortened +3 <code class="rule">shortened</code>; strength on an easy day +3 <code class="rule">strength_on_easy_day</code>; a third thing in one day +2 <code class="rule">third_session</code></span>
+        </li>
+        
+        <li class="ok">
+          <span class="alt-when num">Wed 19:00 · Evening</span>
+          <span class="alt-where">indoors</span>
+          <span class="alt-cost num">+28</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; a key session the day after a hard activity +4 <code class="rule">key_after_game</code>; a long session on a weekday +3 <code class="rule">long_on_weekday</code>; strength on an easy day +3 <code class="rule">strength_on_easy_day</code>; the long run indoors +2 <code class="rule">long_run_indoor</code>; a long session starting at noon or later +2 <code class="rule">long_late</code>; a third thing in one day +2 <code class="rule">third_session</code></span>
+        </li>
+        
+        <li class="ok">
+          <span class="alt-when num">Wed 7:00 · Morning</span>
+          <span class="alt-where">indoors, shortened to 60 min</span>
+          <span class="alt-cost num">+29</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; a key session the day after a hard activity +4 <code class="rule">key_after_game</code>; a long session on a weekday +3 <code class="rule">long_on_weekday</code>; a session shortened +3 <code class="rule">shortened</code>; strength on an easy day +3 <code class="rule">strength_on_easy_day</code>; the long run indoors +2 <code class="rule">long_run_indoor</code>; a third thing in one day +2 <code class="rule">third_session</code></span>
+        </li>
+        
+        <li class="ok">
+          <span class="alt-when num">Wed 19:00 · Evening</span>
+          <span class="alt-where">outdoors, shortened to 60 min</span>
+          <span class="alt-cost num">+29</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; a key session the day after a hard activity +4 <code class="rule">key_after_game</code>; a long session on a weekday +3 <code class="rule">long_on_weekday</code>; a session shortened +3 <code class="rule">shortened</code>; strength on an easy day +3 <code class="rule">strength_on_easy_day</code>; a long session starting at noon or later +2 <code class="rule">long_late</code>; a third thing in one day +2 <code class="rule">third_session</code></span>
+        </li>
+        
+        <li class="ok">
+          <span class="alt-when num">Wed 19:00 · Evening</span>
+          <span class="alt-where">indoors, shortened to 60 min</span>
+          <span class="alt-cost num">+31</span>
+          <span class="alt-why">Tired legs: leg strength or a leg-loading activity earlier the same day or the day before +12 <code class="rule">tired_legs</code>; a key session the day after a hard activity +4 <code class="rule">key_after_game</code>; a long session on a weekday +3 <code class="rule">long_on_weekday</code>; a session shortened +3 <code class="rule">shortened</code>; strength on an easy day +3 <code class="rule">strength_on_easy_day</code>; the long run indoors +2 <code class="rule">long_run_indoor</code>; a long session starting at noon or later +2 <code class="rule">long_late</code>; a third thing in one day +2 <code class="rule">third_session</code></span>
         </li>
         
         <li class="no">
           <span class="alt-when num">Mon 5:45 · Morning</span>
-          <span class="alt-where">outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
-          <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Monday would have two runs: Easy run with strides (2) and Long run <code class="rule">one_per_sport</code>; last Sunday loaded the legs <code class="rule">long_after_legs</code></span>
-        </li>
-        
-        <li class="no">
-          <span class="alt-when num">Mon 19:15 · Evening</span>
           <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
           <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Monday would have two runs: Easy run with strides (2) and Long run <code class="rule">one_per_sport</code>; last Sunday loaded the legs <code class="rule">long_after_legs</code></span>
+          <span class="alt-why">Long run and Endurance swim overlap on Monday <code class="rule">overlap</code>; Monday would have two runs: Easy run with strides (2) and Long run <code class="rule">one_per_sport</code></span>
+        </li>
+        
+        <li class="no">
+          <span class="alt-when num">Mon 17:30 · Evening</span>
+          <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
+          <span class="alt-cost num">Not allowed</span>
+          <span class="alt-why">Monday would have two runs: Easy run with strides (2) and Long run <code class="rule">one_per_sport</code></span>
+        </li>
+        
+        <li class="no">
+          <span class="alt-when num">Tue 5:45 · Morning</span>
+          <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
+          <span class="alt-cost num">Not allowed</span>
+          <span class="alt-why">Long ride and Long run overlap on Tuesday <code class="rule">overlap</code>; Tuesday would have two long sessions: Long ride and Long run <code class="rule">one_long</code>; Tuesday would have 4 things, the most is 3 <code class="rule">max_sessions</code></span>
         </li>
         
         <li class="no">
           <span class="alt-when num">Tue 17:30 · Evening</span>
           <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
           <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Strength: full body (1) and Long run overlap on Tuesday <code class="rule">overlap</code></span>
-        </li>
-        
-        <li class="no">
-          <span class="alt-when num">Wed 5:45 · Morning</span>
-          <span class="alt-where">outdoors; indoors</span>
-          <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Endurance ride and Long run overlap on Wednesday <code class="rule">overlap</code>; Wednesday would have two runs: Easy run with strides (1) and Long run <code class="rule">one_per_sport</code>; Strength: full body (1) on Tuesday, Long run on Wednesday <code class="rule">legs_before_long</code>; Hockey game on Tuesday loads the legs <code class="rule">long_after_legs</code></span>
-        </li>
-        
-        <li class="no">
-          <span class="alt-when num">Wed 7:15 · Morning</span>
-          <span class="alt-where">outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
-          <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Wednesday would have two runs: Easy run with strides (1) and Long run <code class="rule">one_per_sport</code>; Strength: full body (1) on Tuesday, Long run on Wednesday <code class="rule">legs_before_long</code>; Hockey game on Tuesday loads the legs <code class="rule">long_after_legs</code></span>
-        </li>
-        
-        <li class="no">
-          <span class="alt-when num">Wed 18:00 · Evening</span>
-          <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
-          <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Wednesday would have two runs: Easy run with strides (1) and Long run <code class="rule">one_per_sport</code>; Strength: full body (1) on Tuesday, Long run on Wednesday <code class="rule">legs_before_long</code>; Hockey game on Tuesday loads the legs <code class="rule">long_after_legs</code></span>
+          <span class="alt-why">Strength: full body (1) and Long run overlap on Tuesday <code class="rule">overlap</code>; Tuesday would have two long sessions: Long ride and Long run <code class="rule">one_long</code>; Tuesday would have 4 things, the most is 3 <code class="rule">max_sessions</code></span>
         </li>
         
         <li class="no">
           <span class="alt-when num">Thu 5:45 · Morning</span>
-          <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
+          <span class="alt-where">outdoors; indoors</span>
           <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Long run and Threshold intervals (CSS) overlap on Thursday <code class="rule">overlap</code>; Thursday would have 4 things, the most is 3 <code class="rule">max_sessions</code></span>
+          <span class="alt-why">Long run and Tempo or hills overlap on Thursday <code class="rule">overlap</code>; Thursday would have two runs: Tempo or hills and Long run <code class="rule">one_per_sport</code>; Thursday would have 4 things, the most is 3 <code class="rule">max_sessions</code></span>
+        </li>
+        
+        <li class="no">
+          <span class="alt-when num">Thu 5:45 · Morning</span>
+          <span class="alt-where">outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
+          <span class="alt-cost num">Not allowed</span>
+          <span class="alt-why">Thursday would have two runs: Tempo or hills and Long run <code class="rule">one_per_sport</code>; Thursday would have 4 things, the most is 3 <code class="rule">max_sessions</code></span>
         </li>
         
         <li class="no">
           <span class="alt-when num">Thu 17:30 · Evening</span>
-          <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
+          <span class="alt-where">outdoors; indoors</span>
           <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Thursday would have 4 things, the most is 3 <code class="rule">max_sessions</code></span>
+          <span class="alt-why">Strength: full body (3) and Long run overlap on Thursday <code class="rule">overlap</code>; Thursday would have two runs: Tempo or hills and Long run <code class="rule">one_per_sport</code>; Thursday would have 4 things, the most is 3 <code class="rule">max_sessions</code></span>
+        </li>
+        
+        <li class="no">
+          <span class="alt-when num">Thu 18:45 · Evening</span>
+          <span class="alt-where">outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
+          <span class="alt-cost num">Not allowed</span>
+          <span class="alt-why">Thursday would have two runs: Tempo or hills and Long run <code class="rule">one_per_sport</code>; Thursday would have 4 things, the most is 3 <code class="rule">max_sessions</code></span>
         </li>
         
         <li class="no">
           <span class="alt-when num">Fri 5:45 · Morning</span>
           <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
           <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Long run and Endurance swim overlap on Friday <code class="rule">overlap</code>; Strength: full body (3) on Thursday, Long run on Friday <code class="rule">legs_before_long</code>; Hockey practice on Thursday loads the legs <code class="rule">long_after_legs</code></span>
+          <span class="alt-why">Long run and Threshold intervals (CSS) overlap on Friday <code class="rule">overlap</code></span>
         </li>
         
         <li class="no">
-          <span class="alt-when num">Sat 9:00 · Morning</span>
+          <span class="alt-when num">Sun 9:30 · Morning</span>
           <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
           <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Saturday would have two runs: Tempo or hills and Long run <code class="rule">one_per_sport</code></span>
-        </li>
-        
-        <li class="no">
-          <span class="alt-when num">Sat 16:00 · Evening</span>
-          <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
-          <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Saturday would have two runs: Tempo or hills and Long run <code class="rule">one_per_sport</code></span>
-        </li>
-        
-        <li class="no">
-          <span class="alt-when num">Sun 7:00 · Morning</span>
-          <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
-          <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Long ride and Long run overlap on Sunday <code class="rule">overlap</code>; Sunday would have two long sessions: Long ride and Long run <code class="rule">one_long</code></span>
+          <span class="alt-why">Sunday would have two runs: Easy run with strides (1) and Long run <code class="rule">one_per_sport</code></span>
         </li>
         
         <li class="no">
           <span class="alt-when num">Sun 16:00 · Evening</span>
           <span class="alt-where">outdoors; indoors; outdoors, shortened to 60 min; indoors, shortened to 60 min</span>
           <span class="alt-cost num">Not allowed</span>
-          <span class="alt-why">Sunday would have two long sessions: Long ride and Long run <code class="rule">one_long</code></span>
+          <span class="alt-why">Sunday would have two runs: Easy run with strides (1) and Long run <code class="rule">one_per_sport</code></span>
         </li>
         
       </ol>
@@ -1412,10 +1488,10 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Tempo or hills</strong>
-        <span class="muted small">Saturday 7:00–7:50 · outdoors</span>
+        <span class="muted small">Thursday 7:00–7:50 · outdoors</span>
       </span>
       
-      <span class="ex-cost num">0</span>
+      <span class="ex-cost num">7</span>
       <i class="i i-chevron-down" aria-hidden="true"></i>
     </summary>
     
@@ -1426,10 +1502,10 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Easy run with strides (1)</strong>
-        <span class="muted small">Wednesday 17:30–17:50 · on the commute (to work), 20 min in the window, outdoors</span>
+        <span class="muted small">Sunday 8:45–9:20 · outdoors</span>
       </span>
       
-      <span class="ex-cost num">-3</span>
+      <span class="ex-cost num">0</span>
       <i class="i i-chevron-down" aria-hidden="true"></i>
     </summary>
     
@@ -1440,10 +1516,10 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Easy run with strides (2)</strong>
-        <span class="muted small">Monday 7:00–7:35 · outdoors</span>
+        <span class="muted small">Monday 7:15–7:35 · on the commute (to work), 20 min in the window, outdoors</span>
       </span>
       
-      <span class="ex-cost num">0</span>
+      <span class="ex-cost num">-3</span>
       <i class="i i-chevron-down" aria-hidden="true"></i>
     </summary>
     
@@ -1468,7 +1544,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-strength" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Strength: full body (2)</strong>
-        <span class="muted small">Sunday 10:00–11:00 · at the gym</span>
+        <span class="muted small">Saturday 8:30–9:30 · at the gym</span>
       </span>
       
       <span class="ex-cost num">0</span>
@@ -1482,7 +1558,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <span class="sport-icon"><i class="i i-strength" aria-hidden="true"></i></span>
       <span class="ex-title">
         <strong>Strength: full body (3)</strong>
-        <span class="muted small">Thursday 7:15–8:15 · at the gym</span>
+        <span class="muted small">Thursday 17:30–18:30 · at the gym</span>
       </span>
       
       <span class="ex-cost num">2</span>
@@ -1500,44 +1576,44 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
     
     <li>
       <span class="leg-when num">Mon · To work 8:30</span>
-      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Easy run with strides (2) overlap on Monday; Monday would have two rides: Sweet-spot intervals and Endurance ride <code class="rule">overlap, one_per_sport</code>; Easy run with strides (1): Monday would have two runs: Easy run with strides (2) and Easy run with strides (1) <code class="rule">one_per_sport</code>; Easy run with strides (2): 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">commute_days</code>.</span>
-    </li>
-    
-    <li>
-      <span class="leg-when num">Mon · Home 17:00</span>
-      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Easy run with strides (2) overlap on Monday; Monday would have two rides: Sweet-spot intervals and Endurance ride <code class="rule">overlap, one_per_sport</code>; Easy run with strides (1): Monday would have two runs: Easy run with strides (2) and Easy run with strides (1) <code class="rule">one_per_sport</code>; Easy run with strides (2): 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">commute_days</code>.</span>
-    </li>
-    
-    <li>
-      <span class="leg-when num">Tue · To work 8:30</span>
-      <span><span class="badge">Not used</span> Endurance ride: Long run and Endurance ride overlap on Tuesday; Tuesday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (1): Long run and Easy run with strides (1) overlap on Tuesday; Tuesday would have two runs: Long run and Easy run with strides (1); Tuesday would have 4 things, the most is 3 <code class="rule">overlap, one_per_sport, max_sessions</code>; Easy run with strides (2): Long run and Easy run with strides (2) overlap on Tuesday; Tuesday would have two runs: Long run and Easy run with strides (2); Tuesday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">overlap, one_per_sport, max_sessions, commute_days</code>.</span>
-    </li>
-    
-    <li>
-      <span class="leg-when num">Tue · Home 17:00</span>
-      <span><span class="badge">Not used</span> Endurance ride: Tuesday would have 4 things, the most is 3 <code class="rule">max_sessions</code>; Easy run with strides (1): Long run and Easy run with strides (1) overlap on Tuesday; Tuesday would have two runs: Long run and Easy run with strides (1); Tuesday would have 4 things, the most is 3 <code class="rule">overlap, one_per_sport, max_sessions</code>; Easy run with strides (2): Long run and Easy run with strides (2) overlap on Tuesday; Tuesday would have two runs: Long run and Easy run with strides (2); Tuesday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">overlap, one_per_sport, max_sessions, commute_days</code>.</span>
-    </li>
-    
-    <li>
-      <span class="leg-when num">Wed · To work 8:30</span>
-      <span><span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Used</span> Easy run with strides (1)</span>
+      <span><span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Used</span> Easy run with strides (2)</span>
       
     </li>
     
     <li>
-      <span class="leg-when num">Wed · Home 17:00</span>
+      <span class="leg-when num">Mon · Home 17:00</span>
+      <span><span class="badge">Not used</span> Endurance ride: allowed, but +2 against the week as planned (a third thing in one day +2) <code class="rule">third_session</code>; Easy run with strides (1): Easy run with strides (1) and Endurance swim overlap on Monday; Monday would have two runs: Easy run with strides (2) and Easy run with strides (1); 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">overlap, one_per_sport, commute_days</code>; Easy run with strides (2): allowed, but +0 against the week as planned (no change) <code class="rule">cost</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
+    </li>
+    
+    <li>
+      <span class="leg-when num">Tue · To work 8:30</span>
+      <span><span class="badge">Not used</span> Endurance ride: Long ride and Endurance ride overlap on Tuesday; Tuesday would have two rides: Long ride and Endurance ride; Tuesday would have 4 things, the most is 3 <code class="rule">overlap, one_per_sport, max_sessions</code>; Easy run with strides (1): Long ride and Easy run with strides (1) overlap on Tuesday; Tuesday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">overlap, max_sessions, commute_days</code>; Easy run with strides (2): Long ride and Easy run with strides (2) overlap on Tuesday; Tuesday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
+    </li>
+    
+    <li>
+      <span class="leg-when num">Tue · Home 17:00</span>
+      <span><span class="badge">Not used</span> Endurance ride: Long ride and Endurance ride overlap on Tuesday; Tuesday would have two rides: Long ride and Endurance ride; Tuesday would have 4 things, the most is 3 <code class="rule">overlap, one_per_sport, max_sessions</code>; Easy run with strides (1): Long ride and Easy run with strides (1) overlap on Tuesday; Tuesday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">overlap, max_sessions, commute_days</code>; Easy run with strides (2): Long ride and Easy run with strides (2) overlap on Tuesday; Tuesday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
+    </li>
+    
+    <li>
+      <span class="leg-when num">Wed · To work 8:30</span>
       <span><span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Used</span> Endurance ride</span>
       
     </li>
     
     <li>
+      <span class="leg-when num">Wed · Home 17:00</span>
+      <span><span class="badge">Not used</span> Endurance ride: allowed, but +0 against the week as planned (no change) <code class="rule">cost</code>; Easy run with strides (1): Easy run with strides (1) and Technique and drills overlap on Wednesday; 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">overlap, commute_days</code>; Easy run with strides (2): allowed, but +2 against the week as planned (a third thing in one day +2) <code class="rule">third_session</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
+    </li>
+    
+    <li>
       <span class="leg-when num">Thu · To work 8:30</span>
-      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (1): Easy run with strides (1) and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (2): Easy run with strides (2) and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">overlap, max_sessions, commute_days</code>.</span>
+      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Tempo or hills overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (1): Thursday would have two runs: Tempo or hills and Easy run with strides (1); Thursday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">one_per_sport, max_sessions, commute_days</code>; Easy run with strides (2): Thursday would have two runs: Tempo or hills and Easy run with strides (2); Thursday would have 4 things, the most is 3 <code class="rule">one_per_sport, max_sessions</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
     </li>
     
     <li>
       <span class="leg-when num">Thu · Home 17:00</span>
-      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (1): Easy run with strides (1) and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (2): Easy run with strides (2) and Threshold intervals (CSS) overlap on Thursday; Thursday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (1), Easy run with strides (2) <code class="rule">overlap, max_sessions, commute_days</code>.</span>
+      <span><span class="badge">Not used</span> Endurance ride: Endurance ride and Tempo or hills overlap on Thursday; Thursday would have 4 things, the most is 3 <code class="rule">overlap, max_sessions</code>; Easy run with strides (1): Thursday would have two runs: Tempo or hills and Easy run with strides (1); Thursday would have 4 things, the most is 3; 3 commute days, the most is 2: Endurance ride, Easy run with strides (2), Easy run with strides (1) <code class="rule">one_per_sport, max_sessions, commute_days</code>; Easy run with strides (2): Thursday would have two runs: Tempo or hills and Easy run with strides (2); Thursday would have 4 things, the most is 3 <code class="rule">one_per_sport, max_sessions</code>; The week already has 2 commute days, the most (2) <code class="rule">commute_days</code>.</span>
     </li>
     
   </ul>
@@ -1598,7 +1674,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 <section class="card" aria-labelledby="weights-h">
   <div class="card-head"><h2 id="weights-h">Soft-rule weights</h2><span class="muted small"><a href="/settings#rules">Change in Settings</a></span></div>
   <ul class="weights">
-    <li><span>A key session the day after a hard activity <code class="rule">key_after_game</code></span><span class="num">4</span></li><li><span>Hard days back to back <code class="rule">hard_back_to_back</code></span><span class="num">5</span></li><li><span>A hard session on the long-session day <code class="rule">hard_with_long</code></span><span class="num">4</span></li><li><span>Strength on an easy day <code class="rule">strength_on_easy_day</code></span><span class="num">3</span></li><li><span>A long session on a weekday <code class="rule">long_on_weekday</code></span><span class="num">3</span></li><li><span>A third thing in one day <code class="rule">third_session</code></span><span class="num">2</span></li><li><span>A session shortened <code class="rule">shortened</code></span><span class="num">3</span></li><li><span>Indoors rather than outdoors <code class="rule">indoor</code></span><span class="num">1</span></li><li><span>The long run indoors <code class="rule">long_run_indoor</code></span><span class="num">2</span></li><li><span>Moved from where the last plan had it <code class="rule">moved</code></span><span class="num">1</span></li><li><span>On the commute (frees a window) <code class="rule">commute_bonus</code></span><span class="num">3</span></li><li><span>A test not on fresh legs <code class="rule">test_not_fresh</code></span><span class="num">12</span></li><li><span>A test on a full day <code class="rule">test_day_full</code></span><span class="num">6</span></li><li><span>Strength switched to other muscles for a test <code class="rule">test_day_switch</code></span><span class="num">4</span></li><li><span>A key session after leg strength the same day <code class="rule">key_after_strength</code></span><span class="num">4</span></li><li><span>Outdoors in the dark <code class="rule">outdoors_after_dark</code></span><span class="num">0</span></li><li><span>Fast running outdoors in the dark <code class="rule">fast_run_after_dark</code></span><span class="num">30</span></li><li><span>A long session starting at noon or later <code class="rule">long_late</code></span><span class="num">2</span></li><li><span>A long session after strength the same day <code class="rule">long_after_strength</code></span><span class="num">3</span></li><li><span>A hard session on a hard other activity's day <code class="rule">hard_on_activity_day</code></span><span class="num">10</span></li><li><span>Rain in an hour outdoors <code class="rule">rain_penalty</code></span><span class="num">3</span></li><li><span>Storm in an hour outdoors <code class="rule">storm_penalty</code></span><span class="num">5</span></li><li><span>Snow in an hour outdoors <code class="rule">snow_penalty</code></span><span class="num">6</span></li><li><span>Freezing rain in an hour outdoors <code class="rule">freezing_rain_penalty</code></span><span class="num">8</span></li><li><span>Heat in an hour outdoors <code class="rule">heat_penalty</code></span><span class="num">5</span></li><li><span>Dropped from the week (above any place, and its priority) <code class="rule">drop</code></span><span class="num">1000</span></li><li><span>Not where you put it in the draft <code class="rule">drag_pin</code></span><span class="num">150</span></li><li><span>Its version for a day away <code class="rule">swap_cost</code></span><span class="num">4</span></li><li><span>Race week: race pace too close to the race, or the openers not the day before <code class="rule">race_week_cost</code></span><span class="num">3</span></li><li><span>At the gym or track rather than at home <code class="rule">away_from_home</code></span><span class="num">1</span></li><li><span>Test weather <code class="rule">test_weather</code></span><span class="num">2</span></li><li><span>Commute slack <code class="rule">commute_slack</code></span><span class="num">10</span></li>
+    <li><span>A key session the day after a hard activity <code class="rule">key_after_game</code></span><span class="num">4</span></li><li><span>Hard days back to back <code class="rule">hard_back_to_back</code></span><span class="num">5</span></li><li><span>A hard session on the long-session day <code class="rule">hard_with_long</code></span><span class="num">4</span></li><li><span>Strength on an easy day <code class="rule">strength_on_easy_day</code></span><span class="num">3</span></li><li><span>A long session on a weekday <code class="rule">long_on_weekday</code></span><span class="num">3</span></li><li><span>A third thing in one day <code class="rule">third_session</code></span><span class="num">2</span></li><li><span>A session shortened <code class="rule">shortened</code></span><span class="num">3</span></li><li><span>Indoors rather than outdoors <code class="rule">indoor</code></span><span class="num">1</span></li><li><span>The long run indoors <code class="rule">long_run_indoor</code></span><span class="num">2</span></li><li><span>Moved from where the last plan had it <code class="rule">moved</code></span><span class="num">1</span></li><li><span>On the commute (frees a window) <code class="rule">commute_bonus</code></span><span class="num">3</span></li><li><span>A test not on fresh legs <code class="rule">test_not_fresh</code></span><span class="num">12</span></li><li><span>A test on a full day <code class="rule">test_day_full</code></span><span class="num">6</span></li><li><span>Strength switched to other muscles for a test <code class="rule">test_day_switch</code></span><span class="num">4</span></li><li><span>A key session after leg strength the same day <code class="rule">key_after_strength</code></span><span class="num">4</span></li><li><span>Outdoors in the dark <code class="rule">outdoors_after_dark</code></span><span class="num">0</span></li><li><span>Fast running outdoors in the dark <code class="rule">fast_run_after_dark</code></span><span class="num">30</span></li><li><span>A long session starting at noon or later <code class="rule">long_late</code></span><span class="num">2</span></li><li><span>A long session after upper-body strength the same day <code class="rule">long_after_strength</code></span><span class="num">3</span></li><li><span>Tired legs: leg strength or a leg-loading activity earlier the same day or the day before <code class="rule">tired_legs</code></span><span class="num">12</span></li><li><span>A hard session on a hard other activity's day <code class="rule">hard_on_activity_day</code></span><span class="num">10</span></li><li><span>Rain in an hour outdoors <code class="rule">rain_penalty</code></span><span class="num">3</span></li><li><span>Storm in an hour outdoors <code class="rule">storm_penalty</code></span><span class="num">5</span></li><li><span>Snow in an hour outdoors <code class="rule">snow_penalty</code></span><span class="num">6</span></li><li><span>Freezing rain in an hour outdoors <code class="rule">freezing_rain_penalty</code></span><span class="num">8</span></li><li><span>Heat in an hour outdoors <code class="rule">heat_penalty</code></span><span class="num">5</span></li><li><span>Dropped from the week (above any place, and its priority) <code class="rule">drop</code></span><span class="num">1000</span></li><li><span>Not where you put it in the draft <code class="rule">drag_pin</code></span><span class="num">150</span></li><li><span>Its version for a day away <code class="rule">swap_cost</code></span><span class="num">4</span></li><li><span>Race week: race pace too close to the race, or the openers not the day before <code class="rule">race_week_cost</code></span><span class="num">3</span></li><li><span>At the gym or track rather than at home <code class="rule">away_from_home</code></span><span class="num">1</span></li><li><span>Test weather <code class="rule">test_weather</code></span><span class="num">2</span></li><li><span>Commute slack <code class="rule">commute_slack</code></span><span class="num">10</span></li>
   </ul>
 </section>
 </div>
@@ -1721,8 +1797,8 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 
 
 
-<div class="banner banner-info drag-hint" hidden=""><i class="i i-move" aria-hidden="true"></i><div class="banner-body"><strong>Moving <span class="drag-name"></span></strong><span>Drop it in a window, before or after what is there. The app re-plans the rest of the week around it in a draft under this week; this week stays as it is. Esc cancels.</span></div></div>
-<form id="drop-form" method="post" action="/week/2027-02-22/draft/move" hidden=""><input type="hidden" name="key"><input type="hidden" name="day"><input type="hidden" name="window"><input type="hidden" name="position"></form>
+<div class="banner banner-info drag-hint" hidden=""><i class="i i-move" aria-hidden="true"></i><div class="banner-body"><strong>Moving <span class="drag-name"></span></strong><span>Drop it at a time, in 15-minute steps: the guide in each window says when it would be, or why not then. The app re-plans the rest of the week around it in a draft under this week; this week stays as it is. Esc cancels.</span></div></div>
+<form id="drop-form" method="post" action="/week/2027-02-22/draft/move" hidden=""><input type="hidden" name="key"><input type="hidden" name="day"><input type="hidden" name="window"><input type="hidden" name="position"><input type="hidden" name="start"></form>
 
 
 
@@ -1850,7 +1926,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
           
           <div class="card-slot">
           
-          <a class="mini s-run is-changed" href="/session/2027-02-22/run-3" data-needs="run_outdoors" draggable="true" data-move="s:run-3">
+          <a class="mini s-run is-changed" href="/session/2027-02-22/run-3" data-needs="run_outdoors" draggable="false" data-move="s:run-3" data-at="435">
             <span class="when">7:15</span>
             <span class="t">Easy run with strides</span>
             
@@ -1883,7 +1959,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
           
           <div class="card-slot">
           
-          <a class="mini s-strength" href="/session/2027-02-22/strength-2" data-needs="gym" draggable="true" data-move="s:strength-2">
+          <a class="mini s-strength" href="/session/2027-02-22/strength-2" data-needs="gym" draggable="false" data-move="s:strength-2" data-at="360">
             <span class="when">6:00</span>
             <span class="t">Strength: full body</span>
             
@@ -1916,7 +1992,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
           
           <div class="card-slot">
           
-          <a class="mini s-swim is-hard" href="/session/2027-02-22/swim-3" data-needs="pool" draggable="true" data-move="s:swim-3">
+          <a class="mini s-swim is-hard" href="/session/2027-02-22/swim-3" data-needs="pool" draggable="false" data-move="s:swim-3" data-at="360">
             <span class="when">6:00</span>
             <span class="t">Threshold swim (CSS)</span>
             
@@ -1950,7 +2026,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
           
           <div class="card-slot">
           
-          <a class="mini s-run is-hard is-changed" href="/session/2027-02-22/run-2" data-needs="treadmill" draggable="true" data-move="s:run-2">
+          <a class="mini s-run is-hard is-changed" href="/session/2027-02-22/run-2" data-needs="treadmill" draggable="false" data-move="s:run-2" data-at="360">
             <span class="when">6:00</span>
             <span class="t">Hill repeats</span>
             
@@ -1984,7 +2060,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
           
           <div class="card-slot">
           
-          <a class="mini s-bike" href="/session/2027-02-22/bike-1" data-needs="indoor_bike" draggable="true" data-move="s:bike-1">
+          <a class="mini s-bike" href="/session/2027-02-22/bike-1" data-needs="indoor_bike" draggable="false" data-move="s:bike-1" data-at="480">
             <span class="when">8:00</span>
             <span class="t">Long ride</span>
             
@@ -2018,7 +2094,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
           
           <div class="card-slot">
           
-          <a class="mini s-run" href="/session/2027-02-22/run-1" data-needs="run_outdoors" draggable="true" data-move="s:run-1">
+          <a class="mini s-run" href="/session/2027-02-22/run-1" data-needs="run_outdoors" draggable="false" data-move="s:run-1" data-at="480">
             <span class="when">8:00</span>
             <span class="t">Long run</span>
             
@@ -2044,7 +2120,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
           
           <div class="card-slot">
           
-          <a class="mini s-strength" href="/session/2027-02-22/strength-3" data-needs="gym" draggable="true" data-move="s:strength-3">
+          <a class="mini s-strength" href="/session/2027-02-22/strength-3" data-needs="gym" draggable="false" data-move="s:strength-3" data-at="600">
             <span class="when">10:00</span>
             <span class="t">Strength: full body</span>
             
@@ -2140,7 +2216,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
         
           
           <div class="card-slot">
-          <div class="mini fixed fixed-activity event is-hard" draggable="true" data-move="a:hockey-game@1@19:30">
+          <div class="mini fixed fixed-activity event is-hard" draggable="false" data-move="a:hockey-game@1@19:30" data-at="1170">
             <span class="when">19:30–21:00</span>
             <span class="t">Hockey game</span>
             
@@ -2170,7 +2246,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
           
           <div class="card-slot">
           
-          <a class="mini s-bike is-hard" href="/session/2027-02-22/bike-2" data-needs="indoor_bike" draggable="true" data-move="s:bike-2">
+          <a class="mini s-bike is-hard" href="/session/2027-02-22/bike-2" data-needs="indoor_bike" draggable="false" data-move="s:bike-2" data-at="1080">
             <span class="when">18:00</span>
             <span class="t">Sweet-spot intervals</span>
             
@@ -2208,7 +2284,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
           
           <div class="card-slot">
           
-          <a class="mini s-bike" href="/session/2027-02-22/bike-3" data-needs="indoor_bike" draggable="true" data-move="s:bike-3">
+          <a class="mini s-bike" href="/session/2027-02-22/bike-3" data-needs="indoor_bike" draggable="false" data-move="s:bike-3" data-at="1155">
             <span class="when">19:15</span>
             <span class="t">Cadence and recovery</span>
             

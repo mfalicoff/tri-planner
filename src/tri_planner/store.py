@@ -354,6 +354,11 @@ class LockedConnection:
             self.lock.release()
 
 
+# The one-time clean-up of keeps saved before #175 (`Store._clean_keeps`): done, and the weeks still to re-plan.
+KEEPS_CLEANED_ONCE = "keeps_cleaned"
+KEEPS_CLEANED = "keeps_cleaned_weeks"
+
+
 class Store:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
@@ -371,6 +376,28 @@ class Store:
                     self.db.execute(f"alter table {table} add column {column} {definition}")
         self._migrate_windows()
         self._fill_offsets()
+        self._clean_keeps()
+
+    def _clean_keeps(self) -> None:
+        """Keeps saved before #175, when an Undo of a draft kept every session it had moved, come off once: only the
+        athlete's own stay (`WeekEdits.clean_keeps`, MAZ-474). The weeks it changed are re-planned when next shown
+        (`service.ensure_solved`), from `KEEPS_CLEANED`."""
+        if self.state(KEEPS_CLEANED_ONCE) is not None:
+            return
+        changed = []
+        for week_start, text in self.db.execute("select week_start, json from week_edits").fetchall():
+            edits = WeekEdits.model_validate_json(text)
+            if edits.clean_keeps():
+                self.save_edits(date.fromisoformat(week_start), edits)
+                changed.append(week_start)
+        if changed:
+            self.set_state(KEEPS_CLEANED, json.dumps(changed))
+        self.set_state(KEEPS_CLEANED_ONCE, "1")
+
+    def keeps_cleaned(self) -> list[date]:
+        """The weeks whose old keeps came off and that weren't re-planned since (`_clean_keeps`)."""
+        raw = self.state(KEEPS_CLEANED)
+        return [date.fromisoformat(d) for d in json.loads(raw)] if raw else []
 
     def _fill_offsets(self) -> None:
         """Activities saved before each kept its own clock get Settings' zone of now, once: from then on, changing

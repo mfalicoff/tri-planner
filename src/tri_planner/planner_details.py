@@ -42,9 +42,11 @@ from .scheduler import (
     commute_eligible,
     commute_misfit,
     day_light,
+    leg_lift,
     leg_test,
     minute_of,
     swim_test,
+    tired_target,
     tires_legs,
 )
 from .settings import (
@@ -90,7 +92,8 @@ RULE_WORDS = {
     "outdoors_after_dark": "outdoors in the dark",
     "fast_run_after_dark": "fast running outdoors in the dark",
     "long_late": "a long session starting at noon or later",
-    "long_after_strength": "a long session after strength the same day",
+    "long_after_strength": "a long session after upper-body strength the same day",
+    "tired_legs": "tired legs: leg strength or a leg-loading activity earlier the same day or the day before",
     "weather": "outdoors in the forecast's bad weather",
     "commute_weather": "commute legs in the forecast's bad weather",
     "away_from_home": "at the gym or track rather than at home",
@@ -124,13 +127,10 @@ HARD_WORDS = {
     "max_sessions": "the most sessions in a day",
     "retried_long": "a made-up hard session never goes on the long-session day",
     "strength_apart": "no muscle group strength two days running",
-    "legs_before_test": "no leg strength the day before a bike or run test",
     "runs_apart": "while running is limited, a rest day between runs",
-    "legs_before_long": "no leg strength the day before a long session",
-    "long_after_legs": "no long session the day after a day that loads the legs",
     "rehearsal": "nothing hard or long the day before the race rehearsal",
     "long_run_longest": "the long run is the week's longest run",
-    "test_first": "a test goes before leg strength or a long session the same day",
+    "test_first": "a test goes before a long session the same day, and a swim test before leg strength",
     "test_day_strength": "strength on a test's day spares the muscles the test needs",
     "switch_needs_test": "a switched strength session only goes next to a test",
     "commute_days": "the most commute days a week",
@@ -293,6 +293,8 @@ class _Evaluator:
             self.fixed_by_day[f.day].append(f)
         self.taken = {day: _union(self.fixed_spans[day]) for day in range(7)}
         self.fixed_place = set(req.locked) | set(req.kept)
+        # Sessions already done: soft costs between two of them are fixed, and not counted. A kept session pays.
+        self.done = set(req.locked)
         self.sessions = {s.id: s for s in req.sessions}
         self.commute = req.the_commute(settings)
         self.locked_legs = sum(1 for o in options if o.legs and o.session.id in req.locked)
@@ -358,6 +360,9 @@ class _Evaluator:
         for day in sorted(near):
             if day < 6 and (day in days or day + 1 in days):
                 self._pair(v, by_day, day, on, names, label)
+        for day in sorted(near):
+            if day in days or day - 1 in days:
+                self._tired(v, chosen, by_day, day, label)
         self._week(v, chosen, by_day, on, names, label, days)
         return v
 
@@ -541,13 +546,15 @@ class _Evaluator:
             sj = opts[j].session
             for i in tired:
                 si = opts[i].session
-                if si.id == sj.id or (si.id in self.fixed_place and sj.id in self.fixed_place):
-                    continue
-                if chosen[j] < chosen[i]:
+                if si.id == sj.id or chosen[j] < chosen[i]:
                     continue
                 if sj.test:
+                    if leg_test(sj) and leg_lift(si):
+                        continue  # tired legs (`_tired`)
+                    if si.id in self.fixed_place and sj.id in self.fixed_place:
+                        continue
                     v.breaches.append(Breach("test_first", f"{label(i)} would come before {label(j)}", names((i, j))))
-                elif si.sport is Sport.STRENGTH and key_after is None:
+                elif si.sport is Sport.STRENGTH and key_after is None and not {si.id, sj.id} <= self.done:
                     key_after = (i, j)
         if key_after is not None:
             i, j = key_after
@@ -564,7 +571,7 @@ class _Evaluator:
                 si = oi.session
                 if si.id == oj.session.id or not sch.before_test(si):
                     continue
-                if si.id in self.fixed_place and oj.session.id in self.fixed_place:
+                if si.id in self.done and oj.session.id in self.done:
                     continue
                 if tires_legs(si) and oi.minutes:
                     continue
@@ -591,11 +598,11 @@ class _Evaluator:
             v.terms.append(
                 Term("test_day_full", p.test_day_full, names(tests), f"{name} has {count} things with the test", day)
             )
-        # A long session after strength the same day (`scheduler._long_first`).
+        # A long session after upper-body strength the same day (`scheduler._long_first`).
         late = None
         for j in [i for i in longs if opts[i].minutes]:
-            for i in [i for i in lifts if opts[i].minutes]:
-                if opts[i].session.id in self.fixed_place and opts[j].session.id in self.fixed_place:
+            for i in [i for i in lifts if opts[i].minutes and not opts[i].session.legs]:
+                if opts[i].session.id in self.done and opts[j].session.id in self.done:
                     continue
                 if chosen[j] >= chosen[i] and late is None:
                     late = (i, j)
@@ -643,9 +650,6 @@ class _Evaluator:
             same = [i for i in idx if opts[i].session.muscles & self.before.muscles]
             if self.before.strength and req.first_open_day == 0 and same:
                 v.breaches.append(Breach("strength_apart", "strength on Sunday worked the same muscles", names(same)))
-            open_long = [i for i in longs if opts[i].session.id not in req.locked]
-            if self.before.legs and open_long:
-                v.breaches.append(Breach("long_after_legs", "last Sunday loaded the legs", names(open_long)))
             if self.before.hard and self._hard_day(by_day, 0):
                 v.terms.append(
                     Term("hard_back_to_back", p.hard_back_to_back, names(hard), "last Sunday was hard too", 0)
@@ -668,6 +672,18 @@ class _Evaluator:
             for i in by_day.get(day, [])
         )
 
+    def _hard_run(self, by_day, day: int) -> str:
+        """Hard days back to back in words: "Monday and Tuesday both hard", or the whole run when it is longer
+        (MAZ-474): "Monday to Thursday, 4 hard days in a row"."""
+        first, last = day, day + 1
+        while first > 0 and self._hard_day(by_day, first - 1):
+            first -= 1
+        while last < 6 and self._hard_day(by_day, last + 1):
+            last += 1
+        if last - first < 2:
+            return f"{DAY_FULL[day]} and {DAY_FULL[day + 1]} both hard"
+        return f"{DAY_FULL[first]} to {DAY_FULL[last]}, {last - first + 1} hard days in a row"
+
     def _pair(self, v: Verdict, by_day, day: int, on, names, label) -> None:
         """The rules between ``day`` and the next."""
         opts, p, req = self.options, self.p, self.req
@@ -686,15 +702,6 @@ class _Evaluator:
                     )
                 )
                 break
-        # Leg strength never the day before a bike or run test.
-        legs = on(
-            day, lambda o: o.session.sport is Sport.STRENGTH and o.session.legs and o.session.id not in req.locked
-        )
-        tests = on(day + 1, lambda o: leg_test(o.session) and o.session.id not in req.locked)
-        if legs and tests:
-            v.breaches.append(
-                Breach("legs_before_test", f"{label(legs[0])} on {a}, {label(tests[0])} on {b}", names(legs + tests))
-            )
         if req.runs_apart:
             runs_a = on(day, lambda o: Sport.RUN in _uses(o.session))
             runs_b = on(day + 1, lambda o: Sport.RUN in _uses(o.session))
@@ -709,30 +716,13 @@ class _Evaluator:
                         )
                     )
                     break
-        legs_a = on(day, lambda o: o.session.sport is Sport.STRENGTH and o.session.legs)
-        long_b = on(day + 1, lambda o: o.session.long)
-        if legs_a and long_b:
-            v.breaches.append(
-                Breach(
-                    "legs_before_long", f"{label(legs_a[0])} on {a}, {label(long_b[0])} on {b}", names(legs_a + long_b)
-                )
-            )
-        fixed_b = self.fixed_by_day[day + 1]
-        if any(f.long for f in fixed_b):
-            open_legs = [i for i in legs_a if opts[i].session.id not in req.locked]
-            if open_legs:
-                f = next(f for f in fixed_b if f.long)
-                v.breaches.append(Breach("legs_before_long", f"{f.label} on {b} is the long session", names(open_legs)))
         if self._hard_day(by_day, day) and self._hard_day(by_day, day + 1):
             hard = on(day, lambda o: o.session.endurance and o.session.hard)
             hard += on(day + 1, lambda o: o.session.endurance and o.session.hard)
-            v.terms.append(Term("hard_back_to_back", p.hard_back_to_back, names(hard), f"{a} and {b} both hard", day))
+            v.terms.append(
+                Term("hard_back_to_back", p.hard_back_to_back, names(hard), self._hard_run(by_day, day), day)
+            )
         fixed_a = self.fixed_by_day[day]
-        if any(f.legs for f in fixed_a):
-            open_long = [i for i in on(day + 1, lambda o: o.session.long) if opts[i].session.id not in req.locked]
-            if open_long:
-                f = next(f for f in fixed_a if f.legs)
-                v.breaches.append(Breach("long_after_legs", f"{f.label} on {a} loads the legs", names(open_long)))
         if any(f.hard_activity for f in fixed_a):
             f = next(f for f in fixed_a if f.hard_activity)
             for i in on(day + 1, lambda o: o.session.key):
@@ -750,10 +740,7 @@ class _Evaluator:
         # Tests the day after what tires their muscles.
         tests_b = on(day + 1, lambda o: leg_test(o.session))
         if tests_b:
-            for pred, what in (
-                (lambda o: o.session.sport is Sport.STRENGTH and o.session.legs, "leg strength"),
-                (lambda o: o.session.long, "a long session"),
-            ):
+            for pred, what in ((lambda o: o.session.long, "a long session"),):
                 if before := on(day, pred):
                     v.terms.append(
                         Term(
@@ -776,6 +763,59 @@ class _Evaluator:
                     day + 1,
                 )
             )
+
+    def _tired(self, v: Verdict, chosen, by_day, day: int, label) -> None:
+        """Tired legs (`scheduler._tired_legs`): one cost on ``day`` when its long session or bike or run test follows
+        leg strength or a leg-loading activity, earlier the same day or the day before, said the same either way."""
+        opts, done, name = self.options, self.done, DAY_FULL[day]
+        idx = by_day.get(day, [])
+        prev = by_day.get(day - 1, []) if day else []
+        lifts = [i for i in idx if leg_lift(opts[i].session)]
+        lifts_before = [i for i in prev if leg_lift(opts[i].session)]
+        loads = [f for f in self.fixed_by_day[day] if f.legs]
+        loads_before = [f for f in self.fixed_by_day[day - 1] if f.legs] if day else []
+        found: tuple[tuple[str, ...], str] | None = None
+        for j in [i for i in idx if tired_target(opts[i].session)]:
+            sj = opts[j].session
+            for i in lifts_before:
+                if not {sj.id, opts[i].session.id} <= done:
+                    found = found or (
+                        (opts[i].session.id, sj.id),
+                        f"{label(i)} on {DAY_FULL[day - 1]}, the day before {label(j)}",
+                    )
+            for i in lifts:
+                if {sj.id, opts[i].session.id} <= done or not (opts[i].minutes and opts[j].minutes):
+                    continue
+                if chosen[i] < chosen[j]:
+                    found = found or ((opts[i].session.id, sj.id), f"{label(i)} earlier on {name}, before {label(j)}")
+            if not sj.long or sj.id in done:
+                continue
+            if loads_before:
+                f = loads_before[0]
+                found = found or (
+                    (sj.id,),
+                    f"{f.label} on {DAY_FULL[day - 1]} loads the legs, the day before {label(j)}",
+                )
+            elif day == 0 and self.before.legs:
+                found = found or ((sj.id,), f"last Sunday loaded the legs, the day before {label(j)}")
+            for f in loads:
+                if opts[j].minutes and chosen[j] > minute_of(f.start):
+                    found = found or ((sj.id,), f"{f.label} earlier on {name} loads the legs, before {label(j)}")
+        for f in (f for f in self.fixed_by_day[day] if f.long):
+            for i in lifts_before:
+                if opts[i].session.id not in done:
+                    found = found or (
+                        (opts[i].session.id,),
+                        f"{label(i)} on {DAY_FULL[day - 1]}, the day before {f.label}, the long session",
+                    )
+            for i in lifts:
+                if opts[i].session.id not in done and opts[i].minutes and chosen[i] < minute_of(f.start):
+                    found = found or (
+                        (opts[i].session.id,),
+                        f"{label(i)} earlier on {name}, before {f.label}, the long session",
+                    )
+        if found is not None:
+            v.terms.append(Term("tired_legs", self.p.tired_legs, found[0], found[1], day))
 
     def _week(self, v: Verdict, chosen, by_day, on, names, label, days) -> None:
         opts = self.options
