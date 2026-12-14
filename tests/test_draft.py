@@ -7,11 +7,12 @@ from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from ortools.sat.python import cp_model
 from rules import assert_hard_rules
 from signin import sign_in
 
 from tri_planner import draft as drafts
-from tri_planner import send_workouts
+from tri_planner import scheduler, send_workouts
 from tri_planner.app import create_app, move_panel
 from tri_planner.daylight import dark
 from tri_planner.plan import Sport, season
@@ -745,14 +746,12 @@ def test_move_says_what_a_rule_across_days_costs_and_the_draft_names_the_rule(st
     assert "a long session doesn't follow leg strength" in row["why"]
 
 
-def apply_one(store, week, prefix, avoid=(), not_on=()):
-    """Move the first session with ``prefix`` (none in ``avoid``) to another day (none in ``not_on``) in a draft and
-    apply it."""
+def apply_one(store, week, prefix, avoid=()):
+    """Move the first session with ``prefix`` (none in ``avoid``) to another day in a draft and apply it."""
     for key in drafts.movable_now(store, week, TODAY)[1]:
         if not key.startswith(prefix) or key in avoid:
             continue
         _, found = ok_targets(store, week, key)
-        found = [t for t in found if t.day not in not_on]
         if found:
             t = found[-1]
             drafts.move(store, week, TODAY, key, t.day, t.window.name, t.slots[0].position)
@@ -766,13 +765,11 @@ def test_undo_of_one_applied_draft_leaves_the_ones_applied_after_it(store, week)
     first = apply_one(store, week, "s:run")
     # A second draft that doesn't need the first's moves. Which ones do depends on which of the equally good weeks
     # the solver returned, so the sessions are tried in turn: where Undo of the first is refused (the later draft
-    # needs its room) nothing changed, and that second draft is taken back before the next is tried. None goes to the
-    # day the first left: two runs can't share a day, and Undo should then be refused too, which this test isn't
-    # about.
+    # needs its room) nothing changed, and that second draft is taken back before the next is tried.
     tried: set[str] = {f"s:{first}"}
     while True:
         pre = store.schedule(week.start)
-        second = apply_one(store, week, "s:", avoid=tried, not_on={placed(before, first).day})
+        second = apply_one(store, week, "s:", avoid=tried)
         tried.add(f"s:{second}")
         edits = store.edits(week.start)
         later = edits.kept(second)
@@ -820,6 +817,113 @@ def test_undo_of_a_draft_a_later_one_needs_is_refused_with_the_reason(store, wee
     with pytest.raises(ValueError, match="Undo the later draft first"):
         drafts.undo_apply(store, week, TODAY, 0)
     # Nothing changed.
+    assert store.edits(week.start) == edits_before
+    assert store.schedule(week.start).placements == shown.placements
+
+
+def placed_ids(schedule) -> set[str]:
+    return {p.session.id for p in schedule.placements}
+
+
+class _OneWorker(cp_model.CpSolver):
+    """The solver on one worker with a fixed seed: of the equally good weeks, the same one every run."""
+
+    def solve(self, model, *args, **kwargs):
+        self.parameters.num_workers = 1
+        self.parameters.random_seed = 1
+        self.parameters.max_time_in_seconds = 120
+        return super().solve(model, *args, **kwargs)
+
+
+def test_undo_of_a_draft_whose_room_a_later_one_took_is_refused_and_names_that_draft(tmp_path, monkeypatch):
+    """A moves a run off its day; B puts another run in another window that day (one run a day). Undo of A would put
+    A's run back where it was, beside B's, so the re-plan would drop one: Undo is refused, saying which draft to undo
+    first, and nothing changes. (B in A's run's own place isn't this case: Undo then lets the run go elsewhere.) Some
+    of the equally good weeks have no such pair of runs, so the solver returns the same week every run."""
+    monkeypatch.setattr(scheduler.cp_model, "CpSolver", _OneWorker)
+    store = Store(tmp_path / "undo.db")
+    store.save_settings(Settings())
+    store.mark_set_up()
+    week = week_of(store.settings(), TODAY)
+    week_schedule(store, week, week.start)
+    first_open = (TODAY - week.start).days
+    movable = drafts.movable_now(store, week, TODAY)[1]
+    runs = [
+        p
+        for p in store.schedule(week.start).placements
+        if p.session.sport is Sport.RUN and p.day > first_open and f"s:{p.session.id}" in movable
+    ]
+    for x in runs:
+        _, away = ok_targets(store, week, f"s:{x.session.id}")
+        if not away:
+            continue
+        t = away[-1]
+        drafts.move(store, week, TODAY, f"s:{x.session.id}", t.day, t.window.name, t.slots[0].position)
+        drafts.apply(store, week, TODAY)
+        onto = None
+        movable = drafts.movable_now(store, week, TODAY)[1]
+        for y in store.schedule(week.start).placements:
+            if y.session.sport is not Sport.RUN or y.session.id == x.session.id or y.day in (x.day, t.day):
+                continue
+            if f"s:{y.session.id}" not in movable:
+                continue
+            _, found = ok_targets(store, week, f"s:{y.session.id}")
+            onto = next((u for u in found if u.day == x.day and u.window.name != x.window), None)
+            if onto is not None:
+                break
+        if onto is not None:
+            break
+        drafts.undo_apply(store, week, TODAY, 0)  # no other run can go to x's day: try the next run
+    else:
+        pytest.fail("no run's day could take another run once it moved off")
+    drafts.move(store, week, TODAY, f"s:{y.session.id}", x.day, onto.window.name, onto.slots[0].position)
+    drafts.apply(store, week, TODAY)
+    edits = store.edits(week.start)
+    shown = store.schedule(week.start)
+    later_row = drafts.applied_rows(store.settings(), edits, shown)[1]["what"].removeprefix("You applied a draft: ")
+    with pytest.raises(ValueError) as refused:
+        drafts.undo_apply(store, week, TODAY, 0)
+    message = str(refused.value)
+    assert message.endswith("Undo the later draft first.")
+    # Either the run would be dropped or the later draft's run would lose its place (which one is the solver's tie):
+    # both name the later draft by its moves.
+    assert f"raft you applied after this one ({later_row})" in message
+    # Nothing changed, and no session was dropped.
+    assert store.edits(week.start) == edits
+    assert store.schedule(week.start).placements == shown.placements
+    # Undo of the later draft first, then of this one, works.
+    drafts.undo_apply(store, week, TODAY, 1)
+    drafts.undo_apply(store, week, TODAY, 0)
+    assert store.edits(week.start).applied == []
+    assert x.session.id in placed_ids(store.schedule(week.start))
+    store.close()
+
+
+def test_undo_drops_nothing_when_no_later_draft_took_the_room(store, week):
+    before = placed_ids(store.schedule(week.start))
+    apply_one(store, week, "s:run")
+    after = drafts.undo_apply(store, week, TODAY, 0)
+    assert store.edits(week.start).applied == []
+    assert placed_ids(after) >= before
+
+
+def test_undo_refused_for_a_session_it_would_drop_names_the_session(store, week, monkeypatch):
+    """Whatever drops it, Undo never drops the draft's own session silently: without a later draft to blame, it says
+    the session can't go back."""
+    first = apply_one(store, week, "s:run")
+    edits_before = store.edits(week.start)
+    shown = store.schedule(week.start)
+    real = drafts.plan
+
+    def without_first(*args, **kwargs):
+        schedule = real(*args, **kwargs)
+        schedule.placements = [p for p in schedule.placements if p.session.id != first]
+        return schedule
+
+    monkeypatch.setattr(drafts, "plan", without_first)
+    name = placed(shown, first).session.name
+    with pytest.raises(ValueError, match=f"Undo would drop {name[:1].lower() + name[1:]}: it can't go back"):
+        drafts.undo_apply(store, week, TODAY, 0)
     assert store.edits(week.start) == edits_before
     assert store.schedule(week.start).placements == shown.placements
 
