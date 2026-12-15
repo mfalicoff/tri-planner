@@ -438,7 +438,8 @@ a.session-title { color: inherit; text-decoration: none; }
 /* Number fields: typed, no spin buttons in any engine; a stepper is drawn where stepping helps */
 input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-.input.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: var(--text-sm); }
+/* Keys and tokens in the design system's own font: a system monospace font differs from machine to machine. */
+.input.mono { font-family: inherit; font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .select { appearance: none; padding-right: 36px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
 .input-group { display: flex; align-items: center; gap: var(--s2); }
 .input-group .unit { color: var(--muted); font-size: var(--text-sm); white-space: nowrap; }
