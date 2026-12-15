@@ -20,7 +20,7 @@
           <p class="opt-label">{{ label }}</p>
           <div class="opts">
             {% for o in group %}
-            {% set value = kind ~ (":" ~ loop.index0 if kind in ("move", "free") else "") %}
+            {% set value = kind ~ (":" ~ loop.index0 if kind in ("move", "free", "skip") else "") %}
             <label class="opt"><input type="radio" name="choice" value="{{ value }}"{% if ns.first %} checked{% endif %}>{% set ns.first = false %}<span class="body"><span class="t">{% if kind == "skip" %}<i class="i i-x" aria-hidden="true"></i> {% endif %}{{ o.label }}</span>{% if o.note %}<br><span class="m">{{ o.note }}</span>{% endif %}<span class="price {{ o.level }}"><i class="i i-{{ 'alert' if o.level == 'ask' else 'check' if o.level == 'none' else 'minus' if o.level == 'skip' else 'info' }}" aria-hidden="true"></i>{{ o.cost }}</span></span></label>
             {% endfor %}
           </div>

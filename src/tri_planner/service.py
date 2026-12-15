@@ -31,10 +31,10 @@ from .matching import (
     tri_minutes_by_week,
 )
 from .plan import Week, is_past, keep_finished_weeks, monday_of, race_type, recovery_weeks_after, season, week_for
-from .planner import ChangeKind, Choice, Keep, WeekEdits, plan_week, week_sessions, zone_now
+from .planner import ChangeKind, Choice, Keep, WeekEdits, occurrences_for, plan_week, week_sessions, zone_now
 from .readiness import Level, stored
 from .scheduler import FixedKind, Pin, Placement, Schedule
-from .settings import ActivityIntensity, PostRace, Settings, StartingVolume, parse_clock
+from .settings import ActivityIntensity, PostRace, Settings, StartingVolume, format_clock, parse_clock
 from .store import KEEPS_CLEANED, Activity, Store
 from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
 from .workouts import brick_run
@@ -880,11 +880,32 @@ def decision_of(schedule: Schedule | None, session: str) -> Decision | None:
     return None
 
 
-def _answer(edits: WeekEdits, schedule: Schedule, d: Decision, kind: str, index: int | None = None) -> None:
+def _answer(
+    edits: WeekEdits,
+    schedule: Schedule,
+    d: Decision,
+    kind: str,
+    index: int | None = None,
+    settings: Settings | None = None,
+) -> None:
     """Record one answer: keep it where it is, move it to the decision's option at ``index``, free the sessions kept
-    in place that leave it no room, or skip it this week."""
+    in place that leave it no room, or skip it this week. A skip at ``index`` other than the session's own skips what
+    tired its legs instead (MAZ-476): the leg strength, or the other activity this week."""
     sid = d.session
     earlier = edits.kept(sid)
+    if kind == "skip" and index is not None:
+        skips = [o for o in d.options if o.kind == "skip"]
+        if not 0 <= index < len(skips):
+            raise ValueError("no such choice")
+        o = skips[index]
+        if o.activity and settings is not None:
+            _skip_activity(edits, settings, d, o)
+            return
+        if o.session:
+            before = edits.kept(o.session)
+            edits.keep = [k for k in edits.keep if k.session != o.session]
+            edits.choices.append(Choice(session=o.session, action="skip", name=o.name, keep_before=before, cost=o.cost))
+            return
     if kind == "keep" and not d.dropped:
         p = next((p for p in schedule.placements if p.session.id == sid), None)
         if p is None:
@@ -922,6 +943,39 @@ def _answer(edits: WeekEdits, schedule: Schedule, d: Decision, kind: str, index:
     raise ValueError("no such choice")
 
 
+def _skip_activity(edits: WeekEdits, settings: Settings, d: Decision, o) -> None:
+    """Skip the other activity that tired the legs, this week only: its time comes off the week's activities."""
+    current = occurrences_for(settings, edits)
+    gone = next(
+        (
+            x
+            for x in current
+            if x.activity == o.activity and x.weekday == o.weekday and format_clock(x.start) == o.start
+        ),
+        None,
+    )
+    if gone is None:
+        raise ValueError("no such choice")
+    usual = edits.activities is None
+    edits.activities = [x for x in current if x is not gone]
+    edits.choices.append(
+        Choice(session=d.session, action="skip_activity", name=o.name, weekday=gone.weekday, start=gone.start,
+               activity=gone, usual_activities=usual, cost=o.cost)
+    )  # fmt: skip
+
+
+def _unskip_activity(edits: WeekEdits, settings: Settings, c: Choice) -> None:
+    """Undo of a skipped activity: its time back in the week (the usual week again if nothing else changed it)."""
+    if c.activity is None:
+        return
+    current = occurrences_for(settings, edits)
+    if not any(c.activity.same_time(x) for x in current):
+        current.append(c.activity)
+    current.sort(key=lambda x: (x.weekday, x.start))
+    usual = occurrences_for(settings, None)
+    edits.activities = None if c.usual_activities and current == usual else current
+
+
 def choose(
     store: Store,
     week: Week,
@@ -941,7 +995,7 @@ def choose(
     if d is None or schedule is None:
         raise ValueError("no such decision")
     edits = store.edits(week.start)
-    _answer(edits, schedule, d, kind, index)
+    _answer(edits, schedule, d, kind, index, store.settings())
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today, now)
 
@@ -976,5 +1030,7 @@ def undo_choice(store: Store, week: Week, index: int, today: date, now: datetime
         for k in c.freed:
             edits.keep_session(k)
         edits.choices[index:index] = c.restored
+    elif c.action == "skip_activity":
+        _unskip_activity(edits, store.settings(), c)
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today, now)

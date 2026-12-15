@@ -637,6 +637,7 @@ def create_app(
                 if actuals.session(p).linked
             }
             planner_details.mark_linked(details, linked)
+            planner_details.mark_skipped(details, store.edits(monday).choices)
         return week, schedule, details
 
     @app.get("/week/{monday}/details", response_class=HTMLResponse)

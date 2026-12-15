@@ -52,6 +52,8 @@ def choice_rows(edits: WeekEdits) -> list[dict]:
         elif c.action == "free":
             what = f"You freed what you had kept, to make room for {name}"
             why = c.cost
+        elif c.action == "skip_activity":
+            what, why = f"{day}you skipped {name} this week", "It stays in Settings for the weeks after."
         else:
             what, why = f"You skipped {name} this week", c.cost
         rows.append({"index": i, "what": what, "why": why, "icon": "user"})

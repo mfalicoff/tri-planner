@@ -270,7 +270,11 @@ class Choice(BaseModel):
     isn't asked about them again this week. Undo under "Changes the app made" takes it back.
 
     ``action`` rearrange is Week ⋯ → Let the planner rearrange this week (MAZ-474): every keep on a day still open came
-    off (``freed``), with the answers that kept or moved a session (``restored``), which its Undo puts back."""
+    off (``freed``), with the answers that kept or moved a session (``restored``), which its Undo puts back.
+
+    ``action`` skip_activity answers tired legs by skipping the other activity that tired them this week (MAZ-476):
+    ``activity`` is the time taken off the week's activities, which its Undo puts back; the activity stays in
+    Settings. ``session`` is the session the decision was about."""
 
     session: str
     action: str
@@ -284,6 +288,9 @@ class Choice(BaseModel):
     freed: list[Keep] = Field(default_factory=list)
     # rearrange: the answers that kept or moved a session, taken back with their keeps, for Undo.
     restored: list[Choice] = Field(default_factory=list)
+    # skip_activity: the time skipped, and whether the week had its usual activities before (Undo goes back to them).
+    activity: Occurrence | None = None
+    usual_activities: bool = False
     # What it cost, in words, for the row.
     cost: str = ""
 

@@ -121,7 +121,7 @@
     {% endfor %}
   </ul>
   <h3>Sessions</h3>
-  <ul class="days-in">{% for s in d.inputs.sessions %}<li><span class="leg-when">{{ s.name }}</span><span>{{ s.minutes }} min, {{ s.intensity }}{% if s.flags %}, {{ s.flags }}{% endif %} {{ rule("priority", s.priority) }}</span></li>{% endfor %}</ul>
+  <ul class="days-in">{% for s in d.inputs.sessions %}<li><span class="leg-when">{{ s.name }}</span><span>{% if s.skipped %}Skipped by you{% else %}{{ s.minutes }} min, {{ s.intensity }}{% if s.flags %}, {{ s.flags }}{% endif %} {{ rule("priority", s.priority) }}{% endif %}</span></li>{% endfor %}</ul>
   <dl class="kv">
     <dt>Facilities</dt><dd>{% for f in d.inputs.facilities %}{{ f.place }}: {{ f.hours }}{% if f.travel %}, {{ f.travel }} min away{% endif %}{% if not loop.last %}. {% endif %}{% endfor %}</dd>
     <dt>Equipment</dt><dd>{% for k, v in d.inputs.equipment.items() %}{{ k|capitalize if loop.first else k }} {{ "yes" if v else "no" }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>

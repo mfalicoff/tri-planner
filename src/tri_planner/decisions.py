@@ -4,7 +4,8 @@ After a week is solved, each session whose place carries the cost of a rule set 
 decision, and so does each session the week dropped: the planner drops one only when no place is left for it
 (`scheduler.drop_cost`). A decision offers to keep the session where it is, with that cost; up to `MOVES` other
 places, each with what it costs, priced by the Planner details' explainer (`planner_details.Explainer`); to free the
-sessions the athlete kept in place when they are what leaves no room; or to skip it this week. The athlete's answer is
+sessions the athlete kept in place when they are what leaves no room; or to skip it this week. Tired legs also offers
+to skip what tired them this week instead: the leg strength, or the other activity (MAZ-476). The athlete's answer is
 a `planner.Choice` week edit, applied by `service.choose`; a re-plan keeps it, and the session isn't asked about again
 that week for what was accepted.
 
@@ -17,7 +18,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import time
 
 from .plan import Session, Sport
-from .scheduler import Schedule, ScheduleRequest, clock, minute_of, solve
+from .scheduler import Schedule, ScheduleRequest, clock, leg_lift, minute_of, solve
 from .settings import ASK_LABELS, DAY_FULL, DAY_NAMES, Settings, format_clock
 
 # The most other places a decision offers.
@@ -51,6 +52,8 @@ class Option:
     # move: the session that moves, when it isn't the decision's own (the other one of a cost between two).
     session: str | None = None
     name: str = ""
+    # skip: the other activity skipped this week (its id; ``weekday`` and ``start`` say which time), for tired legs.
+    activity: str | None = None
 
 
 @dataclass
@@ -136,6 +139,58 @@ def _skip_words(session: Session) -> str:
     sport = {Sport.SWIM: "swimming", Sport.BIKE: "riding", Sport.RUN: "running", Sport.BRICK: "riding and running"}
     what = sport.get(session.sport, "strength")
     return f"The week loses {session.minutes} min of {what}."
+
+
+def _lower_first(name: str) -> str:
+    """ "Hockey" → "hockey"; "BJJ" stays."""
+    return name[0].lower() + name[1:] if name[:1].isupper() and not name[1:2].isupper() else name
+
+
+def _leg_skips(req: ScheduleRequest, schedule: Schedule, terms, sid: str, open_ids: set[str], names) -> list[Option]:
+    """Tired legs (MAZ-476): skip what tired them this week instead, the session staying as it is. The leg strength
+    when it is another open session; the other activity when one did it, on a day and at a time still to come (it
+    stays in Settings for the weeks after)."""
+    by_id = {p.session.id: p for p in schedule.placements}
+    out: list[Option] = []
+    for t in terms:
+        if t.rule != "tired_legs":
+            continue
+        for other in t.sessions:
+            p = by_id.get(other)
+            if other == sid or other not in open_ids or p is None or not leg_lift(p.session):
+                continue
+            name = names.get(other, p.session.name)
+            out.append(
+                Option(
+                    "skip",
+                    f"Skip {_lower_first(name)} this week",
+                    f"{_when(p.day, minute_of(p.start))}.",
+                    _skip_words(p.session),
+                    "skip",
+                    p.day,
+                    p.window,
+                    format_clock(p.start),
+                    session=other,
+                    name=name,
+                )
+            )
+        f = t.event
+        if f is not None and f.activity and (f.day, minute_of(f.start)) >= (req.first_open_day, req.opens):
+            out.append(
+                Option(
+                    "skip",
+                    f"Skip {_lower_first(f.label)} this week",
+                    f"{_span(f.day, minute_of(f.start), f.minutes)}. It stays in Settings for the weeks after.",
+                    f"{names.get(sid, sid)} stays where it is.",
+                    "skip",
+                    f.day,
+                    None,
+                    format_clock(f.start),
+                    name=f.label,
+                    activity=f.activity,
+                )
+            )
+    return list({(o.session, o.activity, o.weekday, o.start): o for o in out}.values())
 
 
 def _moves(
@@ -285,6 +340,7 @@ def find(
                         for other in _others(terms, sid, open_ids)
                         for o in _moves(settings, ex, other, set(rules), OTHER_MOVES, names.get(other, other))
                     ),
+                    *_leg_skips(req, schedule, terms, sid, open_ids, names),
                     skip,
                 ],
             )

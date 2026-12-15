@@ -28,6 +28,7 @@ from .plan import ALL_MUSCLES, Session, Sport
 from .races import BODY_WEIGHT
 from .scheduler import (
     COMMUTE,
+    FixedEvent,
     FixedKind,
     Schedule,
     ScheduleRequest,
@@ -247,6 +248,9 @@ class Term:
     sessions: tuple[str, ...]
     words: str
     day: int | None = None
+    # The other activity this week that causes it, when one does (tired legs: hockey the day before the long ride),
+    # so Your call can offer to skip it this week (`decisions.find`).
+    event: FixedEvent | None = None
 
 
 @dataclass
@@ -775,6 +779,8 @@ class _Evaluator:
         loads = [f for f in self.fixed_by_day[day] if f.legs]
         loads_before = [f for f in self.fixed_by_day[day - 1] if f.legs] if day else []
         found: tuple[tuple[str, ...], str] | None = None
+        # The other activity that tired them, when it is what ``found`` names.
+        event: FixedEvent | None = None
         for j in [i for i in idx if tired_target(opts[i].session)]:
             sj = opts[j].session
             for i in lifts_before:
@@ -792,6 +798,7 @@ class _Evaluator:
                 continue
             if loads_before:
                 f = loads_before[0]
+                event = f if found is None else event
                 found = found or (
                     (sj.id,),
                     f"{f.label} on {DAY_FULL[day - 1]} loads the legs, the day before {label(j)}",
@@ -800,6 +807,7 @@ class _Evaluator:
                 found = found or ((sj.id,), f"last Sunday loaded the legs, the day before {label(j)}")
             for f in loads:
                 if opts[j].minutes and chosen[j] > minute_of(f.start):
+                    event = f if found is None else event
                     found = found or ((sj.id,), f"{f.label} earlier on {name} loads the legs, before {label(j)}")
         for f in (f for f in self.fixed_by_day[day] if f.long):
             for i in lifts_before:
@@ -815,7 +823,7 @@ class _Evaluator:
                         f"{label(i)} earlier on {name}, before {f.label}, the long session",
                     )
         if found is not None:
-            v.terms.append(Term("tired_legs", self.p.tired_legs, found[0], found[1], day))
+            v.terms.append(Term("tired_legs", self.p.tired_legs, found[0], found[1], day, event))
 
     def _week(self, v: Verdict, chosen, by_day, on, names, label, days) -> None:
         opts = self.options
@@ -1823,6 +1831,9 @@ def text(details: dict, title: str = "") -> str:
         add(f"Week {w['number']}, {w['phase']}: {w['hours']} h target. {w['how']}")
     add(f"Sessions ({i['planned_minutes']} min of swim, bike and run):")
     for s in i["sessions"]:
+        if s.get("skipped"):
+            add(f"- {s['name']}: skipped by you")
+            continue
         flags = f", {s['flags']}" if s["flags"] else ""
         add(f"- {s['name']}: {s['sport']}, {s['minutes']} min, {s['intensity']}{flags}, priority {s['priority']}")
     add("Days:")
@@ -1864,6 +1875,19 @@ def mark_linked(details: dict, linked: dict[str, str]) -> None:
         if e["id"] in linked:
             e["linked"] = linked[e["id"]]
             e["summary"] = f"{e['summary']} Done, linked by you: {linked[e['id']]}."
+
+
+def mark_skipped(details: dict, choices) -> None:
+    """What the athlete skipped this week answering Your call (``choices``, `planner.Choice`), in the inputs: an other
+    activity on its day and a session in the sessions, each "skipped by you", whatever the solve that stored the
+    details knew (MAZ-476)."""
+    inputs = details.get("inputs", {})
+    days = {d["day"]: d for d in inputs.get("days", [])}
+    for c in choices:
+        if c.action == "skip_activity" and c.activity is not None and c.activity.weekday in days:
+            days[c.activity.weekday]["notes"].append(f"{c.name} {format_clock(c.activity.start)} skipped by you")
+        elif c.action == "skip":
+            inputs.setdefault("sessions", []).append({"name": c.name or c.session, "skipped": True})
 
 
 def week_words(settings: Settings, week, target: float, weeks: int) -> dict:

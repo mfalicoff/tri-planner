@@ -18,7 +18,7 @@ from tri_planner.planner import AppliedDraft, Choice, DraftMove, Keep, WeekEdits
 from tri_planner.planner_details import Explainer
 from tri_planner.scheduler import FixedEvent, FixedKind, Pin, ScheduleRequest, solve
 from tri_planner.service import replan_cleaned
-from tri_planner.settings import ActivityIntensity, Settings, Window, parse_clock
+from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity, Settings, Window, parse_clock
 from tri_planner.store import KEEPS_CLEANED_ONCE, Store
 
 WEEK = date(2027, 7, 5)  # a Monday in summer: outdoor rides and bricks
@@ -272,3 +272,91 @@ def test_the_owner_shape_keeps_every_strength_session_or_asks_week_after_week():
             if s.sport is Sport.STRENGTH and s.id not in placed_ids:
                 assert asked[s.id]["dropped"], (week.number, s.name)
         previous = schedule
+
+
+# Skip what tired the legs this week (MAZ-476).
+
+
+def test_tired_legs_offers_to_skip_the_leg_strength_this_week():
+    req = request(
+        [LEGS, BRICK], kept={"legs": pin(4, "Morning", "6:00", True), "brick": pin(4, "Evening", "17:00", False)}
+    )
+    schedule = solve(SETTINGS, req)
+    d = next(x for x in decisions.find(SETTINGS, req, schedule) if "tired_legs" in x.rules)
+    skips = [o for o in d.options if o.kind == "skip"]
+    assert [(o.label, o.session) for o in skips] == [
+        ("Skip strength: lower body this week", "legs"),
+        ("Skip it this week", None),
+    ]
+    assert skips[0].cost == "The week loses 45 min of strength."
+
+
+def test_tired_legs_offers_to_skip_the_activity_this_week_while_it_is_still_to_come():
+    game = FixedEvent(2, time(6), 90, FixedKind.ACTIVITY, "Climbing", ActivityIntensity.MODERATE, legs=True,
+                      activity="climbing")  # fmt: skip
+    req = request([LONG_RIDE], kept={"long-ride": pin(3, "Morning", "6:00", False)}, fixed=[game])
+    schedule = solve(SETTINGS, req)
+    d = next(x for x in decisions.find(SETTINGS, req, schedule) if "tired_legs" in x.rules)
+    [o] = [o for o in d.options if o.kind == "skip" and o.activity]
+    assert (o.label, o.activity, o.weekday, o.start) == ("Skip climbing this week", "climbing", 2, "6:00")
+    assert o.note.startswith("Wednesday 6:00–7:30.") and o.cost == "Long ride stays where it is."
+    # Once the activity has started, it is too late to skip it.
+    started = replace(req, first_open_day=2, opens=6 * 60 + 30)
+    d = next(x for x in decisions.find(SETTINGS, started, solve(SETTINGS, started)) if "tired_legs" in x.rules)
+    assert not [o for o in d.options if o.activity]
+
+
+FOOTBALL = OtherActivity(
+    id="football",
+    name="Football",
+    intensity=ActivityIntensity.MODERATE,
+    legs=True,
+    minutes=90,
+    times=[ActivityTime(weekday=4, start=time(17))],
+)
+
+
+def test_skipping_the_activity_frees_the_long_session_and_undo_brings_it_back(client):
+    monday = date(2027, 1, 11)
+    url = f"/week/{monday.isoformat()}"
+    store = client.app.state.store
+    settings = store.settings()
+    store.save_settings(
+        settings.model_copy(update={"activities": [*settings.activities, FOOTBALL], "show_planner_details": True})
+    )
+    client.get(url)
+    long = next(p for p in store.schedule(monday).placements if p.session.long and p.session.sport is Sport.RUN)
+    # The long run kept on Saturday morning, the day after football.
+    edits = store.edits(monday)
+    edits.keep_session(Keep(session=long.session.id, weekday=5, window="Morning", start=time(7), indoor=False))
+    store.save_edits(monday, edits)
+    store.delete_schedule(monday)
+    client.get(url)
+    found = [decisions.from_dict(x) for x in store.schedule(monday).decisions]
+    d = next(x for x in found if x.session == long.session.id and "tired_legs" in x.rules)
+    skips = [o for o in d.options if o.kind == "skip"]
+    i = next(n for n, o in enumerate(skips) if o.activity == "football")
+    assert skips[i].label == "Skip football this week"
+    sheet = client.get(f"{url}?decide={d.session}").text
+    assert f'value="skip:{i}"' in sheet and "Skip football this week" in sheet
+
+    r = client.post(f"{url}/decide/{d.session}", data={"choice": f"skip:{i}"}, follow_redirects=False)
+    assert r.status_code == 303
+    edits = store.edits(monday)
+    assert [c.action for c in edits.choices] == ["skip_activity"]
+    assert not [o for o in edits.activities if o.activity == "football"]
+    assert store.settings().activity("football") is not None  # it stays in Settings
+    schedule = store.schedule(monday)
+    placed = next(p for p in schedule.placements if p.session.id == long.session.id)
+    assert (placed.day, placed.window) == (5, "Morning")  # the long run stays where it is, its legs fresh
+    assert not [x for x in schedule.decisions if "tired_legs" in x["rules"]]
+    page = client.get(url).text
+    assert "Friday: you skipped Football this week" in page
+    details = client.get(f"{url}/details").text
+    assert "Football 17:00 skipped by you" in details
+
+    client.post(f"{url}/choices/0/undo")
+    edits = store.edits(monday)
+    assert not edits.choices and edits.activities is None  # the usual week's activities again
+    assert any(x.session == long.session.id and "tired_legs" in x.rules for x in
+               (decisions.from_dict(y) for y in store.schedule(monday).decisions))  # fmt: skip
