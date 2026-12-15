@@ -110,6 +110,7 @@ def _thursday_edit(page) -> None:
     editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".week-grid .win-editor"
     page.evaluate(f"document.querySelector('{editor} input[name=w_0_removed]').checked = true")
     page.fill(f"{editor} input[name=w_1_start]", "19:00")
+    page.evaluate("document.activeElement.blur()")  # as drawn: what was typed, without focus
 
 
 def _wednesday_shift(page) -> None:
@@ -125,6 +126,7 @@ def _wednesday_shift(page) -> None:
     page.fill(f"{editor} input[name=new_name]", "After shift")
     page.fill(f"{editor} input[name=new_start]", "14:45")
     page.fill(f"{editor} input[name=new_end]", "20:00")
+    page.evaluate("document.activeElement.blur()")  # as drawn: what was typed, without focus
 
 
 def _wednesday_away(page) -> None:
@@ -141,23 +143,23 @@ def _wednesday_away(page) -> None:
     page.fill(f"{editor} input[name=new_name]", "Hotel")
     page.fill(f"{editor} input[name=new_start]", "6:00")
     page.fill(f"{editor} input[name=new_end]", "7:00")
+    page.evaluate("document.activeElement.blur()")  # as drawn: what was typed, without focus
 
 
 def _drag_strength(page) -> None:
-    """Pick up Wednesday's strength and hold it over Thursday morning, after the swim (the desktop grid); on phone,
-    open its actions from its "…" in a sheet."""
+    """Pick up Thursday's strength and hold it over Wednesday evening (the desktop grid); on phone, open its actions
+    from its "…" in a sheet."""
     if page.viewport_size["width"] < 900:
-        page.click('.days a.card-more[data-key="s:strength-2"]')
+        page.click('.days a.card-more[data-key="s:strength-3"]')
         page.wait_for_selector("#sheet .acts-list")
         return
-    # Picked up with the pointer, and held over Thursday morning low in the window: the guide at the quarter hour
-    # after the swim.
-    card = page.locator('[data-move="s:strength-2"]').first
+    # Picked up with the pointer, and held over Wednesday evening low in the window: the guide at a quarter hour.
+    card = page.locator('[data-move="s:strength-3"]').first
     box = card.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] / 2 + 10, box["y"] + box["height"] / 2 + 10, steps=2)
-    cell = page.locator('td[data-drop="3|Morning"] .cell').bounding_box()
+    cell = page.locator('td[data-drop="2|Evening"] .cell').bounding_box()
     page.mouse.move(cell["x"] + 20, cell["y"] + cell["height"] * 0.55, steps=4)
     page.wait_for_timeout(50)
 
@@ -187,31 +189,32 @@ STATES = [
     State("today", "log-details", "logged", "/today?log=run-3"),
     State("today", "unplanned", "link", "/today"),
     State("today", "linked", "linked", "/today"),
-    State("week", "default", "base", W13),
-    State("week", "overfull", "overfull", "/week/2027-03-08"),
-    State("week", "day-menu", "base", W13, _thursday_menu),
-    State("week", "edit-windows", "base", f"{W13}?edit=3", _thursday_edit),
-    State("week", "windows-changed", "windows-changed", W13),
-    State("week", "edit-windows-days", "base", f"{W13}?edit=2", _wednesday_shift),
-    State("week", "away", "base", f"{W13}?edit=2&away=1", _wednesday_away),
-    State("week", "away-week", "away-week", W13),
-    State("week", "drag", "base", W13, _drag_strength),
-    State("week", "move", "base", f"{W13}?move=s:strength-2&day=3"),
-    State("week", "draft", "draft", W13),
-    State("week", "not-kept", "not-kept", W13),
-    State("week", "apply", "draft", f"{W13}?confirm=apply"),
-    State("week", "discard", "draft", f"{W13}?confirm=discard"),
-    State("week", "commute", "commute", W13),
-    State("week", "commute-off", "commute-off", W13),
-    State("week", "wide", "base", W13),
+    # The Week states show the example week (design_scenario.py), solved by the scheduler, as week.html draws it.
+    State("week", "default", "example", W13),
+    State("week", "overfull", "example-overfull", "/week/2027-03-08"),
+    State("week", "day-menu", "example", W13, _thursday_menu),
+    State("week", "edit-windows", "example", f"{W13}?edit=3", _thursday_edit),
+    State("week", "windows-changed", "example-windows-changed", W13),
+    State("week", "edit-windows-days", "example", f"{W13}?edit=2", _wednesday_shift),
+    State("week", "away", "example", f"{W13}?edit=2&away=1", _wednesday_away),
+    State("week", "away-week", "example-away-week", W13),
+    State("week", "drag", "example", W13, _drag_strength),
+    State("week", "move", "example", f"{W13}?move=s:strength-3&day=2"),
+    State("week", "draft", "example-draft", W13),
+    State("week", "not-kept", "example-not-kept", W13),
+    State("week", "apply", "example-draft", f"{W13}?confirm=apply"),
+    State("week", "discard", "example-draft", f"{W13}?confirm=discard"),
+    State("week", "commute", "example-commute", W13),
+    State("week", "commute-off", "example-commute-off", W13),
+    State("week", "wide", "example", W13),
     State("week-phone", "agenda", "base", W13),
     State("week-phone", "actions", "base", f"{W13}?act=s:bike-2"),
     State("week-phone", "move-day", "base", f"{W13}?move=s:bike-2"),
     State("week-phone", "move-time", "base", f"{W13}?move=s:bike-2&day=3"),
     State("week-phone", "draft", "draft-phone", W13),
     State("week-phone", "draft-review", "draft-phone", f"{W13}?review=1"),
-    State("week", "link", "link", f"{W13}?link=garmin:w13-row#link"),
-    State("week", "linked", "linked", W13),
+    State("week", "link", "example-link", f"{W13}?link=garmin:w13-row#link"),
+    State("week", "linked", "example-linked", W13),
     State("session", "upcoming", "base", "/session/2027-02-22/bike-2?from=week"),
     State("session", "done", "base", "/session/2027-02-22/swim-2?from=today"),
     State("session", "long", "base", f"/session/{W14}/run-1?from=week"),

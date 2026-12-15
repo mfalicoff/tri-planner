@@ -29,6 +29,7 @@ import statistics
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
+from html.parser import HTMLParser
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -206,6 +207,21 @@ SCENARIOS: dict[str, Scenario] = {
     "decided": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Week 15 as in overfull, the two sessions with no place asked about (Your call, no-place).
     "no-place": Scenario(_at(date(2027, 3, 8), 7, 30)),
+    # The example week after the athlete's changes, each made through the app's own pages and forms: Thursday's
+    # windows (no morning, the evening from 19:00), away Wednesday to Friday, the commute in Settings and Tuesday's
+    # commute skipped, and a draft (Week's windows-changed, away-week, commute, commute-off, draft and not-kept).
+    "example-windows-changed": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
+    "example-away-week": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
+    "example-commute": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
+    "example-commute-off": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
+    "example-draft": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
+    "example-not-kept": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
+    # The example week at 9:10: Monday's technique swim rowed instead at 12:15 and the long run ridden on the trainer
+    # at 7:05, nothing planned at those times (Week, link); then each linked to its session (Week, linked).
+    "example-link": Scenario(_at(date(2027, 2, 23), 9, 10), example=True),
+    "example-linked": Scenario(_at(date(2027, 2, 23), 9, 10), example=True),
+    # Monday, March 8 with the example weeks: week 15 solved with two hockey tournaments and an away weekend.
+    "example-overfull": Scenario(_at(date(2027, 3, 8), 7, 30), example=True),
 }
 
 
@@ -447,6 +463,144 @@ def example_edits() -> WeekEdits:
     app makes come from the app, in the scenarios that show them."""
     _, edits = week_13()
     return WeekEdits(activities=edits.activities, blocked=edits.blocked)
+
+
+class _Form(HTMLParser):
+    """The fields a browser posts from the form with ``action`` on a page: each input's value (a checkbox or radio
+    only when checked) and each select's chosen option."""
+
+    def __init__(self, action: str) -> None:
+        super().__init__()
+        self.action, self.inside, self.select, self.fields = action, False, None, {}
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "form":
+            self.inside = a.get("action") == self.action and not self.fields
+        elif not self.inside or "name" not in a and tag != "option":
+            return
+        elif tag == "input" and a.get("type") not in ("submit", "button"):
+            if a.get("type") not in ("checkbox", "radio") or "checked" in a:
+                self.fields[a["name"]] = a.get("value") or ("on" if a.get("type") == "checkbox" else "")
+        elif tag == "select":
+            self.select = a["name"]
+        elif tag == "option" and self.select and ("selected" in a or self.select not in self.fields):
+            self.fields[self.select] = a.get("value", "")
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.inside = False
+        elif tag == "select":
+            self.select = None
+
+
+@contextmanager
+def _the_app(path: str | Path):
+    """The app on the scenario's database, signed in, for a change made the way the athlete makes it: the page's
+    own form, posted. Run it with the clock frozen at the scenario's time."""
+    from fastapi.testclient import TestClient
+
+    from tri_planner.app import create_app
+
+    def no_network(lat, lon):
+        raise RuntimeError("no network in the design scenario")
+
+    app = create_app(path, run_jobs=False, geocode=lambda name: None, forecast_fetch=no_network)
+    with TestClient(app) as client:
+        client.app.state.auth.failure_delay = 0
+        r = client.post("/sign-in", data={"password": PASSWORD}, follow_redirects=False)
+        assert r.status_code == 303, r.text
+        yield client
+
+
+def _post_form(client, page: str, action: str, change: dict[str, str | None]) -> None:
+    """Open ``page``, take the form posting to ``action`` as it is, apply ``change`` (None unticks or clears a
+    field) and post it, as the athlete's Save does."""
+    form = _Form(action)
+    form.feed(client.get(page).text)
+    assert form.fields, f"no form for {action} on {page}"
+    fields = {**form.fields, **change}
+    r = client.post(action, data={k: v for k, v in fields.items() if v is not None})
+    assert r.status_code == 200 and "Not saved" not in r.text, r.text[:2000]
+
+
+def example_thursday_windows(client) -> None:
+    """Thursday's windows for this week: no morning, the evening from 19:00 (Week, windows-changed)."""
+    week = f"/week/{WEEK_13.isoformat()}"
+    _post_form(client, f"{week}?edit=3", f"{week}/windows/3", {"w_0_removed": "on", "w_1_start": "19:00"})
+
+
+def example_away(client) -> None:
+    """Away Wednesday to Friday, running outdoors and a treadmill there, a Hotel window 6:00–7:00 instead of the
+    usual windows (Week, away-week)."""
+    week = f"/week/{WEEK_13.isoformat()}"
+    change = {
+        "there_run_outdoors": "1",
+        "there_treadmill": "1",
+        "w_0_removed": "on",
+        "w_1_removed": "on",
+        "to": "4",
+        "new_name": "Hotel",
+        "new_start": "6:00",
+        "new_end": "7:00",
+    }
+    _post_form(client, f"{week}?edit=2&away=1", f"{week}/away/2", change)
+
+
+def example_skip_commute(client) -> None:
+    """Wednesday's commute skipped from the Week page (Week, commute-off)."""
+    r = client.post(f"/week/{WEEK_13.isoformat()}/commute/2/skip", data={})
+    assert r.status_code == 200, r.text[:2000]
+
+
+def _drag(client, key: str, day: int, where: str) -> None:
+    """A session dropped in the draft, as the Week page's drag or Move… posts it: ``where`` is a window and a start
+    ("Evening@17:30")."""
+    r = client.post(f"/week/{WEEK_13.isoformat()}/draft/move", data={"key": key, "day": str(day), "where": where})
+    assert r.status_code == 200 and "Not saved" not in r.text, r.text[:2000]
+
+
+def example_draft(client) -> None:
+    """The draft the Week mockups draw: the long ride to Sunday morning, where the sweet-spot intervals were (the app
+    moves them to Saturday), and Wednesday's swim to Thursday morning (Week, draft, apply and discard)."""
+    _drag(client, "s:bike-1", 6, "Morning@7:00")
+    _drag(client, "s:swim-2", 3, "Morning@6:00")
+
+
+def example_not_kept(client) -> None:
+    """The draft, Thursday's strength placed on Wednesday evening, and Sunday's strength put on Thursday morning,
+    next to it: the re-plan can't keep that, and says why (Week, not-kept). Dragging refuses the last move straight
+    away (the placed strength stays where it is), so it is written into the draft as a page drawn before the
+    strength was placed would post it."""
+    from tri_planner import draft
+
+    example_draft(client)
+    _drag(client, "s:strength-3", 2, "Evening@17:30")
+    store = client.app.state.store
+    week = next(w for w in season(store.settings()) if w.start == WEEK_13)
+    scenario = SCENARIOS["example-not-kept"]
+    current, _ = draft.current(store, week, scenario.today)
+    was = next(p for p in store.schedule(WEEK_13).placements if p.session.id == "strength-2")
+    current.moves.append(
+        DraftMove(
+            session="strength-2",
+            weekday=3,
+            window="Morning",
+            start=time(7, 15),
+            from_weekday=was.day,
+            from_start=was.start,
+        )
+    )
+    draft._save(store, week, current, scenario.today, scenario.now)
+
+
+EXAMPLE_CHANGES = {
+    "example-windows-changed": example_thursday_windows,
+    "example-away-week": example_away,
+    "example-commute-off": example_skip_commute,
+    "example-draft": example_draft,
+    "example-not-kept": example_not_kept,
+}
 
 
 def thursday_windows(schedule: Schedule, edits: WeekEdits) -> None:
@@ -972,7 +1126,9 @@ def _scored(a: Activity, tss: float) -> Activity:
     return replace(a, distance_m=round(speed * a.duration_s))
 
 
-def _history_activities(store: Store, now: datetime, example: bool = False) -> list[Activity]:
+def _history_activities(
+    store: Store, now: datetime, example: bool = False, done_by: datetime | None = None
+) -> list[Activity]:
     """Easy rides before the plan, weeks 1 to 11 done as the Season mockup draws them (93 h, its fitness, fatigue
     and form), and the drawn week 13 as its mockups say (the example week as `_example_done` says)."""
     today = now.date()
@@ -1013,7 +1169,7 @@ def _history_activities(store: Store, now: datetime, example: bool = False) -> l
             out += [_scored(a, left * a.duration_s / total) for a in done]
     out = [replace(a, calories=round(a.duration_s / 60 * KCAL_PER_MINUTE)) for a in out]
     if example:
-        out += _example_done(store.schedule(WEEK_13), now)
+        out += _example_done(store.schedule(WEEK_13), done_by or now)
     elif today > WEEK_13:
         out.append(_activity(STRENGTH, "w13-strength-1", "Strength", WEEK_13, time(17, 45), 35))
         swim = _activity(SWIM, "w13-swim-2", "Pool swim", WEEK_13 + timedelta(days=1), time(6, 0), 58)
@@ -1516,7 +1672,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         first_run.save_draft(store, draft)
         store.close()
         return scenario
-    if variant in ("overfull", "no-place"):
+    if variant in ("overfull", "no-place", "example-overfull"):
         s = s.model_copy(update={"activities": [*s.activities, TOURNAMENT]})
     if variant == "no-sources":
         s = s.model_copy(
@@ -1538,6 +1694,9 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
     if scenario.example:
         e13 = example_edits()
     store.save_edits(WEEK_13, e13)
+    if variant == "example-overfull":
+        # Away the whole weekend, from before its windows open: nothing fits on Saturday or Sunday.
+        e15.blocked = [BlockedTime(weekday=d, start=time(6), end=time(20)) for d in (5, 6)]
     store.save_edits(WEEK_15, e15)
     if variant == "no-sources":
         _solve_season(store, {WEEK_1: week_1()})
@@ -1559,7 +1718,10 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.close()
         return scenario
     if scenario.example:
-        _solve_season(store, {WEEK_15: w15, WEEK_16: week_16()}, {WEEK_13: EXAMPLE_SEED})
+        if variant == "example-overfull":
+            _solve_season(store, {WEEK_16: week_16()}, {WEEK_13: EXAMPLE_SEED, WEEK_15: EXAMPLE_SEED})
+        else:
+            _solve_season(store, {WEEK_15: w15, WEEK_16: week_16()}, {WEEK_13: EXAMPLE_SEED})
         w13 = store.schedule(WEEK_13)
     else:
         _solve_season(store, {WEEK_13: w13, WEEK_15: w15, WEEK_16: week_16()})
@@ -1588,7 +1750,9 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.close()
         return scenario
 
-    for a in _history_activities(store, now, scenario.example):
+    # In the link scenarios Tuesday's long run was a ride, linked by hand (or not yet): no run done that day.
+    done_by = _at(WEEK_13 + timedelta(days=1), 0) if variant in ("example-link", "example-linked") else now
+    for a in _history_activities(store, now, scenario.example, done_by):
         store.save_activity(a)
         if a.source_id == "w13-swim-2" and not scenario.example:
             store.save_fit_summary(a.source, a.source_id, _swim_laps())
@@ -1599,7 +1763,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_activity(_activity(RUN, "crowded-walk", "Springfield Running", monday, time(20, 0), 25))
         tuesday = WEEK_13 + timedelta(days=1)
         store.save_activity(_activity(RUN, "crowded-early", "Springfield Running", tuesday, time(5, 0), 30))
-    if variant in ("link", "linked"):
+    if variant in ("link", "linked", "example-link", "example-linked"):
         row = replace(
             _activity(RUN, "w13-row", "Indoor rowing", WEEK_13, time(12, 15), 40),
             sport="other",
@@ -1616,6 +1780,9 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         if variant == "linked":
             store.link(row, WEEK_13, "swim-1", now=_at(today, 8, 50))
             store.link(ride, WEEK_13, "run-3", now=_at(today, 8, 52))
+        if variant == "example-linked":  # the rowing for the missed technique swim, the ride for the long run
+            store.link(row, WEEK_13, "swim-1", now=_at(today, 8, 50))
+            store.link(ride, WEEK_13, "run-1", now=_at(today, 8, 52))
     if variant == "commute-whole":  # Thursday's threshold swim, done this morning
         swim = _activity(SWIM, "w13-swim-3", "Pool swim", WEEK_13 + timedelta(days=3), time(6, 0), 61)
         store.save_activity(replace(swim, distance_m=2600, avg_hr=146))
@@ -1708,7 +1875,21 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         # The solve's times as the mockup draws them: measured, they change with the machine's load.
         schedule.details["solver"].update(seconds=0.9, solver_seconds=0.5, explain_seconds=0.4)
         store.save_schedule(schedule)
+    if scenario.example and WEEK_13 <= today < WEEK_14:
+        # The morning's sync re-plans the week around what was done, as the app does: the week the example shows.
+        week = next(w for w in season(store.settings()) if w.start == WEEK_13)
+        with _one_worker(EXAMPLE_SEED):
+            service.solve_week(store, week, today, now=now)
+    if variant in ("example-commute", "example-commute-off"):
+        # The commute saved in Settings this morning: the weeks not over re-plan around it, as a save does.
+        with _one_worker(EXAMPLE_SEED):
+            service.save_and_replan(
+                store, store.settings(), store.settings().model_copy(update={"commute": COMMUTE}), today, now
+            )
     store.close()
+    if variant in EXAMPLE_CHANGES:
+        with _one_worker(EXAMPLE_SEED), _the_app(path) as client:
+            EXAMPLE_CHANGES[variant](client)
     return scenario
 
 
@@ -1794,6 +1975,8 @@ def week_text(variant: str = "example", monday: date = WEEK_13) -> str:
         seed(db, variant)
         store = Store(db)
         schedule = store.schedule(monday)
+        if (draft := store.draft(monday)) is not None:
+            schedule = draft[1]
         store.close()
     things = [(p.day, p.start, p) for p in schedule.placements] + [(f.day, f.start, f) for f in schedule.fixed]
     lines = [f"Week of {monday:%B %-d, %Y}, scenario {variant}"]
@@ -1811,6 +1994,7 @@ def week_text(variant: str = "example", monday: date = WEEK_13) -> str:
             what, window = f"{x.kind.value:<11} {x.label}", ""
         lines.append(f"{DAY_NAMES[day]} {window:<8} {start:%H:%M}–{end:%H:%M}  {what}")
     lines += [f"Dropped: {s.id} {s.name}" for s in schedule.dropped]
+    lines += [f"Not kept: {sid}: {why}" for sid, why in schedule.not_kept.items()]
     lines += [f"Trade-off: {t}" for t in schedule.tradeoffs]
     return "\n".join(lines)
 

@@ -1,7 +1,6 @@
 """The design parity check's own logic (scripts/design_parity.py), without a browser."""
 
 import sys
-from datetime import timedelta
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -124,23 +123,24 @@ def test_a_page_wider_than_its_screen_fails_even_when_its_design_is_as_wide():
 
 
 def test_the_example_week_is_the_schedulers_own_solve(tmp_path):
-    """The example scenario's week 13 is what the scheduler places with one worker and the example seed, as of its
-    Monday, so the drawings drawn from it and a re-plan of it in the app agree."""
+    """The example scenario's week 13 is what the scheduler places with one worker and the example seed, re-planned
+    around what was done as the app does after a sync, so a re-plan with nothing changed moves nothing: a change
+    drawn in the designs moves only what it makes the app move."""
     import design_scenario as ds
     import time_machine
 
+    from tri_planner import service
     from tri_planner.plan import season
-    from tri_planner.planner import plan_week
     from tri_planner.store import Store
 
-    with time_machine.travel(ds.SCENARIOS["example"].now, tick=False):
+    scenario = ds.SCENARIOS["example"]
+    with time_machine.travel(scenario.now, tick=False):
         ds.seed(tmp_path / "example.db", "example")
-    store = Store(tmp_path / "example.db")
-    stored = store.schedule(ds.WEEK_13)
-    week = next(w for w in season(store.settings()) if w.start == ds.WEEK_13)
-    with ds._one_worker(ds.EXAMPLE_SEED):
-        previous = store.schedule(ds.WEEK_13 - timedelta(days=7))
-        again = plan_week(store.settings(), week, store.edits(ds.WEEK_13), previous_week=previous)
+        store = Store(tmp_path / "example.db")
+        stored = store.schedule(ds.WEEK_13)
+        week = next(w for w in season(store.settings()) if w.start == ds.WEEK_13)
+        with ds._one_worker(ds.EXAMPLE_SEED):
+            again = service.plan(store, week, scenario.today, now=scenario.now)
 
     def where(schedule):
         return sorted((p.session.id, p.day, p.window, p.start, p.minutes, p.indoor) for p in schedule.placements)
