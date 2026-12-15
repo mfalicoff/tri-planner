@@ -83,6 +83,19 @@
   .linked-list { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; gap: var(--s2); }
   .linked-list li { display: flex; gap: var(--s2); align-items: flex-start; padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--surface-2); --icon: 18px; }
   .linked-list .i { margin-top: 2px; color: var(--accent-ink); }
+  .watch-card.is-failed { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+  .version-row { margin-top: var(--s3); align-items: center; }
+  /* Logging a session by hand, as the app draws its form (today.css). */
+  .card .log-form { display: grid; gap: var(--s4); }
+  .card .log-form .log-actions { margin-top: 0; }
+  .log-form .seg { justify-self: start; }
+  .log-form .seg > label { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 var(--s3); border-radius: 8px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); cursor: pointer; }
+  .log-form .seg > label:has(input:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+  .effort { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); max-width: 320px; }
+  .effort .chip { justify-content: center; padding: 0; font-variant-numeric: tabular-nums; cursor: pointer; }
+  .effort .chip:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+  .effort .chip:has(input:focus-visible), .log-form .seg > label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .log-minutes { width: 5em; }
 </style>
 </head>
 <body>
@@ -101,66 +114,69 @@
   <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
-  <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
-  <div class="hero s-bike is-hard">
-    <span class="sport-icon"><i class="i i-bike"></i></span>
-    <div>
-      <h1>Sweet-spot intervals</h1>
-      <div class="session-meta"><span>Wednesday, Feb 24</span><span class="start"><i class="i i-clock"></i>18:00–19:15</span><span>75 min</span><span><i class="i i-indoor"></i>Indoor trainer</span></div>
-      <div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge">Base · builds threshold</span></div>
+<a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
+<div class="hero s-bike is-hard">
+  <span class="sport-icon"><i class="i i-bike"></i></span>
+  <div>
+    <h1>Sweet-spot intervals</h1>
+    <div class="session-meta"><span>Wednesday, Feb 24</span><span class="start"><i class="i i-clock"></i>18:00–19:15</span><span>75 min</span><span><i class="i i-indoor"></i>Indoor trainer</span></div>
+    <div class="session-tags">
+      <span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge">Base · builds threshold</span>
     </div>
   </div>
-
-  <div class="grid grid-main">
-    <div class="stack">
-      <section class="card s-bike" aria-labelledby="structure-up">
-        <div class="card-head"><h3 id="structure-up">Workout</h3><span class="muted small num">FTP 245 W</span></div>
-        <div class="profile" aria-hidden="true">
-          <span class="z1" style="flex: 5"></span><span class="z2" style="flex: 10"></span>
-          <span class="z4 work" style="flex: 12"></span><span class="z1" style="flex: 4"></span>
-          <span class="z4 work" style="flex: 12"></span><span class="z1" style="flex: 4"></span>
-          <span class="z4 work" style="flex: 12"></span><span class="z2" style="flex: 8"></span><span class="z1" style="flex: 8"></span>
-        </div>
-        <div class="profile-axis num"><span>0</span><span>15</span><span>30</span><span>45</span><span>60</span><span>75 min</span></div>
-        <ol class="steps-list" style="margin-top: var(--s3)">
-          <li><span class="phase">Warm-up</span><div><div class="what">15 min building</div><div class="target num">5 min at 110–135 W, then 10 min at 140–185 W</div></div><span class="zone">Z1–Z2</span></li>
-          <li><span class="phase">Main set</span><div><div class="what">3 × 12 min sweet spot</div><div class="target num">216–228 W (88–93% FTP), cadence 85–95, with 4 min easy at under 135 W between</div></div><span class="zone hot">Z3–Z4</span></li>
-          <li><span class="phase">Cool-down</span><div><div class="what">16 min easy</div><div class="target num">8 min at 140–160 W, then 8 min spinning under 135 W</div></div><span class="zone">Z1–Z2</span></li>
-        </ol>
-      </section>
-      <section class="card" aria-labelledby="why-up">
-        <div class="card-head"><h3 id="why-up">Why it's here</h3></div>
-        <p class="small">Wednesday evening is the only free evening long enough after Tuesday's hockey game, so this key session sits the day after a hard game. It's a trade-off the solver accepted rather than dropping the session.</p>
-      </section>
-    </div>
-    <div class="stack">
-      <section class="card watch-card" aria-labelledby="watch-up">
-        <div class="card-head"><h3 id="watch-up"><i class="i i-watch"></i>Garmin watch</h3></div>
-        <div class="state-line">
-          <span class="light light-accent"><i class="i i-refresh"></i></span>
-          <div>
-            <div class="strong">Updated on your watch</div>
-            <p class="small muted">Sent Sunday 18:00, updated today 6:05 after the plan changed. Syncs the next time the watch connects.</p>
-          </div>
-        </div>
-        <div class="cluster" style="margin-top: var(--s3)">
-          <button class="btn btn-sm"><i class="i i-send"></i>Send now</button>
-          <button class="btn btn-sm"><i class="i i-download"></i>Download FIT file</button>
-        </div>
-      </section>
-      <section class="card" aria-labelledby="where-up">
-        <div class="card-head"><h3 id="where-up">When and where</h3></div>
-        <dl class="kv">
-          <dt>Day</dt><dd>Wednesday, Feb 24</dd>
-          <dt>Starts</dt><dd class="num">18:00, ends 19:15</dd>
-          <dt>Window</dt><dd class="num">Evening, 17:30–21:00. The only session in it.</dd>
-          <dt>Place</dt><dd>Indoor trainer at home</dd>
-          <dt>Fuelling</dt><dd>Under 90 min: water is enough</dd>
-          <dt>Planned load</dt><dd class="num">72 TSS</dd>
-        </dl>
-      </section>
-    </div>
+</div>
+<div class="grid grid-main">
+  <div class="stack">
+    <section class="card s-bike" aria-labelledby="upcoming-workout-h">
+  <div class="card-head"><h3 id="upcoming-workout-h">Workout</h3><span class="muted small num">FTP 245 W</span></div>
+<div class="profile s-bike">
+  <span class="z1" style="flex: 300"></span><span class="z2" style="flex: 600"></span><span class="z4 work" style="flex: 720"></span><span class="z1" style="flex: 240"></span><span class="z4 work" style="flex: 720"></span><span class="z1" style="flex: 240"></span><span class="z4 work" style="flex: 720"></span><span class="z2" style="flex: 480"></span><span class="z1" style="flex: 480"></span>
+</div>
+<div class="profile-axis num"><span>0</span><span>15</span><span>30</span><span>45</span><span>60</span><span>75 min</span></div>
+  <ol class="steps-list" style="margin-top: var(--s3)">
+  <li class="s-bike"><span class="phase">Warm-up</span><div><div class="what">15 min building</div><div class="target num">5 min under 135 W, then 10 min at 135–183 W</div></div><span class="zone">Z1–Z2</span></li>
+  <li class="s-bike"><span class="phase">Main set</span><div><div class="what">3 × 12 min sweet spot</div><div class="target num">216–228 W (88–93% FTP), cadence 85–95, with 4 min easy at under 135 W between</div></div><span class="zone hot">Z3–Z4</span></li>
+  <li class="s-bike"><span class="phase">Cool-down</span><div><div class="what">16 min easy</div><div class="target num">8 min at 135–183 W, then 8 min spinning under 135 W</div></div><span class="zone">Z1–Z2</span></li>
+</ol>
+  <form class="cluster version-row">
+    <button class="btn btn-sm btn-quiet"><i class="i i-refresh"></i>Try another version</button>
+    <span class="muted small">Version 1 of 3, same load</span>
+  </form>
+</section>
+    <section class="card" aria-labelledby="upcoming-why-h">
+      <div class="card-head"><h3 id="upcoming-why-h">Why it's here</h3></div>
+      <p class="small">Wednesday evening was the best window left after Tuesday&#39;s hockey game, so this key session sits the day after a hard game. It&#39;s a trade-off the solver accepted rather than dropping the session.</p><p class="small">Sweet-spot intervals on Wed comes after Strength: full body the same day.</p>
+    </section>
   </div>
+  <div class="stack">
+<section class="card watch-card" aria-labelledby="upcoming-watch-h">
+  <div class="card-head"><h3 id="upcoming-watch-h"><i class="i i-watch"></i>Garmin watch</h3></div>
+  <div class="state-line">
+    <span class="light light-accent"><i class="i i-refresh"></i></span>
+    <div><div class="strong">Updated on your watch</div><p class="small muted">Sent Sunday 18:00, updated today 6:05 after the plan changed. Syncs the next time the watch connects.</p></div>
+  </div>
+  <div class="cluster" style="margin-top: var(--s3)">
+    <form><button class="btn btn-sm"><i class="i i-send"></i>Send now</button></form>
+    <a class="btn btn-sm" href="session.html" download><i class="i i-download"></i>Download FIT file</a>
+  </div>
+</section>
+    <section class="card" aria-labelledby="upcoming-where-h">
+      <div class="card-head"><h3 id="upcoming-where-h">When and where</h3></div>
+      <dl class="kv">
+        <dt>Day</dt><dd>Wednesday, Feb 24</dd>
+        <dt>Starts</dt><dd class="num">18:00, ends 19:15</dd>
+        <dt>Window</dt><dd class="num">Evening, 17:30–21:00. The only session in it.</dd>
+        <dt>Place</dt><dd>Indoor trainer at home</dd>
+        <dt>Fuelling</dt><dd>30–60 g carbohydrate an hour</dd>
+        <dt>Planned load</dt><dd class="num">101 TSS</dd>
+      </dl>
+    </section>
+    <section class="card" aria-labelledby="upcoming-terms-h">
+      <div class="card-head"><h3 id="upcoming-terms-h">What the words mean</h3></div>
+      <dl class="kv"><dt>Key</dt><dd>A session that matters most this week: the plan keeps it first and makes it up if it&#39;s missed.</dd><dt>FTP</dt><dd>Functional threshold power: the power you could hold for about an hour on the bike.</dd><dt>Z1–Z5</dt><dd>Your training zones, from easy (zone 1) to very hard (zone 5), set from your thresholds.</dd><dt>TSS</dt><dd>Training stress score: a session&#39;s load from how long and how hard it is. An hour at threshold is 100.</dd></dl>
+    </section>
+  </div>
+</div>
 </main>
 </div>
 </section>
@@ -232,7 +248,7 @@
 </div>
 </section>
 
-<section class="state" data-state="long" data-title="Long outdoor session: forecast and fuelling, not sent yet">
+<section class="state" data-state="long" data-title="Long outdoor session: forecast and fuelling">
 <div class="app">
 <header class="topbar">
   <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
@@ -246,61 +262,68 @@
   <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
-  <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 14</a>
-  <div class="hero s-run">
-    <span class="sport-icon"><i class="i i-run"></i></span>
-    <div>
-      <h1>Long run</h1>
-      <div class="session-meta"><span>Sunday, Mar 7</span><span class="start"><i class="i i-clock"></i>8:00–9:40</span><span>100 min</span><span><i class="i i-outdoor"></i>Outdoors</span></div>
-      <div class="session-tags"><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge">Easy</span></div>
+<a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
+<div class="hero s-run">
+  <span class="sport-icon"><i class="i i-run"></i></span>
+  <div>
+    <h1>Long run</h1>
+    <div class="session-meta"><span>Sunday, Feb 28</span><span class="start"><i class="i i-clock"></i>8:00–9:35</span><span>95 min</span><span><i class="i i-outdoor"></i>Outdoors</span></div>
+    <div class="session-tags">
+      <span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge">Easy</span><span class="badge">Base · builds endurance</span>
     </div>
   </div>
-  <div class="grid grid-main">
-    <div class="stack">
-      <section class="card s-run" aria-labelledby="structure-long">
-        <div class="card-head"><h3 id="structure-long">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
-        <div class="profile" aria-hidden="true">
-          <span class="z1" style="flex: 10"></span><span class="z2 work" style="flex: 80"></span><span class="z1" style="flex: 10"></span>
-        </div>
-        <div class="profile-axis num"><span>0</span><span>30</span><span>60</span><span>100 min</span></div>
-        <ol class="steps-list" style="margin-top: var(--s3)">
-          <li><span class="phase">Warm-up</span><div><div class="what">10 min easy</div><div class="target num">6:10 /km or easier</div></div><span class="zone">Z1</span></li>
-          <li><span class="phase">Main set</span><div><div class="what">80 min steady</div><div class="target num">5:35–6:10 /km (zone 2). Keep it conversational; walk the steep hills.</div></div><span class="zone hot">Z2</span></li>
-          <li><span class="phase">Cool-down</span><div><div class="what">10 min easy</div><div class="target">Relaxed, then stretch</div></div><span class="zone">Z1</span></li>
-        </ol>
-      </section>
-      <section class="card" aria-labelledby="fuel-long">
-        <div class="card-head"><h3 id="fuel-long"><i class="i i-fuel"></i>Fuelling</h3><span class="badge badge-key">Over 90 min</span></div>
-        <div class="stats">
-          <div class="stat"><span class="label">During</span><span class="value num">100–150 <small>g carbs</small></span><span class="muted small">60–90 g an hour, from 20 min in</span></div>
-          <div class="stat"><span class="label">Day before and today</span><span class="value num">590–740 <small>g carbs</small></span><span class="muted small">8–10 g per kg</span></div>
-        </div>
-        <p class="small muted" style="margin-top: var(--s3)">Cold air hides thirst: drink about 400–600 ml an hour. Informational guidance, not medical advice.</p>
-      </section>
-    </div>
-    <div class="stack">
-      <section class="card" aria-labelledby="wx-long">
-        <div class="card-head"><h3 id="wx-long"><i class="i i-sun"></i>Forecast</h3><span class="muted small">8:00–10:00 · 12 days out</span></div>
-        <dl class="kv num">
-          <dt>Temperature</dt><dd>−2 °C, feels like −7 °C</dd>
-          <dt>Snow</dt><dd>20%, under 1 cm</dd>
-          <dt>Wind</dt><dd>15 km/h</dd>
-        </dl>
-        <p class="small" style="margin-top: var(--s3)"><span class="status status-done"><i class="i i-check"></i>Fine to run outside.</span> Forecasts this far out are uncertain. The app moves it to the treadmill if the forecast crosses a limit, and checks again each evening at 18:00 in the last 3 days.</p>
-      </section>
-      <section class="card watch-card" aria-labelledby="watch-long">
-        <div class="card-head"><h3 id="watch-long"><i class="i i-watch"></i>Garmin watch</h3></div>
-        <div class="state-line">
-          <span class="light light-muted"><i class="i i-clock"></i></span>
-          <div><div class="strong">Not sent yet</div><p class="small muted">Workouts go to the watch 7 days ahead. This one goes on Sunday, Feb 28.</p></div>
-        </div>
-        <div class="cluster" style="margin-top: var(--s3)">
-          <button class="btn btn-sm btn-primary"><i class="i i-send"></i>Send now</button>
-          <button class="btn btn-sm"><i class="i i-download"></i>Download FIT file</button>
-        </div>
-      </section>
-    </div>
+</div>
+<div class="grid grid-main">
+  <div class="stack">
+    <section class="card s-run" aria-labelledby="long-workout-h">
+  <div class="card-head"><h3 id="long-workout-h">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
+<div class="profile s-run">
+  <span class="z1" style="flex: 600"></span><span class="z2 work" style="flex: 4500"></span><span class="z1" style="flex: 600"></span>
+</div>
+<div class="profile-axis num"><span>0</span><span>20</span><span>40</span><span>60</span><span>80</span><span>95 min</span></div>
+  <ol class="steps-list" style="margin-top: var(--s3)">
+  <li class="s-run"><span class="phase">Warm-up</span><div><div class="what">10 min easy</div><div class="target num">6:09 /km or easier</div></div><span class="zone">Z1</span></li>
+  <li class="s-run"><span class="phase">Main set</span><div><div class="what">75 min steady</div><div class="target num">5:26–6:08 /km (zone 2). Keep it conversational; walk the steep hills.</div></div><span class="zone hot">Z2</span></li>
+  <li class="s-run"><span class="phase">Cool-down</span><div><div class="what">10 min easy</div><div class="target num">Relaxed, then stretch</div></div><span class="zone">Z1</span></li>
+</ol>
+</section>
+    <section class="card" aria-labelledby="long-fuel-h">
+      <div class="card-head"><h3 id="long-fuel-h"><i class="i i-fuel"></i>Fuelling</h3><span class="badge badge-key">Over 90 min</span></div>
+      <div class="stats">
+        <div class="stat"><span class="label">During</span><span class="value num">50–100 <small>g carbs</small></span><span class="muted small">30–60 g carbohydrate an hour</span></div>
+        <div class="stat"><span class="label">On the day</span><span class="value num">440–740 <small>g carbs</small></span><span class="muted small">6–10 g per kg</span></div>
+      </div>
+      <p class="small muted" style="margin-top: var(--s3)">30–60 g carbohydrate an hour, 50–100 g in all. Start in the first 20 minutes and drink about 400–800 ml an hour. Informational guidance, not medical advice.</p>
+    </section>
   </div>
+  <div class="stack">
+    <section class="card" aria-labelledby="long-wx-h">
+      <div class="card-head"><h3 id="long-wx-h"><i class="i i-sun"></i>Forecast</h3><span class="muted small">8:00–9:35 · 5 days out</span></div>
+      <dl class="kv num">
+        <dt>Temperature</dt><dd>−6 °C, feels like −10 °C</dd><dt>Wind</dt><dd>8 km/h</dd>
+      </dl>
+      <p class="small" style="margin-top: var(--s3)">
+        <span class="status status-done"><i class="i i-check"></i>Fine to run outside.</span>
+        Forecasts this far out are uncertain. The app moves it to the treadmill if the forecast crosses a limit, and checks again each evening at 18:00 in the last 3 days.
+      </p>
+    </section>
+<section class="card watch-card" aria-labelledby="long-watch-h">
+  <div class="card-head"><h3 id="long-watch-h"><i class="i i-watch"></i>Garmin watch</h3></div>
+  <div class="state-line">
+    <span class="light light-accent"><i class="i i-check"></i></span>
+    <div><div class="strong">Sent to your watch</div><p class="small muted">Sent Sunday 18:00. Syncs the next time the watch connects.</p></div>
+  </div>
+  <div class="cluster" style="margin-top: var(--s3)">
+    <form><button class="btn btn-sm"><i class="i i-send"></i>Send now</button></form>
+    <a class="btn btn-sm" href="session.html" download><i class="i i-download"></i>Download FIT file</a>
+  </div>
+</section>
+    <section class="card" aria-labelledby="long-terms-h">
+      <div class="card-head"><h3 id="long-terms-h">What the words mean</h3></div>
+      <dl class="kv"><dt>Key</dt><dd>A session that matters most this week: the plan keeps it first and makes it up if it&#39;s missed.</dd><dt>Z1–Z5</dt><dd>Your training zones, from easy (zone 1) to very hard (zone 5), set from your thresholds.</dd><dt>TSS</dt><dd>Training stress score: a session&#39;s load from how long and how hard it is. An hour at threshold is 100.</dd></dl>
+    </section>
+  </div>
+</div>
 </main>
 </div>
 </section>
@@ -319,70 +342,78 @@
   <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
-  <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
-  <div class="hero s-swim is-hard">
-    <span class="sport-icon"><i class="i i-swim"></i></span>
-    <div>
-      <h1>Threshold swim (CSS)</h1>
-      <div class="session-meta"><span>Thursday, Feb 25</span><span class="start"><i class="i i-clock"></i>6:00–7:00</span><span>60 min</span><span><i class="i i-pool"></i>Pool</span></div>
-      <div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></div>
+<a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
+<div class="hero s-swim is-hard">
+  <span class="sport-icon"><i class="i i-swim"></i></span>
+  <div>
+    <h1>Threshold swim (CSS)</h1>
+    <div class="session-meta"><span>Thursday, Feb 25</span><span class="start"><i class="i i-clock"></i>6:00–7:00</span><span>60 min</span><span><i class="i i-pool"></i>Pool</span></div>
+    <div class="session-tags">
+      <span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span><span class="badge">Base · builds threshold</span>
     </div>
   </div>
-  <div class="grid grid-main">
-    <div class="stack">
-      <section class="card watch-card phone-only" aria-labelledby="watch-failed-phone" style="border-color: color-mix(in srgb, var(--bad) 40%, var(--line))">
-        <div class="card-head"><h3 id="watch-failed-phone"><i class="i i-watch"></i>Garmin watch</h3></div>
-        <div class="state-line">
-          <span class="light light-bad"><i class="i i-alert"></i></span>
-          <div><div class="strong">Couldn't send to your watch</div><p class="small muted">intervals.icu refused the API key (Tue 18:00). Check the key file in Settings, or download the FIT file and copy it to the watch.</p></div>
-        </div>
-        <div class="cluster" style="margin-top: var(--s3)">
-          <button class="btn btn-sm btn-primary"><i class="i i-refresh"></i>Try again</button>
-          <button class="btn btn-sm"><i class="i i-download"></i>Download FIT file</button>
-          <a class="btn btn-sm btn-quiet" href="settings.html#sources">Settings</a>
-        </div>
-      </section>
-      <section class="card s-swim" aria-labelledby="structure-failed">
-        <div class="card-head"><h3 id="structure-failed">Workout</h3><span class="muted small num">CSS 1:52 /100 m</span></div>
-        <div class="profile" aria-hidden="true">
-          <span class="z1" style="flex: 8"></span><span class="z2" style="flex: 6"></span>
-          <span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 1"></span><span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 1"></span>
-          <span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 1"></span><span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 1"></span>
-          <span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 1"></span><span class="z4 work" style="flex: 5"></span><span class="z1" style="flex: 6"></span><span class="z2" style="flex: 6"></span>
-        </div>
-        <div class="profile-axis num"><span>0</span><span>20</span><span>40</span><span>60 min</span></div>
-        <ol class="steps-list" style="margin-top: var(--s3)">
-          <li><span class="phase">Warm-up</span><div><div class="what">400 m easy, 4 × 50 m build</div><div class="target num">2:10 /100 m or easier</div></div><span class="zone">Z1–Z2</span></li>
-          <li><span class="phase">Main set</span><div><div class="what">6 × 200 m at CSS, 20 s rest</div><div class="target num">1:50–1:54 /100 m, 3:40–3:48 per 200 m</div></div><span class="zone hot">Z4</span></li>
-          <li><span class="phase">Cool-down</span><div><div class="what">300 m easy, 200 m kick</div><div class="target">Relaxed</div></div><span class="zone">Z1</span></li>
-        </ol>
-      </section>
-    </div>
-    <div class="stack">
-      <section class="card watch-card desktop-only" aria-labelledby="watch-failed" style="border-color: color-mix(in srgb, var(--bad) 40%, var(--line))">
-        <div class="card-head"><h3 id="watch-failed"><i class="i i-watch"></i>Garmin watch</h3></div>
-        <div class="state-line">
-          <span class="light light-bad"><i class="i i-alert"></i></span>
-          <div><div class="strong">Couldn't send to your watch</div><p class="small muted">intervals.icu refused the API key (Tue 18:00). Check the key file in Settings, or download the FIT file and copy it to the watch.</p></div>
-        </div>
-        <div class="cluster" style="margin-top: var(--s3)">
-          <button class="btn btn-sm btn-primary"><i class="i i-refresh"></i>Try again</button>
-          <button class="btn btn-sm"><i class="i i-download"></i>Download FIT file</button>
-          <a class="btn btn-sm btn-quiet" href="settings.html#sources">Settings</a>
-        </div>
-      </section>
-      <section class="card" aria-labelledby="where-failed">
-        <div class="card-head"><h3 id="where-failed">When and where</h3></div>
-        <dl class="kv">
-          <dt>Day</dt><dd>Thursday, Feb 25</dd>
-          <dt>Starts</dt><dd class="num">6:00, ends 7:00</dd>
-          <dt>Window</dt><dd class="num">Morning, 5:45–8:30. Pool open 6:00–8:30.</dd>
-          <dt>Place</dt><dd>Pool</dd>
-          <dt>Planned load</dt><dd class="num">68 TSS</dd>
-        </dl>
-      </section>
-    </div>
+</div>
+<div class="grid grid-main">
+  <div class="stack">
+<section class="card watch-card is-failed phone-only" aria-labelledby="watch-failed-watch-h-phone-only">
+  <div class="card-head"><h3 id="watch-failed-watch-h-phone-only"><i class="i i-watch"></i>Garmin watch</h3></div>
+  <div class="state-line">
+    <span class="light light-bad"><i class="i i-alert"></i></span>
+    <div><div class="strong">Couldn&#39;t send to your watch</div><p class="small muted">intervals.icu refused the API key (today 6:05). Check the key in Settings, or download the FIT file and copy it to the watch.</p></div>
   </div>
+  <div class="cluster" style="margin-top: var(--s3)">
+    <form><button class="btn btn-sm btn-primary"><i class="i i-refresh"></i>Try again</button></form>
+    <a class="btn btn-sm" href="session.html" download><i class="i i-download"></i>Download FIT file</a>
+    <a class="btn btn-sm btn-quiet" href="settings.html">Settings</a>
+  </div>
+</section>
+    <section class="card s-swim" aria-labelledby="watch-failed-workout-h">
+  <div class="card-head"><h3 id="watch-failed-workout-h">Workout</h3><span class="muted small num">CSS 1:52 /100 m</span></div>
+<div class="profile s-swim">
+  <span class="z2" style="flex: 864"></span><span class="z3" style="flex: 58"></span><span class="z1" style="flex: 15"></span><span class="z3" style="flex: 58"></span><span class="z1" style="flex: 15"></span><span class="z3" style="flex: 58"></span><span class="z1" style="flex: 15"></span><span class="z3" style="flex: 58"></span><span class="z4 work" style="flex: 224"></span><span class="z1" style="flex: 20"></span><span class="z4 work" style="flex: 224"></span><span class="z1" style="flex: 20"></span><span class="z4 work" style="flex: 224"></span><span class="z1" style="flex: 20"></span><span class="z4 work" style="flex: 224"></span><span class="z1" style="flex: 20"></span><span class="z4 work" style="flex: 224"></span><span class="z1" style="flex: 20"></span><span class="z4 work" style="flex: 224"></span><span class="z1" style="flex: 701"></span><span class="z1" style="flex: 314"></span>
+</div>
+<div class="profile-axis num"><span>0</span><span>15</span><span>30</span><span>45</span><span>60 min</span></div>
+  <ol class="steps-list" style="margin-top: var(--s3)">
+  <li class="s-swim"><span class="phase">Warm-up</span><div><div class="what">700 m easy, 4 × 50 m build</div><div class="target num">2:00 /100 m or easier</div></div><span class="zone">Z1–Z2</span></li>
+  <li class="s-swim"><span class="phase">Main set</span><div><div class="what">6 × 200 m at CSS, 20 s rest</div><div class="target num">1:50–1:55 /100 m, 3:40–3:50 per 200 m</div></div><span class="zone hot">Z4</span></li>
+  <li class="s-swim"><span class="phase">Cool-down</span><div><div class="what">500 m easy, 200 m kick</div><div class="target num">Relaxed</div></div><span class="zone">Z1</span></li>
+</ol>
+  <form class="cluster version-row">
+    <button class="btn btn-sm btn-quiet"><i class="i i-refresh"></i>Try another version</button>
+    <span class="muted small">Version 1 of 3, same load</span>
+  </form>
+</section>
+  </div>
+  <div class="stack">
+<section class="card watch-card is-failed desktop-only" aria-labelledby="watch-failed-watch-h-desktop-only">
+  <div class="card-head"><h3 id="watch-failed-watch-h-desktop-only"><i class="i i-watch"></i>Garmin watch</h3></div>
+  <div class="state-line">
+    <span class="light light-bad"><i class="i i-alert"></i></span>
+    <div><div class="strong">Couldn&#39;t send to your watch</div><p class="small muted">intervals.icu refused the API key (today 6:05). Check the key in Settings, or download the FIT file and copy it to the watch.</p></div>
+  </div>
+  <div class="cluster" style="margin-top: var(--s3)">
+    <form><button class="btn btn-sm btn-primary"><i class="i i-refresh"></i>Try again</button></form>
+    <a class="btn btn-sm" href="session.html" download><i class="i i-download"></i>Download FIT file</a>
+    <a class="btn btn-sm btn-quiet" href="settings.html">Settings</a>
+  </div>
+</section>
+    <section class="card" aria-labelledby="watch-failed-where-h">
+      <div class="card-head"><h3 id="watch-failed-where-h">When and where</h3></div>
+      <dl class="kv">
+        <dt>Day</dt><dd>Thursday, Feb 25</dd>
+        <dt>Starts</dt><dd class="num">6:00, ends 7:00</dd>
+        <dt>Window</dt><dd class="num">Morning, 5:45–8:30, pool open 6:00–8:30. The only session in it.</dd>
+        <dt>Place</dt><dd>Pool</dd>
+        <dt>Fuelling</dt><dd>30–60 g carbohydrate an hour</dd>
+        <dt>Planned load</dt><dd class="num">81 TSS</dd>
+      </dl>
+    </section>
+    <section class="card" aria-labelledby="watch-failed-terms-h">
+      <div class="card-head"><h3 id="watch-failed-terms-h">What the words mean</h3></div>
+      <dl class="kv"><dt>Key</dt><dd>A session that matters most this week: the plan keeps it first and makes it up if it&#39;s missed.</dd><dt>CSS</dt><dd>Critical swim speed: the pace per 100 m you could hold for about 30 minutes of hard, steady swimming.</dd><dt>Z1–Z5</dt><dd>Your training zones, from easy (zone 1) to very hard (zone 5), set from your thresholds.</dd><dt>TSS</dt><dd>Training stress score: a session&#39;s load from how long and how hard it is. An hour at threshold is 100.</dd></dl>
+    </section>
+  </div>
+</div>
 </main>
 </div>
 </section>
@@ -401,75 +432,81 @@
   <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
-  <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
-  <div class="hero s-run">
-    <span class="sport-icon"><i class="i i-run"></i></span>
-    <div>
-      <h1>Easy run with strides</h1>
-      <div class="session-meta"><span>Tuesday, Feb 23</span><span>40 min in 2 parts</span><span class="start"><i class="i i-clock"></i>8:30 and 17:30</span></div>
-      <div class="session-tags"><span class="leg-tag"><i class="i i-commute"></i>Commute</span><span class="badge">Base · aerobic</span></div>
+<a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
+<div class="hero s-run">
+  <span class="sport-icon"><i class="i i-run"></i></span>
+  <div>
+    <h1>Easy run with strides</h1>
+    <div class="session-meta"><span>Tuesday, Feb 23</span><span>40 min in 2 parts</span><span class="start"><i class="i i-clock"></i>8:30 and 17:30</span></div>
+    <div class="session-tags"><span class="leg-tag"><i class="i i-commute"></i>Commute</span><span class="badge">Base · easy volume and leg speed</span>
     </div>
   </div>
-
-  <div class="grid grid-main">
-    <div class="stack">
-      <section class="card s-run" aria-labelledby="parts-c">
-        <div class="card-head"><h3 id="parts-c">The parts</h3><span class="muted small num">15 to work · 25 at 17:30</span></div>
-        <ol class="parts-list">
-          <li><span class="when">8:30–8:45</span><div><div class="what">Part 1 · <span class="leg-tag"><i class="i i-commute"></i>To work</span></div><div class="target">Home to office, 3.2 km, outdoors. Fixed length: the route takes 15 minutes.</div></div><span class="mins">15 min</span></li>
-          <li class="between"><span class="when">17:00</span><div><div class="what"><i class="i i-home"></i>Transit home</div><div class="target">A leg home would leave 10 minutes, too short on its own.</div></div><span></span></li>
-          <li><span class="when">17:30–17:55</span><div><div class="what">Part 2 · Evening window</div><div class="target">Treadmill at home, before the hockey game at 19:30.</div></div><span class="mins">25 min</span></li>
-        </ol>
-      </section>
-
-      <section class="card s-run" aria-labelledby="structure-c">
-        <div class="card-head"><h3 id="structure-c">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
-        <div class="profile" aria-hidden="true">
-          <span class="z2" style="flex: 15"></span><span class="gap"></span>
-          <span class="z2" style="flex: 13"></span><span class="z5 work" style="flex: 1"></span><span class="z1" style="flex: 2"></span><span class="z5 work" style="flex: 1"></span><span class="z1" style="flex: 2"></span><span class="z5 work" style="flex: 1"></span><span class="z1" style="flex: 2"></span><span class="z5 work" style="flex: 1"></span><span class="z1" style="flex: 2"></span><span class="z5 work" style="flex: 1"></span><span class="z1" style="flex: 2"></span><span class="z5 work" style="flex: 1"></span><span class="z1" style="flex: 4"></span>
-        </div>
-        <div class="profile-axis num"><span>To work · 15 min</span><span>Evening · 25 min</span></div>
-        <ol class="steps-list" style="margin-top: var(--s3)">
-          <li><span class="phase">To work</span><div><div class="what">15 min easy, conversational</div><div class="target num">5:35–6:10 /km or slower: you can talk in full sentences. No strides: the pavement may be icy, and you carry a bag.</div></div><span class="zone">Z2</span></li>
-          <li><span class="phase">Evening</span><div><div class="what">13 min easy</div><div class="target num">5:35–6:10 /km on the treadmill</div></div><span class="zone">Z2</span></li>
-          <li><span class="phase">Strides</span><div><div class="what">6 × 20 s strides, 1 min walk</div><div class="target">Quick and relaxed, not a sprint. On the treadmill the footing is safe.</div></div><span class="zone hot">Z5</span></li>
-          <li><span class="phase">Cool-down</span><div><div class="what">4 min easy</div><div class="target">Walk or jog</div></div><span class="zone">Z1</span></li>
-        </ol>
-      </section>
-
-      <section class="card" aria-labelledby="why-c">
-        <div class="card-head"><h3 id="why-c">Why it's in parts</h3></div>
-        <p class="small">Your commute is a fixed 15-minute run each way. Today's easy run is 40 minutes, so the leg to work covers 15 and the rest goes in the evening window. The legs never stretch: if you arrive early, walk the rest. It was a tempo run: readiness has been yellow two days running. <a href="#">Undo</a></p>
-      </section>
-    </div>
-    <div class="stack">
-      <section class="card watch-card" aria-labelledby="watch-c">
-        <div class="card-head"><h3 id="watch-c"><i class="i i-watch"></i>Garmin watch</h3></div>
-        <div class="state-line">
-          <span class="light light-accent"><i class="i i-check"></i></span>
-          <div>
-            <div class="strong">On your watch as two workouts</div>
-            <p class="small muted">"Easy run 1/2: to work" and "Easy run 2/2: evening". Sent Sunday 18:00, updated today 6:05.</p>
-          </div>
-        </div>
-      </section>
-      <section class="card" aria-labelledby="where-c">
-        <div class="card-head"><h3 id="where-c">When and where</h3></div>
-        <dl class="kv">
-          <dt>Day</dt><dd>Tuesday, Feb 23</dd>
-          <dt>Parts</dt><dd class="num">8:30–8:45 to work, 17:30–17:55 in the evening</dd>
-          <dt>Window</dt><dd class="num">Part 2 in the Evening window, 17:30–21:00, before the hockey game</dd>
-          <dt>Forecast</dt><dd class="num">−6 °C at 8:30, light snow 30%</dd>
-          <dt>Planned load</dt><dd class="num">38 TSS for the whole run</dd>
-        </dl>
-      </section>
-      <section class="card" aria-labelledby="skip-c">
-        <div class="card-head"><h3 id="skip-c">Can't commute today?</h3></div>
-        <p class="small muted">Driving, a day off or a meeting out of the office: skip the commute and the run goes whole into a window today.</p>
-        <div class="cluster" style="margin-top: var(--s3)"><button class="btn btn-sm"><i class="i i-x"></i>Skip commute today</button></div>
-      </section>
-    </div>
+</div>
+<div class="grid grid-main">
+  <div class="stack">
+    <section class="card s-run" aria-labelledby="commute-parts-h">
+      <div class="card-head"><h3 id="commute-parts-h">The parts</h3><span class="muted small num">15 to work · 25 at 17:30</span></div>
+      <ol class="parts-list">
+        <li><span class="when">8:30–8:45</span><div><div class="what">Part 1 · <span class="leg-tag"><i class="i i-commute"></i>To work</span></div><div class="target">Home to office, 3.2 km, outdoors. Fixed length: the route takes 15 minutes.</div></div><span class="mins">15 min</span></li>
+        <li class="between"><span class="when">17:00</span><div><div class="what"><i class="i i-home"></i>Transit home</div><div class="target">A leg home would leave 10 min, too short on its own.</div></div><span></span></li>
+        <li><span class="when">17:30–17:55</span><div><div class="what">Part 2 · Evening window</div><div class="target">Treadmill at home.</div></div><span class="mins">25 min</span></li>
+      </ol>
+    </section>
+    <section class="card s-run" aria-labelledby="commute-workout-h">
+  <div class="card-head"><h3 id="commute-workout-h">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
+<div class="profile s-run">
+  <span class="z2 work" style="flex: 900"></span><span class="z5 work" style="flex: 20"></span><span class="z1" style="flex: 60"></span><span class="z5 work" style="flex: 20"></span><span class="z1" style="flex: 60"></span><span class="z5 work" style="flex: 20"></span><span class="z1" style="flex: 60"></span><span class="z5 work" style="flex: 20"></span><span class="z1" style="flex: 60"></span><span class="z5 work" style="flex: 20"></span><span class="z1" style="flex: 60"></span><span class="z5 work" style="flex: 20"></span><span class="z1" style="flex: 180"></span>
+</div>
+<div class="profile-axis num"><span>0</span><span>10</span><span>20</span><span>25 min</span></div>
+  <ol class="steps-list" style="margin-top: var(--s3)">
+  <li><span class="phase">To work</span><div><div class="what">15 min easy, conversational</div><div class="target num">Easy: you can talk in full sentences. No strides: the pavement may be icy, and you carry a bag.</div></div><span class="zone">Z2</span></li>
+  <li class="s-run"><span class="phase">Main set</span><div><div class="what">15 min easy</div><div class="target num">5:26–6:08 /km (zone 2)</div></div><span class="zone hot">Z2</span></li>
+  <li class="s-run"><span class="phase">Main set</span><div><div class="what">6 × 20 s strides</div><div class="target num">Fast and relaxed, not a sprint, with 1 min walk between</div></div><span class="zone hot">Z5</span></li>
+  <li class="s-run"><span class="phase">Cool-down</span><div><div class="what">3 min easy</div><div class="target num">Relaxed</div></div><span class="zone">Z1</span></li>
+</ol>
+  <form class="cluster version-row">
+    <button class="btn btn-sm btn-quiet"><i class="i i-refresh"></i>Try another version</button>
+    <span class="muted small">Version 1 of 3, same load</span>
+  </form>
+</section>
+    <section class="card" aria-labelledby="commute-why-h">
+      <div class="card-head"><h3 id="commute-why-h">Why it&#39;s in parts</h3></div>
+      <p class="small">Your commute is a fixed 15-minute run each way. Today&#39;s easy run with strides is 40 minutes, so the leg to work covers 15 and the rest goes in the evening window. The legs never stretch: if you arrive early, walk the rest.</p>
+    </section>
   </div>
+  <div class="stack">
+<section class="card watch-card" aria-labelledby="commute-watch-h">
+  <div class="card-head"><h3 id="commute-watch-h"><i class="i i-watch"></i>Garmin watch</h3></div>
+  <div class="state-line">
+    <span class="light light-muted"><i class="i i-clock"></i></span>
+    <div><div class="strong">Not sent yet</div><p class="small muted">It goes to the watch with the next send, in a few minutes.</p></div>
+  </div>
+  <div class="cluster" style="margin-top: var(--s3)">
+    <form><button class="btn btn-sm btn-primary"><i class="i i-send"></i>Send now</button></form>
+    <a class="btn btn-sm" href="session.html" download><i class="i i-download"></i>Download FIT file</a>
+  </div>
+</section>
+    <section class="card" aria-labelledby="commute-where-h">
+      <div class="card-head"><h3 id="commute-where-h">When and where</h3></div>
+      <dl class="kv">
+        <dt>Day</dt><dd>Tuesday, Feb 23</dd>
+        <dt>Parts</dt><dd class="num">8:30–8:45 to work, 17:30–17:55 in the evening</dd>
+        <dt>Window</dt><dd class="num">Part 2 in the Evening, 17:30–21:00. The only session in it.</dd>
+        <dt>Forecast</dt><dd class="num">−4 °C at 8:30, light snow 30%</dd>
+        <dt>Planned load</dt><dd class="num">28 TSS for the whole run</dd>
+      </dl>
+    </section>
+    <section class="card" aria-labelledby="commute-skip-h">
+      <div class="card-head"><h3 id="commute-skip-h">Can't commute today?</h3></div>
+      <p class="small muted">Driving, a day off or a meeting out of the office: skip the commute and the run goes whole into a window that day.</p>
+      <form class="cluster" style="margin-top: var(--s3)"><button class="btn btn-sm"><i class="i i-x"></i>Skip commute today</button></form>
+    </section>
+    <section class="card" aria-labelledby="commute-terms-h">
+      <div class="card-head"><h3 id="commute-terms-h">What the words mean</h3></div>
+      <dl class="kv"><dt>Z1–Z5</dt><dd>Your training zones, from easy (zone 1) to very hard (zone 5), set from your thresholds.</dd><dt>TSS</dt><dd>Training stress score: a session&#39;s load from how long and how hard it is. An hour at threshold is 100.</dd></dl>
+    </section>
+  </div>
+</div>
 </main>
 </div>
 </section>
@@ -488,47 +525,62 @@
   <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
-  <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
-  <div class="hero s-run">
-    <span class="sport-icon"><i class="i i-run"></i></span>
-    <div>
-      <h1>Easy run</h1>
-      <div class="session-meta"><span>Thursday, Feb 25</span><span>30 min in 2 parts</span><span class="start"><i class="i i-clock"></i>8:30 and 17:00</span></div>
-      <div class="session-tags"><span class="leg-tag"><i class="i i-commute"></i>Commute</span><span class="badge">Base · recovery</span></div>
+<a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
+<div class="hero s-run">
+  <span class="sport-icon"><i class="i i-run"></i></span>
+  <div>
+    <h1>Easy run</h1>
+    <div class="session-meta"><span>Thursday, Feb 25</span><span>30 min in 2 parts</span><span class="start"><i class="i i-clock"></i>8:30 and 17:00</span></div>
+    <div class="session-tags"><span class="leg-tag"><i class="i i-commute"></i>Commute</span><span class="badge">Base · easy volume</span>
     </div>
   </div>
-  <div class="banner banner-info" style="margin-bottom: var(--s4)">
-    <i class="i i-commute"></i>
-    <div class="banner-body"><strong>This commute is today's whole run</strong><span>15 minutes to work and 15 home. Nothing else to run today.</span></div>
+</div>
+<div class="banner banner-info" style="margin-bottom: var(--s4)">
+  <i class="i i-commute"></i>
+  <div class="banner-body"><strong>This commute is the day&#39;s whole run</strong><span>15 minutes to work and 15 minutes home. Nothing else to run that day.</span></div>
+</div>
+<div class="grid grid-main">
+  <div class="stack">
+    <section class="card s-run" aria-labelledby="commute-whole-parts-h">
+      <div class="card-head"><h3 id="commute-whole-parts-h">The parts</h3><span class="muted small num">15 to work · 15 home</span></div>
+      <ol class="parts-list">
+        <li><span class="when">8:30–8:45</span><div><div class="what">Part 1 · <span class="leg-tag"><i class="i i-commute"></i>To work</span></div><div class="target">15 min easy, conversational: you can talk in full sentences. No strides on the way in: you carry a bag. Shower at work.</div></div><span class="mins">15 min</span></li>
+        <li><span class="when">17:00–17:15</span><div><div class="what">Part 2 · <span class="leg-tag"><i class="i i-home"></i>Home</span></div><div class="target">15 min easy. In daylight on a dry, quiet stretch you may add 4 × 20 s strides; skip them if it&#39;s dark.</div></div><span class="mins">15 min</span></li>
+      </ol>
+    </section>
+    <section class="card" aria-labelledby="commute-whole-why-h">
+      <div class="card-head"><h3 id="commute-whole-why-h">Why it&#39;s here</h3></div>
+      <p class="small">The easy run fits on the commute: 15 minutes each way. The legs are fixed length: the plan never stretches them.</p>
+    </section>
   </div>
-
-  <div class="grid grid-main">
-    <div class="stack">
-      <section class="card s-run" aria-labelledby="parts-w">
-        <div class="card-head"><h3 id="parts-w">The parts</h3><span class="muted small num">15 to work · 15 home</span></div>
-        <ol class="parts-list">
-          <li><span class="when">8:30–8:45</span><div><div class="what">Part 1 · <span class="leg-tag"><i class="i i-commute"></i>To work</span></div><div class="target">15 min easy, conversational. After the threshold swim, keep it gentle. No strides.</div></div><span class="mins">15 min</span></li>
-          <li><span class="when">17:00–17:15</span><div><div class="what">Part 2 · <span class="leg-tag"><i class="i i-home"></i>Home</span></div><div class="target">15 min easy. In daylight, on a dry and quiet stretch, you may add 4 × 20 s strides. Skip them if it's icy or dark.</div></div><span class="mins">15 min</span></li>
-        </ol>
-      </section>
-      <section class="card" aria-labelledby="why-w">
-        <div class="card-head"><h3 id="why-w">Why it's here</h3></div>
-        <p class="small">Thursday's windows are full: the threshold swim in the morning, then busy time and the ride in the evening. The easy run fits on the commute. The legs are fixed length: the plan never stretches them.</p>
-      </section>
-    </div>
-    <div class="stack">
-      <section class="card" aria-labelledby="where-w">
-        <div class="card-head"><h3 id="where-w">When and where</h3></div>
-        <dl class="kv">
-          <dt>Day</dt><dd>Thursday, Feb 25</dd>
-          <dt>Route</dt><dd>Home to office, 3.2 km, outdoors</dd>
-          <dt>Forecast</dt><dd class="num">−5 °C at 8:30, dry; −1 °C at 17:00</dd>
-          <dt>Planned load</dt><dd class="num">28 TSS for both legs</dd>
-        </dl>
-        <div class="cluster" style="margin-top: var(--s3)"><button class="btn btn-sm"><i class="i i-x"></i>Skip commute today</button></div>
-      </section>
-    </div>
+  <div class="stack">
+<section class="card watch-card" aria-labelledby="commute-whole-watch-h">
+  <div class="card-head"><h3 id="commute-whole-watch-h"><i class="i i-watch"></i>Garmin watch</h3></div>
+  <div class="state-line">
+    <span class="light light-muted"><i class="i i-clock"></i></span>
+    <div><div class="strong">Not sent yet</div><p class="small muted">It goes to the watch with the next send, in a few minutes.</p></div>
   </div>
+  <div class="cluster" style="margin-top: var(--s3)">
+    <form><button class="btn btn-sm btn-primary"><i class="i i-send"></i>Send now</button></form>
+    <a class="btn btn-sm" href="session.html" download><i class="i i-download"></i>Download FIT file</a>
+  </div>
+</section>
+    <section class="card" aria-labelledby="commute-whole-where-h">
+      <div class="card-head"><h3 id="commute-whole-where-h">When and where</h3></div>
+      <dl class="kv">
+        <dt>Day</dt><dd>Thursday, Feb 25</dd>
+        <dt>Route</dt><dd>Home to office, 3.2 km, outdoors</dd>
+        <dt>Forecast</dt><dd class="num">−5 °C at 8:30, dry; −5 °C at 17:00, dry</dd>
+        <dt>Planned load</dt><dd class="num">21 TSS for both legs</dd>
+      </dl>
+      <form class="cluster" style="margin-top: var(--s3)"><button class="btn btn-sm"><i class="i i-x"></i>Skip commute that day</button></form>
+    </section>
+    <section class="card" aria-labelledby="commute-whole-terms-h">
+      <div class="card-head"><h3 id="commute-whole-terms-h">What the words mean</h3></div>
+      <dl class="kv"><dt>Z1–Z5</dt><dd>Your training zones, from easy (zone 1) to very hard (zone 5), set from your thresholds.</dd><dt>TSS</dt><dd>Training stress score: a session&#39;s load from how long and how hard it is. An hour at threshold is 100.</dd></dl>
+    </section>
+  </div>
+</div>
 </main>
 </div>
 </section>
@@ -547,62 +599,71 @@
   <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
-  <a class="back" href="today.html"><i class="i i-chevron-left"></i>Today</a>
-  <div class="hero s-run">
-    <span class="sport-icon"><i class="i i-run"></i></span>
-    <div>
-      <h1>Easy run with strides</h1>
-      <div class="session-meta"><span>Tuesday, Feb 23</span><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span>40 min</span><span><i class="i i-outdoor"></i>Outdoors</span></div>
-      <div class="session-tags"><span class="badge">Not logged yet</span></div>
+<a class="back" href="today.html"><i class="i i-chevron-left"></i>Today</a>
+<div class="hero s-run">
+  <span class="sport-icon"><i class="i i-run"></i></span>
+  <div>
+    <h1>Easy run with strides</h1>
+    <div class="session-meta"><span>Tuesday, Feb 23</span><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span>40 min</span><span><i class="i i-outdoor"></i>Outdoors</span></div>
+    <div class="session-tags">
+      <span class="badge">Not logged yet</span>
     </div>
   </div>
-  <div class="grid grid-main">
-    <div class="stack">
-      <section class="card" aria-labelledby="log-h">
-        <div class="card-head"><h3 id="log-h">Log this session</h3><span class="muted small">Nothing records it but you</span></div>
-        <div class="log-form">
-          <div class="seg" role="radiogroup" aria-label="Did you do it?"><span aria-checked="true"><i class="i i-check"></i>Done</span><span><i class="i i-x"></i>Skipped</span></div>
-          <div class="field">
-            <label for="s-log-min">Time</label>
-            <div class="input-group"><input class="input num" id="s-log-min" value="40" style="width: 5em"><span class="unit">min · planned 40</span></div>
-          </div>
-          <div class="field">
-            <span class="label">Effort</span>
-            <div class="effort" role="radiogroup" aria-label="Effort, 1 to 10">
-              <span class="chip">1</span><span class="chip">2</span><span class="chip" aria-checked="true">3</span><span class="chip">4</span><span class="chip">5</span>
-              <span class="chip">6</span><span class="chip">7</span><span class="chip">8</span><span class="chip">9</span><span class="chip">10</span>
-            </div>
-            <div class="effort-scale"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
-            <span class="hint"><strong style="color: var(--ink)">3 · Moderate</strong>, as planned for an easy run. How hard the whole session felt, warm-up to cool-down.</span>
-          </div>
-          <div class="log-actions"><button class="btn btn-primary">Save</button></div>
-        </div>
-      </section>
-      <section class="card s-run" aria-labelledby="structure-log">
-        <div class="card-head"><h3 id="structure-log">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
-        <ol class="steps-list">
-          <li><span class="phase">Main set</span><div><div class="what">30 min easy</div><div class="target num">5:35–6:10 /km, conversational</div></div><span class="zone">Z2</span></li>
-          <li><span class="phase">Strides</span><div><div class="what">6 × 20 s strides, 1 min walk between</div><div class="target">Quick and relaxed, not a sprint</div></div><span class="zone">RPE 7</span></li>
-          <li><span class="phase">Cool-down</span><div><div class="what">5 min walk or easy jog</div><div class="target">Relaxed</div></div><span class="zone">Z1</span></li>
-        </ol>
-      </section>
-    </div>
-    <div class="stack">
-      <section class="card" aria-labelledby="count-log">
-        <div class="card-head"><h3 id="count-log">How a log counts</h3></div>
-        <p class="small">Like a synced activity. Done, partly done and skipped show on the week; the time and effort give the session's load for fitness, fatigue and form; a skipped key session is made up later in the week.</p>
-        <p class="small muted" style="margin-top: var(--s2)">Connect Garmin in Settings and your watch records it instead.</p>
-      </section>
-      <section class="card" aria-labelledby="where-log">
-        <div class="card-head"><h3 id="where-log">When and where</h3></div>
-        <dl class="kv">
-          <dt>Window</dt><dd class="num">Morning, 5:45–8:30. After the swim.</dd>
-          <dt>Place</dt><dd>Outdoors from home</dd>
-          <dt>Planned load</dt><dd class="num">28 TSS</dd>
-        </dl>
-      </section>
-    </div>
+</div>
+<div class="grid grid-main">
+  <div class="stack">
+    <section class="card" id="log-log" aria-labelledby="log-log-h">
+      <div class="card-head"><h3 id="log-log-h">Log this session</h3><span class="muted small">Nothing records it but you</span></div>
+      <form class="log-form">
+  <div class="seg" role="radiogroup" aria-label="Did you do it?">
+    <label><input class="sr-only" type="radio" name="how" value="done" checked><i class="i i-check"></i>Done</label>
+    <label><input class="sr-only" type="radio" name="how" value="skipped"><i class="i i-x"></i>Skipped</label>
   </div>
+  <div class="field log-done">
+    <label for="log-log-min-run-3">Time</label>
+    <div class="input-group"><input class="input num log-minutes" id="log-log-min-run-3" name="minutes" inputmode="numeric" value="40"><span class="unit">min · planned 40</span></div>
+  </div>
+  <div class="field log-done">
+    <span class="label" id="log-log-effort-run-3">Effort</span>
+    <div class="effort" role="radiogroup" aria-labelledby="log-log-effort-run-3">
+      <label class="chip"><input class="sr-only" type="radio" name="effort" value="1" data-word="Very easy">1</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="2" data-word="Easy">2</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="3" data-word="Moderate" checked>3</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="4" data-word="Somewhat hard">4</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="5" data-word="Hard">5</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="6" data-word="Hard">6</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="7" data-word="Very hard">7</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="8" data-word="Very hard">8</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="9" data-word="Very, very hard">9</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="10" data-word="All out">10</label>
+    </div>
+    <div class="effort-scale"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
+    <span class="hint"><strong class="effort-word">3 · Moderate</strong>, as planned for an easy run. How hard the whole session felt, warm-up to cool-down.</span>
+  </div>
+  <div class="log-actions">
+    <button class="btn btn-sm btn-primary">Save</button>
+  </div>
+</form>
+    </section>
+    <section class="card s-run" aria-labelledby="log-workout-h">
+  <div class="card-head"><h3 id="log-workout-h">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
+  <ol class="steps-list" style="margin-top: var(--s3)">
+  <li class="s-run"><span class="phase">Main set</span><div><div class="what">30 min easy</div><div class="target num">5:26–6:08 /km (zone 2)</div></div><span class="zone hot">Z2</span></li>
+  <li class="s-run"><span class="phase">Main set</span><div><div class="what">6 × 20 s strides</div><div class="target num">Fast and relaxed, not a sprint, with 1 min walk between</div></div><span class="zone hot">Z5</span></li>
+  <li class="s-run"><span class="phase">Cool-down</span><div><div class="what">3 min easy</div><div class="target num">Relaxed</div></div><span class="zone">Z1</span></li>
+</ol>
+</section>
+  </div>
+  <div class="stack">
+    <section class="card" aria-labelledby="log-count-h">
+      <div class="card-head"><h3 id="log-count-h">How a log counts</h3></div>
+      <p class="small">Like a synced activity. Done, partly done and skipped show on the week; the time and effort give the session's load for fitness, fatigue and form; a skipped key session is made up later in the week.</p>
+      <p class="small muted" style="margin-top: var(--s2)">Connect Garmin in <a href="settings.html">Settings</a> and your watch records it instead.</p>
+    </section>
+    <section class="card" aria-labelledby="log-where-h">
+      <div class="card-head"><h3 id="log-where-h">When and where</h3></div>
+      <dl class="kv">
+        <dt>Day</dt><dd>Tuesday, Feb 23</dd>
+        <dt>Starts</dt><dd class="num">7:15, ends 7:55</dd>
+        <dt>Window</dt><dd class="num">Morning, 5:45–8:30. After endurance swim.</dd>
+        <dt>Place</dt><dd>Outdoors</dd>
+        <dt>Fuelling</dt><dd>Under 1 h: water is enough</dd>
+        <dt>Planned load</dt><dd class="num">28 TSS</dd>
+      </dl>
+    </section>
+  </div>
+</div>
 </main>
 </div>
 </section>
@@ -621,50 +682,51 @@
   <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
-  <a class="back" href="today.html"><i class="i i-chevron-left"></i>Today</a>
-  <div class="hero s-run">
-    <span class="sport-icon"><i class="i i-run"></i></span>
-    <div>
-      <h1>Easy run with strides</h1>
-      <div class="session-meta"><span>Tuesday, Feb 23</span><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span>40 min</span><span><i class="i i-outdoor"></i>Outdoors</span></div>
-      <div class="session-tags"><span class="badge badge-good"><i class="i i-check"></i>Done · 35 of 40 min</span><span class="badge">Logged by you</span></div>
+<a class="back" href="today.html"><i class="i i-chevron-left"></i>Today</a>
+<div class="hero s-run">
+  <span class="sport-icon"><i class="i i-run"></i></span>
+  <div>
+    <h1>Easy run with strides</h1>
+    <div class="session-meta"><span>Tuesday, Feb 23</span><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span>40 min</span><span><i class="i i-outdoor"></i>Outdoors</span></div>
+    <div class="session-tags">
+      <span class="badge badge-good"><i class="i i-check"></i>Done · 35 of 40 min</span>
+      <span class="badge">Logged by you</span>
     </div>
   </div>
-  <div class="grid grid-main">
-    <div class="stack">
-      <section class="card" aria-labelledby="cmp-logged">
-        <div class="card-head"><h3 id="cmp-logged">Planned and done</h3></div>
-        <div class="table-wrap">
-          <table class="table compare">
-            <thead><tr><th></th><th class="num">Planned</th><th class="num">Done</th></tr></thead>
-            <tbody>
-              <tr><td>Time</td><td class="num">40 min</td><td class="num under">35 min</td></tr>
-              <tr><td>Effort</td><td class="num">3 of 10, easy</td><td class="num under">6 of 10</td></tr>
-              <tr><td>Load</td><td class="num">28 TSS</td><td class="num">37 TSS</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-      <section class="card s-run" aria-labelledby="structure-logged">
-        <div class="card-head"><h3 id="structure-logged">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
-        <ol class="steps-list">
-          <li><span class="phase">Main set</span><div><div class="what">30 min easy</div><div class="target num">5:35–6:10 /km, conversational</div></div><span class="zone">Z2</span></li>
-          <li><span class="phase">Strides</span><div><div class="what">6 × 20 s strides, 1 min walk between</div><div class="target">Quick and relaxed, not a sprint</div></div><span class="zone">RPE 7</span></li>
-          <li><span class="phase">Cool-down</span><div><div class="what">5 min walk or easy jog</div><div class="target">Relaxed</div></div><span class="zone">Z1</span></li>
-        </ol>
-      </section>
-    </div>
-    <div class="stack">
-      <section class="card" aria-labelledby="note-logged">
-        <div class="card-head"><h3 id="note-logged">How it went</h3></div>
-        <p class="small">Logged by you at 8:02: 35 of 40 minutes at effort 6. It counts as done (over 70% of the planned time). Harder than an easy run should feel, so the load uses your effort, not the plan's.</p>
-        <div class="cluster" style="margin-top: var(--s3)">
-          <button class="btn btn-sm"><i class="i i-edit"></i>Change</button>
-          <button class="btn btn-sm btn-quiet"><i class="i i-undo"></i>Remove log</button>
-        </div>
-      </section>
-    </div>
+</div>
+<div class="grid grid-main">
+  <div class="stack">
+    <section class="card" aria-labelledby="logged-compare-h">
+      <div class="card-head"><h3 id="logged-compare-h">Planned and done</h3></div>
+      <div class="table-wrap">
+        <table class="table compare">
+          <thead><tr><th></th><th class="num">Planned</th><th class="num">Done</th></tr></thead>
+          <tbody>
+            <tr><td>Time</td><td class="num">40 min</td><td class="num under">35 min</td></tr><tr><td>Effort</td><td class="num">3 of 10, easy</td><td class="num under">6 of 10</td></tr><tr><td>Load</td><td class="num">28 TSS</td><td class="num">37 TSS</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card s-run" aria-labelledby="logged-workout-h">
+  <div class="card-head"><h3 id="logged-workout-h">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
+  <ol class="steps-list">
+  <li class="s-run"><span class="phase">Main set</span><div><div class="what">30 min easy</div><div class="target num">5:26–6:08 /km (zone 2)</div></div><span class="zone hot">Z2</span></li>
+  <li class="s-run"><span class="phase">Main set</span><div><div class="what">6 × 20 s strides</div><div class="target num">Fast and relaxed, not a sprint, with 1 min walk between</div></div><span class="zone hot">Z5</span></li>
+  <li class="s-run"><span class="phase">Cool-down</span><div><div class="what">3 min easy</div><div class="target num">Relaxed</div></div><span class="zone">Z1</span></li>
+</ol>
+</section>
   </div>
+  <div class="stack">
+    <section class="card" aria-labelledby="logged-how-h">
+      <div class="card-head"><h3 id="logged-how-h">How it went</h3></div>
+      <p class="small">Logged by you at 8:02: 35 of 40 minutes at effort 6. It counts as done (over 70% of the planned time). Harder than an easy run should feel, so the load uses your effort, not the plan&#39;s.</p>
+      <div class="cluster" style="margin-top: var(--s3)">
+        <a class="btn btn-sm" href="session.html"><i class="i i-edit"></i>Change</a>
+        <form><button class="btn btn-sm btn-quiet"><i class="i i-undo"></i>Remove log</button></form>
+      </div>
+    </section>
+  </div>
+</div>
 </main>
 </div>
 </section>
@@ -683,58 +745,64 @@
   <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
 <main class="page">
-  <a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
-  <div class="hero s-run">
-    <span class="sport-icon"><i class="i i-run"></i></span>
-    <div>
-      <h1>Easy run</h1>
-      <div class="session-meta"><span>Thursday, Feb 25</span><span class="start"><i class="i i-clock"></i>18:30–19:15</span><span>45 min</span><span><i class="i i-outdoor"></i>Outdoors, after sunset: wear lights</span></div>
-      <div class="session-tags"><span class="badge">Base · easy volume</span></div>
+<a class="back" href="week.html"><i class="i i-chevron-left"></i>Week 13</a>
+<div class="hero s-run">
+  <span class="sport-icon"><i class="i i-run"></i></span>
+  <div>
+    <h1>Easy run</h1>
+    <div class="session-meta"><span>Thursday, Feb 25</span><span class="start"><i class="i i-clock"></i>18:30–19:15</span><span>45 min</span><span><i class="i i-outdoor"></i>Outdoors, after sunset: wear lights</span></div>
+    <div class="session-tags">
+      <span class="badge">Easy</span><span class="badge">Base · easy volume</span>
     </div>
   </div>
-
-  <div class="grid grid-main">
-    <div class="stack">
-      <section class="card s-run" aria-labelledby="structure-dark">
-        <div class="card-head"><h3 id="structure-dark">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
-        <ol class="steps-list">
-          <li><span class="phase">Main set</span><div><div class="what">40 min easy</div><div class="target num">5:35–6:10 /km, conversational</div></div><span class="zone">Z2</span></li>
-          <li><span class="phase">Cool-down</span><div><div class="what">5 min walk or easy jog</div><div class="target">Relaxed</div></div><span class="zone">Z1</span></li>
-        </ol>
-      </section>
-      <section class="card" aria-labelledby="why-dark">
-        <div class="card-head"><h3 id="why-dark">Why it's here</h3></div>
-        <p class="small">Thursday evening is free, and easy runs can be outdoors after dark (Settings, Location and units). Sunset is 17:58. Tempo, intervals, race pace, tests and strides stay in daylight or indoors.</p>
-      </section>
-    </div>
-    <div class="stack">
-      <section class="card watch-card" aria-labelledby="watch-dark">
-        <div class="card-head"><h3 id="watch-dark"><i class="i i-watch"></i>Garmin watch</h3></div>
-        <div class="state-line">
-          <span class="light light-accent"><i class="i i-check"></i></span>
-          <div>
-            <div class="strong">On your watch</div>
-            <p class="small muted">Sent Sunday 18:00. Syncs the next time the watch connects.</p>
-          </div>
-        </div>
-        <div class="cluster" style="margin-top: var(--s3)">
-          <button class="btn btn-sm"><i class="i i-send"></i>Send now</button>
-          <button class="btn btn-sm"><i class="i i-download"></i>Download FIT file</button>
-        </div>
-      </section>
-      <section class="card" aria-labelledby="where-dark">
-        <div class="card-head"><h3 id="where-dark">When and where</h3></div>
-        <dl class="kv">
-          <dt>Day</dt><dd>Thursday, Feb 25</dd>
-          <dt>Starts</dt><dd class="num">18:30, ends 19:15</dd>
-          <dt>Window</dt><dd class="num">Evening, 17:30–21:00. The only session in it.</dd>
-          <dt>Place</dt><dd>Outdoors, after sunset: wear lights</dd>
-          <dt>Fuelling</dt><dd>Under 90 min: water is enough</dd>
-          <dt>Planned load</dt><dd class="num">38 TSS</dd>
-        </dl>
-      </section>
-    </div>
+</div>
+<div class="grid grid-main">
+  <div class="stack">
+    <section class="card s-run" aria-labelledby="after-dark-workout-h">
+  <div class="card-head"><h3 id="after-dark-workout-h">Workout</h3><span class="muted small num">Threshold 4:45 /km</span></div>
+<div class="profile s-run">
+  <span class="z1" style="flex: 300"></span><span class="z2 work" style="flex: 2100"></span><span class="z1" style="flex: 300"></span>
+</div>
+<div class="profile-axis num"><span>0</span><span>10</span><span>20</span><span>30</span><span>40</span><span>45 min</span></div>
+  <ol class="steps-list" style="margin-top: var(--s3)">
+  <li class="s-run"><span class="phase">Warm-up</span><div><div class="what">5 min easy</div><div class="target num">6:09 /km or easier</div></div><span class="zone">Z1</span></li>
+  <li class="s-run"><span class="phase">Main set</span><div><div class="what">35 min easy</div><div class="target num">5:26 /km or easier</div></div><span class="zone hot">Z1–Z2</span></li>
+  <li class="s-run"><span class="phase">Cool-down</span><div><div class="what">5 min easy</div><div class="target num">Relaxed, then stretch</div></div><span class="zone">Z1</span></li>
+</ol>
+</section>
+    <section class="card" aria-labelledby="after-dark-why-h">
+      <div class="card-head"><h3 id="after-dark-why-h">Why it's here</h3></div>
+      <p class="small">Thursday evening is free, and easy runs can be outdoors after dark (Settings, Location and units). Sunset is 17:58. Tempo, intervals, race pace, tests and strides stay in daylight or indoors.</p>
+    </section>
   </div>
+  <div class="stack">
+    <section class="card" aria-labelledby="after-dark-wx-h">
+      <div class="card-head"><h3 id="after-dark-wx-h"><i class="i i-sun"></i>Forecast</h3><span class="muted small">18:30–19:15 · 2 days out</span></div>
+      <dl class="kv num">
+        <dt>Temperature</dt><dd>−5 °C, feels like −9 °C</dd><dt>Wind</dt><dd>10 km/h</dd>
+      </dl>
+      <p class="small" style="margin-top: var(--s3)">
+        <span class="status status-done"><i class="i i-check"></i>Fine to run outside.</span>
+         The app moves it to the treadmill if the forecast crosses a limit, and checks again each evening at 18:00 in the last 3 days.
+      </p>
+    </section>
+<section class="card watch-card" aria-labelledby="after-dark-watch-h">
+  <div class="card-head"><h3 id="after-dark-watch-h"><i class="i i-watch"></i>Garmin watch</h3></div>
+  <div class="state-line">
+    <span class="light light-muted"><i class="i i-clock"></i></span>
+    <div><div class="strong">Not sent yet</div><p class="small muted">It goes to the watch with the next send, in a few minutes.</p></div>
+  </div>
+  <div class="cluster" style="margin-top: var(--s3)">
+    <form><button class="btn btn-sm btn-primary"><i class="i i-send"></i>Send now</button></form>
+    <a class="btn btn-sm" href="session.html" download><i class="i i-download"></i>Download FIT file</a>
+  </div>
+</section>
+    <section class="card" aria-labelledby="after-dark-terms-h">
+      <div class="card-head"><h3 id="after-dark-terms-h">What the words mean</h3></div>
+      <dl class="kv"><dt>Z1–Z5</dt><dd>Your training zones, from easy (zone 1) to very hard (zone 5), set from your thresholds.</dd><dt>TSS</dt><dd>Training stress score: a session&#39;s load from how long and how hard it is. An hour at threshold is 100.</dd></dl>
+    </section>
+  </div>
+</div>
 </main>
 </div>
 </section>

@@ -452,17 +452,51 @@
   /* A full-page render can't show a sticky bar in place: the design draws the Save where it rests, at the end of the
      section (the app keeps it sticky above the tabs on a phone). */
   html.single-state .save-bar { position: static; }
-  /* Tab order: numbered marks on the header, in the order focus moves. */
-  .mark-n { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .tab .mark-n, .icon-button .mark-n, .brand .mark-n { position: absolute; top: 2px; right: 2px; }
-  .brand, .icon-button { position: relative; }
-  .brand .mark-n { right: auto; left: -8px; top: -8px; }
-  .icon-button .mark-n { top: -2px; right: -6px; }
-  .tab .mark-n { top: 4px; right: 10px; }
-  @media (min-width: 900px) { .tab .mark-n { top: -8px; right: -6px; } }
-  .focus-ring { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--radius); }
-  .order { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
-  .order li { display: flex; align-items: center; gap: var(--s3); }
+
+  /* Today's own rules (today.html), for tab-order, drawn over Today. */
+  [data-state="tab-order"] .today-layout { display: grid; gap: var(--s4); }
+  @media (min-width: 900px) {
+    [data-state="tab-order"] .today-layout { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; gap: var(--s5); }
+  }
+  [data-state="tab-order"] .slot-label { display: flex; align-items: baseline; justify-content: space-between; margin: var(--s4) 0 var(--s2); font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
+  [data-state="tab-order"] .slot-label:first-child { margin-top: 0; }
+  [data-state="tab-order"] .session-meta .start { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  [data-state="tab-order"] .free-window { padding: var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--radius); font-size: var(--text-sm); color: var(--muted); }
+  [data-state="tab-order"] .detail-line { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--text-sm); color: var(--ink); margin-top: 2px; }
+  [data-state="tab-order"] .target-box { margin-top: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--text-sm); }
+  [data-state="tab-order"] .change { display: flex; gap: var(--s2); align-items: flex-start; margin-top: var(--s2); font-size: var(--text-sm); color: var(--accent-ink); --icon: 16px; }
+  [data-state="tab-order"] .fuel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+  [data-state="tab-order"] .fuel-grid .value { font-size: var(--text-lg); }
+  [data-state="tab-order"] .tomorrow .session { min-height: 0; padding-top: var(--s2); padding-bottom: var(--s2); }
+  [data-state="tab-order"] .tomorrow .sport-icon { width: 32px; height: 32px; --icon: 18px; border-radius: 9px; }
+  [data-state="tab-order"] .hero-rest { text-align: center; padding: var(--s6) var(--s4); }
+  [data-state="tab-order"] .hero-rest .light { width: 64px; height: 64px; --icon: 32px; margin-bottom: var(--s3); background: var(--accent-soft); color: var(--accent-ink); }
+  /* Commutes. Icons local to this screen until the build moves them into tokens.css. */
+  [data-state="tab-order"] .i-commute { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='18' height='13' rx='2'/%3E%3Cpath d='M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18'/%3E%3C/svg%3E"); }
+  [data-state="tab-order"] .i-home { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5'/%3E%3C/svg%3E"); }
+  [data-state="tab-order"] .leg-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); font-size: var(--text-xs); font-weight: 650; color: var(--ink); white-space: nowrap; --icon: 13px; }
+  [data-state="tab-order"] .slot-label .lab { display: inline-flex; align-items: center; gap: 6px; --icon: 16px; }
+  [data-state="tab-order"] .session .part { display: flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 650; color: var(--c-ink); --icon: 13px; }
+  [data-state="tab-order"] .session .whole-line { font-size: var(--text-sm); color: var(--ink); }
+  [data-state="tab-order"] .leg-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s1) var(--s3); padding: var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--radius); font-size: var(--text-sm); color: var(--muted); --icon: 16px; }
+  [data-state="tab-order"] .leg-row > span { display: inline-flex; align-items: center; gap: 6px; }
+  [data-state="tab-order"] .leg-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+  /* Logging a session by hand (no data source, or nothing synced for it). */
+  [data-state="tab-order"] .log-ask { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+  [data-state="tab-order"] .log-ask .q { font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
+  [data-state="tab-order"] .log-ask .q span { font-weight: 400; color: var(--muted); }
+  [data-state="tab-order"] .log-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+  [data-state="tab-order"] .log-form { display: grid; gap: var(--s3); margin-top: var(--s2); }
+  [data-state="tab-order"] .effort { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); max-width: 320px; }
+  [data-state="tab-order"] .effort .chip { justify-content: center; padding: 0; font-variant-numeric: tabular-nums; }
+  [data-state="tab-order"] .effort-scale { display: flex; justify-content: space-between; max-width: 320px; font-size: var(--text-xs); color: var(--muted); }
+  [data-state="tab-order"] .logged-by { font-size: var(--text-xs); color: var(--muted); }
+  [data-state="tab-order"] .log-minutes { width: 5em; }
+  /* Linking: an activity nothing planned, and a session linked by the athlete to what they did. */
+  [data-state="tab-order"] .logged-by .i { --icon: 12px; margin-right: 3px; vertical-align: -1px; }
+  [data-state="tab-order"] .session.unplanned { border-style: dashed; flex-wrap: wrap; }
+  [data-state="tab-order"] .session.unplanned .unplanned-actions { flex-basis: 100%; margin-top: 0; padding-left: 52px; }
+  [data-state="tab-order"] .session.unplanned .session-body { flex-basis: 0; }
 </style>
 </head>
 <body>
@@ -1293,42 +1327,116 @@
 </section>
 
 <!-- ============ The header and its Tab order ============ -->
-<section class="state" data-state="tab-order" data-title="The app's top level and its Tab order: the main tabs first, then Settings">
+<section class="state" data-state="tab-order" data-title="The app's top level in its Tab order: the brand, the five main tabs, then Settings, over Today">
 <div class="app">
+<!-- The order in the page is the Tab order: Skip to content, the brand, the five main tabs, then Settings, then the page.
+     Settings sits in the top bar where it always has (fixed on a phone, in the bar's row on a desktop). -->
 <header class="topbar">
-  <a class="brand" href="today.html"><span class="mark-n" aria-hidden="true">1</span><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
-  <a class="icon-button" href="settings.html"><span class="mark-n" aria-hidden="true">7</span><i class="i i-settings"></i><span class="label">Settings</span></a>
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
 </header>
 <nav class="tabs" aria-label="Main">
-  <a class="tab focus-ring" href="today.html" aria-current="page"><span class="mark-n" aria-hidden="true">2</span><i class="i i-today"></i>Today</a>
-  <a class="tab" href="week.html"><span class="mark-n" aria-hidden="true">3</span><i class="i i-week"></i>Week</a>
-  <a class="tab" href="season.html"><span class="mark-n" aria-hidden="true">4</span><i class="i i-season"></i>Season</a>
-  <a class="tab" href="nutrition.html"><span class="mark-n" aria-hidden="true">5</span><i class="i i-nutrition"></i>Nutrition</a>
-  <a class="tab" href="health.html"><span class="mark-n" aria-hidden="true">6</span><i class="i i-heart"></i>Health</a>
+  <a class="tab" href="today.html" aria-current="page"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
 </nav>
+<a class="icon-button settings-link" href="settings.html"><i class="i i-settings"></i><span class="label">Settings</span></a>
 <main class="page">
-  <div class="page-head"><div><h1>Where things are</h1><p>Focus moves through the brand, the five main tabs, then Settings, then the page, on a phone and on a desktop. Skip to content comes first, as now.</p></div></div>
-  <div class="grid grid-2">
-    <section class="card" aria-labelledby="to-h">
-      <div class="card-head"><h2 id="to-h">Tab order</h2></div>
-      <ol class="order">
-        <li><span class="mark-n">1</span>Tri Planner: opens Today</li>
-        <li><span class="mark-n">2</span>Today: what to do today and how</li>
-        <li><span class="mark-n">3</span>Week: the week, and arranging it</li>
-        <li><span class="mark-n">4</span>Season: the plan, progress and the race estimate</li>
-        <li><span class="mark-n">5</span>Nutrition: fuelling and energy balance</li>
-        <li><span class="mark-n">6</span>Health: what the watch recorded</li>
-        <li><span class="mark-n">7</span>Settings: the plan's inputs and connections</li>
-      </ol>
-    </section>
-    <section class="card" aria-labelledby="tl-h">
-      <div class="card-head"><h2 id="tl-h">On a phone and a desktop</h2></div>
-      <ul class="rows">
-        <li><span>Phone: the tabs at the bottom, in thumb reach; Settings named in the header</span></li>
-        <li><span>Desktop: one bar, the brand, the tabs in the middle, Settings on the right</span></li>
-        <li><span>Setup and sign-in: no navigation</span></li>
-      </ul>
-    </section>
+  <div class="page-head">
+    <div>
+      <h1>Today</h1>
+      <p>Tuesday, February 23 · Week 13 of 28, Base</p>
+    </div>
+  </div>
+
+  <div class="banner banner-warn" style="margin-bottom: var(--s4)">
+    <i class="i i-x"></i>
+    <div class="banner-body">
+      <strong>Yesterday's technique and drills was missed</strong>
+    </div>
+  </div>
+
+  <div class="today-layout">
+    <div>
+      <div class="slot-label"><span>Morning window</span><span>5:45–8:30</span></div>
+      <div class="stack" style="--gap: var(--s2)">
+      <a class="session s-swim is-done" href="session.html?state=done">
+        <span class="sport-icon"><i class="i i-swim"></i></span>
+        <div class="session-body">
+          <div class="session-title">Endurance swim</div>
+          <div class="session-meta"><span class="start"><i class="i i-clock"></i>6:00–7:00</span><span><i class="i i-pool"></i>Pool</span><span>2,800 m</span></div>
+        </div>
+        <div class="session-side">
+          <span class="status status-done"><i class="i i-check"></i>Done</span>
+          <span class="muted num">58 min · 2,750 m</span>
+        </div>
+      </a>
+
+      <div class="session s-run is-changed">
+        <span class="sport-icon"><i class="i i-run"></i></span>
+        <div class="session-body">
+          <a class="session-title" href="session.html">Easy run with strides</a>
+          <div class="session-meta"><span class="status status-next">Next</span><span class="start"><i class="i i-clock"></i>7:15–7:55</span><span><i class="i i-outdoor"></i>Outdoors</span><span class="watch sent"><i class="i i-watch"></i>On watch</span></div>
+          <div class="target-box">30 min easy at 5:26–6:08 /km (zone 2), then 6 × 20 s strides with 1 min walk.</div>
+          <div class="forecast" style="margin-top: var(--s2)"><i class="i i-snow"></i><span class="num">−4 °C, feels −9 · light snow 30% · wind 15 km/h</span></div>
+          <div class="change"><i class="i i-info"></i><span>Was tempo run (40 min, hard). Readiness was yellow two days running. <a href="#">Undo</a></span></div>
+        </div>
+      </div>
+      </div>
+
+      <div class="slot-label"><span>Evening window</span><span>17:30–21:00</span></div>
+      <div class="session event">
+        <span class="sport-icon"><i class="i i-other"></i></span>
+        <div class="session-body">
+          <div class="session-title">Hockey game</div>
+          <div class="session-meta"><span><i class="i i-clock"></i>19:30–21:00</span><span>Other activity</span></div>
+          <div class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge">Loads legs</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <section class="card" aria-labelledby="to-ready-default">
+        <div class="card-head"><h3 id="to-ready-default">Readiness</h3><span class="muted small">From last night</span></div>
+        <div class="readiness">
+          <span class="light light-yellow"><i class="i i-heart"></i></span>
+          <div>
+            <div class="strong">Yellow: take it a little easier</div>
+            <p class="small muted">Sleep was short. Your other signals are normal.</p>
+          </div>
+        </div>
+        <ul class="signal-list num">
+          <li><span>Sleep</span><span class="strong" style="color: var(--warn)">6 h 05 min · usual 7 h 30</span></li>
+          <li><span>HRV</span><span>61 ms · normal 55–72</span></li>
+          <li><span>Resting heart rate</span><span>51 bpm · baseline 50</span></li>
+          <li><span>Body battery</span><span>58 this morning</span></li>
+        </ul>
+      </section>
+
+      <section class="card" aria-labelledby="to-fuel-default">
+        <div class="card-head"><h3 id="to-fuel-default"><i class="i i-fuel"></i>Fuelling today</h3><span class="muted small">at 74 kg</span></div>
+        <div class="fuel-grid">
+          <div class="stat"><span class="label">Carbohydrate</span><span class="value num">440–740 <small>g</small></span><span class="muted small">6–10 g per kg</span></div>
+          <div class="stat"><span class="label">Protein</span><span class="value num">120–150 <small>g</small></span><span class="muted small">1.6–2.0 g per kg</span></div>
+        </div>
+      </section>
+
+      <section class="tomorrow" aria-labelledby="to-tomorrow-default">
+        <div class="section-title"><h4 id="to-tomorrow-default">Tomorrow</h4><a class="small" href="week.html">Week</a></div>
+        <div class="stack" style="--gap: var(--s2)">
+          <a class="session s-strength" href="session.html">
+            <span class="sport-icon"><i class="i i-strength"></i></span>
+            <div class="session-body"><div class="session-title">Strength: full body</div><div class="session-meta"><span class="start">6:00</span><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div>
+          </a>
+          <a class="session s-bike is-hard" href="session.html">
+            <span class="sport-icon"><i class="i i-bike"></i></span>
+            <div class="session-body"><div class="session-title">Sweet-spot intervals</div><div class="session-meta"><span class="start">18:00</span><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>Updated on watch</span></div></div>
+            <span class="badge badge-hard"><i class="i i-hard"></i>Hard</span>
+          </a>
+        </div>
+      </section>
+    </div>
   </div>
 </main>
 </div>
