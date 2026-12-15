@@ -253,6 +253,7 @@ STATES = [
     State("navigation", "settings-connections", "base", "/settings/connections"),
     State("navigation", "settings-app", "base", "/settings/app"),
     State("navigation", "tab-order", "base", "/today"),
+    State("decisions", "settings", "base", "/settings/app#ask"),
     *[State("setup", f"step-{n}", "setup", f"/setup/{n}") for n in range(1, 8)],
     State("setup", "step-3-running", "setup-running", "/setup/3"),
     State("setup", "step-5-days", "setup-days", "/setup/5"),
