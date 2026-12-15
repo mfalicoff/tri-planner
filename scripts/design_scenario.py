@@ -10,6 +10,11 @@ state some mockup shows that the base data doesn't (no data sources yet, red rea
 The weeks the mockups draw (13, 15 and 16) are stored exactly as drawn; the other weeks are solved by the app's
 scheduler, with one solver worker so the result is the same on every run.
 
+The example week: the scenarios marked ``example`` don't store week 13 as drawn. The scheduler solves it like every
+other week, with one solver worker and a fixed seed (``EXAMPLE_SEED``), so the drawings and the Design parity
+capture share one week that is the app's own: a draft or another re-plan of it moves only what the change makes it
+move. ``uv run scripts/design_scenario.py week example`` prints it, as the drawings draw it.
+
 ``SCENARIOS`` says, for each variant, the day and time the app is shown at (``design_parity.py`` freezes the
 clock there).
 """
@@ -98,6 +103,8 @@ class Scenario:
 
     now: datetime
     set_up: bool = True
+    # Week 13 is the example week, solved by the scheduler (``EXAMPLE_SEED``), rather than the week drawn by hand.
+    example: bool = False
 
     @property
     def today(self) -> date:
@@ -186,6 +193,9 @@ SCENARIOS: dict[str, Scenario] = {
     # Today, unplanned); then the athlete linked each to its session (Week, Session details and Today, linked).
     "link": Scenario(_at(date(2027, 2, 23), 9, 10)),
     "linked": Scenario(_at(date(2027, 2, 23), 9, 10)),
+    # The design date with the example week: week 13 as the scheduler solves it, not as drawn (see the module's
+    # docstring). The designs move to it state by state.
+    "example": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
 }
 
 
@@ -414,6 +424,19 @@ def week_13() -> tuple[Schedule, WeekEdits]:
         ],
     )
     return schedule, edits
+
+
+# The example week: week 13 solved by the scheduler with one worker and this seed. Of the week's equally good
+# solves, seed 3 puts every session in the morning but the ones that can't go there, the long ride on Saturday and
+# the sweet-spot intervals on Sunday, and like the drawn week misses Monday's technique swim.
+EXAMPLE_SEED = 3
+
+
+def example_edits() -> WeekEdits:
+    """Week 13's edits for the example week: the hockey game on Tuesday and Thursday's busy time. The changes the
+    app makes come from the app, in the scenarios that show them."""
+    _, edits = week_13()
+    return WeekEdits(activities=edits.activities, blocked=edits.blocked)
 
 
 def thursday_windows(schedule: Schedule, edits: WeekEdits) -> None:
@@ -791,12 +814,15 @@ def _as_drawn(schedule: Schedule, week: int) -> Schedule:
     return replace(schedule, placements=placements)
 
 
-def _solve_season(store: Store, drawn: dict[date, Schedule]) -> None:
-    """Every week of the plan, oldest first: the drawn ones as drawn, the others solved as of their Monday.
+def _solve_season(store: Store, drawn: dict[date, Schedule], seeds: dict[date, int] | None = None) -> None:
+    """Every week of the plan, oldest first: the drawn ones as drawn, the others solved as of their Monday, with the
+    solver's seed ``seeds`` gives a week (0 by default).
 
     Scenarios with the same settings share one solve, so seeding them all stays quick.
     """
-    key = (store.settings().model_dump_json(), tuple(sorted(drawn)))
+    seeds = seeds or {}
+    edits = {monday: store.edits(monday).model_dump_json() for monday in seeds}
+    key = (store.settings().model_dump_json(), tuple(sorted(drawn)), tuple(sorted(seeds.items())), str(edits))
     if key in _SOLVED:
         for schedule in _SOLVED[key]:
             store.save_schedule(schedule)
@@ -808,6 +834,9 @@ def _solve_season(store: Store, drawn: dict[date, Schedule]) -> None:
         for week in season(s):
             if week.start in drawn:
                 schedule = drawn[week.start]
+            elif week.start in seeds:
+                with _one_worker(seeds[week.start]):
+                    schedule = plan_week(s, week, store.edits(week.start), previous_week=previous)
             else:
                 schedule = plan_week(s, week, store.edits(week.start), previous_week=previous)
                 if week.start < WEEK_13:
@@ -857,9 +886,10 @@ def _scored(a: Activity, tss: float) -> Activity:
     return replace(a, distance_m=round(speed * a.duration_s))
 
 
-def _history_activities(store: Store, today: date) -> list[Activity]:
+def _history_activities(store: Store, now: datetime, example: bool = False) -> list[Activity]:
     """Easy rides before the plan, weeks 1 to 11 done as the Season mockup draws them (93 h, its fitness, fatigue
-    and form), and the drawn week 13 as its mockups say."""
+    and form), and the drawn week 13 as its mockups say (the example week as `_example_done` says)."""
+    today = now.date()
     plan_start = settings().plan_start
     out = []
     day = plan_start - timedelta(days=sum(n for n, _ in PRE_PLAN))
@@ -896,7 +926,9 @@ def _history_activities(store: Store, today: date) -> list[Activity]:
             total = sum(a.duration_s for a in done)
             out += [_scored(a, left * a.duration_s / total) for a in done]
     out = [replace(a, calories=round(a.duration_s / 60 * KCAL_PER_MINUTE)) for a in out]
-    if today > WEEK_13:
+    if example:
+        out += _example_done(store.schedule(WEEK_13), now)
+    elif today > WEEK_13:
         out.append(_activity(STRENGTH, "w13-strength-1", "Strength", WEEK_13, time(17, 45), 35))
         swim = _activity(SWIM, "w13-swim-2", "Pool swim", WEEK_13 + timedelta(days=1), time(6, 0), 58)
         out.append(replace(swim, distance_m=2750, avg_hr=138))
@@ -906,13 +938,29 @@ def _history_activities(store: Store, today: date) -> list[Activity]:
             day = monday + timedelta(days=p.day)
             if not WEEK_13 + timedelta(days=1) <= day < today or p.session.sport not in SPORT_TYPE:
                 continue
-            if day == WEEK_13 + timedelta(days=1) and p.session.id == "swim-2":
+            if day == WEEK_13 + timedelta(days=1) and p.session.id == "swim-2" or example and monday == WEEK_13:
                 continue  # done above
             out.append(
                 _activity(
                     p.session.sport, f"{monday.isoformat()}-{p.session.id}", p.session.name, day, p.start, p.minutes
                 )
             )
+    return out
+
+
+def _example_done(schedule: Schedule, now: datetime) -> list[Activity]:
+    """The example week as the watch recorded it up to ``now``: Monday's first session missed, its second partly
+    done (35 minutes), and every later session that ended by ``now`` done as planned."""
+    out = []
+    monday = [p for p in sorted(schedule.placements, key=lambda p: (p.day, p.start)) if p.day == 0]
+    for p in sorted(schedule.placements, key=lambda p: (p.day, p.start)):
+        day = WEEK_13 + timedelta(days=p.day)
+        ended = _local(day, p.start.hour, p.start.minute) + timedelta(minutes=p.minutes)
+        if ended > now or p.session.sport not in SPORT_TYPE or p is monday[0]:
+            continue
+        minutes = 35 if len(monday) > 1 and p is monday[1] else p.minutes
+        sid = f"w13-{p.session.id}"
+        out.append(_activity(p.session.sport, sid, p.session.name, day, p.start, minutes))
     return out
 
 
@@ -1230,7 +1278,7 @@ def _forecast(today: date, now: datetime) -> weather.Forecast:
     return weather.Forecast(now.astimezone(UTC) - timedelta(hours=1, minutes=30), loc.latitude, loc.longitude, hours)
 
 
-def _watch(store: Store, today: date) -> None:
+def _watch(store: Store, today: date, example: bool = False) -> None:
     """Workouts on the watch as the mockups draw them: week 13 sent on Sunday at 18:00 through intervals.icu, the
     sweet-spot intervals and the hill repeats updated this morning after the plan changed, the threshold swim
     failed, and week 14 not sent yet."""
@@ -1238,7 +1286,7 @@ def _watch(store: Store, today: date) -> None:
     store.save_secret(send_workouts.KEY_NAME, "design-scenario-not-a-key", "9d41", None)
     store.set_state(send_workouts.METHOD_STATE, send_workouts.INTERVALS)
     sunday, update = _at(WEEK_13 - timedelta(days=1), 18), _at(today, 6, 5)
-    week, _ = week_13()
+    week = store.schedule(WEEK_13) if example else week_13()[0]
     for n, p in enumerate(p for p in week.placements if send_workouts.is_sent(p.session)):
         sid = p.session.id
         failed = sid == "swim-3"
@@ -1401,6 +1449,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
 
     w13, e13 = week_13()
     w15, e15 = week_15()
+    if scenario.example:
+        e13 = example_edits()
     store.save_edits(WEEK_13, e13)
     store.save_edits(WEEK_15, e15)
     if variant == "no-sources":
@@ -1422,7 +1472,11 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         _on_watch(store, key_week_3())
         store.close()
         return scenario
-    _solve_season(store, {WEEK_13: w13, WEEK_15: w15, WEEK_16: week_16()})
+    if scenario.example:
+        _solve_season(store, {WEEK_15: w15, WEEK_16: week_16()}, {WEEK_13: EXAMPLE_SEED})
+        w13 = store.schedule(WEEK_13)
+    else:
+        _solve_season(store, {WEEK_13: w13, WEEK_15: w15, WEEK_16: week_16()})
     if variant in ("low-readiness", "windows-changed", "away-week", "after-dark"):
         {
             "low-readiness": red_wednesday,
@@ -1441,9 +1495,9 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.close()
         return scenario
 
-    for a in _history_activities(store, today):
+    for a in _history_activities(store, now, scenario.example):
         store.save_activity(a)
-        if a.source_id == "w13-swim-2":
+        if a.source_id == "w13-swim-2" and not scenario.example:
             store.save_fit_summary(a.source, a.source_id, _swim_laps())
     if variant == "crowded":
         monday = WEEK_13
@@ -1476,7 +1530,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_health(h)
     readiness.refresh(store, HEALTH_START, today)
     store.set_state(garmin.SYNCED_THROUGH, today.isoformat())
-    if variant in ("base", "partial"):
+    if variant in ("base", "partial", "example"):
         _red_sunday(store)
 
     expires = date(2027, 11, 30) if variant != "key-expiring" else today + timedelta(days=14)
@@ -1488,7 +1542,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
             _job(store, garmin.JOB, _at(today, hour), ok=False, error=refused)
     else:
         _job(store, garmin.JOB, now.replace(minute=0))
-    _watch(store, today)
+    _watch(store, today, scenario.example)
     _job(store, weather.FORECAST_JOB, _at(today, 9 if variant == "sync-failing" else 6))
     _job(store, weather.REPLAN_JOB, _at(today - timedelta(days=1), 18))
     store.set_state(weather.STATE_KEY, _forecast(today, now).to_json())
@@ -1496,7 +1550,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
     if variant != "no-nutrition":
         days = _nutrition(today, store)
         health_import.save_days(store, days, {d.day: set(health_import.FIELDS) for d in days})
-        if variant == "base":
+        if variant in ("base", "example"):
             # The under-fuelling rule acted on Monday for the 17th, 19th and 21st: week 14's hours hold (they are
             # no more than week 13's) and its carbohydrate targets go up.
             week_14 = WEEK_13 + timedelta(days=7)
@@ -1629,3 +1683,49 @@ def _draft(store: Store, today: date, variant: str) -> None:
 
 def describe() -> str:
     return json.dumps({name: {"now": s.now.isoformat(), "set_up": s.set_up} for name, s in SCENARIOS.items()}, indent=1)
+
+
+DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+def week_text(variant: str = "example", monday: date = WEEK_13) -> str:
+    """A scenario's week as its drawings draw it: each session and other activity by day with its window, time,
+    length and place, then what was dropped and the trade-offs. Seeded with the clock at the scenario's time."""
+    import tempfile
+
+    import time_machine
+
+    scenario = SCENARIOS[variant]
+    with tempfile.TemporaryDirectory() as folder, time_machine.travel(scenario.now, tick=False):
+        db = Path(folder) / "scenario.db"
+        seed(db, variant)
+        store = Store(db)
+        schedule = store.schedule(monday)
+        store.close()
+    things = [(p.day, p.start, p) for p in schedule.placements] + [(f.day, f.start, f) for f in schedule.fixed]
+    lines = [f"Week of {monday:%B %-d, %Y}, scenario {variant}"]
+    for day, start, x in sorted(things, key=lambda t: (t[0], t[1])):
+        end = (datetime.combine(monday, start) + timedelta(minutes=x.minutes)).time()
+        if isinstance(x, Placement):
+            s = x.session
+            tags = [s.intensity.value] + [t for t in ("key", "long") if getattr(s, t)]
+            where = "indoors" if x.indoor else "outdoors"
+            what = f"{s.id:<11} {s.name} · {x.minutes} min · {where} · {', '.join(tags)}"
+            if x.mark:
+                what += f" · {x.mark} {x.mark_from or ''}".rstrip()
+            window = x.window
+        else:
+            what, window = f"{x.kind.value:<11} {x.label}", ""
+        lines.append(f"{DAY_NAMES[day]} {window:<8} {start:%H:%M}–{end:%H:%M}  {what}")
+    lines += [f"Dropped: {s.id} {s.name}" for s in schedule.dropped]
+    lines += [f"Trade-off: {t}" for t in schedule.tradeoffs]
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    import sys
+
+    if sys.argv[1:2] != ["week"]:
+        raise SystemExit("uv run scripts/design_scenario.py week [scenario] [monday, YYYY-MM-DD]")
+    args = sys.argv[2:]
+    print(week_text(args[0] if args else "example", date.fromisoformat(args[1]) if len(args) > 1 else WEEK_13))
