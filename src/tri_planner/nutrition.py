@@ -5,9 +5,10 @@ general sports-nutrition guidance, shown as information: never a diet, never med
 whatever the athlete uses) stays in charge of calorie and weight goals; this module only checks that intake meets
 the training's demands.
 
-- **Daily targets**: carbohydrate in g per kg of body weight by the day's planned training, higher on the day
-  before and the day of a long session or a brick of 2.5 h or more (``LONG_DAY_MIN_MINUTES``; a shorter one counts
-  by its planned minutes and intensity like any session, as does one a red day made easy); protein 1.6–2.0 g/kg.
+- **Daily targets**: carbohydrate in g per kg of body weight from the day's planned training, in the IOC and ACSM
+  bands (``carb_band``: under 1 h, about 1 h, 1–4 h, over 4 h), with loading only before a race; a day holding a
+  long session or a brick of 2.5 h or more is a long-session day (``LONG_DAY_MIN_MINUTES``), whose card says what
+  the session takes during it; protein 1.6–2.0 g/kg.
   ``day_targets`` and ``fuelling_today`` are what the Today screen's Fuelling card shows.
 - **During sessions**: ``session_fuelling`` gives carbohydrate per hour and in all, fluids per hour (personal
   when the athlete entered a sweat test), and sodium per hour in sessions over 2 h.
@@ -55,20 +56,22 @@ class CarbBand:
     label: str  # what kind of day it is
 
 
-REST = CarbBand("rest", 3, 5, "Rest or under 1 h easy")
+# The daily bands by the day's training (IOC consensus 2011, Burke et al.; ACSM, Academy and Dietitians of Canada
+# position stand 2016, Thomas et al.): light, about 1 h, 1–3 h of moderate to high intensity, over 4 h.
+REST = CarbBand("rest", 3, 5, "Rest or under 1 h of training")
 MODERATE = CarbBand("moderate", 5, 7, "About 1 h of training")
 HIGH = CarbBand("high", 6, 10, "1–4 h of training")
-VERY_HIGH = CarbBand("very-high", 8, 12, "Over 4 h, or around a long session of 2.5 h or more")
+VERY_HIGH = CarbBand("very-high", 8, 12, "Over 4 h of training")
 LOADING = CarbBand("loading", 10, 12, "Carbohydrate loading, the 2 days before a race over 90 min")
 
-# A day with less than this, all easy, is a rest-day band; up to MODERATE_MAX_MINUTES it is "about 1 h".
+# A day with less training than this is a light day, whatever its intensity; up to MODERATE_MAX_MINUTES it is
+# "about 1 h"; over VERY_HIGH_MIN_MINUTES it is the top band. Between, 1–3 h (and up to 4) is the high band.
 REST_MAX_MINUTES = 60
 MODERATE_MAX_MINUTES = 90
-# Over this much training in a day is the top band on its own.
 VERY_HIGH_MIN_MINUTES = 240
-# A long session or brick raises the day before and its own day to the top band only from this length. The position
-# stand keeps 8-12 g/kg for very high loads; loading up ahead of a session matters for efforts well past 90 minutes.
-# A shorter "long" session (early in the season) counts by its minutes and intensity like any other.
+# A long session or brick of this length or more makes its day a long-session day: Today's card says so and what the
+# session takes during it. Its band is still the day's minutes: the bands are per day of training, and loading up the
+# day before is for races over 90 minutes (LOADING), not training sessions.
 LONG_DAY_MIN_MINUTES = 150
 # The race counts as the day's session, by its expected duration (the goal time, or the estimate). One over
 # LOADING_FROM_MINUTES has carbohydrate loading the LOADING_DAYS days before it (10–12 g/kg for 36–48 h), and a
@@ -166,7 +169,7 @@ class DayTargets:
     weight_kg: float
     carbs_g: tuple[int, int]
     protein_g: tuple[int, int]
-    long_day: bool  # the day before or the day of a long session or brick of LONG_DAY_MIN_MINUTES or more, or the race
+    long_day: bool  # the day of a long session or brick of LONG_DAY_MIN_MINUTES or more, a race or its loading
     reason: str  # why the band is what it is, for a note under the targets
     during_g: tuple[int, int] | None  # carbohydrate during today's sessions, part of carbs_g
     # The under-fuelling rule raised the bottom of the day's carbohydrate range (``raised_carbs``).
@@ -241,7 +244,7 @@ def training_by_day(schedules: Iterable[Schedule]) -> dict[date, list[Training]]
 
 
 def raises_carbs(t: Training) -> bool:
-    """A long session or brick long enough to raise the day before and its own day to the top band."""
+    """A long session or brick long enough to make its day a long-session day."""
     return t.long and t.minutes >= LONG_DAY_MIN_MINUTES
 
 
@@ -260,11 +263,12 @@ def _loading_race(training: Mapping[date, list[Training]], day: date) -> tuple[d
     return None
 
 
-def carb_band(today: list[Training], tomorrow: list[Training]) -> CarbBand:
+def carb_band(today: list[Training]) -> CarbBand:
+    """The day's band from its minutes of training: under 1 h, about 1 h (to 90 min), 1–4 h, over 4 h."""
     minutes = sum(t.minutes for t in today)
-    if minutes > VERY_HIGH_MIN_MINUTES or any(map(raises_carbs, today)) or any(map(raises_carbs, tomorrow)):
+    if minutes > VERY_HIGH_MIN_MINUTES:
         return VERY_HIGH
-    if minutes < REST_MAX_MINUTES and all(t.intensity is Intensity.EASY for t in today):
+    if minutes < REST_MAX_MINUTES:
         return REST
     if minutes <= MODERATE_MAX_MINUTES:
         return MODERATE
@@ -287,11 +291,10 @@ def day_targets(
 ) -> DayTargets:
     """The day's targets. ``raised`` (the under-fuelling rule) raises the bottom of the day's carbohydrate range a
     little (``raised_carbs``)."""
-    today, tomorrow = training.get(day, []), training.get(day + timedelta(days=1), [])
-    band = carb_band(today, tomorrow)
+    today = training.get(day, [])
+    band = carb_band(today)
     long_today = next((t for t in today if raises_carbs(t)), None)
-    long_tomorrow = next((t for t in tomorrow if raises_carbs(t)), None)
-    long_day = long_today is not None or long_tomorrow is not None
+    long_day = long_today is not None
     race_today = next((t for t in today if t.race), None)
     loading = _loading_race(training, day) if race_today is None else None
     if loading is not None:
@@ -309,11 +312,6 @@ def day_targets(
         )
     elif long_today:
         reason = f"Today's {_long_name(long_today)} raises carbohydrate to {band.low:g}–{band.high:g} g per kg."
-    elif long_tomorrow:
-        reason = (
-            f"Tomorrow's {_long_name(long_tomorrow)} raises carbohydrate to {band.low:g}–{band.high:g} g per kg "
-            "today and tomorrow."
-        )
     else:
         reason = ""
     if raised:
@@ -358,19 +356,19 @@ def raised_weeks(store: Store) -> set[date]:
 
 
 def next_long_note(training: Mapping[date, list[Training]], day: date, days_ahead: int = 7) -> str:
-    """A note for an ordinary day about the next long session this week, as Today shows it."""
+    """A note for an ordinary day about the next long session this week, as Today shows it, when its day's band is
+    above today's: "Saturday's long ride raises carbohydrate to 6–10 g per kg"."""
+    today = carb_band(training.get(day, []))
     for ahead in range(1, days_ahead + 1):
         on = day + timedelta(days=ahead)
         t = next((t for t in training.get(on, []) if raises_carbs(t)), None)
         if t is None:
             continue
-        if ahead == 1:
-            return ""  # today is already a long-session day
-        before = on - timedelta(days=1)
-        return (
-            f"{on.strftime('%A')}'s {_long_name(t)} raises carbohydrate to {VERY_HIGH.low:g}–{VERY_HIGH.high:g} g "
-            f"per kg on {before.strftime('%A')} and {on.strftime('%A')}."
-        )
+        band = carb_band(training[on])
+        if band.low <= today.low and band.high <= today.high:
+            return ""
+        when = "Tomorrow" if ahead == 1 else on.strftime("%A")
+        return f"{when}'s {_long_name(t)} raises carbohydrate to {band.low:g}–{band.high:g} g per kg."
     return ""
 
 
@@ -1005,17 +1003,19 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
         per_kg = [carbs[d] / (trend.get(d) or weight) for d in carbs if trend.get(d) or weight]
         if per_kg:
             # The days logged that have a target, as in the daily table below: the two agree on whether there is one.
-            bands = [targets[d].band for d in carbs if d in targets]
-            # Long days and the race's loading days are said apart from the usual target.
-            usual = [b for b in bands if b not in (VERY_HIGH, LOADING)]
+            logged = [targets[d] for d in carbs if d in targets]
+            # Long-session days and the race's loading days are said apart from the usual target.
+            usual = [t.band for t in logged if not t.long_day]
+            long = [t.band for t in logged if t.long_day]
             note = "No target on the days logged"
             if usual:
                 common = max(set(usual), key=usual.count)
                 note = f"Target {common.low:g}–{common.high:g}"
-                if VERY_HIGH in bands:
-                    note += f", {VERY_HIGH.low:g}–{VERY_HIGH.high:g} long days"
-            elif bands:
-                top = VERY_HIGH if VERY_HIGH in bands else LOADING
+                top = max(set(long), key=long.count) if long else None
+                if top is not None and top != common:
+                    note += f", {top.low:g}–{top.high:g} long days"
+            elif long:
+                top = max(set(long), key=long.count)
                 note = f"Target {top.low:g}–{top.high:g}"
             p.stats.append(
                 {"label": "Carbohydrate", "value": f"{sum(per_kg) / len(per_kg):.1f}", "unit": "g/kg", "note": note}

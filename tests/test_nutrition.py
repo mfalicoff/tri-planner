@@ -47,25 +47,43 @@ def add_days(store: Store, source: str, rows: dict[date, dict]) -> None:
 
 
 @pytest.mark.parametrize(
-    ("today", "tomorrow", "band"),
+    ("today", "band"),
     [
-        ([], [], n.REST),
-        ([easy(45)], [], n.REST),
-        ([hard(45)], [], n.MODERATE),
-        ([easy(60)], [], n.MODERATE),
-        ([hard(60), easy(30)], [], n.MODERATE),
-        ([hard(75), easy(45)], [], n.HIGH),
-        ([easy(150), easy(100)], [], n.VERY_HIGH),
-        ([long(180)], [], n.VERY_HIGH),
-        ([easy(30)], [long(150, "Long run")], n.VERY_HIGH),
-        # A "long" session under 2.5 h counts by its minutes, on its day and the day before.
-        ([easy(30)], [long(95, "Long run")], n.REST),
-        ([long(60, "Long run")], [], n.MODERATE),
-        ([long(149)], [], n.HIGH),
+        # The IOC and ACSM bands by the day's minutes of training, whatever its intensity, at each edge.
+        ([], n.REST),
+        ([easy(45)], n.REST),
+        ([hard(45)], n.REST),
+        ([hard(59)], n.REST),
+        ([easy(60)], n.MODERATE),
+        ([hard(60), easy(30)], n.MODERATE),
+        ([easy(90)], n.MODERATE),
+        ([easy(91)], n.HIGH),
+        ([hard(75), easy(45)], n.HIGH),
+        ([long(180)], n.HIGH),
+        ([easy(150), easy(90)], n.HIGH),
+        ([easy(150), easy(91)], n.VERY_HIGH),
+        ([long(300)], n.VERY_HIGH),
     ],
 )
-def test_carbohydrate_follows_the_days_training(today, tomorrow, band):
-    assert n.carb_band(today, tomorrow) is band
+def test_carbohydrate_follows_the_days_training(today, band):
+    assert n.carb_band(today) is band
+
+
+@pytest.mark.parametrize(
+    ("minutes", "per_kg", "grams"),
+    [
+        (59, "3–5 g per kg", (220, 370)),
+        (60, "5–7 g per kg", (370, 520)),
+        (90, "5–7 g per kg", (370, 520)),
+        (91, "6–10 g per kg", (440, 740)),
+        (240, "6–10 g per kg", (440, 740)),
+        (241, "8–12 g per kg", (590, 890)),
+    ],
+)
+def test_each_bands_edges_in_grams(minutes, per_kg, grams):
+    day = TODAY
+    t = n.day_targets({day: [hard(minutes)]}, day, 74)
+    assert (t.carbs_per_kg, t.carbs_g) == (per_kg, grams)
 
 
 def test_targets_in_grams_at_the_athletes_weight():
@@ -75,27 +93,34 @@ def test_targets_in_grams_at_the_athletes_weight():
     assert t.carbs_g == (370, 520) and t.carbs_per_kg == "5–7 g per kg"
     assert t.protein_g == (120, 150) and t.protein_per_kg == "1.6–2.0 g per kg"
     assert not t.long_day and t.reason == "" and t.during_g == (30, 60)
-    assert n.next_long_note(training, day) == (
-        "Saturday's long ride raises carbohydrate to 8–12 g per kg on Friday and Saturday."
-    )
+    assert n.next_long_note(training, day) == "Saturday's long ride raises carbohydrate to 6–10 g per kg."
 
 
-def test_the_day_before_and_the_day_of_a_long_session():
+def test_a_long_session_counts_on_its_own_day_only():
+    """No raise the day before: loading up ahead is for races over 90 minutes, not training sessions."""
     saturday = date(2027, 2, 20)
     training = {saturday: [long(180)]}
     before = n.day_targets(training, saturday - timedelta(days=1), 74)
-    assert before.long_day and before.band is n.VERY_HIGH and before.carbs_g == (590, 890)
-    assert before.reason.startswith("Tomorrow's long ride raises carbohydrate to 8–12 g per kg")
+    assert not before.long_day and before.band is n.REST and before.reason == ""
+    assert n.next_long_note(training, saturday - timedelta(days=1)) == (
+        "Tomorrow's long ride raises carbohydrate to 6–10 g per kg."
+    )
     on = n.day_targets(training, saturday, 74)
-    assert on.long_day and on.during_g == (180, 270)
-    assert on.reason == "Today's long ride raises carbohydrate to 8–12 g per kg."
+    assert on.long_day and on.band is n.HIGH and on.carbs_g == (440, 740) and on.during_g == (180, 270)
+    assert on.reason == "Today's long ride raises carbohydrate to 6–10 g per kg."
     after = n.day_targets(training, saturday + timedelta(days=1), 74)
     assert not after.long_day and after.band is n.REST
 
 
-def test_a_short_long_session_doesnt_raise_carbohydrate():
+def test_no_note_when_the_long_days_band_is_todays():
+    monday = date(2027, 2, 15)
+    training = {monday: [hard(120)], monday + timedelta(days=5): [long(180)]}
+    assert n.next_long_note(training, monday) == ""
+
+
+def test_a_short_long_session_isnt_a_long_day():
     """The persona QA case: 74 kg, early in the season, a 60-minute long run on Saturday and a 90-minute zone-2
-    ride on a red day (its hard sessions made easy). Neither day, nor the day before, is a long-session day."""
+    ride on a red day (its hard sessions made easy). Neither is a long-session day; each counts by its minutes."""
     monday = date(2027, 2, 15)
     saturday, ride_day = monday + timedelta(days=5), monday + timedelta(days=12)
     training = {
@@ -133,17 +158,15 @@ def test_a_red_day_fuels_for_the_eased_sessions():
     training = n.training_by_day([after])
     assert not any(t.intensity is Intensity.HARD and t.sport != "strength" for t in training[on])
     targets = n.day_targets(training, on, 74)
-    assert targets.band is n.carb_band(training[on], training.get(on + timedelta(days=1), []))
-    assert not targets.long_day or any(
-        n.raises_carbs(t) for t in training[on] + training.get(on + timedelta(days=1), [])
-    )
+    assert targets.band is n.carb_band(training[on])
+    assert targets.long_day == any(n.raises_carbs(t) for t in training[on])
 
 
 def test_the_long_session_threshold():
     saturday = date(2027, 2, 20)
     for minutes, raises in ((n.LONG_DAY_MIN_MINUTES - 1, False), (n.LONG_DAY_MIN_MINUTES, True)):
         training = {saturday: [long(minutes)]}
-        assert n.day_targets(training, saturday - timedelta(days=1), 74).long_day is raises
+        assert not n.day_targets(training, saturday - timedelta(days=1), 74).long_day
         assert n.day_targets(training, saturday, 74).long_day is raises
     brick = n.Training("Brick", "brick", 75, Intensity.MODERATE, long=True)
     assert not n.day_targets({saturday: [brick]}, saturday, 74).long_day
@@ -156,13 +179,12 @@ def test_the_seasons_long_day_targets_follow_the_sessions_length(client):
     training = n.training_by_day(store.schedules().values())
     for day in training:
         t = n.day_targets(training, day, 74)
-        around = training[day] + training.get(day + timedelta(days=1), [])
         # The race over 90 minutes makes a long day of itself and of its 2 loading days before it.
         race = training[day] + [x for ahead in (1, 2) for x in training.get(day + timedelta(days=ahead), [])]
         loading = any(n.loads_for(x) for x in race)
-        assert t.long_day == (loading or any(x.long and x.minutes >= n.LONG_DAY_MIN_MINUTES for x in around)), day
-        if not t.long_day and sum(x.minutes for x in training[day]) <= n.VERY_HIGH_MIN_MINUTES:
-            assert t.band is not n.VERY_HIGH, day
+        assert t.long_day == (loading or any(n.raises_carbs(x) for x in training[day])), day
+        if not loading:
+            assert t.band is n.carb_band(training[day]), day
 
 
 # During sessions
@@ -526,7 +548,7 @@ def test_the_pages_print_a_collapsed_range_once(client, monkeypatch):
     store.save_settings(store.settings().model_copy(update={"body_weight_kg": 74.0}))
     ensure_solved(store, TODAY)
     flat = n.CarbBand("flat", 10, 10, "A one-number band")
-    monkeypatch.setattr(n, "carb_band", lambda today, tomorrow: flat)
+    monkeypatch.setattr(n, "carb_band", lambda today: flat)
     monkeypatch.setattr(n, "CARBS_PER_HOUR", (60, 60))
     monkeypatch.setattr(n, "LONG_CARBS_PER_HOUR", (60, 60))
 
