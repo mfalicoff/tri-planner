@@ -432,9 +432,21 @@ def lint(data: dict) -> list[str]:
 # Capture
 
 
+# The port the designs draw in the calendar link (settings.html, calendar-on: webcal://127.0.0.1:53657/cal/…). The
+# app builds the link from the address it is served on, so another port's digits alone moved that state past the
+# tolerance on some runs.
+DESIGN_PORT = 53657
+
+
 def _free_port() -> int:
+    """The designs' port when it is free, else any free one. Reusable as uvicorn binds it, so the server of the
+    scenario before, closed a moment ago, doesn't keep the next one off it."""
     with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", DESIGN_PORT))
+        except OSError:
+            s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
 
