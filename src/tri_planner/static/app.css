@@ -81,12 +81,14 @@ main#main:focus { outline: none; }
 .ask-row .body strong { display: block; font-size: var(--text-md); }
 .ask-row .btn { flex: none; }
 .ask-card { box-shadow: var(--shadow-raised); }
+/* Your call spans the panels under the grid, first (docs/design/screens/decisions.html, week). */
+.panels > .ask-card { grid-column: 1 / -1; }
 .ask-card .card-head h3 { display: flex; align-items: center; gap: var(--s2); }
 .ask-card .card-head h3 .i { color: var(--warn); }
 .decision { display: grid; gap: var(--s2); padding: var(--s3) 0; border-top: 1px solid var(--line); }
 .decision:first-of-type { border-top: 0; padding-top: 0; }
 @media (min-width: 900px) { .decision { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s4); } }
-.decision .q { font-weight: 650; overflow-wrap: anywhere; }
+.decision .ask-q { font-weight: 650; overflow-wrap: anywhere; }
 .decision .cost { font-size: var(--text-sm); color: var(--muted); }
 .decision .acts, .today-ask .acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .today-ask .acts form { margin: 0; }

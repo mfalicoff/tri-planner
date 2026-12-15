@@ -99,7 +99,7 @@
   <div class="card-head"><h3 id="ask-h" aria-level="2"><i class="i i-ask" aria-hidden="true"></i>Your call</h3><span class="small muted">{{ decisions|length }} to decide</span></div>
   {% for d in decisions %}
     <div class="decision">
-      <div><div class="q">{{ d.question }}</div><div class="cost">{{ d.cost }}</div></div>
+      <div><div class="ask-q">{{ d.question }}</div><div class="cost">{{ d.cost }}</div></div>
       <div class="acts"><a class="btn btn-sm" href="/week/{{ week.start.isoformat() }}?decide={{ d.session|urlencode }}#decide" aria-label="Decide about {{ d.name }}">Decide…</a></div>
     </div>
   {% endfor %}

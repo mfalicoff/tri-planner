@@ -43,9 +43,11 @@ from tri_planner import (
     readiness,
     scheduler,
     send_workouts,
+    service,
     weather,
 )
 from tri_planner import setup as first_run
+from tri_planner.decisions import Decision, Option, from_dict
 from tri_planner.health_import import NutritionDay
 from tri_planner.load import PLANNED_EFFORT
 from tri_planner.plan import Intensity, Session, Sport, season
@@ -67,6 +69,7 @@ from tri_planner.planner import (
 from tri_planner.scheduler import FixedEvent, FixedKind, Leg, Placement, Schedule
 from tri_planner.secret_box import secret_box_from_env
 from tri_planner.settings import (
+    DAY_FULL,
     ActivityIntensity,
     ActivitySport,
     ActivityTime,
@@ -83,6 +86,7 @@ from tri_planner.settings import (
     Settings,
     SlotName,
     Window,
+    format_clock,
     parse_clock,
     parse_ranges,
 )
@@ -196,6 +200,12 @@ SCENARIOS: dict[str, Scenario] = {
     # The design date with the example week: week 13 as the scheduler solves it, not as drawn (see the module's
     # docstring). The designs move to it state by state.
     "example": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
+    # The design date with three decisions in week 13: the hard sessions from Wednesday to Friday after Tuesday's
+    # game (Your call: week, decide and today); then all accepted as planned (decided).
+    "decisions": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "decided": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # Week 15 as in overfull, the two sessions with no place asked about (Your call, no-place).
+    "no-place": Scenario(_at(date(2027, 3, 8), 7, 30)),
 }
 
 
@@ -636,6 +646,82 @@ def week_15() -> tuple[Schedule, WeekEdits]:
         blocked=[BlockedTime(weekday=d, start=time(9, 45), end=time(20)) for d in (5, 6)],
     )
     return schedule, edits
+
+
+def _decision(p: Placement, cost: str, rules: list[str], moves: list[Option], skip: str) -> dict:
+    """A decision about a placed session, as `decisions.find` words it: keep it where it is with its cost, the moves,
+    or skip it this week."""
+    name, start = p.session.name, format_clock(p.start)
+    end = format_clock((datetime.combine(WEEK_13, p.start) + timedelta(minutes=p.minutes)).time())
+    keep = Option("keep", f"{DAY_FULL[p.day]} {start}–{end}", "Where it is now.", cost, "ask", p.day, p.window, start,
+                  p.indoor, rules)  # fmt: skip
+    skip_it = Option("skip", "Skip it this week", "", skip, "skip")
+    question = f"{name}, {DAY_FULL[p.day]} {start}"
+    return Decision(p.session.id, name, p.session.sport.value, p.session.hard, p.minutes, p.day, start, p.window,
+                    p.indoor, rules, question, cost, False, [keep, *moves, skip_it]).as_dict()  # fmt: skip
+
+
+def _move(day: int, start: str, end: str, where: str, cost: str, level: str, rules: list[str]) -> Option:
+    window = "Evening" if parse_clock(start).hour >= 12 else "Morning"
+    return Option("move", f"{DAY_FULL[day]} {start}–{end}", where, cost, level, day, window, start, True, rules)
+
+
+# Week 13's hard days from Tuesday's game to Friday's hill repeats, as the explainer words them.
+HARD_RUN = "Hard days back to back: Tuesday to Friday, 4 hard days in a row"
+HARD_LONG = "A hard and a long session the same day"
+
+
+def your_call(schedule: Schedule, edits: WeekEdits, variant: str) -> None:
+    """Week 13 with Your call: Tuesday's game, then a hard session each day to Friday. Each of the three asks (the
+    latest of a pair is asked about, `decisions._owner`); the intervals also come the day after the game. With
+    ``decided``, the athlete accepted all as planned (`service.accept_all`): each kept where it is."""
+    by_id = {p.session.id: p for p in schedule.placements}
+    schedule.decisions = [
+        _decision(
+            by_id["bike-2"],
+            f"{HARD_RUN}; a key session the day after a hard activity: Hockey game on Tuesday",
+            ["hard_activity", "hard_back_to_back"],
+            [_move(5, "16:00", "17:15", "Indoors.", HARD_LONG, "ask", ["hard_with_long"]),
+             _move(6, "16:00", "17:15", "Indoors.", HARD_LONG, "ask", ["hard_with_long"])],
+            "The week loses 75 min of riding.",
+        ),
+        _decision(
+            by_id["swim-3"],
+            HARD_RUN,
+            ["hard_back_to_back"],
+            [_move(5, "16:00", "17:00", "At the pool.", "Small: moved from where the last plan had it", "small", [])],
+            "The week loses 60 min of swimming.",
+        ),
+        _decision(
+            by_id["run-2"],
+            HARD_RUN,
+            ["hard_back_to_back"],
+            [_move(6, "16:00", "16:50", "On the treadmill.", HARD_LONG, "ask", ["hard_with_long"])],
+            "The week loses 50 min of running.",
+        ),
+    ]  # fmt: skip
+    # The costs the athlete decides aren't Trade-offs the planner made.
+    schedule.tradeoffs = [t for t in schedule.tradeoffs if "hockey game" not in t]
+    if variant == "decided":
+        for raw in schedule.decisions:
+            service._answer(edits, schedule, from_dict(raw), "keep")
+        schedule.decisions = []
+
+
+def no_place_decisions() -> list[dict]:
+    """Week 15's two sessions with no place, each asked about (`decisions.find`): nothing kept is in their way, so
+    the answer is skip, or a change to the week's activities or windows."""
+    out = []
+    for sid, name, minutes, sport, why, skip in (
+        ("swim-1", "Technique and drills", 45, SWIM, "no window left with the pool open", "swimming"),
+        ("strength-3", "Strength: full body", 45, STRENGTH, "leg strength only fits the day before the long run",
+         "strength"),
+    ):  # fmt: skip
+        skip_it = Option("skip", "Skip it this week", "", f"The week loses {minutes} min of {skip}.", "skip")
+        out.append(Decision(sid, name, sport.value, False, minutes, None, None, None, False, [],
+                            f"No place for {name} this week", f"No place fits it: {why}.", True,
+                            [skip_it]).as_dict())  # fmt: skip
+    return out
 
 
 def week_16() -> Schedule:
@@ -1163,7 +1249,7 @@ def _health(today: date, variant: str) -> list[HealthDay]:
             hrv, sleep, rhr, battery = 66, 7 * 3600 + 40 * 60, 49, 84
         if variant == "key-expiring" and day == today:
             hrv, sleep, rhr, battery = 64, 7 * 3600 + 30 * 60, 50, 80
-        if variant == "overfull" and day == WEEK_15:
+        if variant in ("overfull", "no-place") and day == WEEK_15:
             hrv = 62  # green, as the Week mockup draws Monday: 55 is under the 60-day range
         if day > WEEK_13 + timedelta(days=1):
             days[day] = {
@@ -1430,7 +1516,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         first_run.save_draft(store, draft)
         store.close()
         return scenario
-    if variant == "overfull":
+    if variant in ("overfull", "no-place"):
         s = s.model_copy(update={"activities": [*s.activities, TOURNAMENT]})
     if variant == "no-sources":
         s = s.model_copy(
@@ -1486,6 +1572,13 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         }[variant](w13, e13)
         store.save_schedule(w13)
         store.save_edits(WEEK_13, e13)
+    if variant in ("decisions", "decided"):
+        your_call(w13, e13, variant)
+        store.save_schedule(w13)
+        store.save_edits(WEEK_13, e13)
+    if variant == "no-place":
+        w15.decisions = no_place_decisions()
+        store.save_schedule(w15)
     if variant in COMMUTE_VARIANTS:
         commute_week(w13, e13, variant)
         store.save_schedule(w13)
