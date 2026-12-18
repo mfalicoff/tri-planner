@@ -900,6 +900,14 @@ def first_minute(p: Placement) -> int:
     return min(starts)
 
 
+def _pin_ahead(pin: Pin, first_open: int, opens: int) -> bool:
+    """Whether a pin's place hasn't started yet: a day still to come, or later today than now (``opens``)."""
+    if pin.day != first_open:
+        return pin.day > first_open
+    starts = [minute_of(leg.start) for leg in pin.legs] or [minute_of(pin.start)]
+    return min(starts) >= opens
+
+
 def plan_week(
     settings: Settings,
     week: Week,
@@ -972,6 +980,13 @@ def plan_week(
     if week.first_day > first_open:
         # Nothing goes before the plan starts.
         first_open, opens = week.first_day, 0
+    # Where the athlete put a session that started earlier today and isn't done (Move… offers it, `draft.movables`):
+    # a draft's pin, or the keep an applied draft left, at a place still ahead. It goes there instead of staying.
+    put_ahead = {
+        sid
+        for sid, pin in [*(pinned or {}).items(), *((k.session, k.pin) for k in (edits.keep if edits else []))]
+        if _pin_ahead(pin, first_open, opens)
+    }
     if today is not None and last_solve is not None:
         ids = {s.id for s in sessions}
         for p in last_solve.placements:
@@ -988,7 +1003,7 @@ def plan_week(
                 p.day < first_open
                 or done
                 or (open_through is not None and p.day > open_through)
-                or (p.day == first_open and first_minute(p) < opens)
+                or (p.day == first_open and first_minute(p) < opens and p.session.id not in put_ahead)
             ):
                 locked[p.session.id] = p.pin
                 if p.session.switched_from:
@@ -1059,6 +1074,10 @@ def plan_week(
             raise
         schedule = _solve_around(settings, request, [p for p in last_solve.placements if p.session.id in locked])
     schedule.dropped += left_out
+    # A draft's pin on a session that has to stay (done, or started where the pin is already over) is never silently
+    # lost: Review says it wasn't kept, and why.
+    for sid in (pinned or {}).keys() & locked.keys():
+        schedule.not_kept.setdefault(sid, "it has already started or is done, so it stays where it was")
     if last_solve is not None:
         before = {p.session.id: p for p in last_solve.placements}
         schedule.placements = [

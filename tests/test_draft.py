@@ -4,6 +4,7 @@ import json
 import os
 import re
 from datetime import UTC, date, datetime, time, timedelta
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -987,3 +988,113 @@ def test_undo_of_a_draft_holds_nothing_the_athlete_didnt_move(store, week):
     drafts.apply(store, week, TODAY)
     drafts.undo_apply(store, week, TODAY, 0)
     assert store.edits(week.start).keep == before
+
+
+# Move… from a phone (the sheet's form) and the desktop dialog post the same fields: the key, the day picked and
+# "Window@H:MM". The draft puts the session there, Review says so, and Apply keeps it.
+
+
+def sheet_fields(client, key: str, day: int) -> tuple[str, list[str]]:
+    """What the phone's Move… sheet posts once ``day`` is picked: its day field and the times it offers."""
+    page = client.get(MONDAY, params={"move": key, "day": day}).text
+    form = page[page.index('<form class="sh-form"') :]
+    form = form[: form.index("</form>")]
+    posted_day = re.search(r'name="day" value="(\d)"', form).group(1)
+    return posted_day, re.findall(r'name="where" value="([^"]+)"', form)
+
+
+def sheet_days(client, key: str) -> list[int]:
+    """The days the phone's Move… sheet lets the athlete pick."""
+    page = client.get(MONDAY, params={"move": key}).text
+    return [
+        int(d)
+        for d in re.findall(rf'href="{MONDAY}\?move={re.escape(quote(key, safe=""))}&amp;day=(\d)" data-sheet', page)
+    ]
+
+
+def review_routes(client) -> list[str]:
+    page = client.get(MONDAY, params={"review": "1"}).text
+    return re.findall(r'<div class="m">([^<]*?) · ', page)
+
+
+def apply_draft(client) -> None:
+    draft = client.app.state.store.draft(date(2027, 1, 4))[0]
+    r = client.post(f"{MONDAY}/draft/apply", data={"draft": draft.id}, follow_redirects=False)
+    assert r.status_code == 303
+
+
+@pytest.fixture
+def after_nine(tmp_path):
+    """Wednesday at 9:00, in a week planned on its Monday: the morning is over, with what was planned in it (the
+    athlete's time zone is UTC by default)."""
+    store = Store(tmp_path / "test.db")
+    store.save_settings(Settings())
+    store.mark_set_up()
+    w = week_of(store.settings(), TODAY)
+    week_schedule(store, w, w.start)
+    store.close()
+    app = create_app(tmp_path / "test.db", today=lambda: TODAY, now=lambda: datetime(2027, 1, 6, 9, 0, tzinfo=UTC))
+    with TestClient(app) as c:
+        yield sign_in(c)
+
+
+def test_a_session_missed_earlier_today_moves_to_the_day_picked(after_nine):
+    """The owner's report: a session earlier today, not done, moved to another day stayed where it was. Review said
+    "Thu 9:00 → Thu 9:00 · you moved it" and Apply kept it there, because the re-plan held a session that had
+    started and dropped the athlete's pin."""
+    client = after_nine
+    client.get(MONDAY)
+    store = client.app.state.store
+    missed = next(p for p in store.schedule(date(2027, 1, 4)).placements if p.day == 2 and p.start < time(9, 0))
+    key = drafts.session_key(missed)
+    day = next(d for d in sheet_days(client, key) if d > 2)
+    posted_day, times = sheet_fields(client, key, day)
+    assert posted_day == str(day) and times
+    where = times[-1]
+    r = client.post(
+        f"{MONDAY}/draft/move", data={"key": key, "day": posted_day, "where": where}, follow_redirects=False
+    )
+    assert r.status_code == 303
+    move = store.draft(date(2027, 1, 4))[0].moves[0]
+    at = time.fromisoformat(where.split("@")[1].zfill(5))
+    assert (move.weekday, move.start) == (day, at)
+    placed_at = placed(store.draft(date(2027, 1, 4))[1], missed.session.id)
+    assert (placed_at.day, placed_at.start) == (day, at)
+    assert f"{drafts.where(2, missed.start)} → {drafts.where(day, at)}" in review_routes(client)
+    apply_draft(client)
+    kept = placed(store.schedule(date(2027, 1, 4)), missed.session.id)
+    assert (kept.day, kept.start) == (day, at)
+    # A later re-solve of the week (a sync, a settings save) keeps it there.
+    again = drafts.plan(store, week_of(store.settings(), TODAY), TODAY, now=datetime(2027, 1, 6, 9, 0, tzinfo=UTC))
+    assert (placed(again, missed.session.id).day, placed(again, missed.session.id).start) == (day, at)
+
+
+def test_move_sheet_posts_the_day_and_time_picked_on_another_day_and_on_the_same_day(client):
+    """The posted fields from the phone's sheet: another day, then the same day at another time."""
+    store = client.app.state.store
+    client.get(MONDAY)
+    schedule = store.schedule(date(2027, 1, 4))
+    for p in (p for p in schedule.placements if p.day >= 2):
+        key = drafts.session_key(p)
+        page = client.get(MONDAY, params={"move": key}).text
+        days = [
+            int(d)
+            for d in re.findall(
+                rf'href="{MONDAY}\?move={re.escape(quote(key, safe=""))}&amp;day=(\d)" data-sheet', page
+            )
+        ]
+        other = next((d for d in days if d != p.day), None)
+        same = [w for w in sheet_fields(client, key, p.day)[1] if w.split("@")[1] != format_clock(p.start)]
+        if other is not None and same:
+            break
+    else:
+        pytest.fail("no session can go to another day and to another time on its own day")
+    for day, where in ((other, sheet_fields(client, key, other)[1][0]), (p.day, same[0])):
+        store.delete_draft(date(2027, 1, 4))
+        r = client.post(f"{MONDAY}/draft/move", data={"key": key, "day": day, "where": where}, follow_redirects=False)
+        assert r.status_code == 303
+        at = time.fromisoformat(where.split("@")[1].zfill(5))
+        draft, solved, _ = store.draft(date(2027, 1, 4))
+        assert [(m.weekday, m.window, m.start) for m in draft.moves if m.key == key] == [(day, where.split("@")[0], at)]
+        assert f"{drafts.where(p.day, p.start)} → {drafts.where(day, at)}" in (review_routes(client))
+        assert (placed(solved, p.session.id).day, placed(solved, p.session.id).start) == (day, at)
