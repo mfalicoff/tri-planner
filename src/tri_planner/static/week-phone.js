@@ -141,7 +141,7 @@
 
   document.addEventListener("keydown", (e) => {
     const l = layer();
-    if (!l || !shown(l)) return;
+    if (!l || !phone.matches) return;
     if (e.key === "Escape") {
       e.preventDefault();
       close();
@@ -161,13 +161,20 @@
     }
   });
 
-  // A sheet the page opened with: focus in it, the page under it out of reach.
+  // A sheet the page opened with: focus in it, the page under it out of reach. Only on a phone, by the media query
+  // rather than by the sheet's layout: a script can run before the stylesheet hiding the sheet on a desktop applies
+  // (WebKit), and the desktop's Move… dialog would go inert with the rest of the page.
   const initial = layer();
-  if (initial && shown(initial)) {
+  if (initial && phone.matches) {
     lock(true);
     // Focus on the sheet itself: its first control is a Tab away.
     const sheet = initial.querySelector(".sheet");
     sheet.setAttribute("tabindex", "-1");
     sheet.focus({ preventScroll: true });
   }
+  // A window widened past a phone's shows the desktop page under a hidden sheet: nothing stays inert. Narrowed again,
+  // the sheet takes the page back.
+  phone.addEventListener("change", () => {
+    if (layer()) lock(phone.matches);
+  });
 })();

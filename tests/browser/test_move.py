@@ -54,6 +54,8 @@ def move_through_the_page(page, base: str, key: str, day: int, where: str, phone
         go(page, summary.locator("xpath=..").locator('[role="menuitem"]', has_text="Move…"))
         panel = page.locator("#move")
         go(page, panel.locator(f'a.chip[href$="day={day}#move"]'))
+        # The page under a phone's sheet goes inert; the desktop's dialog never does (WebKit once ran the script first).
+        assert panel.evaluate("e => !e.closest('[inert]')"), "the Move… dialog is inert"
         panel.locator(f'label.q:has(input[value="{where}"])').click()
         go(page, panel.locator("button", has_text="Move into draft"))
 
@@ -142,7 +144,7 @@ def started(seeded_db, tmp_path):
     first = min((p for p in store.schedule(WEEK).placements if p.day == WEDNESDAY), key=lambda p: p.start)
     store.close()
     now = datetime.combine(WEEK + timedelta(days=WEDNESDAY), first.start, tzinfo=UTC) + timedelta(minutes=15)
-    with serve(_make_app(db, now=now)) as instance:
+    with serve(_make_app(db, today=now.date(), now=now)) as instance:
         yield instance, first
 
 
