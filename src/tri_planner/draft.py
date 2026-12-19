@@ -62,6 +62,7 @@ from .scheduler import (
     placement_place,
     session_place,
     session_ranges,
+    test_first,
     the,
     travel_between,
     ways,
@@ -426,6 +427,35 @@ def _where_words(settings: Settings, s: Session, ranges: list[TimeRange]) -> str
     return f"it can be done {hours} here" if hours else "it can't be done in this window"
 
 
+def order_refusal(session: Session, day: int, start: int, placements: list[Placement], stay: set[str]) -> str | None:
+    """The hard rule on the order of a day ``session`` breaks starting at minute ``start`` on ``day``, next to the
+    sessions there that stay where they are (``stay``: done, kept or placed by the athlete): a test goes before leg
+    strength or a long session the same day (`scheduler.test_first`). The re-plan reorders the others itself. None
+    when it holds."""
+    for p in placements:
+        if p.day != day or p.session.id == session.id or p.session.id not in stay or not p.minutes:
+            continue
+        at = minute_of(p.start)
+        if test_first(session, p.session) and start >= at:
+            return f"{p.session.name} is earlier on {DAY_FULL[day]} and stays there, and {_first(session, p.session)}"
+        if test_first(p.session, session) and start <= at:
+            return f"{p.session.name} is later on {DAY_FULL[day]} and stays there, and {_first(p.session, session)}"
+    return None
+
+
+def _first(test: Session, other: Session) -> str:
+    """The order rule for this pair, in words: "a test goes before a long session the same day"."""
+    return (
+        "a test goes before a long session the same day"
+        if other.long
+        else f"a {_test_noun(test)} goes before leg strength the same day"
+    )
+
+
+def _test_noun(test: Session) -> str:
+    return {Sport.SWIM: "swim test", Sport.BIKE: "bike test", Sport.RUN: "run test"}.get(test.sport, "test")
+
+
 def times(
     settings: Settings,
     schedule: Schedule,
@@ -494,6 +524,10 @@ def times(
         if trip and (st - trip < lo or end + trip > hi):
             choice.ok = False
             choice.reason = f"no room for the {trip} min trip each way to the {FACILITY_LABELS[place].lower()}"
+            continue
+        if s is not None and (order := order_refusal(s, day, st, [i for i in items if isinstance(i, Placement)], held)):
+            choice.ok = False
+            choice.reason = order
             continue
         moves: list[str] = []
         for i in items:
@@ -642,11 +676,14 @@ def swap_for(
     opens: int = 0,
     away: dict | None = None,
     held: Holds | None = None,
+    why: list[str] | None = None,
 ) -> Swap | None:
     """The session on ``day`` the thing can trade places with: one of the same kind (the long one first) that fits
     where the thing is now (its window first, then the day's others), with every rule within and across the two days
     holding once both have moved, next to what the re-plan can't move (``held``; without it, nothing moves). Another
-    session of the same kind that the re-plan can move makes room by itself. None when there is none."""
+    session of the same kind that the re-plan can move makes room by itself. None when there is none; then ``why``
+    gets the swap the order of the thing's day refused, in words ("a swap with the swim test would put it after
+    Strength: legs on Sunday, ...")."""
     p = thing.placement
     if p is None or day == p.day or p.legs or not p.minutes:
         return None
@@ -701,6 +738,13 @@ def swap_for(
             if closed(settings, o.session, p.day, w, away):
                 continue
             found = slots(settings, rest, other, p.day, w, gap, earliest, away)
+            if held is not None and found:
+                # Its place there keeps the order of the day with what stays (a test before leg strength).
+                stay = held.sessions
+                orders = [order_refusal(o.session, p.day, minute_of(sl.start), rest.placements, stay) for sl in found]
+                if all(orders) and why is not None:
+                    why.append(f"a swap with the {lower_first(o.session.name)} would not work: {orders[0]}")
+                found = [sl for sl, why_not in zip(found, orders, strict=True) if why_not is None]
             if found:
                 at = next((sl for sl in found if sl.start == p.start), found[0])
                 return Swap(o, p.day, w.name, at.start, displaced)
@@ -785,7 +829,10 @@ def targets(
             conflict = day_conflict(settings, s, day, others, fixed, long=long)
             if conflict is not None or (s.long and other_long is not None):
                 # Without a swap, a long session the re-plan can move makes room by itself.
-                swap = swap_for(settings, schedule, windows, thing, day, first_open, gap, opens, away, held)
+                no_swap: list[str] = []
+                swap = swap_for(settings, schedule, windows, thing, day, first_open, gap, opens, away, held, no_swap)
+                if swap is None and conflict and no_swap:
+                    conflict += ", and " + no_swap[0]
                 if swap is not None:
                     conflict = None
                     gone = [swap.placement, *swap.displaced]
@@ -832,6 +879,14 @@ def targets(
                 long = f"no room: {busy}" if busy else f"the {w} window has no room for {thing.minutes} minutes"
                 out.append(Target(day, w, False, f"No room for {thing.minutes} min", long))
                 continue
+            if thing.placement is not None and held is not None:
+                # A test before leg strength or a long session that stays where it is that day, or after one.
+                s = thing.placement.session
+                orders = [order_refusal(s, day, minute_of(sl.start), on_day.placements, held.sessions) for sl in found]
+                if all(orders):
+                    out.append(Target(day, w, False, orders[0][:1].upper() + orders[0][1:], orders[0]))
+                    continue
+                found = [sl for sl, o in zip(found, orders, strict=True) if o is None]
             cost = knock_on(on_day, thing.placement, day, first_open, held) if thing.placement and not swap else []
             stay = held.sessions if held is not None else set()
             quarters = times(settings, on_day, thing, day, w, gap, earliest, away, stay)

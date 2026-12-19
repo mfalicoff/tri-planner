@@ -14,7 +14,7 @@ from tri_planner import draft as drafts
 from tri_planner.app import create_app
 from tri_planner.plan import Sport, season
 from tri_planner.service import week_schedule
-from tri_planner.settings import DAY_NAMES, Settings
+from tri_planner.settings import DAY_NAMES, Settings, parse_clock
 from tri_planner.store import Store
 
 # Week 17 of the default season: the long run on Saturday, the brick on Sunday, both in the morning.
@@ -326,3 +326,70 @@ def test_the_long_run_is_never_offered_a_swap_that_puts_it_the_day_before_the_re
     )
     later = replace(run, day=brick.day - 1)
     assert "goes on fresh legs" in drafts.rule_across_days(brick.session, brick.day, [later], [], None)
+
+
+def _test_weekend():
+    """Week 1 of an athlete whose pool opens only in the afternoon at weekends and whose gym closes at 14:00: the swim
+    test on Saturday evening, the run test on Sunday morning, leg strength after it on Sunday morning, kept there."""
+    from test_hard_activity_day import athlete
+
+    from tri_planner.planner import plan_week
+
+    settings = athlete()
+    w = next(w for w in season(settings) if w.start == date(2026, 12, 14))
+    schedule = plan_week(settings, w)
+
+    def find(pred):
+        return next(p for p in schedule.placements if pred(p.session))
+
+    swim = find(lambda s: s.test and s.sport is Sport.SWIM)
+    run = find(lambda s: s.test and s.sport is Sport.RUN)
+    legs = find(lambda s: s.sport is Sport.STRENGTH and s.legs)
+    at = {
+        swim.session.id: replace(swim, day=5, window="Evening", start=parse_clock("17:15"), indoor=True),
+        run.session.id: replace(run, day=6, window="Morning", start=parse_clock("7:45"), indoor=False),
+        legs.session.id: replace(legs, day=6, window="Morning", start=parse_clock("9:15"), indoor=True),
+    }
+    # The rest of the week is over (Saturday is today).
+    rest = [replace(p, day=min(p.day, 4)) for p in schedule.placements if p.session.id not in at]
+    schedule = replace(schedule, placements=rest + list(at.values()))
+    held = drafts.Holds({*at, *(p.session.id for p in rest)}, set(), {p.session.id for p in rest})
+    return settings, schedule, held, at[swim.session.id], at[run.session.id], at[legs.session.id]
+
+
+def _targets(settings, schedule, held, p):
+    thing = drafts.Movable(f"s:{p.session.id}", p.session.name, p.day, p.start, p.minutes, p)
+    windows = settings.routine.week()
+    return drafts.targets(settings, schedule, windows, thing, 5, settings.changeover_minutes, held=held)
+
+
+def test_a_test_dropped_after_leg_strength_that_stays_is_refused_with_the_rule():
+    settings, schedule, held, swim, run, legs = _test_weekend()
+    # Sunday's pool opens after the gym closes: the swim test would come after the leg strength kept there.
+    sunday = [t for t in _targets(settings, schedule, held, swim) if t.day == 6 and t.window.name == "Evening"]
+    assert sunday and not sunday[0].ok and sunday[0].swap is None
+    assert sunday[0].long_reason == (
+        f"{legs.session.name} is earlier on Sunday and stays there, and a swim test goes before leg strength the"
+        " same day"
+    )
+    # The run test to Saturday: no swap with the swim test, and the reason says why.
+    saturday = [t for t in _targets(settings, schedule, held, run) if t.day == 5 and t.window.name == "Evening"]
+    assert saturday and not saturday[0].ok
+    assert "a swap with the swim test" in saturday[0].long_reason
+    assert "a swim test goes before leg strength the same day" in saturday[0].long_reason
+    # Leg strength the re-plan can move: the swap is offered, the order left to the re-plan.
+    loose = drafts.Holds(held.sessions - {legs.session.id}, set(), held.done)
+    sunday = [t for t in _targets(settings, schedule, loose, swim) if t.day == 6 and t.window.name == "Evening"]
+    assert sunday[0].ok and sunday[0].swap is not None and sunday[0].swap.placement is run
+
+
+def test_the_order_rule_both_ways_round():
+    settings, schedule, held, swim, run, legs = _test_weekend()
+    on = schedule.placements
+    assert drafts.order_refusal(swim.session, 6, 16 * 60 + 30, on, held.sessions) is not None
+    assert drafts.order_refusal(swim.session, 6, 8 * 60, on, held.sessions) is None
+    # Leg strength before a swim test that stays later the same day.
+    kept_swim = [replace(swim, day=6, start=parse_clock("17:00")), *[p for p in on if p is not swim]]
+    assert "is later on Sunday" in drafts.order_refusal(legs.session, 6, 9 * 60, kept_swim, held.sessions)
+    # Not held: the re-plan orders it.
+    assert drafts.order_refusal(swim.session, 6, 16 * 60 + 30, on, set()) is None

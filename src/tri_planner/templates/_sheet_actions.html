@@ -1,5 +1,5 @@
-{#- A session's actions on a phone (docs/design/screens/week-phone.html: actions): Move… first, then Open session, in
-    a sheet over the week. week-phone.js opens it in place from the card's "…"; without JavaScript it is a page of its
+{#- A session's actions on a phone (docs/design/screens/week-phone.html: actions): Move… first, then Open session, linking
+    and Skip it this week, in a sheet over the week. week-phone.js opens it in place from the card's "…"; without JavaScript it is a page of its
     own (?act=), over the session's day. -#}
 {% set base = "/week/" ~ week.start.isoformat() %}
 {% set close = base ~ "#" ~ day_ids[acting.day] %}
@@ -13,6 +13,7 @@
         <li><a href="{{ base }}?move={{ acting.key|urlencode }}" data-sheet><i class="i i-week" aria-hidden="true"></i><span>Move to another day or time…<small>The week re-plans around it in a draft; nothing changes until you apply it</small></span></a></li>
         {% if acting.href %}<li><a href="{{ acting.href }}"><i class="i i-chevron-right" aria-hidden="true"></i><span>Open session<small>The workout, its targets and the watch</small></span></a></li>{% endif %}
         {% if acting.link %}<li><a href="{{ acting.link }}"><i class="i i-link" aria-hidden="true"></i><span>Link an activity…<small>Done another way: pick what you did, any sport</small></span></a></li>{% endif %}
+        {% if acting.skip %}<li><form method="post" action="{{ acting.skip }}"><button><i class="i i-x" aria-hidden="true"></i><span>Skip it this week<small>{{ acting.skip_words }} Undo is under Changes the app made</small></span></button></form></li>{% endif %}
         {% if acting.unlink %}<li><form method="post" action="{{ acting.unlink }}"><input type="hidden" name="back" value="week"><button><i class="i i-undo" aria-hidden="true"></i><span>Unlink activity<small>The app matches it by itself again</small></span></button></form></li>{% endif %}
       </ul>
     </div>

@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, tzinfo
 
 from . import adaptation
-from .decisions import Decision, from_dict
+from .decisions import Decision, from_dict, skip_words
 from .macrofactor import without_duplicates
 from .matching import (
     WeekActuals,
@@ -1009,6 +1009,30 @@ def accept_all(store: Store, week: Week, today: date, now: datetime | None = Non
     edits = store.edits(week.start)
     for raw in schedule.decisions:
         _answer(edits, schedule, from_dict(raw), "keep")
+    store.save_edits(week.start, edits)
+    return after_week_edit(store, week, today, now)
+
+
+def skip_session(store: Store, week: Week, session: str, today: date, now: datetime | None = None) -> Schedule:
+    """Skip a session this week: the athlete takes it out of the week, whatever the planner thought of its place
+    (Week, its "…" → Skip this week). The same answer as Your call's skip (`Choice` skip): its row under "Changes the
+    app made" has Undo. Only a session that can still move (not done or under way, on a day not over, no draft open:
+    `draft.movables`)."""
+    from .draft import current, movable_now  # draft.py reads this module
+
+    if current(store, week, today, now) is not None:
+        raise ValueError("Apply or discard the draft first.")
+    schedule, things = movable_now(store, week, today, now)
+    thing = things.get(f"s:{session}")
+    if thing is None or thing.placement is None:
+        raise ValueError("That session can't be skipped: it's done, under way or over.")
+    edits = store.edits(week.start)
+    before = edits.kept(session)
+    edits.keep = [k for k in edits.keep if k.session != session]
+    p = thing.placement
+    edits.choices.append(
+        Choice(session=session, action="skip", name=p.session.name, keep_before=before, cost=skip_words(p.session))
+    )
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today, now)
 

@@ -45,6 +45,7 @@ from . import auth as signin
 from . import draft as drafts
 from . import setup as first_run
 from . import today as today_page
+from .decisions import skip_words
 from .geocoding import Geocoder, GeocodingError, open_meteo_geocode
 from .hours_chart import DESKTOP as HOURS_DESKTOP
 from .hours_chart import PHONE as HOURS_PHONE
@@ -155,6 +156,7 @@ from .service import (
     rearrange,
     save_and_replan,
     season_with,
+    skip_session,
     undo,
     undo_choice,
     unmeasured_reason,
@@ -986,6 +988,10 @@ def create_app(
                 "line": week_phone.actions_line(thing, card),
                 "href": f"/session/{week.start.isoformat()}/{p.session.id}" if p is not None else None,
             }
+            if p is not None and found is None:
+                # Not this week (`service.skip_session`): in the week, not a draft.
+                out["acting"]["skip"] = f"/week/{week.start.isoformat()}/sessions/{p.session.id}/skip"
+                out["acting"]["skip_words"] = skip_words(p.session)
             if p is not None and store.tracked_from() is not None and week.start + timedelta(days=p.day) <= now:
                 # Done another way: link it to what was done (`links`), or unlink it.
                 base = f"/session/{week.start.isoformat()}/{p.session.id}"
@@ -1077,6 +1083,16 @@ def create_app(
         except ValueError as e:
             if str(e) == "nothing kept":
                 return to_week(monday, "rearranged")
+            return refused(request, monday, e)
+        return to_week(monday)
+
+    @app.post("/week/{monday}/sessions/{session_id}/skip")
+    async def skip_week_session(request: Request, monday: date, session_id: str):
+        """Skip a session this week from its "…" (`service.skip_session`); Undo is its row under Changes."""
+        week = open_week_of(monday)
+        try:
+            skip_session(store, week, session_id, today(), runner.now())
+        except ValueError as e:
             return refused(request, monday, e)
         return to_week(monday)
 
