@@ -135,7 +135,7 @@ def _indoor_is_choice(ex, session_id: str) -> bool:
     return False
 
 
-def _skip_words(session: Session) -> str:
+def skip_words(session: Session) -> str:
     sport = {Sport.SWIM: "swimming", Sport.BIKE: "riding", Sport.RUN: "running", Sport.BRICK: "riding and running"}
     what = sport.get(session.sport, "strength")
     return f"The week loses {session.minutes} min of {what}."
@@ -165,7 +165,7 @@ def _leg_skips(req: ScheduleRequest, schedule: Schedule, terms, sid: str, open_i
                     "skip",
                     f"Skip {_lower_first(name)} this week",
                     f"{_when(p.day, minute_of(p.start))}.",
-                    _skip_words(p.session),
+                    skip_words(p.session),
                     "skip",
                     p.day,
                     p.window,
@@ -316,7 +316,7 @@ def find(
             p.indoor,
             rules,
         )
-        skip = Option("skip", "Skip it this week", "", _skip_words(p.session), "skip")
+        skip = Option("skip", "Skip it this week", "", skip_words(p.session), "skip")
         out.append(
             Decision(
                 sid,
@@ -366,7 +366,7 @@ def find(
                     free=free,
                 )
             )
-        options.append(Option("skip", "Skip it this week", "", _skip_words(s), "skip"))
+        options.append(Option("skip", "Skip it this week", "", skip_words(s), "skip"))
         out.append(
             Decision(
                 s.id,

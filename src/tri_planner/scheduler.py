@@ -2366,10 +2366,10 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
         return reason
     at = minute_of(pin.start)
     if session.test and (
-        tired := next((p for p in on_day if _test_first(session, p.session) and minute_of(p.start) < at), None)
+        tired := next((p for p in on_day if test_first(session, p.session) and minute_of(p.start) < at), None)
     ):
         return f"{tired.session.name} is earlier on {name}, and {_TEST_FIRST}"
-    if test := next((p for p in on_day if _test_first(p.session, session) and minute_of(p.start) > at), None):
+    if test := next((p for p in on_day if test_first(p.session, session) and minute_of(p.start) > at), None):
         return f"{test.session.name} is later on {name}, and {_TEST_FIRST}"
     # Strength on a test's day doesn't load the test's muscles (`_test_day_strength`).
     clash = None
@@ -2392,7 +2392,7 @@ UNSAID = "the rest of the week couldn't be planned around it without breaking a 
 _TEST_FIRST = "a test goes before a long session the same day, and a swim test before leg strength"
 
 
-def _test_first(test: Session, other: Session) -> bool:
+def test_first(test: Session, other: Session) -> bool:
     """Whether ``test`` goes before ``other`` the same day by the hard rule (`_fresh_legs`): a long session, or leg
     strength before a swim test. Leg strength before a bike or run test is tired legs (`_tired_legs`), soft."""
     return test.test and test.endurance and tires_legs(other) and not (leg_test(test) and leg_lift(other))

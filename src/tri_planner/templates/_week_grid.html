@@ -54,11 +54,12 @@
 {%- endif %}
 {%- endmacro %}
 
-{#- A card's menu: Open session, Move… (what can move), and linking it to what was done (`links`). -#}
-{% macro card_menu(key, href, label, move=True, link=none, unlink=none, link_label="Link an activity…") -%}
-{% set count = (1 if href else 0) + (1 if move else 0) + (1 if link else 0) + (1 if unlink else 0) %}
+{#- A card's menu: Open session, Move… (what can move), linking it to what was done (`links`), and Skip this week
+    (a session that can still move, in the week rather than a draft: `service.skip_session`). -#}
+{% macro card_menu(key, href, label, move=True, link=none, unlink=none, link_label="Link an activity…", skip=none) -%}
+{% set count = (1 if href else 0) + (1 if move else 0) + (1 if link else 0) + (1 if unlink else 0) + (1 if skip else 0) %}
 <details class="card-more" data-key="{{ key }}" style="--items: {{ count }}"><summary class="more" aria-label="Menu for {{ label }}"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu">{% if href %}<a role="menuitem" href="{{ href }}"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a>{% endif %}{% if move %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?move={{ key|urlencode }}#move"><i class="i i-move" aria-hidden="true"></i>Move…</a>{% endif %}{% if link %}<a role="menuitem" href="{{ link }}"><i class="i i-link" aria-hidden="true"></i>{{ link_label }}</a>{% endif %}{% if unlink %}<form method="post" action="{{ unlink }}"><input type="hidden" name="back" value="week"><button role="menuitem"><i class="i i-undo" aria-hidden="true"></i>Unlink activity</button></form>{% endif %}</div>
+  <div class="menu" role="menu">{% if href %}<a role="menuitem" href="{{ href }}"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a>{% endif %}{% if move %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?move={{ key|urlencode }}#move"><i class="i i-move" aria-hidden="true"></i>Move…</a>{% endif %}{% if link %}<a role="menuitem" href="{{ link }}"><i class="i i-link" aria-hidden="true"></i>{{ link_label }}</a>{% endif %}{% if unlink %}<form method="post" action="{{ unlink }}"><input type="hidden" name="back" value="week"><button role="menuitem"><i class="i i-undo" aria-hidden="true"></i>Unlink activity</button></form>{% endif %}{% if skip %}<form method="post" action="{{ skip }}"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form>{% endif %}</div>
 </details>
 {%- endmacro %}
 
@@ -127,7 +128,7 @@
             {% set wpart = cv.part_at(item, none) %}{{ status(r) }}{% if not r.status and marks is none and s.id == next_session and not (wpart and wpart.n > 1) %}<span class="status status-next">Next</span>{% endif %}
             {{ badges(c, s, item) }}
           </a>
-          {% if menu %}{{ card_menu(key, href, s.name, key in movable, lk, ul) }}</div>{% endif %}
+          {% if menu %}{{ card_menu(key, href, s.name, key in movable, lk, ul, skip=('/week/' ~ week.start.isoformat() ~ '/sessions/' ~ s.id ~ '/skip') if marks is none and key in movable else none) }}</div>{% endif %}
         {% elif is_fixed(item) %}
           {% set r = actuals.event(item) %}{% set key = activity_keys.get((item.day, item.start, item.label)) if activity_keys else none %}
           {% if menus and key in movable %}<div class="card-slot">{% endif %}
