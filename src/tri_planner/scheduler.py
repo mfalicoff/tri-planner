@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 from datetime import date, time, timedelta
 from enum import StrEnum
@@ -166,6 +167,8 @@ class FixedEvent:
     long: bool = False
     # Its activity's id, for skipping it this week.
     activity: str = ""
+    # An event from the athlete's own calendar (`calendars.Item.key`), for hiding it; empty for anything else.
+    calendar: str = ""
 
     @property
     def end(self) -> time:
@@ -1499,6 +1502,7 @@ def solve(
     time_limit: float = 10.0,
     *,
     force: dict[int, int] | None = None,
+    hold: dict[str, Pin] | None = None,
 ) -> Schedule:
     """The week: the options the solver picks (`_options`), with each hard rule a constraint and each soft rule a
     penalty. With "Show planner details" on (`Settings.show_planner_details`), the schedule carries why each choice
@@ -1506,6 +1510,10 @@ def solve(
 
     ``force`` (for tests of the planner details) holds the options to place, by index in `_options`, each at its
     start: every other option is left out, so the solve only checks that week and prices it.
+
+    ``hold`` (Undo) has places to put sessions back at, each at its exact start: only a hard rule, or something else
+    there, keeps one from it. It is this solve's own preference, never a pin or a keep: no option carries its cost,
+    so the week's cost, its reasons and Your call read as if the planner had chosen those places.
     """
     began = perf_counter()
     pen = settings.penalties
@@ -1749,6 +1757,19 @@ def solve(
         objective.append(pen.moved * grew)
 
     objective.extend(o.cost * x[i] for i, o in enumerate(options) if o.cost)
+    at_hold = [
+        (i, minute_of(pin.start), model.new_bool_var(f"h{i}"))
+        for i, o in enumerate(options)
+        if (pin := (hold or {}).get(o.session.id)) is not None
+        and (o.day, o.window, o.legs) == (pin.day, pin.window, tuple(pin.legs))
+        and minute_of(pin.start) in o.starts
+    ]
+    # Above what soft rules cost a place, and all of them together below dropping a session.
+    hold_cost = min(DRAG_PIN, DROP // (len(at_hold) + 1))
+    for i, at, here in at_hold:
+        model.add_implication(here, x[i])
+        model.add(start[i] == at).only_enforce_if(here)
+        objective.append(-hold_cost * here)
     model.minimize(sum(objective))
     if force is not None:
         for i in range(len(options)):
@@ -1764,7 +1785,8 @@ def solve(
         raise RuntimeError(f"Scheduler found no week: {solver.status_name(status)}")
 
     chosen = [(i, solver.value(start[i])) for i, _ in enumerate(options) if solver.boolean_value(x[i])]
-    starts = _pack(settings, req, options, chosen)
+    held = [i for i, _, here in at_hold if solver.boolean_value(here)]
+    starts = _pack(settings, req, options, chosen, held)
     placements = [
         Placement(
             o.session,
@@ -1791,7 +1813,8 @@ def solve(
         fixed=list(req.fixed),
         dropped=dropped,
         tradeoffs=[],
-        cost=round(solver.objective_value),  # a float a hair off the integer (21.9999…)
+        # The solver's is a float a hair off the integer (21.9999…).
+        cost=round(solver.objective_value) + hold_cost * len(held),
         optimal=status == cp_model.OPTIMAL,
         before=req.before,
     )
@@ -2364,7 +2387,28 @@ def _room(settings: Settings, req: ScheduleRequest, session: Session, pin: Pin, 
             for st in _grid_starts(ranges, minutes, busy, trip_minutes(settings)):
                 if not any(_overlaps((st, st + minutes + gap), b) for b in busy):
                     return None
+    if by := _calendar_in_the_way(settings, req, session, pin.day, w):
+        return f"{by}, from your calendar, leaves no room for {session.minutes} minutes"
     return f"the {w.name.lower()} window ({w}) has no room for {session.minutes} minutes"
+
+
+def _calendar_in_the_way(settings: Settings, req: ScheduleRequest, session: Session, day: int, w: Window) -> str:
+    """The calendar events (a day of work as one long event) that leave a window no room for a session it would hold
+    without them, by name; "" when they aren't what is in the way."""
+    lo, hi = minute_of(w.start), minute_of(w.end)
+    theirs = [f for f in req.fixed if f.calendar and f.day == day]
+    taking = [f for f in theirs if minute_of(f.start) < hi and minute_of(f.start) + f.minutes > lo]
+    if not taking:
+        return ""
+    rest = [f for f in req.fixed if f not in theirs]
+    busy = busy_spans(rest, req.changeover, req.before).get(day, [])
+    for indoor in (True, False):
+        ranges = session_ranges(settings, req.away, session, day, w.span, indoor)
+        starts = _grid_starts(ranges, session.minutes, busy, trip_minutes(settings))
+        spans = [(st, st + session.minutes + req.changeover) for st in starts]
+        if any(not any(_overlaps(span, b) for b in busy) for span in spans):
+            return _and(list(dict.fromkeys(f.label for f in taking)))
+    return ""
 
 
 def drop_reasons(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dict[str, str]:
@@ -2533,9 +2577,14 @@ def not_kept(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> di
 
 
 def _pack(
-    settings: Settings, req: ScheduleRequest, options: list[_Option], chosen: list[tuple[int, int]]
+    settings: Settings,
+    req: ScheduleRequest,
+    options: list[_Option],
+    chosen: list[tuple[int, int]],
+    held: Collection[int] = (),
 ) -> dict[int, int]:
-    """Start times as early as each window allows, in the order the solver put the sessions.
+    """Start times as early as each window allows, in the order the solver put the sessions. Those of ``held`` stay
+    at the solver's (`solve`'s ``hold``).
 
     Taking the earliest start that fits, session by session in the solver's order, never ends one later than the
     solver had it, so every session still fits. Nothing moves in front of a session the solver put before it that
@@ -2565,6 +2614,7 @@ def _pack(
                 st
                 for st in o.starts
                 if floor[o.day] <= st <= at
+                and i not in held
                 and not any(a.clashes(b) for a in _spans(settings, o, st, gap) for b in taken[o.day])
             ),
             at,
@@ -2617,6 +2667,14 @@ def blocking_event(schedule: Schedule, session_id: str) -> FixedEvent | None:
         ),
         None,
     )
+
+
+def comes_back(f: FixedEvent, what: str) -> str:
+    """How to take an other activity out of this week, and ``what`` that does: one from the athlete's calendar is
+    hidden, any other is removed under Other activities this week."""
+    if f.calendar:
+        return f"Hide {f.label} (from your calendar) {what}"
+    return f"Remove the {f.label} for this week under Other activities this week {what}"
 
 
 def blocked_words(f: FixedEvent) -> str:
@@ -2679,8 +2737,8 @@ def explain(
     for f in race_eve_events(settings, schedule):
         why = "hard and tires the legs" if f.hard and f.legs else "hard" if f.hard else "tires the legs"
         notes.append(
-            f"{f.label} on {DAY_NAMES[f.day]} is the day before the race, and {why}: remove it for this week under"
-            " Other activities this week to race on fresh legs."
+            f"{f.label} on {DAY_NAMES[f.day]} is the day before the race, and {why}. "
+            f"{comes_back(f, 'to race on fresh legs')}."
         )
     tests = {p.day: p for p in schedule.placements if p.session.test}
     for s in schedule.dropped:
@@ -2698,8 +2756,7 @@ def explain(
             continue
         if (f := blocking_event(schedule, s.id)) is not None:
             notes.append(
-                f"Dropped: {s.name} ({s.minutes} min): {blocked_words(f)}. Remove the {f.label} for this week under"
-                " Other activities this week and it comes back."
+                f"Dropped: {s.name} ({s.minutes} min): {blocked_words(f)}. {comes_back(f, 'and it comes back')}."
             )
             continue
         if why := schedule.drop_reasons.get(s.id):

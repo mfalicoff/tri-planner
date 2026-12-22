@@ -1,5 +1,6 @@
 """Ill or injured: started, ended and undone from Today and the Week page (`service.start_break`), and an other
-activity that isn't easy skipped while easing back in (`service.skip_while_easing`)."""
+activity that isn't easy skipped while easing back in (`service.skip_while_easing`), or hidden when it comes from the
+athlete's own calendar (`calendar_sync.hide`)."""
 
 from __future__ import annotations
 
@@ -8,7 +9,7 @@ from datetime import date
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import RedirectResponse
 
-from .. import service
+from .. import calendar_sync, service
 from ..plan import week_for
 from ..settings import BREAK_SPORTS, BreakKind
 from .break_view import form as break_form
@@ -87,6 +88,26 @@ def install(app: FastAPI, site: Site, render_today) -> None:
                 raise gone
             activity, start = str(form.get("activity") or ""), str(form.get("start") or "")
             service.skip_while_easing(site.store, week, activity, weekday, start, site.today(), site.now())
+
+        return await change(request, background, "", act)
+
+    @app.post("/break/hide-event")
+    async def hide_event(request: Request, background: BackgroundTasks):
+        """Hide an activity from the athlete's calendar that isn't easy while easing back in: that day's only, with
+        Undo under Changes the app made (`calendar_sync.hide`)."""
+
+        def act(form, later):
+            gone = ValueError("That event is over, or isn't in your week any more.")
+            try:
+                week = week_for(site.store.settings(), date.fromisoformat(str(form.get("week") or "")))
+            except ValueError:
+                raise gone from None
+            key, today, now = str(form.get("event") or ""), site.today(), site.now()
+            if week is None or not key:
+                raise gone
+            if all(f.calendar != key for f in service.not_easy_ahead(site.store, week, today, now)):
+                raise gone
+            calendar_sync.hide(site.store, week, key, False, today, now)
 
         return await change(request, background, "", act)
 

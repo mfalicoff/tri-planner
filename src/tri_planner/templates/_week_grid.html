@@ -43,6 +43,14 @@
 </details>
 {%- endmacro %}
 
+{#- A calendar event's menu: Hide, and for a repeating one every occurrence (`calendar_sync.hide`). -#}
+{% macro event_menu(h) -%}
+{% set act = "/week/" ~ week.start.isoformat() ~ "/calendar/" ~ h.key ~ "/hide" %}
+<details class="card-more" style="--items: {{ 2 if h.repeats else 1 }}"><summary class="more" aria-label="Menu for {{ h.name }}"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><form method="post" action="{{ act }}"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Hide this event</button></form>{% if h.repeats %}<form method="post" action="{{ act }}"><input type="hidden" name="series" value="1"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Hide every one of these</button></form>{% endif %}</div>
+</details>
+{%- endmacro %}
+
 {#- Where a session's menu links it to an activity (from its day on, with a data source), and unlinks it. -#}
 {% macro link_href(item, d) -%}{% if tracked and dates[d] <= today %}/session/{{ week.start.isoformat() }}/{{ item.session.id }}?link=1&from=week#link{% endif %}{%- endmacro %}
 {% macro unlink_href(item, r) -%}{% if r.linked %}/session/{{ week.start.isoformat() }}/{{ item.session.id }}/unlink{% endif %}{%- endmacro %}
@@ -109,7 +117,9 @@
       {% else %}
       {% for entry in cell["items"] %}{% set item = entry.item %}
       {% if entry.kind == "blocked" %}
-        <div class="blocked"><i class="i i-blocked" aria-hidden="true"></i><span><strong>{{ entry.times }}:</strong> {{ entry.label }}</span></div>
+        {% set hide = menus and marks is none and entry.calendar in hideable %}{% if hide %}<div class="card-slot">{% endif %}
+        <div class="blocked{% if hide %} has-menu{% endif %}"><i class="i i-blocked" aria-hidden="true"></i><span><strong>{{ entry.times[:1]|upper }}{{ entry.times[1:] }}:</strong> {{ entry.label }}</span></div>
+        {% if hide %}{{ card_more("c:" ~ entry.calendar, entry.label) }}</div>{% endif %}
       {% elif entry.kind == "ghost" %}
         <div class="session dropped-here"><div class="session-body"><div class="session-title">{{ entry.name }}</div><div class="session-meta">{{ entry.text }}</div></div></div>
       {% elif is_placement(item) %}
@@ -139,7 +149,8 @@
         {% if part %}{% set th = cv.threads(commute, item).get(part.n) %}{% if th %}<div class="thread s-{{ s.sport.value }}">{{ th }}</div>{% endif %}{% endif %}
       {% elif is_fixed(item) %}
         {% set res = actuals.event(item) %}{% set key = activity_keys.get((item.day, item.start, item.label)) if activity_keys else none %}
-        {% set menu = menus and key in movable %}
+        {% set hide = menus and marks is none and item.calendar in hideable %}
+        {% set menu = (menus and key in movable) or hide %}
         {% if menu %}<div class="card-slot">{% endif %}
         {% set done_href = activity_href(res.activities[0]) if res.done and res.activities else none %}
         <{{ 'a' if done_href else 'div' }} class="session {{ 's-race' if item.kind.value == 'race' else 'event' }}{% if res.done %} is-done has-status{% endif %}{% if menu %} has-menu{% endif %}"{% if done_href %} href="{{ done_href }}"{% endif %}>
@@ -152,7 +163,7 @@
           </div>
           {% if res.done %}<span class="side-status status status-done"><i class="i i-check" aria-hidden="true"></i>{{ res.minutes }} min</span>{% endif %}
         </{{ 'a' if done_href else 'div' }}>
-        {% if menu %}{{ card_more(key, item.label) }}</div>{% endif %}
+        {% if menu %}{{ card_more("c:" ~ item.calendar if hide else key, item.label) }}</div>{% endif %}
       {% else %}
         {% set ak = link_key(item.activity) %}
         {% if menus %}<div class="card-slot">{% endif %}

@@ -14,6 +14,8 @@ from fastapi.templating import Jinja2Templates
 from . import (
     aerobic_page,
     calendar_feed,
+    calendar_fetch,
+    calendar_sync,
     garmin,
     health,
     health_import,
@@ -88,6 +90,7 @@ def create_app(
     race_forecast_fetch: race_forecast.Fetch = race_forecast.open_meteo_fetch,
     watch_connect: send_workouts.Connect | None = None,
     connect_account: garmin_connect_send.Connector | None = None,
+    read_calendar: calendar_sync.Fetch = calendar_fetch.fetch,
     now: Callable[[], datetime] | None = None,
 ) -> FastAPI:
     """``run_jobs`` starts the background job schedule; by default it follows ``TRI_PLANNER_JOBS``.
@@ -97,7 +100,8 @@ def create_app(
     Settings (from ``TRI_PLANNER_SECRET_KEY``); ``garmin_connect`` turns a Garmin key into a client;
     ``forecast_fetch`` gets the hourly forecast for coordinates (Open-Meteo by default), ``race_forecast_fetch``
     race day's where the race is; ``watch_connect`` turns an intervals.icu key into the calendar workouts are sent
-    to; ``connect_account`` signs in to Garmin Connect for the optional Send to Garmin Connect button.
+    to; ``connect_account`` signs in to Garmin Connect for the optional Send to Garmin Connect button;
+    ``read_calendar`` gets the file behind a calendar's link.
 
     ``today`` is today in the athlete's time zone (``Settings.timezone``) unless a test passes its own; ``now`` is
     the clock (UTC, the jobs' too) unless a test passes its own.
@@ -123,6 +127,7 @@ def create_app(
             race_forecast.with_race_day(
                 weather.forecast_job(store, forecast_fetch, now_utc), store, race_forecast_fetch, today
             ),
+            calendar_sync.job(store, secret_box, today, now_utc, read_calendar),
             weather.replan_job(store, today, now_utc),
             send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
             load.read_fits_job(store),
@@ -175,7 +180,7 @@ def create_app(
     season_routes.install(app, pages)
     race_routes.install(app, pages)
     week_routes.install(app, pages)
-    settings_routes.install(app, pages, secret_box, geocode)
+    settings_routes.install(app, pages, secret_box, geocode, read_calendar)
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

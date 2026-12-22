@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import quote
 
@@ -12,11 +13,11 @@ from rules import assert_hard_rules
 from signin import sign_in
 
 from tri_planner import draft as drafts
-from tri_planner import send_workouts
+from tri_planner import send_workouts, service
 from tri_planner.app import create_app
 from tri_planner.daylight import dark
 from tri_planner.plan import Sport, season
-from tri_planner.planner import Draft, DraftMove, plan_week
+from tri_planner.planner import BlockedTime, Draft, DraftMove, plan_week
 from tri_planner.scheduler import Pin, day_light, minute_of
 from tri_planner.service import week_schedule
 from tri_planner.settings import DAY_FULL, Location, Settings, format_clock
@@ -989,6 +990,149 @@ def test_undo_of_a_draft_holds_nothing_the_athlete_didnt_move(store, week):
     drafts.apply(store, week, TODAY)
     drafts.undo_apply(store, week, TODAY, 0)
     assert store.edits(week.start).keep == before
+
+
+def exact(schedule):
+    return {p.session.id: (p.day, p.window, p.start) for p in schedule.placements}
+
+
+@pytest.fixture
+def late(store, week):
+    """The week with every session ahead that is alone in its window half an hour later than the planner starts it:
+    places as good as any that a re-plan left to itself never picks, since it starts sessions as early as it can."""
+    schedule = store.schedule(week.start)
+    windows = {(d, w.name): w for d in range(7) for w in store.settings().windows(d)}
+    first_open = (TODAY - week.start).days
+    moved = []
+    for i, p in enumerate(schedule.placements):
+        at, w = minute_of(p.start) + 30, windows.get((p.day, p.window))
+        others = [minute_of(q.start) for q in schedule.placements if q.day == p.day and q is not p]
+        others += [minute_of(f.start) for f in schedule.fixed if f.day == p.day]
+        clear = not any(minute_of(p.start) <= o < at + p.minutes + 10 for o in others)
+        if p.day > first_open and w and not p.legs and clear and at + p.minutes <= minute_of(w.end):
+            schedule.placements[i] = replace(p, start=time(at // 60, at % 60))
+            moved.append(p.session.id)
+    assert len(moved) >= 2
+    store.save_schedule(schedule)
+    assert_hard_rules(store.settings(), schedule, locked=set(exact(schedule)))
+    return moved
+
+
+def move_away(store, week, sid):
+    """``sid`` dragged to another day, applied: where it went."""
+    _, found = ok_targets(store, week, f"s:{sid}")
+    t = found[-1]
+    drafts.move(store, week, TODAY, f"s:{sid}", t.day, t.window.name, t.slots[0].position)
+    drafts.apply(store, week, TODAY)
+    return exact(store.schedule(week.start))[sid]
+
+
+def movable_away(store, week, sids):
+    return [sid for sid in sids if ok_targets(store, week, f"s:{sid}")[1]]
+
+
+def test_undo_puts_every_session_back_at_its_day_and_time(store, week, late):
+    """The one the athlete dragged, the ones the re-plan moved and the rest: the week is as it was, to the minute."""
+    before = exact(store.schedule(week.start))
+    for sid in movable_away(store, week, late):
+        cost = store.schedule(week.start).cost
+        assert move_away(store, week, sid) != before[sid]
+        assert exact(store.schedule(week.start)) != before
+        after = drafts.undo_apply(store, week, TODAY, 0)
+        assert exact(after) == exact(store.schedule(week.start)) == before
+        # Held for that solve only: no keep, no reason about a pin, and the week costs what its places cost.
+        assert store.edits(week.start).keep == [] and after.not_kept == {} and after.cost == cost
+
+
+def test_undo_puts_a_session_moved_to_make_room_back_at_its_time(store, week, late):
+    before = exact(store.schedule(week.start))
+    things = drafts.movable_now(store, week, TODAY)[1]
+    for y in late:
+        for key in things:
+            sid = key.removeprefix("s:")
+            if not key.startswith("s:") or sid == y or before[sid][0] == before[y][0]:
+                continue
+            # Dropped at the very time y has: y makes room.
+            draft = Draft(moves=[DraftMove(
+                session=sid, weekday=before[y][0], window=before[y][1], start=before[y][2],
+                from_weekday=before[sid][0], from_start=before[sid][2], at_time=True,
+            )])  # fmt: skip
+            store.save_draft(week.start, draft, None, None)
+            found = drafts.current(store, week, TODAY)
+            if found is None or sid in found[1].not_kept or y not in exact(found[1]):
+                store.delete_draft(week.start)
+                continue
+            drafts.apply(store, week, TODAY)
+            now = exact(store.schedule(week.start))
+            assert now[sid] == before[y] and now[y] != before[y]
+            assert exact(drafts.undo_apply(store, week, TODAY, 0)) == before
+            assert store.edits(week.start).keep == []
+            return
+    pytest.fail("no session can take another's time")
+
+
+def test_undo_with_the_old_place_taken_finds_another_and_puts_the_rest_back(store, week, late):
+    before = exact(store.schedule(week.start))
+    sid = movable_away(store, week, late)[0]
+    move_away(store, week, sid)
+    edits = store.edits(week.start)
+    day, _, start = before[sid]
+    minutes = placed(store.schedule(week.start), sid).minutes
+    end = min(minute_of(start) + minutes, 23 * 60 + 59)
+    edits.blocked.append(BlockedTime(weekday=day, start=start, end=time(end // 60, end % 60)))
+    store.save_edits(week.start, edits)
+    after = drafts.undo_apply(store, week, TODAY, 0)
+    now = exact(after)
+    assert sid in now and now[sid] != before[sid]
+    assert set(now) == set(before)
+    assert store.edits(week.start).keep == [] and store.edits(week.start).applied == []
+    first_open = (TODAY - week.start).days
+    assert_hard_rules(store.settings(), after, locked={i for i, at in before.items() if at[0] < first_open})
+    # Whatever could go back did: at most the sessions of the days it had to share moved again.
+    stayed = {i for i in before if now[i] == before[i]}
+    assert {i for i in late if i != sid} & stayed
+
+
+def test_undo_under_a_later_draft_puts_its_own_back_and_leaves_the_later_one(store, week, late):
+    before = exact(store.schedule(week.start))
+    for first in movable_away(store, week, late):
+        move_away(store, week, first)
+        for second in movable_away(store, week, [s for s in late if s != first]):
+            put = move_away(store, week, second)
+            if put[0] == before[first][0]:  # it may need the first one's room
+                drafts.undo_apply(store, week, TODAY, 1)
+                continue
+            try:
+                after = exact(drafts.undo_apply(store, week, TODAY, 0))
+            except ValueError as e:
+                assert "Undo the later draft first" in str(e)
+                drafts.undo_apply(store, week, TODAY, 1)
+                continue
+            assert after[first] == before[first] and after[second] == put
+            assert [k.session for k in store.edits(week.start).keep] == [second]
+            return
+        drafts.undo_apply(store, week, TODAY, 0)
+    pytest.fail("no two sessions have places that don't need each other's")
+
+
+def test_a_draft_applied_before_undo_knew_its_keeps_still_goes_back_to_the_time(store, week, late):
+    before = exact(store.schedule(week.start))
+    sid = movable_away(store, week, late)[0]
+    move_away(store, week, sid)
+    edits = store.edits(week.start)
+    edits.applied[0].kept = []  # as stored by an earlier version (`AppliedDraft.own_keeps`)
+    store.save_edits(week.start, edits)
+    assert exact(drafts.undo_apply(store, week, TODAY, 0)) == before
+
+
+def test_undo_of_a_reset_puts_every_session_back_at_its_time(store, week, late):
+    before = exact(store.schedule(week.start))
+    edits = store.edits(week.start)
+    edits.as_planned = [late[0]]  # something of the athlete's to clear
+    store.save_edits(week.start, edits)
+    service.reset_week(store, week, TODAY)
+    assert exact(store.schedule(week.start)) != before
+    assert exact(service.undo_choice(store, week, 0, TODAY)) == before
 
 
 # Move… from a phone (the sheet's form) and the desktop dialog post the same fields: the key, the day picked and

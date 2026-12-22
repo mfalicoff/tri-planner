@@ -729,3 +729,18 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 .acts-list button { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .place .note { color: var(--muted); }
 .place .note.taken { color: var(--warn); }
+
+/* The athlete's own calendars: an event's "…" (Hide), the busy times folded in Other activities, the hidden events. */
+.hg .busy.has-menu { overflow: visible; }
+.hg .busy.has-menu > span { max-height: 100%; min-width: 0; overflow: hidden; }
+.tg .busy.has-menu:has(.card-more[open]) { z-index: 7; }
+.tg .busy:not(:hover) .card-more:not([open]):not(:focus-within) > summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); border: 0; }
+.pg .busy.has-menu { padding-right: 0; }
+.pg .busy .more { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; width: var(--tap); margin: -6px 0 -6px auto; color: var(--muted); --icon: 20px; }
+.days .blocked.has-menu { min-height: var(--tap); padding-right: calc(var(--tap) + var(--s2)); }
+.days .card-slot:has(> .blocked) .card-more { top: 0; }
+.calendar-busy > summary, .hidden-events > summary { display: flex; align-items: center; gap: var(--s2); min-height: var(--tap); list-style: none; cursor: pointer; font-size: var(--text-sm); font-weight: 600; --icon: 16px; }
+.calendar-busy > summary::-webkit-details-marker, .hidden-events > summary::-webkit-details-marker { display: none; }
+.calendar-busy[open] > summary .i, .hidden-events[open] > summary .i { transform: rotate(90deg); }
+.hidden-events { margin-top: var(--s3); padding: 0 var(--s4); }
+.hidden-events[open] { padding-bottom: var(--s3); }

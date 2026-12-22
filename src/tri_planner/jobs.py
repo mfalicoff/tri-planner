@@ -198,7 +198,7 @@ class JobRunner:
 
 # Exceptions whose message is written for the athlete, never with a key or a personal value in it: logged and shown
 # with their message. Any other exception's message can carry the values the job was working on.
-WORDED_ERRORS = ("GarminSyncError", "SecretError", "SendError", "StopSending")
+WORDED_ERRORS = ("GarminSyncError", "SecretError", "SendError", "StopSending", "CalendarError")
 
 
 def _log_text(e: Exception) -> str:

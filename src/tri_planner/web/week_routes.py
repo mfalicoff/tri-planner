@@ -9,11 +9,12 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from pydantic import ValidationError
 
-from .. import draft as drafts
 from .. import (
+    calendar_sync,
     links,
     planner_details,
 )
+from .. import draft as drafts
 from ..plan import (
     Week,
     is_past,
@@ -36,6 +37,7 @@ from ..service import (
     after_week_edit,
     choose,
     extend_break,
+    places_of,
     rearrange,
     reset_week,
     skip_session,
@@ -376,8 +378,8 @@ def install(app: FastAPI, site: Site) -> None:
             return to_week(monday, "undone")
         site.store.save_edits(monday, edits)
         first_open = max(0, (site.today() - monday).days)
-        before = {k.session: (k.weekday, k.window) for k in away.placed_before if k.weekday >= first_open}
-        after_week_edit(site.store, week, site.today(), site.now(), previous=before)
+        before = {k.session: k.pin for k in away.placed_before if k.weekday >= first_open}
+        after_week_edit(site.store, week, site.today(), site.now(), previous=places_of(before), hold=before)
         return to_week(monday)
 
     @app.post("/week/{monday}/away/swap/{session_id}/undo")
@@ -403,6 +405,28 @@ def install(app: FastAPI, site: Site) -> None:
         if form.get("back") == "today":
             return RedirectResponse("/today", status_code=303)
         return to_week(monday)
+
+    @app.post("/week/{monday}/calendar/{key}/hide")
+    async def hide_event(request: Request, monday: date, key: str):
+        """Hide an event from the athlete's calendar, or with ``series`` every occurrence of a repeating one: the
+        weeks it was in are planned without it (`calendar_sync.hide`)."""
+        week = site.open_week_of(monday)
+        series = (await request.form()).get("series") == "1"
+        try:
+            calendar_sync.hide(site.store, week, key, series, site.today(), site.now())
+        except calendar_sync.CantHide as e:
+            return refused(request, monday, e)
+        return to_week(monday, "hidden")
+
+    @app.post("/week/{monday}/calendar/{key}/show")
+    async def show_event(request: Request, monday: date, key: str):
+        """Show again, and Undo of Hide."""
+        week = site.open_week_of(monday)
+        try:
+            calendar_sync.show(site.store, week, key, site.today(), site.now())
+        except calendar_sync.CantHide as e:
+            return refused(request, monday, e)
+        return to_week(monday, "shown")
 
     @app.post("/week/{monday}/commute/{day}/skip")
     async def skip_commute(request: Request, monday: date, day: int):

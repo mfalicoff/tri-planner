@@ -110,9 +110,9 @@ def status(settings: Settings, today: date, trained: bool = False) -> dict | Non
 
 
 def activities(store: Store, today: date, now: datetime, week: date | None = None) -> list[dict]:
-    """The card's lines on other activities that aren't easy on the return's easy days, each with what skips it: a
-    week's own on the Week page (``week``), every one ahead on Today. They stay in the plan until the athlete skips
-    them."""
+    """The card's lines on other activities that aren't easy on the return's easy days, each with what skips it, or
+    hides one from the athlete's calendar (``event``): a week's own on the Week page (``week``), every one ahead on
+    Today. They stay in the plan until the athlete skips or hides them."""
     settings = store.settings()
     b = breaks.current(settings, today)
     if b is None:
@@ -134,11 +134,16 @@ def activities(store: Store, today: date, now: datetime, week: date | None = Non
             else:
                 when = "tomorrow" if (day - today).days == 1 else f"on {_day(day)}"
                 still = "you'll still be"
+            theirs = bool(f.calendar)  # from the athlete's own calendar: it is hidden, not skipped
             how = "is hard" if f.intensity is ActivityIntensity.HARD else "isn't easy"
             rows.append(
                 {
-                    "text": f"{f.label} {when} {how}, and {still} easing back in. Skip it, or play it easy.",
-                    "label": f"Skip the {lower_first(f.label)} on {DAY_FULL[f.day]}",
+                    "text": f"{f.label} {when} {how}, and {still} easing back in. "
+                    f"{'Hide' if theirs else 'Skip'} it, or play it easy.",
+                    "label": f"Hide {f.label} on {DAY_FULL[f.day]}"
+                    if theirs
+                    else f"Skip the {lower_first(f.label)} on {DAY_FULL[f.day]}",
+                    "event": f.calendar,
                     "week": monday.isoformat(),
                     "activity": f.activity,
                     "weekday": f.day,
@@ -183,8 +188,9 @@ def came_off(settings: Settings, monday: date, edits: WeekEdits, schedule: Sched
     """The sessions and other activities days off took from the week as it was, by day ("Tue: Tempo or hills")."""
     stay = {p.session.id for p in schedule.placements}
     on = {(f.day, f.label) for f in schedule.fixed}
-    # Skipped by the athlete, with its own row and Undo.
+    # Skipped or hidden by the athlete, with its own row and Undo.
     skipped = {(c.weekday, c.name) for c in edits.choices if c.action == "skip_activity"}
+    hidden = {i.key for i in edits.calendar_hidden}
     rows: dict[str, tuple[int, str]] = {}
     for paused in edits.paused:
         if not any(b.id == paused.break_id for b in settings.breaks):
@@ -193,7 +199,7 @@ def came_off(settings: Settings, monday: date, edits: WeekEdits, schedule: Sched
             if p["session"]["id"] not in stay:
                 rows.setdefault(p["session"]["id"], (p["day"], p["session"]["name"]))
         for f in paused.week.get("fixed", []):
-            if (f["day"], f["label"]) in skipped:
+            if (f["day"], f["label"]) in skipped or f.get("calendar") in hidden:
                 continue
             if f.get("kind") == FixedKind.ACTIVITY.value and (f["day"], f["label"]) not in on:
                 rows.setdefault(f"{f['day']} {f['label']}", (f["day"], f["label"]))

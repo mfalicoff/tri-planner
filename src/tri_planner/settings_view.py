@@ -153,6 +153,7 @@ SERVICES = {
         Service("garmin", "Garmin", "i-watch", "in"),
         Service("apple-health", "Apple Health", "i-heart", "in"),
         Service("macrofactor", "MacroFactor", "i-upload", "in"),
+        Service("calendars", "Your calendars", "i-week", "in"),
         Service("weather", "Weather", "i-cloud", "in"),
         Service("watch", "Workouts on the watch", "i-send", "out"),
         Service("calendar", "Calendar", "i-week", "out"),
@@ -362,6 +363,7 @@ def connection_rows(src: dict) -> dict[str, list[dict]]:
         "garmin": (garmin, garmin_badge(src)),
         "apple-health": (apple, Badge("Receiving", "good", "i-check") if health.token and health.receiving else None),
         "macrofactor": (macro, None),
+        "calendars": (calendars_value(src["calendars"]), calendars_badge(src["calendars"])),
         "weather": (weather, _job_badge(wj, "Working") if src["weather_place"] else None),
         "watch": (out, _job_badge(wjob, "Sending") if sending else None),
         "calendar": (
@@ -373,6 +375,22 @@ def connection_rows(src: dict) -> dict[str, list[dict]]:
         value, badge = values[slug]
         rows[service.direction].append({"service": service, "value": value, "badge": badge})
     return rows
+
+
+def calendars_value(cs: dict) -> str:
+    """ "Work and Hockey · planned around", or what adding one does."""
+    if not cs["list"]:
+        return "Plan around work, matches and evenings out · none added"
+    names = [c["name"] for c in cs["list"]]
+    return f"{_list(names if len(names) < 4 else [*names[:2], f'{len(names) - 2} more'])} · planned around"
+
+
+def calendars_badge(cs: dict) -> Badge | None:
+    if not cs["list"]:
+        return None
+    if any(c["error"] for c in cs["list"]):
+        return Badge("Failing", "bad", "i-alert")
+    return Badge("Connected", "good", "i-check")
 
 
 def _job_badge(job, working: str) -> Badge | None:

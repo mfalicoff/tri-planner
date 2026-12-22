@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import time, timedelta
 
 from .. import (
+    calendar_view,
     nutrition,
     week_phone,
 )
@@ -105,7 +106,7 @@ def activity_skips(settings: Settings, edits: WeekEdits | None, schedule) -> lis
     blocking = [blocking_event(schedule, s.id) for s in schedule.dropped]
     for kind, events in (("blocks", blocking), ("eve", race_eve_events(settings, schedule))):
         for f in events:
-            if f is None or (i := index(f)) is None or i in seen:
+            if f is None or f.calendar or (i := index(f)) is None or i in seen:
                 continue
             seen.add(i)
             out.append({"kind": kind, "index": i, "label": f"Skip the {lower_first(f.label)} on {DAY_FULL[f.day]}"})
@@ -229,7 +230,8 @@ def week_grid(
                         {
                             "kind": "blocked",
                             "text": _busy(i, window) if window else i.label,
-                            "times": f"{format_clock(i.start)}–{format_clock(i.end)}",
+                            "times": calendar_view.times(i),
+                            "calendar": i.calendar,
                             "label": "Busy" if i.label == "Blocked" else i.label,
                             "whole": window is not None and _covers(i, window),
                             "at": minute_of(i.start),
