@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/mfalicoff/tri-planner/compare/v0.2.0...v0.3.0) (2026-12-22)
+
+
+### Features
+
+* **auth:** sign in with your own identity provider (OpenID Connect) ([#215](https://github.com/mfalicoff/tri-planner/issues/215)) ([5826bde](https://github.com/mfalicoff/tri-planner/commit/5826bde89dc17984694b5b27cafd38d9fa3cfdfd))
+* **health:** show whether easy training is working, and heart rate drift ([#216](https://github.com/mfalicoff/tri-planner/issues/216)) ([74d71d9](https://github.com/mfalicoff/tri-planner/commit/74d71d9ec27871d5f300a3cb51da4369dcf8a3f8))
+* **plan:** days off ill or injured, with a gradual return ([#210](https://github.com/mfalicoff/tri-planner/issues/210)) ([8f92b15](https://github.com/mfalicoff/tri-planner/commit/8f92b159caae247fe74dc0b39da2c4eb5b7b21bf))
+* **season:** a race-day plan with targets, fuelling, transitions and a checklist ([#211](https://github.com/mfalicoff/tri-planner/issues/211)) ([e592a07](https://github.com/mfalicoff/tri-planner/commit/e592a0793481358b1937dcc0eef81f4c409b52f8))
+* **session:** add effort and a short note to synced sessions ([#209](https://github.com/mfalicoff/tri-planner/issues/209)) ([535b152](https://github.com/mfalicoff/tri-planner/commit/535b1520c4a4bedaade45b57d606af155bc872d6))
+* **web:** show time in heart rate zones beside pace or power ([#218](https://github.com/mfalicoff/tri-planner/issues/218)) ([ca40ea4](https://github.com/mfalicoff/tri-planner/commit/ca40ea44414881563b5a5daf02d7c3d6db3cbd66))
+
+
+### Bug Fixes
+
+* **settings:** date each threshold on its own, so a waiting test result stays offered ([#213](https://github.com/mfalicoff/tri-planner/issues/213)) ([095c172](https://github.com/mfalicoff/tri-planner/commit/095c172c1481838314b91965635b658341aaea61))
+
 ## [0.2.0](https://github.com/mfalicoff/tri-planner/compare/v0.1.0...v0.2.0) (2026-12-22)
 
 
