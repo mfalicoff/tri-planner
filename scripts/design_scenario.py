@@ -230,7 +230,7 @@ SCENARIOS: dict[str, Scenario] = {
     "link": Scenario(_at(date(2027, 2, 23), 9, 10)),
     "linked": Scenario(_at(date(2027, 2, 23), 9, 10)),
     # The same morning with recordings to read (Workout stats): Tuesday's endurance swim as the watch recorded it, and
-    # Monday evening's hilly ride, which nothing planned.
+    # Monday evening's hilly ride, which nothing planned; and Sunday's hilly run, its heart rate missing at the start.
     "workout": Scenario(_at(date(2027, 2, 23), 9, 10)),
     # The design date after threshold swims off their targets (Today: new-paces); with the slow ones on days that
     # explain them (paces-explained); and once the athlete used the new CSS (paces-used).
@@ -1397,6 +1397,27 @@ def _recorded(store: Store) -> None:
         max_power=max(watts),
     )
     store.save_activity(ride, fit_file(samples, laps=laps))
+
+    # The strap found the pulse only after 9 minutes.
+    run = _activity(RUN, "w12-trail", "Springfield Trails", WEEK_13 - timedelta(days=1), time(16, 0), 50)
+    samples, metres, heart = [], 0.0, 100.0
+    for k in range(50 * 60):
+        hill = math.sin(k / 260)
+        speed = 2.85 - 0.45 * hill + 0.08 * math.sin(k / 31)
+        heart += (146 + 11 * hill + k / 500 - heart) / 45
+        sample = {
+            "timestamp": run.start + timedelta(seconds=k),
+            "heart_rate": round(heart) if k >= 9 * 60 else 255,  # 255: none
+            "distance": metres,
+            "speed": speed,
+            "cadence": round(84 + math.sin(k / 23)),
+            "enhanced_altitude": 160 - 26 * math.cos(k / 260),
+        }
+        samples.append(sample)
+        metres += speed
+    beats = [x["heart_rate"] for x in samples[9 * 60 :]]
+    run = replace(run, distance_m=metres, avg_hr=sum(beats) / len(beats), max_hr=max(beats))
+    store.save_activity(run, fit_file(samples))
 
 
 def _aerobic(store: Store, few: bool) -> None:

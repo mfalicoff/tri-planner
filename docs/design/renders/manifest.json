@@ -2120,51 +2120,83 @@
   "png": "9c341f3aaf9f36e6d17d522fc6f36dcffe86a5d854ab41c7d5f46e2136304d35"
  },
  "workout/ride-desktop-dark.png": {
-  "source": "b8662e84789d246a83c329a2dbbe96e9a21320de96acba66322ff81d89d8d90f",
-  "png": "bc1d03618f675d28f6d024f9a306403aac9819722ed36bdb98896ddeb30a1e94"
+  "source": "1e5beacb00a5531048197668eb7bfaf71d6f7913a4230471a885d52a3f1ee27b",
+  "png": "a2ac82be2c2880a49a913ea2a39b0df7aa6eb59606afff55c06bdb4a4bb11261"
  },
  "workout/ride-desktop-light.png": {
-  "source": "3b9e4afa8fe8191ab2676d8068a4cf0655012df6bfa893f64271632a45f9d4d7",
-  "png": "1752d7f281a7b4f5bddd8bf3ce52369582d6b5c4576c235f1c103db8bc9bb3ce"
+  "source": "87f4adb663628d7ffec51a53b2ed778e98734867c4812b5bbba8987773bd98ef",
+  "png": "9e30a1592e9b414eef8c7a411038b5e9e85478de4824ab4e65340761904a6e4f"
+ },
+ "workout/ride-heart-desktop-dark.png": {
+  "source": "4e7d111f77e700c7a75d7ba14e3a9bce0472d4955a700b8e97479d7e1c5556fb",
+  "png": "ce05fdaa90a2b9beda7446450c2d786ba9fec318813662b3cb61d445528cbb37"
+ },
+ "workout/ride-heart-desktop-light.png": {
+  "source": "c2b50ee6fc23f5be862b9d8bec50b7cdddb30f35d35651f74194a75be19e4741",
+  "png": "f77381786bf3868f37c1d6a42cb96788e8339ba34840392902cf30f6485a71d0"
+ },
+ "workout/ride-heart-phone-dark.png": {
+  "source": "e5fc36c0c7a0634776ae040cb564f86555d6fa1ba0d29701c5f06477ff124a5f",
+  "png": "183c3cccd8e2e55a0a72b6870c03eab3e347b39d7b0598dcea75cd6baedc780e"
+ },
+ "workout/ride-heart-phone-light.png": {
+  "source": "22b4e4eedf79082b2155ab942e7c672ee6448310c71d3b5eb5a8b24af4dfee30",
+  "png": "fb6d8d833be3f15cc10c6d1052c83e7aa3978cf14ef8f15d5765facf4d0320cd"
  },
  "workout/ride-phone-dark.png": {
-  "source": "677a20a31515bdd949d234ec7ccb946a9187c249341017d4912393efa40e3bd5",
-  "png": "35060d9927d34fbabb530e7996bc581f57d6f3ad995603982bde970832bcf211"
+  "source": "5e351f306ad3011de2b9d84fa9921d47b4d4c3fafa09e5d6516a36f0c8bb05df",
+  "png": "61c04b343e5580a93e204d7e54684b3be94b91149ee46be2618920f206aafeaa"
  },
  "workout/ride-phone-light.png": {
-  "source": "b93c2576e7dd4ae86d5d7d1ba0aec68867ed177e2db56a7d12ea05763914a7cf",
-  "png": "44c2ae4667080b688a77ee7e00fc615ec14d66fa4b0628a5cadabe883027d984"
+  "source": "1f7fa0052d500f4512b8d2bf7fbd87c29ec9324b7be1618824c395a24d07a2d4",
+  "png": "c279de1479211d218121e1b778c148dfb58c8945206ec0cb9cd7e13b4cff21af"
  },
  "workout/ride-point-desktop-dark.png": {
-  "source": "ba24960cfa253d367272f2fe7fa254c4ad1e04484fdb0a3767e25d7df88ef05a",
-  "png": "b095f1d049bc475cee9538da589cea042a826a1937c6386e477f92c5a6141bbc"
+  "source": "3b7f993b8258e7747219a9ae1a44439d17319377e9bc6af32fde6c27401ab3de",
+  "png": "78818e64c76e6b3c9bdd03b788e70aef9c6803ae0ae2dd0089a89873df85d0ed"
  },
  "workout/ride-point-desktop-light.png": {
-  "source": "1cc9cbe37a36b56228fab5b8b939556ad8493fcf65a0878d468e0f1d090059a9",
-  "png": "6138d78055a859d3639f8622e49e9b20e56a97659840661b922e9a5f304e62a5"
+  "source": "2f02c29f66965368dea749b46d3569de4bc36e54f34815113635906e6e38206a",
+  "png": "1a6b3a115270552c714fd2d11c75a62c0670cded4b8a08c79ba7579bef30969e"
  },
  "workout/ride-point-phone-dark.png": {
-  "source": "c6b9931fb7127f27c327c6894067c2b5a084d97d33bcfa87caf76742d70352af",
-  "png": "99b95a8db463021722e5bf240fb19ffee214ca191aa6ee91526c0377ab68fee4"
+  "source": "fdc2cf69ae50ce915381a9048bd8122df309e78e9e2f85cde941306196fcdea7",
+  "png": "360029dda5c6f0a7051471e6573edb1da25ab642c7ab363ce5f414e9fc68b48f"
  },
  "workout/ride-point-phone-light.png": {
-  "source": "26abaae3289c434ba425894114849723da14694ab3abe5c15780a6a55ea60ece",
-  "png": "d05e1317d36b71995f1fce34a855e14b08e915593012403bef6cf023abc1cc26"
+  "source": "52128f667037303eef8e2833e437de446812b8fb03b396f8585d5ca4d9dbf252",
+  "png": "92d15692699efa9bb36a7b8ff0e93aae9864546165e14e22822d23f851d630c8"
+ },
+ "workout/run-heart-desktop-dark.png": {
+  "source": "a71f71bcfb4ab1c3243baef6b2337107142f481b8199ffeb7d0422b9a93e1520",
+  "png": "4f6e242502e79360a8fb6ed6dd607cf492ef976011cc16441ba1bc99a45e5613"
+ },
+ "workout/run-heart-desktop-light.png": {
+  "source": "0ebaf374ecf469336e3072ccb5f81e94bd930f067fd24dae4547d74d819cfaa3",
+  "png": "a006cb2ad1ccf52cfb86a41f0dc1b6a907ae23826b799ef4555bb912e95f3b84"
+ },
+ "workout/run-heart-phone-dark.png": {
+  "source": "c54d995760c1b6c85ce4bef47c3f342dccccaf4548b1399d82e4d39f9cd52744",
+  "png": "af54d18f74c91ca9d695dceabf83d9ce6d36b0eafbc1977984eb778789bd25aa"
+ },
+ "workout/run-heart-phone-light.png": {
+  "source": "b2128748635cfaa8e9d3639f05ef87e2361496834ac5ae77112c0b66190aaaec",
+  "png": "f5cf730bf6311ae7aa9ea977df5e4d446b54c91d6e411075a0d8550abf317333"
  },
  "workout/swim-desktop-dark.png": {
-  "source": "f1db694489f67a50126ff11836bef2f7227332587069dab897449aded8f01c02",
+  "source": "c8f26381a37915b86bca23f4ef8bcf25c50b0270f1bfad34d8b6cb1734eea019",
   "png": "647ead53419ec3fe918c553616f0b0b8d9e0775a82cc1ec0e1c1f15ffda1ce1c"
  },
  "workout/swim-desktop-light.png": {
-  "source": "4a06e95d6a3bc23ab311e46e8dc03edc8b33a0fe7a7acd41cb41bbb73593f6ef",
+  "source": "3a56783dffd1e9b3a680c5b65abceaadbe2528ff872a1c7daa605d012932d866",
   "png": "437fc72a17750b454720e9f41c93c51c82f2fcc801040743e662d46410714259"
  },
  "workout/swim-phone-dark.png": {
-  "source": "94f813daed0ed40d6e5482b6c75da50d3e3c7be25afd2171c8b1668d364b72fd",
+  "source": "8d01e548635e326b89a0aa94592bf61b6c4fa369c59e39f27e096c31eca2e003",
   "png": "1bf3e5d8acb9b7f79f195a8a8f19cf184afefc2f8d1e8cf9f27349baed86362c"
  },
  "workout/swim-phone-light.png": {
-  "source": "2c6ff2695246d0546c89745ea282d19876ebf2c807a3f09c82021f7a3a77ac2c",
+  "source": "e13fb3a31e2edabcc850dcb9067f8598e389a5d771d8a03cd6731a085e0ddf89",
   "png": "4dbcf51e49014fd513b30e199ff297b99e2ec2627f750ba6cfa7170cee88bfe2"
  }
 }

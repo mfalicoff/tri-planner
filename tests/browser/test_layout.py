@@ -218,7 +218,9 @@ def test_the_race_day_plan_fits_the_screen_and_keeps_its_ticks(target, own_page,
 def test_a_finished_workouts_stats_fit_the_screen(target, own_page, fresh, capture):
     page = own_page
     wide = {}
-    for path in finished_ride_and_swim(fresh.store):
+    store = fresh.store
+    store.save_settings(store.settings().model_copy(update={"ftp_w": 245, "threshold_hr": 165}))
+    for path in finished_ride_and_swim(store):
         for width in WIDTHS if target.phone else (page.viewport_size["width"],):
             page.set_viewport_size({"width": width, "height": 844})
             page.goto(fresh.base + path)
@@ -228,6 +230,23 @@ def test_a_finished_workouts_stats_fit_the_screen(target, own_page, fresh, captu
             if problem := too_wide(page, width):
                 wide[f"{path} at {width} px"] = problem
     assert not wide, wide
+
+
+def test_time_in_zones_switches_with_a_tap_or_the_arrow_keys(target, own_page, fresh):
+    page, store = own_page, fresh.store
+    store.save_settings(store.settings().model_copy(update={"ftp_w": 245, "threshold_hr": 165}))
+    page.route("**/*.js*", lambda route: route.abort())  # the switch needs no script
+    page.goto(fresh.base + finished_ride_and_swim(store)[0])
+    card = page.locator(".zones-card")
+    power, heart = card.get_by_text("By power, FTP 245 W"), card.get_by_text("By heart rate, threshold 165 bpm")
+    assert power.is_visible() and not heart.is_visible()
+    label = card.locator("label", has_text="Heart rate")
+    label.tap() if target.phone else label.click()
+    assert heart.is_visible() and not power.is_visible()
+    assert not too_wide(page, page.viewport_size["width"])
+    card.get_by_role("radio", name="Heart rate").focus()
+    page.keyboard.press("ArrowLeft")
+    assert power.is_visible() and not heart.is_visible()
 
 
 def test_the_charts_say_the_values_under_the_pointer(target, own_page, fresh):

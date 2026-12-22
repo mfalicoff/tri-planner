@@ -1,20 +1,24 @@
 """A finished workout's stats (`workout_stats`) and the pages that show them. Synthetic recordings only."""
 
 from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from fitfile import fit_file
+from jinja2 import Environment, FileSystemLoader
 from signin import sign_in
 
-from tri_planner import macrofactor, workout_stats
+from tri_planner import load, macrofactor, workout_stats, workouts, zones
 from tri_planner.app import create_app
 from tri_planner.plan import Sport, season
 from tri_planner.pool import Pool, PoolUnit
+from tri_planner.races import RaceEffort
 from tri_planner.service import ensure_solved
 from tri_planner.settings import Settings
 from tri_planner.store import Activity, Store
 
+NO_HEART_RATE = 255  # what a FIT file holds when the watch had none
 START = datetime(2027, 1, 11, 7, tzinfo=UTC)
 
 
@@ -135,7 +139,7 @@ def test_a_swim_counts_the_time_swum_and_shows_its_rests(tmp_path):
     s = stats_of(tmp_path, activity("swim", 4 * 254 / 60, 800), fit, Settings(swim_css_s_per_100m=112))
     assert (tile(s, "Pace").value, tile(s, "Pace").unit) == ("1:52", "/100 m")
     assert len(s.laps) == 4 and all(row.rest == "0:30" and row.pace == "1:52 /100 m" for row in s.laps)
-    assert [z.percent for z in s.zones] == [0, 0, 0, 100, 0]
+    assert [z.percent for z in s.zones[0].rows] == [0, 0, 0, 100, 0]
     assert [p["title"] for p in s.charts["desktop"]["panels"]] == ["Heart rate, bpm"]
 
 
@@ -147,8 +151,8 @@ def test_a_yard_pool_shows_its_swims_in_yards(tmp_path):
     assert (tile(s, "Distance").value, tile(s, "Distance").unit) == ("800", "yd")
     assert (tile(s, "Pace").value, tile(s, "Pace").unit) == ("1:40", "/100 yd")
     assert all((row.distance, row.pace) == ("200 yd", "1:40 /100 yd") for row in s.laps)
-    assert s.zone_basis == "By pace of each lap, CSS 1:40 /100 yd"
-    assert [z.percent for z in s.zones] == [0, 0, 0, 100, 0]
+    assert s.zones[0].basis == "By pace of each lap, CSS 1:40 /100 yd"
+    assert [z.percent for z in s.zones[0].rows] == [0, 0, 0, 100, 0]
 
 
 def test_a_run_recorded_as_one_lap_is_split_and_its_pace_is_drawn_faster_up(tmp_path):
@@ -158,7 +162,7 @@ def test_a_run_recorded_as_one_lap_is_split_and_its_pace_is_drawn_faster_up(tmp_
     assert s.laps[0].pace == "5:33 /km" and s.laps[-1].distance == "0.39 km"
     assert tile(s, "Cadence").value == "170"
     assert [b.label for b in s.bests] == ["1 km", "5 km"]
-    assert sum(z.percent for z in s.zones) == 100
+    assert sum(z.percent for z in s.zones[0].rows) == 100
 
 
 def test_the_values_under_the_pointer_are_the_ones_drawn(tmp_path):
@@ -196,13 +200,94 @@ def test_a_ride_without_power_shows_speed_and_heart_rate_zones(tmp_path):
     fit = fit_file(samples(1500, heart_rate=140, speed=8.0, distance=lambda i: i * 8.0))
     s = stats_of(tmp_path, activity("bike", 25, 12000), fit, Settings(threshold_hr=165))
     assert tile(s, "Speed").value == "28.8" and tile(s, "Power") is None and tile(s, "Efficiency") is None
-    assert s.zone_basis.startswith("By heart rate") and s.zones[2].percent == 100
+    assert s.zones[0].basis.startswith("By heart rate") and s.zones[0].rows[2].percent == 100
     assert s.bests == []
 
 
 def test_without_thresholds_there_are_no_zones(tmp_path):
     fit = fit_file(samples(1500, heart_rate=140, speed=3.0, distance=lambda i: i * 3.0))
     assert stats_of(tmp_path, activity("run", 25, 4500), fit, Settings()).zones == []
+
+
+def test_a_run_shows_its_zones_by_pace_and_by_heart_rate(tmp_path):
+    # Running's limits at a threshold of 170: 144, 153, 162, and zone 5 from the threshold itself.
+    beats = [143] * 300 + [144] * 300 + [152] * 300 + [153] * 300 + [169] * 300 + [170] * 300
+    fit = fit_file(samples(1800, heart_rate=lambda i: beats[i], speed=3.0, distance=lambda i: i * 3.0))
+    settings = Settings(run_threshold_s_per_km=285, threshold_hr=170)
+    pace, heart = stats_of(tmp_path, activity("run", 30, 5400), fit, settings).zones
+    assert (pace.label, heart.label) == ("Pace", "Heart rate")
+    assert heart.basis == "By heart rate, threshold 170 bpm from Settings"
+    assert [z.range for z in heart.rows] == [
+        "under 144 bpm",
+        "144–152 bpm",
+        "153–161 bpm",
+        "162–169 bpm",
+        "over 169 bpm",
+    ]
+    assert [z.time for z in heart.rows] == ["5:00", "10:00", "5:00", "5:00", "5:00"]
+    assert "short intervals" in heart.notes[0] and "one threshold" in heart.notes[0]
+
+
+def test_a_bricks_two_switches_are_apart(tmp_path):
+    settings = Settings(run_threshold_s_per_km=285, ftp_w=245, threshold_hr=165)
+    fit = fit_file(samples(1500, heart_rate=140, speed=3.0, power=180))
+    ride = stats_of(tmp_path, activity("bike", 25, 9000, "ride"), fit, settings)
+    run = stats_of(tmp_path, activity("run", 25, 4500, "run"), fit, settings)
+    templates = Path(workout_stats.__file__).parent / "templates"
+    macro = Environment(loader=FileSystemLoader(templates)).get_template("_workout_stats.html").module.workout_stats
+    page = macro(ride, 1, True) + macro(run, 2, True)
+    assert page.count('name="zones-by-1"') == page.count('name="zones-by-2"') == 2
+    assert "Time in zones by power or heart rate · Bike" in page and "Time in zones by pace or heart rate · Run" in page
+
+
+def test_one_basis_shows_alone(tmp_path):
+    fit = fit_file(samples(1500, heart_rate=139, speed=3.0, distance=lambda i: i * 3.0))
+    a = activity("run", 25, 4500)
+    (only,) = stats_of(tmp_path, a, fit, Settings(threshold_hr=165)).zones
+    assert only.key == "heart" and [z.percent for z in only.rows] == [100, 0, 0, 0, 0]
+    # An FTP but no power meter on this ride: heart rate, in the bike's limits.
+    ride = activity("bike", 25, 12000)
+    (only,) = stats_of(tmp_path, ride, fit, Settings(ftp_w=245, threshold_hr=165)).zones
+    assert only.key == "heart" and only.rows[2].percent == 100
+    without = fit_file(samples(1500, speed=3.0, distance=lambda i: i * 3.0))
+    (only,) = stats_of(tmp_path, a, without, Settings(run_threshold_s_per_km=285, threshold_hr=165)).zones
+    assert only.key == "pace"
+
+
+def test_heart_rate_missing_for_part_of_a_workout_is_said_not_stretched(tmp_path):
+    a, settings = activity("run", 25, 4500), Settings(threshold_hr=165)
+
+    def heart(known: int):
+        rows = samples(1500, speed=3.0, heart_rate=lambda i: 139 if i >= 1500 - known else NO_HEART_RATE)
+        (view,) = stats_of(tmp_path, a, fit_file(rows), settings).zones
+        return view
+
+    part = heart(900)
+    assert part.notes[0].startswith("Heart rate was recorded for 15:00 of 25:00.") and part.rows[0].percent == 60
+    nearly = heart(1470)
+    assert not any("recorded" in n for n in nearly.notes) and nearly.rows[0].percent == 100
+
+
+def test_garmins_threshold_heart_rate_counts_for_its_sport_and_is_named(tmp_path):
+    store = Store(tmp_path / "t.db")
+    zones = {"run": load.HeartRateZones(threshold_hr=172.0), "default": load.HeartRateZones(max_hr=190.0)}
+    load.save_heart_rate_zones(store, zones)
+    fit = fit_file(samples(1500, heart_rate=140, speed=3.0))
+    (run,) = stats_of(tmp_path, activity("run", 25, 4500), fit, Settings()).zones
+    assert run.basis == "By heart rate, threshold 172 bpm from Garmin"
+    assert "one threshold" not in run.notes[0]  # the threshold is the run's own
+    (ride,) = stats_of(tmp_path, activity("bike", 25, 9000), fit, Settings()).zones
+    assert ride.basis == "By heart rate, threshold 171 bpm estimated from your heart rate zones in Garmin"
+    (own,) = stats_of(tmp_path, activity("run", 25, 4500), fit, Settings(threshold_hr=165)).zones
+    assert own.basis.endswith("165 bpm from Settings")
+
+
+def test_run_targets_by_heart_rate_keep_the_limits_they_had():
+    settings = Settings(threshold_hr=170)
+    assert zones.zones(settings)[1].bike == "116–140 bpm"
+    assert zones.heart_rate_bounds("bike", 170) == [round(170 * b) for b in zones.HEART_RATE_BOUNDS]
+    easy = workouts.target_text(Sport.RUN, workouts.Target(2, 2), settings, RaceEffort())
+    assert easy == workouts.target_text(Sport.BIKE, workouts.Target(2, 2), settings, RaceEffort()) == "116–140 bpm"
 
 
 def test_without_a_recording_the_totals_show_and_say_so(tmp_path):
