@@ -1,0 +1,44 @@
+name: Release
+
+# release-please keeps one release pull request open from the Conventional Commits on master: the next version, in
+# pyproject.toml and uv.lock, and CHANGELOG.md. Merging it tags the version, writes the GitHub release and publishes
+# the image with the version's tags. The repository setting "Allow GitHub Actions to create and approve pull requests"
+# must be on. A pull request opened with GITHUB_TOKEN starts no other workflow, so its checks don't run.
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release pull request
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write # the labels it keeps on its pull request
+      pull-requests: write
+    outputs:
+      released: ${{ steps.release.outputs.release_created }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+
+  # The tag is made with GITHUB_TOKEN, which starts no workflow, so the release's image is published from here.
+  image:
+    name: Release image
+    needs: release-please
+    if: ${{ needs.release-please.outputs.released == 'true' }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+    with:
+      version: ${{ needs.release-please.outputs.version }}

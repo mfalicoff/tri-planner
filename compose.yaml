@@ -3,7 +3,11 @@
 services:
   tri-planner:
     image: ghcr.io/mfalicoff/tri-planner:latest
-    build: .
+    build:
+      context: .
+      args:
+        # The commit Settings shows: TRI_PLANNER_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+        TRI_PLANNER_COMMIT: ${TRI_PLANNER_COMMIT:-}
     restart: unless-stopped
     ports:
       - "${TRI_PLANNER_PUBLISH:-8000}:8000"

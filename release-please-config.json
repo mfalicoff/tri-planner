@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "31eff084a420d8fb1772435890834cf277e2accc",
+  "packages": {
+    ".": {
+      "release-type": "python",
+      "package-name": "tri-planner",
+      "include-component-in-tag": false,
+      "bump-minor-pre-major": true,
+      "extra-files": [
+        {
+          "type": "toml",
+          "path": "uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='tri-planner')].version"
+        }
+      ]
+    }
+  }
+}

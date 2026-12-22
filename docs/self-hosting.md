@@ -396,10 +396,15 @@ Back up first. Then, from your checkout:
 
 ```bash
 git pull
-docker compose up -d --build
+TRI_PLANNER_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
 ```
 
-Or, with the published image: `docker compose pull && docker compose up -d`.
+Or, with the published image: `docker compose pull && docker compose up -d`. `latest` follows every push to `master`;
+a release also has its version as a tag (`0.2.0`, and `0.2` for its latest fix), to stay on it.
+
+The bottom of Settings says what is running: the version, and the commit the image was built from (when it was built
+with `TRI_PLANNER_COMMIT`, as the published image and the command above are). Each version's changes are in
+`CHANGELOG.md` and the repository's releases.
 
 The database stays in its volume. On start, the app adds the tables and columns a new version needs. Going back to
 an older version isn't supported: to go back, restore the backup made before upgrading.
