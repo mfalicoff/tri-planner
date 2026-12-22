@@ -9,6 +9,7 @@ captures are asked for (``conftest.py``). The Design parity check compares Chrom
 """
 
 import json
+import re
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -312,6 +313,111 @@ def test_the_charts_say_the_values_under_the_pointer(target, own_page, fresh):
     assert values.count() == 1 and chart.get_attribute("aria-valuetext") != first and "Power" in first
     page.keyboard.press("Escape")
     assert values.count() == 0
+
+
+def outdoor_ride(store) -> str:
+    """A finished ride around an invented square in open sea, without GPS near the end. Its page."""
+    start = datetime.combine(date.fromisoformat(MONDAY) - timedelta(days=2), time(8), UTC)
+    side = 600
+    records = []
+    for i in range(4 * side):
+        leg, k = divmod(i, side)
+        north, east = (k, side, side - k, 0)[leg], (0, k, side, side - k)[leg]
+        lost = i >= 2280
+        records.append(
+            {
+                "timestamp": start + timedelta(seconds=i),
+                "power": 180,
+                "heart_rate": 140,
+                "distance": i * 8.0,
+                "position_lat": None if lost else 30 + north * 7e-5,
+                "position_long": None if lost else -40 + east * 8e-5,
+            }
+        )
+    ride = Activity("garmin", "secret-id", "bike", "road_biking", "A ride at sea", start, 4.0 * side, 32.0 * side)
+    store.save_activity(ride, fit_file(records))
+    return "/activity/garmin/secret-id"
+
+
+def test_the_charts_move_a_marker_along_the_route_and_nothing_outside_is_asked(target, own_page, fresh, capture):
+    page, path = own_page, outdoor_ride(fresh.store)
+    asked = []
+    page.on("request", lambda r: asked.append(r.url))
+    for width in WIDTHS if target.phone else (page.viewport_size["width"],):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(fresh.base + path)
+        capture(page, path)
+        assert not too_wide(page, width)
+        route, chart = page.locator(".route-box:visible"), page.locator(".chart-box:visible")
+        here = route.locator(".here")
+        assert route.get_by_role("img", name="The route, 19.20 km.").count() == 1
+        assert not here.is_visible()
+        chart.scroll_into_view_if_needed()
+        box, places = chart.bounding_box(), []
+        for share in (0.3, 0.6, 0.85):
+            x, y = box["x"] + box["width"] * share, box["y"] + 60
+            page.touchscreen.tap(x, y) if target.phone else page.mouse.move(x, y)
+            assert here.is_visible()
+            places.append((here.get_attribute("cx"), here.get_attribute("cy")))
+        assert len(set(places)) == 3
+        # The keyboard: the end has no GPS, so no marker; the start has; Escape puts it away.
+        chart.focus()
+        page.keyboard.press("End")
+        assert page.locator(".readout:visible").count() == 1 and not here.is_visible()
+        page.keyboard.press("Home")
+        assert here.is_visible()
+        assert float(here.get_attribute("cx")) == pytest.approx(
+            float(route.locator(".start").get_attribute("cx")), abs=3
+        )
+        page.keyboard.press("Escape")
+        assert not here.is_visible()
+    assert asked and all(url.startswith((fresh.base + "/", "data:")) for url in asked), asked
+
+
+def test_streets_load_only_whats_on_screen_and_tell_the_map_service_no_more_than_the_site(target, own_page, fresh):
+    page, store = own_page, fresh.store
+    path = outdoor_ride(store)
+    store.save_settings(store.settings().model_copy(update={"route_streets": True}))
+    tiles, others = [], []
+    pixel = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'
+
+    def outside(route):  # never the real service
+        if route.request.url.startswith(fresh.base):
+            return route.continue_()
+        (tiles if "//tile.openstreetmap.org/" in route.request.url else others).append(route.request)
+        route.fulfill(content_type="image/svg+xml", body=pixel)
+
+    page.route("**/*", outside)
+    page.goto(fresh.base + path)
+    box = page.locator(".route-box:visible")
+    box.scroll_into_view_if_needed()
+    page.wait_for_function(
+        """() => [...document.querySelectorAll(".route-tiles img")]
+          .every((i) => !i.getClientRects().length || (i.complete && i.naturalWidth))"""
+    )
+    assert not others
+    assert len(tiles) == box.locator("img").count() <= 18  # the hidden size's aren't loaded
+    for request in tiles:
+        assert re.fullmatch(r"https://tile\.openstreetmap\.org/\d+/\d+/\d+\.png", request.url)
+        headers = request.all_headers()
+        assert headers.get("referer") == fresh.base + "/" and "cookie" not in headers
+    credit = box.get_by_role("link", name="© OpenStreetMap contributors")
+    assert credit.is_visible() and credit.get_attribute("href") == "https://www.openstreetmap.org/copyright"
+
+
+@pytest.mark.devices("phone")
+def test_a_finger_over_the_route_scrolls_the_page(target, own_page, fresh):
+    if target.engine != "chromium":
+        pytest.skip("only Chromium can be asked for a finger's scroll")
+    page = own_page
+    page.goto(fresh.base + outdoor_ride(fresh.store))
+    page.locator(".route-box:visible").scroll_into_view_if_needed()
+    box, before = page.locator(".route-box:visible").bounding_box(), page.evaluate("scrollY")
+    page.context.new_cdp_session(page).send(
+        "Input.synthesizeScrollGesture",
+        {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2, "yDistance": -200},
+    )
+    assert page.evaluate("scrollY") > before + 100
 
 
 @pytest.mark.devices("phone")

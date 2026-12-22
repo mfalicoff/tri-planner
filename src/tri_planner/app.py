@@ -22,6 +22,7 @@ from . import (
     nutrition,
     personal_data,
     race_forecast,
+    route,
     send_workouts,
     weather,
     workout_stats,
@@ -141,6 +142,7 @@ def create_app(
     templates.env.globals["garmin_expiry"] = lambda: garmin.show_expiry_banner(store, today())
     templates.env.globals["main_tabs"] = main_tabs
     templates.env.globals["activity_href"] = workout_stats.activity_href
+    templates.env.globals["map_host"] = tiles.host if (tiles := route.tiles_from_env()) else None
     templates.env.globals["duration"] = today_page.duration
     # Same windows on (the day editor): "Wed to Fri", and the banner's "Thursday's and Friday's".
     templates.env.globals["days_name"] = days_name

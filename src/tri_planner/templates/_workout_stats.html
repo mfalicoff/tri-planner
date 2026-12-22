@@ -8,6 +8,17 @@
 {%- for x, text in c.times %}<text class="axis" x="{{ x }}" y="{{ c.times_y }}" text-anchor="{{ 'start' if loop.first else 'middle' }}">{{ text }}</text>{% endfor %}</svg></div>
 {%- endmacro %}
 
+{#- A route (`route.Route`) in one of its two sizes. Streets are pictures under it, loaded only with the setting on and
+   only when on screen; the map service gets this site's address as the Referer, never the page's. #}
+{% macro route_box(p, route) -%}
+<div class="route-box {{ p.frame.size }}{% if p.tiles %} streets{% endif %}" style="aspect-ratio: {{ p.frame.width }} / {{ p.frame.height }}" data-spots="{{ p.spots|tojson|forceescape }}">
+{%- if p.tiles %}<div class="route-tiles" aria-hidden="true">{% for t in p.tiles %}<img src="{{ t.href }}" alt="" loading="lazy" decoding="async" referrerpolicy="strict-origin-when-cross-origin" style="left: {{ t.left }}; top: {{ t.top }}; width: calc({{ t.width }} + .5px); height: calc({{ t.height }} + .5px)">{% endfor %}</div>{% endif -%}
+<svg viewBox="0 0 {{ p.frame.width }} {{ p.frame.height }}" role="img" aria-label="{{ route.label }}"><path class="under" d="{{ p.path }}"/><path class="way" d="{{ p.path }}"/>
+{%- set y = p.frame.height - 12 %}<path class="scale" d="M12 {{ y - 5 }}v5h{{ p.scale_px }}v-5"/><text class="scale-text" x="16" y="{{ y - 5 }}">{{ p.scale }}</text>
+<rect class="finish" x="{{ p.finish[0] - 7 }}" y="{{ p.finish[1] - 7 }}" width="14" height="14" rx="2"/><circle class="start" cx="{{ p.start[0] }}" cy="{{ p.start[1] }}" r="5"/><circle class="here" r="7" style="display: none"/></svg>
+{%- if p.tiles %}<p class="route-credit">{% if route.streets.credit_href %}<a href="{{ route.streets.credit_href }}" rel="noreferrer">{{ route.streets.credit }}</a>{% else %}{{ route.streets.credit }}{% endif %}</p>{% endif %}</div>
+{%- endmacro %}
+
 {% macro tiles(items) -%}
 <div class="stats workout-tiles">{% for t in items %}<div class="stat"><span class="label">{{ t.label }}</span><span class="value num">{{ t.value }}{% if t.unit %} <small>{{ t.unit }}</small>{% endif %}</span>{% if t.note %}<span class="muted small num">{{ t.note }}</span>{% endif %}</div>{% endfor %}</div>
 {%- endmacro %}
@@ -28,11 +39,18 @@
   {% if s.missing %}<p class="small muted" style="margin-top: var(--s3)">{{ s.missing }}</p>{% endif %}
 </section>
 {% endif %}
+{% if s.route %}
+<section class="card s-{{ s.sport }}" aria-labelledby="route-{{ n }}">
+  <div class="card-head"><h3 id="route-{{ n }}">Route{{ of }}</h3><span class="route-key muted small" aria-hidden="true"><span class="key-start"></span>Start<span class="key-finish"></span>Finish</span></div>
+  <div class="route" id="map-{{ n }}">{% for p in s.route.pictures %}{{ route_box(p, s.route) }}{% endfor %}</div>
+  {% if s.route.gaps %}<p class="small muted route-note">The line breaks where the watch was paused or had no GPS.</p>{% endif %}
+</section>
+{% endif %}
 {% if s.charts %}
 <section class="card s-{{ s.sport }}" aria-labelledby="over-{{ n }}">
   <div class="card-head"><h3 id="over-{{ n }}">Over the workout{{ of }}</h3></div>
-  {#- static/workout.js shows the values at the point under the pointer, a finger or the arrow keys. #}
-  <div class="workout-over" data-points="{{ s.charts.points|tojson|forceescape }}">{{ chart(s.charts.desktop, s.charts.label, "desktop-only") }}{{ chart(s.charts.phone, s.charts.label, "phone-only") }}</div>
+  {#- static/workout.js shows the values at the point under the pointer, a finger or the arrow keys, and where it was on the route. #}
+  <div class="workout-over"{% if s.route %} data-route="map-{{ n }}"{% endif %} data-points="{{ s.charts.points|tojson|forceescape }}">{{ chart(s.charts.desktop, s.charts.label, "desktop-only") }}{{ chart(s.charts.phone, s.charts.label, "phone-only") }}</div>
 </section>
 {% endif %}
 {% if s.zones %}

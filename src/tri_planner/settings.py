@@ -1258,6 +1258,9 @@ class Settings(BaseModel):
     # stays in daylight or indoors either way (`workouts.fast_running`, docs/training-science.md, "Running in the
     # dark"). Rides aren't changed.
     easy_runs_after_dark: bool = False
+    # Streets behind a finished workout's route (`route.py`): the browser then loads map pictures from a map service,
+    # which sees roughly where the athlete trains and their IP address. Off, the app draws the route and asks no one.
+    route_streets: bool = False
     # Planner details (`planner_details.py`): each solve keeps why it put every session where it did and what else it
     # weighed, shown from the Week page's week menu. Off: no solve spends the time on it.
     show_planner_details: bool = False
