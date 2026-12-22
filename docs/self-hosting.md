@@ -192,8 +192,8 @@ watch**:
 - **intervals.icu** (automatic). In intervals.icu, connect your Garmin account with planned workouts uploaded, then
   copy the API key from Settings, Developer settings. Choose **intervals.icu** in Tri Planner, paste the key and
   press **Save**. The key is encrypted with the server secret like the Garmin key. The app sends the next 7 days
-  every day at 6:00 and after every re-plan, updating workouts the plan moved and removing ones it dropped; past
-  days are never touched. Each session's page shows whether its workout was sent, with **Send now**.
+  every day at 6:00 and after every re-plan or change of thresholds, updating workouts the plan moved and removing
+  ones it dropped; past days are never touched. Each session's page shows whether its workout was sent, with **Send now**.
 - **FIT files only.** Nothing is sent anywhere. Each swim, bike and run session's page has **Download FIT file**,
   a workout file to copy to the watch's `GARMIN/NewFiles` folder over USB. (Garmin Connect's own import only takes
   finished activities, not workouts.)

@@ -576,6 +576,15 @@ def averaged(r: Recording, laps: Sequence[Lap]) -> list[Lap]:
     return out
 
 
+def recorded_laps(store: Store, activity: Activity) -> list[Lap]:
+    """The activity's laps from its recording, or as they were kept for training load without one."""
+    data = store.activity_fit(activity.source, activity.source_id)
+    if data and (r := read(data)) is not None:
+        return averaged(r, r.laps)
+    fit = load.fit_summary(store, activity)
+    return [Lap(seconds, metres, False) for seconds, metres in fit.laps] if fit else []
+
+
 def _laps(r: Recording, sport: str, settings: Settings) -> tuple[str, list[LapRow]]:
     """The laps the watch recorded, a rest shown beside the lap before it; a run recorded as one lap is split by
     kilometre or mile."""

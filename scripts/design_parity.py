@@ -280,6 +280,9 @@ STATES = [
     State("today", "log-details", "logged", "/today?log=run-3"),
     State("today", "unplanned", "link", "/today"),
     State("today", "linked", "linked", "/today"),
+    State("today", "new-paces", "new-paces", "/today"),
+    State("today", "paces-explained", "paces-explained", "/today"),
+    State("today", "paces-used", "paces-used", "/today?pace=used-swim"),
     # The Week states show the example week (design_scenario.py), solved by the scheduler, as week.html draws it.
     State("week", "default", "example", W13),
     State("week", "overfull", "example-overfull", "/week/2027-03-08"),
