@@ -28,13 +28,14 @@ from ..races import (
     total_kg,
 )
 from ..settings import (
+    RECORDED_THRESHOLDS,
     DistanceUnit,
     Settings,
     threshold_records,
 )
 from ..zones import format_pace, run_pace_shown, run_pace_unit, swim_pace_text
 from .break_view import estimate_note
-from .thresholds_form import RECORDED_FIELDS, thresholds_test
+from .thresholds_form import thresholds_test
 from .units import course_measures
 from .words import join_words
 
@@ -296,7 +297,7 @@ def goal_trend(settings: Settings, race: RaceType, weeks: list[Week], today: dat
         if not before:
             continue
         r = before[-1]
-        values = {k: getattr(r, k) for k in RECORDED_FIELDS}
+        values = {k: getattr(r, k) for k in RECORDED_THRESHOLDS}
         seconds = estimate(race, settings.model_copy(update=values)).seconds
         tone, words = _against_goal(seconds, goal)
         out.append({"label": label, "time": format_goal(seconds), "tone": tone, "words": words})

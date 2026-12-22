@@ -26,6 +26,8 @@ OPEN_WEEKS = 2
 MAX_BACK_DAYS = 28
 # VO2max lost by days without training (Coyle 1984): straight lines between them, and no more after the last.
 LOSS = ((0, 0.0), (21, 0.07), (56, 0.16))
+# Each sport's threshold in Settings.
+THRESHOLDS = {"swim": "swim_css_s_per_100m", "bike": "ftp_w", "run": "run_threshold_s_per_km"}
 # A break this long starts the weeks after it from less than the training before it.
 LONG_BREAK = 14
 
@@ -154,14 +156,14 @@ def loss(days: int) -> float:
 
 def deficit(settings: Settings, sport: str, day: date) -> float:
     """How far below the thresholds in Settings the athlete is likely to be on ``day`` in a sport, as a share: it
-    grows over the break and comes back over as many days as the break took. None once the thresholds were set
-    again after it."""
+    grows over the break and comes back over as many days as the break took. None once the sport's own
+    threshold was set again after it."""
     out = 0.0
     for b in settings.breaks:
         since = back(b)
         if sport not in b.sports or day <= b.start:
             continue
-        if settings.thresholds_updated is not None and settings.thresholds_updated >= since:
+        if (updated := settings.threshold_dates.get(THRESHOLDS[sport])) is not None and updated >= since:
             continue
         n = days_off(settings, b)
         if day < since:

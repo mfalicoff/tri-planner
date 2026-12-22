@@ -427,7 +427,10 @@ def test_using_it_changes_the_threshold_its_history_and_the_watch(plan):
     s = pace_check.suggestion(plan.store, Sport.SWIM, TODAY)
     pace_check.use(plan.store, s, TODAY, plan.now())
     settings = plan.store.settings()
-    assert settings.swim_css_s_per_100m == 114 and settings.thresholds_updated == TODAY
+    assert settings.swim_css_s_per_100m == 114
+    assert (
+        pace_check.changed_on(settings, Sport.SWIM) == TODAY and pace_check.changed_on(settings, Sport.BIKE) == MONDAY
+    )
     assert [(r.day, r.swim_css_s_per_100m) for r in settings.threshold_history] == [(MONDAY, 112), (TODAY, 114)]
     assert settings.ftp_w == 240
     assert plan.review() == [] and job.due()

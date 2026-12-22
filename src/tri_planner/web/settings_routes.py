@@ -65,6 +65,7 @@ from ..settings import (
     RaceCourse,
     Settings,
     format_clock,
+    threshold_update,
 )
 from ..sync_status import job_rows
 from ..zones import zones
@@ -81,7 +82,7 @@ from .settings_form import (
 )
 from .site import Site
 from .starting_view import new_season_text, starting_hint
-from .thresholds_form import history_update, test_results_view, threshold_fields, thresholds_note
+from .thresholds_form import test_results_view, threshold_fields, thresholds_note
 from .units import course_measures, weather_display, weather_labels
 from .words import error_message, phase_rows, short_error
 
@@ -485,7 +486,7 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
         results = threshold_tests.latest(site.store, season(current), site.today())
         values = results.new_for(current) if results else {}
         if values:
-            update = {**values, "thresholds_updated": site.today(), **history_update(current, values, site.today())}
+            update = values | threshold_update(current, values, site.today())
             try:
                 n = save_and_replan(
                     site.store,
@@ -501,6 +502,14 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
                 f"/settings/thresholds?saved=true{'' if n else '&replanned=0'}#saved", status_code=303
             )
         return RedirectResponse("/settings/thresholds?saved=true#saved", status_code=303)
+
+    @app.post("/settings/thresholds/tests/keep")
+    def keep_thresholds():
+        """Decline the test results offered: the thresholds stay as they are."""
+        results = threshold_tests.latest(site.store, season(site.store.settings()), site.today())
+        if results:
+            threshold_tests.decline(site.store, results)
+        return RedirectResponse("/settings/thresholds?saved=true&replanned=0#saved", status_code=303)
 
     @app.post("/settings")
     async def save_settings(request: Request, background: BackgroundTasks):

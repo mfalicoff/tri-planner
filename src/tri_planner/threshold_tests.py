@@ -9,14 +9,16 @@ the athlete would otherwise type in:
   400 and 200 yd in a yard pool (`pool.Pool.test_distances`). The athlete presses lap after each time trial; without
   such laps there is no CSS.
 
-Nothing here changes the settings: Settings shows the results and the athlete uses or corrects them.
+Nothing here changes the thresholds: Settings shows the results and the athlete uses, corrects or declines them
+(`decline`). Each is offered until its own threshold changes on or after its test's day, whatever the others do.
 """
 
 from __future__ import annotations
 
 import io
+import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 import fitdecode
@@ -35,6 +37,8 @@ RUN_TEST_S = 30 * 60
 STANDARD_M = (400, 200)
 # How far a lap may be from a time trial's distance and still count as that time trial.
 LAP_TOLERANCE_M = 10
+# The day of the last test the athlete declined, by threshold.
+DECLINED_STATE = "declined_tests"
 
 
 @dataclass(frozen=True)
@@ -165,20 +169,25 @@ class ThresholdResults:
     """The thresholds a test week's synced tests give, None where a test wasn't done or can't be read."""
 
     week: Week
-    day: date  # the last test done
     ftp_w: int | None = None
     run_threshold_s_per_km: int | None = None
     swim_css_s_per_100m: int | None = None
+    days: dict[str, date] = field(default_factory=dict)  # the day of each one's test
+    declined: frozenset[str] = frozenset()  # those the athlete kept their own threshold over
 
     def values(self) -> dict[str, int]:
         fields = ("ftp_w", "run_threshold_s_per_km", "swim_css_s_per_100m")
         return {k: v for k in fields if (v := getattr(self, k)) is not None}
 
     def new_for(self, settings: Settings) -> dict[str, int]:
-        """The results that differ from the settings, unless the thresholds changed since the tests."""
-        if settings.thresholds_updated is not None and settings.thresholds_updated >= self.day:
-            return {}
-        return {k: v for k, v in self.values().items() if getattr(settings, k) != v}
+        """The results still to offer: those that differ from the settings, not declined, whose own threshold hasn't
+        changed since the test."""
+
+        def waiting(name: str) -> bool:
+            changed = settings.threshold_dates.get(name)
+            return name not in self.declined and (changed is None or changed < self.days[name])
+
+        return {k: v for k, v in self.values().items() if getattr(settings, k) != v and waiting(k)}
 
 
 READERS = {Sport.BIKE: ("ftp_w", ftp_from), Sport.RUN: ("run_threshold_s_per_km", run_threshold_from)}
@@ -194,20 +203,36 @@ def latest(store: Store, weeks: list[Week], today: date) -> ThresholdResults | N
             continue
         actuals = actuals_for(store, schedule, today)
         values: dict[str, int] = {}
-        days: list[date] = []
+        days: dict[str, date] = {}
         for p in schedule.placements:
             sport = p.session.sport
             if not is_test_name(sport, p.session.name):
                 continue
-            field, reader = READERS[sport]
+            name, reader = READERS[sport]
             for activity in actuals.session(p).activities:
                 if (value := _read(store, activity, reader, pool)) is not None:
-                    values[field] = value
-                    days.append(week.start + timedelta(days=p.day))
+                    values[name] = value
+                    days[name] = week.start + timedelta(days=p.day)
                     break
         if values:
-            return ThresholdResults(week, max(days), **values)
+            before = _declined(store)
+            declined = frozenset(k for k, day in days.items() if k in before and before[k] >= day.isoformat())
+            return ThresholdResults(week, days=days, declined=declined, **values)
     return None
+
+
+def _declined(store: Store) -> dict[str, str]:
+    try:
+        return json.loads(store.state(DECLINED_STATE) or "{}")
+    except ValueError:
+        return {}
+
+
+def decline(store: Store, results: ThresholdResults) -> None:
+    """Keep the athlete's own thresholds over the results offered: they aren't offered again. The thresholds and
+    their dates stay as they are."""
+    days = {k: results.days[k].isoformat() for k in results.new_for(store.settings())}
+    store.set_state(DECLINED_STATE, json.dumps(_declined(store) | days))
 
 
 def _read(store: Store, activity: Activity, reader, pool: Pool) -> int | None:

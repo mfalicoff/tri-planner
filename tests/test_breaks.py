@@ -391,7 +391,12 @@ def test_the_estimate_and_the_goal_count_the_lost_training():
     assert now.reached.ftp_w < was.reached.ftp_w
     assert all(n.now_seconds > w.now_seconds for n, w in zip(now.legs, was.legs, strict=True) if w.leg.km)
     # Thresholds tested after it stand for themselves.
-    tested = ill.model_copy(update={"thresholds_updated": back})
+    # A new result replaces the guess in its own sport only.
+    tested = ill.model_copy(update={"threshold_dates": {"ftp_w": back}})
+    assert detrained(tested, back).ftp_w == 250
+    assert detrained(tested, back).run_threshold_s_per_km == detrained(ill, back).run_threshold_s_per_km > 270
+    every = dict.fromkeys(("ftp_w", "run_threshold_s_per_km", "swim_css_s_per_100m"), back)
+    tested = ill.model_copy(update={"threshold_dates": every})
     assert detrained(tested, back) is tested
     hurt = settings.model_copy(update={"breaks": [b.model_copy(update={"kind": "injured", "sports": ["run"]})]})
     assert detrained(hurt, back).ftp_w == 250 and detrained(hurt, back).run_threshold_s_per_km > 270

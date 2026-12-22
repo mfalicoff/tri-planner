@@ -29,7 +29,7 @@ from .races import RaceEffort, race_pace, race_type
 from .scheduler import Placement
 from .service import actuals_for, save_and_replan, solve_week
 from .session_weather import felt_hot, hours_of
-from .settings import Settings, current_record, threshold_records
+from .settings import Settings, threshold_update
 from .store import Activity, Store
 from .workouts import Step, for_session, zones_of
 from .zones import HEART_RATE_BOUNDS
@@ -235,11 +235,7 @@ def _allowed(name: str, value: int) -> bool:
 
 def changed_on(settings: Settings, sport: Sport) -> date | None:
     """The day the sport's threshold last changed; None when that isn't known."""
-    name, found, before = FIELDS[sport], None, None
-    for r in threshold_records(settings):
-        if (value := getattr(r, name)) != before:
-            found, before = r.day, value
-    return found
+    return settings.threshold_dates.get(FIELDS[sport])
 
 
 def _weeks(store: Store, first: date, last: date, today: date) -> Iterator[tuple]:
@@ -437,10 +433,9 @@ def suggestion(store: Store, sport: Sport, today: date) -> Suggestion | None:
 
 
 def with_value(settings: Settings, s: Suggestion, today: date) -> Settings:
-    """The settings with the suggested threshold, dated today in its history."""
-    new = settings.model_copy(update={FIELDS[s.sport]: s.value, "thresholds_updated": today})
-    kept = [r for r in threshold_records(settings) if r.day != today]
-    return new.model_copy(update={"threshold_history": [*kept, current_record(new, today)]})
+    """The settings with the suggested threshold, dated today. The others keep their dates."""
+    values = {FIELDS[s.sport]: s.value}
+    return settings.model_copy(update=values | threshold_update(settings, values, today))
 
 
 def use(store: Store, s: Suggestion, today: date, now: datetime | None = None, later=None) -> None:

@@ -539,7 +539,7 @@ def test_thresholds_in_settings_set_the_zones_and_the_race_estimate(client):
     assert "Saved." in r.text and "From week 5" not in r.text
     s = client.app.state.store.settings()
     assert (s.ftp_w, s.run_threshold_s_per_km, s.swim_css_s_per_100m) == (245, 285, 112)
-    assert s.thresholds_updated == date(2027, 1, 6) and "Set Jan 6" in r.text
+    assert set(s.threshold_dates.values()) == {date(2027, 1, 6)} and "Set Jan 6" in r.text
     assert "220–257 W" in r.text and "1:50–1:55" in r.text and "4:42–5:02" in r.text
     page = client.get("/season").text
     assert "From your thresholds" in page and "2:01 /100 m" in page and "5:17 /km" in page
