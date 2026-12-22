@@ -4,7 +4,8 @@ A FIT workout file holds a ``file_id`` message (type: workout), one ``workout`` 
 steps) and a ``workout_step`` message per step, as the FIT SDK's profile defines them. A repeat is a step of its own
 after the steps it repeats ("repeat until steps complete", back to the first of them). Targets are custom ranges: power
 in watts + 1000, heart rate in bpm + 100, speed in mm/s. Swim steps keep their pace in the step's notes, since watches
-don't hold swimmers to a pace; they are in metres when there is a CSS.
+don't hold swimmers to a pace; they are in metres when there is a CSS. A swim carries the pool's length and the unit
+the watch shows it in (``pool_length``, ``pool_length_unit``).
 
 Pure: the same workout and time give the same bytes.
 """
@@ -27,6 +28,7 @@ FILE_ID, WORKOUT, WORKOUT_STEP = 0, 26, 27
 FILE_TYPE_WORKOUT = 5
 MANUFACTURER_DEVELOPMENT = 255
 SPORTS = {Sport.RUN: 1, Sport.BIKE: 2, Sport.SWIM: 5}
+DISPLAY_METRIC, DISPLAY_STATUTE = 0, 1  # display_measure
 SUB_SPORT_GENERIC, SUB_SPORT_LAP_SWIMMING = 0, 17
 DURATION_TIME, DURATION_DISTANCE, DURATION_REPEAT = 0, 1, 6
 TARGET_SPEED, TARGET_HEART_RATE, TARGET_OPEN, TARGET_POWER = 0, 1, 2, 4
@@ -109,7 +111,7 @@ def _notes(sport: Sport, s: WatchStep, settings: Settings) -> str:
 
 def _step(index: int, sport: Sport, s: WatchStep, settings: Settings) -> bytes:
     if s.metres:
-        duration = [(1, ENUM, DURATION_DISTANCE), (2, UINT32, s.metres * 100)]
+        duration = [(1, ENUM, DURATION_DISTANCE), (2, UINT32, round(s.metres * 100))]
     else:
         duration = [(1, ENUM, DURATION_TIME), (2, UINT32, s.seconds * 1000)]
     fields: list[Field] = [(254, UINT16, index), (0, STRING, s.label[:1].upper() + s.label[1:])]
@@ -147,6 +149,11 @@ def fit_file(w: WatchWorkout, settings: Settings, created: datetime) -> bytes:
             (4, UINT32, int((created - FIT_EPOCH).total_seconds())),
         ],
     )
+    pool: list[Field] = []
+    if swim:
+        # In metres whatever the unit, to the centimetre.
+        unit = DISPLAY_STATUTE if settings.pool.yards else DISPLAY_METRIC
+        pool = [(14, UINT16, round(settings.pool.length_m * 100)), (15, ENUM, unit)]
     body += _message(
         WORKOUT,
         [
@@ -154,6 +161,7 @@ def fit_file(w: WatchWorkout, settings: Settings, created: datetime) -> bytes:
             (4, ENUM, SPORTS[w.sport]),
             (11, ENUM, SUB_SPORT_LAP_SWIMMING if swim else SUB_SPORT_GENERIC),
             (6, UINT16, len(steps)),
+            *pool,
         ],
     )
     body += b"".join(steps)

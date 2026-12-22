@@ -294,7 +294,7 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     for _ in range(count):
         b.add(Sport.SWIM, "Endurance swim", endurance / count, priority=25)
     if test:
-        b.add(Sport.SWIM, SWIM_TEST, max(swim * 0.37, TEST_MINUTES[Sport.SWIM]), **_TEST)
+        b.add(Sport.SWIM, test_name(settings, Sport.SWIM), max(swim * 0.37, TEST_MINUTES[Sport.SWIM]), **_TEST)
     else:
         b.add(Sport.SWIM, "Threshold intervals (CSS)", swim * 0.37, intensity=hard, key=key, priority=50)
 
@@ -688,9 +688,21 @@ def _sports(s: Session) -> set[Sport]:
 SWIM_TEST = "Swim test: 400 m and 200 m time trials (CSS)"
 BIKE_TEST = "Bike test: 20-minute time trial (FTP)"
 RUN_TEST = "Run test: 30-minute time trial (threshold pace)"
+# In a yard pool the time trials are 400 and 200 yards (`pool.Pool.test_distances`).
+SWIM_TEST_YARDS = "Swim test: 400 yd and 200 yd time trials (CSS)"
 TESTS = {Sport.SWIM: SWIM_TEST, Sport.BIKE: BIKE_TEST, Sport.RUN: RUN_TEST}
 TEST_MINUTES = {Sport.SWIM: 45, Sport.BIKE: 60, Sport.RUN: 50}
 _TEST = {"intensity": Intensity.HARD, "key": True, "priority": 60, "test": True}
+
+
+def test_name(settings: Settings, sport: Sport) -> str:
+    """What the sport's threshold test is called, with the swim's distances in the pool's unit."""
+    return SWIM_TEST_YARDS if sport is Sport.SWIM and settings.pool.yards else TESTS[sport]
+
+
+def is_test_name(sport: Sport, name: str) -> bool:
+    """Whether a session is the sport's threshold test, in either unit (a week solved before the pool changed)."""
+    return name == TESTS.get(sport) or (sport is Sport.SWIM and name == SWIM_TEST_YARDS)
 
 
 def _hard_or_test(

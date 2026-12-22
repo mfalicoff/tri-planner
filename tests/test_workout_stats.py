@@ -10,6 +10,7 @@ from signin import sign_in
 from tri_planner import macrofactor, workout_stats
 from tri_planner.app import create_app
 from tri_planner.plan import Sport, season
+from tri_planner.pool import Pool, PoolUnit
 from tri_planner.service import ensure_solved
 from tri_planner.settings import Settings
 from tri_planner.store import Activity, Store
@@ -133,6 +134,18 @@ def test_a_swim_counts_the_time_swum_and_shows_its_rests(tmp_path):
     assert len(s.laps) == 4 and all(row.rest == "0:30" and row.pace == "1:52 /100 m" for row in s.laps)
     assert [z.percent for z in s.zones] == [0, 0, 0, 100, 0]
     assert [p["title"] for p in s.charts["desktop"]["panels"]] == ["Heart rate, bpm"]
+
+
+def test_a_yard_pool_shows_its_swims_in_yards(tmp_path):
+    lap = {"total_timer_time": 200, "total_distance": 182.88, "intensity": 0}  # 200 yd at 1:40 /100 yd
+    fit = fit_file(samples(800, heart_rate=140), laps=[lap] * 4)
+    settings = Settings(swim_css_s_per_100m=109, pool=Pool(length=25, unit=PoolUnit.YARDS))
+    s = stats_of(tmp_path, activity("swim", 800 / 60, 4 * 182.88), fit, settings)
+    assert (tile(s, "Distance").value, tile(s, "Distance").unit) == ("800", "yd")
+    assert (tile(s, "Pace").value, tile(s, "Pace").unit) == ("1:40", "/100 yd")
+    assert all((row.distance, row.pace) == ("200 yd", "1:40 /100 yd") for row in s.laps)
+    assert s.zone_basis == "By pace of each lap, CSS 1:40 /100 yd"
+    assert [z.percent for z in s.zones] == [0, 0, 0, 100, 0]
 
 
 def test_a_run_recorded_as_one_lap_is_split_and_its_pace_is_drawn_faster_up(tmp_path):
