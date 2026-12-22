@@ -20,8 +20,8 @@ from tri_planner.plan import Sport, season
 from tri_planner.planner import BlockedTime, Draft, DraftMove, plan_week
 from tri_planner.scheduler import Pin, day_light, minute_of
 from tri_planner.service import week_schedule
-from tri_planner.settings import DAY_FULL, Location, Settings, format_clock
-from tri_planner.store import Store
+from tri_planner.settings import DAY_FULL, Location, Settings, Window, format_clock
+from tri_planner.store import Activity, SessionLog, Store
 from tri_planner.web.week_view import move_panel
 
 TODAY = date(2027, 1, 6)  # a Wednesday: Monday and Tuesday are over
@@ -1133,6 +1133,157 @@ def test_undo_of_a_reset_puts_every_session_back_at_its_time(store, week, late):
     service.reset_week(store, week, TODAY)
     assert exact(store.schedule(week.start)) != before
     assert exact(service.undo_choice(store, week, 0, TODAY)) == before
+
+
+# Undo onto a time today: 6 January 2027, the week's Wednesday, on a fixed clock (the settings' zone is UTC)
+
+
+def clock_at(hour: int, minute: int = 0, day: date = TODAY) -> datetime:
+    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=UTC)
+
+
+@pytest.fixture
+def ride(store, week):
+    """A session today at 10:00 that can move to two later days, the week planned around it: ``(id, placement)``."""
+    today = (TODAY - week.start).days
+    edits = store.edits(week.start)
+    edits.windows[today] = [Window(name="Day", start=time(6), end=time(21))]
+    store.save_edits(week.start, edits)
+    for p in store.schedule(week.start).placements:
+        if p.session.sport is Sport.SWIM:  # a pool has its own hours
+            continue
+        sid = p.session.id
+        planned = service.plan(store, week, week.start, hold={sid: Pin(today, "Day", time(10))})
+        if exact(planned).get(sid) != (today, "Day", time(10)):
+            continue
+        store.save_schedule(planned)
+        if len({t.day for t in ok_targets(store, week, f"s:{sid}")[1]}) >= 2:
+            return sid, placed(planned, sid)
+    pytest.fail("no session can be today at 10:00 and move to other days")
+
+
+def drag_off(store, week, sid, now):
+    """``sid`` dragged to a later day and applied at ``now``."""
+    t = ok_targets(store, week, f"s:{sid}")[1][-1]
+    drafts.move(store, week, TODAY, f"s:{sid}", t.day, t.window.name, t.slots[0].position, now=now)
+    drafts.apply(store, week, TODAY, now)
+    assert placed(store.schedule(week.start), sid).day == t.day
+
+
+def stood(p):
+    """A placement without where the week first had it, which any solve fills in."""
+    return replace(p, first_day=None, first_start=None, first_minutes=None)
+
+
+def ahead(p, now) -> bool:
+    return (p.day, minute_of(p.start)) >= (now.weekday(), now.hour * 60 + now.minute)
+
+
+def test_undo_puts_a_session_already_over_when_the_draft_was_applied_back_as_it_stood(store, week, ride):
+    sid, was = ride
+    before = store.schedule(week.start)
+    drag_off(store, week, sid, clock_at(11))
+    assert list(store.edits(week.start).applied[0].over) == [sid]
+    after = drafts.undo_apply(store, week, TODAY, 0, clock_at(11, 5))
+    assert stood(placed(after, sid)) == stood(was) and exact(after) == exact(before)
+    edits = store.edits(week.start)
+    assert edits.keep == [] and edits.applied == []
+    # Re-plans from there leave it as they do in a week that never had the draft.
+    again = service.after_week_edit(store, week, TODAY, clock_at(15))
+    store.save_schedule(before)
+    never = service.after_week_edit(store, week, TODAY, clock_at(15))
+    assert placed(again, sid) == placed(never, sid) and exact(again) == exact(never)
+
+
+def test_undo_finds_another_place_for_a_session_whose_time_passed_since(store, week, ride):
+    sid, was = ride
+    drag_off(store, week, sid, clock_at(9))
+    assert store.edits(week.start).applied[0].over == {}
+    now = clock_at(11)
+    back = placed(drafts.undo_apply(store, week, TODAY, 0, now), sid)
+    assert (back.day, back.start) != (was.day, was.start) and ahead(back, now)
+
+
+def test_undo_puts_a_session_still_ahead_today_back_at_its_exact_time(store, week, ride):
+    sid, was = ride
+    drag_off(store, week, sid, clock_at(8))
+    back = placed(drafts.undo_apply(store, week, TODAY, 0, clock_at(9)), sid)
+    assert (back.day, back.window, back.start) == (was.day, was.window, was.start)
+
+
+def test_undo_the_next_day_puts_nothing_on_the_day_that_is_over(store, week, ride):
+    sid, _ = ride
+    drag_off(store, week, sid, clock_at(11))
+    tomorrow = TODAY + timedelta(days=1)
+    now = clock_at(5, day=tomorrow)
+    after = drafts.undo_apply(store, week, tomorrow, 0, now)
+    assert ahead(placed(after, sid), now)
+
+
+def test_undo_of_an_older_draft_without_what_was_over_finds_an_open_place(store, week, ride):
+    sid, _ = ride
+    drag_off(store, week, sid, clock_at(11))
+    text = store.edits(week.start).model_dump(mode="json")
+    del text["applied"][0]["over"]  # as an earlier version stored it
+    store.save_edits(week.start, type(store.edits(week.start)).model_validate(text))
+    now = clock_at(11, 5)
+    assert ahead(placed(drafts.undo_apply(store, week, TODAY, 0, now), sid), now)
+
+
+def test_undo_when_something_has_the_time_that_was_over_finds_an_open_place(store, week, ride):
+    sid, was = ride
+    drag_off(store, week, sid, clock_at(11))
+    edits = store.edits(week.start)
+    edits.blocked.append(BlockedTime(weekday=was.day, start=time(10), end=time(10, 30)))
+    store.save_edits(week.start, edits)
+    now = clock_at(11, 5)
+    assert ahead(placed(drafts.undo_apply(store, week, TODAY, 0, now), sid), now)
+
+
+def test_undo_takes_a_session_back_from_a_time_today_that_has_started_since(store, week, ride):
+    """A drag onto today just before the time it was put at: started by the clock, but its old place is still ahead."""
+    _, today = ride
+    before = store.schedule(week.start)
+    for key, thing in drafts.movable_now(store, week, TODAY)[1].items():
+        sid = key.removeprefix("s:")
+        t = next((t for t in ok_targets(store, week, key)[1] if t.day == today.day), None)
+        if not key.startswith("s:") or thing.day <= today.day or t is None:
+            continue
+        drafts.move(store, week, TODAY, key, t.day, t.window.name, 0, now=clock_at(11), start=time(18))
+        drafts.apply(store, week, TODAY, clock_at(11))
+        assert placed(store.schedule(week.start), sid).start == time(18)
+        assert exact(drafts.undo_apply(store, week, TODAY, 0, clock_at(18, 10))) == exact(before)
+        return
+    pytest.fail("no session can move to today")
+
+
+@pytest.mark.parametrize("how", ["synced", "logged"])
+def test_undo_keeps_what_was_done_in_the_meantime(store, week, ride, how):
+    sid, was = ride
+    drag_off(store, week, sid, clock_at(11))
+    if how == "synced":
+        sport = was.session.sport.value
+        store.save_activity(Activity("garmin", "a1", sport, sport, None, clock_at(10, 2), was.minutes * 60))
+    else:
+        sport, name = was.session.sport.value, was.session.name
+        log = SessionLog(week.start, sid, sport, name, clock_at(10), "done", was.minutes, 5, clock_at(11, 30))
+        store.save_log(log)
+    after = drafts.undo_apply(store, week, TODAY, 0, clock_at(12))
+    assert stood(placed(after, sid)) == stood(was)
+    assert sid in drafts.done_sessions(store, after, TODAY)
+
+
+def test_undo_of_two_drafts_in_either_order_ends_where_the_session_stood(store, week, ride):
+    sid, was = ride
+    for index in (0, 1):
+        drag_off(store, week, sid, clock_at(11))
+        t = next(t for t in ok_targets(store, week, f"s:{sid}")[1] if t.day != was.day)
+        drafts.move(store, week, TODAY, f"s:{sid}", t.day, t.window.name, t.slots[0].position, now=clock_at(11, 1))
+        drafts.apply(store, week, TODAY, clock_at(11, 1))
+        assert len(store.edits(week.start).applied) == 2
+        drafts.undo_apply(store, week, TODAY, index, clock_at(11, 2))
+        after = drafts.undo_apply(store, week, TODAY, 0, clock_at(11, 3))
+        assert stood(placed(after, sid)) == stood(was)
 
 
 # Move… from a phone (the sheet's form) and the desktop dialog post the same fields: the key, the day picked and
