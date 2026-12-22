@@ -248,7 +248,8 @@ def strength_value(s: Settings, split_labels: dict) -> str:
     """ "2 a week · full body"."""
     if not s.strength_sessions:
         return "None"
-    return f"{s.strength_sessions} a week · {split_labels[s.strength_split].lower()}"
+    length = f" · {s.strength_minutes} min" if s.strength_minutes else ""
+    return f"{s.strength_sessions} a week · {split_labels[s.strength_split].lower()}{length}"
 
 
 def facilities_value(s: Settings) -> str:

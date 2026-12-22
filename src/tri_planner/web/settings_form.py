@@ -33,6 +33,7 @@ from ..routine import (
 )
 from ..settings import (
     ASK_RULES,
+    PLACE_USE_LABELS,
     ActivityIntensity,
     ActivityTime,
     AdaptationThresholds,
@@ -42,7 +43,9 @@ from ..settings import (
     Location,
     OtherActivity,
     Penalties,
+    PlaceUse,
     RunLimit,
+    SavedPlace,
     Settings,
     StrengthSplit,
     TemperatureUnit,
@@ -292,7 +295,7 @@ SETTING_SECTIONS = {
     "race": ("race_name", "race_type", "race_date", "custom_legs_km", "goal_seconds"),
     "training": ("plan_start", "min_hours", "max_hours", "starting_hours_override", "weaker_sports", "run_limit"),
     "thresholds": ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m"),
-    "strength": ("strength_sessions", "strength_split", "strength_fixed"),
+    "strength": ("strength_sessions", "strength_split", "strength_minutes", "strength_fixed"),
     "routine": ("routine", "commute", "max_sessions_per_day", "changeover_minutes"),
     "facilities": (
         "facilities",
@@ -304,6 +307,7 @@ SETTING_SECTIONS = {
         "outdoor_ride_months",
         "travel_minutes",
         "same_building",
+        "saved_places",
     ),
     "other": ("activities",),
     "location": (
@@ -397,6 +401,7 @@ def settings_from_form(
                     form, "strength_sessions", current.strength_sessions, "Settings.strength_sessions"
                 ),
                 "strength_split": StrengthSplit(form.get("strength_split") or current.strength_split),
+                "strength_minutes": strength_minutes_from_form(current, form),
                 "strength_fixed": "strength_fixed" in form
                 if "strength_fixed_shown" in form
                 else current.strength_fixed,
@@ -425,6 +430,7 @@ def settings_from_form(
                 "facilities": facilities_from_form(current, form),
                 "home_hours": home_hours_from_form(current, form),
                 **travel_from_form(current, form),
+                "saved_places": places_from_form(current, form),
             }
 
     activities: dict = {}
@@ -542,6 +548,51 @@ def run_limit_from_form(current: Settings, form, today: date) -> RunLimit | None
     except ValidationError as e:
         loc = e.errors()[0]["loc"] if e.errors() else ()
         raise FieldError(error_message(e), RUN_LIMIT_FIELDS.get(str(loc[0]) if loc else "", "run_longest")) from e
+
+
+def strength_minutes_from_form(current: Settings, form) -> int | None:
+    """The usual strength length: empty follows the phase. A form without the field keeps it."""
+    if "strength_minutes" not in form:
+        return current.strength_minutes
+    if not str(form["strength_minutes"]).strip():
+        return None
+    return read_whole(form, "strength_minutes", setting="Settings.strength_minutes")
+
+
+def places_from_form(current: Settings, form) -> list[SavedPlace]:
+    """The saved places (``saved_0_name``…), then a new one if named (``saved_new_name``). A form without them keeps
+    the current ones. Each use has one usual place."""
+    if "saved_shown" not in form:
+        return current.saved_places
+    found: list[SavedPlace] = []
+    usual: dict[PlaceUse, str] = {}
+    rows = []
+    while f"saved_{len(rows)}_id" in form:
+        rows.append(f"saved_{len(rows)}")
+    for prefix in [*rows, "saved_new"]:
+        name = str(form.get(f"{prefix}_name") or "").strip()
+        address = str(form.get(f"{prefix}_address") or "").strip()
+        if f"{prefix}_delete" in form:
+            continue
+        if not name:
+            if prefix == "saved_new" and not address:
+                continue
+            raise FieldError("Give the place a name.", f"{prefix}_name")
+        for value, most, field in ((name, 60, "name"), (address, 200, "address")):
+            if len(value) > most:
+                raise FieldError(f"Keep the {field} to {most} characters.", f"{prefix}_{field}")
+        picked = form.getlist(f"{prefix}_use") if hasattr(form, "getlist") else form.get(f"{prefix}_use", [])
+        uses = [u for u in PlaceUse if u.value in ([picked] if isinstance(picked, str) else picked)]
+        for u in uses:
+            if u in usual:
+                raise FieldError(
+                    f"{usual[u]} is already the usual place for {PLACE_USE_LABELS[u].lower()}. Pick one of the two.",
+                    f"{prefix}_name",
+                )
+            usual[u] = name
+        kept = {"id": str(form[f"{prefix}_id"])} if prefix != "saved_new" else {}
+        found.append(SavedPlace(name=name, address=address, usual_for=uses, **kept))
+    return found
 
 
 def equipment_from_form(current: Settings, form) -> dict:

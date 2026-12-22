@@ -81,6 +81,8 @@ class Session:
     # A test-day version of a strength session (`planner.strength_versions`): the muscles it trained instead ("full
     # body"). A row under "Changes the app made", with Undo.
     switched_from: str = ""
+    # The saved place the athlete picked for it this week (`settings.SavedPlace.id`); empty: the usual one.
+    place: str = ""
 
     @property
     def part(self) -> str:
@@ -741,7 +743,7 @@ def sessions_for(settings: Settings, week: Week) -> list[Session]:
     sessions = race.library(race, settings, week)
     if week.race_week:
         return sessions
-    minutes = _strength_minutes(week)
+    minutes = strength_minutes(settings, week)
     note = strength_note(settings, week)
     count = strength_count(settings, week)
     if week_split(settings.strength_split, count) is not settings.strength_split:
@@ -868,12 +870,15 @@ def strength_count(settings: Settings, week: Week) -> int:
     return 1
 
 
-def _strength_minutes(week: Week) -> int:
+def strength_minutes(settings: Settings, week: Week) -> int:
+    """A strength session's length this week: the athlete's usual one (Settings), else 60 minutes in Prep and Base and
+    45 in Build. Peak and Taper hold 30 at most either way, to keep the lighter load near the race."""
+    own = settings.strength_minutes
     if week.phase in (Phase.PREP, Phase.BASE):
-        return 60
+        return own or 60
     if week.phase is Phase.BUILD:
-        return 45
-    return 30
+        return own or 45
+    return min(own or 30, 30)
 
 
 def race_type(settings: Settings) -> RaceType:

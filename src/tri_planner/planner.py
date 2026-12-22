@@ -445,6 +445,9 @@ class WeekEdits(BaseModel):
     keep: list[Keep] = Field(default_factory=list)
     # "Try another version": the workout version the athlete picked for a session, by session id.
     variants: dict[str, int] = Field(default_factory=dict)
+    # A strength session's length and any session's saved place, set on its page for this week, by session id.
+    lengths: dict[str, int] = Field(default_factory=dict)
+    places: dict[str, str] = Field(default_factory=dict)
     # Drafts the athlete applied to this week, in order (`draft.apply`), each with Undo.
     applied: list[AppliedDraft] = Field(default_factory=list)
     # Days this week the athlete skipped the commute: their sessions go whole into a window.
@@ -644,6 +647,8 @@ class WeekEdits(BaseModel):
             changes=changes,
             keep=[k for k in self.keep if (k.weekday < first_open or k.session in over) and k.session not in again],
             variants={sid: v for sid, v in self.variants.items() if sid in over},
+            lengths={sid: m for sid, m in self.lengths.items() if sid in over},
+            places={sid: x for sid, x in self.places.items() if sid in over},
             commute_off=[d for d in self.commute_off if d < first_open],
             commute_skipped={d: s for d, s in self.commute_skipped.items() if d < first_open},
             commute_kept=[d for d in self.commute_kept if d < first_open],
@@ -848,6 +853,13 @@ def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> li
     sessions = [easy_version(s) if s.id in easier and s.hard else s for s in sessions]
     for c in edits.active(ChangeKind.TEST) if edits else []:
         sessions = carried_test(sessions, Sport(c.sport))
+    if edits and edits.lengths:
+        sessions = [
+            replace(s, minutes=edits.lengths[s.id]) if s.id in edits.lengths and s.sport is Sport.STRENGTH else s
+            for s in sessions
+        ]
+    if edits and edits.places:
+        sessions = [replace(s, place=edits.places.get(s.id, "")) for s in sessions]
     if edits and (skipped := edits.skipped()):
         # Skipped this week by the athlete (Your call).
         sessions = [s for s in sessions if s.id not in skipped]

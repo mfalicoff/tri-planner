@@ -341,6 +341,7 @@ LABELS: dict[str, tuple[str, str]] = {
     "Settings.max_hours": ("Hours a week", "h"),
     "Settings.starting_hours_override": ("Starting fitness", "h a week"),
     "Settings.strength_sessions": ("Strength sessions", ""),
+    "Settings.strength_minutes": ("Strength session length", "min"),
     "Settings.max_sessions_per_day": ("Most sessions in a day", ""),
     "Settings.changeover_minutes": ("Changeover", "min"),
     "Settings.body_weight_kg": ("Body weight", "kg"),

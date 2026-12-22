@@ -179,6 +179,8 @@ def test_every_kind_of_edit_ahead_comes_off_and_what_is_over_stays():
         ],
         keep=[_keep("over", 1), _keep("ahead", 5)],
         variants={"over": 1, "ahead": 1},
+        lengths={"over": 75, "ahead": 75},
+        places={"over": "gym", "ahead": "gym"},
         commute_off=[1, 5],
         commute_skipped={1: ["over"], 5: ["ahead"]},
         commute_kept=[1, 5],
@@ -199,13 +201,14 @@ def test_every_kind_of_edit_ahead_comes_off_and_what_is_over_stays():
     assert not after.replaced_blocked and not after.window_groups
     assert [c.undone for c in after.changes] == [False, True, False]
     assert [k.session for k in after.keep] == ["over"] and after.variants == {"over": 1}
+    assert after.lengths == {"over": 75} and after.places == {"over": "gym"}
     assert after.commute_off == [1] and after.commute_skipped == {1: ["over"]} and after.commute_kept == [1]
     assert [a.days for a in after.away] == [[2]] and not after.before_away
     assert after.unswapped == after.as_planned == ["over"]
     assert [c.session for c in after.choices] == ["over"] and not after.applied
     known = {"activities", "blocked", "windows", "replaced_blocked", "window_groups", "changes", "keep", "variants",
              "applied", "commute_off", "commute_skipped", "commute_kept", "away", "before_away", "unswapped",
-             "as_planned", "choices"}  # fmt: skip
+             "as_planned", "choices", "lengths", "places"}  # fmt: skip
     assert set(WeekEdits.model_fields) == known
     assert after.reset(settings, 3, 12 * 60, {"over"}, {"over"}) == after
 

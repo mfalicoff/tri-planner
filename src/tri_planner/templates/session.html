@@ -19,6 +19,9 @@
     <span class="muted small">Version {{ versions[0] }} of {{ versions[1] }}, same load</span>
   </form>
   {% endif %}
+  {% if change_form and not editing and (change_form.strength or change_form.places) %}
+  <div class="cluster version-row"><a class="btn btn-sm btn-quiet" href="{{ request.url.path }}?edit=1{% if back == 'today' %}&amp;from=today{% endif %}#change"><i class="i i-edit" aria-hidden="true"></i>Change {{ "length or place" if change_form.strength and change_form.places else "length" if change_form.strength else "place" }}</a></div>
+  {% endif %}
 </section>
 {%- endmacro %}
 
@@ -95,6 +98,26 @@
       <p class="small" style="margin-top: var(--s3)">Nothing was synced in the days around it.</p>
       <div class="panel-actions"><a class="btn" href="{{ page }}">Cancel</a></div>
       {% endif %}
+    </section>
+    {% endif %}
+    {% if editing and change_form %}{% set f = change_form %}{% set page = request.url.path ~ ("?from=today" if back == "today" else "") %}
+    <section class="card" id="change" aria-labelledby="change-h">
+      <div class="card-head"><h3 id="change-h">Change this session</h3><span class="muted small">This week only</span></div>
+      <form class="form-grid" method="post" action="{{ request.url.path }}/change{% if back == 'today' %}?from=today{% endif %}">
+        {% if f.strength %}
+        <div class="field"><label for="change-minutes">Length</label>
+          <div class="input-group"><input class="input short num" id="change-minutes" name="minutes" type="number" inputmode="numeric" min="{{ f.range[0] }}" max="{{ f.range[1] }}" value="{{ f.minutes }}" placeholder="{{ f.planned }}"{% if log_error in ("minutes", "room") %} aria-invalid="true" aria-describedby="change-error"{% endif %}><span class="unit">min</span></div>
+          {% if log_error == "minutes" %}<span class="error" id="change-error" role="alert">Give {{ f.range[0] }} to {{ f.range[1] }} whole minutes.</span>
+          {% elif log_error == "room" %}<span class="error" id="change-error" role="alert">That length fits nowhere this week, so nothing changed. Try a shorter one, or make a window longer.</span>{% endif %}
+          <span class="hint">Empty: the usual length. The week is planned again around it, so sessions may move.</span></div>
+        {% endif %}
+        <div class="field"><label for="change-place">Place</label>
+          {% if f.places %}
+          <select class="select" id="change-place" name="place"><option value="">{{ "Usual: " ~ f.usual if f.usual else "Not set" }}</option>{% for x in f.places %}<option value="{{ x.id }}"{% if x.id == f.place %} selected{% endif %}>{{ x.name }}</option>{% endfor %}</select>
+          <span class="hint">Shown here and as the location in your calendar. Opening hours and travel stay the ones in Settings.</span>
+          {% else %}<span class="hint" id="change-place">Add your places in <a href="/settings/facilities#saved-places">Settings</a> to pick one here.</span>{% endif %}</div>
+        <div class="panel-actions"><button class="btn btn-primary">Save</button><a class="btn" href="{{ page }}">Cancel</a></div>
+      </form>
     </section>
     {% endif %}
     {% if log_form %}

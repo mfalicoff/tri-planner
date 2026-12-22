@@ -216,6 +216,10 @@ you turn it on.
 2. On the iPhone or Mac, press **Add to Calendar** (it opens the `webcal://…/cal/<token>.ics` link and Calendar
    offers to subscribe), or **Copy** it and add it in Calendar as a new subscribed calendar.
 
+To give events a location, add your places (a work gym, your regular gym, a pool, a route) under **Settings →
+Facilities and equipment → Saved places**, with an address if you want one, and tick what each is the usual place
+for. Pick another for a single session on that session's page. The addresses go into the calendar feed.
+
 The calendar holds the last 2 weeks and every week left in the season, one event per session (one per part for a
 session on the commute), in UTC, so a day on a trip in another time zone is at the trip's times. It asks calendars to
 refresh about every hour; a moved session moves and a dropped one disappears at the next refresh. Apple Calendar on a

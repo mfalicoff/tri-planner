@@ -54,6 +54,7 @@ from ..service import (
 )
 from ..settings import (
     ASK_LABELS,
+    PLACE_USE_LABELS,
     ActivityIntensity,
     Facility,
     format_clock,
@@ -332,6 +333,7 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
                 "months": MONTHS,
                 "facilities": facility_rows(settings),
                 "building_choices": building_choices(settings),
+                "place_uses": PLACE_USE_LABELS,
                 "editing_facility": edit,
                 # ?edit=<activity id> opens that other activity's form, as ?edit=pool opens a facility's.
                 "editing_activity": edit,

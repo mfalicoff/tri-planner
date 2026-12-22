@@ -24,6 +24,7 @@ from ..service import (
     athlete_zone,
     week_schedule,
 )
+from ..settings import STRENGTH_MINUTES
 from ..store import Activity, SessionLog
 from .site import Site, to_week
 
@@ -58,6 +59,7 @@ def install(app: FastAPI, site: Site) -> None:
         change: bool = False,
         error: str | None = None,
         link: bool = False,
+        edit: bool = False,
     ):
         if redirect := site.to_setup():
             return redirect
@@ -70,7 +72,7 @@ def install(app: FastAPI, site: Site) -> None:
         watch = send_workouts.session_card(
             site.store, monday, c.placement, site.today(), site.now(), c.result.status is not None
         )
-        context = {**view, "back": back, "watch": watch, "log_error": error}
+        context = {**view, "back": back, "watch": watch, "log_error": error, "editing": edit}
         return site.templates.TemplateResponse(request, "session.html", context)
 
     def log_back(back: str, monday: date, session_id: str) -> str:
@@ -188,6 +190,54 @@ def install(app: FastAPI, site: Site) -> None:
         if form.get("back") == "today":
             return RedirectResponse("/today", status_code=303)
         return to_week(monday)
+
+    @app.post("/session/{monday}/{session_id}/change")
+    async def change_session(
+        request: Request, monday: date, session_id: str, back: str | None = Query(None, alias="from")
+    ):
+        """Change length or place: a strength session's length and any session's saved place, this week only, kept as
+        week edits. A length that leaves the session no room in the week is refused and nothing changes."""
+        view = today_page.session_view(site.store, site.today(), monday, session_id, site.now())
+        if view is None:
+            raise HTTPException(404, "That session is not in the plan.")
+        now_form = view["change_form"]
+        if now_form is None:
+            raise HTTPException(409, "That session can't be changed: it has started, is over, or is away from home.")
+        form = await request.form()
+        page = f"/session/{monday.isoformat()}/{session_id}"
+        query = "?from=today" if back == "today" else ""
+
+        def refused(why: str) -> RedirectResponse:
+            joiner = "&" if query else "?"
+            return RedirectResponse(f"{page}{query}{joiner}edit=1&error={why}#change", status_code=303)
+
+        before = site.store.edits(monday)
+        edits = before.model_copy(deep=True)
+        if now_form["strength"] and "minutes" in form:
+            text = str(form["minutes"]).strip()
+            low, high = STRENGTH_MINUTES
+            if not text:
+                edits.lengths.pop(session_id, None)
+            elif text.isascii() and text.isdigit() and low <= int(text) <= high:
+                edits.lengths[session_id] = int(text)
+            else:
+                return refused("minutes")
+        if "place" in form:
+            place = str(form["place"])
+            if not place:
+                edits.places.pop(session_id, None)
+            elif any(x.id == place for x in now_form["places"]):
+                edits.places[session_id] = place
+            else:
+                raise HTTPException(400, "Pick one of your saved places.")
+        if edits != before:
+            site.store.save_edits(monday, edits)
+            schedule = after_week_edit(site.store, view["week"], site.today(), site.now())
+            if all(p.session.id != session_id for p in schedule.placements):
+                site.store.save_edits(monday, before)
+                after_week_edit(site.store, view["week"], site.today(), site.now())
+                return refused("room")
+        return RedirectResponse(f"{page}{query}", status_code=303)
 
     @app.post("/session/{monday}/{session_id}/version")
     def another_version(monday: date, session_id: str, back: str | None = Query(None, alias="from")):
