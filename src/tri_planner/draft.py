@@ -35,7 +35,9 @@ from .planner import (
     Occurrence,
     WeekEdits,
     activity_key,
+    first_minute,
     occurrences_for,
+    open_from,
     week_windows,
 )
 from .planner import (
@@ -82,7 +84,7 @@ from .settings import (
     format_clock,
     format_ranges,
 )
-from .store import Store, _schedule_to_json
+from .store import Store, _schedule_to_json, placement_from_dict, placement_to_dict
 
 Item = Placement | FixedEvent
 
@@ -1262,6 +1264,12 @@ def apply(store: Store, week: Week, today: date, now: datetime | None = None, dr
         record.back.append(Keep.of(w))
         if why := why_not_on(settings, schedule, w, w.day, stays, first_open):
             record.why[name] = f"on {DAY_FULL[w.day]}, {why}"
+    now_open = open_from(settings, week, edits, today, now)
+    record.over = {
+        k.session: placement_to_dict(w)
+        for k in record.back
+        if ((w := was[k.session]).day, first_minute(w)) < now_open and w.day == first_open
+    }
     edits.applied.append(record)
     store.save_edits(week.start, edits)
     store.save_schedule(schedule)
@@ -1282,7 +1290,10 @@ def undo_apply(
     moved stays, and its row stays true: if that can't hold without this draft (the later one moved something into
     the room this one made), Undo is refused with the reason, naming the later draft by its moves. Undo never drops a
     session either (`_dropped_by`): when the re-plan would, it is refused the same way. Nothing goes back onto a day,
-    or a part of today, that is over. The draft is the one at ``index``, or the one applied from ``draft_id`` when the
+    or a part of today, that is over, with one exception: a session whose time today was already over when the draft
+    was applied (`AppliedDraft.over`) goes back there the same day, exactly as it stood, so a drag undone a moment
+    later changes nothing. Not when something else has that time now, nor when it was done today where the draft put
+    it: it stays there. The draft is the one at ``index``, or the one applied from ``draft_id`` when the
     form says (`Stale` when it was already undone)."""
     settings = store.settings()
     edits = store.edits(week.start)
@@ -1307,6 +1318,12 @@ def undo_apply(
         for a in later:
             if any(k.session == sid and _same_place(k, own) for k in a.keep_before):
                 a.keep_before = _replace_keep(a.keep_before, sid, before.get(sid))
+            was = next((k for k in record.back if k.session == sid), None)
+            if was is not None and any(_same_place(k, own) for k in a.back):
+                a.back = _replace_keep(a.back, sid, was)
+                a.over.pop(sid, None)
+                if sid in record.over:
+                    a.over[sid] = record.over[sid]
         if sid in later_sessions:
             continue  # a later draft placed it again: its keep stays
         edits.keep = [k for k in edits.keep if k.session != sid]
@@ -1342,14 +1359,62 @@ def undo_apply(
     # doesn't work out, with no more than a preference for those places.
     changed = {k.session for k in [*record.back, *record.own_keeps()]}
     hold = {sid: p.pin for sid, p in now_at.items() if sid not in changed} | back
-    try:
-        trial = plan(store, week, today, edits=edits, now=now, previous=places_of(back), hold=hold)
-        works = not _later_moves_broken(later, shown, trial) and _dropped_by(shown, trial) is None
-    except RuntimeError:
+    done = done_sessions(store, shown, today) if shown else set()
+    over = {
+        sid: p
+        for sid, d in record.over.items()
+        if (p := placement_from_dict(d)).day == first_open
+        and sid in now_at
+        and sid not in later_sessions
+        and not (sid in done and now_at[sid].day == first_open)
+    }
+    # The solve leaves a session that has started where the last one had it. One the draft put at a time today that has
+    # passed since, and that wasn't done there, isn't held to that when it goes back: it starts from where it was.
+    from_old = {
+        k.session: replace(
+            now_at[k.session], day=k.weekday, window=k.window, start=k.start, indoor=k.indoor, legs=tuple(k.legs)
+        )
+        for k in record.back
+        if k.session in back and k.session in now_at and k.session not in done
+    }
+
+    def starting(places: dict[str, Placement]) -> Schedule | None:
+        return replace(shown, placements=[places.get(p.session.id, p) for p in shown.placements]) if shown else None
+
+    works = False
+    while not works:
+        # Back where they stood at a time today already over, as sessions that started and weren't moved: the solve
+        # leaves those where the last one had them. Without them once something else has their time.
+        stood = edits.model_copy(deep=True)
+        for sid, p in over.items():
+            if (earlier := before.get(sid)) is not None and _same_place(earlier, Keep.of(p)):
+                stood.keep_session(earlier)
+        try:
+            trial = plan(
+                store,
+                week,
+                today,
+                edits=stood,
+                now=now,
+                last_solve=starting(from_old | over),
+                previous=places_of(back),
+                hold=hold,
+            )
+            works = not _later_moves_broken(later, shown, trial) and _dropped_by(shown, trial) is None
+            taken_now = {sid for sid, p in over.items() if _time_taken(trial, p)}
+        except RuntimeError:
+            works, taken_now = False, set()
+        if works and not taken_now:
+            edits = stood
+            break
         works = False
+        if not over:
+            break
+        over = {sid: p for sid, p in over.items() if taken_now and sid not in taken_now}
     while not works:
         try:
-            trial = plan(store, week, today, edits=edits, now=now, previous=places_of(back))
+            last = starting(from_old)
+            trial = plan(store, week, today, edits=edits, now=now, last_solve=last, previous=places_of(back))
         except RuntimeError as e:
             raise ValueError("The week can't be planned without this draft and with the ones applied after it.") from e
         if broken := _later_moves_broken(later, shown, trial):
@@ -1384,6 +1449,18 @@ def undo_apply(
     if following is not None and store.schedule(following.start) is not None:
         solve_week(store, following, today, now=now)
     return trial
+
+
+def _time_taken(schedule: Schedule, p: Placement) -> bool:
+    """Whether anything else in the week is on at the time of ``p``."""
+
+    def spans(day: int, parts) -> list[tuple[int, int]]:
+        return [(minute_of(x.start), minute_of(x.start) + x.minutes) for x in parts] if day == p.day else []
+
+    mine = spans(p.day, p.parts)
+    others = [s for q in schedule.placements if q.session.id != p.session.id for s in spans(q.day, q.parts)]
+    others += [s for f in schedule.fixed for s in spans(f.day, [f])]
+    return any(a < d and c < b for a, b in mine for c, d in others)
 
 
 def _same_place(a: Keep, b: Keep) -> bool:

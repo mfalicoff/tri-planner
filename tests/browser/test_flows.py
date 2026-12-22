@@ -6,14 +6,16 @@ instance of its own."""
 import json
 import re
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from conftest import ACTION, MONDAY, open_page
 from fake_provider import FakeProvider
 from pages import pressable
 
+from tri_planner import draft as drafts
 from tri_planner import oidc
+from tri_planner.plan import week_for
 from tri_planner.store import Activity
 
 WEEK = date.fromisoformat(MONDAY)
@@ -115,11 +117,13 @@ def days_to_go(page, key: str, day: int) -> int:
     return abs(day - own.evaluate("(e) => +e.closest('.col').dataset.day"))
 
 
-def places(page, ok: bool = True) -> tuple[str, int, int]:
-    """Sessions with a quarter hour on another day that can (or can't) take them: (key, day, minute), the nearest
-    day first. No swap."""
+def places(page, ok: bool = True, only: str | None = None) -> tuple[str, int, int]:
+    """Sessions (or the one with key ``only``) with a quarter hour on another day that can (or can't) take them:
+    (key, day, minute), the nearest day first. No swap."""
     found = []
     for key, thing in things(page).items():
+        if only is not None and key != only:
+            continue
         for name, t in thing["targets"].items():
             day = int(name.split("|")[0])
             if not key.startswith("s:") or not (far := days_to_go(page, key, day)) or t.get("swap") or not t["ok"]:
@@ -195,11 +199,36 @@ def apply_then_undo(page, capture) -> None:
     assert page.locator('form[action*="/applied/"]').count() == 0
 
 
+def around(instance, over: bool) -> tuple[str, datetime]:
+    """A session of the seeded week and a clock on its day: before it starts, or half an hour after (``over``). The
+    first in the week that another day can take, so the test drags the same kind of session whatever week was
+    seeded."""
+    store = instance.store
+    week = week_for(store.settings(), date.fromisoformat(MONDAY))
+    for p in store.schedule(week.start).placements:
+        day = week.start + timedelta(days=p.day)
+        start = datetime.combine(day, p.start, tzinfo=store.settings().zone())
+        now = start + timedelta(minutes=30) if over else start - timedelta(minutes=30)
+        key = f"s:{p.session.id}"
+        if p.legs or not 1 <= p.day <= 4 or key not in drafts.movable_now(store, week, day, now)[1]:
+            continue
+        opens = drafts.opens_at(week, day, now)
+        if any(
+            t.ok and t.swap is None and t.day != p.day for t in drafts.target_list(store, week, day, key, opens, now)[1]
+        ):
+            return key, now
+    raise AssertionError("no session of the week can go to another day")
+
+
+@pytest.mark.parametrize("over", [False, True], ids=["still-ahead", "time-is-over"])
 @pytest.mark.devices("desktop")
-def test_drag_a_session_to_another_day_then_apply_and_undo(target, own_page, fresh, capture):
+def test_drag_a_session_to_another_day_then_apply_and_undo(target, own_page, fresh, capture, over):
+    """Undo puts it back exactly where it was, whether its time today is still ahead or was already over."""
     page = own_page
+    key, now = around(fresh, over)
+    fresh.set_clock(now)
     page.goto(f"{fresh.base}/week/{MONDAY}")
-    key, day, minute = places(page)
+    key, day, minute = places(page, only=key)
     before = where(page, key)
     page.evaluate("window.samePage = true")
     box = pick_up(page, key)

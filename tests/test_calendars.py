@@ -2,13 +2,14 @@
 change. Synthetic calendars only (`icsfile.py`), and links the tests make up; nothing is fetched."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from icsfile import event, ics
 from rules import assert_hard_rules
 
-from tri_planner import calendar_feed, calendar_sync, draft, load, personal_data, service
+from tri_planner import calendar_feed, calendar_sync, draft, intensity_page, load, personal_data, races, service
 from tri_planner.calendar_fetch import CalendarError
 from tri_planner.calendars import CalendarSource, Meaning, NameRule
 from tri_planner.plan import season, week_for
@@ -691,3 +692,30 @@ def test_a_game_hidden_while_out_stays_hidden_after_undo(tmp_path):
     # The game's day is over by then: it still doesn't come back.
     undo_out(store, 2)
     assert names(store) == ["Yoga", "Work"]
+
+
+def test_a_club_ride_is_in_the_plans_easy_share_as_the_session_it_replaced_wherever_it_was_entered(tmp_path):
+    club = {"intensity": ActivityIntensity.HARD, "legs": True, "sport": ActivitySport.BIKE}
+    entered = OtherActivity(
+        id="club", name="Club ride", minutes=60, times=[ActivityTime(weekday=3, start=time(18))], **club
+    )
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    by_hand = plan(tmp_path / "a", entered)
+    imported = plan(tmp_path / "b")
+    add(imported, Calendar(event("r", at(3, 18), at(3, 19), "Club ride")), Meaning(what="activity", **club))
+
+    def split(store: Store, without: bool = False):
+        settings, schedule = store.settings(), store.schedule(MONDAY)
+        effort = races.race_pace(settings, TODAY)
+        ride = next(f for f in schedule.fixed if f.label == "Club ride")
+        assert ride.counts_as
+        if without:
+            schedule = replace(schedule, fixed=[])
+        return intensity_page._planned_week(store, week_for(settings, MONDAY), schedule, settings, effort)["bike"]
+
+    assert split(by_hand) == split(imported)
+    added = split(imported).total - split(imported, without=True).total
+    assert added == pytest.approx(3600, abs=60)  # its own hour
+    # It took a hard ride's place, so the plan keeps that ride's hard minutes to hold against the recording.
+    assert split(imported).easy_share < split(imported, without=True).easy_share
