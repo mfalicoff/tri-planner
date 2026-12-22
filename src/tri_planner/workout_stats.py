@@ -24,8 +24,9 @@ from urllib.parse import quote
 
 import fitdecode
 
-from . import load, macrofactor
+from . import load, macrofactor, route
 from .feel import feel_of
+from .session_weather import INDOOR_WORDS
 from .settings import DistanceUnit, Settings
 from .store import Activity, Store
 from .zones import (
@@ -90,12 +91,15 @@ class Recording:
     distance: tuple[float | None, ...] | None = None  # m from the start
     altitude: tuple[float | None, ...] | None = None
     cadence: tuple[float | None, ...] | None = None  # as recorded: one leg's steps a minute on foot
+    lat: tuple[float | None, ...] | None = None  # degrees, the wild ones left out (`route.cleaned`)
+    long: tuple[float | None, ...] | None = None  # degrees, past 180 rather than jumping to -180
+    breaks: tuple[int, ...] = ()  # the seconds training started again after a pause
     laps: tuple[Lap, ...] = ()
     swum_s: float | None = None  # pool lengths swum, without the rests
     ascent_m: float | None = None
 
 
-COLUMNS = ("hr", "power", "speed", "distance", "altitude", "cadence")
+COLUMNS = ("hr", "power", "speed", "distance", "altitude", "cadence", "lat", "long")
 
 
 def _value(frame, *names: str) -> float | None:
@@ -111,6 +115,7 @@ def read(data: bytes) -> Recording | None:
     """The recording in a FIT file; None when it can't be read or holds no records."""
     rows: list[tuple[datetime, dict[str, float | None]]] = []
     stops: list[tuple[datetime, bool]] = []  # (when, the timer stopped)
+    places: list[tuple[datetime, route.Position | None]] = []
     laps: list[Lap] = []
     swum = 0.0
     ascent = None
@@ -123,6 +128,8 @@ def read(data: bytes) -> Recording | None:
                 if frame.name == "record":
                     stamp = frame.get_value("timestamp", fallback=None)
                     if isinstance(stamp, datetime):
+                        place = _value(frame, "position_lat"), _value(frame, "position_long")
+                        places.append((stamp, route.position(*place)))
                         rows.append(
                             (
                                 stamp,
@@ -164,12 +171,18 @@ def read(data: bytes) -> Recording | None:
     if not rows:
         return None
     rows.sort(key=lambda r: r[0])
-    columns = _seconds(rows, _pauses(stops), SWIM_GAP_S if swim or swum else MAX_GAP_S)
+    places.sort(key=lambda p: p[0])
+    clean = route.cleaned([stamp for stamp, _ in places], [place for _, place in places])
+    for (_, values), place in zip(rows, clean, strict=True):
+        values["lat"], values["long"] = place or (None, None)
+    columns, breaks = _seconds(rows, _pauses(stops), SWIM_GAP_S if swim or swum else MAX_GAP_S)
     found = {
         name: tuple(values) if any(v is not None for v in values) else None
         for name, values in zip(COLUMNS, columns, strict=True)
     }
-    return Recording(seconds=len(columns[0]), laps=tuple(laps), swum_s=swum or None, ascent_m=ascent, **found)
+    return Recording(
+        seconds=len(columns[0]), laps=tuple(laps), swum_s=swum or None, ascent_m=ascent, breaks=tuple(breaks), **found
+    )
 
 
 def _pauses(stops: list[tuple[datetime, bool]]) -> list[tuple[datetime, datetime | None]]:
@@ -187,11 +200,13 @@ def _pauses(stops: list[tuple[datetime, bool]]) -> list[tuple[datetime, datetime
     return out
 
 
-def _seconds(rows, pauses, max_gap: int) -> list[list[float | None]]:
-    """One value per second of training in each of `COLUMNS`: a record's values hold until the next, and distance is
-    drawn straight between them."""
+def _seconds(rows, pauses, max_gap: int) -> tuple[list[list[float | None]], list[int]]:
+    """One value per second of training in each of `COLUMNS`, and the seconds that follow a pause. A record's values
+    hold until the next; distance and position are drawn straight between them."""
     out: list[list[float | None]] = [[] for _ in COLUMNS]
-    at = COLUMNS.index("distance")
+    breaks: list[int] = []
+    before = None
+    distance, *place = (COLUMNS.index(name) for name in ("distance", "lat", "long"))
     for i, (stamp, values) in enumerate(rows):
         after = rows[i + 1] if i + 1 < len(rows) else None
         gap = round((after[0] - stamp).total_seconds()) if after else 1
@@ -202,11 +217,20 @@ def _seconds(rows, pauses, max_gap: int) -> list[list[float | None]]:
             moment = stamp + timedelta(seconds=k)
             if any(a <= moment and (b is None or moment < b) for a, b in pauses):
                 continue
+            if before is not None and (moment - before).total_seconds() > 1.5:
+                breaks.append(len(out[0]))
+            before = moment
             for column, name in zip(out, COLUMNS, strict=True):
                 column.append(values[name])
             if start is not None and end is not None and end >= start:
-                out[at][-1] = start + (end - start) * k / gap
-    return out
+                out[distance][-1] = start + (end - start) * k / gap
+            if k:
+                for at in place:
+                    here, there = values[COLUMNS[at]], after[1][COLUMNS[at]]
+                    # A swim's records can be further apart than a dropout is long.
+                    known = here is not None and there is not None and gap <= MAX_GAP_S
+                    out[at][-1] = here + (there - here) * k / gap if known else None
+    return out, breaks
 
 
 # The measures
@@ -400,6 +424,7 @@ class Stats:
     sport: str
     href: str
     tiles: list[Tile] = field(default_factory=list)
+    route: route.Route | None = None
     charts: dict | None = None
     zones: list[ZoneView] = field(default_factory=list)
     lap_title: str = "Laps"
@@ -477,6 +502,7 @@ def stats(store: Store, activity: Activity, settings: Settings, whole: bool = Tr
         sport=sport if sport in ("swim", "bike", "run", "strength") else "other",
         href=activity_href(activity),
         tiles=_tiles(store, activity, r, fit, settings, whole),
+        route=_route(activity, r, fit, settings) if r is not None else None,
         charts=_charts(r, sport, settings) if r is not None else None,
         zones=zone_views,
         lap_title=title,
@@ -555,6 +581,23 @@ def _tiles(store: Store, a: Activity, r: Recording | None, fit, settings: Settin
     if a.calories:
         tiles.append(Tile("Energy", f"{round(a.calories):,}", "kcal"))
     return tiles
+
+
+def _route(a: Activity, r: Recording, fit, settings: Settings) -> route.Route | None:
+    """Where an outdoor workout went. A virtual ride's positions are an invented place's, and a pool's are noise."""
+    kind = a.type_key.lower().replace(" ", "_")
+    if r.swum_s or any(word in kind for word in INDOOR_WORDS):
+        return None
+    distance = a.distance_m or (fit.distance_m if fit else None)
+    return route.route(
+        r.lat,
+        r.long,
+        r.breaks,
+        min(CHART_POINTS, r.seconds),
+        " ".join(_distance(settings, a.sport, distance)) if distance else "",
+        _miles(settings),
+        route.tiles_from_env() if settings.route_streets else None,
+    )
 
 
 def _swum(r: Recording) -> float | None:
