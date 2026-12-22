@@ -1208,7 +1208,7 @@ def goal_check(race: RaceType, settings: Settings, weeks: list[Week], today: dat
     """Each leg's goal against the estimate now and at race day; None without a goal."""
     if not settings.goal_seconds:
         return None
-    now = estimate(race, detrained(settings, today))
+    now = estimate(race, detrained(settings, breaks.estimate_day(settings, today)))
     reached = improved(settings, weeks, today)
     best = estimate(race, reached)
     legs = [

@@ -171,6 +171,12 @@ def deficit(settings: Settings, sport: str, day: date) -> float:
     return out
 
 
+def estimate_day(settings: Settings, today: date) -> date:
+    """The day the race estimate counts fitness lost on: today, and from a week before the race, race day itself, so
+    that Season and the race-day page agree on what the athlete starts with."""
+    return settings.race_date if 0 <= (settings.race_date - today).days < 7 else today
+
+
 def lost_load(settings: Settings, breaks: Iterable[TrainingBreak], monday: date) -> float:
     """What a long break of every endurance sport that ends in this week takes off the training the plan builds from."""
     ended = [b for b in breaks if monday <= back(b) < monday + timedelta(days=7) and whole(b)]

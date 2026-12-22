@@ -147,8 +147,9 @@ def came_off(settings: Settings, monday: date, edits: WeekEdits, schedule: Sched
 
 def estimate_note(settings: Settings, today: date) -> str:
     """The Season page's line on what the time off costs in the race estimate for now."""
-    lost = {s: breaks.deficit(settings, s, today) for s in ("swim", "bike", "run")}
-    if detrained(settings, today) is settings or not any(lost.values()):
+    day = breaks.estimate_day(settings, today)
+    lost = {s: breaks.deficit(settings, s, day) for s in ("swim", "bike", "run")}
+    if detrained(settings, day) is settings or not any(lost.values()):
         return ""
     latest: TrainingBreak = max(settings.breaks, key=lambda b: b.start)
     n = breaks.days_off(settings, latest)
@@ -157,3 +158,16 @@ def estimate_note(settings: Settings, today: date) -> str:
         f"{_day(breaks.back(latest) + timedelta(days=n))}. It is a guess from how long you were off: "
         "new test results replace it."
     )
+
+
+def race_notes(settings: Settings, today: date) -> list[str]:
+    """The race-day page's lines on days off ill or injured: that they are on, and what they cost its targets."""
+    b = breaks.current(settings, today)
+    notes = []
+    if b is not None and today < breaks.back(b) and today <= settings.race_date:
+        kind = "ill" if b.kind is BreakKind.ILL else "injured"
+        notes.append(
+            f"You're off {kind} since {b.start:%B} {b.start.day}. These targets are for if you start: whether to is "
+            "your call, and talk to a doctor if you aren't sure."
+        )
+    return notes + [n for n in (estimate_note(settings, today),) if n]

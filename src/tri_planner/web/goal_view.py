@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Protocol
 
+from ..breaks import estimate_day
 from ..course import climb_m
 from ..plan import (
     Phase,
@@ -121,7 +122,7 @@ def race_estimate(
     if forecast is not None:
         settings = forecast.on(settings)
     # Days off ill or injured: the times are from what they are likely to have cost, and a line says so.
-    result = estimate(race, detrained(settings, today))
+    result = estimate(race, detrained(settings, estimate_day(settings, today)))
     check = goal_check(race, settings, weeks, today)
     goals = {id(g.leg): g for g in check.legs} if check else {}
     rows = []

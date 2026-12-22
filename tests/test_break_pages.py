@@ -1,6 +1,7 @@
 """Ill or injured on Today, the Week page and the Season page, the calendar and the watch (synthetic data only)."""
 
 import html
+import re
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -170,3 +171,71 @@ def test_the_watch_and_the_calendar_lose_what_came_off(tmp_path):
         assert not ahead
     finally:
         fake.close()
+
+
+def test_what_came_off_cannot_be_logged_and_is_not_missed(client, clock):
+    store, monday = store_of(client), date(2027, 1, 4)
+    client.get("/today")
+    off = next(p for p in store.schedule(monday).placements if p.day == 1).session.id
+    log = f"/session/{MONDAY}/{off}/log"
+    ill(client)
+    clock["today"] = date(2027, 1, 7)
+    form = {"how": "done", "minutes": "40", "effort": "5", "note": "Felt rough", "back": "/today"}
+    # A form from a tab left open: neither a log with a note and an effort, nor a skip, is taken.
+    for data in (form, {"how": "planned"}, {"how": "skipped"}):
+        assert client.post(log, data=data).status_code == 404
+    assert client.get(f"/session/{MONDAY}/{off}").status_code == 404
+    assert not store.logs(monday)
+    for page in ("/today", f"/week/{MONDAY}"):
+        assert "missed" not in client.get(page).text.replace("don't count as missed", "").replace(
+            "don&#39;t count as missed", ""
+        )
+
+
+def test_a_log_from_before_the_break_keeps_its_note_and_effort(client, clock):
+    store, monday = store_of(client), date(2027, 1, 4)
+    client.get("/today")
+    done = next(p for p in store.schedule(monday).placements if p.day == 1).session.id
+    clock["today"] = date(2027, 1, 6)
+    data = {"how": "done", "minutes": "40", "effort": "9", "note": "Heavy legs", "back": "/today"}
+    assert client.post(f"/session/{MONDAY}/{done}/log", data=data).status_code == 200
+    ill(client, date(2027, 1, 6))
+    (log,) = store.logs(monday)
+    assert (log.note, log.effort, log.picked) == ("Heavy legs", 9, True)
+    assert done in {p.session.id for p in store.schedule(monday).placements}
+
+
+@pytest.mark.parametrize("goal", [None, 5 * 3600 + 1800])
+@pytest.mark.parametrize("ended", [True, False])
+def test_the_race_day_page_agrees_with_season_after_time_off(client, clock, goal, ended):
+    store = store_of(client)
+    fit = {"ftp_w": 250, "run_threshold_s_per_km": 280, "swim_css_s_per_100m": 105, "goal_seconds": goal}
+    store.save_settings(store.settings().model_copy(update=fit))
+    race = store.settings().race_date
+    clock["today"] = race - timedelta(days=5)
+
+    def totals():
+        """Each page's total time, and the race-day page."""
+        found = []
+        for path in ("/season", "/race"):
+            page = client.get(path).text
+            foot = next(f for f in re.findall(r"<tfoot>.*?</tfoot>", page, re.S) if "Total" in f)
+            found.append(max(re.findall(r"\d:\d\d:\d\d", foot)))
+        return *found, html.unescape(page)
+
+    season_before, race_before, page = totals()
+    assert season_before == race_before and "time off" not in page and "off ill" not in page
+    clock["today"] = race - timedelta(days=20)
+    ill(client, clock["today"])
+    if ended:
+        clock["today"] = race - timedelta(days=6)
+        client.post("/break/end", data={"day": clock["today"].isoformat(), "back": "today"})
+    clock["today"] = race - timedelta(days=5)
+    season_after, race_after, page = totals()
+    assert season_after == race_after > race_before
+    assert "of fitness lost to your time off" in page
+    assert ("You're off ill since" in page) is not ended
+    # Undone, the targets are the ones from before.
+    for _ in range(1 + ended):
+        client.post("/break/undo", data={"back": "today"})
+    assert totals()[:2] == (season_before, race_before)
