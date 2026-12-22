@@ -278,14 +278,15 @@ class Captures:
         self.folder = root / target.name if root else None
         self.test = test
 
-    def __call__(self, page, name: str) -> None:
-        """A whole-page capture of what the page shows now, when captures are asked for."""
+    def __call__(self, page, name: str, whole: bool = True) -> None:
+        """A capture of the whole page as it is now, when captures are asked for. In the middle of a drag, only the
+        screen (whole=False): a whole-page capture leaves the page scrolled elsewhere under the finger."""
         if self.folder is None:
             return
         self.folder.mkdir(parents=True, exist_ok=True)
         slug = re.sub(r"[^a-z0-9]+", "-", f"{self.test} {name}".lower()).strip("-")
         # In CSS pixels: a long page on a 3x phone would pass the 32,767-pixel limit of a capture.
-        page.screenshot(path=str(self.folder / f"{slug}.png"), full_page=True, scale="css")
+        page.screenshot(path=str(self.folder / f"{slug}.png"), full_page=whole, scale="css")
 
 
 @pytest.fixture

@@ -277,7 +277,7 @@ def test_hold_a_session_in_the_phones_calendar_and_put_it_on_another_day(target,
     x, y = box["x"] + 60, box["y"] + box["height"] / 2
     finger("touchStart", x, y)
     page.locator(".dockwrap").wait_for()
-    capture(page, "lifted")
+    capture(page, "lifted", whole=False)
     chip = page.locator(f'.dk[data-day="{day}"]').bounding_box()
     finger("touchMove", chip["x"] + chip["width"] / 2, chip["y"] + chip["height"] / 2)
     page.locator(f'.hour-day[data-day="{day}"]').wait_for()
@@ -291,7 +291,7 @@ def test_hold_a_session_in_the_phones_calendar_and_put_it_on_another_day(target,
     finger("touchMove", x, to["y"])
     page.wait_for_timeout(100)
     assert held_at(page) == [day, minute]
-    capture(page, "over another day")
+    capture(page, "over another day", whole=False)
     finger("touchEnd")
     page.locator(".draft-bar").wait_for()
     assert page.evaluate("window.samePage")
