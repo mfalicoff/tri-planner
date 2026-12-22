@@ -1245,7 +1245,10 @@ class Settings(BaseModel):
     threshold_hr: int | None = Field(default=None, ge=80, le=230)
     run_threshold_s_per_km: int | None = Field(default=None, ge=120, le=720)
     swim_css_s_per_100m: int | None = Field(default=None, ge=50, le=300)
-    # The day the thresholds last changed; None until they are first set.
+    # The day each threshold last changed, by its field's name (`THRESHOLDS`); one never dated has none.
+    threshold_dates: dict[str, date] = Field(default_factory=dict)
+    # The latest of them. What reads a threshold's date reads its own, above: this one is only for settings saved
+    # before each had one (`_date_thresholds`).
     thresholds_updated: date | None = None
     # Every day the swim, bike or run threshold changed, oldest first (see `threshold_records`).
     threshold_history: list[ThresholdRecord] = Field(default_factory=list)
@@ -1321,6 +1324,17 @@ class Settings(BaseModel):
         if "activities" in data:
             data["activities"] = activities
         return data
+
+    @model_validator(mode="after")
+    def _date_thresholds(self) -> Settings:
+        # Settings saved when the thresholds shared one date: each sport's comes from the history, which starts from
+        # the shared date when it wasn't kept yet. Threshold heart rate isn't in the history.
+        if not self.threshold_dates:
+            self.threshold_history = threshold_records(self)
+            self.threshold_dates = _dates_from(self.threshold_history)
+            if self.threshold_hr and self.thresholds_updated is not None:
+                self.threshold_dates["threshold_hr"] = self.thresholds_updated
+        return self
 
     def windows(self, day: int) -> list[Window]:
         """The day's windows in a usual week, in order."""
@@ -1480,6 +1494,38 @@ class Settings(BaseModel):
         if first <= last:
             return first <= month <= last
         return month >= first or month <= last
+
+
+# The thresholds: the swim, bike and run ones, kept in `Settings.threshold_history`, and threshold heart rate.
+RECORDED_THRESHOLDS = ("ftp_w", "run_threshold_s_per_km", "swim_css_s_per_100m")
+THRESHOLDS = (*RECORDED_THRESHOLDS, "threshold_hr")
+
+
+def threshold_update(current: Settings, values: dict, today: date) -> dict:
+    """What setting the thresholds in ``values`` also changes: the dates of those that differ from now, and the
+    history when a swim, bike or run one does. Empty when none differs."""
+    changed = [k for k in THRESHOLDS if k in values and values[k] != getattr(current, k)]
+    if not changed:
+        return {}
+    dates = current.threshold_dates | dict.fromkeys(changed, today)
+    out = {"threshold_dates": dates, "thresholds_updated": today}
+    if any(k in RECORDED_THRESHOLDS for k in changed):
+        record = current_record(current.model_copy(update={k: values[k] for k in changed}), today)
+        kept = [r for r in threshold_records(current) if r.day != today]
+        out["threshold_history"] = kept + ([record] if record is not None else [])
+    return out
+
+
+def _dates_from(records: list[ThresholdRecord]) -> dict[str, date]:
+    """The day each swim, bike and run threshold last changed, from the history."""
+    dates, before = {}, None
+    for r in records:
+        changed = [k for k in RECORDED_THRESHOLDS if getattr(r, k) != getattr(before, k, None)]
+        # A day that changed nothing had a threshold set and put back. Which one isn't known, so it counts for all.
+        for k in changed or [k for k in RECORDED_THRESHOLDS if getattr(r, k)]:
+            dates[k] = r.day
+        before = r
+    return dates
 
 
 def threshold_records(settings: Settings) -> list[ThresholdRecord]:
