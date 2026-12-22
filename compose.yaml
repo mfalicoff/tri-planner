@@ -20,6 +20,8 @@ services:
       - ./secrets:/run/secrets/tri-planner:ro
     environment:
       TRI_PLANNER_SECRET_KEY_FILE: /run/secrets/tri-planner/secret.key
+      # Only for a calendar hosted on your home network (docs/self-hosting.md, Your own calendars): its address.
+      TRI_PLANNER_CALENDAR_NETWORKS: ${TRI_PLANNER_CALENDAR_NETWORKS:-}
 
 volumes:
   tri-planner-data:

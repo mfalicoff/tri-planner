@@ -50,12 +50,12 @@ BODY = """() => { const b = document.body.cloneNode(true);
 LINKS = "[...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.getAttribute('href'))"
 
 
-def pages() -> dict[str, tuple[str, list[str]]]:
+def pages(screen: str = "decisions") -> dict[str, tuple[str, list[str]]]:
     """Each state's page body and its own stylesheets, as the app serves them."""
     import time_machine
     from playwright.sync_api import sync_playwright
 
-    states = [s for s in dp.STATES if s.screen == NAME]
+    states = [s for s in dp.STATES if s.screen == screen]
     by_scenario: dict[str, list] = {}
     for s in states:
         by_scenario.setdefault(s.scenario, []).append(s)
@@ -87,7 +87,7 @@ def pages() -> dict[str, tuple[str, list[str]]]:
                         own = [Path(h).name for h in page.evaluate(LINKS) if h.startswith("/static/")]
                         body = page.evaluate(BODY).replace(base, "").strip()
                         out[s.state] = (body, [c for c in own if c not in SHARED])
-                        print(f"drew {NAME}/{s.state}", file=sys.stderr)
+                        print(f"drew {screen}/{s.state}", file=sys.stderr)
                     context.close()
         browser.close()
     return {s.state: out[s.state] for s in states}
@@ -96,7 +96,7 @@ def pages() -> dict[str, tuple[str, list[str]]]:
 def main() -> int:
     old = SCREEN.read_text(encoding="utf-8")
     titles = dict(re.findall(r'<section class="state" data-state="([a-z-]+)" data-title="([^"]*)"', old))
-    drawn = pages()
+    drawn = pages(NAME)
     scoped: dict[str, list[str]] = {}
     for state, (_, own) in drawn.items():
         for name in [] if state in KEPT else own:

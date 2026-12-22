@@ -268,12 +268,8 @@ def _week_menu(page) -> None:
 
 
 def _calendar_event(page) -> None:
-    """An event of the athlete's calendar with its menu open: the "…" on the grid, the sheet on a phone."""
-    if page.viewport_size["width"] < 900:
-        page.locator(".phone-only a[href*='act=c%3A'], .phone-only a[href*='act=c:']").first.click()
-        page.locator(".sheet").wait_for()
-    else:
-        page.evaluate("document.querySelector('.tg .busy.has-menu .card-more').open = true")
+    """The hockey's menu on the grid open; on a phone its sheet is the page's own (``?act=``)."""
+    page.evaluate("document.querySelector('.tg .ev.s-other .card-more').open = true")
 
 
 def _open_hidden(page) -> None:
@@ -362,6 +358,11 @@ STATES = [
     State("season", "default", "base", "/season"),
     State("season", "course", "course", "/season"),
     State("season", "no-data", "logged", "/season"),
+    State("race-day", "default", "race-day", "/race"),
+    State("race-day", "hot", "race-day-hot", "/race"),
+    State("race-day", "missing", "race-day-empty", "/race"),
+    State("race-day", "edit", "race-day", "/race?edit=checklist"),
+    State("race-day", "not-open", "base", "/race"),
     State("nutrition", "default", "base", "/nutrition"),
     State("nutrition", "empty", "no-nutrition", "/nutrition"),
     State("health", "default", "base", "/health"),
@@ -385,7 +386,8 @@ STATES = [
     State("navigation", "settings-index", "base", "/settings"),
     State("navigation", "settings-page", "base", "/settings/routine"),
     State("calendars", "week", "example-calendars", W13),
-    State("calendars", "hide", "example-calendars", W13, _calendar_event),
+    # The hockey's key (calendars.event_key) is the scenario's calendar, UID and original start.
+    State("calendars", "hide", "example-calendars", f"{W13}?act=c:0d3c833833ad9d1f", _calendar_event),
     State("calendars", "hidden", "example-calendar-hidden", W13, _open_hidden),
     State("calendars", "add", "base", "/settings/connections/calendars"),
     State("calendars", "connected", "example-calendar-hidden", "/settings/connections/calendars", _change_calendar),
