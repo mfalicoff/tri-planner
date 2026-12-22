@@ -48,7 +48,7 @@
   "health/gap": {"verdict": "matches", "difference": {"phone-light": 0.22, "phone-dark": 0.22, "desktop-light": 0.31, "desktop-dark": 0.31}},
   "health/no-garmin": {"verdict": "matches", "difference": {"phone-light": 0.43, "phone-dark": 0.4, "desktop-light": 0.02, "desktop-dark": 0.01}},
   "calendars/week": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
-  "calendars/hide": {"verdict": "matches", "difference": {"phone-light": 0.02, "phone-dark": 0.02, "desktop-light": 0.0, "desktop-dark": 0.0}},
+  "calendars/hide": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "calendars/hidden": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "calendars/add": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "calendars/connected": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},

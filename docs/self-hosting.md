@@ -289,7 +289,8 @@ calendar ever changes, and no sign-in to Google, Apple or Microsoft is involved.
 
 1. Get the calendar's link:
    - **Google Calendar**, on a computer: Settings, pick the calendar on the left, **Integrate calendar**, then copy the
-     **Secret address in iCal format** (not the public address). A work account may not offer it.
+     **Secret address in iCal format** (not the public address). **Reset** there makes a new link and
+     stops the old one. A work or school administrator may have turned it off.
    - **iCloud**: in Calendar, share the calendar, turn on **Public Calendar** and copy the link (it starts with
      `webcal://`). Anyone who has the link can read that calendar.
    - **Outlook** on the web: Settings, **Calendar**, **Shared calendars**, **Publish a calendar**, pick the calendar and
@@ -302,8 +303,8 @@ calendar ever changes, and no sign-in to Google, Apple or Microsoft is involved.
    calendar). All-day events and events marked free are left out unless you count them.
 
 **How fresh it is.** The app reads each calendar every hour, and at once with **Read now**. The service decides how
-often it updates the copy behind the link; none of the three says how often in its help pages, and it can take hours,
-so press Read now after a change you need today, and expect it may not be there yet. A change re-plans only the weeks it
+often it updates the copy behind the link, and none of the three says how often in its help pages, so a change you
+just made may not be there yet, even after Read now. A change re-plans only the weeks it
 touches, moves as little as it can and is listed under Changes the app made. Finished days never change.
 
 **An event you're not going to.** **Hide** it on the Week page (its "…"): it no longer counts, and stays in your
