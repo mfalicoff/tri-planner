@@ -54,7 +54,7 @@ from tri_planner import setup as first_run
 from tri_planner.decisions import Decision, Option, from_dict
 from tri_planner.health_import import NutritionDay
 from tri_planner.load import PLANNED_EFFORT
-from tri_planner.plan import Intensity, Session, Sport, season
+from tri_planner.plan import Intensity, Session, Sport, monday_of, season
 from tri_planner.planner import (
     BODY_WEIGHT,
     Away,
@@ -97,6 +97,7 @@ from tri_planner.settings import (
     parse_ranges,
 )
 from tri_planner.store import Activity, Feel, HealthDay, JobRun, SessionLog, Store
+from tri_planner.web import review_view
 
 TZ = ZoneInfo("America/Toronto")
 PASSWORD = "design-parity-only"  # signs the capture browser in; the instance is thrown away
@@ -240,6 +241,13 @@ SCENARIOS: dict[str, Scenario] = {
     "felt": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The same swim with only the effort given on the watch (Session details, felt-watch).
     "felt-watch": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # Monday, March 1: week 13 is over, its key sessions on target, off it and partly
+    # done, with an extra ride on Friday (Week
+    # review, default); Today that morning, before the review was opened (Week review, today); and the same week
+    # without a data source, some of it logged by hand (Week review, no-source).
+    "review": Scenario(_at(date(2027, 3, 1), 7, 30)),
+    "review-today": Scenario(_at(date(2027, 3, 1), 7, 30)),
+    "review-logged": Scenario(_at(date(2027, 3, 1), 7, 30)),
     # The design date with the example week: week 13 as the scheduler solves it, not as drawn (see the module's
     # docstring). The designs move to it state by state.
     "example": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
@@ -1371,6 +1379,43 @@ def _recorded(store: Store) -> None:
     store.save_activity(ride, fit_file(samples, laps=laps))
 
 
+def _reviewed_week(store: Store) -> None:
+    """How week 13's key sessions went, invented: the sweet-spot intervals ridden too hard, the threshold swim on pace
+    and the long ride cut short, with an easy ride on Friday evening that wasn't planned."""
+    from tri_planner.workouts import Part, for_session
+
+    s = store.settings()
+    placed = {p.session.id: p for p in store.schedule(WEEK_13).placements}
+    done = {
+        p.session.id: next(
+            a
+            for a in store.activities_done(day, day, TZ)
+            if a.sport == p.session.sport.value and a.name == p.session.name
+        )
+        for p in placed.values()
+        if p.session.key and (day := WEEK_13 + timedelta(days=p.day))
+    }
+    store.save_activity(replace(done["bike-1"], duration_s=110 * 60.0))
+    spin = _activity(BIKE, "w13-friday", "Easy ride", WEEK_13 + timedelta(days=4), time(17, 30), 45)
+    store.save_activity(spin)
+    for sid in ("bike-2", "swim-3"):
+        laps, n = [], 0
+        for step in for_session(placed[sid].session, placed[sid].minutes, s.swim_css_s_per_100m, s.pool).steps:
+            main = step.part is Part.MAIN
+            for _ in range(step.repeats):
+                metres = step.distance_m or 0
+                seconds = metres * (s.swim_css_s_per_100m if main else 130) / 100 if metres else step.seconds
+                watts = None
+                if step.sport is BIKE:
+                    watts = s.ftp_w * sum(step.target.ftp) / 2 if main else 120
+                    n += main
+                    watts += 45 if main and n > 1 else 0
+                laps.append([seconds, metres, False, None, watts])
+                if step.repeats > 1 and step.rest_seconds:
+                    laps.append([step.rest_seconds, 0, True, None, 110 if step.sport is BIKE else None])
+        store.save_activity_laps(garmin.SOURCE, done[sid].source_id, laps)
+
+
 # The threshold swims before the design date, each by its day and the seconds per 100 m past its target's slow edge.
 # paces-explained: slow after February 2's short night and on February 17, with resting heart rate up.
 SLOW_SWIMS = {
@@ -1923,6 +1968,9 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
     store.save_password_hash(PasswordHasher().hash(PASSWORD))
     store.mark_set_up()
     today, now = scenario.today, scenario.now
+    if variant != "review-today":
+        # Last week's review was already opened, so Today doesn't link to it.
+        store.set_state(review_view.SEEN_STATE, (monday_of(today) - timedelta(days=7)).isoformat())
 
     if variant.startswith("race-day"):
         _race_day(store, s, variant, now)
@@ -1984,7 +2032,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         commute_week(w13, e13, variant)
         store.save_schedule(w13)
         store.save_edits(WEEK_13, e13)
-    if variant in ("logged", "logged-run"):
+    if variant in ("logged", "logged-run", "review-logged"):
         _logged(store, s, variant)
         store.close()
         return scenario
@@ -1998,6 +2046,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
             store.save_fit_summary(a.source, a.source_id, {**_swim_laps(), **rated})
     if variant == "workout":
         _recorded(store)
+    if variant in ("review", "review-today"):
+        _reviewed_week(store)
     if variant in SLOW_SWIMS:
         _threshold_swims(store, SLOW_SWIMS[variant])
     if variant == "paces-used":

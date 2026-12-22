@@ -70,6 +70,16 @@
   </div>
 </div>
 {% endif %}
+{% if review_week %}
+<div class="banner banner-info" style="margin-bottom: var(--s4)">
+  <i class="i i-check" aria-hidden="true"></i>
+  <div class="banner-body">
+    <strong>Week {{ review_week.number }} is over</strong>
+    <span>See how it went, and the one thing to watch this week.</span>
+    <div class="banner-actions"><a class="btn btn-sm" href="/week/{{ review_week.start.isoformat() }}#review">Read the review</a></div>
+  </div>
+</div>
+{% endif %}
 {% for name, key, easy, undo in skipped %}
 <div class="banner banner-info" style="margin-bottom: var(--s4)">
   <i class="i i-info" aria-hidden="true"></i>

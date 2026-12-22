@@ -34,7 +34,7 @@
   </div>
 </section>
 {#- The hours as one bar stacked by sport: done solid, the rest of the plan light (phone). -#}
-{% if not unplanned and not phone_sheet and not draft and not calendar and hours_bar.parts %}
+{% if not unplanned and not phone_sheet and not draft and not calendar and not review and hours_bar.parts %}
 <div class="hours phone-only" role="group" aria-label="Hours by sport">
   <div class="figures">{% if tracked and actuals.done_minutes %}<span><strong>{{ "%.1f"|format(actuals.done_minutes / 60) }}</strong> of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done</span>{% else %}<span><strong>{{ "%.1f"|format(schedule.planned_minutes / 60) }}</strong> h planned</span>{% endif %}<span class="muted">plan of {{ "%g"|format(target_hours) }} h</span></div>
   <div class="hbar" aria-hidden="true">{% for x in hours_bar.parts %}<span class="s-{{ x.sport }}{% if x.done %} done{% endif %}" style="flex: {{ x.flex }}"></span>{% endfor %}</div>
@@ -62,7 +62,8 @@
 <a class="ask-row" href="#your-call"><i class="i i-ask" aria-hidden="true"></i><span class="body"><strong>{{ decisions|length }} decision{{ "s are" if decisions|length != 1 else " is" }} yours</strong>Keep, move or skip {{ "each" if decisions|length != 1 else "it" }}{% if decisions|length != 1 %}, or accept all as planned{% endif %}.</span><span class="btn btn-sm">Review</span></a>
 {% endif %}
 {% if unplanned %}<p class="banner banner-info notice-line">This week was already over when training started in the app, so it was not planned.</p>{% endif %}
-{% if tracked and actuals.done_minutes and not editor %}
+{% if review and not phone_sheet %}{% include "_week_review.html" %}{% endif %}
+{% if tracked and actuals.done_minutes and not editor and not review %}
 <div class="card done-summary desktop-only">
   <span><span class="hours num">{{ "%.1f"|format(actuals.done_minutes / 60) }}</span> <span class="muted">of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done</span></span>
   {% if sport_minutes %}<span class="muted">Planned</span>{% endif %}{% for sport, label, minutes in sport_minutes %}<span class="sport s-{{ sport }}"><span class="sport-dot"></span>{{ label }} {{ hm(minutes) }}{% if sport == "strength" %}, not counted{% endif %}</span>{% endfor %}

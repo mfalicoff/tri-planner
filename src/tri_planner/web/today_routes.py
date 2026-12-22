@@ -30,6 +30,7 @@ from ..service import (
 from ..settings import STRENGTH_MINUTES, FieldError
 from ..store import Activity, SessionLog
 from .feel_form import read_feel, save_feel
+from .review_view import to_read
 from .site import Site, to_week
 
 
@@ -49,6 +50,7 @@ def install(app: FastAPI, site: Site) -> None:
         view = today_page.today_view(site.store, site.today(), site.now(), open_log=log)
         answered = pace_check_view.answered_view(site.store.settings(), pace, site.today())
         context = {**view, "log_error": error, "pace_answered": answered}
+        context["review_week"] = to_read(site.store, site.today())
         return site.templates.TemplateResponse(request, "today.html", context)
 
     @app.post("/today/sources-hint/dismiss")

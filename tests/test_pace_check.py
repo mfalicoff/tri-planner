@@ -512,7 +512,6 @@ def test_units_and_a_plan_without_data(plan, tmp_path):
     for day in DAYS:
         plan.add(day, Sport.RUN, 6)
     plan.store.save_settings(plan.store.settings().model_copy(update={"distance_unit": DistanceUnit.MILES}))
-    plan.store.set_state(pace_check.LAPS_STATE, None)
     with plan.client() as c:
         html = c.get("/today").text
     assert "/mi as your run threshold from now on?" in html and "s per mi" in html
@@ -525,10 +524,16 @@ def test_the_kept_laps_are_read_once_and_go_with_synced_data(plan, monkeypatch):
     (before,) = plan.review()
     monkeypatch.setattr(pace_check.workout_stats, "recorded_laps", lambda *a: pytest.fail("read again"))
     assert plan.review() == [before]
-    assert pace_check.LAPS_STATE in personal_data.SYNCED_STATE
-    plan.store.set_state(pace_check.LAPS_STATE, "not json")
     monkeypatch.undo()
+    # A new recording of the same workout is read again; deleting the activity takes its laps along.
+    a = plan.store.activity("garmin", f"swim-{DAYS[0]}")
+    plan.store.save_activity(a, plan.store.activity_fit(a.source, a.source_id))
+    assert plan.store.activity_laps(a.source, a.source_id) is None
     assert plan.review() == [before]
+    with plan.store.db:
+        plan.store.db.execute("delete from activities")
+    assert plan.store.db.execute("select count(*) from activity_laps").fetchone() == (0,)
+    assert personal_data.TABLES["activity_laps"].synced
 
 
 def test_a_run_on_hills_doesnt_count(plan):

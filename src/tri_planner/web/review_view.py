@@ -1,0 +1,141 @@
+"""A finished week's review on its Week page (`week_review.py`): gathers its facts from the store, the same ones the
+Week, Season and Health pages show, and says when Today links to it. No recording is read here."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from .. import load, nutrition, readiness, workout_stats
+from .. import today as today_page
+from ..intervals import SetResult, Verdict
+from ..matching import WeekActuals
+from ..plan import Week, is_past
+from ..planner import WeekEdits, week_sessions
+from ..scheduler import Schedule
+from ..service import done_by_sport_by_week, done_known_from, planned_by_sport, season_with
+from ..settings import Settings
+from ..store import Store
+from ..week_review import Facts, OnTarget, Review, build
+
+# The Monday of the last week whose review was opened, so Today stops linking to it.
+SEEN_STATE = "week_review_seen"
+# Today links to last week's review on the first days of the week, until it is opened.
+LINK_DAYS = 3
+
+
+def review(
+    store: Store, week: Week, schedule: Schedule, actuals: WeekActuals, edits: WeekEdits, changes: list, today: date
+) -> Review | None:
+    """None while the week isn't over, or when it was never planned."""
+    monday, sunday = week.start, week.start + timedelta(days=6)
+    found = season_with(store, monday)
+    if not is_past(week, today) or store.schedule(monday) is None or found is None:
+        return None
+    settings, weeks = found
+    since = done_known_from(store)
+    known = since is not None and sunday >= since
+    days = {}
+    from_logs = settled = False
+    if known:
+        season = load.season_load(store, settings, weeks, today)
+        days = {d.day: d for d in season.days}
+        from_logs = season.from_logs
+        # As the rules ask of form (`adaptation.signals`): from zero it means something only after the fitness time.
+        settled = from_logs or (sunday - since).days + 1 >= load.FITNESS_DAYS
+    after = next((x for i in range(7) if (x := days.get(sunday - timedelta(days=i)))), None)
+    next_found = season_with(store, monday + timedelta(days=7))
+    next_monday = monday + timedelta(days=7)
+    now = store.settings()
+    ready = readiness.stored(store, monday, sunday)
+    return build(
+        Facts(
+            week=week,
+            schedule=schedule,
+            actuals=actuals,
+            edits=edits,
+            thresholds=now.adaptation,
+            planned=planned_by_sport(schedule),
+            done=done_by_sport_by_week(store).get(monday, {}) if known else None,
+            on_target=_on_target(store, now, schedule, actuals),
+            skipped=_skipped(settings, week, edits),
+            changes=changes,
+            # With nothing recorded before the week, there is no start to compare with.
+            before=days.get(monday - timedelta(days=1)) if known and since < monday or from_logs else None,
+            after=after,
+            settled=settled,
+            from_logs=from_logs,
+            readiness={d: r.level for d, r in ready.items() if r.level is not None},
+            bad_nights=_bad_nights(store, now, ready),
+            fuelling=nutrition.under_fuelled(store, next_monday),
+            next_week=next((w for w in next_found[1] if w.start == next_monday), None) if next_found else None,
+            next_schedule=store.schedule(next_monday),
+            next_edits=store.edits(next_monday),
+        )
+    )
+
+
+def _on_target(store: Store, settings: Settings, schedule: Schedule, actuals: WeekActuals) -> dict[str, OnTarget]:
+    """Each done key session's main sets against their targets, as its own page says it, once its laps are read."""
+    out = {}
+    for p in schedule.placements:
+        result = actuals.session(p)
+        if not p.session.key or not result.done:
+            continue
+        day = schedule.week_start + timedelta(days=p.day)
+        sets = today_page.main_sets(
+            settings, p, day, result, lambda activity: workout_stats.kept_laps(store, activity, read=False)
+        )
+        judged = [r for r in sets if r.reason is None]
+        if judged:
+            words = today_page.verdict_words(sets).removeprefix(", ")
+            out[p.session.id] = OnTarget(words, all(r.met for r in judged), _too_hard(judged))
+    return out
+
+
+def _too_hard(sets: list[SetResult]) -> bool:
+    off = [i for r in sets for i in r.intervals if i.verdict is not Verdict.ON_TARGET]
+    return sum(i.verdict is Verdict.TOO_HARD for i in off) * 2 > len(off)
+
+
+def _skipped(settings: Settings, week: Week, edits: WeekEdits) -> list:
+    """The key sessions the athlete took out of the week (Skip this week): it no longer holds them."""
+    gone = edits.skipped()
+    if not gone:
+        return []
+    whole = edits.model_copy(update={"choices": []})
+    return [s for s in week_sessions(settings, week, whole) if s.id in gone and s.key]
+
+
+def _bad_nights(store: Store, settings: Settings, ready: dict[date, readiness.Readiness]) -> list[date]:
+    """The days that began with a night much shorter than usual, very short or poorly scored (Today's warnings)."""
+    if not ready:
+        return []
+    scores: dict[date, int] = {}
+    for h in store.health():
+        if h.day in ready and h.sleep_score is not None:
+            scores.setdefault(h.day, h.sleep_score)
+    out = []
+    for day, r in sorted(ready.items()):
+        warned = readiness.sleep_warnings(r, scores.get(day), settings.readiness)
+        if any(w.last_night for w in warned) or any(s.name is readiness.SignalName.SLEEP and s.off for s in r.signals):
+            out.append(day)
+    return out
+
+
+def seen(store: Store, monday: date, today: date) -> None:
+    """The review of last week was opened: Today stops linking to it."""
+    if monday == _last_monday(today) and store.state(SEEN_STATE) != monday.isoformat():
+        store.set_state(SEEN_STATE, monday.isoformat())
+
+
+def to_read(store: Store, today: date) -> Week | None:
+    """The week whose review Today links to, or None."""
+    monday = _last_monday(today)
+    if today.weekday() >= LINK_DAYS or store.state(SEEN_STATE) == monday.isoformat() or store.schedule(monday) is None:
+        return None
+    found = season_with(store, monday)
+    return next((w for w in found[1] if w.start == monday), None) if found else None
+
+
+def _last_monday(today: date) -> date:
+    return today - timedelta(days=today.weekday() + 7)

@@ -56,7 +56,6 @@ TEST_PHASES = ("Prep", "Base", "Build")
 
 FIELDS = {Sport.SWIM: "swim_css_s_per_100m", Sport.BIKE: "ftp_w", Sport.RUN: "run_threshold_s_per_km"}
 ANSWERS_STATE = "pace_answers"
-LAPS_STATE = "pace_laps"
 
 
 class Outcome(StrEnum):
@@ -262,7 +261,6 @@ def gather(store: Store, settings: Settings, today: date) -> dict[Sport, list[Ev
             since[sport] = max(filter(None, (since[sport], day)))
         elif p.session.key and p.session.hard and day >= first and getattr(settings, FIELDS[sport]):
             done.append((day, p, result))
-    laps = _Laps(store)
     zones = load.heart_rate_zones(store)
     out: dict[Sport, list[Evidence]] = {s: [] for s in FIELDS}
     for day, p, result in done:
@@ -275,14 +273,13 @@ def gather(store: Store, settings: Settings, today: date) -> dict[Sport, list[Ev
             continue
         # A watch's heart rate in water isn't one to judge an effort by.
         hr = load.thresholds_for(sport.value, zones, None, settings).threshold_hr if sport is not Sport.SWIM else None
-        if (e := _evidence(store, settings, day, p, acts[0], laps, hr)) is not None:
+        if (e := _evidence(store, settings, day, p, acts[0], hr)) is not None:
             out[sport].append(e)
-    laps.keep()
     return out
 
 
 def _evidence(
-    store: Store, settings: Settings, day: date, p: Placement, activity: Activity, laps: _Laps, hr: float | None
+    store: Store, settings: Settings, day: date, p: Placement, activity: Activity, hr: float | None
 ) -> Evidence | None:
     sport = p.session.sport
     steps = for_session(p.session, p.minutes, settings.swim_css_s_per_100m, settings.pool).steps
@@ -297,7 +294,8 @@ def _evidence(
         }
         if harder[sport]:
             return None
-    found = outcome_of(intervals.compare(sport, steps, laps.of(activity), settings, effort), steps, effort, hr)
+    laps = workout_stats.kept_laps(store, activity) or []
+    found = outcome_of(intervals.compare(sport, steps, laps, settings, effort), steps, effort, hr)
     if found is None:
         return None
     outcome, off, share, effort_known = found
@@ -337,36 +335,6 @@ def _conditions(
         if fit and fit.distance_m and fit.graded_distance_m and fit.graded_distance_m >= fit.distance_m * HILLY:
             return Why.HILLS, ()
     return None, tuple(unknown)
-
-
-class _Laps:
-    """The laps of the recent key sessions, kept once read: a recording takes about a second to read, and Today asks on
-    every visit."""
-
-    def __init__(self, store: Store) -> None:
-        self.store = store
-        self.text = store.state(LAPS_STATE)
-        try:
-            self.saved: dict[str, list] = json.loads(self.text or "{}")
-        except ValueError:
-            self.saved = {}
-        self.used: dict[str, list] = {}
-
-    def of(self, activity: Activity) -> list[workout_stats.Lap]:
-        data = self.store.activity_fit(activity.source, activity.source_id)
-        # The size tells a recording that came, or was replaced, after the activity was first read.
-        key = f"{activity.source}/{activity.source_id}/{len(data or b'')}"
-        rows = self.saved.get(key)
-        if rows is None:
-            laps = workout_stats.recorded_laps(self.store, activity)
-            rows = [[x.seconds, x.metres, x.rest, x.avg_hr, x.avg_power] for x in laps]
-        self.used[key] = rows
-        return [workout_stats.Lap(*row) for row in rows]
-
-    def keep(self) -> None:
-        text = json.dumps(self.used)
-        if text != (self.text or "{}"):
-            self.store.set_state(LAPS_STATE, text)
 
 
 # The athlete's answers

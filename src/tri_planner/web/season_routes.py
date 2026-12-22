@@ -14,10 +14,8 @@ from ..hours_chart import WeekHours, counted, hours_row
 from ..hours_chart import chart as hours_chart
 from ..load import season_load
 from ..load_chart import DESKTOP, PHONE, chart, signed
-from ..matching import log_day
 from ..plan import (
     is_past,
-    monday_of,
     next_test_week,
     phase_notes,
     season,
@@ -29,6 +27,7 @@ from ..races import (
 )
 from ..service import (
     done_by_sport_by_week,
+    done_known_from,
     ensure_solved,
     planned_by_sport,
 )
@@ -52,10 +51,7 @@ def install(app: FastAPI, site: Site) -> None:
         weeks = season(settings)
         ensure_solved(site.store, site.today(), now=site.now())
         solved = site.store.schedules()
-        tracked_from = site.store.tracked_from()
-        if tracked_from is None and (logs := site.store.logs()):
-            # No data source: done is what was logged, from the week of the first log.
-            tracked_from = monday_of(min(log_day(log, settings.zone()) for log in logs))
+        tracked_from = done_known_from(site.store)
         tracked = tracked_from is not None
         done = done_by_sport_by_week(site.store) if tracked else {}
         rows = []
