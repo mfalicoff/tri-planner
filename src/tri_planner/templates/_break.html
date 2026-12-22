@@ -12,7 +12,7 @@
   {% for a in breaking.activities if not f %}
   <div class="break-activity">
     <p class="small">{{ a.text }}</p>
-    <form method="post" action="/break/skip-activity"><input type="hidden" name="back" value="{{ break_back }}"><input type="hidden" name="week" value="{{ a.week }}"><input type="hidden" name="activity" value="{{ a.activity }}"><input type="hidden" name="weekday" value="{{ a.weekday }}"><input type="hidden" name="start" value="{{ a.start }}"><button class="btn btn-sm">{{ a.label }}</button></form>
+    <form method="post" action="/break/{{ 'hide-event' if a.event else 'skip-activity' }}"><input type="hidden" name="back" value="{{ break_back }}"><input type="hidden" name="week" value="{{ a.week }}">{% if a.event %}<input type="hidden" name="event" value="{{ a.event }}">{% else %}<input type="hidden" name="activity" value="{{ a.activity }}"><input type="hidden" name="weekday" value="{{ a.weekday }}"><input type="hidden" name="start" value="{{ a.start }}">{% endif %}<button class="btn btn-sm">{{ a.label }}</button></form>
   </div>
   {% endfor %}
   {% if breaking.came_off %}<details class="break-off"><summary class="small">What came off this week</summary><ul>{% for line in breaking.came_off %}<li>{{ line }}</li>{% endfor %}</ul></details>{% endif %}

@@ -1,0 +1,18 @@
+{# What a calendar's events mean (Settings → Connections → Your calendars): a choice, and for an other activity that
+   isn't one of those in Settings its own intensity, legs and Counts as (settings.css shows them only then). #}
+{% from "_counts_as.html" import counts_as_field with context %}
+{% macro meaning_fields(prefix, meaning, value, label) %}
+<div class="meaning">
+  <label>{{ label }} <select name="{{ prefix }}_what">
+    <option value="busy"{% if value == "busy" %} selected{% endif %}>Busy: nothing planned then</option>
+    {% for a in s.activities %}<option value="same:{{ a.id }}"{% if value == "same:" ~ a.id %} selected{% endif %}>{{ a.name }}, as in Other activities</option>{% endfor %}
+    <option value="activity"{% if value == "activity" %} selected{% endif %}>Another activity…</option>
+    <option value="ignored"{% if value == "ignored" %} selected{% endif %}>Ignored</option>
+  </select></label>
+  <div class="meaning-own">
+    <label>Intensity <select name="{{ prefix }}_intensity">{% for v in intensities %}<option value="{{ v.value }}"{% if v == meaning.intensity %} selected{% endif %}>{{ v.value|capitalize }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="{{ prefix }}_legs"{% if meaning.legs %} checked{% endif %}> Loads legs</label>
+    {{ counts_as_field(prefix ~ "_sport", meaning.sport.value if meaning.sport else "") }}
+  </div>
+</div>
+{% endmacro %}

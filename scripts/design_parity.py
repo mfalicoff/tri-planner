@@ -295,6 +295,19 @@ def _week_menu(page) -> None:
     page.click(".week-more > summary")
 
 
+def _calendar_event(page) -> None:
+    """The hockey's menu on the grid open; on a phone its sheet is the page's own (``?act=``)."""
+    page.evaluate("document.querySelector('.tg .ev.s-other .card-more').open = true")
+
+
+def _open_hidden(page) -> None:
+    page.evaluate("document.querySelectorAll('.hidden-events').forEach((d) => (d.open = true))")
+
+
+def _change_calendar(page) -> None:
+    page.evaluate("document.querySelector('#cal-personal details.act-edit').open = true")
+
+
 def _injured_run(page) -> None:
     """Ill or injured, with an injury that keeps the athlete from running."""
     page.locator("input[name=kind][value=injured]").check(force=True)
@@ -426,6 +439,12 @@ STATES = [
     State("settings", "runs-after-dark", "after-dark", "/settings/location"),
     State("navigation", "settings-index", "base", "/settings"),
     State("navigation", "settings-page", "base", "/settings/routine"),
+    State("calendars", "week", "example-calendars", W13),
+    # The hockey's key (calendars.event_key) is the scenario's calendar, UID and original start.
+    State("calendars", "hide", "example-calendars", f"{W13}?act=c:0d3c833833ad9d1f", _calendar_event),
+    State("calendars", "hidden", "example-calendar-hidden", W13, _open_hidden),
+    State("calendars", "add", "base", "/settings/connections/calendars"),
+    State("calendars", "connected", "example-calendar-hidden", "/settings/connections/calendars", _change_calendar),
     State("navigation", "settings-connections", "base", "/settings/connections"),
     State("navigation", "settings-app", "base", "/settings/app"),
     State("navigation", "tab-order", "base", "/today"),

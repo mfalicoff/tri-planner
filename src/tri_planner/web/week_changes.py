@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from .. import breaks
 from ..plan import (
     Sport,
 )
@@ -11,6 +12,7 @@ from ..planner import (
     Away,
     WeekEdits,
     describe_windows,
+    entered_by_hand,
     held_occurrences,
     occurrences_for,
     usual_occurrences,
@@ -113,6 +115,7 @@ def activity_rows(settings: Settings, edits: WeekEdits, monday: date) -> list[di
     """The week's other activities and blocked time, as the week page lists them."""
     usual = usual_occurrences(settings)
     current = occurrences_for(settings, edits)
+    counted = entered_by_hand(settings, edits)
     held = held_occurrences(settings, edits, monday)
     rows: list[dict] = []
     for index, o in enumerate(current):
@@ -123,8 +126,10 @@ def activity_rows(settings: Settings, edits: WeekEdits, monday: date) -> list[di
         meta.append(a.intensity.value)
         if added:
             meta.append("added this week")
-        if o not in held:
-            meta.append("off while you're out")
+        if o not in counted:
+            meta = [meta[0], "your calendar has it, so this one doesn't count"]
+        elif o not in held:
+            meta.append(breaks.OFF)
         rows.append({"kind": "activity", "name": a.name, "meta": " · ".join(meta), "index": index, "o": o})
     for u in usual:
         if not any(u.same_time(o) for o in current):

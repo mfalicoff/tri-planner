@@ -1,6 +1,8 @@
-"""Draw docs/design/screens/decisions.html (Your call) from the app, so the drawing and the page are one.
+"""Draw docs/design/screens/decisions.html (Your call) from the app, so the drawing and the page are one. Your
+calendars (calendars.html) is drawn the same way.
 
-    uv run scripts/draw_decisions.py        # in the Nix dev shell; then: uv run docs/design/render.py decisions
+    uv run scripts/draw_decisions.py            # in the Nix dev shell; then: uv run docs/design/render.py decisions
+    uv run scripts/draw_decisions.py calendars  # Your calendars, its states' names and titles taken from the file
 
 Each Your call state in design_parity.STATES is seeded from its scenario (scripts/design_scenario.py: week 13 with
 three decisions, the same accepted, week 15 with two sessions with no place), opened in the app with its clock
@@ -27,11 +29,12 @@ import design_parity as dp  # noqa: E402
 import design_scenario  # noqa: E402
 
 STATIC = ROOT / "src" / "tri_planner" / "static"
-SCREEN = ROOT / "docs" / "design" / "screens" / "decisions.html"
+NAME = sys.argv[1] if len(sys.argv) > 1 else "decisions"
+SCREEN = ROOT / "docs" / "design" / "screens" / f"{NAME}.html"
 SHARED = ("tokens.css", "app.css")
 # States drawn another way, kept as they are with their styles: settings is navigation.html's settings-app with When
 # to ask you open, its styles in the drawing's last block, from KEPT_STYLE to the end.
-KEPT = {"settings"}
+KEPT = {"settings"} if NAME == "decisions" else set()
 KEPT_STYLE = "  /* Settings, Rules: When to ask you open"
 # Design only: the layer of a sheet or dialog over the whole page, as tall as the page rounded to the pixel as the
 # capture's screen is, rather than over the first screen.
@@ -93,7 +96,7 @@ def pages(screen: str = "decisions") -> dict[str, tuple[str, list[str]]]:
 def main() -> int:
     old = SCREEN.read_text(encoding="utf-8")
     titles = dict(re.findall(r'<section class="state" data-state="([a-z-]+)" data-title="([^"]*)"', old))
-    drawn = pages()
+    drawn = pages(NAME)
     scoped: dict[str, list[str]] = {}
     for state, (_, own) in drawn.items():
         for name in [] if state in KEPT else own:
@@ -110,7 +113,8 @@ def main() -> int:
         style.append(f"/* {name} */\n@scope ({roots}) {{\n{text}\n}}")
     style.append(OVER_PAGE)
     css = old[old.index("<style>") + len("<style>") : old.index("</style>")]
-    style.append(css[css.index(KEPT_STYLE) :].rstrip())
+    if KEPT:
+        style.append(css[css.index(KEPT_STYLE) :].rstrip())
     kept = {
         m.group(1): m.group(0)
         for m in re.finditer(

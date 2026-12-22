@@ -14,6 +14,8 @@ from pydantic import ValidationError
 
 from .. import (
     calendar_feed,
+    calendar_fetch,
+    calendar_sync,
     form_refill,
     garmin,
     health_import,
@@ -72,6 +74,7 @@ from ..settings import (
 )
 from ..sync_status import job_rows
 from ..zones import zones
+from . import calendar_routes
 from .form_fields import Rejected
 from .settings_form import (
     ADAPT_LABELS,
@@ -155,7 +158,13 @@ def _back_in_settings(request: Request, default: str) -> str:
     return default
 
 
-def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None], geocode: Geocoder) -> None:
+def install(
+    app: FastAPI,
+    site: Site,
+    secret_box: Callable[[], SecretBox | None],
+    geocode: Geocoder,
+    read_calendar: calendar_sync.Fetch = calendar_fetch.fetch,
+) -> None:
     # Health Auto Export tokens just created, for the page each Create token form redirects to.
     health_tokens = health_import.TokenRequests()
 
@@ -180,7 +189,9 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
             "garmin_error": garmin_error,
             "secret_ready": box_now is not None,
             "secret_error": box_error,
-            "job_rows": rows,
+            # The calendars' job is only there once a calendar is.
+            "job_rows": [r for r in rows if r.name != calendar_sync.JOB or not r.stopped],
+            "calendars": calendar_routes.view(site, site.store.settings(), request.query_params.get("calendars")),
             "health": health_import.status(site.store, now, health_token),
             "health_request": health_import.request_id(),
             "health_url": health_import.endpoint_url(request),
@@ -280,6 +291,29 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
             },
         )
 
+    def calendars_page(request: Request, shown: dict):
+        """Your calendars with a refused form as it was posted."""
+        return site.templates.TemplateResponse(
+            request,
+            "settings/service.html",
+            {
+                **sources_context(request, False, None),
+                "calendars": shown,
+                **service_context("calendars"),
+            },
+            status_code=400,
+        )
+
+    calendar_routes.install(app, site, box, read_calendar, calendars_page)
+
+    def service_context(slug: str) -> dict:
+        return {
+            "nav": settings_view.nav("connections"),
+            "service": settings_view.SERVICES[slug],
+            "s": site.store.settings(),
+            "intensities": list(ActivityIntensity),
+        }
+
     @app.get("/settings/connections/{slug}", response_class=HTMLResponse)
     def settings_service(
         request: Request,
@@ -297,8 +331,7 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
             "settings/service.html",
             {
                 **sources_context(request, garmin_saved, garmin_error, token),
-                "nav": settings_view.nav("connections"),
-                "service": service,
+                **service_context(slug),
             },
         )
         if token or (slug == "calendar" and calendar_feed.is_on(site.store)):  # the page shows a secret

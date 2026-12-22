@@ -70,7 +70,7 @@ from .scheduler import (
     travel_between,
     ways,
 )
-from .service import actuals_for, plan, solve_week
+from .service import actuals_for, places_of, plan, solve_week
 from .settings import (
     DAY_FULL,
     DAY_NAMES,
@@ -123,8 +123,9 @@ def session_key(p: Placement) -> str:
 
 
 def occurrence_of(settings: Settings, edits: WeekEdits, event: FixedEvent) -> Occurrence | None:
-    """The week's other activity a fixed event comes from (None for blocked time and the race)."""
-    if event.kind is not FixedKind.ACTIVITY:
+    """The week's other activity a fixed event comes from (None for blocked time, the race, and an event from the
+    athlete's calendar, which moves only there)."""
+    if event.kind is not FixedKind.ACTIVITY or event.calendar:
         return None
     for o in occurrences_for(settings, edits):
         a = settings.activity(o.activity)
@@ -919,6 +920,7 @@ def basis(store: Store, week: Week, today: date) -> str:
         [
             _schedule_to_json(schedule) if schedule else "",
             store.edits(week.start).model_dump_json(),
+            *(i.model_dump_json() for i in store.edits(week.start).calendar),
             store.settings().model_dump_json(),
             today.isoformat(),
         ]
@@ -1257,6 +1259,7 @@ def apply(store: Store, week: Week, today: date, now: datetime | None = None, dr
             continue
         name = lower_first(w.session.name)
         record.dropped.append(name)
+        record.back.append(Keep.of(w))
         if why := why_not_on(settings, schedule, w, w.day, stays, first_open):
             record.why[name] = f"on {DAY_FULL[w.day]}, {why}"
     edits.applied.append(record)
@@ -1273,13 +1276,14 @@ def undo_apply(
     store: Store, week: Week, today: date, index: int, now: datetime | None = None, draft_id: str | None = None
 ) -> Schedule:
     """Undo an applied draft: only its own moves come off. The sessions it placed lose its keeps (back to the keep
-    they had before it, if any), the sessions it changed go back where they were when that still fits (the place the
-    re-plan keeps the week stable around, not a keep: only what the athlete moved is held), and the other activities
-    it moved go back. What a draft applied after it placed or moved stays, and its row stays true: if that can't hold
-    without this draft (the later one moved something into the room this one made), Undo is refused with the reason,
-    naming the later draft by its moves. Undo never drops a session either (`_dropped_by`): when the re-plan would, it
-    is refused the same way. Nothing goes back onto a day, or a part of today, that is over. The draft is the one at
-    ``index``, or the one applied from ``draft_id`` when the form says (`Stale` when it was already undone)."""
+    they had before it, if any). The sessions it changed go back to the day and time they had when that is still free
+    and allowed, and the rest of the week stays where it is: held for this solve only, never as keeps (after it, only
+    what the athlete moved is held). The other activities it moved go back. What a draft applied after it placed or
+    moved stays, and its row stays true: if that can't hold without this draft (the later one moved something into
+    the room this one made), Undo is refused with the reason, naming the later draft by its moves. Undo never drops a
+    session either (`_dropped_by`): when the re-plan would, it is refused the same way. Nothing goes back onto a day,
+    or a part of today, that is over. The draft is the one at ``index``, or the one applied from ``draft_id`` when the
+    form says (`Stale` when it was already undone)."""
     settings = store.settings()
     edits = store.edits(week.start)
     if draft_id:
@@ -1327,16 +1331,25 @@ def undo_apply(
     # The sessions the draft moved to make room go back where they were, as the place the re-plan keeps the week
     # stable around, not as keeps: only what the athlete moved is held in place (a keep would freeze it for the week).
     back = {
-        k.session: (k.weekday, k.window)
+        k.session: k.pin
         for k in record.back
         if k.session not in later_sessions and still_open(k) and free(k) and edits.kept(k.session) is None
     }
     if record.own_activities():
         edits.activities = _activities_back(settings, edits, record, later_activities)
     names = {p.session.id: p.session.name for p in shown.placements} if shown else {}
-    while True:
+    # First with every session held where it was, or where it is now when the draft didn't move it; then, if that
+    # doesn't work out, with no more than a preference for those places.
+    changed = {k.session for k in [*record.back, *record.own_keeps()]}
+    hold = {sid: p.pin for sid, p in now_at.items() if sid not in changed} | back
+    try:
+        trial = plan(store, week, today, edits=edits, now=now, previous=places_of(back), hold=hold)
+        works = not _later_moves_broken(later, shown, trial) and _dropped_by(shown, trial) is None
+    except RuntimeError:
+        works = False
+    while not works:
         try:
-            trial = plan(store, week, today, edits=edits, now=now, previous=back)
+            trial = plan(store, week, today, edits=edits, now=now, previous=places_of(back))
         except RuntimeError as e:
             raise ValueError("The week can't be planned without this draft and with the ones applied after it.") from e
         if broken := _later_moves_broken(later, shown, trial):

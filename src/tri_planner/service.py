@@ -370,13 +370,26 @@ def solve_week(
     open_through: int | None = None,
     now: datetime | None = None,
     previous: dict[str, tuple[int, str]] | None = None,
+    hold: dict[str, Pin] | None = None,
     afresh: bool = False,
+    steady: bool = False,
 ) -> Schedule:
-    """Solve the week with the latest forecast and store it. With ``open_through``, only sessions up to that day
+    """Solve the week with the latest forecast and store it. ``steady`` moves as little as possible (`plan`).
+    With ``open_through``, only sessions up to that day
     may move. With ``now``, nothing new goes in the part of today that is over (`planner.plan_week`). ``previous``
     overrides where the week is kept stable around, and ``afresh`` keeps it around nothing (`planner.plan_week`)."""
     with _solving:
-        schedule = plan(store, week, today, open_through=open_through, now=now, previous=previous, afresh=afresh)
+        schedule = plan(
+            store,
+            week,
+            today,
+            open_through=open_through,
+            now=now,
+            previous=previous,
+            hold=hold,
+            afresh=afresh,
+            steady=steady,
+        )
         store.save_schedule(schedule)
     return schedule
 
@@ -385,6 +398,11 @@ def solve_week(
 # (`after_settings_change`) and a week edit or sync re-solving the same week never overwrite each other with a solve
 # made from older edits. Each solve reads the settings and edits as they are when it starts.
 _solving = threading.RLock()
+
+
+# What moving a session costs in a steady re-plan: above the small preferences (indoors, a third session, strength on
+# an easy day), below tired legs and a hard session on a hard activity's day, which a new event can bring.
+STEADY = 5
 
 
 def plan(
@@ -400,12 +418,19 @@ def plan(
     movable: set[str] | None = None,
     stay: bool = False,
     previous: dict[str, tuple[int, str]] | None = None,
+    hold: dict[str, Pin] | None = None,
     afresh: bool = False,
+    steady: bool = False,
 ) -> Schedule:
     """The week solved from its stored state, without storing it. A draft week passes its own ``edits`` and the
     sessions the athlete put somewhere (``pinned``). ``now`` closes the part of today that is over. ``movable`` and
-    ``stay`` are the evening re-plan's (`weather_replan`), with the solve it starts from as ``last_solve``."""
+    ``stay`` are the evening re-plan's (`weather_replan`), with the solve it starts from as ``last_solve``.
+    ``steady`` moves a session
+    only when a rule needs it or it saves more than `STEADY`: a change in the athlete's calendar (`calendar_sync`)."""
     settings = store.settings()
+    if steady:
+        penalties_ = settings.penalties.model_copy(update={"moved": max(settings.penalties.moved, STEADY)})
+        settings = settings.model_copy(update={"penalties": penalties_})
     last_solve = last_solve or store.schedule(week.start)
     weather = hour_weather(settings, current_forecast(store, settings, now), week.start, today)
     return plan_week(
@@ -428,6 +453,7 @@ def plan(
         stay=stay,
         no_hard_days=recover,
         previous=previous,
+        hold=hold,
         afresh=afresh,
         leg_sets=leg_sets_done(store, week.start - timedelta(days=1), min(today, week.start + timedelta(days=6))),
     )
@@ -680,11 +706,16 @@ def _undo_reset(store: Store, week: Week, c: Choice, today: date, now: datetime 
     edits.changes.extend(since)
     store.save_edits(week.start, edits)
     first_open = max(0, (today - week.start).days)
-    places = {k.session: (k.weekday, k.window) for k in c.placed_before if k.weekday >= first_open}
-    schedule = after_week_edit(store, week, today, now, previous=places)
+    places = {k.session: k.pin for k in c.placed_before if k.weekday >= first_open}
+    schedule = after_week_edit(store, week, today, now, previous=places_of(places), hold=places)
     if c.draft is not None:
         store.save_draft(week.start, c.draft, None, None)
     return schedule
+
+
+def places_of(pins: dict[str, Pin]) -> dict[str, tuple[int, str]]:
+    """The day and window of each place an Undo puts sessions back at, to keep the week stable around."""
+    return {sid: pin.place for sid, pin in pins.items()}
 
 
 def after_week_edit(
@@ -693,17 +724,19 @@ def after_week_edit(
     today: date,
     now: datetime | None = None,
     previous: dict[str, tuple[int, str]] | None = None,
+    hold: dict[str, Pin] | None = None,
     afresh: bool = False,
 ) -> Schedule:
     """Re-solve the edited week, then the next one, whose Monday depends on this Sunday. ``previous`` overrides
-    where the week is kept stable around (Undo of days away: where sessions were before the trip); ``afresh`` keeps
-    it around nothing (Reset this week).
+    where the week is kept stable around (Undo of days away: where sessions were before the trip) and ``hold`` puts
+    them back at those exact places whenever they can (`planner.plan_week`); ``afresh`` keeps it around nothing (Reset
+    this week).
 
     A past week that was never planned keeps its edits but is not solved.
     """
     if is_past(week, today) and store.schedule(week.start) is None:
         return unplanned(week)
-    schedule = solve_week(store, week, today, now=now, previous=previous, afresh=afresh)
+    schedule = solve_week(store, week, today, now=now, previous=previous, hold=hold, afresh=afresh)
     following = week_for(store.settings(), week.start + timedelta(days=7))
     if following is not None and store.schedule(following.start) is not None:
         solve_week(store, following, today, now=now)
@@ -982,8 +1015,12 @@ def _change_breaks(
                     edits_were[w.start] = edits.model_copy(deep=True)
                     edits.paused = [p for p in edits.paused if p.break_id != undone.id]
                     store.save_edits(w.start, edits)
-                    # The re-plan starts from the week as it was, with the days since then as they went.
-                    store.save_schedule(_schedule_from_json(json.dumps(was.week)))
+                    # The re-plan starts from the week as it was, with the days since then as they went. An event from
+                    # the athlete's calendar that they hid in the meantime stays out of it.
+                    hidden = {i.key for i in edits.calendar_hidden} - {f.calendar for f in schedule.fixed}
+                    before = _schedule_from_json(json.dumps(was.week))
+                    fixed = [f for f in before.fixed if f.calendar not in hidden]
+                    store.save_schedule(replace(before, fixed=fixed))
                     if was.draft is not None and not is_past(w, today):
                         drafts_were[w.start] = store.draft(w.start)
                         store.save_draft(w.start, was.draft, None, None)
@@ -1397,7 +1434,7 @@ def skip_while_easing(
         (
             f
             for f in not_easy_ahead(store, week, today, now)
-            if (f.activity, f.day, format_clock(f.start)) == (activity, weekday, start)
+            if not f.calendar and (f.activity, f.day, format_clock(f.start)) == (activity, weekday, start)
         ),
         None,
     )
