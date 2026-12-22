@@ -72,7 +72,8 @@ def test_an_unknown_activity_is_refused(client):
 
 def test_blocking_time(client):
     r = client.post("/week/2027-01-11/blocked/add", data={"weekday": "6", "start": "7:00", "end": "9:30"})
-    assert r.status_code == 200 and "Sun 7:00–9:30 · blocked time" in r.text and "Busy until 9:30" in r.text
+    assert r.status_code == 200 and "Sun 7:00–9:30 · blocked time" in r.text
+    assert 'Busy<br><span class="num">7:00–9:30</span>' in r.text
     store = client.app.state.store
     schedule = store.schedule(date(2027, 1, 11))
     blocked = next(f for f in schedule.fixed if f.day == 6)
@@ -598,7 +599,8 @@ def test_a_days_windows_change_for_one_week_with_undo(client):
     assert r.status_code == 200
     assert "You changed Thursday&#39;s windows for this week: no morning window, midday 12:30–13:00." in r.text
     assert "Thursday&#39;s windows" in r.text and "No morning window, midday 12:30–13:00" in r.text
-    assert "12:30–13:00 · this week" in r.text
+    assert re.search(r'class="col[^"]*" data-day="3">\s*<div class="win" style="--at: 750; --len: 30"></div>', r.text)
+    assert "No morning window this Thursday" in r.text
     edits = store.edits(date(2027, 1, 11))
     assert [w.name for w in edits.windows[3]] == ["Midday", "Evening"]
     assert store.settings().windows(3) == usual  # the usual routine stays as it is

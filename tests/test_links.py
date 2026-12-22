@@ -236,7 +236,7 @@ def test_link_and_unlink_from_the_session(tmp_path):
         assert "Linked by you" in linked and "You linked" in linked and "Unlink</button>" in linked
         assert ">Sport</td>" in linked  # another sport: no pace or distance against the plan's
         week_html = c.get(f"/week/{monday.isoformat()}").text
-        assert "Linked</span>" in week_html and "link=test%3Ainstead" not in week_html
+        assert "Linked by you" in week_html and "link=test%3Ainstead" not in week_html
         # An activity from another week, or none, is refused.
         assert c.post(f"{page}/link", data={"activity": "test:nothing"}).status_code == 400
         r = c.post(f"{page}/unlink", data={"back": page}, follow_redirects=False)
@@ -279,7 +279,7 @@ def test_link_from_an_activity_on_the_week_and_today(tmp_path):
         assert r.headers["location"] == "/today"
         assert "Done but not planned" not in c.get("/today").text
         week_html = c.get(week_url).text
-        assert "Linked</span>" in week_html and "Unlink activity" in week_html
+        assert "Linked by you" in week_html and "Unlink activity" in week_html
         # Unlink from the week card's menu.
         unlink = f"/session/{monday.isoformat()}/{p.session.id}/unlink"
         r = c.post(unlink, data={"back": "week"}, follow_redirects=False)

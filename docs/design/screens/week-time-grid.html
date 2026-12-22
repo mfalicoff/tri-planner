@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week by the hour (draft) · Tri Planner design</title>
+<!-- DRAFT, awaiting the owner's approval and not built. The Week page's desktop grid drawn by the hour, in 15-minute steps. The approved grid is week.html. See docs/design/README.md, The Week page by the hour. -->
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  .i-commute { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='18' height='13' rx='2'/%3E%3Cpath d='M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18'/%3E%3C/svg%3E"); }
+  .i-home { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5'/%3E%3C/svg%3E"); }
+  .i-away { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='6' width='12' height='13' rx='2'/%3E%3Cpath d='M10 6V3h4v3M10 10v5M14 10v5'/%3E%3Ccircle cx='9' cy='21' r='1'/%3E%3Ccircle cx='15' cy='21' r='1'/%3E%3C/svg%3E"); }
+  .i-ask { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01'/%3E%3C/svg%3E"); }
+  .i-move { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'/%3E%3C/svg%3E"); }
+  .i-more { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='5' cy='12' r='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Ccircle cx='19' cy='12' r='2'/%3E%3C/svg%3E"); }
+  .i-grip { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='9' cy='6' r='1.6'/%3E%3Ccircle cx='15' cy='6' r='1.6'/%3E%3Ccircle cx='9' cy='12' r='1.6'/%3E%3Ccircle cx='15' cy='12' r='1.6'/%3E%3Ccircle cx='9' cy='18' r='1.6'/%3E%3Ccircle cx='15' cy='18' r='1.6'/%3E%3C/svg%3E"); }
+  .i-arrow { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E"); }
+  .i-swap { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E"); }
+  .tabs { grid-template-columns: repeat(5, 1fr); }
+  .week-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s4); }
+  .pager { display: flex; gap: var(--s2); }
+  .ask-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s4); padding: var(--s3) var(--s4); border-radius: 14px; background: color-mix(in srgb, var(--warn-soft) 60%, var(--surface)); color: var(--ink); text-decoration: none; }
+  .ask-row > .i { color: var(--warn); } .ask-row .body { flex: 1; font-size: var(--text-sm); } .ask-row strong { display: block; font-size: var(--text-md); }
+  .done-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); margin-bottom: var(--s4); padding: var(--s3) var(--s4); font-size: var(--text-sm); }
+  .hours { font-size: var(--text-lg); font-weight: 700; }
+  .legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin-top: var(--s3); font-size: var(--text-xs); color: var(--muted); --icon: 14px; }
+  .legend > span { display: inline-flex; align-items: center; gap: 4px; } .legend .status { font-size: var(--text-xs); --icon: 14px; } .legend .k .i { color: var(--accent-ink); } .legend .a .i { color: var(--warn); }
+  .draft { border: 2px dashed var(--line-strong); border-radius: var(--radius-lg); padding: var(--s4); }
+  .draft-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s3); }
+  .draft-head h2 { display: flex; align-items: center; gap: var(--s2); } .draft-actions { display: flex; gap: var(--s2); }
+  .draft .banner { margin-bottom: var(--s3); }
+  .compare { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); margin-bottom: var(--s3); font-size: var(--text-sm); }
+
+  /* The time grid: an hour axis and seven days. 72 px an hour, so a 30-minute session has two lines and 15 minutes is 18 px. */
+  .tg { --min: 1.2px; }
+  .tg-row { display: grid; grid-template-columns: 56px repeat(7, minmax(0, 1fr)); column-gap: 4px; }
+  /* The days stay in view while the hours scroll under them. */
+  .tg-head { position: sticky; top: 64px; z-index: 8; background: var(--bg); padding-bottom: 6px; }
+  .dh { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: var(--radius); line-height: 1.35; text-align: center; }
+  .dh .d { color: var(--muted); font-size: var(--text-sm); }
+  .dh.today { background: var(--accent-soft); } .dh.today b, .dh.today .d { color: var(--accent-ink); }
+  .dh .wx { display: inline-flex; align-items: center; gap: 4px; min-height: 18px; font-size: var(--text-xs); color: var(--muted); white-space: nowrap; --icon: 15px; }
+  .wx .bad { color: var(--warn); }
+  .away-tag { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent-ink); font-weight: 650; --icon: 12px; }
+  /* While dragging, a day's third line is whether it can take the session. */
+  .verdict { font-weight: 650; } .dh .verdict.ok { color: var(--accent-ink); }
+  .fold { height: 28px; margin: 0; }
+  .axis .h[style="--at: 300"], .axis .h[style="--at: 960"] { transform: none; }
+  .axis .h[style="--at: 1260"] { transform: translateY(-100%); }
+
+  /* Commute legs: at their own times, outside the windows */
+  .ev.leg { outline: 1px dashed var(--c); outline-offset: -1px; }
+  .part { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; font-weight: 650; color: var(--ink); }
+  .transit { z-index: 1; margin: 1px 3px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 0.6875rem; line-height: 1; color: var(--muted); --icon: 12px; }
+  /* A tablet's columns are 100 to 140 px: the icons stay, their words are for screen readers, and a badge is its icon. */
+  @media (max-width: 1199px) {
+    .tg .ev .x { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .tg .ev .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tg .ev .badge { width: 22px; padding: 0; justify-content: center; overflow: hidden; font-size: 0; gap: 0; --icon: 13px; }
+  }
+
+  /* Time to height: everything placed on a day has its start (--at) and length (--len) in minutes after midnight. */
+  .band { --h: calc((var(--to) - var(--from)) * var(--min)); position: relative; height: var(--h); }
+  .axis, .col { position: relative; height: var(--h); }
+  .axis > *, .col > * { position: absolute; top: calc((var(--at) - var(--from)) * var(--min)); }
+  .col > * { left: 0; right: 0; height: calc(var(--len) * var(--min)); }
+  /* Outside the training windows the day is the well's grey; a window is a white stretch of it. Hours are lines. */
+  .col { background: var(--surface-2); }
+  .col::after { content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0; height: auto; pointer-events: none;
+    background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px calc(60 * var(--min))); }
+  .win { background: var(--surface); border: 1px solid var(--line-strong); border-left: 0; border-right: 0; }
+  .axis .h, .axis .sun, .axis .flag { right: 8px; transform: translateY(-50%); font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1; }
+  .axis .sun { left: -14px; right: auto; display: inline-flex; color: var(--warn); --icon: 13px; }
+  .axis .flag { right: 4px; z-index: 6; padding: 4px 6px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-weight: 650; }
+  .fold { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; font: inherit; font-size: var(--text-xs); color: var(--muted); border: 0; cursor: pointer; --icon: 14px;
+    background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 8%, transparent) 6px 12px); }
+
+  /* A session: as tall as it is long, tinted in its sport with the sport's bar and icon. What it shows depends on its length. */
+  .ev { z-index: 1; margin: 1px 3px; height: calc(var(--len) * var(--min) - 2px) !important; display: flex; flex-direction: column; overflow: hidden; padding: 3px 5px 0 12px;
+    border-radius: 7px; background: color-mix(in srgb, var(--c) 13%, var(--surface)); color: var(--ink); text-decoration: none; font-size: var(--text-xs); line-height: 15px; --icon: 13px; }
+  .ev::before { content: ""; position: absolute; left: 4px; top: 4px; bottom: 4px; width: 3px; border-radius: 2px; background: var(--c); }
+  .ev .w { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+  .ev .w > .i:first-child { color: var(--c-ink); }
+  .ev .time { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .ev .t { font-weight: 650; font-size: 0.8125rem; line-height: 16px; min-width: 0; }
+  .ev > .t { flex: none; }
+  .t15 .t, .t30 .t, .t45 .t { font-size: 0.75rem; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev .marks { display: inline-flex; gap: 3px; margin-left: auto; }
+  .ev .w > .status { margin-left: auto; }
+  .ev .w > .status + .marks { margin-left: 0; }
+  .ev .status { font-size: var(--text-xs); --icon: 13px; }
+  .ev .m { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--muted); }
+  .ev .m > span { display: inline-flex; align-items: center; gap: 3px; }
+  .ev .b { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+  .ev .badge { height: 18px; padding: 0 6px; font-size: 0.6875rem; --icon: 11px; }
+  .ev .sent, .ev .key { color: var(--accent-ink); }
+  .ev .failed { color: var(--bad); }
+  .ev .ask { color: var(--warn); }
+  .ev .mark { display: flex; align-items: flex-start; gap: 3px; }
+  .ev .mark .i { flex: none; margin-top: 1px; }
+  .ev .mark b { font-weight: 650; }
+  .mark.placed { color: var(--ink); } .mark.moved { color: var(--accent-ink); } .mark.not-kept { color: var(--warn); }
+  .ev .from { color: var(--muted); }
+  .t15 { padding-top: 0; justify-content: center; }
+  .t30 { padding-top: 2px; }
+  .t45 { padding-top: 2px; }
+  .ev.is-done { background: color-mix(in srgb, var(--good) 8%, var(--surface)); }
+  .ev.is-missed { background: transparent; border: 1px dashed var(--line-strong); }
+  .ev.is-missed .t { text-decoration: line-through; text-decoration-color: var(--muted); }
+  /* Partly done: the bar is solid for what was done and light for the rest. */
+  .ev.is-partial::before { background: linear-gradient(var(--c) calc(var(--done) / var(--len) * 100%), color-mix(in srgb, var(--c) 30%, var(--surface)) 0); }
+  .ev.is-asked { box-shadow: inset 0 0 0 2px var(--warn); }
+  .ev.is-placed { box-shadow: inset 0 0 0 2px var(--ink); }
+  .ev.is-moved { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+  .ev.is-not-kept { outline: 2px dashed var(--warn); outline-offset: -2px; }
+
+  /* Blocked time, a free window, a day without one */
+  .busy { z-index: 1; margin: 0 3px; display: flex; gap: 5px; align-items: flex-start; padding: 6px; border-radius: 7px; border: 1px dashed var(--line-strong); font-size: var(--text-xs); line-height: 15px; color: var(--muted); --icon: 14px;
+    background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, color-mix(in srgb, var(--muted) 14%, var(--surface-2)) 6px 12px); }
+  .busy span { background: var(--surface-2); border-radius: 4px; padding: 0 3px; }
+  .busy span span { padding: 0; }
+  .none { z-index: 1; display: grid; place-items: center; text-align: center; padding: 0 8px; font-size: var(--text-xs); color: var(--muted); }
+  .none.top { place-items: start center; padding-top: 8px; }
+  /* Now: a line across today */
+  .now { z-index: 3; height: 2px !important; background: var(--accent); }
+  .now::before { content: ""; position: absolute; left: -4px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+
+  /* While dragging: where it can start and end is open and outlined, the rest hatched; quarter hours show where it can go. */
+  .range.can { background: repeating-linear-gradient(color-mix(in srgb, var(--accent) 22%, transparent) 0 1px, transparent 1px calc(15 * var(--min))); outline: 2px dashed color-mix(in srgb, var(--accent) 55%, var(--line)); outline-offset: -2px; }
+  .range.can.on { background-color: color-mix(in srgb, var(--accent) 8%, transparent); outline: 2px solid var(--accent); }
+  .range.no { background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, color-mix(in srgb, var(--muted) 12%, var(--surface-2)) 6px 12px); }
+  .range .wl { position: absolute; left: 6px; top: 6px; display: inline-flex; align-items: center; gap: 4px; padding: 1px 5px; border-radius: 5px; background: var(--surface-2); font-size: var(--text-xs); font-weight: 600; color: var(--muted); --icon: 13px; }
+  .dragging:has(.is-refused) .flag { background: var(--bad); color: var(--surface); }
+  .dark { background: rgb(8 10 14 / 14%); }
+  @media (prefers-color-scheme: dark) { .dark { background: rgb(0 0 0 / 50%); } }
+  .dragging .ev:not(.is-lifted):not(.is-source) { opacity: 0.55; }
+  .ev.is-source { background: var(--surface); border: 1px dashed var(--line-strong); color: var(--muted); }
+  .ev.is-source > * { opacity: 0.75; }
+  .ev.is-lifted { z-index: 7; overflow: visible; background: color-mix(in srgb, var(--c) 18%, var(--surface)); box-shadow: 0 0 0 2px var(--accent), var(--shadow-float); cursor: grabbing; }
+  .ev.is-lifted .time { color: var(--accent-ink); }
+  .ev.is-lifted.is-refused { box-shadow: 0 0 0 2px var(--bad), var(--shadow-float); }
+  .ev.is-refused .time { color: var(--bad); }
+  .says { position: absolute; left: 0; bottom: calc(100% + 8px); width: 100%; padding: 6px 9px; border-radius: 9px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); border: 1px solid var(--card-border); font-size: var(--text-xs); line-height: 1.35; white-space: normal; }
+  .says.below { bottom: auto; top: calc(100% + 8px); }
+  .says b { display: flex; align-items: center; gap: 4px; color: var(--bad); --icon: 14px; }
+
+  /* The draft: where a session is this week, in outline, when nothing took its place; where a move couldn't stay */
+  .ghost, .dropped-here { z-index: 1; margin: 1px 3px; padding: 5px 7px; border-radius: 7px; border: 1px dashed var(--line-strong); font-size: var(--text-xs); line-height: 15px; color: var(--muted); }
+  .dropped-here { display: flex; gap: 5px; border: 1px dashed var(--warn); background: var(--warn-soft); color: var(--warn); --icon: 14px; }
+  .dropped-here .i { flex: none; margin-top: 1px; }
+  .swatch { display: inline-block; width: 18px; height: 12px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
+  .swatch.placed { border: 2px solid var(--ink); } .swatch.moved { border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+  .swatch.not-kept { border: 2px dashed var(--warn); } .swatch.ghost { padding: 0; margin: 0 4px 0 0; } .swatch.window { background: var(--surface); border: 1px solid var(--line-strong); }
+</style>
+</head>
+<body>
+
+<!-- ============ This week by the hour: windows, sessions as long as they take, blocked time, what is done, now ============ -->
+<section class="state" data-state="default" data-widths="desktop" data-title="This week by the hour: windows, sessions as long as they take, blocked time, what is done, now">
+<div class="app">
+<header class="topbar"><a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a><a class="icon-button" href="settings.html"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a></header>
+<nav class="tabs" aria-label="Main"><a class="tab" href="today.html"><i class="i i-today" aria-hidden="true"></i>Today</a><a class="tab" href="#" aria-current="page"><i class="i i-week" aria-hidden="true"></i>Week</a><a class="tab" href="season.html"><i class="i i-season" aria-hidden="true"></i>Season</a><a class="tab" href="nutrition.html"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a><a class="tab" href="health.html"><i class="i i-heart" aria-hidden="true"></i>Health</a></nav>
+<main class="page">
+<section class="week-head"><div><h1>Week 13 · Base</h1><p class="muted">February 22–28 · 11.0 h planned of 11 h</p></div><div class="pager"><a class="btn btn-sm" href="#"><i class="i i-chevron-left" aria-hidden="true"></i>Week 12</a><a class="btn btn-sm" href="#" aria-current="page">This week</a><a class="btn btn-sm" href="#">Week 14<i class="i i-chevron-right" aria-hidden="true"></i></a><a class="btn btn-sm" href="#" aria-label="Menu for week 13"><i class="i i-more" aria-hidden="true"></i></a></div></section>
+<a class="ask-row" href="#"><i class="i i-ask" aria-hidden="true"></i><span class="body"><strong>2 decisions are yours</strong>Keep, move or skip each, or accept all as planned.</span><span class="btn btn-sm">Review</span></a>
+<div class="card done-summary"><span><span class="hours num">1.8</span> <span class="muted">of 11.0 h done</span></span><span class="muted">Planned</span><span class="sport s-swim"><span class="sport-dot"></span>Swim 2 h 40</span><span class="sport s-bike"><span class="sport-dot"></span>Bike 5 h 20</span><span class="sport s-run"><span class="sport-dot"></span>Run 3 h</span><span class="sport s-strength"><span class="sport-dot"></span>Strength 3 h, not counted</span></div>
+<div class="tg" role="group" aria-label="Week 13 by the hour">
+<div class="tg-row tg-head"><span></span>
+<div class="dh"><b>Mon</b><span class="d">Feb 22</span><span class="wx"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></div>
+<div class="dh today"><b>Tue · Today</b><span class="d">Feb 23</span><span class="wx"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></div>
+<div class="dh"><b>Wed</b><span class="d">Feb 24</span><span class="wx"><i class="i i-cloud" aria-hidden="true"></i>−2°</span></div>
+<div class="dh"><b>Thu</b><span class="d">Feb 25</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−5°</span></div>
+<div class="dh"><b>Fri</b><span class="d">Feb 26</span><span class="wx"><i class="i i-rain bad" aria-hidden="true"></i>0° freezing rain</span></div>
+<div class="dh"><b>Sat</b><span class="d">Feb 27</span><span class="wx"><i class="i i-snow" aria-hidden="true"></i>−3°</span></div>
+<div class="dh"><b>Sun</b><span class="d">Feb 28</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−6°</span></div>
+</div>
+<div class="tg-row band" style="--from: 300; --to: 720">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 300">5:00</span><span class="h" style="--at: 360">6:00</span><span class="h" style="--at: 420">7:00</span><span class="h" style="--at: 480">8:00</span><span class="h" style="--at: 540">9:00</span><span class="h" style="--at: 600">10:00</span><span class="h" style="--at: 660">11:00</span><span class="sun" style="--at: 425" title="Sunrise 7:05"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">7:05</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-swim t45 is-missed" href="#" style="--at: 360; --len: 45"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i><span class="x">Missed</span></span></span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-run t75 is-done" href="#" style="--at: 345; --len: 75"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">5:45</span></span><span class="t">Long run</span><span class="m"><span>75 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span><span class="m"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span class="x">Done · </span>75 min</span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><div class="now" style="--at: 450"><span class="sr-only">Now, 7:30</span></div></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-swim t45" href="#" style="--at: 360; --len: 55"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Endurance swim</span><span class="m"><span>55 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a><a class="ev s-run t30" href="#" style="--at: 435; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-run t45" href="#" style="--at: 435; --len: 45"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Tempo or hills</span><span class="m"><span>45 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 75"></div>
+    <a class="ev s-swim t60 is-asked" href="#" style="--at: 360; --len: 60"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="Your call"><i class="i i-ask ask" aria-hidden="true"></i><span class="sr-only">Your call</span></span></span></span><span class="t">Threshold intervals (CSS)</span><span class="m"><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span><span class="failed"><i class="i i-watch" aria-hidden="true"></i>Failed</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <a class="ev s-run t30" href="#" style="--at: 420; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:00</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a><a class="ev s-bike t75" href="#" style="--at: 465; --len: 160"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:45</span></span><span class="t">Long ride</span><span class="m"><span>2 h 40</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <a class="ev s-bike t75" href="#" style="--at: 420; --len: 80"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:00</span></span><span class="t">Sweet-spot intervals</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><a class="ev s-strength t60" href="#" style="--at: 510; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">8:30</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a></div>
+</div>
+<button class="fold" type="button"><i class="i i-chevron-down" aria-hidden="true"></i>12:00–16:00 · nothing here this week<span class="sr-only">. Show these hours</span></button>
+<div class="tg-row band" style="--from: 960; --to: 1260">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 960">16:00</span><span class="h" style="--at: 1020">17:00</span><span class="h" style="--at: 1080">18:00</span><span class="h" style="--at: 1140">19:00</span><span class="h" style="--at: 1200">20:00</span><span class="h" style="--at: 1260">21:00</span><span class="sun" style="--at: 1077" title="Sunset 17:57"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">17:57</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <a class="ev s-bike t75 is-partial" href="#" style="--at: 1050; --len: 80; --done: 35"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">17:30</span></span><span class="t">Endurance ride</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span></span><span class="m"><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i><span class="x">Partly · </span>35 min</span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <a class="ev s-strength t60 is-asked" href="#" style="--at: 1050; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">17:30</span><span class="status status-next">Next</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span><span class="b"><span class="badge badge-warn"><i class="i i-ask" aria-hidden="true"></i>Your call</span></span></a><a class="ev s-other t75" href="#" style="--at: 1170; --len: 90"><span class="w"><i class="i i-other" aria-hidden="true"></i><span class="time">19:30–21:00</span></span><span class="t">Hockey game</span><span class="m"><span>90 min</span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="none " style="--at: 1050; --len: 210">Free</div></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="busy" style="--at: 1050; --len: 90"><i class="i i-blocked" aria-hidden="true"></i><span>Busy<br><span class="num">17:30–19:00</span></span></div><a class="ev s-strength t60" href="#" style="--at: 1155; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">19:15</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a></div>
+<div class="col">
+    
+    <div class="none out" style="--at: 1050; --len: 210">No evening window on Fridays</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="none " style="--at: 960; --len: 240">Free</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="none " style="--at: 960; --len: 240">Free</div></div>
+</div>
+</div>
+<div class="legend"><span><i class="i i-hard" aria-hidden="true"></i>hard</span><span class="k"><i class="i i-key" aria-hidden="true"></i>key, matters most</span><span class="a"><i class="i i-ask" aria-hidden="true"></i>your call</span><span class="k"><i class="i i-watch" aria-hidden="true"></i>on the watch</span><span><i class="i i-pool" aria-hidden="true"></i>pool</span><span><i class="i i-indoor" aria-hidden="true"></i>indoors</span><span><i class="i i-outdoor" aria-hidden="true"></i>outdoors</span><span class="status status-done"><i class="i i-check" aria-hidden="true"></i>done</span><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i>partly done</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i>missed</span><span><span class="swatch window"></span>your training windows</span><span><i class="i i-sun" aria-hidden="true"></i>sunrise and sunset</span></div>
+</main>
+</div>
+</section>
+
+<!-- ============ Dragging a session: the block snaps to 15 minutes with its time on it, each day says whether it can go there ============ -->
+<section class="state" data-state="drag" data-widths="desktop" data-title="Dragging a session: the block snaps to 15 minutes with its time on it, each day says whether it can go there">
+<div class="app">
+<header class="topbar"><a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a><a class="icon-button" href="settings.html"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a></header>
+<nav class="tabs" aria-label="Main"><a class="tab" href="today.html"><i class="i i-today" aria-hidden="true"></i>Today</a><a class="tab" href="#" aria-current="page"><i class="i i-week" aria-hidden="true"></i>Week</a><a class="tab" href="season.html"><i class="i i-season" aria-hidden="true"></i>Season</a><a class="tab" href="nutrition.html"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a><a class="tab" href="health.html"><i class="i i-heart" aria-hidden="true"></i>Health</a></nav>
+<main class="page">
+<section class="week-head"><div><h1>Week 13 · Base</h1><p class="muted">February 22–28 · 11.0 h planned of 11 h</p></div><div class="pager"><a class="btn btn-sm" href="#"><i class="i i-chevron-left" aria-hidden="true"></i>Week 12</a><a class="btn btn-sm" href="#" aria-current="page">This week</a><a class="btn btn-sm" href="#">Week 14<i class="i i-chevron-right" aria-hidden="true"></i></a><a class="btn btn-sm" href="#" aria-label="Menu for week 13"><i class="i i-more" aria-hidden="true"></i></a></div></section>
+<div class="card done-summary"><span><span class="hours num">1.8</span> <span class="muted">of 11.0 h done</span></span><span class="muted">Planned</span><span class="sport s-swim"><span class="sport-dot"></span>Swim 2 h 40</span><span class="sport s-bike"><span class="sport-dot"></span>Bike 5 h 20</span><span class="sport s-run"><span class="sport-dot"></span>Run 3 h</span><span class="sport s-strength"><span class="sport-dot"></span>Strength 3 h, not counted</span></div>
+<div class="tg dragging" role="group" aria-label="Week 13 by the hour">
+<div class="tg-row tg-head"><span></span>
+<div class="dh"><b>Mon</b><span class="d">Feb 22</span><span class="wx verdict no"><i class="i i-blocked" aria-hidden="true"></i>Past</span></div>
+<div class="dh today"><b>Tue · Today</b><span class="d">Feb 23</span><span class="wx verdict no"><i class="i i-blocked" aria-hidden="true"></i>Has strength</span></div>
+<div class="dh"><b>Wed</b><span class="d">Feb 24</span><span class="wx verdict ok"><i class="i i-check" aria-hidden="true"></i>Can go</span></div>
+<div class="dh"><b>Thu</b><span class="d">Feb 25</span><span class="wx verdict ok"><i class="i i-check" aria-hidden="true"></i>Can go</span></div>
+<div class="dh"><b>Fri</b><span class="d">Feb 26</span><span class="wx verdict no"><i class="i i-blocked" aria-hidden="true"></i>No room, 60 min</span></div>
+<div class="dh"><b>Sat</b><span class="d">Feb 27</span><span class="wx verdict ok"><i class="i i-check" aria-hidden="true"></i>Can go</span></div>
+<div class="dh"><b>Sun</b><span class="d">Feb 28</span><span class="wx verdict no"><i class="i i-blocked" aria-hidden="true"></i>Has strength</span></div>
+</div>
+<div class="tg-row band" style="--from: 300; --to: 720">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 300">5:00</span><span class="h" style="--at: 360">6:00</span><span class="h" style="--at: 420">7:00</span><span class="h" style="--at: 480">8:00</span><span class="h" style="--at: 540">9:00</span><span class="h" style="--at: 600">10:00</span><span class="h" style="--at: 660">11:00</span><span class="sun" style="--at: 425" title="Sunrise 7:05"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">7:05</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="range no" style="--at: 345; --len: 165"></div><a class="ev s-swim t45 is-missed" href="#" style="--at: 360; --len: 45"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i><span class="x">Missed</span></span></span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="range no" style="--at: 345; --len: 165"></div><a class="ev s-run t75 is-done" href="#" style="--at: 345; --len: 75"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">5:45</span></span><span class="t">Long run</span><span class="m"><span>75 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span><span class="m"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span class="x">Done · </span>75 min</span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><div class="now" style="--at: 450"><span class="sr-only">Now, 7:30</span></div></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="range no" style="--at: 345; --len: 165"></div><a class="ev s-swim t45" href="#" style="--at: 360; --len: 55"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Endurance swim</span><span class="m"><span>55 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a><a class="ev s-run t30" href="#" style="--at: 435; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="range can" style="--at: 345; --len: 165"></div><a class="ev s-run t45" href="#" style="--at: 435; --len: 45"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Tempo or hills</span><span class="m"><span>45 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 75"></div>
+    <div class="range no" style="--at: 345; --len: 75"></div><a class="ev s-swim t60" href="#" style="--at: 360; --len: 60"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span></span></span><span class="t">Threshold intervals (CSS)</span><span class="m"><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span><span class="failed"><i class="i i-watch" aria-hidden="true"></i>Failed</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <div class="range can" style="--at: 420; --len: 300"></div><a class="ev s-run t30" href="#" style="--at: 420; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:00</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a><a class="ev s-bike t75" href="#" style="--at: 465; --len: 160"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:45</span></span><span class="t">Long ride</span><span class="m"><span>2 h 40</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <div class="range no" style="--at: 420; --len: 300"></div><a class="ev s-bike t75" href="#" style="--at: 420; --len: 80"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:00</span></span><span class="t">Sweet-spot intervals</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><a class="ev s-strength t60" href="#" style="--at: 510; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">8:30</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a></div>
+</div>
+<button class="fold" type="button"><i class="i i-chevron-down" aria-hidden="true"></i>12:00–16:00 · nothing here this week<span class="sr-only">. Show these hours</span></button>
+<div class="tg-row band" style="--from: 960; --to: 1260">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 960">16:00</span><span class="h" style="--at: 1020">17:00</span><span class="h" style="--at: 1080">18:00</span><span class="h" style="--at: 1140">19:00</span><span class="h" style="--at: 1200">20:00</span><span class="h" style="--at: 1260">21:00</span><span class="sun" style="--at: 1077" title="Sunset 17:57"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">17:57</span></span><span class="flag" style="--at: 1170">19:30</span></div>
+<div class="col past">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="range no" style="--at: 1050; --len: 210"></div><a class="ev s-bike t75 is-partial" href="#" style="--at: 1050; --len: 80; --done: 35"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">17:30</span></span><span class="t">Endurance ride</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span></span><span class="m"><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i><span class="x">Partly · </span>35 min</span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="range no" style="--at: 1050; --len: 210"></div><a class="ev s-strength t60" href="#" style="--at: 1050; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">17:30</span><span class="status status-next">Next</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a><a class="ev s-other t75" href="#" style="--at: 1170; --len: 90"><span class="w"><i class="i i-other" aria-hidden="true"></i><span class="time">19:30–21:00</span></span><span class="t">Hockey game</span><span class="m"><span>90 min</span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="range can on" style="--at: 1050; --len: 210"></div><a class="ev s-strength t60 is-lifted" href="#" style="--at: 1170; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">19:30–20:30</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span><span class="says">Tuesday's strength would move: it doesn't go on the day next to strength that works the same muscles</span></a></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="busy" style="--at: 1050; --len: 90"><i class="i i-blocked" aria-hidden="true"></i><span>Busy<br><span class="num">17:30–19:00</span></span></div><div class="range can" style="--at: 1140; --len: 120"></div><a class="ev s-strength t60 is-source" href="#" style="--at: 1155; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">19:15</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a></div>
+<div class="col">
+    
+    <div class="none out" style="--at: 1050; --len: 210">No evening window on Fridays</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="range can" style="--at: 960; --len: 240"></div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="range no" style="--at: 960; --len: 240"></div></div>
+</div>
+</div>
+<div class="legend"><span><i class="i i-hard" aria-hidden="true"></i>hard</span><span class="k"><i class="i i-key" aria-hidden="true"></i>key, matters most</span><span class="a"><i class="i i-ask" aria-hidden="true"></i>your call</span><span class="k"><i class="i i-watch" aria-hidden="true"></i>on the watch</span><span><i class="i i-pool" aria-hidden="true"></i>pool</span><span><i class="i i-indoor" aria-hidden="true"></i>indoors</span><span><i class="i i-outdoor" aria-hidden="true"></i>outdoors</span><span class="status status-done"><i class="i i-check" aria-hidden="true"></i>done</span><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i>partly done</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i>missed</span><span><span class="swatch window"></span>your training windows</span><span><i class="i i-sun" aria-hidden="true"></i>sunrise and sunset</span></div>
+</main>
+</div>
+</section>
+
+<!-- ============ Dragging an outdoor session: the dark hours are shaded, and a time after sunset says it goes indoors ============ -->
+<section class="state" data-state="drag-outdoors" data-widths="desktop" data-title="Dragging an outdoor session: the dark hours are shaded, and a time after sunset says it goes indoors">
+<div class="app">
+<header class="topbar"><a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a><a class="icon-button" href="settings.html"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a></header>
+<nav class="tabs" aria-label="Main"><a class="tab" href="today.html"><i class="i i-today" aria-hidden="true"></i>Today</a><a class="tab" href="#" aria-current="page"><i class="i i-week" aria-hidden="true"></i>Week</a><a class="tab" href="season.html"><i class="i i-season" aria-hidden="true"></i>Season</a><a class="tab" href="nutrition.html"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a><a class="tab" href="health.html"><i class="i i-heart" aria-hidden="true"></i>Health</a></nav>
+<main class="page">
+<section class="week-head"><div><h1>Week 13 · Base</h1><p class="muted">February 22–28 · 11.0 h planned of 11 h</p></div><div class="pager"><a class="btn btn-sm" href="#"><i class="i i-chevron-left" aria-hidden="true"></i>Week 12</a><a class="btn btn-sm" href="#" aria-current="page">This week</a><a class="btn btn-sm" href="#">Week 14<i class="i i-chevron-right" aria-hidden="true"></i></a><a class="btn btn-sm" href="#" aria-label="Menu for week 13"><i class="i i-more" aria-hidden="true"></i></a></div></section>
+<div class="card done-summary"><span><span class="hours num">1.8</span> <span class="muted">of 11.0 h done</span></span><span class="muted">Planned</span><span class="sport s-swim"><span class="sport-dot"></span>Swim 2 h 40</span><span class="sport s-bike"><span class="sport-dot"></span>Bike 5 h 20</span><span class="sport s-run"><span class="sport-dot"></span>Run 3 h</span><span class="sport s-strength"><span class="sport-dot"></span>Strength 3 h, not counted</span></div>
+<div class="tg dragging" role="group" aria-label="Week 13 by the hour">
+<div class="tg-row tg-head"><span></span>
+<div class="dh"><b>Mon</b><span class="d">Feb 22</span><span class="wx verdict no"><i class="i i-blocked" aria-hidden="true"></i>Past</span></div>
+<div class="dh today"><b>Tue · Today</b><span class="d">Feb 23</span><span class="wx verdict no"><i class="i i-blocked" aria-hidden="true"></i>Has a run</span></div>
+<div class="dh"><b>Wed</b><span class="d">Feb 24</span><span class="wx verdict ok"><i class="i i-check" aria-hidden="true"></i>Can go</span></div>
+<div class="dh"><b>Thu</b><span class="d">Feb 25</span><span class="wx verdict ok"><i class="i i-swap" aria-hidden="true"></i>Swaps the tempo</span></div>
+<div class="dh"><b>Fri</b><span class="d">Feb 26</span><span class="wx verdict no"><i class="i i-blocked" aria-hidden="true"></i>No room, 30 min</span></div>
+<div class="dh"><b>Sat</b><span class="d">Feb 27</span><span class="wx verdict no"><i class="i i-blocked" aria-hidden="true"></i>Has a run</span></div>
+<div class="dh"><b>Sun</b><span class="d">Feb 28</span><span class="wx verdict ok"><i class="i i-check" aria-hidden="true"></i>Can go</span></div>
+</div>
+<div class="tg-row band" style="--from: 300; --to: 720">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 300">5:00</span><span class="h" style="--at: 360">6:00</span><span class="h" style="--at: 420">7:00</span><span class="h" style="--at: 480">8:00</span><span class="h" style="--at: 540">9:00</span><span class="h" style="--at: 600">10:00</span><span class="h" style="--at: 660">11:00</span><span class="sun" style="--at: 425" title="Sunrise 7:05"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">7:05</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="range no" style="--at: 345; --len: 165"></div><a class="ev s-swim t45 is-missed" href="#" style="--at: 360; --len: 45"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i><span class="x">Missed</span></span></span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="range no" style="--at: 345; --len: 165"></div><a class="ev s-run t75 is-done" href="#" style="--at: 345; --len: 75"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">5:45</span></span><span class="t">Long run</span><span class="m"><span>75 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span><span class="m"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span class="x">Done · </span>75 min</span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><div class="now" style="--at: 450"><span class="sr-only">Now, 7:30</span></div></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="dark" style="--at: 300; --len: 125"></div><div class="range can" style="--at: 345; --len: 165"></div><a class="ev s-swim t45" href="#" style="--at: 360; --len: 55"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Endurance swim</span><span class="m"><span>55 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a><a class="ev s-run t30 is-source" href="#" style="--at: 435; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="dark" style="--at: 300; --len: 124"></div><div class="range can" style="--at: 345; --len: 165"></div><a class="ev s-run t45" href="#" style="--at: 435; --len: 45"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Tempo or hills</span><span class="m"><span>45 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 75"></div>
+    <div class="range no" style="--at: 345; --len: 75"></div><a class="ev s-swim t60" href="#" style="--at: 360; --len: 60"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span></span></span><span class="t">Threshold intervals (CSS)</span><span class="m"><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span><span class="failed"><i class="i i-watch" aria-hidden="true"></i>Failed</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <div class="range no" style="--at: 420; --len: 300"></div><a class="ev s-run t30" href="#" style="--at: 420; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:00</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a><a class="ev s-bike t75" href="#" style="--at: 465; --len: 160"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:45</span></span><span class="t">Long ride</span><span class="m"><span>2 h 40</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <div class="dark" style="--at: 300; --len: 119"></div><div class="range can" style="--at: 420; --len: 300"></div><a class="ev s-bike t75" href="#" style="--at: 420; --len: 80"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:00</span></span><span class="t">Sweet-spot intervals</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><a class="ev s-strength t60" href="#" style="--at: 510; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">8:30</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a></div>
+</div>
+<button class="fold" type="button"><i class="i i-chevron-down" aria-hidden="true"></i>12:00–16:00 · nothing here this week<span class="sr-only">. Show these hours</span></button>
+<div class="tg-row band" style="--from: 960; --to: 1260">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 960">16:00</span><span class="h" style="--at: 1020">17:00</span><span class="h" style="--at: 1140">19:00</span><span class="h" style="--at: 1200">20:00</span><span class="h" style="--at: 1260">21:00</span><span class="sun" style="--at: 1077" title="Sunset 17:57"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">17:57</span></span><span class="flag" style="--at: 1080">18:00</span></div>
+<div class="col past">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="range no" style="--at: 1050; --len: 210"></div><a class="ev s-bike t75 is-partial" href="#" style="--at: 1050; --len: 80; --done: 35"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">17:30</span></span><span class="t">Endurance ride</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span></span><span class="m"><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i><span class="x">Partly · </span>35 min</span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="range no" style="--at: 1050; --len: 210"></div><a class="ev s-strength t60" href="#" style="--at: 1050; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">17:30</span><span class="status status-next">Next</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a><a class="ev s-other t75" href="#" style="--at: 1170; --len: 90"><span class="w"><i class="i i-other" aria-hidden="true"></i><span class="time">19:30–21:00</span></span><span class="t">Hockey game</span><span class="m"><span>90 min</span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="dark" style="--at: 1077; --len: 183"></div><div class="range can on" style="--at: 1050; --len: 210"></div><a class="ev s-run t30 is-lifted" href="#" style="--at: 1080; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">18:00–18:30</span><span title="Treadmill"><i class="i i-indoor" aria-hidden="true"></i><span class="sr-only">Treadmill</span></span></span><span class="says below">Goes indoors: outdoors it would be after dark (sunset 17:57)</span></a></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="dark" style="--at: 1078; --len: 182"></div><div class="busy" style="--at: 1050; --len: 90"><i class="i i-blocked" aria-hidden="true"></i><span>Busy<br><span class="num">17:30–19:00</span></span></div><div class="range can" style="--at: 1140; --len: 120"></div><a class="ev s-strength t60" href="#" style="--at: 1155; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">19:15</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a></div>
+<div class="col">
+    
+    <div class="none out" style="--at: 1050; --len: 210">No evening window on Fridays</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="range no" style="--at: 960; --len: 240"></div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="dark" style="--at: 1083; --len: 177"></div><div class="range can" style="--at: 960; --len: 240"></div></div>
+</div>
+</div>
+<div class="legend"><span><i class="i i-hard" aria-hidden="true"></i>hard</span><span class="k"><i class="i i-key" aria-hidden="true"></i>key, matters most</span><span class="a"><i class="i i-ask" aria-hidden="true"></i>your call</span><span class="k"><i class="i i-watch" aria-hidden="true"></i>on the watch</span><span><i class="i i-pool" aria-hidden="true"></i>pool</span><span><i class="i i-indoor" aria-hidden="true"></i>indoors</span><span><i class="i i-outdoor" aria-hidden="true"></i>outdoors</span><span class="status status-done"><i class="i i-check" aria-hidden="true"></i>done</span><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i>partly done</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i>missed</span><span><span class="swatch window"></span>your training windows</span><span><i class="i i-sun" aria-hidden="true"></i>sunrise and sunset</span></div>
+</main>
+</div>
+</section>
+
+<!-- ============ Over a time that can't take the session: the block says so and why, and letting go puts it back ============ -->
+<section class="state" data-state="drag-refused" data-widths="desktop" data-title="Over a time that can't take the session: the block says so and why, and letting go puts it back">
+<div class="app">
+<header class="topbar"><a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a><a class="icon-button" href="settings.html"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a></header>
+<nav class="tabs" aria-label="Main"><a class="tab" href="today.html"><i class="i i-today" aria-hidden="true"></i>Today</a><a class="tab" href="#" aria-current="page"><i class="i i-week" aria-hidden="true"></i>Week</a><a class="tab" href="season.html"><i class="i i-season" aria-hidden="true"></i>Season</a><a class="tab" href="nutrition.html"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a><a class="tab" href="health.html"><i class="i i-heart" aria-hidden="true"></i>Health</a></nav>
+<main class="page">
+<section class="week-head"><div><h1>Week 13 · Base</h1><p class="muted">February 22–28 · 11.0 h planned of 11 h</p></div><div class="pager"><a class="btn btn-sm" href="#"><i class="i i-chevron-left" aria-hidden="true"></i>Week 12</a><a class="btn btn-sm" href="#" aria-current="page">This week</a><a class="btn btn-sm" href="#">Week 14<i class="i i-chevron-right" aria-hidden="true"></i></a><a class="btn btn-sm" href="#" aria-label="Menu for week 13"><i class="i i-more" aria-hidden="true"></i></a></div></section>
+<div class="card done-summary"><span><span class="hours num">1.8</span> <span class="muted">of 11.0 h done</span></span><span class="muted">Planned</span><span class="sport s-swim"><span class="sport-dot"></span>Swim 2 h 40</span><span class="sport s-bike"><span class="sport-dot"></span>Bike 5 h 20</span><span class="sport s-run"><span class="sport-dot"></span>Run 3 h</span><span class="sport s-strength"><span class="sport-dot"></span>Strength 3 h, not counted</span></div>
+<div class="tg dragging" role="group" aria-label="Week 13 by the hour">
+<div class="tg-row tg-head"><span></span>
+<div class="dh"><b>Mon</b><span class="d">Feb 22</span><span class="wx verdict no"><i class="i i-blocked" aria-hidden="true"></i>Past</span></div>
+<div class="dh today"><b>Tue · Today</b><span class="d">Feb 23</span><span class="wx verdict no"><i class="i i-blocked" aria-hidden="true"></i>3 sessions already</span></div>
+<div class="dh"><b>Wed</b><span class="d">Feb 24</span><span class="wx verdict ok"><i class="i i-check" aria-hidden="true"></i>Can go</span></div>
+<div class="dh"><b>Thu</b><span class="d">Feb 25</span><span class="wx verdict ok"><i class="i i-check" aria-hidden="true"></i>Can go</span></div>
+<div class="dh"><b>Fri</b><span class="d">Feb 26</span><span class="wx verdict ok"><i class="i i-swap" aria-hidden="true"></i>Swaps threshold</span></div>
+<div class="dh"><b>Sat</b><span class="d">Feb 27</span><span class="wx verdict ok"><i class="i i-check" aria-hidden="true"></i>Can go</span></div>
+<div class="dh"><b>Sun</b><span class="d">Feb 28</span><span class="wx verdict ok"><i class="i i-check" aria-hidden="true"></i>Can go</span></div>
+</div>
+<div class="tg-row band" style="--from: 300; --to: 720">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 300">5:00</span><span class="h" style="--at: 360">6:00</span><span class="h" style="--at: 420">7:00</span><span class="h" style="--at: 480">8:00</span><span class="h" style="--at: 540">9:00</span><span class="h" style="--at: 600">10:00</span><span class="h" style="--at: 660">11:00</span><span class="sun" style="--at: 425" title="Sunrise 7:05"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">7:05</span></span><span class="flag" style="--at: 435">7:15</span></div>
+<div class="col past">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="range no" style="--at: 345; --len: 165"></div><a class="ev s-swim t45 is-missed" href="#" style="--at: 360; --len: 45"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i><span class="x">Missed</span></span></span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="range no" style="--at: 345; --len: 165"></div><a class="ev s-run t75 is-done" href="#" style="--at: 345; --len: 75"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">5:45</span></span><span class="t">Long run</span><span class="m"><span>75 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span><span class="m"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span class="x">Done · </span>75 min</span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><div class="now" style="--at: 450"><span class="sr-only">Now, 7:30</span></div></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="range no" style="--at: 345; --len: 15"></div><div class="range can" style="--at: 360; --len: 150"></div><a class="ev s-swim t45 is-source" href="#" style="--at: 360; --len: 55"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Endurance swim</span><span class="m"><span>55 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a><a class="ev s-run t30" href="#" style="--at: 435; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="range no" style="--at: 345; --len: 15"></div><div class="range can" style="--at: 360; --len: 150"></div><a class="ev s-run t45" href="#" style="--at: 435; --len: 45"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Tempo or hills</span><span class="m"><span>45 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 75"></div>
+    <div class="range no" style="--at: 345; --len: 15"></div><div class="range can" style="--at: 360; --len: 60"></div><a class="ev s-swim t60" href="#" style="--at: 360; --len: 60"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span></span></span><span class="t">Threshold intervals (CSS)</span><span class="m"><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span><span class="failed"><i class="i i-watch" aria-hidden="true"></i>Failed</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <div class="range no" style="--at: 420; --len: 60"></div><div class="range can" style="--at: 480; --len: 240"></div><a class="ev s-run t30" href="#" style="--at: 420; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:00</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a><a class="ev s-bike t75" href="#" style="--at: 465; --len: 160"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:45</span></span><span class="t">Long ride</span><span class="m"><span>2 h 40</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span></span></a><a class="ev s-swim t45 is-lifted is-refused" href="#" style="--at: 435; --len: 55"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">7:15–8:10</span><span class="marks"><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Endurance swim</span><span class="m"><span>55 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span><span class="says below"><b><i class="i i-blocked" aria-hidden="true"></i>Not at 7:15</b> The pool is open 8:00–12:00. Let go here and it stays on Wed 6:00</span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <div class="range no" style="--at: 420; --len: 60"></div><div class="range can" style="--at: 480; --len: 240"></div><a class="ev s-bike t75" href="#" style="--at: 420; --len: 80"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:00</span></span><span class="t">Sweet-spot intervals</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><a class="ev s-strength t60" href="#" style="--at: 510; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">8:30</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a></div>
+</div>
+<button class="fold" type="button"><i class="i i-chevron-down" aria-hidden="true"></i>12:00–16:00 · nothing here this week<span class="sr-only">. Show these hours</span></button>
+<div class="tg-row band" style="--from: 960; --to: 1260">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 960">16:00</span><span class="h" style="--at: 1020">17:00</span><span class="h" style="--at: 1080">18:00</span><span class="h" style="--at: 1140">19:00</span><span class="h" style="--at: 1200">20:00</span><span class="h" style="--at: 1260">21:00</span><span class="sun" style="--at: 1077" title="Sunset 17:57"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">17:57</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="range no" style="--at: 1050; --len: 210"></div><a class="ev s-bike t75 is-partial" href="#" style="--at: 1050; --len: 80; --done: 35"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">17:30</span></span><span class="t">Endurance ride</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span></span><span class="m"><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i><span class="x">Partly · </span>35 min</span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="range no" style="--at: 1050; --len: 210"></div><a class="ev s-strength t60" href="#" style="--at: 1050; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">17:30</span><span class="status status-next">Next</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a><a class="ev s-other t75" href="#" style="--at: 1170; --len: 90"><span class="w"><i class="i i-other" aria-hidden="true"></i><span class="time">19:30–21:00</span></span><span class="t">Hockey game</span><span class="m"><span>90 min</span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="range no" style="--at: 1050; --len: 210"><span class="wl"><i class="i i-blocked" aria-hidden="true"></i>Pool closed</span></div></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="busy" style="--at: 1050; --len: 90"><i class="i i-blocked" aria-hidden="true"></i><span>Busy<br><span class="num">17:30–19:00</span></span></div><div class="range no" style="--at: 1140; --len: 120"></div><a class="ev s-strength t60" href="#" style="--at: 1155; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">19:15</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a></div>
+<div class="col">
+    
+    <div class="none out" style="--at: 1050; --len: 210">No evening window on Fridays</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="range no" style="--at: 960; --len: 240"><span class="wl"><i class="i i-blocked" aria-hidden="true"></i>Pool closed</span></div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="range no" style="--at: 960; --len: 240"><span class="wl"><i class="i i-blocked" aria-hidden="true"></i>Pool closed</span></div></div>
+</div>
+</div>
+<div class="legend"><span><i class="i i-hard" aria-hidden="true"></i>hard</span><span class="k"><i class="i i-key" aria-hidden="true"></i>key, matters most</span><span class="a"><i class="i i-ask" aria-hidden="true"></i>your call</span><span class="k"><i class="i i-watch" aria-hidden="true"></i>on the watch</span><span><i class="i i-pool" aria-hidden="true"></i>pool</span><span><i class="i i-indoor" aria-hidden="true"></i>indoors</span><span><i class="i i-outdoor" aria-hidden="true"></i>outdoors</span><span class="status status-done"><i class="i i-check" aria-hidden="true"></i>done</span><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i>partly done</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i>missed</span><span><span class="swatch window"></span>your training windows</span><span><i class="i i-sun" aria-hidden="true"></i>sunrise and sunset</span></div>
+</main>
+</div>
+</section>
+
+<!-- ============ The draft in the same grid: your moves and the app's marked, where a session was in outline, Draft and This week a switch ============ -->
+<section class="state" data-state="draft" data-widths="desktop" data-title="The draft in the same grid: your moves and the app's marked, where a session was in outline, Draft and This week a switch">
+<div class="app">
+<header class="topbar"><a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a><a class="icon-button" href="settings.html"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a></header>
+<nav class="tabs" aria-label="Main"><a class="tab" href="today.html"><i class="i i-today" aria-hidden="true"></i>Today</a><a class="tab" href="#" aria-current="page"><i class="i i-week" aria-hidden="true"></i>Week</a><a class="tab" href="season.html"><i class="i i-season" aria-hidden="true"></i>Season</a><a class="tab" href="nutrition.html"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a><a class="tab" href="health.html"><i class="i i-heart" aria-hidden="true"></i>Health</a></nav>
+<main class="page">
+<section class="week-head"><div><h1>Week 13 · Base</h1><p class="muted">February 22–28 · 11.0 h planned of 11 h</p></div><div class="pager"><a class="btn btn-sm" href="#"><i class="i i-chevron-left" aria-hidden="true"></i>Week 12</a><a class="btn btn-sm" href="#" aria-current="page">This week</a><a class="btn btn-sm" href="#">Week 14<i class="i i-chevron-right" aria-hidden="true"></i></a><a class="btn btn-sm" href="#" aria-label="Menu for week 13"><i class="i i-more" aria-hidden="true"></i></a></div></section>
+<div class="card done-summary"><span><span class="hours num">1.8</span> <span class="muted">of 11.0 h done</span></span><span class="muted">Planned</span><span class="sport s-swim"><span class="sport-dot"></span>Swim 2 h 40</span><span class="sport s-bike"><span class="sport-dot"></span>Bike 5 h 20</span><span class="sport s-run"><span class="sport-dot"></span>Run 3 h</span><span class="sport s-strength"><span class="sport-dot"></span>Strength 3 h, not counted</span></div>
+<section class="draft"><div class="draft-head"><div><h2><span class="badge badge-outline">Draft</span>Week 13, re-planned around your moves</h2><p class="muted small">This week doesn't change until you apply the draft. Drag more, or undo a move in Changes in the draft, under the grid.</p></div><div class="draft-actions"><a class="btn btn-primary" href="#"><i class="i i-check" aria-hidden="true"></i>Apply draft</a><a class="btn" href="#">Discard</a></div></div>
+<div class="compare"><div class="seg" role="radiogroup" aria-label="Show"><span role="radio" aria-checked="true">Draft</span><span role="radio" aria-checked="false">This week</span></div><span><b class="hours">11.0 h</b> <span class="muted">planned, the same as this week</span></span><span><b>Nothing dropped or shortened</b></span><span class="muted">4 sessions change: 3 you moved, 1 the app moved to make room</span></div><div class="tg" role="group" aria-label="Week 13 by the hour">
+<div class="tg-row tg-head"><span></span>
+<div class="dh"><b>Mon</b><span class="d">Feb 22</span><span class="wx"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></div>
+<div class="dh today"><b>Tue · Today</b><span class="d">Feb 23</span><span class="wx"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></div>
+<div class="dh"><b>Wed</b><span class="d">Feb 24</span><span class="wx"><i class="i i-cloud" aria-hidden="true"></i>−2°</span></div>
+<div class="dh"><b>Thu</b><span class="d">Feb 25</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−5°</span></div>
+<div class="dh"><b>Fri</b><span class="d">Feb 26</span><span class="wx"><i class="i i-rain bad" aria-hidden="true"></i>0° freezing rain</span></div>
+<div class="dh"><b>Sat</b><span class="d">Feb 27</span><span class="wx"><i class="i i-snow" aria-hidden="true"></i>−3°</span></div>
+<div class="dh"><b>Sun</b><span class="d">Feb 28</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−6°</span></div>
+</div>
+<div class="tg-row band" style="--from: 300; --to: 720">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 300">5:00</span><span class="h" style="--at: 360">6:00</span><span class="h" style="--at: 420">7:00</span><span class="h" style="--at: 480">8:00</span><span class="h" style="--at: 540">9:00</span><span class="h" style="--at: 600">10:00</span><span class="h" style="--at: 660">11:00</span><span class="sun" style="--at: 425" title="Sunrise 7:05"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">7:05</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-swim t45 is-missed" href="#" style="--at: 360; --len: 45"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i><span class="x">Missed</span></span></span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-run t75 is-done" href="#" style="--at: 345; --len: 75"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">5:45</span></span><span class="t">Long run</span><span class="m"><span>75 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span><span class="m"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span class="x">Done · </span>75 min</span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><div class="now" style="--at: 450"><span class="sr-only">Now, 7:30</span></div></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="ghost" style="--at: 360; --len: 55"><span>Endurance swim, now Thu 6:00</span></div><a class="ev s-run t30" href="#" style="--at: 435; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-swim t45 is-placed" href="#" style="--at: 360; --len: 55"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span title="Pool"><i class="i i-pool" aria-hidden="true"></i><span class="sr-only">Pool</span></span><span class="marks"><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Endurance swim</span><span class="mark placed"><i class="i i-grip" aria-hidden="true"></i><span class="sr-only">You placed, </span><span>was Wed 6:00</span></span></a><a class="ev s-run t45" href="#" style="--at: 435; --len: 45"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Tempo or hills</span><span class="m"><span>45 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 75"></div>
+    <a class="ev s-swim t60" href="#" style="--at: 360; --len: 60"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span></span></span><span class="t">Threshold intervals (CSS)</span><span class="m"><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span><span class="failed"><i class="i i-watch" aria-hidden="true"></i>Failed</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <a class="ev s-run t30" href="#" style="--at: 420; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:00</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a><a class="ev s-bike t75 is-placed" href="#" style="--at: 465; --len: 80"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:45</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Sweet-spot intervals</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span></span><span class="mark placed"><i class="i i-swap" aria-hidden="true"></i><span class="sr-only">Swapped, </span><span>was Sun 7:00</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <a class="ev s-bike t75 is-placed" href="#" style="--at: 420; --len: 160"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:00</span></span><span class="t">Long ride</span><span class="m"><span>2 h 40</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="mark placed"><i class="i i-swap" aria-hidden="true"></i><span><b>Swapped</b> <span class="from">· was Sat 7:45</span></span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span></span></a><a class="ev s-strength t60 is-moved" href="#" style="--at: 600; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">10:00</span><span title="Gym"><i class="i i-indoor" aria-hidden="true"></i><span class="sr-only">Gym</span></span></span><span class="t">Strength: full body</span><span class="mark moved"><i class="i i-move" aria-hidden="true"></i><span class="sr-only">Moved, </span><span>was 8:30</span></span></a></div>
+</div>
+<button class="fold" type="button"><i class="i i-chevron-down" aria-hidden="true"></i>12:00–16:00 · nothing here this week<span class="sr-only">. Show these hours</span></button>
+<div class="tg-row band" style="--from: 960; --to: 1260">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 960">16:00</span><span class="h" style="--at: 1020">17:00</span><span class="h" style="--at: 1080">18:00</span><span class="h" style="--at: 1140">19:00</span><span class="h" style="--at: 1200">20:00</span><span class="h" style="--at: 1260">21:00</span><span class="sun" style="--at: 1077" title="Sunset 17:57"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">17:57</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <a class="ev s-bike t75 is-partial" href="#" style="--at: 1050; --len: 80; --done: 35"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">17:30</span></span><span class="t">Endurance ride</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span></span><span class="m"><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i><span class="x">Partly · </span>35 min</span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <a class="ev s-strength t60" href="#" style="--at: 1050; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">17:30</span><span class="status status-next">Next</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a><a class="ev s-other t75" href="#" style="--at: 1170; --len: 90"><span class="w"><i class="i i-other" aria-hidden="true"></i><span class="time">19:30–21:00</span></span><span class="t">Hockey game</span><span class="m"><span>90 min</span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="none " style="--at: 1050; --len: 210">Free</div></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="busy" style="--at: 1050; --len: 90"><i class="i i-blocked" aria-hidden="true"></i><span>Busy<br><span class="num">17:30–19:00</span></span></div><a class="ev s-strength t60" href="#" style="--at: 1155; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">19:15</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a></div>
+<div class="col">
+    
+    <div class="none out" style="--at: 1050; --len: 210">No evening window on Fridays</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="none " style="--at: 960; --len: 240">Free</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="none " style="--at: 960; --len: 240">Free</div></div>
+</div>
+</div><div class="legend"><span><span class="swatch placed"></span><i class="i i-grip" aria-hidden="true"></i>you placed it</span><span><span class="swatch moved"></span><i class="i i-move" aria-hidden="true"></i>the app moved it to make room</span><span><span class="swatch not-kept"></span>couldn't stay where you put it</span><span><span class="swatch ghost"></span>where it is this week</span><span>Everything else is as this week has it.</span></div></section>
+</main>
+</div>
+</section>
+
+<!-- ============ A move the draft couldn't keep: outlined where you put it, dashed where it went, and why ============ -->
+<section class="state" data-state="not-kept" data-widths="desktop" data-title="A move the draft couldn't keep: outlined where you put it, dashed where it went, and why">
+<div class="app">
+<header class="topbar"><a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a><a class="icon-button" href="settings.html"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a></header>
+<nav class="tabs" aria-label="Main"><a class="tab" href="today.html"><i class="i i-today" aria-hidden="true"></i>Today</a><a class="tab" href="#" aria-current="page"><i class="i i-week" aria-hidden="true"></i>Week</a><a class="tab" href="season.html"><i class="i i-season" aria-hidden="true"></i>Season</a><a class="tab" href="nutrition.html"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a><a class="tab" href="health.html"><i class="i i-heart" aria-hidden="true"></i>Health</a></nav>
+<main class="page">
+<section class="week-head"><div><h1>Week 13 · Base</h1><p class="muted">February 22–28 · 11.0 h planned of 11 h</p></div><div class="pager"><a class="btn btn-sm" href="#"><i class="i i-chevron-left" aria-hidden="true"></i>Week 12</a><a class="btn btn-sm" href="#" aria-current="page">This week</a><a class="btn btn-sm" href="#">Week 14<i class="i i-chevron-right" aria-hidden="true"></i></a><a class="btn btn-sm" href="#" aria-label="Menu for week 13"><i class="i i-more" aria-hidden="true"></i></a></div></section>
+<div class="card done-summary"><span><span class="hours num">1.8</span> <span class="muted">of 11.0 h done</span></span><span class="muted">Planned</span><span class="sport s-swim"><span class="sport-dot"></span>Swim 2 h 40</span><span class="sport s-bike"><span class="sport-dot"></span>Bike 5 h 20</span><span class="sport s-run"><span class="sport-dot"></span>Run 3 h</span><span class="sport s-strength"><span class="sport-dot"></span>Strength 3 h, not counted</span></div>
+<section class="draft"><div class="draft-head"><div><h2><span class="badge badge-outline">Draft</span>Week 13, re-planned around your moves</h2><p class="muted small">This week doesn't change until you apply the draft. Drag more, or undo a move in Changes in the draft, under the grid.</p></div><div class="draft-actions"><a class="btn btn-primary" href="#"><i class="i i-check" aria-hidden="true"></i>Apply draft</a><a class="btn" href="#">Discard</a></div></div><div class="banner banner-warn"><i class="i i-alert" aria-hidden="true"></i><div class="banner-body"><strong>Strength: full body couldn't stay on Thursday</strong><span>Wednesday's strength works the same muscles, and strength doesn't go on the day next to it, so it goes to Sunday at 16:00 (it was on Sunday at 8:30).</span><div class="banner-actions"><a class="btn btn-sm" href="#"><i class="i i-undo" aria-hidden="true"></i>Undo this move</a><a class="btn btn-sm" href="#">Undo Wednesday's strength instead</a></div></div></div>
+<div class="compare"><div class="seg" role="radiogroup" aria-label="Show"><span role="radio" aria-checked="true">Draft</span><span role="radio" aria-checked="false">This week</span></div><span><b class="hours">11.0 h</b> <span class="muted">planned, the same as this week</span></span><span><b>Nothing dropped or shortened</b></span><span class="muted">7 sessions change: 5 you moved, 2 the app moved to make room</span></div><div class="tg" role="group" aria-label="Week 13 by the hour">
+<div class="tg-row tg-head"><span></span>
+<div class="dh"><b>Mon</b><span class="d">Feb 22</span><span class="wx"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></div>
+<div class="dh today"><b>Tue · Today</b><span class="d">Feb 23</span><span class="wx"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></div>
+<div class="dh"><b>Wed</b><span class="d">Feb 24</span><span class="wx"><i class="i i-cloud" aria-hidden="true"></i>−2°</span></div>
+<div class="dh"><b>Thu</b><span class="d">Feb 25</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−5°</span></div>
+<div class="dh"><b>Fri</b><span class="d">Feb 26</span><span class="wx"><i class="i i-rain bad" aria-hidden="true"></i>0° freezing rain</span></div>
+<div class="dh"><b>Sat</b><span class="d">Feb 27</span><span class="wx"><i class="i i-snow" aria-hidden="true"></i>−3°</span></div>
+<div class="dh"><b>Sun</b><span class="d">Feb 28</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−6°</span></div>
+</div>
+<div class="tg-row band" style="--from: 300; --to: 720">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 300">5:00</span><span class="h" style="--at: 360">6:00</span><span class="h" style="--at: 420">7:00</span><span class="h" style="--at: 480">8:00</span><span class="h" style="--at: 540">9:00</span><span class="h" style="--at: 600">10:00</span><span class="h" style="--at: 660">11:00</span><span class="sun" style="--at: 425" title="Sunrise 7:05"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">7:05</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-swim t45 is-missed" href="#" style="--at: 360; --len: 45"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i><span class="x">Missed</span></span></span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-run t75 is-done" href="#" style="--at: 345; --len: 75"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">5:45</span></span><span class="t">Long run</span><span class="m"><span>75 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span><span class="m"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span class="x">Done · </span>75 min</span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><div class="now" style="--at: 450"><span class="sr-only">Now, 7:30</span></div></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <div class="ghost" style="--at: 360; --len: 55"><span>Endurance swim, now Thu 6:00</span></div><a class="ev s-run t30" href="#" style="--at: 435; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-swim t45 is-placed" href="#" style="--at: 360; --len: 55"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span title="Pool"><i class="i i-pool" aria-hidden="true"></i><span class="sr-only">Pool</span></span><span class="marks"><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Endurance swim</span><span class="mark placed"><i class="i i-grip" aria-hidden="true"></i><span class="sr-only">You placed, </span><span>was Wed 6:00</span></span></a><a class="ev s-run t45" href="#" style="--at: 435; --len: 45"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Tempo or hills</span><span class="m"><span>45 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 75"></div>
+    <a class="ev s-strength t60 is-moved" href="#" style="--at: 345; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">5:45</span><span title="Gym"><i class="i i-indoor" aria-hidden="true"></i><span class="sr-only">Gym</span></span></span><span class="t">Strength: full body</span><span class="mark moved"><i class="i i-move" aria-hidden="true"></i><span class="sr-only">Moved, </span><span>was Tue 17:30</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <a class="ev s-run t30" href="#" style="--at: 420; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:00</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a><a class="ev s-bike t75 is-placed" href="#" style="--at: 465; --len: 80"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:45</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Sweet-spot intervals</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span></span><span class="mark placed"><i class="i i-swap" aria-hidden="true"></i><span class="sr-only">Swapped, </span><span>was Sun 7:00</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <a class="ev s-bike t75 is-placed" href="#" style="--at: 420; --len: 160"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:00</span></span><span class="t">Long ride</span><span class="m"><span>2 h 40</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="mark placed"><i class="i i-swap" aria-hidden="true"></i><span><b>Swapped</b> <span class="from">· was Sat 7:45</span></span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span></span></a><a class="ev s-swim t60 is-moved" href="#" style="--at: 600; --len: 60"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">10:00</span><span title="Pool"><i class="i i-pool" aria-hidden="true"></i><span class="sr-only">Pool</span></span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span></span></span><span class="t">Threshold intervals (CSS)</span><span class="mark moved"><i class="i i-move" aria-hidden="true"></i><span class="sr-only">Moved, </span><span>was Fri 6:00</span></span></a></div>
+</div>
+<button class="fold" type="button"><i class="i i-chevron-down" aria-hidden="true"></i>12:00–16:00 · nothing here this week<span class="sr-only">. Show these hours</span></button>
+<div class="tg-row band" style="--from: 960; --to: 1260">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 960">16:00</span><span class="h" style="--at: 1020">17:00</span><span class="h" style="--at: 1080">18:00</span><span class="h" style="--at: 1140">19:00</span><span class="h" style="--at: 1200">20:00</span><span class="h" style="--at: 1260">21:00</span><span class="sun" style="--at: 1077" title="Sunset 17:57"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">17:57</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <a class="ev s-bike t75 is-partial" href="#" style="--at: 1050; --len: 80; --done: 35"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">17:30</span></span><span class="t">Endurance ride</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span></span><span class="m"><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i><span class="x">Partly · </span>35 min</span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <a class="ev s-other t75" href="#" style="--at: 1170; --len: 90"><span class="w"><i class="i i-other" aria-hidden="true"></i><span class="time">19:30–21:00</span></span><span class="t">Hockey game</span><span class="m"><span>90 min</span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <a class="ev s-strength t60 is-placed" href="#" style="--at: 1050; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">17:30</span><span title="Gym"><i class="i i-indoor" aria-hidden="true"></i><span class="sr-only">Gym</span></span></span><span class="t">Strength: full body</span><span class="mark placed"><i class="i i-grip" aria-hidden="true"></i><span class="sr-only">You placed, </span><span>was Thu 19:15</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="busy" style="--at: 1050; --len: 90"><i class="i i-blocked" aria-hidden="true"></i><span>Busy<br><span class="num">17:30–19:00</span></span></div><div class="dropped-here" style="--at: 1155; --len: 60"><i class="i i-alert" aria-hidden="true"></i><span><s>Strength: full body</s><br>You put it here. It went to Sun 16:00</span></div></div>
+<div class="col">
+    
+    <div class="none out" style="--at: 1050; --len: 210">No evening window on Fridays</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="none " style="--at: 960; --len: 240">Free</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <a class="ev s-strength t60 is-not-kept" href="#" style="--at: 960; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">16:00</span><span title="Gym"><i class="i i-indoor" aria-hidden="true"></i><span class="sr-only">Gym</span></span></span><span class="t">Strength: full body</span><span class="mark not-kept"><i class="i i-alert" aria-hidden="true"></i><span><b>Not kept</b> <span class="from">· was 8:30</span></span></span></a></div>
+</div>
+</div><div class="legend"><span><span class="swatch placed"></span><i class="i i-grip" aria-hidden="true"></i>you placed it</span><span><span class="swatch moved"></span><i class="i i-move" aria-hidden="true"></i>the app moved it to make room</span><span><span class="swatch not-kept"></span>couldn't stay where you put it</span><span><span class="swatch ghost"></span>where it is this week</span><span>Everything else is as this week has it.</span></div></section>
+</main>
+</div>
+</section>
+
+<!-- ============ Commutes at their own times, outside the windows: legs of a session in two parts, and transit on the other days ============ -->
+<section class="state" data-state="commute" data-widths="desktop" data-title="Commutes at their own times, outside the windows: legs of a session in two parts, and transit on the other days">
+<div class="app">
+<header class="topbar"><a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a><a class="icon-button" href="settings.html"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a></header>
+<nav class="tabs" aria-label="Main"><a class="tab" href="today.html"><i class="i i-today" aria-hidden="true"></i>Today</a><a class="tab" href="#" aria-current="page"><i class="i i-week" aria-hidden="true"></i>Week</a><a class="tab" href="season.html"><i class="i i-season" aria-hidden="true"></i>Season</a><a class="tab" href="nutrition.html"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a><a class="tab" href="health.html"><i class="i i-heart" aria-hidden="true"></i>Health</a></nav>
+<main class="page">
+<section class="week-head"><div><h1>Week 13 · Base</h1><p class="muted">February 22–28 · 11.0 h planned of 11 h</p></div><div class="pager"><a class="btn btn-sm" href="#"><i class="i i-chevron-left" aria-hidden="true"></i>Week 12</a><a class="btn btn-sm" href="#" aria-current="page">This week</a><a class="btn btn-sm" href="#">Week 14<i class="i i-chevron-right" aria-hidden="true"></i></a><a class="btn btn-sm" href="#" aria-label="Menu for week 13"><i class="i i-more" aria-hidden="true"></i></a></div></section>
+<a class="ask-row" href="#"><i class="i i-ask" aria-hidden="true"></i><span class="body"><strong>2 decisions are yours</strong>Keep, move or skip each, or accept all as planned.</span><span class="btn btn-sm">Review</span></a>
+<div class="card done-summary"><span><span class="hours num">1.8</span> <span class="muted">of 11.0 h done</span></span><span class="muted">Planned</span><span class="sport s-swim"><span class="sport-dot"></span>Swim 2 h 40</span><span class="sport s-bike"><span class="sport-dot"></span>Bike 5 h 20</span><span class="sport s-run"><span class="sport-dot"></span>Run 3 h</span><span class="sport s-strength"><span class="sport-dot"></span>Strength 3 h, not counted</span></div>
+<div class="tg" role="group" aria-label="Week 13 by the hour">
+<div class="tg-row tg-head"><span></span>
+<div class="dh"><b>Mon</b><span class="d">Feb 22</span><span class="wx"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></div>
+<div class="dh today"><b>Tue · Today</b><span class="d">Feb 23</span><span class="wx"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></div>
+<div class="dh"><b>Wed</b><span class="d">Feb 24</span><span class="wx"><i class="i i-cloud" aria-hidden="true"></i>−2°</span></div>
+<div class="dh"><b>Thu</b><span class="d">Feb 25</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−5°</span></div>
+<div class="dh"><b>Fri</b><span class="d">Feb 26</span><span class="wx"><i class="i i-rain bad" aria-hidden="true"></i>0° freezing rain</span></div>
+<div class="dh"><b>Sat</b><span class="d">Feb 27</span><span class="wx"><i class="i i-snow" aria-hidden="true"></i>−3°</span></div>
+<div class="dh"><b>Sun</b><span class="d">Feb 28</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−6°</span></div>
+</div>
+<div class="tg-row band" style="--from: 300; --to: 720">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 300">5:00</span><span class="h" style="--at: 360">6:00</span><span class="h" style="--at: 420">7:00</span><span class="h" style="--at: 480">8:00</span><span class="h" style="--at: 540">9:00</span><span class="h" style="--at: 600">10:00</span><span class="h" style="--at: 660">11:00</span><span class="sun" style="--at: 425" title="Sunrise 7:05"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">7:05</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-swim t45 is-missed" href="#" style="--at: 360; --len: 45"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i><span class="x">Missed</span></span></span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a><div class="transit" style="--at: 510; --len: 15" title="Already a ride that day"><i class="i i-commute" aria-hidden="true"></i>Transit</div></div>
+<div class="col today">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-run t75 is-done" href="#" style="--at: 345; --len: 75"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">5:45</span></span><span class="t">Long run</span><span class="m"><span>75 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span><span class="m"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span class="x">Done · </span>75 min</span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><div class="transit" style="--at: 510; --len: 15" title="Already a run that day"><i class="i i-commute" aria-hidden="true"></i>Transit</div><div class="now" style="--at: 450"><span class="sr-only">Now, 7:30</span></div></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-swim t45" href="#" style="--at: 360; --len: 55"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Endurance swim</span><span class="m"><span>55 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a><a class="ev s-run t15 leg" href="#" style="--at: 510; --len: 15"><span class="w"><i class="i i-commute" aria-hidden="true"></i><span class="time">8:30</span><span class="t">Easy run</span><span class="part">1/2</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-run t45" href="#" style="--at: 435; --len: 45"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Tempo or hills</span><span class="m"><span>45 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span></a><div class="transit" style="--at: 510; --len: 15" title="Already a run that day"><i class="i i-commute" aria-hidden="true"></i>Transit</div></div>
+<div class="col">
+    <div class="win" style="--at: 345; --len: 75"></div>
+    <a class="ev s-swim t60 is-asked" href="#" style="--at: 360; --len: 60"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="Your call"><i class="i i-ask ask" aria-hidden="true"></i><span class="sr-only">Your call</span></span></span></span><span class="t">Threshold intervals (CSS)</span><span class="m"><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span><span class="failed"><i class="i i-watch" aria-hidden="true"></i>Failed</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <a class="ev s-run t30" href="#" style="--at: 420; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:00</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a><a class="ev s-bike t75" href="#" style="--at: 465; --len: 160"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:45</span></span><span class="t">Long ride</span><span class="m"><span>2 h 40</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <a class="ev s-bike t75" href="#" style="--at: 420; --len: 80"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:00</span></span><span class="t">Sweet-spot intervals</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><a class="ev s-strength t60" href="#" style="--at: 510; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">8:30</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a></div>
+</div>
+<button class="fold" type="button"><i class="i i-chevron-down" aria-hidden="true"></i>12:00–16:00 · nothing here this week<span class="sr-only">. Show these hours</span></button>
+<div class="tg-row band" style="--from: 960; --to: 1260">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 960">16:00</span><span class="h" style="--at: 1020">17:00</span><span class="h" style="--at: 1080">18:00</span><span class="h" style="--at: 1140">19:00</span><span class="h" style="--at: 1200">20:00</span><span class="h" style="--at: 1260">21:00</span><span class="sun" style="--at: 1077" title="Sunset 17:57"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">17:57</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="transit" style="--at: 1020; --len: 15" title="Already a ride that day"><i class="i i-home" aria-hidden="true"></i>Transit</div><a class="ev s-bike t75 is-partial" href="#" style="--at: 1050; --len: 80; --done: 35"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">17:30</span></span><span class="t">Endurance ride</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span></span><span class="m"><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i><span class="x">Partly · </span>35 min</span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="transit" style="--at: 1020; --len: 15" title="Already a run that day"><i class="i i-home" aria-hidden="true"></i>Transit</div><a class="ev s-strength t60 is-asked" href="#" style="--at: 1050; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">17:30</span><span class="status status-next">Next</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span><span class="b"><span class="badge badge-warn"><i class="i i-ask" aria-hidden="true"></i>Your call</span></span></a><a class="ev s-other t75" href="#" style="--at: 1170; --len: 90"><span class="w"><i class="i i-other" aria-hidden="true"></i><span class="time">19:30–21:00</span></span><span class="t">Hockey game</span><span class="m"><span>90 min</span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <a class="ev s-run t15 leg" href="#" style="--at: 1020; --len: 15"><span class="w"><i class="i i-home" aria-hidden="true"></i><span class="time">17:00</span><span class="t">Easy run</span><span class="part">2/2</span></span></a><div class="none " style="--at: 1050; --len: 210">Free</div></div>
+<div class="col">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <div class="transit" style="--at: 1020; --len: 15" title="Already a run that day"><i class="i i-home" aria-hidden="true"></i>Transit</div><div class="busy" style="--at: 1050; --len: 90"><i class="i i-blocked" aria-hidden="true"></i><span>Busy<br><span class="num">17:30–19:00</span></span></div><a class="ev s-strength t60" href="#" style="--at: 1155; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">19:15</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span></a></div>
+<div class="col">
+    
+    <div class="none out" style="--at: 1050; --len: 210">No evening window on Fridays</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="none " style="--at: 960; --len: 240">Free</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="none " style="--at: 960; --len: 240">Free</div></div>
+</div>
+</div>
+<div class="legend"><span><i class="i i-hard" aria-hidden="true"></i>hard</span><span class="k"><i class="i i-key" aria-hidden="true"></i>key, matters most</span><span class="a"><i class="i i-ask" aria-hidden="true"></i>your call</span><span class="k"><i class="i i-watch" aria-hidden="true"></i>on the watch</span><span><i class="i i-pool" aria-hidden="true"></i>pool</span><span><i class="i i-indoor" aria-hidden="true"></i>indoors</span><span><i class="i i-outdoor" aria-hidden="true"></i>outdoors</span><span class="status status-done"><i class="i i-check" aria-hidden="true"></i>done</span><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i>partly done</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i>missed</span><span><span class="swatch window"></span>your training windows</span><span><i class="i i-sun" aria-hidden="true"></i>sunrise and sunset</span><span><i class="i i-commute" aria-hidden="true"></i>to work</span><span><i class="i i-home" aria-hidden="true"></i>home</span><span><b>1/2</b>part of one session</span></div>
+</main>
+</div>
+</section>
+
+<!-- ============ Days away: the window there in place of the usual ones, moved and swapped sessions marked ============ -->
+<section class="state" data-state="away" data-widths="desktop" data-title="Days away: the window there in place of the usual ones, moved and swapped sessions marked">
+<div class="app">
+<header class="topbar"><a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a><a class="icon-button" href="settings.html"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a></header>
+<nav class="tabs" aria-label="Main"><a class="tab" href="today.html"><i class="i i-today" aria-hidden="true"></i>Today</a><a class="tab" href="#" aria-current="page"><i class="i i-week" aria-hidden="true"></i>Week</a><a class="tab" href="season.html"><i class="i i-season" aria-hidden="true"></i>Season</a><a class="tab" href="nutrition.html"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a><a class="tab" href="health.html"><i class="i i-heart" aria-hidden="true"></i>Health</a></nav>
+<main class="page">
+<section class="week-head"><div><h1>Week 13 · Base</h1><p class="muted">February 22–28 · 11.0 h planned of 11 h</p></div><div class="pager"><a class="btn btn-sm" href="#"><i class="i i-chevron-left" aria-hidden="true"></i>Week 12</a><a class="btn btn-sm" href="#" aria-current="page">This week</a><a class="btn btn-sm" href="#">Week 14<i class="i i-chevron-right" aria-hidden="true"></i></a><a class="btn btn-sm" href="#" aria-label="Menu for week 13"><i class="i i-more" aria-hidden="true"></i></a></div></section>
+<a class="ask-row" href="#"><i class="i i-ask" aria-hidden="true"></i><span class="body"><strong>5 decisions are yours</strong>Keep, move or skip each, or accept all as planned.</span><span class="btn btn-sm">Review</span></a>
+<div class="card done-summary"><span><span class="hours num">1.8</span> <span class="muted">of 11.0 h done</span></span><span class="muted">Planned</span><span class="sport s-swim"><span class="sport-dot"></span>Swim 2 h 40</span><span class="sport s-bike"><span class="sport-dot"></span>Bike 5 h 20</span><span class="sport s-run"><span class="sport-dot"></span>Run 3 h</span><span class="sport s-strength"><span class="sport-dot"></span>Strength 2 h 40, not counted</span></div>
+<div class="tg" role="group" aria-label="Week 13 by the hour">
+<div class="tg-row tg-head"><span></span>
+<div class="dh"><b>Mon</b><span class="d">Feb 22</span><span class="wx"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></div>
+<div class="dh today"><b>Tue · Today</b><span class="d">Feb 23</span><span class="wx"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></div>
+<div class="dh"><b>Wed</b><span class="d">Feb 24</span><span class="wx"><i class="i i-cloud" aria-hidden="true"></i>−2°<span class="away-tag"><i class="i i-away" aria-hidden="true"></i>Away</span></span></div>
+<div class="dh"><b>Thu</b><span class="d">Feb 25</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−5°<span class="away-tag"><i class="i i-away" aria-hidden="true"></i>Away</span></span></div>
+<div class="dh"><b>Fri</b><span class="d">Feb 26</span><span class="wx"><i class="i i-rain bad" aria-hidden="true"></i>0°<span class="away-tag"><i class="i i-away" aria-hidden="true"></i>Away</span></span></div>
+<div class="dh"><b>Sat</b><span class="d">Feb 27</span><span class="wx"><i class="i i-snow" aria-hidden="true"></i>−3°</span></div>
+<div class="dh"><b>Sun</b><span class="d">Feb 28</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−6°</span></div>
+</div>
+<div class="tg-row band" style="--from: 300; --to: 720">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 300">5:00</span><span class="h" style="--at: 360">6:00</span><span class="h" style="--at: 420">7:00</span><span class="h" style="--at: 480">8:00</span><span class="h" style="--at: 540">9:00</span><span class="h" style="--at: 600">10:00</span><span class="h" style="--at: 660">11:00</span><span class="sun" style="--at: 425" title="Sunrise 7:05"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">7:05</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-swim t45 is-missed" href="#" style="--at: 360; --len: 45"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i><span class="x">Missed</span></span></span><span class="t">Technique and drills</span><span class="m"><span>45 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 345; --len: 165"></div>
+    <a class="ev s-run t75 is-done" href="#" style="--at: 345; --len: 75"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">5:45</span></span><span class="t">Long run</span><span class="m"><span>75 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span></span><span class="m"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span class="x">Done · </span>75 min</span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><div class="now" style="--at: 450"><span class="sr-only">Now, 7:30</span></div></div>
+<div class="col">
+    <div class="win" style="--at: 360; --len: 60"></div>
+    <a class="ev s-run t30 is-moved" href="#" style="--at: 360; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><span class="mark moved"><i class="i i-move" aria-hidden="true"></i></span><span class="time">6:00</span><span class="from">was 7:15</span><span title="Treadmill"><i class="i i-indoor" aria-hidden="true"></i><span class="sr-only">Treadmill</span></span></span></a><div class="none out top" style="--at: 420; --len: 300">Hotel 6:00–7:00<br>Running outdoors, treadmill</div></div>
+<div class="col">
+    <div class="win" style="--at: 360; --len: 60"></div>
+    <a class="ev s-run t45 is-moved" href="#" style="--at: 360; --len: 45"><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">6:00</span><span title="Treadmill"><i class="i i-indoor" aria-hidden="true"></i><span class="sr-only">Treadmill</span></span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Tempo or hills</span><span class="mark moved"><i class="i i-move" aria-hidden="true"></i><span class="sr-only">Moved, </span><span>was 7:15</span></span></a><div class="none out top" style="--at: 420; --len: 300">Hotel 6:00–7:00<br>Running outdoors, treadmill</div></div>
+<div class="col">
+    <div class="win" style="--at: 360; --len: 60"></div>
+    <a class="ev s-strength t30 is-asked is-moved" href="#" style="--at: 360; --len: 40"><span class="w"><span class="t">Strength: body weight</span></span><span class="w"><span class="mark moved"><i class="i i-move" aria-hidden="true"></i></span><span class="time">6:00</span><span class="from">was gym</span><span title="Your room"><i class="i i-indoor" aria-hidden="true"></i><span class="sr-only">Your room</span></span><span class="marks"><span title="Your call"><i class="i i-ask ask" aria-hidden="true"></i><span class="sr-only">Your call</span></span></span></span></a><div class="none out top" style="--at: 420; --len: 300">Hotel 6:00–7:00<br>Running outdoors, treadmill</div></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <a class="ev s-bike t75" href="#" style="--at: 420; --len: 80"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:00</span></span><span class="t">Sweet-spot intervals</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span></a><a class="ev s-run t30" href="#" style="--at: 510; --len: 30"><span class="w"><span class="t">Easy run with strides</span></span><span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">8:30</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></a><a class="ev s-swim t45 is-asked is-moved" href="#" style="--at: 555; --len: 55"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">9:15</span><span title="Pool"><i class="i i-pool" aria-hidden="true"></i><span class="sr-only">Pool</span></span><span class="marks"><span title="Your call"><i class="i i-ask ask" aria-hidden="true"></i><span class="sr-only">Your call</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span><span class="t">Endurance swim</span><span class="mark moved"><i class="i i-move" aria-hidden="true"></i><span class="sr-only">Moved, </span><span>was Wed 6:00</span></span></a></div>
+<div class="col">
+    <div class="win" style="--at: 420; --len: 300"></div>
+    <a class="ev s-bike t75" href="#" style="--at: 420; --len: 160"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">7:00</span></span><span class="t">Long ride</span><span class="m"><span>2 h 40</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span><span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span></span></a><a class="ev s-swim t60 is-asked is-moved" href="#" style="--at: 600; --len: 60"><span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">10:00</span><span title="Pool"><i class="i i-pool" aria-hidden="true"></i><span class="sr-only">Pool</span></span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="Your call"><i class="i i-ask ask" aria-hidden="true"></i><span class="sr-only">Your call</span></span></span></span><span class="t">Threshold intervals (CSS)</span><span class="mark moved"><i class="i i-move" aria-hidden="true"></i><span class="sr-only">Moved, </span><span>was Fri 6:00</span></span></a></div>
+</div>
+<button class="fold" type="button"><i class="i i-chevron-down" aria-hidden="true"></i>12:00–16:00 · nothing here this week<span class="sr-only">. Show these hours</span></button>
+<div class="tg-row band" style="--from: 960; --to: 1260">
+<div class="axis" aria-hidden="true"><span class="h" style="--at: 960">16:00</span><span class="h" style="--at: 1020">17:00</span><span class="h" style="--at: 1080">18:00</span><span class="h" style="--at: 1140">19:00</span><span class="h" style="--at: 1200">20:00</span><span class="h" style="--at: 1260">21:00</span><span class="sun" style="--at: 1077" title="Sunset 17:57"><i class="i i-sun" aria-hidden="true"></i><span class="sr-only">17:57</span></span></div>
+<div class="col past">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <a class="ev s-bike t75 is-partial" href="#" style="--at: 1050; --len: 80; --done: 35"><span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">17:30</span></span><span class="t">Endurance ride</span><span class="m"><span>80 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span></span><span class="m"><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i><span class="x">Partly · </span>35 min</span></span></a></div>
+<div class="col today">
+    <div class="win" style="--at: 1050; --len: 210"></div>
+    <a class="ev s-strength t60 is-asked" href="#" style="--at: 1050; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">17:30</span><span class="status status-next">Next</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span><span class="b"><span class="badge badge-warn"><i class="i i-ask" aria-hidden="true"></i>Your call</span></span></a><a class="ev s-other t75" href="#" style="--at: 1170; --len: 90"><span class="w"><i class="i i-other" aria-hidden="true"></i><span class="time">19:30–21:00</span></span><span class="t">Hockey game</span><span class="m"><span>90 min</span></span><span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span></span></a></div>
+<div class="col">
+    
+    <div class="none out" style="--at: 1050; --len: 210">Away: no evening window</div></div>
+<div class="col">
+    
+    <div class="none out" style="--at: 1050; --len: 210">Away: no evening window</div></div>
+<div class="col">
+    
+    <div class="none out" style="--at: 1050; --len: 210">Away: no evening window</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <div class="none " style="--at: 960; --len: 240">Free</div></div>
+<div class="col">
+    <div class="win" style="--at: 960; --len: 240"></div>
+    <a class="ev s-strength t60 is-asked" href="#" style="--at: 960; --len: 60"><span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">16:00</span></span><span class="t">Strength: full body</span><span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span><span class="b"><span class="badge badge-warn"><i class="i i-ask" aria-hidden="true"></i>Your call</span></span></a></div>
+</div>
+</div>
+<div class="legend"><span><i class="i i-hard" aria-hidden="true"></i>hard</span><span class="k"><i class="i i-key" aria-hidden="true"></i>key, matters most</span><span class="a"><i class="i i-ask" aria-hidden="true"></i>your call</span><span class="k"><i class="i i-watch" aria-hidden="true"></i>on the watch</span><span><i class="i i-pool" aria-hidden="true"></i>pool</span><span><i class="i i-indoor" aria-hidden="true"></i>indoors</span><span><i class="i i-outdoor" aria-hidden="true"></i>outdoors</span><span class="status status-done"><i class="i i-check" aria-hidden="true"></i>done</span><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i>partly done</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i>missed</span><span><span class="swatch window"></span>your training windows</span><span><i class="i i-sun" aria-hidden="true"></i>sunrise and sunset</span></div><div class="legend"><span><span class="swatch moved"></span><i class="i i-move" aria-hidden="true"></i>the app moved it </span></div>
+</main>
+</div>
+</section>
+
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
+</body>
+</html>

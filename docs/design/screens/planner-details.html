@@ -29,7 +29,7 @@
 .i-home { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5'/%3E%3C/svg%3E"); }
 .i-away { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='6' width='12' height='13' rx='2'/%3E%3Cpath d='M10 6V3h4v3M10 10v5M14 10v5'/%3E%3Ccircle cx='9' cy='21' r='1'/%3E%3Ccircle cx='15' cy='21' r='1'/%3E%3C/svg%3E"); }
 .leg-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); font-size: var(--text-xs); font-weight: 650; color: var(--ink); white-space: nowrap; --icon: 13px; }
-.mini .part, .session .part { display: flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 650; color: var(--c-ink); --icon: 13px; }
+.session .part { display: flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 650; color: var(--c-ink); --icon: 13px; }
 .session .whole-line { font-size: var(--text-sm); color: var(--ink); }
 .leg-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border: 1px dashed var(--line); border-radius: var(--radius); font-size: var(--text-sm); color: var(--muted); --icon: 16px; }
 .leg-row > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -37,13 +37,22 @@
 
 /* A long name with no spaces (an activity, a window, a race) wraps inside its card or row instead of running out
    of it, and a row's buttons stay in view. */
-.session-title, .mini .t, .activity-row .name, .spread > .strong, .page-head h1 { overflow-wrap: anywhere; }
+.session-title, .activity-row .name, .spread > .strong, .page-head h1 { overflow-wrap: anywhere; }
 .activity-row > :first-child, .spread > .strong { min-width: 0; }
 .activity-row > :not(:first-child) { flex-shrink: 0; }
 
 /* Skip to content: the first Tab stop on every page, shown only while it has focus. */
 .skip-link { position: absolute; left: var(--s3); top: -100px; z-index: 100; padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: 0 2px 8px rgb(0 0 0 / 0.2); }
 .skip-link:focus { top: var(--s3); }
+/* Settings comes after the five tabs in the page (Tab order: the brand, the tabs, Settings; navigation.html,
+   tab-order) and sits in the top bar where the design draws it: fixed on a phone, in the bar's row on a desktop. */
+.settings-link { position: fixed; top: calc((56px - var(--tap)) / 2); right: var(--s4); z-index: 6; }
+@media (min-width: 900px) {
+  .settings-link {
+    position: sticky; top: calc((64px - var(--tap)) / 2); grid-row: 1; grid-column: 1; justify-self: end; align-self: center;
+    margin-right: max(var(--s5), calc((100% - var(--content)) / 2 + var(--s5)));
+  }
+}
 main#main:focus { outline: none; }
 
 /* An other activity that counts as a sport (a club ride, a swim squad): the badge in the sport's colours, and under
@@ -68,11 +77,10 @@ main#main:focus { outline: none; }
 /* Your call (docs/design/screens/decisions.html): decisions the athlete makes, on the Week page and Today. */
 .i-ask { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01'/%3E%3C/svg%3E"); }
 .i-user { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6'/%3E%3C/svg%3E"); }
-.mini.is-ask, .session.is-ask { outline: 2px solid var(--warn); outline-offset: -1px; }
-.mini.is-placed, .session.is-placed { outline: 2px solid var(--ink); outline-offset: -1px; }
+.session.is-ask { outline: 2px solid var(--warn); outline-offset: -1px; }
+.session.is-placed { outline: 2px solid var(--ink); outline-offset: -1px; }
 .ask-tag { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--radius-pill);
   background: var(--warn-soft); color: var(--warn); font-size: var(--text-xs); font-weight: 700; white-space: nowrap; --icon: 13px; }
-.mini .ask-tag { height: 20px; padding: 0 6px; font-size: 11px; }
 .chose-tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 650; color: var(--ink); --icon: 13px; }
 .ask-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s4); padding: var(--s3) var(--s4);
   border-radius: 14px; background: color-mix(in srgb, var(--warn-soft) 60%, var(--surface)); color: var(--ink); text-decoration: none; --icon: 20px; }
@@ -81,12 +89,14 @@ main#main:focus { outline: none; }
 .ask-row .body strong { display: block; font-size: var(--text-md); }
 .ask-row .btn { flex: none; }
 .ask-card { box-shadow: var(--shadow-raised); }
+/* Your call spans the panels under the grid, first (docs/design/screens/decisions.html, week). */
+.panels > .ask-card { grid-column: 1 / -1; }
 .ask-card .card-head h3 { display: flex; align-items: center; gap: var(--s2); }
 .ask-card .card-head h3 .i { color: var(--warn); }
 .decision { display: grid; gap: var(--s2); padding: var(--s3) 0; border-top: 1px solid var(--line); }
 .decision:first-of-type { border-top: 0; padding-top: 0; }
 @media (min-width: 900px) { .decision { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s4); } }
-.decision .q { font-weight: 650; overflow-wrap: anywhere; }
+.decision .ask-q { font-weight: 650; overflow-wrap: anywhere; }
 .decision .cost { font-size: var(--text-sm); color: var(--muted); }
 .decision .acts, .today-ask .acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .today-ask .acts form { margin: 0; }
@@ -119,8 +129,8 @@ main#main:focus { outline: none; }
 .today-ask .ask-tag { justify-self: start; }
 
 /* week.css (the app's static/week.css) */
-/* The Week page (docs/design/screens/week.html), on tokens.css: the head and pager, the done summary, the grid of
-   days and slots with its session cards (.mini), and the cards under the grid. */
+/* The Week page (docs/design/screens/week.html), on tokens.css: the head and pager, the done summary, the week
+   by the hour (week-time-grid.html, week-phone-time-grid.html), the phone's list, and the cards under them. */
 
 .week-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s4); }
 
@@ -137,63 +147,262 @@ main#main:focus { outline: none; }
 .done-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); padding: var(--s3) var(--s4); margin-bottom: var(--s4); font-size: var(--text-sm); }
 .done-summary .hours { font-size: var(--text-lg); font-weight: 700; }
 
-/* The grid: days across, slots down. */
-/* The border spacing's outer 6 px hang outside the content, so the grid's edges line up with the page. They hang on
-   the box that scrolls, not on the table inside it: there they were clipped on the left (cutting into the row labels)
-   and scrolled on the right, so the grid scrolled sideways at every width. */
-.grid-wrap { overflow-x: auto; margin: -6px; }
-table.week-grid { border-collapse: separate; border-spacing: 6px; width: 100%; min-width: 872px; table-layout: fixed; }
-table.week-grid thead th { vertical-align: top; padding: var(--s2) var(--s1) var(--s1); border-radius: var(--radius); text-align: center; font-weight: 650; }
-table.week-grid thead th > span { display: block; font-weight: 400; color: var(--muted); font-size: var(--text-sm); }
-table.week-grid thead th.today { background: var(--accent-soft); color: var(--accent-ink); }
-table.week-grid thead th.today > span:first-child { color: var(--accent-ink); }
-table.week-grid thead th:first-child { width: 92px; }
-table.week-grid th.slot { padding-top: var(--s2); vertical-align: top; text-align: left; font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
-table.week-grid td { vertical-align: top; height: 112px; padding: 0; border: 0; border-radius: var(--radius); }
-table.week-grid th .readiness-row { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--text-xs); color: var(--muted); }
-table.week-grid th .wx { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 4px; font-size: var(--text-xs); color: var(--muted); --icon: 16px; }
-table.week-grid th .wx .i { color: var(--ink); }
-table.week-grid th .wx .i.bad { color: var(--warn); }
-table.week-grid th .changed-tag { display: flex; justify-content: center; align-items: center; gap: 3px; margin-top: 4px; font-size: var(--text-xs); font-weight: 400; color: var(--muted); --icon: 12px; }
+/* ---------- The week by the hour (docs/design/screens/week-time-grid.html, week-phone-time-grid.html) ---------- */
+.i-swap { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E"); }
+/* Time to height: everything on a day has its start (--at) and length (--len) in minutes after midnight, a band of
+   hours its --from and --to, and the grid its px a minute (--min). */
+/* A layer of its own: its blocks and sticky heads stay under the header, the day strip and the week's menu. */
+.hg { position: relative; z-index: 1; }
+.hg .band { --h: calc((var(--to) - var(--from)) * var(--min)); position: relative; height: var(--h); }
+.hg .axis, .hg .col { position: relative; height: var(--h); }
+.hg .axis > *, .hg .col > * { position: absolute; top: calc((var(--at) - var(--from)) * var(--min)); }
+.hg .col > * { left: 0; right: 0; height: calc(var(--len) * var(--min)); }
+/* Outside the training windows the day is the well's grey; a window is a white stretch of it. Hours are lines. */
+.hg .col { background: var(--surface-2); }
+.hg .col::after { content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0; height: auto; pointer-events: none;
+  background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px calc(60 * var(--min))); }
+.hg .win { background: var(--surface); border: 1px solid var(--line-strong); border-left: 0; border-right: 0; }
+.hg .axis .h, .hg .axis .sun, .hg .axis .flag { right: 8px; transform: translateY(-50%); font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1; }
+.hg .axis .h.first { transform: none; }
+.hg .axis .h.last { transform: translateY(-100%); }
+.hg .axis .sun { left: -14px; right: auto; display: inline-flex; color: var(--warn); --icon: 13px; }
+.hg .axis .flag { right: 4px; z-index: 6; padding: 4px 6px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-weight: 650; }
+/* A stretch no day uses: one line that opens it. */
+.tfold { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 28px; list-style: none; font-size: var(--text-xs); color: var(--muted); cursor: pointer; --icon: 14px;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 8%, transparent) 6px 12px); }
+.tfold::-webkit-details-marker { display: none; }
+.tfold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hfold[open] > .tfold .i { transform: rotate(180deg); }
 
-/* A window: its own times on top, then what is in it in time order, each with its start time */
-table.week-grid td.none { border-color: transparent; }
-.cell { min-height: max(112px, 100%); display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--radius); background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
-.cell.past { background: color-mix(in srgb, var(--surface-2) 40%, transparent); }
-.cell .win-time { padding: 0 4px; font-size: var(--text-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
-.cell .free { margin: auto 0; padding: 0 4px; font-size: var(--text-xs); color: var(--muted); text-align: center; }
-.cell.none { background: none; align-items: center; justify-content: center; text-align: center; padding: var(--s2); font-size: var(--text-xs); color: var(--muted); }
-.cell .blocked { flex: 1; display: flex; align-items: center; gap: 4px; padding: var(--s2); font-size: var(--text-xs); color: var(--muted); border: 1px dashed var(--line-strong); border-radius: var(--radius); background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 10%, transparent) 6px 12px); --icon: 14px; }
-.cell .blocked.part { flex: none; }
-.mini .when { font-size: var(--text-xs); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink); }
-.mini {
-  position: relative; flex: none; display: flex; flex-direction: column; gap: 3px;
-  padding: 8px 8px 8px 14px; border-radius: 10px; box-shadow: var(--shadow);
-  background: var(--surface); border: 1px solid var(--card-border); color: var(--ink); text-decoration: none; font-size: var(--text-sm);
+/* A session: as tall as it is long, tinted in its sport with the sport's bar and icon. What it shows depends on its
+   length. Things at the same time stand side by side (--lane of --lanes). */
+.hg .ev { z-index: 1; margin: 1px 3px; height: calc(var(--len) * var(--min) - 2px); border-radius: 7px; background: color-mix(in srgb, var(--c) 13%, var(--surface)); color: var(--ink); font-size: var(--text-xs); line-height: 15px; --icon: 13px; }
+.hg .col > [style*="--lanes"] { left: calc(100% * var(--lane) / var(--lanes)); right: auto; width: calc(100% / var(--lanes) - 6px); }
+.hg .ev::before { content: ""; position: absolute; left: 4px; top: 4px; bottom: 4px; width: 3px; border-radius: 2px; background: var(--c); }
+.hg .ev.s-brick::before { background: linear-gradient(var(--bike) 0 50%, var(--run) 50%); }
+.hg .ev .open { display: flex; flex-direction: column; height: 100%; overflow: hidden; padding: 3px 5px 0 12px; border-radius: inherit; color: inherit; text-decoration: none; }
+.hg .ev .open:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hg .ev[data-move] { cursor: grab; -webkit-touch-callout: none; }
+.hg .ev[data-move] .open { cursor: inherit; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
+.hg .ev .w { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.hg .ev .w > .i:first-child { color: var(--c-ink); }
+.hg .ev .time { font-weight: 650; font-variant-numeric: tabular-nums; }
+.hg .ev .t { font-weight: 650; font-size: 0.8125rem; line-height: 16px; min-width: 0; overflow-wrap: anywhere; }
+.hg .ev .open > .t { flex: none; }
+.hg .t15 .t, .hg .t30 .t, .hg .t45 .t { font-size: 0.75rem; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hg .ev .marks { display: inline-flex; gap: 3px; margin-left: auto; }
+.hg .ev .marks > span, .hg .ev .w > span:has(> .i), .hg .ev .m > span { display: inline-flex; align-items: center; }
+.hg .ev .w > .status { margin-left: auto; }
+.hg .ev .w > .status + .marks { margin-left: 0; }
+.hg .ev .status { font-size: var(--text-xs); --icon: 13px; }
+.hg .ev .m { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--muted); }
+.hg .ev .m > span { gap: 3px; }
+.hg .ev .b { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+.hg .ev .badge { height: 18px; padding: 0 6px; font-size: 0.6875rem; --icon: 11px; }
+.hg .ev .sent, .hg .ev .key { color: var(--accent-ink); }
+.hg .ev .failed { color: var(--bad); }
+.hg .ev .ask { color: var(--warn); }
+.hg .ev .mark { display: flex; align-items: flex-start; gap: 3px; font-weight: 400; line-height: inherit; }
+.hg .ev .mark .i { flex: none; margin: 1px 0 0; vertical-align: baseline; }
+.hg .ev .mark b { font-weight: 650; }
+.hg .ev .from { color: var(--muted); }
+.hg .ev.t15 .open { padding-top: 0; justify-content: center; }
+.hg .ev.t30 .open, .hg .ev.t45 .open { padding-top: 2px; }
+.hg .ev.is-done { background: color-mix(in srgb, var(--good) 8%, var(--surface)); }
+.hg .ev.extra { border: 1px dashed var(--line-strong); }
+.hg .ev.is-missed { background: transparent; border: 1px dashed var(--line-strong); }
+.hg .ev.is-missed .t { text-decoration: line-through; text-decoration-color: var(--muted); }
+/* Partly done: the bar is solid for what was done and light for the rest. */
+.hg .ev.is-partial::before { background: linear-gradient(var(--c) calc(var(--done) / var(--len) * 100%), color-mix(in srgb, var(--c) 30%, var(--surface)) 0); }
+.hg .ev.is-asked { box-shadow: inset 0 0 0 2px var(--warn); }
+.hg .ev.is-placed { box-shadow: inset 0 0 0 2px var(--ink); }
+.hg .ev.is-moved { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.hg .ev.is-not-kept { outline: 2px dashed var(--warn); outline-offset: -2px; }
+.hg .ev.s-race { box-shadow: inset 0 0 0 2px var(--race); }
+
+/* Blocked time, a free window, a day without one */
+.hg .busy { z-index: 1; margin: 0 3px; display: flex; gap: 5px; align-items: flex-start; padding: 6px; border-radius: 7px; border: 1px dashed var(--line-strong); font-size: var(--text-xs); line-height: 15px; color: var(--muted); overflow: hidden; --icon: 14px;
+  background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, color-mix(in srgb, var(--muted) 14%, var(--surface-2)) 6px 12px); }
+.hg .busy .i { flex: none; }
+.hg .busy > span { background: var(--surface-2); border-radius: 4px; padding: 0 3px; }
+.hg .none { z-index: 1; display: grid; place-items: center; text-align: center; padding: 0 8px; font-size: var(--text-xs); color: var(--muted); }
+.hg .none.top { place-items: start center; padding-top: 8px; }
+/* Now: a line across today */
+.hg .col > .now { z-index: 3; height: 2px; background: var(--accent); pointer-events: none; }
+.hg .now::before { content: ""; position: absolute; left: -4px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+
+/* Commute legs: at their own times, outside the windows */
+.hg .ev.leg { outline: 1px dashed var(--c); outline-offset: -1px; }
+.hg .part { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; font-weight: 650; color: var(--ink); }
+.hg .transit { z-index: 1; margin: 1px 3px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 0.6875rem; line-height: 1; color: var(--muted); --icon: 12px; }
+
+/* While dragging (week-drag.js): where it can start and end is open and outlined, the rest hatched; quarter hours show
+   where it can go. The block itself snaps to the day and the quarter hour, its start on the axis. */
+body.dragging, body.dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.hg .range { pointer-events: none; }
+.hg .range.can { background: repeating-linear-gradient(color-mix(in srgb, var(--accent) 22%, transparent) 0 1px, transparent 1px calc(15 * var(--min))); outline: 2px dashed color-mix(in srgb, var(--accent) 55%, var(--line)); outline-offset: -2px; }
+.hg .range.can.on { background-color: color-mix(in srgb, var(--accent) 8%, transparent); outline: 2px solid var(--accent); }
+.hg .range.no { background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, color-mix(in srgb, var(--muted) 12%, var(--surface-2)) 6px 12px); }
+.hg .range .wl { position: absolute; left: 6px; right: 6px; top: 6px; display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 1px 5px; border-radius: 5px; background: var(--surface-2); font-size: var(--text-xs); font-weight: 600; color: var(--muted); --icon: 13px; }
+.hg .dark { background: rgb(8 10 14 / 14%); pointer-events: none; }
+@media (prefers-color-scheme: dark) { .hg .dark { background: rgb(0 0 0 / 50%); } }
+.hg.is-dragging .ev:not(.is-lifted, .is-source) { opacity: 0.55; }
+.hg.is-dragging .free, .hg.is-dragging :is(.ask, .badge-warn) { visibility: hidden; }
+.hg.is-dragging .ev.is-asked { box-shadow: none; }
+.hg .ev.is-source { background: var(--surface); border: 1px dashed var(--line-strong); box-shadow: none; outline: 0; color: var(--muted); }
+.hg .ev.is-source > * { opacity: 0.75; }
+.hg .ev.is-lifted { z-index: 7; background: color-mix(in srgb, var(--c) 18%, var(--surface)); border: 0; outline: 0; box-shadow: 0 0 0 2px var(--accent), var(--shadow-float); cursor: grabbing; pointer-events: none; }
+.hg .ev.is-lifted .time { color: var(--accent-ink); }
+.hg .ev.is-lifted.is-refused { box-shadow: 0 0 0 2px var(--bad), var(--shadow-float); }
+.hg .ev.is-refused .time { color: var(--bad); }
+.hg.is-refusing .axis .flag { background: var(--bad); color: var(--surface); }
+/* Dropped: it stays where it was put while the week is re-planned around it. */
+.hg .ev.is-pending { box-shadow: 0 0 0 2px var(--ink); }
+.hg[aria-busy="true"] .ev:not(.is-pending) { opacity: 0.6; transition: opacity 0.2s 0.15s; }
+/* What the time costs, or why it can't be */
+.hg .says { position: absolute; left: 0; bottom: calc(100% + 8px); width: 100%; padding: 6px 9px; border-radius: 9px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); border: 1px solid var(--card-border); font-size: var(--text-xs); line-height: 1.35; white-space: normal; }
+.hg .says.below { bottom: auto; top: calc(100% + 8px); }
+.hg .says b { display: flex; align-items: center; gap: 4px; color: var(--bad); --icon: 14px; }
+.hg .says[hidden] { display: none; }
+.drag-note { position: fixed; z-index: 40; left: 50%; bottom: var(--s5); transform: translateX(-50%); display: flex; align-items: center; gap: var(--s3); width: max-content; max-width: min(640px, calc(100vw - 32px)); padding: var(--s3) var(--s4); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--text-sm); }
+.drag-note:empty { display: none; }
+/* On a phone it sits over the draft's bar, which has Review and Apply. */
+@media (max-width: 899px) { .drag-note { bottom: calc(var(--tabbar) + 84px); } .drag-note .btn { display: none; } }
+
+/* The draft: where a session is this week, in outline, when nothing took its place; where a move couldn't stay */
+.hg .ghost, .hg .dropped-here { z-index: 1; margin: 1px 3px; padding: 5px 7px; border-radius: 7px; border: 1px dashed var(--line-strong); font-size: var(--text-xs); line-height: 15px; color: var(--muted); overflow: hidden; }
+.hg .ghost { z-index: 0; }
+.hg .dropped-here { display: flex; gap: 5px; border: 1px dashed var(--warn); background: var(--warn-soft); color: var(--warn); --icon: 14px; }
+.hg .dropped-here .i { flex: none; margin-top: 1px; }
+
+/* Desktop and tablet: an hour axis and seven days. 72 px an hour, so a 30-minute session has two lines and 15 minutes
+   is 18 px. */
+.tg { --min: 1.2px; }
+.tg-row { display: grid; grid-template-columns: var(--cols, 56px repeat(7, minmax(0, 1fr))); column-gap: 4px; }
+/* The days stay in view while the hours scroll under them. */
+.tg-head { position: sticky; top: 64px; z-index: 8; background: var(--bg); padding-bottom: 6px; }
+.dh { position: relative; display: flex; flex-direction: column; align-items: center; padding: 6px 4px; border-radius: var(--radius); line-height: 1.35; text-align: center; }
+.dh .d { color: var(--muted); font-size: var(--text-sm); }
+.dh.today { background: var(--accent-soft); }
+.dh.today b, .dh.today .d { color: var(--accent-ink); }
+.dh .wx { display: inline-flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; min-height: 18px; font-size: var(--text-xs); color: var(--muted); white-space: nowrap; --icon: 15px; }
+.dh .wx .bad { color: var(--warn); }
+.hg .away-tag { gap: 2px; margin-left: 4px; padding: 0 6px; border: 0; background: var(--accent-soft); color: var(--accent-ink); font-size: inherit; vertical-align: baseline; --icon: 12px; }
+.dh .day-tag { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; font-size: var(--text-xs); color: var(--muted); --icon: 12px; }
+.dh .preview-tag, .dh .also-tag { display: none; }
+.dh.also-day .also-tag, .dh.away-preview .preview-tag { display: inline-flex; color: var(--accent-ink); font-weight: 650; }
+.dh.also-day { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.dh.away-preview, .dh.editing-day { background: var(--surface-2); }
+.dh .verdict { font-weight: 650; }
+.dh .verdict span { overflow: hidden; text-overflow: ellipsis; }
+.dh .verdict.ok { color: var(--accent-ink); }
+.is-dragging .dh .wx:not(.verdict), .is-dragging .dh .day-tag { display: none; }
+/* A day's menu shows on its head, and a session's on its block, when pointed at or open, and for the keyboard. */
+.tg .day-more { position: absolute; top: 2px; right: 4px; }
+.tg .card-more { top: 2px; right: 2px; }
+.tg .card-more > summary { width: 24px; height: 22px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); --icon: 14px; }
+.tg .dh:not(:hover) .day-more:not([open]):not(:focus-within) > summary,
+.tg .ev:not(:hover) .card-more:not([open]):not(:focus-within) > summary,
+body.dragging .tg summary.more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); border: 0; }
+.tg .ev:has(.card-more[open]) { z-index: 7; }
+.tg .col[data-day="6"] .menu { right: 0; }
+/* A day's editor is over its day, which is wider for it; the grid is at least as tall. */
+.tg-body { display: grid; }
+.tg-hours, .tg-edit { grid-area: 1 / 1; min-width: 0; }
+.tg-edit { pointer-events: none; }
+.tg-edit > .edit-col { z-index: 4; padding: 4px; pointer-events: auto; align-self: start; }
+/* While choosing the days away: the days hatched as they will be, each saying what can happen there. */
+.tg .col.away-preview { background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, color-mix(in srgb, var(--muted) 12%, var(--surface-2)) 6px 12px); }
+.tg .col.away-preview .win, .tg .col.away-preview .none { visibility: hidden; }
+.tg .col.away-preview .ev { opacity: 0.55; }
+.tg .col > .away-label { z-index: 2; top: auto; bottom: 6px; height: auto; margin: 0 6px; display: flex; gap: 4px; align-items: flex-start; padding: 2px 4px; border-radius: 5px; background: var(--surface-2); font-size: var(--text-xs); font-weight: 600; color: var(--muted); --icon: 14px; }
+/* Draft or This week: one grid at a time. */
+.draft:has(#show-week:checked) .of-draft, .draft:not(:has(#show-week:checked)) .of-week { display: none; }
+.compare .seg > label { position: relative; display: inline-flex; align-items: center; min-height: 38px; padding: 0 var(--s3); border-radius: 9px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); cursor: pointer; }
+.compare .seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.compare .seg > label:has(:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.compare .seg > label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A tablet's columns are 100 to 140 px: the icons stay, their words are for screen readers, and a badge is its icon. */
+@media (max-width: 1199px) {
+  .tg .ev .x { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tg .ev .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tg .ev .badge { width: 22px; padding: 0; justify-content: center; overflow: hidden; font-size: 0; gap: 0; --icon: 13px; }
+  .tg .ev .badge-warn:not(:has(.i)), .tg .ev .badge-moderate { width: auto; padding: 0 6px; font-size: 0.6875rem; }
 }
-.mini::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--c); }
-.mini.s-brick::before { background: linear-gradient(var(--bike) 0 50%, var(--run) 50%); }
-.mini .t { font-weight: 650; line-height: 1.2; }
-.mini .m { color: var(--muted); font-size: var(--text-xs); display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; --icon: 14px; }
-.mini .m > span { display: inline-flex; align-items: center; gap: 3px; }
-.mini .icons { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; }
-.mini .badge { height: 20px; padding: 0 6px; font-size: 11px; --icon: 12px; }
-.mini .status { flex-wrap: wrap; row-gap: 0; font-size: var(--text-xs); --icon: 14px; }
-.mini.is-done { background: color-mix(in srgb, var(--good) 6%, var(--surface)); border-color: var(--line); box-shadow: none; }
-.mini.is-missed { border-style: dashed; border-color: var(--line-strong); background: var(--surface-2); box-shadow: none; }
-.mini.is-missed .t { text-decoration: line-through; text-decoration-color: var(--muted); }
-.mini.is-changed { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -1px; }
-.mini.unplanned { border-style: dashed; }
-.mini.event { background: color-mix(in srgb, var(--other) 8%, var(--surface)); }
-.mini.s-race { border: 2px solid var(--race); }
-.mini.fixed-blocked {
-  color: var(--muted); border: 1px dashed var(--line-strong);
-  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 10%, transparent) 6px 12px);
+/* The same with a day's editor open, which takes the width of two columns. */
+@media (min-width: 1200px) and (max-width: 1599px) {
+  .tg:has(.tg-edit) .ev .x { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tg:has(.tg-edit) .ev .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tg:has(.tg-edit) .ev .badge { width: 22px; padding: 0; justify-content: center; overflow: hidden; font-size: 0; gap: 0; --icon: 13px; }
+  .tg:has(.tg-edit) .ev .badge-warn:not(:has(.i)), .tg:has(.tg-edit) .ev .badge-moderate { width: auto; padding: 0 6px; font-size: 0.6875rem; }
 }
-.mini.fixed-blocked::before { display: none; }
-.mini.fixed-blocked .t { font-weight: 500; }
+/* A line of icons beside the time has no room for Done, and a short block none for a second line of facts. Of three
+   badges, each is its icon. */
+.tg .ev .w :is(.status-done, .status-partial) .x { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tg .ev:is(.t45, .t60) .m { flex-wrap: nowrap; }
+.tg .ev:is(.t45, .t60) .m > * { flex: none; white-space: nowrap; }
+.tg .ev .b:has(.badge:nth-child(3)) .badge:has(.i) { width: 22px; padding: 0; justify-content: center; overflow: hidden; font-size: 0; gap: 0; --icon: 13px; }
+
+/* A phone: a switch between the list and the calendar, and in the calendar one day by the hour. 88 px an hour: 15
+   minutes is 22 px, and a 30-minute session is a 44 px target. */
+.viewrow { display: flex; align-items: center; justify-content: space-between; margin-top: var(--s3); }
+.viewrow .seg > a { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding: 0 var(--s4); border-radius: 9px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); text-decoration: none; }
+.viewrow .seg > a[aria-current="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.viewrow .seg > a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.viewrow .notes { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); font-size: var(--text-sm); text-decoration: none; --icon: 16px; }
+@media (max-width: 899px) { body:has(.hour-days) .ask-row { margin: var(--s3) 0 0; } }
+.viewrow + .strip { margin-top: var(--s2); }
+.hold-hint { margin-top: var(--s3); font-size: var(--text-sm); color: var(--muted); --icon: 16px; }
+.hold-hint .i { vertical-align: -0.2em; margin-right: 4px; }
+.hour-day .day-head { margin: var(--s3) 0; }
+.hour-day .day-head h2 { font-size: var(--title-section); }
+.hour-day .forecast { gap: var(--s1); padding-bottom: 3.1px; --icon: 16px; }
+#drag-says { top: 0; }
+.hour-day .forecast:not(.bad) .i { color: inherit; }
+.hour-day > .banner { margin-bottom: var(--s3); }
+.hour-day .day-more { position: relative; display: flex; }
+.hour-day .day-more > summary { width: var(--tap); height: var(--tap); margin: -10px -10px -10px 0; border: 0; background: none; --icon: 20px; }
+.pg { --min: calc(88px / 60); }
+.pg .band { display: grid; grid-template-columns: 48px minmax(0, 1fr); }
+.pg .axis .sun { left: -9px; }
+.pg .t15 .t, .pg .t30 .t, .pg .t45 .t { letter-spacing: 0; }
+.pg .tfold { height: 44px; }
+.pg .ev { display: flex; line-height: 18px; --icon: 15px; }
+.pg .ev .open { flex: 1; min-width: 0; padding: 4px 0 0 14px; font-size: 0.8125rem; }
+.pg .ev .open:last-child { padding-right: 10px; }
+.pg .ev .t { font-size: 0.9375rem; line-height: 19px; }
+.pg .ev.t45 .open, .pg .ev.t30 .open { padding-top: 3px; }
+.pg .ev :is(.status, .mark) { font-size: 0.8125rem; }
+.pg .ev .mark { --icon: 15px; }
+.pg .ev .badge { height: 20px; font-size: var(--text-xs); }
+.pg .ev .more { flex: none; display: flex; align-items: center; justify-content: center; width: var(--tap); color: var(--muted); --icon: 20px; }
+.pg .ev .more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 7px; }
+.pg .ev:is(.is-lifted, .is-source) .more { display: none; }
+.pg .busy, .pg .ghost, .pg .dropped-here { font-size: 0.8125rem; line-height: 18px; }
+.pg .ev.is-lifted { margin: 1px -4px 1px 0; }
+/* Over the finger, so the hand doesn't cover it: the day and time in large type, then what it costs or why not. */
+.pg .says { left: 10px; bottom: calc(100% + 10px); width: max-content; max-width: 280px; padding: 8px 12px; font-size: var(--text-sm); }
+.pg .says.below { top: calc(100% + 10px); }
+.pg .says b { gap: 6px; font-size: var(--text-lg); font-variant-numeric: tabular-nums; color: var(--ink); --icon: 18px; }
+.pg .says.no b { color: var(--bad); }
+/* While a session is held, the seven days are where the tabs are, in thumb reach. */
+.dockwrap { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: var(--s2) var(--s2) var(--s3); background: var(--surface); border-top: 1px solid var(--line); box-shadow: var(--shadow-float); border-radius: 18px 18px 0 0; }
+.dockmsg { text-align: center; font-size: var(--text-sm); color: var(--muted); margin-bottom: var(--s2); }
+.dock { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.dk { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 0; border-radius: var(--radius); --icon: 16px; border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.dk .dn { font-size: var(--text-xs); font-weight: 600; }
+.dk .dd { font-weight: 700; line-height: 1.2; }
+.dk .i { color: var(--accent-ink); }
+.dk.no { border-color: transparent; background: var(--surface-2); color: var(--muted); }
+.dk.no .i { color: var(--muted); }
+.dk.on { border: 2px solid var(--accent); background: var(--accent); color: var(--on-accent); }
+.dk.on .i { color: var(--on-accent); }
 
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin-top: var(--s3); font-size: var(--text-xs); color: var(--muted); --icon: 14px; }
+.legend > span { display: inline-flex; align-items: center; gap: 4px; }
+.legend .status { font-size: var(--text-xs); --icon: 14px; }
+.legend .k .i { color: var(--accent-ink); }
+.legend .a .i { color: var(--warn); }
 
 /* Cards under the grid */
 .unplanned-list { margin-top: var(--s4); }
@@ -252,14 +461,7 @@ table.week-grid td.none { border-color: transparent; }
 .we-add .btn-quiet { padding: 0 var(--s1); }
 .we-note { display: flex; gap: 6px; align-items: flex-start; font-size: var(--text-xs); color: var(--muted); --icon: 14px; }
 .we-note .i { margin-top: 1px; }
-table.week-grid thead th { position: relative; }
-table.week-grid th.editing-day { width: 288px; }
-table.week-grid td.editing { vertical-align: top; border: 0; }
 .win-editor .input-group { flex-wrap: wrap; }
-table.week-grid .day-more { position: absolute; top: 2px; right: 10px; }
-/* The day's menu shows on the head it belongs to when pointed at or open, and for the keyboard. */
-table.week-grid thead th:not(:hover) .day-more:not([open]):not(:focus-within) > summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
-table.week-grid thead th:has(.day-more[open]) { background: var(--surface-2); }
 .day-more > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; --icon: 16px; }
 .day-more > summary::-webkit-details-marker { display: none; }
 .days .day-more { position: relative; display: flex; }
@@ -282,52 +484,28 @@ table.week-grid thead th:has(.day-more[open]) { background: var(--surface-2); }
 /* Rearranging the week (docs/design/screens/week.html: drag, move, draft, not-kept, apply, discard). */
 .i-grip { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='9' cy='6' r='1.6'/%3E%3Ccircle cx='15' cy='6' r='1.6'/%3E%3Ccircle cx='9' cy='12' r='1.6'/%3E%3Ccircle cx='15' cy='12' r='1.6'/%3E%3Ccircle cx='9' cy='18' r='1.6'/%3E%3Ccircle cx='15' cy='18' r='1.6'/%3E%3C/svg%3E"); }
 .i-arrow { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E"); }
-.grid-title { display: flex; align-items: center; gap: var(--s2); margin: var(--s2) 0 var(--s3); font-size: var(--text-md); }
 .drag-hint { margin-bottom: var(--s3); }
 .drag-hint[hidden] { display: none; }
-.mini[data-move] { cursor: grab; -webkit-touch-callout: none; }
-body.dragging, body.dragging * { cursor: grabbing; user-select: none; -webkit-user-select: none; }
-
-/* While dragging: windows it can drop into, and windows it can't, with the reason */
-.cell.drop-ok { border: 2px dashed color-mix(in srgb, var(--accent) 60%, var(--line)); background: color-mix(in srgb, var(--accent) 5%, transparent); }
-.cell.drop-ok .drop-label { margin: auto 0; text-align: center; font-size: var(--text-xs); font-weight: 600; color: var(--accent-ink); }
-.cell.drop-target { border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
-.cell.drop-no { background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 10%, transparent) 6px 12px); }
-.cell.drop-no > :not(.why) { opacity: 0.5; }
-.cell .why { margin-top: auto; display: flex; gap: 4px; align-items: flex-start; padding: 2px 4px; font-size: var(--text-xs); font-weight: 600; color: var(--muted); --icon: 14px; }
-.cell .why .i { margin-top: 1px; }
-.drop-zone.no { border-top-color: var(--bad); color: var(--bad); }
-.drop-zone .then { font-weight: 600; color: var(--muted); }
-.drag-ghost { position: fixed; z-index: 50; pointer-events: none; max-width: 220px; padding: 4px 8px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--text-xs); font-weight: 650; transform: translate(14px, calc(-100% - 10px)); }
-.drop-zone { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; border-top: 3px solid var(--accent); font-size: var(--text-xs); font-weight: 650; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
-.mini.is-source { border-style: dashed; border-color: var(--line-strong); background: transparent; color: var(--muted); }
-.mini.is-source::before { opacity: 0.35; }
-
-/* Draft marks: placed by the athlete (ink outline), moved by the app (accent, as other changes), not kept (warn) */
-.mini.is-placed { outline: 2px solid var(--ink); outline-offset: -1px; }
-.mini.is-moved { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -1px; }
-.mini.is-not-kept { outline: 2px dashed var(--warn); outline-offset: -1px; }
-.mini.dropped-here { border: 1px dashed var(--warn); background: var(--warn-soft); color: var(--warn); font-size: var(--text-xs); }
-.mini.dropped-here::before { display: none; }
-.mini.dropped-here .t { text-decoration: line-through; color: var(--muted); font-size: var(--text-sm); }
 .swatch { display: inline-block; width: 18px; height: 12px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
 .swatch.placed { border: 2px solid var(--ink); }
-.swatch.moved { border: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.swatch.moved { border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); }
 .swatch.not-kept { border: 2px dashed var(--warn); }
+.swatch.ghost { border: 1px dashed var(--line-strong); }
+.swatch.window { background: var(--surface); border: 1px solid var(--line-strong); }
 
-/* The draft: under the current week, in its own frame */
-.draft { margin-top: var(--s6); border: 2px dashed var(--line-strong); border-radius: var(--radius-lg); padding: var(--s4); }
-.draft-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s4); }
-.draft-head h2 { display: flex; align-items: center; gap: var(--s2); font-size: var(--text-lg); }
-.draft-head p { margin-top: var(--s1); max-width: 62ch; }
+/* The draft: in the week's place, in its own frame, with this week as it is under it */
+.draft { border: 2px dashed var(--line-strong); border-radius: var(--radius-lg); padding: var(--s4); }
+.draft-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s3); }
+.draft-head h2 { display: flex; align-items: center; gap: var(--s2); }
+.draft-head p { margin-top: 0; max-width: 90ch; }
 .draft-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.draft .banner { margin-bottom: var(--s4); }
+.draft .banner { margin-bottom: var(--s3); }
 .draft .banner-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 /* A long session name wraps inside its button rather than widening the page on a phone. */
 .draft .banner-actions .btn { max-width: 100%; white-space: normal; text-align: left; }
 .draft .banner-actions form, .panel-actions form, .card-foot form, .move-item form { margin: 0; }
 .draft .panels { margin-top: var(--s4); }
-.compare { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); align-items: center; margin-bottom: var(--s4); font-size: var(--text-sm); }
+.compare { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); align-items: center; margin-bottom: var(--s3); font-size: var(--text-sm); }
 .compare .hours { font-size: var(--text-lg); font-weight: 700; }
 .move-item { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s3) 0; border-top: 1px solid var(--line); font-size: var(--text-sm); }
 .move-item:first-of-type { border-top: 0; padding-top: 0; }
@@ -344,6 +522,8 @@ body.dragging, body.dragging * { cursor: grabbing; user-select: none; -webkit-us
 .confirm.confirm-apply { border-color: var(--accent); }
 .confirm.confirm-discard { border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
 .confirm ul { margin: var(--s2) 0 0; padding-left: 1.1em; display: grid; gap: var(--s1); font-size: var(--text-sm); }
+#reset { scroll-margin-top: 80px; }
+.confirm ul + p { margin-top: var(--s2); }
 .confirm .panel-actions { margin-top: var(--s3); }
 
 /* Move…: pick a day and a time. A page on phone, a dialog over the week on desktop. */
@@ -367,8 +547,6 @@ body.dragging, body.dragging * { cursor: grabbing; user-select: none; -webkit-us
 .card-more > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap); height: var(--tap); color: var(--muted); cursor: pointer; --icon: 20px; }
 .card-more > summary::-webkit-details-marker { display: none; }
 .card-more[open] .menu { position: absolute; z-index: 3; top: calc(100% - 4px); right: 0; margin: 0; width: 220px; }
-table.week-grid .card-more:not([open]):not(:focus-within) > summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-
 @media (max-width: 899px) { .phone-hidden { display: none; } }
 
 /* Phone: one day after another (docs/design/screens/week.html, the day-by-day list) */
@@ -396,17 +574,6 @@ table.week-grid .card-more:not([open]):not(:focus-within) > summary { position: 
 .session.unplanned { border-style: dashed; }
 /* Commutes (docs/design/screens/week.html: commute, commute-off): the legs' own rows between the windows, a session in
    parts, and on phone the thread between its parts. */
-table.week-grid tr.leg-tr td { height: auto; }
-table.week-grid th.slot.leg { display: table-cell; --icon: 14px; }
-table.week-grid th.slot.leg > span { display: block; }
-table.week-grid th.slot.leg .i { margin-right: 3px; }
-table.week-grid th.slot.leg > span + span { font-weight: 400; font-variant-numeric: tabular-nums; }
-.cell.leg { min-height: 100%; }
-.cell.leg.none { padding: var(--s1) var(--s2); }
-.cell .transit { margin: auto 0; padding: 2px 4px; font-size: var(--text-xs); color: var(--muted); text-align: center; --icon: 14px; }
-.cell .transit .why { display: block; margin-top: 2px; line-height: 1.25; }
-table.week-grid td.linked { border: 1.5px dashed color-mix(in srgb, var(--c) 70%, transparent); background: color-mix(in srgb, var(--c) 6%, transparent); }
-.mini .whole { font-size: var(--text-xs); color: var(--muted); line-height: 1.3; }
 .slot-tag .i { --icon: 13px; margin-right: 3px; }
 .thread { position: relative; margin: calc(-1 * var(--s2) + 2px) 0; padding: var(--s1) 0 var(--s1) 46px; font-size: var(--text-xs); color: var(--muted); min-height: 22px; }
 .thread::before { content: ""; position: absolute; left: 34px; top: 0; bottom: 0; border-left: 2px dashed var(--c); }
@@ -416,13 +583,7 @@ table.week-grid td.linked { border: 1.5px dashed color-mix(in srgb, var(--c) 70%
 
 /* Days away for one week (docs/design/screens/week.html: away, away-week): what's there in the day's editor, the
    away days in the grid, and a window that is only on its own days. */
-table.week-grid th.away-day { background: var(--surface-2); }
 .away-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); font-size: var(--text-xs); font-weight: 650; color: var(--ink); white-space: nowrap; vertical-align: 2px; --icon: 13px; }
-table.week-grid th .away-tag { margin-top: 4px; }
-table.week-grid td.away { border: 1px dashed var(--line-strong); background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 9%, transparent) 6px 12px); }
-.cell.away.none { flex-direction: row; gap: 4px; color: var(--muted); font-weight: 600; --icon: 14px; }
-table.week-grid td.blank { border-color: transparent; height: 0; }
-.cell.blank { min-height: 100%; }
 .we-away { display: grid; gap: var(--s3); padding: var(--s3); border: 1px solid var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
 .we-away .switch-row { min-height: 32px; font-weight: 650; }
 .we-away .switch-row > span:first-child { display: inline-flex; align-items: center; gap: 6px; --icon: 18px; }
@@ -441,29 +602,14 @@ table.week-grid td.blank { border-color: transparent; height: 0; }
 .we-group { font-size: var(--text-xs); font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .we-add .input.time { width: 4.6em; min-height: 40px; padding: 0 var(--s2); font-variant-numeric: tabular-nums; }
 .we-add .input.name { min-height: 40px; }
-/* While choosing the days away: the other days hatched as they will be. */
-table.week-grid td.away-preview { border: 1px dashed var(--line-strong); background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 9%, transparent) 6px 12px); }
-table.week-grid td.away-preview .mini { opacity: 0.55; }
-table.week-grid th.away-preview { background: var(--surface-2); }
-table.week-grid th.slot .sub { display: block; font-weight: 400; font-size: var(--text-xs); }
 /* The new window: a card above Add a window, as the design draws it */
 .we-add[open] { flex-direction: column-reverse; align-items: stretch; gap: var(--s3); }
 .we-add[open] > summary { align-self: flex-start; }
 .we-add .we-win.added { border-color: var(--accent); }
 .we-add .we-win .input.name { width: auto; flex: 1; min-width: 0; min-height: 36px; padding: 0 var(--s2); font-weight: 650; }
 .we-win .new { font-size: var(--text-xs); font-weight: 650; color: var(--accent-ink); }
-/* While choosing the days away: their heads tagged, and what can happen there */
-table.week-grid th .preview-tag { display: none; }
-table.week-grid th.away-preview .preview-tag { display: inline-flex; }
-table.week-grid th.away-preview .wx { display: none; }
-td.away-preview .cell { position: relative; }
-td.away-preview .away-label { margin-top: auto; display: flex; gap: 4px; align-items: flex-start; padding: 2px 4px; font-size: var(--text-xs); font-weight: 600; color: var(--muted); --icon: 14px; }
 .we-add[open] > .we-win { min-width: 0; }
 .we-add .we-win .spread > .input.name { width: 0; }
-table.week-grid thead th > span.away-tag { display: inline-flex; margin-top: 4px; font-size: var(--text-xs); font-weight: 650; color: var(--ink); line-height: inherit; }
-table.week-grid thead th > span.away-tag.preview-tag { display: none; }
-table.week-grid thead th.away-preview > span.away-tag.preview-tag { display: inline-flex; }
-
 /* Wide screens (docs/design/screens/week.html: wide). Reading pages keep --content; the Week grid takes more of the
    screen. From 1600 px the page is up to 1840 px wide. From 2400 px it is up to 3200 px, the panels stand beside the
    grid in one 420 px column, and the grid's text is a step larger. */
@@ -474,18 +620,13 @@ table.week-grid thead th.away-preview > span.away-tag.preview-tag { display: inl
   .app { --content: 3200px; }
   .week-body { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: var(--s5); align-items: start; }
   .week-body > .panels { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
-  .grid-wrap { margin: -8px; }
-  table.week-grid { border-spacing: 8px; }
-  table.week-grid thead th:first-child { width: 112px; }
-  table.week-grid thead th { font-size: var(--text-lg); }
-  table.week-grid thead th > span, table.week-grid th.slot { font-size: var(--text-md); }
-  table.week-grid th .readiness-row, table.week-grid th .wx, table.week-grid th .changed-tag, table.week-grid th.slot .sub, table.week-grid th.slot.leg > span + span { font-size: var(--text-sm); }
-  table.week-grid td { height: 132px; }
-  .cell { min-height: max(132px, 100%); gap: 6px; padding: 6px; }
-  .cell .win-time, .cell .free, .cell.none { font-size: var(--text-sm); }
-  .mini { gap: 4px; padding: 10px 10px 10px 14px; font-size: var(--text-md); --icon: 16px; }
-  .mini .when, .mini .m, .mini .status, .mark { font-size: var(--text-sm); }
-  .mini .badge { height: 22px; font-size: var(--text-xs); }
+  .tg { --min: 1.5px; }
+  .tg .dh { font-size: var(--text-lg); }
+  .tg .dh .d { font-size: var(--text-md); }
+  .tg .dh .wx, .tg .dh .day-tag, .tg .ev, .tg .ev .status, .tg .none, .tg .busy { font-size: var(--text-sm); }
+  .tg .ev { line-height: 18px; --icon: 15px; }
+  .tg .ev .t { font-size: var(--text-md); line-height: 19px; }
+  .tg :is(.t15, .t30, .t45) .t { font-size: var(--text-sm); }
   .legend { font-size: var(--text-sm); }
 }
 /* Same windows on (the day editor, shift work): a chip per day, the edited day fixed, days over or away off; the
@@ -501,10 +642,6 @@ table.week-grid thead th.away-preview > span.away-tag.preview-tag { display: inl
 .we-days .chip[aria-checked="true"][aria-disabled="true"] { border-style: solid; background: var(--accent-soft); opacity: 1; }
 .we-days .hint { font-size: var(--text-xs); color: var(--muted); }
 .we-note[hidden] { display: none; }
-table.week-grid thead th.also-day { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
-table.week-grid thead th > span.also-tag { display: none; align-items: center; gap: 4px; margin-top: 4px; padding: 1px 8px 1px 6px; border-radius: var(--radius-pill); border: 1px solid var(--accent); font-size: var(--text-xs); font-weight: 650; color: var(--accent-ink); white-space: nowrap; --icon: 13px; }
-table.week-grid thead th.also-day > span.also-tag { display: inline-flex; }
-
 /* Skip an other activity this week, under Trade-offs (the day before the race). */
 .skip-activity { margin-top: var(--s3); }
 
@@ -1735,27 +1872,20 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 </section>
 
 <section class="state" data-state="week-menu" data-title="The Week page's week menu (…) with Planner details, shown with Show planner details on">
+<a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
 <header class="topbar">
   <a class="brand" href="/today"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
-  <a class="icon-button" href="/settings" aria-label="Settings"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a>
 </header>
 <nav class="tabs" aria-label="Main">
-  
   <a class="tab" href="/today"><i class="i i-today" aria-hidden="true"></i>Today</a>
-  
   <a class="tab" href="/week" aria-current="page"><i class="i i-week" aria-hidden="true"></i>Week</a>
-  
   <a class="tab" href="/season"><i class="i i-season" aria-hidden="true"></i>Season</a>
-  
   <a class="tab" href="/nutrition"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a>
-  
   <a class="tab" href="/health"><i class="i i-heart" aria-hidden="true"></i>Health</a>
-  
 </nav>
+<a class="icon-button settings-link" href="/settings"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a>
 <main class="page" id="main">
-  
-
 <section class="week-head">
   <div>
     <h1>Week 13 · Base</h1>
@@ -1765,8 +1895,8 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
     <a class="btn btn-sm" href="/week/2027-02-15" aria-label="Week 12"><i class="i i-chevron-left" aria-hidden="true"></i><span class="desktop-only">Week 12</span></a>
     <a class="btn btn-sm desktop-only" href="/week" aria-current="page">This week</a>
     <a class="btn btn-sm" href="/week/2027-03-01" aria-label="Week 14"><span class="desktop-only">Week 14</span><i class="i i-chevron-right" aria-hidden="true"></i></a>
-    <details class="week-more" open=""><summary class="btn btn-sm" aria-label="Menu for week 13" aria-haspopup="menu" aria-expanded="true"><i class="i i-more" aria-hidden="true"></i></summary>
-      <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22/details"><i class="i i-info" aria-hidden="true"></i>Planner details</a></div>
+    <details class="week-more" open=""><summary class="btn btn-sm" aria-label="Menu for week 13" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+      <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22/details"><i class="i i-info" aria-hidden="true"></i>Planner details</a><a role="menuitem" href="/week/2027-02-22?confirm=reset#reset"><i class="i i-undo" aria-hidden="true"></i>Reset this week…</a></div>
     </details>
   </div>
 </section>
@@ -1775,35 +1905,12 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
   <div class="hbar" aria-hidden="true"><span class="s-swim done" style="flex: 0.97"></span><span class="s-swim" style="flex: 1.78"></span><span class="s-bike" style="flex: 5.25"></span><span class="s-run" style="flex: 3.08"></span></div>
   <div class="hkey"><span class="s-swim"><i class="sport-dot" aria-hidden="true"></i>Swim 2 h 45</span><span class="s-bike"><i class="sport-dot" aria-hidden="true"></i>Bike 5 h 15</span><span class="s-run"><i class="sport-dot" aria-hidden="true"></i>Run 3 h 05</span><span class="s-strength"><i class="sport-dot" aria-hidden="true"></i>Strength 2 h 45, not counted</span></div>
 </div>
-
-
-  
-
-
-  
-
-
-
-
-
-
 <div class="card done-summary desktop-only">
   <span><span class="hours num">1.0</span> <span class="muted">of 11.1 h done</span></span>
   <span class="muted">Planned</span><span class="sport s-swim"><span class="sport-dot"></span>Swim 2 h 45</span><span class="sport s-bike"><span class="sport-dot"></span>Bike 5 h 15</span><span class="sport s-run"><span class="sport-dot"></span>Run 3 h 05</span><span class="sport s-strength"><span class="sport-dot"></span>Strength 2 h 45, not counted</span>
 </div>
-
-
-
-
-
-
-<div class="banner banner-info drag-hint" hidden=""><i class="i i-move" aria-hidden="true"></i><div class="banner-body"><strong>Moving <span class="drag-name"></span></strong><span>Drop it at a time, in 15-minute steps: the guide in each window says when it would be, or why not then. The app re-plans the rest of the week around it in a draft under this week; this week stays as it is. Esc cancels.</span></div></div>
-<form id="drop-form" method="post" action="/week/2027-02-22/draft/move" hidden=""><input type="hidden" name="key"><input type="hidden" name="day"><input type="hidden" name="window"><input type="hidden" name="position"><input type="hidden" name="start"></form>
-
-
-
-
-<nav class="strip phone-only" aria-label="Days">
+<form id="drop-form" method="post" action="/week/2027-02-22/draft/move" hidden=""><input type="hidden" name="key" value=""><input type="hidden" name="day" value=""><input type="hidden" name="window" value=""><input type="hidden" name="position" value=""><input type="hidden" name="start" value=""></form>
+<div class="viewrow phone-only"><nav class="seg" aria-label="Show the week as"><a href="/week/2027-02-22?view=list" aria-current="true">List</a><a href="/week/2027-02-22?view=calendar">Calendar</a></nav></div><nav class="strip phone-only" aria-label="Days">
   <a class="past" href="#mon" aria-label="Monday 22: Technique and drills, Strength: full body"><span class="dn" aria-hidden="true">Mon</span><span class="dd" aria-hidden="true">22</span><span class="dots" aria-hidden="true"><i class="s-swim hollow"></i><i class="s-strength"></i></span></a>
   <a class=" today" href="#tue" aria-label="Tuesday 23: Endurance swim, Easy run with strides, Hockey game" aria-current="true"><span class="dn" aria-hidden="true">Tue</span><span class="dd" aria-hidden="true">23</span><span class="dots" aria-hidden="true"><i class="s-swim"></i><i class="s-run"></i><i class="s-other"></i></span></a>
   <a class="" href="#wed" aria-label="Wednesday 24: Strength: full body, Sweet-spot intervals"><span class="dn" aria-hidden="true">Wed</span><span class="dd" aria-hidden="true">24</span><span class="dots" aria-hidden="true"><i class="s-strength"></i><i class="s-bike"></i></span></a>
@@ -1812,622 +1919,257 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
   <a class="" href="#sat" aria-label="Saturday 27: Long ride"><span class="dn" aria-hidden="true">Sat</span><span class="dd" aria-hidden="true">27</span><span class="dots" aria-hidden="true"><i class="s-bike"></i></span></a>
   <a class="" href="#sun" aria-label="Sunday 28: Long run, Strength: full body"><span class="dn" aria-hidden="true">Sun</span><span class="dd" aria-hidden="true">28</span><span class="dots" aria-hidden="true"><i class="s-run"></i><i class="s-strength"></i></span></a>
 </nav>
-
 <a class="notes-row phone-only" href="#notes"><span><strong>2 changes</strong> by the app · <strong>3 trade-offs</strong> · other activities</span><i class="i i-chevron-down" aria-hidden="true"></i></a>
-
-
-
 <div class="this-week week-body">
 <div class="week-main">
-
 <div class="desktop-only">
-
-<div class="grid-wrap">
-<table class="week-grid">
-  <thead>
-    <tr><th></th>
-    <th data-day="0" class="">Mon<span>Feb 22</span><span class="readiness-row" title="Yellow: take it a little easier. Sleep was short. Your other signals are normal."><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></th><th data-day="1" class="today">Tue · Today<span>Feb 23</span><span class="readiness-row" title="Yellow: take it a little easier. Sleep was short. Your other signals are normal."><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span>
-      <details class="day-more"><summary class="more" aria-label="Menu for Tuesday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+<div class="hg tg" role="group" aria-label="Week 13 by the hour">
+<div class="tg-row tg-head"><span></span>
+<div class="dh" data-day="0"><b>Mon</b><span class="d">Feb 22</span><span class="wx" title="Yellow: take it a little easier. Sleep was short. Your other signals are normal."><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></div>
+<div class="dh today" data-day="1"><b>Tue · Today</b><span class="d">Feb 23</span><span class="wx" title="Yellow: take it a little easier. Sleep was short. Your other signals are normal."><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span><details class="day-more"><summary class="more" aria-label="Menu for Tuesday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=1#editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=1&amp;block=1#editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=1&amp;away=1#editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
-      </details></th><th data-day="2" class="">Wed<span>Feb 24</span><span class="wx"><i class="i i-cloud" aria-hidden="true"></i>−2°</span>
-      <details class="day-more"><summary class="more" aria-label="Menu for Wednesday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+      </details></div>
+<div class="dh" data-day="2"><b>Wed</b><span class="d">Feb 24</span><span class="wx"><i class="i i-cloud" aria-hidden="true"></i>−2°</span><details class="day-more"><summary class="more" aria-label="Menu for Wednesday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=2#editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=2&amp;block=1#editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=2&amp;away=1#editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
-      </details></th><th data-day="3" class="">Thu<span>Feb 25</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−5°</span>
-      <details class="day-more"><summary class="more" aria-label="Menu for Thursday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+      </details></div>
+<div class="dh" data-day="3"><b>Thu</b><span class="d">Feb 25</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−5°</span><details class="day-more"><summary class="more" aria-label="Menu for Thursday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=3#editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=3&amp;block=1#editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=3&amp;away=1#editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
-      </details></th><th data-day="4" class="">Fri<span>Feb 26</span><span class="wx"><i class="i i-rain bad" aria-hidden="true"></i>0° freezing rain</span>
-      <details class="day-more"><summary class="more" aria-label="Menu for Friday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+      </details></div>
+<div class="dh" data-day="4"><b>Fri</b><span class="d">Feb 26</span><span class="wx"><i class="i i-rain bad" aria-hidden="true"></i>0° freezing rain</span><details class="day-more"><summary class="more" aria-label="Menu for Friday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=4#editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=4&amp;block=1#editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=4&amp;away=1#editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
-      </details></th><th data-day="5" class="">Sat<span>Feb 27</span><span class="wx"><i class="i i-snow" aria-hidden="true"></i>−3°</span>
-      <details class="day-more"><summary class="more" aria-label="Menu for Saturday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+      </details></div>
+<div class="dh" data-day="5"><b>Sat</b><span class="d">Feb 27</span><span class="wx"><i class="i i-snow" aria-hidden="true"></i>−3°</span><details class="day-more"><summary class="more" aria-label="Menu for Saturday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=5#editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=5&amp;block=1#editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=5&amp;away=1#editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
-      </details></th><th data-day="6" class="">Sun<span>Feb 28</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−6°</span>
-      <details class="day-more"><summary class="more" aria-label="Menu for Sunday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+      </details></div>
+<div class="dh" data-day="6"><b>Sun</b><span class="d">Feb 28</span><span class="wx"><i class="i i-sun" aria-hidden="true"></i>−6°</span><details class="day-more"><summary class="more" aria-label="Menu for Sunday" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=6#editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=6&amp;block=1#editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=6&amp;away=1#editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
-      </details></th>
-    </tr>
-  </thead>
-  <tbody>
-  
-    
-    <tr>
-      <th class="slot">Morning</th>
-      
-      
-        
-        <td data-day="0" data-drop="0|Morning"><div class="cell past">
-        
-        <span class="win-time">5:45–8:30</span>
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-swim is-missed" href="/session/2027-02-22/swim-1" data-needs="pool">
-            <span class="when">6:00</span>
-            <span class="t">Technique and drills</span>
-            
-            <span class="m"><span>45 min</span><span><i class="i i-pool" aria-hidden="true"></i>Pool</span></span>
-            
-            
-            <span class="status status-missed"><i class="i i-x" aria-hidden="true"></i>Missed</span>
-            
-          </a>
-          
+      </details></div>
+</div>
+<div class="tg-body">
+<div class="tg-hours">
+<div class="tg-row band" style="--from: 300; --to: 720" data-from="300" data-to="720"><div class="axis" aria-hidden="true"><span class="h first" style="--at: 300">5:00</span><span class="h" style="--at: 360">6:00</span><span class="h" style="--at: 420">7:00</span><span class="h" style="--at: 480">8:00</span><span class="h" style="--at: 540">9:00</span><span class="h" style="--at: 600">10:00</span><span class="h" style="--at: 660">11:00</span><span class="sun" style="--at: 427" title="Sunrise 7:07"><i class="i i-sun" aria-hidden="true"></i></span></div><div class="col past" data-day="0">
+<div class="win" style="--at: 345; --len: 165"></div>
+<div class="ev s-swim t45 is-missed" style="--at: 360; --len: 45" data-needs="pool" data-at="360">
+<a class="open" href="/session/2027-02-22/swim-1" draggable="false">
+<span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i><span class="x">Missed</span></span></span>
+<span class="t">Technique and drills</span>
+<span class="m"><span>45 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span>
+</a>
 <details class="card-more" data-key="s:swim-1" style="--items: 2"><summary class="more" aria-label="Menu for Technique and drills" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
   <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/swim-1"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/session/2027-02-22/swim-1?link=1&amp;from=week#link"><i class="i i-link" aria-hidden="true"></i>Link an activity…</a></div>
-</details></div>
-        
-        
-        
-        </div></td>
-      
-        
-        <td data-day="1" data-drop="1|Morning"><div class="cell">
-        
-        <span class="win-time">5:45–8:30</span>
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-swim is-done" href="/session/2027-02-22/swim-2" data-needs="pool">
-            <span class="when">6:00</span>
-            <span class="t">Endurance swim</span>
-            
-            <span class="m"><span>60 min</span><span><i class="i i-pool" aria-hidden="true"></i>Pool</span></span>
-            
-            
-            <span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span>Done ·</span><span>58 min</span></span>
-            
-          </a>
-          
+</details>
+</div>
+<div class="transit" style="--at: 510; --len: 15"><i class="i i-commute" aria-hidden="true"></i>Transit</div>
+</div><div class="col today" data-day="1">
+<div class="win" style="--at: 345; --len: 165"></div>
+<div class="ev s-swim t60 is-done" style="--at: 360; --len: 60" data-needs="pool" data-at="360">
+<a class="open" href="/session/2027-02-22/swim-2" draggable="false">
+<span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span class="x">Done · </span>58 min</span></span>
+<span class="t">Endurance swim</span>
+<span class="m"><span>60 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span></span>
+</a>
 <details class="card-more" data-key="s:swim-2" style="--items: 2"><summary class="more" aria-label="Menu for Endurance swim" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
   <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/swim-2"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/session/2027-02-22/swim-2?link=1&amp;from=week#link"><i class="i i-link" aria-hidden="true"></i>Link an activity…</a></div>
-</details></div>
-        
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-run is-changed" href="/session/2027-02-22/run-3" data-needs="run_outdoors" draggable="false" data-move="s:run-3" data-at="435">
-            <span class="when">7:15</span>
-            <span class="t">Easy run with strides</span>
-            
-            <span class="m"><span>40 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch sent" title="On watch"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span>
-            
-            
-            <span class="status status-next">Next</span>
-            
-          </a>
-          
-<details class="card-more" data-key="s:run-3" style="--items: 3"><summary class="more" aria-label="Menu for Easy run with strides" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/run-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Arun-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><a role="menuitem" href="/session/2027-02-22/run-3?link=1&amp;from=week#link"><i class="i i-link" aria-hidden="true"></i>Link an activity…</a></div>
-</details></div>
-        
-        
-        
-        </div></td>
-      
-        
-        <td data-day="2" data-drop="2|Morning"><div class="cell">
-        
-        <span class="win-time">5:45–8:30</span>
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-strength" href="/session/2027-02-22/strength-2" data-needs="gym" draggable="false" data-move="s:strength-2" data-at="360">
-            <span class="when">6:00</span>
-            <span class="t">Strength: full body</span>
-            
-            <span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Gym</span></span>
-            
-            
-            
-            
-          </a>
-          
-<details class="card-more" data-key="s:strength-2" style="--items: 2"><summary class="more" aria-label="Menu for Strength: full body" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/strength-2"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Astrength-2#move"><i class="i i-move" aria-hidden="true"></i>Move…</a></div>
-</details></div>
-        
-        
-        
-        </div></td>
-      
-        
-        <td data-day="3" data-drop="3|Morning"><div class="cell">
-        
-        <span class="win-time">5:45–8:30</span>
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-swim is-hard" href="/session/2027-02-22/swim-3" data-needs="pool" draggable="false" data-move="s:swim-3" data-at="360">
-            <span class="when">6:00</span>
-            <span class="t">Threshold swim (CSS)</span>
-            
-            <span class="m"><span>60 min</span><span><i class="i i-pool" aria-hidden="true"></i>Pool</span><span class="watch failed" title="Not sent: failed"><i class="i i-watch" aria-hidden="true"></i>Failed</span></span>
-            
-            
-            
-            <span class="icons"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span>
-</span>
-          </a>
-          
-<details class="card-more" data-key="s:swim-3" style="--items: 2"><summary class="more" aria-label="Menu for Threshold swim (CSS)" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/swim-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Aswim-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a></div>
-</details></div>
-        
-        
-        
-        </div></td>
-      
-        
-        <td data-day="4" data-drop="4|Morning"><div class="cell">
-        
-        <span class="win-time">5:45–7:00</span>
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-run is-hard is-changed" href="/session/2027-02-22/run-2" data-needs="treadmill" draggable="false" data-move="s:run-2" data-at="360">
-            <span class="when">6:00</span>
-            <span class="t">Hill repeats</span>
-            
-            <span class="m"><span>50 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Treadmill</span><span class="watch sent" title="Updated on watch"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Updated on watch</span></span></span>
-            
-            
-            
-            <span class="icons"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>
-</span>
-          </a>
-          
-<details class="card-more" data-key="s:run-2" style="--items: 2"><summary class="more" aria-label="Menu for Hill repeats" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/run-2"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Arun-2#move"><i class="i i-move" aria-hidden="true"></i>Move…</a></div>
-</details></div>
-        
-        
-        
-        </div></td>
-      
-        
-        <td data-day="5" data-drop="5|Morning"><div class="cell">
-        
-        <span class="win-time">7:00–12:00</span>
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-bike" href="/session/2027-02-22/bike-1" data-needs="indoor_bike" draggable="false" data-move="s:bike-1" data-at="480">
-            <span class="when">8:00</span>
-            <span class="t">Long ride</span>
-            
-            <span class="m"><span>3 h</span><span><i class="i i-indoor" aria-hidden="true"></i>Trainer</span><span class="watch sent" title="On watch"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span>
-            
-            
-            
-            <span class="icons"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span>
-</span>
-          </a>
-          
-<details class="card-more" data-key="s:bike-1" style="--items: 2"><summary class="more" aria-label="Menu for Long ride" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/bike-1"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Abike-1#move"><i class="i i-move" aria-hidden="true"></i>Move…</a></div>
-</details></div>
-        
-        
-        
-        </div></td>
-      
-        
-        <td data-day="6" data-drop="6|Morning"><div class="cell">
-        
-        <span class="win-time">7:00–12:00</span>
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-run" href="/session/2027-02-22/run-1" data-needs="run_outdoors" draggable="false" data-move="s:run-1" data-at="480">
-            <span class="when">8:00</span>
-            <span class="t">Long run</span>
-            
-            <span class="m"><span>95 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch sent" title="On watch"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span>
-            
-            
-            
-            <span class="icons"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span>
-</span>
-          </a>
-          
-<details class="card-more" data-key="s:run-1" style="--items: 2"><summary class="more" aria-label="Menu for Long run" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/run-1"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Arun-1#move"><i class="i i-move" aria-hidden="true"></i>Move…</a></div>
-</details></div>
-        
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-strength" href="/session/2027-02-22/strength-3" data-needs="gym" draggable="false" data-move="s:strength-3" data-at="600">
-            <span class="when">10:00</span>
-            <span class="t">Strength: full body</span>
-            
-            <span class="m"><span>45 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Gym</span></span>
-            
-            
-            
-            
-          </a>
-          
-<details class="card-more" data-key="s:strength-3" style="--items: 2"><summary class="more" aria-label="Menu for Strength: full body" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/strength-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Astrength-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a></div>
-</details></div>
-        
-        
-        
-        </div></td>
-      
-    </tr>
-    
-  
-    
-    <tr class="leg-tr">
-      <th class="slot leg"><span><i class="i i-commute" aria-hidden="true"></i>To work</span><span>8:30–8:45</span></th>
-      
-<td><div class="cell leg past"><span class="transit">Transit</span></div></td>
-<td><div class="cell leg"><span class="transit">Transit</span></div></td>
-<td><div class="cell leg"><span class="transit">Transit</span></div></td>
-<td><div class="cell leg"><span class="transit">Transit</span></div></td>
-<td class="none"><div class="cell leg none">No commute on Fridays</div></td>
-<td class="none"><div class="cell leg none"></div></td>
-<td class="none"><div class="cell leg none"></div></td>
-    </tr>
-    
-  
-    
-    <tr class="leg-tr">
-      <th class="slot leg"><span><i class="i i-home" aria-hidden="true"></i>Home</span><span>17:00–17:15</span></th>
-      
-<td><div class="cell leg past"><span class="transit">Transit</span></div></td>
-<td><div class="cell leg"><span class="transit">Transit</span></div></td>
-<td><div class="cell leg"><span class="transit">Transit</span></div></td>
-<td><div class="cell leg"><span class="transit">Transit</span></div></td>
-<td class="none"><div class="cell leg none"></div></td>
-<td class="none"><div class="cell leg none"></div></td>
-<td class="none"><div class="cell leg none"></div></td>
-    </tr>
-    
-  
-    
-    <tr>
-      <th class="slot">Evening</th>
-      
-      
-        
-        <td data-day="0" data-drop="0|Evening"><div class="cell past">
-        
-        <span class="win-time">17:30–21:00</span>
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-strength" href="/session/2027-02-22/strength-1" data-needs="gym">
-            <span class="when">17:45</span>
-            <span class="t">Strength: full body</span>
-            
-            <span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Gym</span></span>
-            
-            
-            <span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i><span>Partly ·</span><span>35 min</span></span>
-            
-          </a>
-          
+</details>
+</div>
+<div class="ev s-run t30 is-moved" style="--at: 435; --len: 40" data-needs="run_outdoors" data-move="s:run-3" data-at="435">
+<a class="open" href="/session/2027-02-22/run-3" draggable="false">
+<span class="w"><span class="t">Easy run with strides</span></span>
+<span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">7:15</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span>
+</a>
+<details class="card-more" data-key="s:run-3" style="--items: 4"><summary class="more" aria-label="Menu for Easy run with strides" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/run-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Arun-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><a role="menuitem" href="/session/2027-02-22/run-3?link=1&amp;from=week#link"><i class="i i-link" aria-hidden="true"></i>Link an activity…</a><form method="post" action="/week/2027-02-22/sessions/run-3/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+</details>
+</div>
+<div class="transit" style="--at: 510; --len: 15"><i class="i i-commute" aria-hidden="true"></i>Transit</div>
+<div class="now" style="--at: 450"><span class="sr-only">Now, 7:30</span></div>
+</div><div class="col" data-day="2">
+<div class="win" style="--at: 345; --len: 165"></div>
+<div class="ev s-strength t60" style="--at: 360; --len: 60" data-needs="gym" data-move="s:strength-2" data-at="360">
+<a class="open" href="/session/2027-02-22/strength-2" draggable="false">
+<span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">6:00</span></span>
+<span class="t">Strength: full body</span>
+<span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span>
+</a>
+<details class="card-more" data-key="s:strength-2" style="--items: 3"><summary class="more" aria-label="Menu for Strength: full body" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/strength-2"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Astrength-2#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-02-22/sessions/strength-2/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+</details>
+</div>
+<div class="transit" style="--at: 510; --len: 15"><i class="i i-commute" aria-hidden="true"></i>Transit</div>
+</div><div class="col" data-day="3">
+<div class="win" style="--at: 345; --len: 165"></div>
+<div class="ev s-swim t60" style="--at: 360; --len: 60" data-needs="pool" data-move="s:swim-3" data-at="360">
+<a class="open" href="/session/2027-02-22/swim-3" draggable="false">
+<span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span></span></span>
+<span class="t">Threshold swim (CSS)</span>
+<span class="m"><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span><span class="failed" title="Not sent: failed"><i class="i i-watch" aria-hidden="true"></i>Failed</span></span>
+</a>
+<details class="card-more" data-key="s:swim-3" style="--items: 3"><summary class="more" aria-label="Menu for Threshold swim (CSS)" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/swim-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Aswim-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-02-22/sessions/swim-3/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+</details>
+</div>
+<div class="transit" style="--at: 510; --len: 15"><i class="i i-commute" aria-hidden="true"></i>Transit</div>
+</div><div class="col" data-day="4">
+<div class="win" style="--at: 345; --len: 75"></div>
+<div class="ev s-run t45 is-moved" style="--at: 360; --len: 50" data-needs="treadmill" data-move="s:run-2" data-at="360">
+<a class="open" href="/session/2027-02-22/run-2" draggable="false">
+<span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">6:00</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Updated on watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">Updated on watch</span></span></span></span>
+<span class="t">Hill repeats</span>
+<span class="m"><span>50 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Treadmill</span></span></span>
+</a>
+<details class="card-more" data-key="s:run-2" style="--items: 3"><summary class="more" aria-label="Menu for Hill repeats" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/run-2"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Arun-2#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-02-22/sessions/run-2/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+</details>
+</div>
+</div><div class="col" data-day="5">
+<div class="win" style="--at: 420; --len: 300"></div>
+<div class="ev s-bike t75" style="--at: 480; --len: 180" data-needs="indoor_bike" data-move="s:bike-1" data-at="480">
+<a class="open" href="/session/2027-02-22/bike-1" draggable="false">
+<span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">8:00</span></span>
+<span class="t">Long ride</span>
+<span class="m"><span>3 h</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span>
+<span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge" title="60–90 g/h"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span></span>
+</a>
+<details class="card-more" data-key="s:bike-1" style="--items: 3"><summary class="more" aria-label="Menu for Long ride" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/bike-1"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Abike-1#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-02-22/sessions/bike-1/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+</details>
+</div>
+</div><div class="col" data-day="6">
+<div class="win" style="--at: 420; --len: 300"></div>
+<div class="ev s-run t75" style="--at: 480; --len: 95" data-needs="run_outdoors" data-move="s:run-1" data-at="480">
+<a class="open" href="/session/2027-02-22/run-1" draggable="false">
+<span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">8:00</span></span>
+<span class="t">Long run</span>
+<span class="m"><span>95 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span>
+<span class="b"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge" title="30–60 g/h"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span></span>
+</a>
+<details class="card-more" data-key="s:run-1" style="--items: 3"><summary class="more" aria-label="Menu for Long run" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/run-1"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Arun-1#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-02-22/sessions/run-1/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+</details>
+</div>
+<div class="ev s-strength t45" style="--at: 600; --len: 45" data-needs="gym" data-move="s:strength-3" data-at="600">
+<a class="open" href="/session/2027-02-22/strength-3" draggable="false">
+<span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">10:00</span></span>
+<span class="t">Strength: full body</span>
+<span class="m"><span>45 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span>
+</a>
+<details class="card-more" data-key="s:strength-3" style="--items: 3"><summary class="more" aria-label="Menu for Strength: full body" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/strength-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Astrength-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-02-22/sessions/strength-3/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+</details>
+</div>
+</div></div>
+<details class="hfold"><summary class="tfold"><i class="i i-chevron-down" aria-hidden="true"></i><span>12:00–16:00 · nothing here this week<span class="sr-only">. Show these hours</span></span></summary><div class="tg-row band" style="--from: 720; --to: 960" data-from="720" data-to="960"><div class="axis" aria-hidden="true"><span class="h first" style="--at: 720">12:00</span><span class="h" style="--at: 780">13:00</span><span class="h" style="--at: 840">14:00</span><span class="h" style="--at: 900">15:00</span></div><div class="col past" data-day="0">
+</div><div class="col today" data-day="1">
+</div><div class="col" data-day="2">
+</div><div class="col" data-day="3">
+</div><div class="col" data-day="4">
+</div><div class="col" data-day="5">
+</div><div class="col" data-day="6">
+</div></div></details>
+<div class="tg-row band" style="--from: 960; --to: 1260" data-from="960" data-to="1260"><div class="axis" aria-hidden="true"><span class="h first" style="--at: 960">16:00</span><span class="h" style="--at: 1020">17:00</span><span class="h" style="--at: 1080">18:00</span><span class="h" style="--at: 1140">19:00</span><span class="h" style="--at: 1200">20:00</span><span class="h last" style="--at: 1260">21:00</span><span class="sun" style="--at: 1076" title="Sunset 17:56"><i class="i i-sun" aria-hidden="true"></i></span></div><div class="col past" data-day="0">
+<div class="win" style="--at: 1050; --len: 210"></div>
+<div class="ev s-strength t60 is-partial" style="--at: 1065; --len: 60; --done: 35" data-needs="gym" data-at="1065">
+<a class="open" href="/session/2027-02-22/strength-1" draggable="false">
+<span class="w"><i class="i i-strength" aria-hidden="true"></i><span class="time">17:45</span><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i><span class="x">Partly · </span>35 min</span></span>
+<span class="t">Strength: full body</span>
+<span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Gym</span></span></span>
+</a>
 <details class="card-more" data-key="s:strength-1" style="--items: 2"><summary class="more" aria-label="Menu for Strength: full body" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
   <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/strength-1"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/session/2027-02-22/strength-1?link=1&amp;from=week#link"><i class="i i-link" aria-hidden="true"></i>Link an activity…</a></div>
-</details></div>
-        
-        
-        
-        </div></td>
-      
-        
-        <td data-day="1" data-drop="1|Evening"><div class="cell">
-        
-        <span class="win-time">17:30–21:00</span>
-        
-        
-          
-          <div class="card-slot">
-          <div class="mini fixed fixed-activity event is-hard" draggable="false" data-move="a:hockey-game@1@19:30" data-at="1170">
-            <span class="when">19:30–21:00</span>
-            <span class="t">Hockey game</span>
-            
-            
-            <span class="icons"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span></span>
-          </div>
-          
+</details>
+</div>
+<div class="transit" style="--at: 1020; --len: 15"><i class="i i-home" aria-hidden="true"></i>Transit</div>
+</div><div class="col today" data-day="1">
+<div class="win" style="--at: 1050; --len: 210"></div>
+<div class="ev s-other t75" style="--at: 1170; --len: 90" data-move="a:hockey-game@1@19:30" data-at="1170">
+<div class="open">
+<span class="w"><i class="i i-other" aria-hidden="true"></i><span class="time">19:30–21:00</span></span>
+<span class="t">Hockey game</span>
+<span class="m"><span>90 min</span></span>
+<span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span></span>
+</div>
 <details class="card-more" data-key="a:hockey-game@1@19:30" style="--items: 1"><summary class="more" aria-label="Menu for Hockey game" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
   <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?move=a%3Ahockey-game%401%4019%3A30#move"><i class="i i-move" aria-hidden="true"></i>Move…</a></div>
-</details></div>
-        
-        
-        
-        </div></td>
-      
-        
-        <td data-day="2" data-drop="2|Evening"><div class="cell">
-        
-        <span class="win-time">17:30–21:00</span>
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-bike is-hard" href="/session/2027-02-22/bike-2" data-needs="indoor_bike" draggable="false" data-move="s:bike-2" data-at="1080">
-            <span class="when">18:00</span>
-            <span class="t">Sweet-spot intervals</span>
-            
-            <span class="m"><span>75 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Trainer</span><span class="watch sent" title="Updated on watch"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Updated on watch</span></span></span>
-            
-            
-            
-            <span class="icons"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span>
-</span>
-          </a>
-          
-<details class="card-more" data-key="s:bike-2" style="--items: 2"><summary class="more" aria-label="Menu for Sweet-spot intervals" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/bike-2"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Abike-2#move"><i class="i i-move" aria-hidden="true"></i>Move…</a></div>
-</details></div>
-        
-        
-        
-        </div></td>
-      
-        
-        <td data-day="3" data-drop="3|Evening"><div class="cell">
-        
-        <span class="win-time">17:30–21:00</span>
-        
-        
-          <div class="blocked part"><i class="i i-blocked" aria-hidden="true"></i>Busy until 19:00</div>
-        
-        
-        
-          
-          
-          
-          
-          
-          
-          <div class="card-slot">
-          
-          <a class="mini s-bike" href="/session/2027-02-22/bike-3" data-needs="indoor_bike" draggable="false" data-move="s:bike-3" data-at="1155">
-            <span class="when">19:15</span>
-            <span class="t">Cadence and recovery</span>
-            
-            <span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Trainer</span><span class="watch sent" title="On watch"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span>
-            
-            
-            
-            
-          </a>
-          
-<details class="card-more" data-key="s:bike-3" style="--items: 2"><summary class="more" aria-label="Menu for Cadence and recovery" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/bike-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Abike-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a></div>
-</details></div>
-        
-        
-        
-        </div></td>
-      
-        
-        <td data-day="4" class="none"><div class="cell none">
-        No evening window on Fridays
-        
-        
-        
-        </div></td>
-      
-        
-        <td data-day="5" data-drop="5|Evening"><div class="cell">
-        
-        <span class="win-time">16:00–20:00</span>
-        
-        <span class="free">Free</span>
-        </div></td>
-      
-        
-        <td data-day="6" data-drop="6|Evening"><div class="cell">
-        
-        <span class="win-time">16:00–20:00</span>
-        
-        <span class="free">Free</span>
-        </div></td>
-      
-    </tr>
-    
-  
-  </tbody>
-</table>
+</details>
+</div>
+<div class="transit" style="--at: 1020; --len: 15"><i class="i i-home" aria-hidden="true"></i>Transit</div>
+</div><div class="col" data-day="2">
+<div class="win" style="--at: 1050; --len: 210"></div>
+<div class="ev s-bike t75" style="--at: 1080; --len: 75" data-needs="indoor_bike" data-move="s:bike-2" data-at="1080">
+<a class="open" href="/session/2027-02-22/bike-2" draggable="false">
+<span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">18:00</span></span>
+<span class="t">Sweet-spot intervals</span>
+<span class="m"><span>75 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span><span title="Updated on watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">Updated on watch</span></span></span>
+<span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span></span>
+</a>
+<details class="card-more" data-key="s:bike-2" style="--items: 3"><summary class="more" aria-label="Menu for Sweet-spot intervals" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/bike-2"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Abike-2#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-02-22/sessions/bike-2/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+</details>
+</div>
+<div class="transit" style="--at: 1020; --len: 15"><i class="i i-home" aria-hidden="true"></i>Transit</div>
+</div><div class="col" data-day="3">
+<div class="win" style="--at: 1050; --len: 210"></div>
+<div class="ev s-bike t60" style="--at: 1155; --len: 60" data-needs="indoor_bike" data-move="s:bike-3" data-at="1155">
+<a class="open" href="/session/2027-02-22/bike-3" draggable="false">
+<span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">19:15</span><span class="marks"><span title="On watch"><i class="i i-watch sent" aria-hidden="true"></i><span class="sr-only">On watch</span></span></span></span>
+<span class="t">Cadence and recovery</span>
+<span class="m"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i><span class="x">Trainer</span></span></span>
+</a>
+<details class="card-more" data-key="s:bike-3" style="--items: 3"><summary class="more" aria-label="Menu for Cadence and recovery" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-02-22/bike-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-02-22?move=s%3Abike-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-02-22/sessions/bike-3/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+</details>
+</div>
+<div class="busy" style="--at: 1050; --len: 90"><i class="i i-blocked" aria-hidden="true"></i><span>Busy<br><span class="num">17:30–19:00</span></span></div>
+<div class="transit" style="--at: 1020; --len: 15"><i class="i i-home" aria-hidden="true"></i>Transit</div>
+</div><div class="col" data-day="4">
+<div class="none out" style="--at: 1050; --len: 210"><span>No evening window on Fridays</span></div>
+</div><div class="col" data-day="5">
+<div class="win" style="--at: 960; --len: 240"></div>
+<div class="none free" style="--at: 960; --len: 240">Free</div>
+</div><div class="col" data-day="6">
+<div class="win" style="--at: 960; --len: 240"></div>
+<div class="none free" style="--at: 960; --len: 240">Free</div>
+</div></div>
+</div>
+</div>
 </div>
 </div>
 <div class="legend desktop-only" aria-hidden="true">
-  <span><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span>
-  <span><span class="badge badge-moderate">Moderate</span></span>
-  <span><span class="badge badge-key"><i class="i i-key"></i>Key</span> matters most</span>
-  <span class="watch sent"><i class="i i-watch"></i></span><span>on the watch</span>
-  <span><i class="i i-pool"></i> pool</span><span><i class="i i-indoor"></i> indoors</span><span><i class="i i-outdoor"></i> outdoors</span>
-  <span><i class="i i-commute"></i> commute leg</span><span><i class="i i-link"></i> part of one session</span>
+  <span><i class="i i-hard"></i>hard</span><span class="k"><i class="i i-key"></i>key, matters most</span><span class="k"><i class="i i-watch"></i>on the watch</span>
+  <span><i class="i i-pool"></i>pool</span><span><i class="i i-indoor"></i>indoors</span><span><i class="i i-outdoor"></i>outdoors</span>
   <span class="status status-done"><i class="i i-check"></i>done</span><span class="status status-partial"><i class="i i-partial"></i>partly done</span><span class="status status-missed"><i class="i i-x"></i>missed</span>
+  <span><span class="swatch window"></span>your training windows</span><span><i class="i i-sun"></i>sunrise and sunset</span>
+  <span><i class="i i-commute"></i>to work</span><span><i class="i i-home"></i>home</span><span><b>1/2</b>part of one session</span>
 </div>
 <div class="phone-only">
-
 <div class="days">
-
   <section class="day" id="mon" aria-labelledby="mon-h">
     <div class="day-head"><h2 id="mon-h">Monday, Feb 22</h2>
       <span class="day-side"><span class="readiness" title="Yellow: take it a little easier. Sleep was short. Your other signals are normal."><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span></span>
     </div>
-    
     <details class="fold"><summary class="folded"><span class="what"><span class="status status-missed"><i class="i i-x" aria-hidden="true"></i>1 missed</span><span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i>1 partly done</span></span><i class="i i-chevron-down" aria-hidden="true"></i></summary>
     <div class="stack">
-    
-    
-      
-      
-      
-        
-        
-        
-        
-        
-        
         <a class="session s-swim is-missed has-status" href="/session/2027-02-22/swim-1">
           <span class="sport-icon"><i class="i i-swim" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">6:00</span> · Morning</span>
             <div class="session-title">Technique and drills</div>
-            
             <div class="session-meta"><span>45 min</span><span><i class="i i-pool" aria-hidden="true"></i>Pool</span></div>
-            
-            
-            
-            
           </div>
           <span class="side-status status status-missed"><i class="i i-x" aria-hidden="true"></i>Missed</span>
         </a>
-        
-        
-      
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
-      
-        
-        
-        
-        
-        
-        
         <a class="session s-strength has-status" href="/session/2027-02-22/strength-1">
           <span class="sport-icon"><i class="i i-strength" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">17:45</span> · Evening</span>
             <div class="session-title">Strength: full body</div>
-            
             <div class="session-meta"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Gym</span></div>
-            
-            
-            
-            
           </div>
           <span class="side-status status status-partial"><i class="i i-partial" aria-hidden="true"></i>35 of 60 min</span>
         </a>
-        
-        
-      
-      
-      
-      
-    
     </div>
     </details>
   </section>
-
   <section class="day" id="tue" aria-labelledby="tue-h">
     <div class="day-head"><h2 id="tue-h">Tuesday, Feb 23 <span class="today-tag">Today</span></h2>
       <span class="day-side"><span class="readiness" title="Yellow: take it a little easier. Sleep was short. Your other signals are normal."><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</span>
@@ -2435,79 +2177,26 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=1#sheet-editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=1&amp;block=1#sheet-editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=1&amp;away=1#sheet-editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
       </details></span>
     </div>
-    
-    
     <div class="stack">
-    
-    
-      
-      
-      
-        
-        
-        
-        
-        
-        
         <a class="session s-swim is-done has-status" href="/session/2027-02-22/swim-2">
           <span class="sport-icon"><i class="i i-swim" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">6:00</span> · Morning</span>
             <div class="session-title">Endurance swim</div>
-            
             <div class="session-meta"><span>60 min</span><span><i class="i i-pool" aria-hidden="true"></i>Pool</span></div>
-            
-            
-            
-            
           </div>
           <span class="side-status status status-done"><i class="i i-check" aria-hidden="true"></i>58 min</span>
         </a>
-        
-        
-      
-      
-      
-        
-        
-        
-        
-        
         <div class="card-slot">
         <a class="session s-run is-changed has-menu" href="/session/2027-02-22/run-3">
           <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">7:15</span> · Morning</span>
             <div class="session-title">Easy run with strides</div>
-            
             <div class="session-meta"><span class="status status-next">Next</span><span>40 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch sent"><i class="i i-watch" aria-hidden="true"></i>On watch</span></div>
-            
-            
-            
-            
           </div>
-          
         </a>
         <a class="card-more" href="/week/2027-02-22?act=s%3Arun-3" data-sheet="" data-key="s:run-3" aria-label="Actions for Easy run with strides"><i class="i i-more" aria-hidden="true"></i></a></div>
-        
-      
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
-      
-        
-        
         <div class="card-slot">
         <div class="session event has-menu">
           <span class="sport-icon"><i class="i i-other" aria-hidden="true"></i></span>
@@ -2517,18 +2206,10 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
             <div class="session-meta"><span>Until 21:00</span></div>
             <div class="session-tags"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span></div>
           </div>
-          
         </div>
         <a class="card-more" href="/week/2027-02-22?act=a%3Ahockey-game%401%4019%3A30" data-sheet="" data-key="a:hockey-game@1@19:30" aria-label="Actions for Hockey game"><i class="i i-more" aria-hidden="true"></i></a></div>
-      
-      
-      
-      
-    
     </div>
-    
   </section>
-
   <section class="day" id="wed" aria-labelledby="wed-h">
     <div class="day-head"><h2 id="wed-h">Wednesday, Feb 24</h2>
       <span class="day-side"><span class="forecast"><i class="i i-cloud" aria-hidden="true"></i>−2 °C</span>
@@ -2536,84 +2217,31 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=2#sheet-editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=2&amp;block=1#sheet-editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=2&amp;away=1#sheet-editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
       </details></span>
     </div>
-    
-    
     <div class="stack">
-    
-    
-      
-      
-      
-        
-        
-        
-        
-        
         <div class="card-slot">
         <a class="session s-strength has-menu" href="/session/2027-02-22/strength-2">
           <span class="sport-icon"><i class="i i-strength" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">6:00</span> · Morning</span>
             <div class="session-title">Strength: full body</div>
-            
             <div class="session-meta"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Gym</span></div>
-            
-            
-            
-            
           </div>
-          
         </a>
         <a class="card-more" href="/week/2027-02-22?act=s%3Astrength-2" data-sheet="" data-key="s:strength-2" aria-label="Actions for Strength: full body"><i class="i i-more" aria-hidden="true"></i></a></div>
-        
-      
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
-      
-        
-        
-        
-        
-        
         <div class="card-slot">
         <a class="session s-bike is-hard has-menu" href="/session/2027-02-22/bike-2">
           <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">18:00</span> · Evening</span>
             <div class="session-title">Sweet-spot intervals</div>
-            
             <div class="session-meta"><span>75 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Trainer</span><span class="watch sent"><i class="i i-watch" aria-hidden="true"></i>Updated</span></div>
-            
-            
-            
             <span class="session-tags"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span>
 </span>
           </div>
-          
         </a>
         <a class="card-more" href="/week/2027-02-22?act=s%3Abike-2" data-sheet="" data-key="s:bike-2" aria-label="Actions for Sweet-spot intervals"><i class="i i-more" aria-hidden="true"></i></a></div>
-        
-      
-      
-      
-      
-    
     </div>
-    
   </section>
-
   <section class="day" id="thu" aria-labelledby="thu-h">
     <div class="day-head"><h2 id="thu-h">Thursday, Feb 25</h2>
       <span class="day-side"><span class="forecast"><i class="i i-sun" aria-hidden="true"></i>−5 °C</span>
@@ -2621,88 +2249,32 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=3#sheet-editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=3&amp;block=1#sheet-editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=3&amp;away=1#sheet-editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
       </details></span>
     </div>
-    
-    
     <div class="stack">
-    
-    
-      
-      
-      
-        
-        
-        
-        
-        
         <div class="card-slot">
         <a class="session s-swim is-hard has-menu" href="/session/2027-02-22/swim-3">
           <span class="sport-icon"><i class="i i-swim" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">6:00</span> · Morning</span>
             <div class="session-title">Threshold swim (CSS)</div>
-            
             <div class="session-meta"><span>60 min</span><span><i class="i i-pool" aria-hidden="true"></i>Pool</span><span class="watch failed"><i class="i i-watch" aria-hidden="true"></i>Not sent: failed</span></div>
-            
-            
-            
             <span class="session-tags"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span>
 </span>
           </div>
-          
         </a>
         <a class="card-more" href="/week/2027-02-22?act=s%3Aswim-3" data-sheet="" data-key="s:swim-3" aria-label="Actions for Threshold swim (CSS)"><i class="i i-more" aria-hidden="true"></i></a></div>
-        
-      
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
-      
         <div class="blocked"><i class="i i-blocked" aria-hidden="true"></i><span><strong>17:30–19:00:</strong> Busy</span></div>
-      
-      
-      
-        
-        
-        
-        
-        
         <div class="card-slot">
         <a class="session s-bike has-menu" href="/session/2027-02-22/bike-3">
           <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">19:15</span> · Evening</span>
             <div class="session-title">Cadence and recovery</div>
-            
             <div class="session-meta"><span>60 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Trainer</span><span class="watch sent"><i class="i i-watch" aria-hidden="true"></i>On watch</span></div>
-            
-            
-            
-            
           </div>
-          
         </a>
         <a class="card-more" href="/week/2027-02-22?act=s%3Abike-3" data-sheet="" data-key="s:bike-3" aria-label="Actions for Cadence and recovery"><i class="i i-more" aria-hidden="true"></i></a></div>
-        
-      
-      
-      
-      
-    
     </div>
-    
   </section>
-
   <section class="day" id="fri" aria-labelledby="fri-h">
     <div class="day-head"><h2 id="fri-h">Friday, Feb 26</h2>
       <span class="day-side"><span class="forecast"><i class="i i-rain" aria-hidden="true"></i>Freezing rain</span>
@@ -2710,59 +2282,22 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=4#sheet-editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=4&amp;block=1#sheet-editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=4&amp;away=1#sheet-editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
       </details></span>
     </div>
-    
-    
     <div class="stack">
-    
-    
-      
-      
-      
-        
-        
-        
-        
-        
         <div class="card-slot">
         <a class="session s-run is-hard is-changed has-menu" href="/session/2027-02-22/run-2">
           <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">6:00</span> · Morning</span>
             <div class="session-title">Hill repeats</div>
-            
             <div class="session-meta"><span>50 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Treadmill</span><span class="watch sent"><i class="i i-watch" aria-hidden="true"></i>Updated</span></div>
-            
-            
-            
             <span class="session-tags"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>
 </span>
           </div>
-          
         </a>
         <a class="card-more" href="/week/2027-02-22?act=s%3Arun-2" data-sheet="" data-key="s:run-2" aria-label="Actions for Hill repeats"><i class="i i-more" aria-hidden="true"></i></a></div>
-        
-      
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
       <p class="no-window">No commute and no evening window on Fridays.</p>
-      
-    
     </div>
-    
   </section>
-
   <section class="day" id="sat" aria-labelledby="sat-h">
     <div class="day-head"><h2 id="sat-h">Saturday, Feb 27</h2>
       <span class="day-side"><span class="forecast"><i class="i i-snow" aria-hidden="true"></i>−3 °C</span>
@@ -2770,60 +2305,22 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=5#sheet-editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=5&amp;block=1#sheet-editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=5&amp;away=1#sheet-editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
       </details></span>
     </div>
-    
-    
     <div class="stack">
-    
-    
-      
-      
-      
-        
-        
-        
-        
-        
         <div class="card-slot">
         <a class="session s-bike has-menu" href="/session/2027-02-22/bike-1">
           <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">8:00</span> · Morning</span>
             <div class="session-title">Long ride</div>
-            
             <div class="session-meta"><span>3 h</span><span><i class="i i-indoor" aria-hidden="true"></i>Trainer</span><span class="watch sent"><i class="i i-watch" aria-hidden="true"></i>On watch</span></div>
-            
-            
-            
             <span class="session-tags"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span>
 </span>
           </div>
-          
         </a>
         <a class="card-more" href="/week/2027-02-22?act=s%3Abike-1" data-sheet="" data-key="s:bike-1" aria-label="Actions for Long ride"><i class="i i-more" aria-hidden="true"></i></a></div>
-        
-      
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
       <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
-      
-      
-    
     </div>
-    
   </section>
-
   <section class="day" id="sun" aria-labelledby="sun-h">
     <div class="day-head"><h2 id="sun-h">Sunday, Feb 28</h2>
       <span class="day-side"><span class="forecast"><i class="i i-sun" aria-hidden="true"></i>−6 °C</span>
@@ -2831,179 +2328,83 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
         <div class="menu" role="menu"><a role="menuitem" href="/week/2027-02-22?edit=6#sheet-editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="/week/2027-02-22?edit=6&amp;block=1#sheet-editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="/week/2027-02-22?edit=6&amp;away=1#sheet-editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
       </details></span>
     </div>
-    
-    
     <div class="stack">
-    
-    
-      
-      
-      
-        
-        
-        
-        
-        
         <div class="card-slot">
         <a class="session s-run has-menu" href="/session/2027-02-22/run-1">
           <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">8:00</span> · Morning</span>
             <div class="session-title">Long run</div>
-            
             <div class="session-meta"><span>95 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch sent"><i class="i i-watch" aria-hidden="true"></i>On watch</span></div>
-            
-            
-            
             <span class="session-tags"><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span>
 </span>
           </div>
-          
         </a>
         <a class="card-more" href="/week/2027-02-22?act=s%3Arun-1" data-sheet="" data-key="s:run-1" aria-label="Actions for Long run"><i class="i i-more" aria-hidden="true"></i></a></div>
-        
-      
-      
-      
-        
-        
-        
-        
-        
         <div class="card-slot">
         <a class="session s-strength has-menu" href="/session/2027-02-22/strength-3">
           <span class="sport-icon"><i class="i i-strength" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">10:00</span> · Morning</span>
             <div class="session-title">Strength: full body</div>
-            
             <div class="session-meta"><span>45 min</span><span><i class="i i-indoor" aria-hidden="true"></i>Gym</span></div>
-            
-            
-            
-            
           </div>
-          
         </a>
         <a class="card-more" href="/week/2027-02-22?act=s%3Astrength-3" data-sheet="" data-key="s:strength-3" aria-label="Actions for Strength: full body"><i class="i i-more" aria-hidden="true"></i></a></div>
-        
-      
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
-      
-    
-      
-      
       <div class="free-row"><span>Evening · free</span><span class="num">16:00–20:00</span></div>
-      
-      
-    
     </div>
-    
   </section>
-
 </div>
 </div>
-
-
 </div>
-
 <section class="panels" id="notes">
-  
-  
 <section class="card changes" aria-labelledby="changes-h">
   <div class="card-head"><h3 id="changes-h" aria-level="2">Changes the app made</h3></div>
-  
-  
-  
-  
-  
     <div class="change-item"><i class="i i-heart" aria-hidden="true"></i><div class="change-body"><div class="what">Tuesday: tempo run became an easy run with strides</div><div class="muted">Readiness was yellow two days running.</div></div><form method="post" action="/week/2027-02-22/changes/readiness-run-3/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form></div>
-  
     <div class="change-item"><i class="i i-rain" aria-hidden="true"></i><div class="change-body"><div class="what">Friday: hill repeats moved to the treadmill</div><div class="muted">Freezing rain forecast 6–9 am.</div></div><form method="post" action="/week/2027-02-22/changes/weather-run-2/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form></div>
-  
 </section>
-
 <section class="card" aria-labelledby="trade-h">
   <div class="card-head"><h3 id="trade-h" aria-level="2">Trade-offs</h3></div>
-  
     <ul class="tradeoffs"><li>Sweet-spot intervals are the day after the hockey game: no other evening is free.</li><li>Tuesday is at your limit of 3 sessions a day: swim, run and the game.</li><li>Long ride on the trainer: rides stay indoors until April.</li></ul>
-    
-  
 </section>
-
 <section class="card" id="other-activities" aria-labelledby="other-h">
   <div class="card-head"><h3 id="other-h" aria-level="2">Other activities this week</h3></div>
-  
-  
     <div class="activity-row">
       <div><div class="name strong">Hockey game</div><div class="muted">Tue 19:30 · 90 min · hard</div></div>
-      
         <form method="post" action="/week/2027-02-22/activities/0/remove"><button class="btn btn-sm" aria-label="Remove Hockey game">Remove</button></form>
-      
     </div>
-  
     <div class="activity-row removed">
       <div><div class="name strong">Hockey practice</div><div class="muted">Thu 20:00 · removed this week</div></div>
-      
         <form method="post" action="/week/2027-02-22/activities/restore">
           <input type="hidden" name="activity" value="hockey-practice"><input type="hidden" name="weekday" value="3"><input type="hidden" name="start" value="20:00">
           <button class="btn btn-sm" aria-label="Restore Hockey practice">Restore</button>
         </form>
-      
     </div>
-  
     <div class="activity-row">
       <div><div class="name strong">Busy</div><div class="muted">Thu 17:30–19:00 · blocked time</div></div>
-      
         <form method="post" action="/week/2027-02-22/blocked/0/remove"><button class="btn btn-sm" aria-label="Remove Busy, Thu 17:30–19:00 · blocked time">Remove</button></form>
-      
     </div>
-  
-  
   <details class="add-week">
     <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add for this week</summary>
-    
     <form class="add-form" id="add-activity" method="post" action="/week/2027-02-22/activities/add">
-      <select class="select" name="activity" aria-label="Activity"><option value="hockey-game">Hockey game</option><option value="hockey-practice">Hockey practice</option><option value="climbing">Climbing</option></select>
-      <select class="select" name="weekday" aria-label="Day"><option value="0">Mon</option><option value="1">Tue</option><option value="2">Wed</option><option value="3">Thu</option><option value="4">Fri</option><option value="5">Sat</option><option value="6">Sun</option></select>
+      <select class="select" name="activity" aria-label="Activity"><option value="hockey-game" selected="">Hockey game</option><option value="hockey-practice">Hockey practice</option><option value="climbing">Climbing</option></select>
+      <select class="select" name="weekday" aria-label="Day"><option value="0" selected="">Mon</option><option value="1">Tue</option><option value="2">Wed</option><option value="3">Thu</option><option value="4">Fri</option><option value="5">Sat</option><option value="6">Sun</option></select>
       <input class="input time" name="start" type="time" value="18:00" required="" aria-label="Start time">
-      <input class="input" name="minutes" type="number" min="15" max="600" step="5" placeholder="Usual" aria-label="Minutes (empty for the usual length)">
+      <input class="input" name="minutes" type="number" min="15" max="600" step="5" placeholder="Usual" aria-label="Minutes (empty for the usual length)" value="">
       <button class="btn btn-sm btn-primary">Add activity</button>
     </form>
-    
     <form class="add-form" id="add-blocked" method="post" action="/week/2027-02-22/blocked/add">
-      <select class="select" name="weekday" aria-label="Day"><option value="0">Mon</option><option value="1">Tue</option><option value="2">Wed</option><option value="3">Thu</option><option value="4">Fri</option><option value="5">Sat</option><option value="6">Sun</option></select>
+      <select class="select" name="weekday" aria-label="Day"><option value="0" selected="">Mon</option><option value="1">Tue</option><option value="2">Wed</option><option value="3">Thu</option><option value="4">Fri</option><option value="5">Sat</option><option value="6">Sun</option></select>
       <input class="input time" name="start" type="time" value="17:00" required="" aria-label="From">
       <input class="input time" name="end" type="time" value="19:00" required="" aria-label="To">
       <button class="btn btn-sm">Block time</button>
     </form>
   </details>
-  <p class="xsmall muted week-note">Changes here apply to this week only. Your usual week is in <a href="/settings#other">Settings</a>.</p>
-  
+  <p class="xsmall muted week-note">Changes here apply to this week only. Your usual week is in <a href="/settings/activities">Settings</a>.</p>
   <form method="post" action="/week/2027-02-22/activities/reset"><button class="btn btn-sm btn-quiet">Go back to your usual week</button></form>
-  
-  
 </section>
-
 </section>
-
 </div>
-
-
-
-
-
-
-
 </main>
 </div>
 </section>

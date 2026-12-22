@@ -5,11 +5,46 @@
 // outside it, and gives focus back to the button that opened it.
 (() => {
   const phone = window.matchMedia("(max-width: 899px)");
-  const strip = document.querySelector("nav.strip");
   const header = 56;
 
-  // ---------- The day strip ----------
-  if (strip) {
+  // ---------- The calendar's days ----------
+  // Calendar shows one day: the strip (or a drag over the days, week-drag.js) picks which, without loading the page.
+  function showDay(day) {
+    const days = [...document.querySelectorAll(".hour-day")];
+    if (!days.some((d) => Number(d.dataset.day) === day)) return;
+    for (const d of days) d.hidden = Number(d.dataset.day) !== day;
+    for (const a of document.querySelectorAll("nav.strip [data-show-day]")) {
+      if (Number(a.dataset.showDay) === day) a.setAttribute("aria-current", "true");
+      else a.removeAttribute("aria-current");
+    }
+    // The address names the day, so a reload or the way back opens it again.
+    const url = new URL(location.href);
+    url.searchParams.set("on", day);
+    history.replaceState(null, "", url);
+  }
+  document.addEventListener("week:day", (e) => showDay(e.detail.day));
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-show-day]");
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    showDay(Number(a.dataset.showDay));
+  });
+  // Hours opened on one day are open on all.
+  document.addEventListener(
+    "toggle",
+    (e) => {
+      const from = e.target.matches?.("details.hfold") && e.target.closest(".hour-days");
+      if (!from) return;
+      const at = [...e.target.closest(".hg").querySelectorAll("details.hfold")].indexOf(e.target);
+      for (const g of from.querySelectorAll(".hg")) g.querySelectorAll("details.hfold")[at].open = e.target.open;
+    },
+    true,
+  );
+
+  // ---------- The list's day strip ----------
+  function setStrip() {
+    const strip = document.querySelector("nav.strip");
+    if (!strip?.querySelector("a[href^='#']")) return;
     const links = [...strip.querySelectorAll("a[href^='#']")];
     const days = links.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
     const first = strip.querySelector("[aria-current='true']");
@@ -27,7 +62,7 @@
       mark(current ? links.find((a) => a.getAttribute("href") === `#${current.id}`) : first);
     };
     window.addEventListener("scroll", () => {
-      if (!queued) {
+      if (!queued && strip.isConnected) {
         queued = true;
         requestAnimationFrame(inView);
       }
@@ -50,6 +85,8 @@
       (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => requestAnimationFrame(toToday));
     }
   }
+
+  setStrip();
 
   // ---------- Sheets ----------
   const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select, textarea, [tabindex]:not([tabindex='-1'])";

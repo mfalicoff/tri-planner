@@ -1,5 +1,6 @@
 """Daily readiness from HRV, sleep, resting heart rate and body battery. All data here is synthetic."""
 
+import re
 from datetime import UTC, date, timedelta
 
 import pytest
@@ -188,7 +189,7 @@ def test_the_week_shows_a_readiness_dot_under_past_days_and_today(tmp_path):
     with week_client(tmp_path, today, rows) as c:
         html = c.get("/week/2027-02-15").text
     # Monday was green, Tuesday yellow (short sleep), today red; Thursday on has none.
-    assert html.count('class="readiness-row"') == 3
+    assert len(re.findall(r'class="wx" title="(?:Green|Yellow|Red): ', html)) == 3
     assert '<span class="dot dot-green" aria-hidden="true"></span>Green' in html
     assert '<span class="dot dot-yellow" aria-hidden="true"></span>Yellow' in html
     assert '<span class="dot dot-red" aria-hidden="true"></span>Red' in html

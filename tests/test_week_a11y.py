@@ -35,7 +35,8 @@ def test_each_button_in_other_activities_names_its_activity(client):
 
 def test_long_names_wrap_inside_their_card_and_row(client):
     css = client.get("/static/app.css").text
-    assert ".mini .t" in css and ".activity-row .name" in css and "overflow-wrap: anywhere" in css
+    assert ".activity-row .name" in css and "overflow-wrap: anywhere" in css
+    assert re.search(r"\.hg \.ev \.t \{[^}]*overflow-wrap: anywhere", client.get("/static/week.css").text)
     assert ".activity-row > :not(:first-child) { flex-shrink: 0; }" in css
 
 

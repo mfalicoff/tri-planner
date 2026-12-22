@@ -1,4 +1,4 @@
-{#- The draft week under this week (docs/design/screens/week.html: draft, not-kept, apply, discard). -#}
+{#- The draft week, over this week (docs/design/screens/week.html: draft, not-kept, apply, discard). -#}
 {% set base = "/week/" ~ week.start.isoformat() %}
 {#- Each form names the draft it was posted from, so one from a tab left open says what became of it. -#}
 {% set draft_id %}<input type="hidden" name="draft" value="{{ draft.draft.id }}">{% endset %}
@@ -8,7 +8,7 @@
   <div class="draft-head desktop-only">
     <div>
       <h2><span class="badge badge-outline">Draft</span>Week {{ week.number }}, re-planned around your move{{ "s" if draft.moves != 1 }}</h2>
-      <p class="muted small">This week doesn't change until you apply the draft. {% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }} and the{% else %}The{% endif %} sessions you have done stay as they are.</p>
+      <p class="muted small">This week doesn't change until you apply the draft. Drag more, or undo a move in Changes in the draft, under the grid.</p>
     </div>
     {% if not confirm %}<div class="draft-actions"><a class="btn btn-primary" href="{{ base }}?confirm=apply#draft"><i class="i i-check" aria-hidden="true"></i>Apply draft</a><a class="btn" href="{{ base }}?confirm=discard#draft">Discard</a></div>{% endif %}
   </div>
@@ -32,7 +32,7 @@
   {% endif %}
 
   {% for b in draft.banners %}
-  <div class="banner banner-warn">
+  <div class="banner banner-warn{% if calendar %} desktop-only{% endif %}">
     <i class="i i-alert" aria-hidden="true"></i>
     <div class="banner-body">
       <strong>{{ b.title }}</strong>
@@ -45,20 +45,24 @@
   </div>
   {% endfor %}
 
+  {#- One grid, the draft's or this week's as it is: two radios and no script (week.css). -#}
   <div class="compare desktop-only">
+    <div class="seg" role="radiogroup" aria-label="Show"><label><input type="radio" name="shown" id="show-draft" checked>Draft</label><label><input type="radio" name="shown" id="show-week">This week</label></div>
     <span><span class="hours num">{{ "%.1f"|format(draft.planned / 60) }} h</span> <span class="muted">planned, {{ draft.vs }}</span></span>
     <span><strong>{{ draft.lost }}</strong></span>
     <span class="muted">{{ draft.change_line }}</span>
   </div>
 
-  <div class="desktop-only">{{ week_table(draft.grid, draft.schedule, marks=draft.marks, drop=true, menus=true) }}</div>
+  <div class="desktop-only">{{ hour_grid(draft.hours_grid, marks=draft.marks, drop=true, menus=true, cls="of-draft") }}{{ hour_grid(hours_grid, cls="of-week") }}</div>
   <div class="legend desktop-only" aria-hidden="true">
-    <span><span class="swatch placed"></span>you placed it</span>
-    <span><span class="swatch moved"></span>the app moved it to make room</span>
+    <span><span class="swatch placed"></span><i class="i i-grip"></i>you placed it</span>
+    <span><span class="swatch moved"></span><i class="i i-move"></i>the app moved it to make room</span>
     <span><span class="swatch not-kept"></span>couldn't stay where you put it</span>
+    <span><span class="swatch ghost"></span>where it is this week</span>
     <span class="muted">Everything else is as this week has it.</span>
   </div>
 
+  {% if calendar %}<div class="phone-only">{{ hour_days(draft.hours_grid, marks=draft.marks, drop=true, menus=true, banners=draft.banners) }}</div>{% endif %}
   <div class="panels">
     <section class="card desktop-only" aria-labelledby="moves-h">
       <div class="card-head"><h3 id="moves-h">Changes in the draft</h3><span class="muted small">{{ draft.moves }} move{{ "s" if draft.moves != 1 }} by you</span></div>
@@ -71,10 +75,11 @@
       <div class="card-foot"><form method="post" action="{{ base }}/draft/reset">{{ draft_id }}<button class="btn btn-sm"><i class="i i-refresh" aria-hidden="true"></i>Reset draft</button></form><span class="xsmall muted">Undoes every move; the draft stays open.</span></div>
     </section>
     {#- On a phone the draft is its days first, with the moves marked, and the draft bar over the tabs. #}
+    {% if not calendar %}
     <div class="phone-only draft-days">
       {{ week_days(draft.grid, draft.schedule, marks=draft.marks, menus=true, days=draft_days, prefix="draft-") }}
       <p class="small muted">The draft lists only the days it can change. {% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }}, the{% else %}The{% endif %} sessions done and the days without a change stay as they are.</p>
-    </div>
+    </div>{% endif %}
     <section class="card desktop-only" aria-labelledby="cmp-h">
       <div class="card-head"><h3 id="cmp-h">Compared with this week</h3></div>
       <table class="table">
@@ -99,7 +104,7 @@
 </section>
 {% if not sheet %}
 <div class="draft-bar phone-only" role="region" aria-label="Draft">
-  <div class="what"><strong><span class="badge badge-outline">Draft</span>{{ draft.moves }} move{{ "s" if draft.moves != 1 }}</strong><span>{{ "%.1f"|format(draft.planned / 60) }} h, {{ draft.vs }}</span></div>
+  <div class="what"><strong><span class="badge badge-outline">Draft</span>{{ draft.moves }} move{{ "s" if draft.moves != 1 }}</strong><span>{{ "%.1f"|format(draft.planned / 60) }} h, {{ draft.vs|replace(" as this week", "")|replace(" than this week", "") if calendar else draft.vs }}</span></div>
   <div class="acts"><a class="btn" href="{{ base }}?review=1" data-sheet>Review</a><form method="post" action="{{ base }}/draft/apply">{{ draft_id }}<button class="btn btn-primary">Apply</button></form></div>
 </div>
 {% endif %}

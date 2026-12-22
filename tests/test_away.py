@@ -66,8 +66,9 @@ def test_days_away_with_whats_there_and_a_window_only_on_those_days(client):
     page = r.text
     assert "You&#39;re away Wednesday to Friday" in page and "Away Wednesday to Friday" in page
     assert "Running outdoors, treadmill · Hotel 6:00–7:00" in page
-    assert "6:00–7:00 · this week" in page
-    # The Hotel row has cells only on its days: no "No hotel window on Mondays".
+    assert page.count('<div class="win" style="--at: 360; --len: 60"></div>') == 3
+    assert "Hotel 6:00–7:00<br>Running outdoors, treadmill" in page
+    # The Hotel window is only on its days: no "No hotel window on Mondays".
     assert "No hotel window" not in page
     assert page.count('class="away-tag"') >= 6  # desktop heads and phone days
     assert "Away: running outdoors, treadmill. Hotel is 6:00–7:00 this week." in page

@@ -274,7 +274,11 @@ class Choice(BaseModel):
 
     ``action`` skip_activity answers tired legs by skipping the other activity that tired them this week (MAZ-476):
     ``activity`` is the time taken off the week's activities, which its Undo puts back; the activity stays in
-    Settings. ``session`` is the session the decision was about."""
+    Settings. ``session`` is the session the decision was about.
+
+    ``action`` reset is Week ⋯ → Reset this week (`service.reset_week`): everything the athlete changed came off.
+    ``before`` holds the edits as they were, ``draft`` the draft that was open and ``placed_before`` where each
+    session was, which its Undo puts back while nothing else has changed since."""
 
     session: str
     action: str
@@ -291,6 +295,10 @@ class Choice(BaseModel):
     # skip_activity: the time skipped, and whether the week had its usual activities before (Undo goes back to them).
     activity: Occurrence | None = None
     usual_activities: bool = False
+    # reset: the week's edits before it (`WeekEdits` as JSON), its draft, and where the sessions were, for Undo.
+    before: dict | None = None
+    draft: Draft | None = None
+    placed_before: list[Keep] = Field(default_factory=list)
     # What it cost, in words, for the row.
     cost: str = ""
 
@@ -581,6 +589,59 @@ class WeekEdits(BaseModel):
         self.keep = [k for k in self.keep if k.session not in ids]
         self.choices = [c for c in self.choices if not any(c is r for r in restored)]
         self.choices.append(Choice(session="", action="rearrange", freed=freed, restored=restored))
+
+    def reset(self, settings: Settings, first_open: int, opens: int, over: set[str], done: set[str]) -> WeekEdits:
+        """These edits without anything the athlete changed that is still ahead (Week ⋯ → Reset this week): moves and
+        keeps, answers and skips, other activities, blocked time, windows, days away, commutes, workout versions,
+        and the Undo of a rule's change where it can still act (the change counts again). The rules' own changes stay.
+        Days before ``first_open``, what started today before ``opens`` and the sessions in ``over`` (done, under way,
+        or on a day that is over) stay as they were. ``done`` are the sessions done."""
+
+        def past(day: int, start: time) -> bool:
+            return (day, minute_of(start)) < (first_open, opens)
+
+        def comes_back(c: Change) -> bool:
+            if c.kind is ChangeKind.HOURS:
+                return True
+            if c.kind is ChangeKind.RETRY:  # missed on a day that is over: it goes into the open days again
+                return c.session not in done
+            if c.kind is ChangeKind.TEST:  # it replaces a session of the week, which may be done by now
+                return first_open == 0
+            return c.weekday is not None and c.weekday >= first_open and c.session not in over
+
+        changes = [c.model_copy(update={"undone": c.undone and not comes_back(c)}) for c in self.changes]
+        again = {c.session for c, was in zip(changes, self.changes, strict=True) if was.undone and not c.undone}
+        activities = None
+        if self.activities is not None:
+            usual = usual_occurrences(settings)
+            activities = [o for o in self.activities if past(o.weekday, o.start)]
+            activities += [o for o in usual if not past(o.weekday, o.start)]
+            if occurrences_for(settings, WeekEdits(activities=activities)) == occurrences_for(settings, None):
+                activities = None
+        away = []
+        for a in self.away:
+            if days := [d for d in a.days if d < first_open]:
+                dropped = [o for o in a.dropped if o.weekday < first_open]
+                away.append(a.model_copy(update={"days": days, "dropped": dropped}))
+        groups = [[d for d in g if d < first_open] for g in self.window_groups]
+        return WeekEdits(
+            activities=activities,
+            blocked=[b for b in self.blocked if past(b.weekday, b.start)],
+            windows={d: w for d, w in self.windows.items() if d < first_open},
+            replaced_blocked={d: b for d, b in self.replaced_blocked.items() if d < first_open},
+            window_groups=[g for g in groups if len(g) > 1],
+            changes=changes,
+            keep=[k for k in self.keep if (k.weekday < first_open or k.session in over) and k.session not in again],
+            variants={sid: v for sid, v in self.variants.items() if sid in over},
+            commute_off=[d for d in self.commute_off if d < first_open],
+            commute_skipped={d: s for d, s in self.commute_skipped.items() if d < first_open},
+            commute_kept=[d for d in self.commute_kept if d < first_open],
+            away=away,
+            before_away={d: b for d, b in self.before_away.items() if d < first_open},
+            unswapped=[sid for sid in self.unswapped if sid in over],
+            as_planned=[sid for sid in self.as_planned if sid in over],
+            choices=[c for c in self.choices if c.action in ("keep", "move") and c.session in over],
+        )
 
     @model_validator(mode="before")
     @classmethod
@@ -928,6 +989,7 @@ def plan_week(
     stay: bool = False,
     no_hard_days: set[int] | None = None,
     previous: dict[str, tuple[int, str]] | None = None,
+    afresh: bool = False,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
@@ -958,6 +1020,9 @@ def plan_week(
 
     `previous` overrides where the last solve had some sessions (day and window), the places the solve keeps the
     week stable around: Undo of days away passes where they were before the trip.
+
+    ``afresh`` (Reset this week) keeps nothing stable: the sessions still ahead go where the planner would put them
+    whatever the last solve had, and none is marked as moved from there.
     """
     sessions = week_sessions(settings, week, edits)
     first_open = 0
@@ -1020,7 +1085,9 @@ def plan_week(
     drags = {sid: pin for sid, pin in (pinned or {}).items() if sid not in locked}
     kept = {sid: pin for sid, pin in pins.items() if sid not in locked and sid not in retried and sid not in drags}
     solved = {p.session.id: (p.day, p.window) for p in last_solve.placements} if last_solve else {}
-    stable = {**solved, **(previous or {})}
+    # Afresh, only a session already on a red readiness day counts as there: nothing else may be added to that day.
+    settled = {sid: at for sid, at in solved.items() if at[0] in (red_days or set())} if afresh else solved
+    stable = {**settled, **(previous or {})}
     weather = weather or {}
     elsewhere = edits.elsewhere(settings.zone(), week.start) if edits else set()
     # Only the movable sessions change: one the last solve dropped stays dropped.
@@ -1084,7 +1151,9 @@ def plan_week(
             p
             if p.session.id in drags
             else _carried(p, before.get(p.session.id))
-            if p.session.id in kept
+            if p.session.id in kept or (afresh and p.session.id in locked)
+            else p
+            if afresh
             else _weather_move(
                 week, p, before.get(p.session.id), weather, weather_reasons or {}, _place_words(settings, p)
             )

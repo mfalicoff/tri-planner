@@ -40,7 +40,7 @@ def client(tmp_path):
 
 def drag_data(client) -> dict:
     page = client.get(MONDAY).text
-    return json.loads(re.search(r'<script[^>]*id="drag-data"[^>]*>(.*?)</script>', page, re.S).group(1))
+    return json.loads(re.search(r'<script[^>]*id="drag-data"[^>]*>(.*?)</script>', page, re.S).group(1))["things"]
 
 
 def starts(target: dict) -> list[tuple[int, bool, str]]:

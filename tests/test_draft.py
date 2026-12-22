@@ -450,7 +450,7 @@ def evening_client(tmp_path):
 def test_move_sheet_and_drag_targets_start_today_from_now(evening_client):
     client = evening_client
     r = client.get(MONDAY)
-    drag = json.loads(re.search(r'<script[^>]*id="drag-data"[^>]*>(.*?)</script>', r.text, re.S).group(1))
+    drag = json.loads(re.search(r'<script[^>]*id="drag-data"[^>]*>(.*?)</script>', r.text, re.S).group(1))["things"]
     key = next(k for k, v in drag.items() if k.startswith("s:") and v["targets"]["2|Midday"]["ok"])
     morning = drag[key]["targets"]["2|Morning"]
     assert (morning["ok"], morning["reason"], morning["slots"], morning["times"]) == (False, "Already over", [], [])
@@ -596,7 +596,7 @@ def test_move_sheet_shows_why_a_time_is_not_in_daylight(lit_store, lit_week):
 
 def test_drag_data_carries_each_slots_daylight_note(client):
     r = client.get(MONDAY)
-    data = json.loads(re.search(r'<script[^>]*id="drag-data"[^>]*>(.*?)</script>', r.text, re.S).group(1))
+    data = json.loads(re.search(r'<script[^>]*id="drag-data"[^>]*>(.*?)</script>', r.text, re.S).group(1))["things"]
     slots = [s for thing in data.values() for t in thing["targets"].values() for s in t["slots"]]
     assert slots and all("light" in s for s in slots)
     # No town set: no daylight to speak of.

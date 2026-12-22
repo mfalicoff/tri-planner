@@ -101,13 +101,13 @@ def _thursday_menu(page) -> None:
     if page.viewport_size["width"] < 900:
         page.click('.days summary[aria-label="Menu for Thursday"]')
         return
-    page.hover(".week-grid thead th:nth-child(5)")
-    page.click('.week-grid summary[aria-label="Menu for Thursday"]')
+    page.hover('.tg .dh[data-day="3"]')
+    page.click('.tg summary[aria-label="Menu for Thursday"]')
 
 
 def _thursday_edit(page) -> None:
     """Remove Thursday's morning and start its evening at 19:00: in the grid on desktop, in the sheet on phone."""
-    editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".week-grid .win-editor"
+    editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".tg .win-editor"
     page.evaluate(f"document.querySelector('{editor} input[name=w_0_removed]').checked = true")
     page.fill(f"{editor} input[name=w_1_start]", "19:00")
     page.evaluate("document.activeElement.blur()")  # as drawn: what was typed, without focus
@@ -116,7 +116,7 @@ def _thursday_edit(page) -> None:
 def _wednesday_shift(page) -> None:
     """Shift work: Wednesday's morning and evening removed, After shift 14:45–20:00 added, and the same windows on
     Thursday and Friday, in the grid on desktop and the sheet on phone."""
-    editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".week-grid .win-editor"
+    editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".tg .win-editor"
     for name in ("w_0_removed", "w_1_removed", "same_3", "same_4"):
         page.evaluate(
             f"(() => {{ const i = document.querySelector('{editor} input[name={name}]'); i.checked = true;"
@@ -132,7 +132,7 @@ def _wednesday_shift(page) -> None:
 def _wednesday_away(page) -> None:
     """Away from home Wednesday to Friday, with running outdoors and a treadmill: the usual windows removed and a
     Hotel window 6:00–7:00 added, in the grid on desktop and the sheet on phone."""
-    editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".week-grid .win-editor"
+    editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".tg .win-editor"
     for name in ("there_run_outdoors", "there_treadmill", "w_0_removed", "w_1_removed"):
         page.evaluate(
             f"(() => {{ const i = document.querySelector('{editor} input[name={name}]'); i.checked = true;"
@@ -146,22 +146,100 @@ def _wednesday_away(page) -> None:
     page.evaluate("document.activeElement.blur()")  # as drawn: what was typed, without focus
 
 
-def _drag_strength(page) -> None:
-    """Pick up Thursday's strength and hold it over Wednesday evening (the desktop grid); on phone, open its actions
-    from its "…" in a sheet."""
-    if page.viewport_size["width"] < 900:
-        page.click('.days a.card-more[data-key="s:strength-3"]')
-        page.wait_for_selector("#sheet .acts-list")
-        return
-    # Picked up with the pointer, and held over Wednesday evening low in the window: the guide at a quarter hour.
-    card = page.locator('[data-move="s:strength-3"]').first
+def hold(page, key: str, day: int, minute: int, touch: bool = False) -> Callable[[], None]:
+    """Pick up a session on the week by the hour and hold it where it would start at ``minute`` of ``day`` (0 is
+    Monday), without letting go: with the mouse, or a finger on a phone's Calendar (over the day at the bottom until
+    it opens, then back up). The grid must be on the screen. Returns what lets go of it."""
+    card = page.locator(f'[data-move="{key}"]:visible').first
     box = card.bounding_box()
-    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.mouse.down()
-    page.mouse.move(box["x"] + box["width"] / 2 + 10, box["y"] + box["height"] / 2 + 10, steps=2)
-    cell = page.locator('td[data-drop="2|Evening"] .cell').bounding_box()
-    page.mouse.move(cell["x"] + 20, cell["y"] + cell["height"] * 0.55, steps=4)
+    at = int(card.get_attribute("data-at"))
+    x, y = box["x"] + min(60, box["width"] / 2), box["y"] + box["height"] / 2
+    client = page.context.new_cdp_session(page) if touch else None
+
+    def finger(kind: str, *at_: float) -> None:
+        points = [{"x": at_[0], "y": at_[1]}] if at_ else []
+        client.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+    if touch:
+        finger("touchStart", x, y)
+        page.wait_for_selector(".dockwrap")
+        if page.locator(f'.hour-day[data-day="{day}"]').is_hidden():
+            chip = page.locator(f'.dk[data-day="{day}"]').bounding_box()
+            finger("touchMove", chip["x"] + chip["width"] / 2, chip["y"] + chip["height"] / 2)
+            page.wait_for_selector(f'.hour-day[data-day="{day}"]:not([hidden])')
+    else:
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 6, y + 6, steps=2)
+    # Where the minute is: its band's place on the screen, at the grid's px a minute.
+    to = page.evaluate(
+        """([day, minute, was]) => {
+          const cols = [...document.querySelectorAll(`.hg .col[data-day="${day}"]`)];
+          const col = cols.find((c) => {
+            const { from, to } = c.closest(".band").dataset;
+            return c.getClientRects().length && minute >= +from && minute < +to;
+          });
+          const [band, r] = [col.closest(".band"), col.getBoundingClientRect()];
+          const px = r.height / (band.dataset.to - band.dataset.from);
+          return { x: r.left + Math.min(60, r.width / 2), y: r.top + (minute - band.dataset.from) * px };
+        }""",
+        [day, minute, at],
+    )
+    end = (to["x"], to["y"] + box["height"] / 2 + 1)
+    if touch:
+        finger("touchMove", *end)
+    else:
+        page.mouse.move(*end, steps=4)
     page.wait_for_timeout(50)
+    return (lambda: finger("touchEnd")) if touch else page.mouse.up
+
+
+def _undrawn(page, *more: str) -> None:
+    """The week by the hour is drawn without what is under it, which week.html and week-phone.html draw; on a phone
+    also without the row of decisions and the week's and the day's menus, which stay on the page as they were."""
+    phone = (".ask-row", ".week-more", ".day-more") if page.viewport_size["width"] < 900 else ()
+    hidden = ", ".join((".panels", *phone, *more))
+    page.add_style_tag(content=f"{hidden} {{ display: none !important; }}")
+
+
+def _dragging(key: str, day: int, minute: int) -> Callable:
+    """The desktop grid with a session held somewhere, drawn without the row of decisions."""
+
+    def action(page) -> None:
+        _undrawn(page, ".ask-row")
+        # The whole page on the screen first: near an edge of it the page scrolls under the block.
+        _fit_viewport_to_page(page, page.viewport_size)
+        hold(page, key, day, minute)
+
+    return action
+
+
+def _held(day: int, minute: int) -> Callable:
+    """Wednesday's swim held on a phone's Calendar, drawn as the screen a finger holds: the day's head and the hours
+    from the top, 844 px tall, with a circle (design only) where the finger is."""
+
+    def action(page) -> None:
+        _undrawn(page, ".week-head", ".viewrow", "nav.strip", ".hold-hint", ".tabs")
+        hold(page, "s:swim-2", day, minute, touch=True)
+        page.evaluate(
+            """() => {
+              const block = document.querySelector(".is-lifted");
+              const touch = document.createElement("span");
+              const at = +block.style.getPropertyValue("--at") + 28;
+              touch.style.cssText = `--at: ${at}; z-index: 9; left: 60%; right: auto;
+                width: 46px; height: 46px; margin: -10px 0 0 -23px; border-radius: 50%;
+                background: color-mix(in srgb, var(--ink) 22%, transparent);
+                border: 2px solid color-mix(in srgb, var(--surface) 80%, transparent);`;
+              block.parentElement.append(touch);
+              // The screen and no more: 844 px with the header.
+              const head = document.querySelector(".topbar").getBoundingClientRect().height;
+              document.getElementById("main").style.cssText =
+                `flex: none; height: ${844 - head}px; min-height: 0; box-sizing: border-box; overflow: hidden`;
+              document.querySelector(".app").style.minHeight = "0";
+            }"""
+        )
+
+    return action
 
 
 def _open_long_run(page) -> None:
@@ -198,15 +276,30 @@ STATES = [
     State("week", "edit-windows-days", "example", f"{W13}?edit=2", _wednesday_shift),
     State("week", "away", "example", f"{W13}?edit=2&away=1", _wednesday_away),
     State("week", "away-week", "example-away-week", W13),
-    State("week", "drag", "example", W13, _drag_strength),
     State("week", "move", "example", f"{W13}?move=s:strength-3&day=2"),
     State("week", "draft", "example-draft", W13),
     State("week", "not-kept", "example-not-kept", W13),
     State("week", "apply", "example-draft", f"{W13}?confirm=apply"),
     State("week", "discard", "example-draft", f"{W13}?confirm=discard"),
+    State("week", "reset", "example", f"{W13}?confirm=reset#reset"),
     State("week", "commute", "example-commute", W13),
     State("week", "commute-off", "example-commute-off", W13),
     State("week", "wide", "example", W13),
+    # The same week by the hour: what is under the grid is drawn in week.html, so it is left out here.
+    State("week-time-grid", "default", "example", W13, _undrawn),
+    State("week-time-grid", "drag", "example", W13, _dragging("s:strength-3", 2, 1170)),
+    State("week-time-grid", "drag-outdoors", "example", W13, _dragging("s:run-3", 2, 1080)),
+    State("week-time-grid", "drag-refused", "example", W13, _dragging("s:swim-2", 5, 435)),
+    State("week-time-grid", "draft", "example-draft", W13, _undrawn),
+    State("week-time-grid", "not-kept", "example-not-kept", W13, _undrawn),
+    State("week-time-grid", "commute", "example-commute", W13, _undrawn),
+    State("week-time-grid", "away", "example-away-week", W13, _undrawn),
+    State("week-phone-time-grid", "day", "example", f"{W13}?view=calendar&on=1", _undrawn),
+    State("week-phone-time-grid", "lift", "example", f"{W13}?view=calendar&on=2", _held(2, 360)),
+    State("week-phone-time-grid", "drag-day", "example", f"{W13}?view=calendar&on=2", _held(3, 375)),
+    State("week-phone-time-grid", "drag-refused", "example", f"{W13}?view=calendar&on=2", _held(3, 345)),
+    State("week-phone-time-grid", "draft", "example-swim-moved", f"{W13}?view=calendar&on=3", _undrawn),
+    State("week-phone-time-grid", "not-kept", "example-not-kept", f"{W13}?view=calendar&on=3", _undrawn),
     State("week-phone", "agenda", "base", W13),
     State("week-phone", "actions", "base", f"{W13}?act=s:bike-2"),
     State("week-phone", "move-day", "base", f"{W13}?move=s:bike-2"),
@@ -279,8 +372,9 @@ SIGNED_OUT = {"sign-in"}
 
 @dataclass(frozen=True)
 class Layout:
-    """A page no design draws in this state, checked for its layout: every card in its window, none on another.
-    One window of the desktop grid holds at least ``least`` cards, so the scenario keeps testing a full one."""
+    """A page no design draws in this state, checked for its layout: every card in its day, none on another.
+    One morning or evening of the desktop grid holds at least ``least`` blocks, so the scenario keeps testing a full
+    one."""
 
     name: str
     scenario: str
@@ -294,31 +388,31 @@ LAYOUTS = [
     Layout("week/crowded", "crowded", W13, 4),
 ]
 
-# Every card in a window (the desktop grid) or a day (the phone list): inside it, and clear of the others.
+# Every block in its column of hours (the desktop grid) or card in its day (the phone list): inside it, and clear of
+# the others.
 CARDS_JS = """(least) => {
   const shown = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
   const name = (e) => (e.querySelector(".when, .time")?.textContent.trim() || "") + " " +
     (e.querySelector(".t, .session-title")?.textContent.trim() || e.textContent.trim().slice(0, 30));
   const problems = [];
-  const groups = [[".week-grid td", ".mini"], [".days .day", ".session, .blocked, .free-row, .leg-row"]];
+  const groups = [[".hg .col", ".ev"], [".days .day", ".session, .blocked, .free-row, .leg-row"]];
   for (const [box, card] of groups) {
     for (const b of [...document.querySelectorAll(box)].filter(shown)) {
       const bb = b.getBoundingClientRect();
       const cards = [...b.querySelectorAll(card)].filter(shown).map((c) => [c, c.getBoundingClientRect()]);
       cards.forEach(([c, r], i) => {
         if (r.top < bb.top - 1 || r.bottom > bb.bottom + 1 || r.left < bb.left - 1 || r.right > bb.right + 1)
-          problems.push(`${name(c)} sticks out of its ${box.includes("td") ? "window" : "day"}`);
+          problems.push(`${name(c)} sticks out of its ${box.includes("col") ? "day's hours" : "day"}`);
         for (const [d, q] of cards.slice(i + 1))
           if (r.top < q.bottom - 1 && q.top < r.bottom - 1 && r.left < q.right - 1 && q.left < r.right - 1)
             problems.push(`${name(c)} overlaps ${name(d)}`);
       });
     }
   }
-  const grid = document.querySelector(".week-grid");
-  if (grid && shown(grid)) {
-    const cells = [...document.querySelectorAll(".week-grid tbody td")];
-    const most = Math.max(0, ...cells.map((td) => td.querySelectorAll(".mini").length));
-    if (most < least) problems.push(`the crowded window holds ${most} cards, not ${least} or more`);
+  const cols = [...document.querySelectorAll(".tg .col")].filter(shown);
+  if (cols.length) {
+    const most = Math.max(...cols.map((c) => c.querySelectorAll(".ev").length));
+    if (most < least) problems.push(`the crowded evening holds ${most} blocks, not ${least} or more`);
   }
   return problems;
 }"""
@@ -332,7 +426,7 @@ def _open(page, url: str) -> None:
 
 
 def layout_problems(layouts: list[Layout]) -> list[str]:
-    """What is wrong with each layout page at each of its widths: a card outside its window or over another."""
+    """What is wrong with each layout page at each of its widths: a card outside its day or over another."""
     import design_scenario
     import time_machine
     from playwright.sync_api import sync_playwright
