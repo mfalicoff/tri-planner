@@ -1,17 +1,24 @@
 name: Image
 
-# Builds the container image on every pull request and publishes it to GHCR from master.
+# Builds the container image on every pull request and publishes it to GHCR from master. release-please.yml calls it
+# with a version to publish a release's tags (0.2.0 and 0.2).
 on:
   pull_request:
   push:
     branches: [master]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: The released version, for its image tags
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: image-${{ github.ref }}
+  group: image-${{ github.ref }}-${{ inputs.version }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -37,6 +44,8 @@ jobs:
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,format=long
+            type=semver,pattern={{version}},value=${{ inputs.version }},enable=${{ inputs.version != '' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.version }},enable=${{ inputs.version != '' }}
 
       - name: Build and load for the smoke test
         uses: docker/build-push-action@v7
@@ -44,6 +53,7 @@ jobs:
           context: .
           load: true
           tags: tri-planner:ci
+          build-args: TRI_PLANNER_COMMIT=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -59,6 +69,7 @@ jobs:
           curl -fsS http://127.0.0.1:8000/healthz
           curl -fsS -o /dev/null http://127.0.0.1:8000/season
           test "$(docker exec tri-planner id -u)" != 0
+          docker exec tri-planner python -c "from tri_planner.version import running; print(running())" | grep -F "$GITHUB_SHA"
           docker exec tri-planner test -s /data/tri-planner.db
           docker rm -f tri-planner
 
@@ -76,6 +87,7 @@ jobs:
         with:
           context: .
           push: true
+          build-args: TRI_PLANNER_COMMIT=${{ github.sha }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

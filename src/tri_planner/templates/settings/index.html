@@ -29,4 +29,5 @@
   </section>
   {% endfor %}
 </div>
+<p class="app-version small muted num"><a href="{{ build.releases_url }}" rel="noreferrer">Tri Planner {{ build.version }}</a>{% if build.commit %} · <a href="{{ build.commit_url }}" rel="noreferrer">{{ build.short_commit }}</a>{% endif %}</p>
 {% endblock %}

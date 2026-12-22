@@ -26,6 +26,10 @@ ENV PATH="/app/.venv/bin:$PATH" \
     TRI_PLANNER_HOST=0.0.0.0 \
     TRI_PLANNER_PORT=8000
 
+# The commit this image is built from, shown with the version in Settings. Last, so a new commit rebuilds nothing.
+ARG TRI_PLANNER_COMMIT=
+ENV TRI_PLANNER_COMMIT=$TRI_PLANNER_COMMIT
+
 USER tri
 WORKDIR /home/tri
 VOLUME ["/data"]

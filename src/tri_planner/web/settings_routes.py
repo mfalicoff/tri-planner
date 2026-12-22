@@ -22,6 +22,7 @@ from .. import (
     send_workouts,
     settings_view,
     threshold_tests,
+    version,
     weather,
 )
 from .. import setup as first_run
@@ -236,6 +237,8 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
                 return f"{path}{rest}"
         return None
 
+    build = version.running()
+
     @app.get("/settings", response_class=HTMLResponse)
     def settings_index(request: Request):
         """Settings: an index of groups, each row with its current value (settings_view)."""
@@ -255,6 +258,7 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
                 "groups": settings_view.index_groups(settings, src, STRENGTH_LABELS, new_tests),
                 "saved": saved_text(request),
                 "anchors": settings_view.ANCHORS,
+                "build": build,
             },
         )
 
