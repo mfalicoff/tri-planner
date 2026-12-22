@@ -11,7 +11,9 @@ from pydantic import ValidationError
 from .. import (
     nutrition,
 )
+from ..course import climb_m
 from ..geocoding import Geocoder, GeocodingError, open_meteo_geocode
+from ..gpx import MAX_BYTES, GpxRejected, leg_from_gpx
 from ..plan import (
     check_length,
     next_monday,
@@ -41,10 +43,12 @@ from ..settings import (
     AskRules,
     DistanceUnit,
     FieldError,
+    LegCourse,
     Location,
     OtherActivity,
     Penalties,
     PlaceUse,
+    RaceCourse,
     RunLimit,
     SavedPlace,
     Settings,
@@ -56,7 +60,7 @@ from ..settings import (
 )
 from .form_fields import ReadForm, Rejected, read_clock, read_date, read_number, read_whole
 from .thresholds_form import thresholds_from_form
-from .units import WEATHER_LABELS, _weather_converters, kg_of, leg_shown, leg_stored, weather_display
+from .units import WEATHER_LABELS, _weather_converters, course_measures, kg_of, leg_shown, leg_stored, weather_display
 from .words import error_message
 
 # "When the plan adapts" (`adaptation.py`): each threshold and its label.
@@ -261,6 +265,55 @@ def settings_with_dates(current: Settings, form, today: date) -> Settings:
     return draft
 
 
+def leg_course_from_form(
+    form, sport: str, km: float, was: LegCourse | None, was_km: float, measure
+) -> LegCourse | None:
+    """One leg's hills: a GPX file chosen now, else the climbing typed. A figure left as the page showed it keeps the
+    file it came from."""
+    field = f"course_{sport}_climb"
+    upload = form.get(f"course_{sport}_gpx")
+    if getattr(upload, "filename", None):
+        try:
+            return leg_from_gpx(upload.file.read(MAX_BYTES + 1), km, sport)
+        except GpxRejected as e:
+            raise FieldError(str(e), field) from e
+    kept = climb_m(was, was_km) if was else None
+    climb = measure.read(form, field, kept)
+    if climb is None:
+        return None
+    return was if climb == kept else LegCourse(climb_m=climb)
+
+
+def course_from_form(current: Settings, draft: Settings, form, geocode: Geocoder) -> RaceCourse | None:
+    """Course and weather (Settings → Race), for ``draft``'s race distance; None when all of it is empty. A form
+    without it keeps the current course."""
+    if "course_shown" not in form:
+        return current.course
+    was, measures = current.course or RaceCourse(), course_measures(current)
+    legs = {}
+    for sport, leg in (("bike", was.bike), ("run", was.run)):
+        km, was_km = (next((x.km for x in race_type(s).legs if x.sport == sport), 0.0) for s in (draft, current))
+        legs[sport] = leg_course_from_form(form, sport, km, leg, was_km, measures[f"{sport}_climb"])
+    name = str(form.get("course_place") or "").strip()
+    place = was.place if was.place and name == was.place.name else None
+    if name and place is None:
+        if len(name) > 120:
+            raise FieldError("Keep the place to 120 characters.", "course_place")
+        try:
+            found = geocode(name)
+        except GeocodingError as e:
+            raise FieldError(error_message(e), "course_place") from e
+        place = Location(name=name, latitude=found.latitude, longitude=found.longitude)
+    course = RaceCourse(
+        **legs,
+        place=place,
+        temperature_c=measures["temperature"].read(form, "course_temperature", was.temperature_c),
+        humidity_percent=measures["humidity"].read(form, "course_humidity", was.humidity_percent),
+        wind_kmh=measures["wind"].read(form, "course_wind", was.wind_kmh),
+    )
+    return None if course == RaceCourse() else course
+
+
 SWEAT_WEIGHTS = ("sweat_before", "sweat_after")
 
 
@@ -293,7 +346,7 @@ SAVE_SECTIONS = {
 
 # The section of the Settings page and the form field of each setting, for an error about a whole setting.
 SETTING_SECTIONS = {
-    "race": ("race_name", "race_type", "race_date", "custom_legs_km", "goal_seconds"),
+    "race": ("race_name", "race_type", "race_date", "custom_legs_km", "goal_seconds", "course"),
     "training": ("plan_start", "min_hours", "max_hours", "starting_hours_override", "weaker_sports", "run_limit"),
     "thresholds": ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m"),
     "strength": ("strength_sessions", "strength_split", "strength_minutes", "strength_fixed"),
@@ -365,6 +418,8 @@ def settings_from_form(
     if read("race"):
         with form.section("race", field="goal_time"):
             race["goal_seconds"] = parse_goal(form.get("goal_time", ""))
+        with form.section("race"):
+            race["course"] = course_from_form(current, dated, form, geocode)
 
     training: dict = {}
     if read("training") or kind != current.race_type:

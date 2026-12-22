@@ -29,6 +29,7 @@ from statistics import median
 
 import fitdecode
 
+from .course import FLAT_COST, running_cost
 from .macrofactor import without_duplicates
 from .matching import kept_logs, log_day
 from .plan import Intensity, Week, starting_hours
@@ -57,11 +58,8 @@ NP_WINDOW_S = 30
 MAX_GAP_S = 10
 MOVING_SPEED = 0.5  # m/s; slower counts as stopped
 HR_THRESHOLD_OF_MAX = 0.9  # threshold heart rate when only the maximum is known
-# Grade adjustment: the grade is measured over at least this much distance, to ride out altitude noise, and held
-# within the range Minetti's cost of running was measured over.
+# Grade adjustment: the grade is measured over at least this much distance, to ride out altitude noise.
 GRADE_SEGMENT_M = 20.0
-MAX_GRADE = 0.45
-FLAT_COST = 3.6  # J/kg/m, running on the flat
 
 
 # Thresholds
@@ -209,12 +207,6 @@ def logged_tss(log: SessionLog) -> float:
 def race_tss(minutes: float) -> float:
     factor = next(f for limit, f in RACE_FACTOR if minutes <= limit)
     return tss(minutes * 60, factor)
-
-
-def running_cost(grade: float) -> float:
-    """Energy cost of running at a grade (rise over distance), in J/kg/m (Minetti et al. 2002)."""
-    i = min(max(grade, -MAX_GRADE), MAX_GRADE)
-    return 155.4 * i**5 - 30.4 * i**4 - 43.3 * i**3 + 46.3 * i**2 + 19.5 * i + FLAT_COST
 
 
 def graded_distance(points: Sequence[tuple[float, float]]) -> float | None:

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from ..settings import (
     DistanceUnit,
+    FieldError,
     Settings,
     TemperatureUnit,
 )
+from .form_fields import read_number
 
 WEATHER_LABELS = {
     "rain_probability": "Rain likely from (%)",
@@ -32,6 +35,7 @@ IMPERIAL_WEATHER_LABELS = {
 }
 FAHRENHEIT_WEATHER_LABELS = {"wind_chill_c": "Wind chill below (°F)", "heat_feels_c": "Heat: feels like over (°F)"}
 KM_PER_MILE = 1.609344
+M_PER_FOOT = 0.3048
 MM_PER_INCH = 25.4
 
 
@@ -76,6 +80,44 @@ def kg_of(current: Settings, shown: float | None, kept: float | None) -> float |
     if kept is not None and shown == current.weight_shown(kept):
         return kept
     return current.weight_stored(shown)
+
+
+@dataclass(frozen=True)
+class Measure:
+    """A field of the race's course (Settings → Race) in the athlete's unit: `shown` = metric × `scale` + `offset`."""
+
+    unit: str
+    low: float  # the limits, in metric
+    high: float
+    scale: float = 1.0
+    offset: float = 0.0
+
+    def show(self, metric: float | None) -> str:
+        return "" if metric is None else f"{round(metric * self.scale + self.offset):d}"
+
+    def read(self, form, name: str, kept: float | None) -> float | None:
+        """The field as typed, in metric; None when empty, and ``kept`` when it was left as the page showed it."""
+        if not str(form.get(name) or "").strip():
+            return None
+        shown = read_number(form, name)
+        if kept is not None and f"{shown:g}" == self.show(kept):
+            return kept
+        metric = (shown - self.offset) / self.scale
+        if not self.low <= metric <= self.high:  # (not a number fails too)
+            raise FieldError(f"Give a figure from {self.show(self.low)} to {self.show(self.high)} {self.unit}.", name)
+        return metric
+
+
+def course_measures(settings: Settings) -> dict[str, Measure]:
+    miles, fahrenheit = settings.miles, settings.temperature_unit is TemperatureUnit.FAHRENHEIT
+    climb = ("ft", 1 / M_PER_FOOT) if miles else ("m", 1.0)
+    return {
+        "bike_climb": Measure(climb[0], 0, 10000, climb[1]),
+        "run_climb": Measure(climb[0], 0, 5000, climb[1]),
+        "temperature": Measure("°F", -20, 50, 9 / 5, 32) if fahrenheit else Measure("°C", -20, 50),
+        "humidity": Measure("%", 0, 100),
+        "wind": Measure("mph", 0, 100, 1 / KM_PER_MILE) if miles else Measure("km/h", 0, 100),
+    }
 
 
 def leg_shown(settings: Settings, leg: str) -> float:

@@ -20,6 +20,7 @@ from . import (
     macrofactor,
     nutrition,
     personal_data,
+    race_forecast,
     send_workouts,
     weather,
     workout_stats,
@@ -71,6 +72,7 @@ def create_app(
     secret_box: Callable[[], SecretBox | None] = secret_box_from_env,
     garmin_connect: garmin.Connect | None = None,
     forecast_fetch: weather.Fetch = weather.open_meteo_fetch,
+    race_forecast_fetch: race_forecast.Fetch = race_forecast.open_meteo_fetch,
     watch_connect: send_workouts.Connect | None = None,
     connect_account: garmin_connect_send.Connector | None = None,
     now: Callable[[], datetime] | None = None,
@@ -80,9 +82,9 @@ def create_app(
     ``trusted_user_header`` signs in any request carrying that header (set by an identity proxy);
     by default it follows ``TRI_PLANNER_TRUSTED_USER_HEADER``. ``secret_box`` encrypts secrets entered in
     Settings (from ``TRI_PLANNER_SECRET_KEY``); ``garmin_connect`` turns a Garmin key into a client;
-    ``forecast_fetch`` gets the hourly forecast for coordinates (Open-Meteo by default); ``watch_connect`` turns an
-    intervals.icu key into the calendar workouts are sent to; ``connect_account`` signs in to Garmin Connect for the
-    optional Send to Garmin Connect button.
+    ``forecast_fetch`` gets the hourly forecast for coordinates (Open-Meteo by default), ``race_forecast_fetch``
+    race day's where the race is; ``watch_connect`` turns an intervals.icu key into the calendar workouts are sent
+    to; ``connect_account`` signs in to Garmin Connect for the optional Send to Garmin Connect button.
 
     ``today`` is today in the athlete's time zone (``Settings.timezone``) unless a test passes its own; ``now`` is
     the clock (UTC, the jobs' too) unless a test passes its own.
@@ -105,7 +107,9 @@ def create_app(
     if jobs is None:
         jobs = [
             garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today, now_utc),
-            weather.forecast_job(store, forecast_fetch, now_utc),
+            race_forecast.with_race_day(
+                weather.forecast_job(store, forecast_fetch, now_utc), store, race_forecast_fetch, today
+            ),
             weather.replan_job(store, today, now_utc),
             send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
         ]

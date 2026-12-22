@@ -21,3 +21,25 @@
     <div class="field"><label for="race-goal">Goal time <span class="muted">(optional)</span></label><input class="input short" id="race-goal" name="goal_time" placeholder="h:mm:ss" value="{{ format_goal(s.goal_seconds) }}"></div>
   </div>
 </div>
+{% macro climb(sport, label) %}
+<div class="field"><label for="course-{{ sport }}">{{ label }} climbing</label>
+  <div class="input-group"><input class="input short num" id="course-{{ sport }}" name="course_{{ sport }}_climb" inputmode="numeric" value="{{ course[sport ~ "_climb"].value }}"><span class="unit">{{ course[sport ~ "_climb"].unit }}</span></div>
+  <label class="gpx"><span>Or its GPX file</span><input type="file" name="course_{{ sport }}_gpx" accept=".gpx,application/gpx+xml"></label>
+  {% if course.files[sport] %}<span class="hint">From your GPX file ({{ course.files[sport] }}), used for the whole leg. Type another figure to use that instead.</span>{% endif %}
+</div>
+{% endmacro %}
+<section class="card course" aria-labelledby="course-h">
+  <input type="hidden" name="course_shown" value="1">
+  <div class="card-head"><h2 id="course-h">Course and weather <span class="muted">(optional)</span></h2></div>
+  <p class="small muted">For the race estimate and your goal's split. What you leave empty isn't counted.</p>
+  <div class="form-grid">
+    {{ climb("bike", "Bike") }}
+    {{ climb("run", "Run") }}
+    <p class="small muted full">Climbing is for the whole leg. A GPX file also gives the slopes, so the time is closer; one lap is enough. Only its slopes are kept, not the route.</p>
+    <div class="field"><label for="course-place">Where the race is</label><input class="input" id="course-place" name="course_place" value="{{ course.place }}" autocomplete="off"><span class="hint">For its forecast, used from {{ course.forecast_days }} days before the race.</span></div>
+    <div class="field" role="group" aria-labelledby="course-weather"><span class="label" id="course-weather">Typical weather in the race's hours</span>
+      <div class="course-weather">
+        {% for key, label in [("temperature", "Temperature"), ("humidity", "Humidity"), ("wind", "Wind")] %}<label>{{ label }}<span class="input-group"><input class="input short num" name="course_{{ key }}" inputmode="{{ "text" if key == "temperature" else "numeric" }}" value="{{ course[key].value }}"><span class="unit">{{ course[key].unit }}</span></span></label>{% endfor %}
+      </div></div>
+  </div>
+</section>

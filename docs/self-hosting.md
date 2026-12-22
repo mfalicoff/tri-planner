@@ -329,7 +329,8 @@ workout counts 3 minutes a set.
 
 The weather forecast comes from [Open-Meteo](https://open-meteo.com/), with no key and no account. It moves
 outdoor rides and runs away from rain, storms, strong wind, snow, cold, freezing rain and heat, and at 6 pm re-plans the
-next 3 days if the forecast for a planned outdoor session got worse.
+next 3 days if the forecast for a planned outdoor session got worse. With a place for the race in Settings → Race, race
+day's forecast there is used in the race estimate from 7 days before.
 
 Each synced outdoor swim, ride or run keeps the weather of the hours it was done in (temperature, "feels like", wind,
 rain and snow), shown in the session page's Planned and done. It comes from the same forecasts, so nothing more is
@@ -340,14 +341,16 @@ Everything the server sends out:
 
 | To | What | When |
 | --- | --- | --- |
-| Open-Meteo geocoding | The town or city name you typed | Once, when you save it in the setup or Settings |
+| Open-Meteo geocoding | The town or city name you typed | Once, when you save it in the setup or Settings (your place, and the race's if you give one) |
 | Open-Meteo forecast | That place's coordinates (4 decimals), the weather fields wanted and the number of days | Every 3 hours, once a place is set |
+| Open-Meteo forecast, for the race | The race's place's coordinates (4 decimals), the race's date and the weather fields wanted | Every 3 hours in the last 7 days before the race, once the race has a place |
 | Garmin | Your Personal API key, to read your own data | Every hour, once a key is saved |
 | Garmin Connect (unofficial API) | Your Garmin email, password and verification code; then a session's workout | When you sign in under Settings; when you press Send to Garmin Connect |
 | intervals.icu | Your API key and the next 7 days' planned workouts | Daily at 6:00 and after re-plans, with intervals.icu chosen |
 
 Only the coordinates the geocoder returned for the town go to the forecast, never anything more precise, and
-neither the place nor the coordinates are logged. Nothing else is sent: no analytics, no fonts or scripts from
+neither the place nor the coordinates are logged. A GPX file of the race's course is read on your server and only its
+slopes are kept. Nothing else is sent: no analytics, no fonts or scripts from
 other sites. Health Auto Export posts to your server, never the other way.
 
 ## Where data lives

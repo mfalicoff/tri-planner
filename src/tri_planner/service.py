@@ -303,6 +303,8 @@ def next_season(store: Store, old: Settings, new: Settings, today: date) -> tupl
     update: dict = {"plan_start": start, "finished_weeks": [], "post_race": after}
     if new.starting_hours_override == old.starting_hours_override:
         update["starting_hours_override"] = None  # a figure for the season before; the new one measures again
+    if new.course == old.course:
+        update["course"] = None  # the last race's hills and weather
     return new.model_copy(update=update), finished
 
 
@@ -670,6 +672,7 @@ SHOWN_ONLY = frozenset(
         "swim_css_s_per_100m",
         "thresholds_updated",
         "threshold_history",
+        "course",  # the race estimate; like the thresholds, it can move the split toward a leg
         "body_fat_percent",
         "pool",
         "saved_places",

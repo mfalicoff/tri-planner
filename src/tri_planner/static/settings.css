@@ -321,3 +321,14 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 #saved-places > p { margin-bottom: var(--s3); }
 #saved-new { margin-top: var(--s3); }
 #saved-places .act-fields > label:not(.check) > input { flex: 0 1 236px; min-width: 0; }
+
+/* Race: the course's climbing or GPX file, and the weather to expect */
+.course .form-grid { margin-top: var(--s3); }
+.course .gpx { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); font-size: var(--text-sm); font-weight: 400; color: var(--muted); }
+.course .gpx input { min-width: 0; max-width: 100%; font: inherit; color: var(--muted); }
+.course .gpx input::file-selector-button { min-height: 36px; margin: 0 var(--s2) 0 0; padding: 0 var(--s3); border: 0; border-radius: 10px; background: var(--surface-2); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+@media (max-width: 899px) { .course .gpx input::file-selector-button { min-height: var(--tap); } }
+.course .gpx + .hint { margin-top: 0; }
+.course-weather { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); }
+.course-weather label { display: grid; gap: var(--s1); font-size: var(--text-sm); font-weight: 400; color: var(--muted); }
+.course-weather .input.short { width: 3.6em; padding-left: var(--s2); padding-right: var(--s2); }

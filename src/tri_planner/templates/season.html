@@ -106,10 +106,14 @@
     <div class="small muted estimate-notes">
       {% if estimate.known %}
       <p><strong>From your thresholds</strong>{{ estimate.source }}: {{ estimate.known }}.</p>
-      <p>Assumes {{ estimate.assumes }}. Hills, heat and wind will change it.</p>
+      <p>Assumes {{ estimate.assumes }}.{% if not estimate.includes %} Hills, heat and wind will change it.{% endif %}</p>
       {% if estimate.missing %}<p>The {{ estimate.missing }} {{ "is" if estimate.missing_count == 1 else "are" }} at a typical pace until {{ "its threshold is" if estimate.missing_count == 1 else "their thresholds are" }} in <a href="/settings/thresholds">Settings</a>.</p>{% endif %}
       {% else %}
       <p><strong>No thresholds yet</strong>, so every leg is at a typical pace. Enter your test results in <a href="/settings/thresholds">Settings</a>.</p>
+      {% endif %}
+      {% if estimate.includes %}
+      <p><strong>Includes</strong> {{ estimate.includes }}. {{ estimate.course_cost }}</p>
+      <p><strong>Leaves out</strong> {{ estimate.leaves_out }}. Change the course and weather in <a href="/settings/race">Settings</a>.</p>
       {% endif %}
       <p>Updated after every test week.{% if next_test %} Next: week {{ next_test.number }}.{% endif %}</p>
       {% if estimate.realistic %}
