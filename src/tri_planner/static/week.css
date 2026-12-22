@@ -16,6 +16,31 @@
 .done-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); padding: var(--s3) var(--s4); margin-bottom: var(--s4); font-size: var(--text-sm); }
 .done-summary .hours { font-size: var(--text-lg); font-weight: 700; }
 
+/* A finished week's review (docs/design/screens/week-review.html): the one thing to watch, then four short columns. */
+.week-review { margin-bottom: var(--s4); }
+@media (max-width: 899px) { .week-review { margin-top: var(--s4); } }
+.week-review h3 { font-size: var(--text-sm); font-weight: 650; }
+.week-review .rv-note { margin-bottom: var(--s3); }
+.rv-watch { display: flex; gap: var(--s3); padding: var(--s3); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-soft) 60%, var(--surface)); }
+.rv-watch > .i { flex: none; margin-top: 2px; color: var(--accent-ink); }
+.rv-grid { display: grid; gap: var(--s5); margin-top: var(--s4); }
+@media (min-width: 900px) { .rv-grid { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); } }
+.rv-grid > section { min-width: 0; }
+.rv-grid p { margin-top: var(--s2); }
+.rv-total strong { font-size: var(--text-lg); font-weight: 700; }
+.rv-rows { margin: var(--s2) 0 0; font-size: var(--text-sm); }
+.rv-rows > div { display: flex; justify-content: space-between; gap: var(--s3); padding: 3px 0; }
+.rv-rows dd { margin: 0; white-space: nowrap; }
+.rv-list { list-style: none; margin: var(--s2) 0 0; padding: 0; font-size: var(--text-sm); }
+.rv-list li { padding: var(--s2) 0; overflow-wrap: anywhere; }
+.rv-list li:first-child { padding-top: 0; }
+.rv-list li + li { border-top: 1px solid var(--line); }
+.rv-list li > span { display: block; }
+.rv-list li > .status { display: flex; }
+.rv-list .name { font-weight: 550; }
+.rv-list .name .muted { font-weight: 400; }
+.week-review .rv-more { margin-top: var(--s4); }
+
 /* ---------- The week by the hour (docs/design/screens/week-time-grid.html, week-phone-time-grid.html) ---------- */
 .i-swap { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4'/%3E%3C/svg%3E"); }
 /* Time to height: everything on a day has its start (--at) and length (--len) in minutes after midnight, a band of

@@ -32,6 +32,7 @@ from ..settings import STRENGTH_MINUTES, FieldError
 from ..store import Activity, SessionLog
 from . import break_view
 from .feel_form import read_feel, save_feel
+from .review_view import to_read
 from .site import Site, to_week
 
 
@@ -58,6 +59,7 @@ def install(app: FastAPI, site: Site):
                 },
                 "break_back": "today",
                 "break_page": "/today",
+                "review_week": to_read(site.store, site.today()),
             },
             status_code=400 if breaking and (breaking.get("message") or (breaking["form"] or {}).get("error")) else 200,
         )

@@ -307,11 +307,12 @@ def test_each_swap_is_a_change_with_undo(client):
     assert not store.edits(date(2027, 1, 11)).unswapped
 
 
-def test_undo_of_a_trip_puts_every_session_back_where_it_was_tests_too(tmp_path):
+def test_undo_of_a_trip_puts_every_session_back_where_it_was_tests_too(tmp_path, one_worker):
     """Undo of days away re-solves around where each session was before the trip: sessions don't trade days
     (a test week's threshold tests especially), even with a window change made before the trip kept."""
     from tri_planner.settings import Settings
 
+    one_worker(0)  # a week with a session alone in an evening
     test_week = next(w for w in season(Settings()) if w.test and w.index > 2)
     monday = test_week.start
     app = create_app(tmp_path / "test.db", today=lambda: monday)

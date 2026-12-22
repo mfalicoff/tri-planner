@@ -131,6 +131,7 @@ def create_app(
             weather.replan_job(store, today, now_utc),
             send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
             load.read_fits_job(store),
+            workout_stats.read_laps_job(store),
             aerobic_page.read_job(store),
         ]
     runner = JobRunner(store, jobs, tz=lambda: store.settings().zone(), now=now_utc)

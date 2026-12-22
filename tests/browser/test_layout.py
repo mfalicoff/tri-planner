@@ -10,6 +10,7 @@ captures are asked for (``conftest.py``). The Design parity check compares Chrom
 
 import json
 import re
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
@@ -231,6 +232,34 @@ def test_a_finished_workouts_stats_fit_the_screen(target, own_page, fresh, captu
             if problem := too_wide(page, width):
                 wide[f"{path} at {width} px"] = problem
     assert not wide, wide
+
+
+def test_a_finished_weeks_review_fits_the_screen(target, own_page, fresh, capture):
+    """The week before the seeded one, all its rides missed but one long activity that nothing planned; Today links to
+    the review until it is opened."""
+    page, store = own_page, fresh.store
+    monday = date.fromisoformat(MONDAY)
+    last = monday - timedelta(days=7)
+    store.save_settings(store.settings().model_copy(update={"plan_start": last}))
+    store.save_schedule(replace(store.schedule(monday), week_start=last))
+    start = datetime.combine(last + timedelta(days=5), time(14), UTC)
+    name = "An afternoon ride through the hills with an unusually long name"
+    store.save_activity(Activity("garmin", "extra", "bike", "cycling", name, start, 5400.0, 40000.0))
+    page.goto(fresh.base + "/today")
+    page.get_by_role("link", name="Read the review").click()
+    review = page.get_by_role("region", name="How week 1 went")
+    review.get_by_role("heading", name="Key sessions").wait_for()  # the click doesn't wait for the page
+    wide = {}
+    for width in WIDTHS if target.phone else (page.viewport_size["width"],):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(f"{fresh.base}/week/{last}")
+        if width == WIDTHS[0] or not target.phone:
+            capture(page, "/week finished")
+        if problem := too_wide(page, width):
+            wide[f"{width} px"] = problem
+    assert not wide, wide
+    page.goto(fresh.base + "/today")
+    assert page.get_by_role("link", name="Read the review").count() == 0
 
 
 def test_time_in_zones_switches_with_a_tap_or_the_arrow_keys(target, own_page, fresh):
