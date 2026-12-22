@@ -5,8 +5,9 @@ the athlete would otherwise type in:
 
 - bike: 95% of the best 20-minute average power (FTP);
 - run: the average pace over the best 30 minutes (threshold pace);
-- swim: (400 m time − 200 m time) / 2 per 100 m (CSS), from the fastest lap of about 400 m and of about 200 m. The
-  athlete presses lap after each time trial; without such laps there is no CSS.
+- swim: (400 m time − 200 m time) / 2 per 100 m (CSS), from the fastest lap of about 400 m and of about 200 m, or of
+  400 and 200 yd in a yard pool (`pool.Pool.test_distances`). The athlete presses lap after each time trial; without
+  such laps there is no CSS.
 
 Nothing here changes the settings: Settings shows the results and the athlete uses or corrects them.
 """
@@ -21,7 +22,8 @@ from datetime import date, timedelta
 import fitdecode
 
 from .plan import Sport, Week
-from .races import TESTS
+from .pool import Pool
+from .races import is_test_name
 from .service import actuals_for
 from .settings import Settings
 from .store import Activity, Store
@@ -29,7 +31,9 @@ from .store import Activity, Store
 FTP_SHARE = 0.95
 BIKE_TEST_S = 20 * 60
 RUN_TEST_S = 30 * 60
-# How far a lap may be from 400 m or 200 m and still count as that time trial.
+# The time trials in a pool whose whole lengths make them.
+STANDARD_M = (400, 200)
+# How far a lap may be from a time trial's distance and still count as that time trial.
 LAP_TOLERANCE_M = 10
 
 
@@ -122,33 +126,38 @@ def best_distance(samples: Sequence[tuple[float, float]], window_s: float) -> fl
     return best
 
 
-def ftp_from(test: FitTest) -> int | None:
+def ftp_from(test: FitTest, pool: Pool | None = None) -> int | None:
     watts = best_average(test.power, BIKE_TEST_S)
     return round(watts * FTP_SHARE) if watts else None
 
 
-def run_threshold_from(test: FitTest) -> int | None:
+def run_threshold_from(test: FitTest, pool: Pool | None = None) -> int | None:
     metres = best_distance(test.distance, RUN_TEST_S)
     return round(RUN_TEST_S / (metres / 1000)) if metres else None
 
 
-def css_from(test: FitTest) -> int | None:
-    def fastest(metres: float) -> float | None:
-        times = [s for m, s in test.laps if abs(m - metres) <= LAP_TOLERANCE_M]
-        return min(times) if times else None
+def css_from(test: FitTest, pool: Pool | None = None) -> int | None:
+    """From the laps of the pool's time trials, or of 400 and 200 m (a test in another pool) when those are nearer."""
 
-    t400, t200 = fastest(400), fastest(200)
-    if t400 is None or t200 is None:
+    def fastest(metres: float) -> tuple[float, float] | None:
+        """The fastest lap of about ``metres``: its time, and how far off it is."""
+        return min(((s, abs(m - metres)) for m, s in test.laps if abs(m - metres) <= LAP_TOLERANCE_M), default=None)
+
+    found = []
+    for distances in ((pool or Pool()).test_distances, STANDARD_M):
+        far, near = (fastest(d) for d in distances)
+        if far is not None and near is not None:
+            found.append((far[1] + near[1], css_from_times(far[0], near[0], distances)))
+    return min(found, key=lambda f: f[0])[1] if found else None
+
+
+def css_from_times(far_s: float, near_s: float, distances: tuple[float, float] = STANDARD_M) -> int | None:
+    """CSS in seconds per 100 m from two time trials over ``distances`` (metres): the extra time over the extra
+    distance, (400 m time − 200 m time) ÷ 2. None when the longer isn't slower."""
+    if far_s <= near_s:
         return None
-    return css_from_times(t400, t200)
-
-
-def css_from_times(t400: float, t200: float) -> int | None:
-    """CSS in seconds per 100 m from a 400 m and a 200 m time trial: (400 m time − 200 m time) ÷ 2. None when the
-    400 m isn't slower than the 200 m."""
-    if t400 <= t200:
-        return None
-    return round((t400 - t200) / 2)
+    far, near = distances
+    return round((far_s - near_s) * 100 / (far - near))
 
 
 @dataclass(frozen=True)
@@ -178,6 +187,7 @@ READERS[Sport.SWIM] = ("swim_css_s_per_100m", css_from)
 
 def latest(store: Store, weeks: list[Week], today: date) -> ThresholdResults | None:
     """The results of the latest test week that has started and has a test read from a synced activity."""
+    pool = store.settings().pool
     for week in sorted((w for w in weeks if w.test and w.start <= today), key=lambda w: w.start, reverse=True):
         schedule = store.schedule(week.start)
         if schedule is None:
@@ -187,11 +197,11 @@ def latest(store: Store, weeks: list[Week], today: date) -> ThresholdResults | N
         days: list[date] = []
         for p in schedule.placements:
             sport = p.session.sport
-            if p.session.name != TESTS.get(sport):
+            if not is_test_name(sport, p.session.name):
                 continue
             field, reader = READERS[sport]
             for activity in actuals.session(p).activities:
-                if (value := _read(store, activity, reader)) is not None:
+                if (value := _read(store, activity, reader, pool)) is not None:
                     values[field] = value
                     days.append(week.start + timedelta(days=p.day))
                     break
@@ -200,7 +210,7 @@ def latest(store: Store, weeks: list[Week], today: date) -> ThresholdResults | N
     return None
 
 
-def _read(store: Store, activity: Activity, reader) -> int | None:
+def _read(store: Store, activity: Activity, reader, pool: Pool) -> int | None:
     data = store.activity_fit(activity.source, activity.source_id)
     test = read_test(data) if data else None
-    return reader(test) if test is not None else None
+    return reader(test, pool) if test is not None else None

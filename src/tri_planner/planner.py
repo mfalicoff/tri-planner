@@ -27,7 +27,7 @@ from .plan import (
     season,
     sessions_for,
 )
-from .races import BODY_WEIGHT, TEST_MINUTES, TESTS, body_weight, home_versions, shortest
+from .races import BODY_WEIGHT, TEST_MINUTES, body_weight, home_versions, shortest, test_name
 from .scheduler import (
     GRID,
     LEG_SETS,
@@ -854,7 +854,7 @@ def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> li
     easier = {c.session for c in edits.active(ChangeKind.EASIER)} if edits else set()
     sessions = [easy_version(s) if s.id in easier and s.hard else s for s in sessions]
     for c in edits.active(ChangeKind.TEST) if edits else []:
-        sessions = carried_test(sessions, Sport(c.sport))
+        sessions = carried_test(settings, sessions, Sport(c.sport))
     if edits and edits.lengths:
         sessions = [
             replace(s, minutes=edits.lengths[s.id]) if s.id in edits.lengths and s.sport is Sport.STRENGTH else s
@@ -868,7 +868,7 @@ def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> li
     return sessions
 
 
-def carried_test(sessions: list[Session], sport: Sport) -> list[Session]:
+def carried_test(settings: Settings, sessions: list[Session], sport: Sport) -> list[Session]:
     """The week's sessions with a test postponed from last week (`adaptation.carried_tests`) in place of the sport's
     hard session (else another of its sessions that isn't long), at least the test's length. A week that already
     tests the sport keeps its own."""
@@ -882,7 +882,7 @@ def carried_test(sessions: list[Session], sport: Sport) -> list[Session]:
         return sessions
     test = replace(
         pick,
-        name=TESTS[sport],
+        name=test_name(settings, sport),
         minutes=max(pick.minutes, TEST_MINUTES[sport]),
         intensity=Intensity.HARD,
         key=True,

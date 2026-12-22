@@ -29,6 +29,7 @@ from .load import placement_tss
 from .matching import LOG_SOURCE, STEP_DONE, Result, Status, is_multisport, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, Rule, first_minute, fixed_week, week_windows
+from .pool import DEFAULT_POOL, Pool
 from .races import race_pace
 from .scheduler import (
     COMMUTE,
@@ -197,8 +198,9 @@ class Card:
     # post its Undo (`adaptation.py`).
     rule_change: str | None = None
     undo: str | None = None
-    # A swim's planned distance in metres, when the swim CSS gives one.
-    metres: int | None = None
+    # A swim's planned distance ("2,400 m", "2,600 yd"), when the swim CSS gives one, and the pool it is written for.
+    distance: str | None = None
+    pool: Pool = DEFAULT_POOL
     # A session on the commute: which part this card is ("Part 1 of 2"), the whole on the first part ("40 min: 15 to
     # work · 25 at 17:30"), and where Skip commute today posts (on the first leg).
     part: commute_view.PartView | None = None
@@ -218,12 +220,12 @@ class Card:
         return self.place.replace("Indoor trainer", "Trainer", 1)
 
     @property
-    def done_metres(self) -> int | None:
+    def done_distance(self) -> str | None:
         """The distance a done swim covered, from its synced activities."""
         if self.placement.session.sport is not Sport.SWIM:
             return None
         metres = sum(a.distance_m or 0 for a in self.result.activities)
-        return round(metres) or None
+        return self.pool.distance_text(metres) if round(metres) else None
 
     @property
     def change(self) -> str | None:
@@ -275,7 +277,7 @@ def card(
     sport_of_targets = Sport.BIKE if s.sport is Sport.BRICK else s.sport
     # A session on the commute: the part in a window (its legs have their own cards), or its whole time.
     minutes = p.minutes or p.total_minutes
-    workout = for_session(s, minutes, settings.swim_css_s_per_100m)
+    workout = for_session(s, minutes, settings.swim_css_s_per_100m, settings.pool)
     effort = race_pace(settings, monday + timedelta(days=p.day))
     return Card(
         placement=p,
@@ -298,7 +300,8 @@ def card(
         shortened=p.shortened,
         result=result,
         workout=describe(workout, sport_of_targets, settings, effort),
-        metres=_swim_metres(workout, settings, effort) if s.sport is Sport.SWIM else None,
+        distance=_swim_distance(workout, settings, effort) if s.sport is Sport.SWIM else None,
+        pool=settings.pool,
         forecast=(f := _forecast(settings, forecast, p, monday + timedelta(days=p.day), today)),
         fuel=nutrition.session_fuelling(
             p.total_minutes,
@@ -316,8 +319,8 @@ def card(
     )
 
 
-def _swim_metres(workout, settings: Settings, effort) -> int | None:
-    """A swim's planned distance: its steps' metres, to the nearest 100 m. None without a swim CSS (the metres
+def _swim_distance(workout, settings: Settings, effort) -> str | None:
+    """A swim's planned distance: its steps', to the nearest 100 m (or yd). None without a swim CSS (the metres
     then come from a reference pace)."""
     if not settings.swim_css_s_per_100m:
         return None
@@ -327,7 +330,9 @@ def _swim_metres(workout, settings: Settings, effort) -> int | None:
         if one is None:
             return None
         total += one * step.repeats
-    return round(total, -2) or None
+    pool = settings.pool
+    hundreds = round(pool.shown(total), -2)
+    return pool.distance_text(pool.metres(hundreds)) if hundreds else None
 
 
 @dataclass
@@ -805,7 +810,7 @@ def leg_slots(
             # The forecast once, on the first part.
             forecast=leg_forecast if part is not None and part.n == 1 else None,
             fuel=None,
-            metres=None,
+            distance=None,
             part=part,
             whole=commute_view.whole_line(p) if part is not None and part.n == 1 else None,
             skip=f"/week/{monday.isoformat()}/commute/{weekday}/skip"
@@ -847,13 +852,13 @@ def _why(settings: Settings, schedule: Schedule, p: Placement) -> list[str]:
     return notes
 
 
-def _planned_metres(c: Card, settings: Settings) -> int | None:
+def _planned_metres(c: Card, settings: Settings) -> float | None:
     """A swim's planned distance: every step's metres at its target pace (rest at the wall swims none)."""
     if c.placement.session.sport is not Sport.SWIM or not settings.swim_css_s_per_100m:
         return None
     effort = race_pace(settings, c.day)
     total = 0
-    for step in for_session(c.placement.session, c.minutes, settings.swim_css_s_per_100m).steps:
+    for step in for_session(c.placement.session, c.minutes, settings.swim_css_s_per_100m, settings.pool).steps:
         one = step.distance_m or swim_metres(step.seconds, step.target, settings, effort)
         if one is None:
             return None
@@ -877,7 +882,7 @@ def _pace(c: Card, settings: Settings, metres: float) -> Pace | None:
     main = next(
         (
             s
-            for s in for_session(c.placement.session, c.minutes, settings.swim_css_s_per_100m).steps
+            for s in for_session(c.placement.session, c.minutes, settings.swim_css_s_per_100m, settings.pool).steps
             if s.part is Part.MAIN
         ),
         None,
@@ -887,7 +892,7 @@ def _pace(c: Card, settings: Settings, metres: float) -> Pace | None:
         return None
     seconds = c.result.minutes * 60
     if sport is Sport.SWIM:
-        done, unit = seconds / metres * 100, "/100 m"
+        done, unit = settings.pool.pace_shown(seconds / metres * 100), settings.pool.pace_unit
     else:
         done, unit = run_pace_shown(settings, seconds / metres * 1000), run_pace_unit(settings)
     slow, fast = edges
@@ -920,7 +925,7 @@ def _comparison(
         rows.append(
             (
                 "Distance",
-                f"{planned:,} m" if planned else "",
+                settings.pool.distance_text(planned) if planned else "",
                 _distance(distance, c.placement.session.sport, settings),
                 "",
             )
@@ -947,7 +952,7 @@ def _comparison(
 
 def _distance(metres: float, sport: Sport, settings: Settings) -> str:
     if sport is Sport.SWIM:
-        return f"{round(metres):,} m"
+        return settings.pool.distance_text(metres)
     if settings.distance_unit.value == "miles":
         return f"{metres / 1609.344:.1f} mi"
     return f"{metres / 1000:.1f} km"
@@ -1189,7 +1194,7 @@ def _step_marks(store: Store, settings: Settings, c: Card) -> list[StepMark | No
     fit = load.fit_summary(store, c.result.activities[0])
     if fit is None or not fit.laps:
         return None
-    completion = step_completion(for_session(s, c.minutes, settings.swim_css_s_per_100m).steps, fit.laps)
+    completion = step_completion(for_session(s, c.minutes, settings.swim_css_s_per_100m, settings.pool).steps, fit.laps)
     if completion is None:
         return None
     marks: list[StepMark | None] = []
@@ -1202,7 +1207,7 @@ def _step_marks(store: Store, settings: Settings, c: Card) -> list[StepMark | No
         if done >= planned * STEP_DONE:
             marks.append(StepMark(True))
         elif all(d.metres for d in parts):
-            marks.append(StepMark(False, f"{round(done / 25) * 25:,} m"))
+            marks.append(StepMark(False, settings.pool.distance_text(settings.pool.lengths(done))))
         else:
             marks.append(StepMark(False, duration_text(round(done))))
     return marks
@@ -1346,7 +1351,7 @@ def session_view(
         "day_targets": day_targets,
         "commute": commute_details(settings, schedule, p, c, today, forecast) if p.legs else None,
         "is_today": c.day == today,
-        "terms": [] if c.result.status or loggable else terms(c),
+        "terms": [] if c.result.status or loggable else terms(c, settings.pool),
         # Over with nothing synced or logged: no profile, watch or other version, only the log (session.html log).
         "over": loggable and c.result.status is None or c.result.log is not None,
     }
@@ -1365,7 +1370,7 @@ TERMS = (
 )
 
 
-def terms(c: Card) -> list[tuple[str, str]]:
+def terms(c: Card, pool: Pool = DEFAULT_POOL) -> list[tuple[str, str]]:
     """The terms Session details uses for this session, with what they mean."""
     w = c.workout
     text = " ".join([w.basis, w.note, *(f"{s.what} {s.target} {s.zone}" for s in w.steps)])
@@ -1378,7 +1383,9 @@ def terms(c: Card) -> list[tuple[str, str]]:
         "RPE": "RPE" in text,
         "TSS": True,  # When and where's planned load
     }
-    return [(term, meaning) for term, meaning in TERMS if found[term]]
+    return [
+        (term, meaning.replace("per 100 m ", f"per 100 {pool.unit.value} ")) for term, meaning in TERMS if found[term]
+    ]
 
 
 def commute_details(

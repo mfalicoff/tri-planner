@@ -18,6 +18,7 @@ from ..plan import (
     check_length,
     next_monday,
 )
+from ..pool import Pool
 from ..races import (
     CUSTOM,
     SPLIT_LABELS,
@@ -356,6 +357,7 @@ SETTING_SECTIONS = {
         "home_treadmill",
         "gym_bikes",
         "gym_treadmills",
+        "pool",
         "home_hours",
         "outdoor_ride_months",
         "travel_minutes",
@@ -482,6 +484,7 @@ def settings_from_form(
             facilities = {
                 "outdoor_ride_months": (read_whole(form, "outdoor_from"), read_whole(form, "outdoor_to")),
                 **equipment_from_form(current, form),
+                "pool": pool_from_form(current, form),
                 "facilities": facilities_from_form(current, form),
                 "home_hours": home_hours_from_form(current, form),
                 **travel_from_form(current, form),
@@ -658,6 +661,17 @@ def equipment_from_form(current: Settings, form) -> dict:
     if "gym_kit" in form:
         return {**out, "gym_bikes": "gym_bikes" in form, "gym_treadmills": "gym_treadmills" in form}
     return {**out, "gym_bikes": current.gym_bikes, "gym_treadmills": current.gym_treadmills}
+
+
+def pool_from_form(current: Settings, form) -> Pool:
+    """The pool's length and its unit. A form without them (a place's hours being edited) keeps the pool."""
+    if "pool_length" not in form:
+        return current.pool
+    length = read_number(form, "pool_length", what="a pool length")
+    try:
+        return Pool(length=length, unit=form.get("pool_unit") or current.pool.unit)
+    except ValidationError as e:
+        raise FieldError("A pool is 10 to 100 metres or yards long.", "pool_length") from e
 
 
 def activities_from_form(current: Settings, form) -> list[OtherActivity]:

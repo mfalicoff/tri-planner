@@ -21,6 +21,7 @@ from enum import StrEnum
 from functools import lru_cache
 
 from .plan import Intensity, Session, Sport
+from .pool import DEFAULT_POOL, Pool
 from .races import RaceEffort
 from .settings import Settings
 from .zones import (
@@ -31,6 +32,8 @@ from .zones import (
     format_pace,
     run_pace_shown,
     run_pace_unit,
+    swim_bounds,
+    swim_pace_text,
 )
 
 
@@ -66,7 +69,7 @@ class Step:
     rest_seconds: int = 0
     rest: Target | None = None
     note: str = ""
-    distance_m: int | None = None
+    distance_m: float | None = None
     # Words shown instead of the numbers ("Relaxed"); the watch still gets the target.
     cue: str = ""
     # What the rest between repeats is: "easy" (at ``rest``), "walk", or at the wall when ``rest`` is None.
@@ -241,7 +244,8 @@ def _pace(css: int, target: Target | None, plus: int | None = None) -> float:
 def _piece(
     part: Part,
     css: int,
-    metres: int,
+    pool: Pool,
+    distance: int,
     target: Target,
     label: str,
     repeats: int = 1,
@@ -251,16 +255,18 @@ def _piece(
     note: str = "",
     cue: str = "",
 ) -> Step:
+    """``distance`` is in the pool's unit, swum in whole lengths (`Pool.fit`)."""
+    metres = pool.fit(distance)
     seconds = max(1, round(metres / 100 * _pace(css, target, plus)))
     return Step(part, Sport.SWIM, seconds, target, label, repeats, rest, None, note, metres, cue)
 
 
-def _rounded(metres: float) -> int:
-    step = 50 if metres < 300 else 100
-    return max(50, round(metres / step) * step)
+def _rounded(metres: float, pool: Pool) -> float:
+    """An easy swim's metres as a pool session writes them: to 50 (100 from 300), in even lengths."""
+    return pool.rounded(pool.exact(metres), hundreds_from=300)
 
 
-def _swim(minutes: int, css: int, warm: list[Step], main: list[Step], cool: list[Step]) -> Workout:
+def _swim(minutes: int, css: int, pool: Pool, warm: list[Step], main: list[Step], cool: list[Step]) -> Workout:
     """The pieces, with the warm-up's first swim and the cool-down's first swim taking up the time left over, in
     proportion to their own length. Those two keep their exact seconds; their metres are rounded."""
     fixed = sum(s.total_seconds for s in (*warm[1:], *main, *cool[1:]))
@@ -272,7 +278,7 @@ def _swim(minutes: int, css: int, warm: list[Step], main: list[Step], cool: list
         return Workout(())  # doesn't fit: `workout` holds the intensity instead
     out = []
     for s, seconds in ((warm[0], first), (cool[0], second)):
-        metres = _rounded(seconds / _pace(css, s.target) * 100)
+        metres = _rounded(seconds / _pace(css, s.target) * 100, pool)
         out.append(Step(s.part, s.sport, seconds, s.target, s.label, note=s.note, distance_m=metres, cue=s.cue))
     return Workout((out[0], *warm[1:], *main, out[1], *cool[1:]))
 
@@ -290,83 +296,113 @@ def _repeated(step: Step, count: int) -> Step:
     )  # fmt: skip
 
 
-def technique(minutes: int, css: int | None = None) -> Workout:
+def technique(minutes: int, css: int | None = None, pool: Pool = DEFAULT_POOL) -> Workout:
     css = css or REFERENCE_CSS_S
     drill = _piece(
-        Part.MAIN, css, 50, EASY_2, "drill", 1, 15, plus=DRILL_PLUS_S, note="Pick 2 or 3 drills; swim each smoothly."
+        Part.MAIN,
+        css,
+        pool,
+        50,
+        EASY_2,
+        "drill",
+        1,
+        15,
+        plus=DRILL_PLUS_S,
+        note="Pick 2 or 3 drills; swim each smoothly.",
     )
-    relaxed = _piece(Part.MAIN, css, 100, STEADY, "relaxed", 1, 15)
+    relaxed = _piece(Part.MAIN, css, pool, 100, STEADY, "relaxed", 1, 15)
     return _swim(
         minutes,
         css,
-        [_piece(Part.WARM_UP, css, 300, EASY_2, "easy")],
+        pool,
+        [_piece(Part.WARM_UP, css, pool, 300, EASY_2, "easy")],
         [
             _repeated(drill, _count(minutes, 0.3, drill, 4, 16)),
             _repeated(relaxed, _count(minutes, 0.3, relaxed, 3, 10)),
         ],
-        [_piece(Part.COOL_DOWN, css, 200, EASY, "easy choice", cue=RELAXED)],
+        [_piece(Part.COOL_DOWN, css, pool, 200, EASY, "easy choice", cue=RELAXED)],
     )
 
 
 def endurance_swim(
-    minutes: int, css: int | None = None, rep: int | None = None, rest: int = 30, count: int | None = None
+    minutes: int,
+    css: int | None = None,
+    pool: Pool = DEFAULT_POOL,
+    rep: int | None = None,
+    rest: int = 30,
+    count: int | None = None,
 ) -> Workout:
     css = css or REFERENCE_CSS_S
     rep = rep or (500 if minutes >= 50 else 400 if minutes >= 35 else 200)
-    one = _piece(Part.MAIN, css, rep, STEADY, "steady", 1, rest)
+    one = _piece(Part.MAIN, css, pool, rep, STEADY, "steady", 1, rest)
     count = count or _count(minutes, 0.7, one)
     return _swim(
         minutes,
         css,
+        pool,
         [
-            _piece(Part.WARM_UP, css, 400, EASY_2, "easy"),
-            _piece(Part.WARM_UP, css, 50, EASY_2, "drill", 4, 15, plus=DRILL_PLUS_S),
+            _piece(Part.WARM_UP, css, pool, 400, EASY_2, "easy"),
+            _piece(Part.WARM_UP, css, pool, 50, EASY_2, "drill", 4, 15, plus=DRILL_PLUS_S),
         ],
         [_repeated(one, count)],
-        [_piece(Part.COOL_DOWN, css, 200, EASY, "easy choice", cue=RELAXED)],
+        [_piece(Part.COOL_DOWN, css, pool, 200, EASY, "easy choice", cue=RELAXED)],
     )
 
 
 def css_intervals(
-    minutes: int, css: int | None = None, rep: int = 200, rest: int = 20, count: int | None = None
+    minutes: int,
+    css: int | None = None,
+    pool: Pool = DEFAULT_POOL,
+    rep: int = 200,
+    rest: int = 20,
+    count: int | None = None,
 ) -> Workout:
     """CSS repeats, about 40% of the session; with ``count``, that many ``rep`` repeats."""
     css = css or REFERENCE_CSS_S
-    one = _piece(Part.MAIN, css, rep, THRESHOLD, "at CSS", 1, rest)
+    one = _piece(Part.MAIN, css, pool, rep, THRESHOLD, "at CSS", 1, rest)
     count = count or _count(minutes, 0.4, one, 3, 12)
     return _swim(
         minutes,
         css,
-        [_piece(Part.WARM_UP, css, 400, EASY_2, "easy"), _piece(Part.WARM_UP, css, 50, TEMPO, "build", 4, 15)],
+        pool,
+        [
+            _piece(Part.WARM_UP, css, pool, 400, EASY_2, "easy"),
+            _piece(Part.WARM_UP, css, pool, 50, TEMPO, "build", 4, 15),
+        ],
         [_repeated(one, count)],
         [
-            _piece(Part.COOL_DOWN, css, 300, EASY, "easy", cue=RELAXED),
-            _piece(Part.COOL_DOWN, css, 200, EASY, "kick", plus=KICK_PLUS_S),
+            _piece(Part.COOL_DOWN, css, pool, 300, EASY, "easy", cue=RELAXED),
+            _piece(Part.COOL_DOWN, css, pool, 200, EASY, "kick", plus=KICK_PLUS_S),
         ],
     )
 
 
-def race_pace_swim(minutes: int, css: int | None = None) -> Workout:
+def race_pace_swim(minutes: int, css: int | None = None, pool: Pool = DEFAULT_POOL) -> Workout:
     css = css or REFERENCE_CSS_S
-    one = _piece(Part.MAIN, css, 200, RACE, "at race pace", 1, 30)
+    one = _piece(Part.MAIN, css, pool, 200, RACE, "at race pace", 1, 30)
     return _swim(
         minutes,
         css,
-        [_piece(Part.WARM_UP, css, 300, EASY_2, "easy"), _piece(Part.WARM_UP, css, 50, TEMPO, "build", 4, 15)],
+        pool,
+        [
+            _piece(Part.WARM_UP, css, pool, 300, EASY_2, "easy"),
+            _piece(Part.WARM_UP, css, pool, 50, TEMPO, "build", 4, 15),
+        ],
         [_repeated(one, _count(minutes, 0.3, one, 2, 4))],
-        [_piece(Part.COOL_DOWN, css, 200, EASY, "easy", cue=RELAXED)],
+        [_piece(Part.COOL_DOWN, css, pool, 200, EASY, "easy", cue=RELAXED)],
     )
 
 
-def easy_swim(minutes: int, css: int | None = None, note: str = "") -> Workout:
+def easy_swim(minutes: int, css: int | None = None, pool: Pool = DEFAULT_POOL, note: str = "") -> Workout:
     css = css or REFERENCE_CSS_S
-    one = _piece(Part.MAIN, css, 200, EASY_2, "easy", 1, 20, note=note)
+    one = _piece(Part.MAIN, css, pool, 200, EASY_2, "easy", 1, 20, note=note)
     return _swim(
         minutes,
         css,
-        [_piece(Part.WARM_UP, css, 200, EASY_2, "easy")],
+        pool,
+        [_piece(Part.WARM_UP, css, pool, 200, EASY_2, "easy")],
         [_repeated(one, _count(minutes, 0.6, one))],
-        [_piece(Part.COOL_DOWN, css, 100, EASY, "easy choice", cue=RELAXED)],
+        [_piece(Part.COOL_DOWN, css, pool, 100, EASY, "easy choice", cue=RELAXED)],
     )
 
 
@@ -381,7 +417,9 @@ def _too_short_for_test(sport: Sport, minutes: int) -> Workout:
     return _steady(sport, minutes, THRESHOLD, "hard")
 
 
-def swim_test(minutes: int) -> Workout:
+def swim_test(minutes: int, css: int | None = None, pool: Pool = DEFAULT_POOL) -> Workout:
+    """The two time trials, the same length whatever the CSS (it is what they measure)."""
+    far, near = pool.test_distances
     tt400, tt200 = 7 * 60, 4 * 60
     gap = 10 if minutes >= 45 else 5
     if minutes < 11 + gap + 10:
@@ -389,15 +427,17 @@ def swim_test(minutes: int) -> Workout:
     warm, cool = _around(minutes, 11 + gap, 15)
     gap, cool = gap * 60, cool * 60
     note = (
-        "Your best even effort. Note both times: your CSS per 100 m is (400 m time − 200 m time) ÷ 2, "
+        f"Your best even effort. Note both times: your CSS per 100 {pool.unit.value} is "
+        f"({pool.distance_text(far)} time − {pool.distance_text(near)} time) ÷ "
+        f"{round(pool.exact(far - near) / 100, 2):g}, "
         "and Settings works it out from them."
     )
     return Workout(
         (
             Step(Part.WARM_UP, Sport.SWIM, warm * 60, EASY_2, "easy, with a few builds"),
-            Step(Part.MAIN, Sport.SWIM, tt400, HARD, "time trial", note=note, distance_m=400),
+            Step(Part.MAIN, Sport.SWIM, tt400, HARD, "time trial", note=note, distance_m=far),
             Step(Part.MAIN, Sport.SWIM, gap, EASY, "easy"),
-            Step(Part.MAIN, Sport.SWIM, tt200, HARD, "time trial", note=note, distance_m=200),
+            Step(Part.MAIN, Sport.SWIM, tt200, HARD, "time trial", note=note, distance_m=near),
             Step(Part.COOL_DOWN, Sport.SWIM, cool, EASY, "easy", cue=RELAXED),
         )
     )
@@ -667,7 +707,7 @@ class Entry:
     build: Callable[..., Workout]
     # A hard session's structure; a recovery week's easy version of it is a steady session instead.
     hard: bool = False
-    # A swim laid out in metres from the athlete's CSS: ``build(minutes, css)``.
+    # A swim laid out in metres from the athlete's CSS and pool: ``build(minutes, css, pool)``.
     swim: bool = False
     # Why it is in the plan, after the phase on session details: "Base · builds threshold".
     purpose: str = ""
@@ -724,25 +764,23 @@ def _same_work(build: Callable[..., Workout], rep: float, rest: float, more: boo
     return version
 
 
-def _pool_metres(metres: float) -> int:
-    """A swim repeat's distance as a pool set writes it: to 50 m, or 100 m from 400 m."""
-    step = 100 if metres >= 400 else 50
-    return max(50, round(metres / step) * step)
-
-
 def _same_metres(build: Callable[..., Workout], rep: int, rest: int, more: bool) -> Callable[..., Workout]:
-    """Another version of a swim: about ``rep``-metre repeats making up the base version's metres, more of them
-    than the base (``more``) or fewer."""
+    """Another version of a swim: repeats of about ``rep`` (in the pool's unit) making up the base version's
+    distance, more of them than the base (``more``) or fewer."""
 
-    def version(m: int, css: int | None = None) -> Workout:
-        base = _main_set(build(m, css))
+    def version(m: int, css: int | None = None, pool: Pool = DEFAULT_POOL) -> Workout:
+        base = _main_set(build(m, css, pool))
         if base is None or not base.distance_m:
             return Workout(())
-        metres = base.repeats * base.distance_m
-        count = _other_count(base.repeats, metres, rep, more, _pool_metres)
+        total = base.repeats * pool.exact(base.distance_m)
+
+        def whole(distance: float) -> float:  # to 50, or 100 from 400
+            return pool.exact(pool.rounded(distance, hundreds_from=400))
+
+        count = _other_count(base.repeats, total, whole(rep), more, whole)
         if count < 1:
             return Workout(())
-        return build(m, css, _pool_metres(metres / count), rest, count=count)
+        return build(m, css, pool, whole(total / count), rest, count=count)
 
     return version
 
@@ -766,10 +804,14 @@ LIBRARY: dict[str, Entry] = {
     ),
     # The designs' name for the same session.
     "Threshold swim (CSS)": Entry(css_intervals, hard=True, swim=True, purpose="builds threshold", variants=CSS_SETS),
-    "Swim test: 400 m and 200 m time trials (CSS)": Entry(swim_test, hard=True, purpose="sets your zones"),
+    "Swim test: 400 m and 200 m time trials (CSS)": Entry(swim_test, hard=True, swim=True, purpose="sets your zones"),
+    # In a yard pool (`races.test_name`).
+    "Swim test: 400 yd and 200 yd time trials (CSS)": Entry(swim_test, hard=True, swim=True, purpose="sets your zones"),
     "Easy swim with race-pace efforts": Entry(race_pace_swim, swim=True, purpose="race pace"),
     "Short swim": Entry(easy_swim, swim=True, purpose="easy volume"),
-    "Easy swim": Entry(lambda m, css=None: easy_swim(m, css, LEGS_HEAVY), swim=True, purpose="recovery"),
+    "Easy swim": Entry(
+        lambda m, css=None, pool=DEFAULT_POOL: easy_swim(m, css, pool, LEGS_HEAVY), swim=True, purpose="recovery"
+    ),
     # Bike
     "Long ride": Entry(
         _endurance(Sport.BIKE, "Cadence 85–95. Last 20 min may drift to the top of zone 2."), purpose="builds endurance"
@@ -842,19 +884,24 @@ def structure(w: Workout) -> tuple[tuple[str, int], ...]:
     return tuple((s.label, s.repeats) for s in w.steps if s.part is Part.MAIN)
 
 
-def _versions(entry: Entry, minutes: int, css: int | None) -> list[Workout]:
+def _versions(entry: Entry, minutes: int, css: int | None, pool: Pool) -> list[Workout]:
     """The versions of a session that fit ``minutes``, each a different structure: a version that doesn't fit, or
     comes out as an earlier one at this length, is left out."""
     out: list[Workout] = []
     for build in (entry.build, *entry.variants):
-        built = build(minutes, css) if entry.swim else build(minutes)
+        built = build(minutes, css, pool) if entry.swim else build(minutes)
         if _fits(built, minutes) and all(structure(built) != structure(w) for w in out):
             out.append(built)
     return out
 
 
 def variant_count(
-    name: str, sport: Sport, intensity: Intensity | None = None, minutes: int | None = None, css: int | None = None
+    name: str,
+    sport: Sport,
+    intensity: Intensity | None = None,
+    minutes: int | None = None,
+    css: int | None = None,
+    pool: Pool = DEFAULT_POOL,
 ) -> int:
     """How many versions a session's workout has (1: it doesn't vary, as tests and race rehearsals, or a hard
     session made easy, which is held steady). With ``minutes``, the versions that are distinct at that length; the
@@ -864,10 +911,10 @@ def variant_count(
         return 1
     if minutes is None:
         return 1 + len(entry.variants)
-    return max(1, len(_versions(entry, minutes, css)))
+    return max(1, len(_versions(entry, minutes, css, pool)))
 
 
-def _padded(w: Workout, extra_s: int, css: int | None) -> Workout:
+def _padded(w: Workout, extra_s: int, css: int | None, pool: Pool) -> Workout:
     """``w`` with ``extra_s`` more seconds of easy work: half on its first warm-up step, the rest on its first
     cool-down step (a swim's metres follow). Unchanged without both."""
     steps = list(w.steps)
@@ -881,7 +928,7 @@ def _padded(w: Workout, extra_s: int, css: int | None) -> Workout:
         seconds = s.seconds + more
         metres = s.distance_m
         if metres is not None:
-            metres = _rounded(seconds / _pace(css or REFERENCE_CSS_S, s.target) * 100)
+            metres = _rounded(seconds / _pace(css or REFERENCE_CSS_S, s.target) * 100, pool)
         steps[i] = replace(s, seconds=seconds, distance_m=metres)
     return Workout(tuple(steps), w.note)
 
@@ -894,10 +941,11 @@ def workout(
     css: int | None = None,
     variant: int = 0,
     work: int = 0,
+    pool: Pool = DEFAULT_POOL,
 ) -> Workout:
     """The structure of a session called ``name``, ``minutes`` long. ``css`` (seconds per 100 m) sets a swim's
-    metres; without it they come from a reference CSS. ``variant`` picks one of its versions (0: the base), counted
-    among those distinct at this length.
+    metres; without it they come from a reference CSS. They are whole lengths of ``pool``. ``variant`` picks one of
+    its versions (0: the base), counted among those distinct at this length.
 
     A hard session made easy (a recovery week keeps the name but not the intensity) becomes a steady one. A name
     the library doesn't know is held at its intensity between a warm-up and a cool-down. With ``work`` shorter than
@@ -911,21 +959,21 @@ def workout(
     entry = LIBRARY.get(name)
     main = Sport.BIKE if sport is Sport.BRICK else sport
     if entry is not None and entry.hard and intensity is Intensity.EASY:
-        easy = endurance_swim(minutes, css) if sport is Sport.SWIM else Workout(())
+        easy = endurance_swim(minutes, css, pool) if sport is Sport.SWIM else Workout(())
         if not _fits(easy, minutes):
             easy = _steady(main, minutes, STEADY, "steady")
         return Workout(easy.steps, RECOVERY_NOTE)
     if 0 < work < minutes:
-        sized = workout(name, sport, intensity, work, css, variant)
-        padded = _padded(sized, (minutes - work) * 60, css)
+        sized = workout(name, sport, intensity, work, css, variant, pool=pool)
+        padded = _padded(sized, (minutes - work) * 60, css, pool)
         if padded.total_seconds == minutes * 60:
             return padded
     if entry is not None and variant == 0:
-        base = entry.build(minutes, css) if entry.swim else entry.build(minutes)
+        base = entry.build(minutes, css, pool) if entry.swim else entry.build(minutes)
         if _fits(base, minutes):
             return base
     # Far shorter than the plan ever makes it, a structure may not fit at all: hold the intensity instead.
-    if entry is not None and (versions := _versions(entry, minutes, css)):
+    if entry is not None and (versions := _versions(entry, minutes, css, pool)):
         return versions[variant % len(versions)]
     return _steady(main, minutes, _BY_INTENSITY[intensity], "steady" if intensity is Intensity.EASY else "")
 
@@ -944,10 +992,19 @@ def purpose(name: str, sport: Sport, intensity: Intensity) -> str:
     return entry.purpose
 
 
-def for_session(session: Session, minutes: int | None = None, css: int | None = None) -> Workout:
+def for_session(
+    session: Session, minutes: int | None = None, css: int | None = None, pool: Pool = DEFAULT_POOL
+) -> Workout:
     """The structure of a planned session, at its placed length (a shortened session is scaled down)."""
     return workout(
-        session.name, session.sport, session.intensity, minutes or session.minutes, css, session.variant, session.work
+        session.name,
+        session.sport,
+        session.intensity,
+        minutes or session.minutes,
+        css,
+        session.variant,
+        session.work,
+        pool,
     )
 
 
@@ -1070,8 +1127,8 @@ def _pace_span(slow: float | None, fast: float | None, unit: str) -> str:
 
 
 def pace_range(sport: Sport, target: Target, settings: Settings, effort: RaceEffort) -> tuple | None:
-    """A swim or run target as paces, slow edge first (seconds per 100 m, or per km or mile as the athlete reads
-    them; None: open), as `target_text` words them; None without the threshold."""
+    """A swim or run target as paces, slow edge first (seconds per 100 m or yards of the pool, or per km or mile as
+    the athlete reads them; None: open), as `target_text` words them; None without the threshold."""
     if sport is Sport.RUN and settings.run_threshold_s_per_km:
         threshold = run_pace_shown(settings, settings.run_threshold_s_per_km)
         if target.race:
@@ -1080,12 +1137,12 @@ def pace_range(sport: Sport, target: Target, settings: Settings, effort: RaceEff
         low, high = zones_of(sport, target, effort)
         return _pace_between([round(threshold * b) for b in RUN_PACE_BOUNDS], low, high)
     if sport is Sport.SWIM and settings.swim_css_s_per_100m:
-        css = settings.swim_css_s_per_100m
         if target.race:
-            plus = effort.swim_css_plus_s
-            return css + plus + RACE_SWIM_BAND_S, css + plus - RACE_SWIM_BAND_S
+            pace = settings.swim_css_s_per_100m + effort.swim_css_plus_s
+            shown = settings.pool.pace_shown
+            return shown(pace + RACE_SWIM_BAND_S), shown(pace - RACE_SWIM_BAND_S)
         low, high = zones_of(sport, target, effort)
-        return _pace_between([css + o for o in SWIM_OFFSETS_S], low, high)
+        return _pace_between(swim_bounds(settings), low, high)
     return None
 
 
@@ -1110,11 +1167,7 @@ def target_text(sport: Sport, target: Target, settings: Settings, effort: RaceEf
             return _pace_span(threshold / (s - RACE_BAND), threshold / (s + RACE_BAND), unit)
         return _pace_span(*_pace_between([round(threshold * b) for b in RUN_PACE_BOUNDS], low, high), unit)
     if sport is Sport.SWIM and settings.swim_css_s_per_100m:
-        css = settings.swim_css_s_per_100m
-        if target.race:
-            plus = effort.swim_css_plus_s
-            return _pace_span(css + plus + RACE_SWIM_BAND_S, css + plus - RACE_SWIM_BAND_S, "/100 m")
-        return _pace_span(*_pace_between([css + o for o in SWIM_OFFSETS_S], low, high), "/100 m")
+        return _pace_span(*pace_range(sport, target, settings, effort), settings.pool.pace_unit)
     if sport is not Sport.SWIM and settings.threshold_hr:
         lo, hi = _between([round(settings.threshold_hr * b) for b in HEART_RATE_BOUNDS], low, high)
         return _span(lo, hi, "bpm")
@@ -1130,7 +1183,7 @@ def basis(sport: Sport, settings: Settings) -> str:
         pace = format_pace(run_pace_shown(settings, settings.run_threshold_s_per_km))
         return f"Threshold {pace} {run_pace_unit(settings)}"
     if sport is Sport.SWIM and settings.swim_css_s_per_100m:
-        return f"CSS {format_pace(settings.swim_css_s_per_100m)} /100 m"
+        return f"CSS {swim_pace_text(settings, settings.swim_css_s_per_100m)}"
     if sport is Sport.STRENGTH:
         return ""
     if sport is not Sport.SWIM and settings.threshold_hr:
@@ -1149,8 +1202,9 @@ def duration_text(seconds: int) -> str:
     return f"{h} h {m:02d}" if m else f"{h} h"
 
 
-def swim_metres(seconds: int, target: Target | None, settings: Settings, effort: RaceEffort) -> int | None:
-    """Metres swum in ``seconds`` at the target's pace, rounded to 50 m (25 m under 100 m); None without a CSS."""
+def swim_metres(seconds: int, target: Target | None, settings: Settings, effort: RaceEffort) -> float | None:
+    """Metres swum in ``seconds`` at the target's pace, in even lengths of the pool (whole ones under four); None
+    without a CSS."""
     if not settings.swim_css_s_per_100m:
         return None
     if target is None:
@@ -1159,16 +1213,17 @@ def swim_metres(seconds: int, target: Target | None, settings: Settings, effort:
         plus = effort.swim_css_plus_s
     else:
         plus = SWIM_ZONE_PACE_S[target.high]
-    metres = seconds / (settings.swim_css_s_per_100m + plus) * 100
-    step = 25 if metres < 100 else 50
-    return max(step, round(metres / step) * step)
+    pool = settings.pool
+    distance = pool.exact(seconds / (settings.swim_css_s_per_100m + plus) * 100)
+    step = pool.length if distance < 4 * pool.length else 2 * pool.length
+    return pool.metres(max(step, round(distance / step) * step))
 
 
 def amount(step: Step, seconds: int, target: Target | None, settings: Settings, effort: RaceEffort) -> str:
     if step.distance_m:
-        return f"{step.distance_m:,} m"
+        return settings.pool.distance_text(step.distance_m)
     if step.sport is Sport.SWIM and (metres := swim_metres(seconds, target, settings, effort)):
-        return f"{metres:,} m"
+        return settings.pool.distance_text(metres)
     return duration_text(seconds)
 
 
@@ -1224,15 +1279,18 @@ def _at(words: str) -> str:
 def per_repeat(step: Step, settings: Settings, effort: RaceEffort) -> str:
     """A hard swim repeat's time from its pace: "3:40–3:50 per 200 m"; empty for easier swims, other sports and
     100 m repeats, whose time is the pace itself."""
-    if step.sport is not Sport.SWIM or step.distance_m in (None, 0, 100) or step.target is None:
+    if step.sport is not Sport.SWIM or not step.distance_m or step.target is None:
+        return ""
+    pool = settings.pool
+    d = pool.shown(step.distance_m)
+    if d == 100:
         return ""
     if not step.target.race and step.target.low < 3:
         return ""
     slow, fast = pace_range(Sport.SWIM, step.target, settings, effort) or (None, None)
     if slow is None or fast is None:
         return ""
-    d = step.distance_m
-    return f"{format_pace(fast * d / 100)}–{format_pace(slow * d / 100)} per {d} m"
+    return f"{format_pace(fast * d / 100)}–{format_pace(slow * d / 100)} per {d} {pool.unit.value}"
 
 
 def _step_text(step: Step, settings: Settings, effort: RaceEffort) -> StepText:
@@ -1316,7 +1374,7 @@ def _basis_of(step: Step, settings: Settings, effort: RaceEffort) -> str:
         return ""
     if step.sport is Sport.SWIM and settings.swim_css_s_per_100m:
         slow, fast = pace_range(step.sport, step.target, settings, effort) or (None, None)
-        css = settings.swim_css_s_per_100m
+        css = round(settings.pool.pace_shown(settings.swim_css_s_per_100m))
         if slow is not None and fast is not None and fast > css:
             return f" (CSS + {round(fast - css)}–{round(slow - css)} s)"
     if step.sport is Sport.RUN and settings.run_threshold_s_per_km and step.target.low == step.target.high:

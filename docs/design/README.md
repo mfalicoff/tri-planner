@@ -288,7 +288,7 @@ The owner asked for design parity with no differences accepted (December 2026): 
 
 Nothing here keeps a screen from matching: these are left for the owner.
 
-- **Goal-time details (Season).** When a leg is behind its goal or out of reach, the race estimate shows each leg's goal, the race-pace targets, what "reachable" assumes and the estimate at each test week. On track, as drawn, these are hidden. No design draws them.
+- **Goal-time details (Season).** When a leg is behind its goal, the race estimate shows each leg's goal, the race-pace targets, what "reachable" assumes and the estimate at each test week. A leg that can't reach its share is a plain note naming the legs that make up for it; only when the whole race can't meet the goal is it the "out of reach" warning with a realistic goal. On track, as drawn, these are hidden. No design draws them.
 - **Settings the designs don't draw.** Body fat and the sweat test (now a closed "optional" disclosure under body weight), the Garmin key's expiry date (in the key's row) and three penalties (hard session on a long day, long session shortened, long run moved indoors) in Rules. They are real settings, kept where the design puts the nearest thing; together they move Settings down by about 400 px. ("Most sessions in a day" is now drawn, in the Weekly routine.)
 - **The designs disagree with each other:** done pace on Session details `done` (2:01 /100 m) doesn't follow from its 2,750 m in 58 minutes (2:07); Week 13's done hours on Week (2.2 h) are more than the Today and Week designs' activities hold (58 minutes of swim and 35 of strength; Season draws the 1 h the data gives); Sync status writes "Mon 18:00" and "yesterday 21:00" for the same day.
 

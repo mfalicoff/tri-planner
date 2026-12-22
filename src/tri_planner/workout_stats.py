@@ -31,11 +31,12 @@ from .zones import (
     KM_PER_MILE,
     POWER_BOUNDS,
     RUN_PACE_BOUNDS,
-    SWIM_OFFSETS_S,
     ZONE_NAMES,
     format_pace,
     run_pace_shown,
     run_pace_unit,
+    swim_bounds,
+    swim_pace_text,
     zones,
 )
 
@@ -393,14 +394,14 @@ def _height(settings: Settings, metres: float) -> tuple[int, str]:
 
 def _distance(settings: Settings, sport: str, metres: float) -> tuple[str, str]:
     if sport == "swim":
-        return f"{round(metres):,}", "m"
+        return f"{settings.pool.shown(metres):,}", settings.pool.unit.value
     return (f"{metres / 1000 / KM_PER_MILE:.2f}", "mi") if _miles(settings) else (f"{metres / 1000:.2f}", "km")
 
 
 def _pace(settings: Settings, sport: str, mps: float) -> tuple[str, str]:
-    """A speed as the sport shows it: /100 m, /km or /mi, or km/h or mph on a bike."""
+    """A speed as the sport shows it: /100 m (or yd), /km or /mi, or km/h or mph on a bike."""
     if sport == "swim":
-        return format_pace(100 / mps), "/100 m"
+        return format_pace(settings.pool.pace_shown(100 / mps)), settings.pool.pace_unit
     if sport == "run":
         return format_pace(run_pace_shown(settings, 1000 / mps)), run_pace_unit(settings)
     value, unit = _speed(settings, mps)
@@ -544,11 +545,12 @@ def _zones(store: Store, a: Activity, r: Recording, settings: Settings) -> tuple
             if v is not None and v >= MOVING_SPEED:
                 seconds[_zone(round(run_pace_shown(settings, 1000 / v)), bounds, True)] += 1
     elif a.sport == "swim" and settings.swim_css_s_per_100m:
-        basis = f"By pace of each lap, CSS {format_pace(settings.swim_css_s_per_100m)} /100 m"
-        bounds = [settings.swim_css_s_per_100m + o for o in SWIM_OFFSETS_S]
+        basis = f"By pace of each lap, CSS {swim_pace_text(settings, settings.swim_css_s_per_100m)}"
+        bounds = swim_bounds(settings)
         for lap in r.laps:
             if lap.metres and not lap.rest:
-                seconds[_zone(round(lap.seconds / lap.metres * 100), bounds, True)] += lap.seconds
+                pace = settings.pool.pace_shown(lap.seconds / lap.metres * 100)
+                seconds[_zone(round(pace), bounds, True)] += lap.seconds
     total = sum(seconds)
     shown = zones(settings)
     if not total or shown is None:

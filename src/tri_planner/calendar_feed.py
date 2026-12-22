@@ -234,7 +234,7 @@ def _place(settings: Settings, p: Placement) -> str:
 
 def _summary(settings: Settings, session: Session, minutes: int, day: date) -> str:
     sport = Sport.BIKE if session.sport is Sport.BRICK else session.sport
-    workout = for_session(session, minutes, settings.swim_css_s_per_100m)
+    workout = for_session(session, minutes, settings.swim_css_s_per_100m, settings.pool)
     return describe(workout, sport, settings, race_pace(settings, day)).summary
 
 

@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from .pool import Pool
+
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -1186,6 +1188,9 @@ class Settings(BaseModel):
     travel_minutes: dict[Facility, int] = Field(default_factory=dict)
     # Places in one building (a pool and a gym at one sports centre): going between them takes only the changeover.
     same_building: list[tuple[Facility, Facility]] = Field(default_factory=list)
+    # The pool's length, in metres or yards: swims are written in whole lengths of it, and shown in its unit. The CSS
+    # stays per 100 m (`pool.Pool`).
+    pool: Pool = Field(default_factory=Pool)
     # Running limited after an injury, or None (`RunLimit`).
     # Where the athlete trains, by name, for the pages and the calendar (`places.saved_place`).
     saved_places: list[SavedPlace] = Field(default_factory=list)

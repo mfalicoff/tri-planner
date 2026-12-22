@@ -297,7 +297,7 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     for _ in range(count):
         b.add(Sport.SWIM, "Endurance swim", endurance / count, priority=25)
     if test:
-        b.add(Sport.SWIM, SWIM_TEST, max(swim * 0.37, TEST_MINUTES[Sport.SWIM]), **_TEST)
+        b.add(Sport.SWIM, test_name(settings, Sport.SWIM), max(swim * 0.37, TEST_MINUTES[Sport.SWIM]), **_TEST)
     else:
         b.add(Sport.SWIM, "Threshold intervals (CSS)", swim * 0.37, intensity=hard, key=key, priority=50)
 
@@ -691,9 +691,21 @@ def _sports(s: Session) -> set[Sport]:
 SWIM_TEST = "Swim test: 400 m and 200 m time trials (CSS)"
 BIKE_TEST = "Bike test: 20-minute time trial (FTP)"
 RUN_TEST = "Run test: 30-minute time trial (threshold pace)"
+# In a yard pool the time trials are 400 and 200 yards (`pool.Pool.test_distances`).
+SWIM_TEST_YARDS = "Swim test: 400 yd and 200 yd time trials (CSS)"
 TESTS = {Sport.SWIM: SWIM_TEST, Sport.BIKE: BIKE_TEST, Sport.RUN: RUN_TEST}
 TEST_MINUTES = {Sport.SWIM: 45, Sport.BIKE: 60, Sport.RUN: 50}
 _TEST = {"intensity": Intensity.HARD, "key": True, "priority": 60, "test": True}
+
+
+def test_name(settings: Settings, sport: Sport) -> str:
+    """What the sport's threshold test is called, with the swim's distances in the pool's unit."""
+    return SWIM_TEST_YARDS if sport is Sport.SWIM and settings.pool.yards else TESTS[sport]
+
+
+def is_test_name(sport: Sport, name: str) -> bool:
+    """Whether a session is the sport's threshold test, in either unit (a week solved before the pool changed)."""
+    return name == TESTS.get(sport) or (sport is Sport.SWIM and name == SWIM_TEST_YARDS)
 
 
 def _hard_or_test(
@@ -1100,8 +1112,8 @@ class LegGoal:
     @property
     def target_seconds(self) -> int:
         """What race-pace sessions aim for: the goal when it is faster than today's estimate, the best reachable
-        time when the goal is out of reach, and today's estimate when the athlete is already ahead of the goal (race
-        pace never drops below what they can hold).
+        time when the leg falls short of its goal, and today's estimate when the athlete is already ahead of the goal
+        (race pace never drops below what they can hold).
 
         A leg without a threshold (or a transition) can't be judged, so it keeps its goal."""
         if not self.from_threshold:
@@ -1120,13 +1132,27 @@ class GoalCheck:
     def emphasis(self) -> Sport | None:
         return _emphasis(self.legs)
 
-    def out_of_reach(self) -> list[LegGoal]:
-        """Legs with a threshold whose goal the weeks left can't reasonably reach."""
+    @property
+    def short_legs(self) -> list[LegGoal]:
+        """Legs with a threshold that can't reasonably reach their share of the goal in the weeks left."""
         return [g for g in self.legs if g.from_threshold and not g.reachable]
 
     @property
+    def spare_legs(self) -> list[LegGoal]:
+        """Legs with a threshold that can go faster than their share, so they can make up for a short one."""
+        return [g for g in self.legs if g.from_threshold and g.reachable_seconds < g.goal_seconds]
+
+    @property
+    def out_of_reach(self) -> bool:
+        """Whether the whole race, with the best each leg can reach, is slower than the goal. A leg without a
+        threshold can't be judged, so it counts at its share. Compared to the second: a goal met exactly is in reach."""
+        best = sum(g.reachable_seconds if g.from_threshold else g.goal_seconds for g in self.legs)
+        return best > sum(g.goal_seconds for g in self.legs)
+
+    @property
     def realistic_seconds(self) -> int:
-        """A goal every leg can reach: each leg's goal, or its reachable time where that is slower, to the minute."""
+        """The goal to suggest when this one is `out_of_reach`: what the race-pace targets add up to, rounded up to
+        the minute. No target is faster than its leg can reach, so it is then always slower than the goal."""
         total = sum(g.target_seconds for g in self.legs)
         return math.ceil(total / 60) * 60
 
@@ -1192,7 +1218,7 @@ def race_pace_effort(race: RaceType, settings: Settings, weeks: list[Week], toda
     """The effort race-pace sessions are held to, relative to today's thresholds.
 
     With a goal, each leg with a threshold targets its share of the goal (`LegGoal.target_seconds`: the goal, the best
-    reachable time when the goal is out of reach, or today's estimate when the athlete is ahead of it). Without a
+    reachable time when the leg falls short of it, or today's estimate when the athlete is ahead of it). Without a
     goal, or for a leg without a threshold, it is the race type's usual effort, the same one the estimate uses.
     """
     effort = race.effort

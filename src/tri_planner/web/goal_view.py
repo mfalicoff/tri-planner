@@ -30,7 +30,7 @@ from ..settings import (
     Settings,
     threshold_records,
 )
-from ..zones import format_pace, run_pace_shown, run_pace_unit
+from ..zones import format_pace, run_pace_shown, run_pace_unit, swim_pace_text
 from .thresholds_form import RECORDED_FIELDS, thresholds_test
 from .units import course_measures
 from .words import join_words
@@ -48,7 +48,7 @@ class _LegPace(Protocol):
 def _leg_pace(settings: Settings, leg: _LegPace) -> str:
     """A leg's pace as the Season page writes it: /100 m, watts and speed (or speed alone), or the run pace."""
     if leg.swim_pace_s_per_100m is not None:
-        return f"{format_pace(leg.swim_pace_s_per_100m)} /100 m"
+        return swim_pace_text(settings, leg.swim_pace_s_per_100m)
     if leg.speed_kmh is not None:
         miles = settings.distance_unit is DistanceUnit.MILES
         speed = f"{leg.speed_kmh / 1.609344:.1f} mph" if miles else f"{leg.speed_kmh:.1f} km/h"
@@ -140,7 +140,7 @@ def race_estimate(
     badge = _against_goal(total, settings.goal_seconds) if settings.goal_seconds else None
     known = []
     if settings.swim_css_s_per_100m:
-        known.append(f"swim CSS {format_pace(settings.swim_css_s_per_100m)} /100 m")
+        known.append(f"swim CSS {swim_pace_text(settings, settings.swim_css_s_per_100m)}")
     if settings.ftp_w:
         known.append(f"bike FTP {settings.ftp_w} W")
     if settings.run_threshold_s_per_km:
@@ -150,7 +150,7 @@ def race_estimate(
     notes = _course_notes(settings, race, forecast)
     assumes = []
     if settings.swim_css_s_per_100m:
-        assumes.append(f"the swim at CSS + {effort.swim_css_plus_s:g} s")
+        assumes.append(f"the swim at CSS + {round(settings.pool.pace_shown(effort.swim_css_plus_s), 1):g} s")
     if settings.ftp_w:
         assumes.append(
             f"the bike at {round(effort.bike_ftp * 100)}% of FTP{'' if notes['includes'] else ' on a flat course'}"
@@ -164,7 +164,7 @@ def race_estimate(
         # Each leg's goal, the race-pace targets and the improvement the realism check allows show only when a leg
         # is behind its goal: on track, the race-pace targets are the paces in the table and the total's goal says
         # the rest, as the design draws it.
-        "goal_detail": any(r["behind"] for r in rows) or bool(goal["out_of_reach"]),
+        "goal_detail": any(r["behind"] for r in rows) or bool(goal["short_legs"]),
         "rows": rows,
         "total": format_goal(total),
         "km": format_km(race.km, settings.miles),
@@ -184,10 +184,19 @@ def goal_view(
     settings: Settings, race: RaceType, weeks: list[Week], today: date, check: GoalCheck | None, planned: Settings
 ) -> dict:
     """What the race estimate says about the goal: the race-pace targets, the sport the split moves toward, the
-    legs out of reach with a realistic goal, the assumptions behind that, and the estimate at each test week.
-    ``planned`` is the settings without the race's forecast, which the plan and its sessions follow."""
+    legs that fall short of their share, a realistic goal when the whole race does too or else the legs that make up
+    for it, the assumptions behind that, and the estimate at each test week. ``planned`` is the settings without the
+    race's forecast, which the plan and its sessions follow."""
     if check is None:
-        return {"targets": "", "emphasis": "", "out_of_reach": [], "realistic": "", "improvement": "", "trend": []}
+        return {
+            "targets": "",
+            "emphasis": "",
+            "short_legs": [],
+            "made_up": "",
+            "realistic": "",
+            "improvement": "",
+            "trend": [],
+        }
     plan_check = check if planned is settings else goal_check(race, planned, weeks, today)
     targets = [
         f"{t.leg.name.lower()} {pace}"
@@ -198,28 +207,39 @@ def goal_view(
     emphasis = ""
     if sport is not None and sport.value not in settings.weaker_sports and race.own_split(settings) is None:
         emphasis = f"The {sport.value} is furthest behind its goal, so it gets more of the week."
-    out = [_out_of_reach(settings, race, g, check) for g in check.out_of_reach()]
+    short = [_short_leg(settings, race, g, check) for g in check.short_legs]
     return {
         "targets": join_words(targets),
         "emphasis": emphasis,
-        "out_of_reach": out,
-        "realistic": format_goal(check.realistic_seconds, short=True) if out else "",
+        "short_legs": short,
+        "made_up": _made_up(check) if short and not check.out_of_reach else "",
+        "realistic": format_goal(check.realistic_seconds, short=True) if check.out_of_reach else "",
         "improvement": _improvement_words(),
         "trend": goal_trend(settings, race, weeks, today),
     }
 
 
-def _out_of_reach(settings: Settings, race: RaceType, g: LegGoal, check: GoalCheck) -> str:
-    """Why one leg's goal is out of reach: the threshold it needs by race day against the one it can reach."""
+def _made_up(check: GoalCheck) -> str:
+    """Which legs fall short and which make up for them, when the whole race can still meet the goal."""
+    spare = join_words([g.leg.name.lower() for g in check.spare_legs])
+    short = join_words([g.leg.name.lower() for g in check.short_legs])
+    if len(check.short_legs) == 1:
+        return f"The {short} falls short of its share of the goal, but the {spare} can make up for it."
+    return f"The {short} fall short of their share of the goal, but the {spare} can make up for them."
+
+
+def _short_leg(settings: Settings, race: RaceType, g: LegGoal, check: GoalCheck) -> str:
+    """Why one leg falls short of its share of the goal: the threshold it needs by race day and the one it can reach."""
     effort, km, reached = race.effort, g.leg.km, check.reached
     weeks = f"{check.weeks_left} {'week' if check.weeks_left == 1 else 'weeks'}"
     start = f"The {g.leg.name.lower()} goal of {format_goal(g.goal_seconds)} needs"
     if g.leg.sport is Sport.SWIM:
         need = g.goal_seconds / (km * 10) - effort.swim_css_plus_s
         now, best = settings.swim_css_s_per_100m or 0, reached.swim_css_s_per_100m or 0
+        shown = settings.pool.pace_shown
         return (
-            f"{start} a CSS of {format_pace(need)} /100 m by race day; "
-            f"{format_pace(now)} can reasonably reach about {format_pace(best)} in the {weeks} left."
+            f"{start} a CSS of {swim_pace_text(settings, need)} by race day; "
+            f"{format_pace(shown(now))} can reasonably reach about {format_pace(shown(best))} in the {weeks} left."
         )
     if g.leg.sport is Sport.BIKE:
         watts = leg_conditions(g.leg, settings).bike_watts(km * 1000 / g.goal_seconds, total_kg(settings))
