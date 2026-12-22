@@ -10,22 +10,38 @@
     .signin .card { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); }
     .signin .brand { font-size: var(--text-lg); }
     .signin .brand-mark { width: 28px; height: 28px; border-radius: 8px; }
+    .signin .or { display: flex; align-items: center; gap: var(--s3); }
+    .signin .or::before, .signin .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
   </style>
 </head>
 <body>
 <div class="signin">
-  <form class="card" method="post" action="/sign-in" aria-labelledby="si-h">
+  <form class="card" method="post" action="{{ '/sign-in' if password else '/sign-in/sso' }}" aria-labelledby="si-h">
     <span class="brand"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</span>
     <div><h1 id="si-h" style="font-size: var(--text-xl)">Sign in</h1><p class="small muted" style="margin-top: var(--s1)">This instance is private.</p></div>
     <input type="hidden" name="next" value="{{ next }}">
+    {% if sso_error %}
+    <div class="banner banner-bad" role="alert"><i class="i i-alert" aria-hidden="true"></i><div class="banner-body" style="overflow-wrap: anywhere">{{ sso_error }}</div></div>
+    {% elif sso_problem %}
+    <div class="banner banner-warn"><i class="i i-alert" aria-hidden="true"></i><div class="banner-body" style="overflow-wrap: anywhere">Single sign-on is off: {{ sso_problem }}</div></div>
+    {% endif %}
+    {% if not password %}
+    <button class="btn btn-primary btn-block">Sign in with {{ sso_name }}</button>
+    {% else %}
     {% if error %}
     <div class="field"><label for="pw">Password</label><input class="input invalid" id="pw" name="password" type="password" value="" autocomplete="current-password" required autofocus aria-invalid="true" aria-describedby="pw-err"><span class="error" id="pw-err"><i class="i i-alert"></i>{{ error }}</span></div>
     {% else %}
     <div class="field"><label for="pw">Password</label><input class="input" id="pw" name="password" type="password" value="" autocomplete="current-password" required autofocus></div>
     {% endif %}
     <button class="btn btn-primary btn-block">Sign in</button>
+    {% if sso_name %}
+    <span class="or xsmall muted">or</span>
+    <button class="btn btn-block" form="sso">Sign in with {{ sso_name }}</button>
+    {% endif %}
+    {% endif %}
     <p class="xsmall muted">You stay signed in on this browser for 30 days.</p>
   </form>
+  {% if password and sso_name %}<form id="sso" method="post" action="/sign-in/sso"><input type="hidden" name="next" value="{{ next }}"></form>{% endif %}
 </div>
 </body>
 </html>
