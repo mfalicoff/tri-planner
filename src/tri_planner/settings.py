@@ -878,6 +878,14 @@ class ReadinessThresholds(BaseModel):
     resting_hr_up_bpm: int = Field(default=5, ge=2, le=30)
     # Body battery is low under this in the morning.
     body_battery_low: int = Field(default=25, ge=5, le=90)
+    # Warnings on Today only (`readiness.sleep_warnings`): they change neither the scoring nor the plan.
+    # A very short night: this many minutes or more under the usual, or under this many hours whatever the usual.
+    very_short_night_minutes: int = Field(default=120, ge=30, le=360)
+    very_short_night_hours: float = Field(default=4.0, ge=0, le=8)
+    # Poor sleep quality: a Garmin sleep score (0-100) under this.
+    sleep_score_low: int = Field(default=50, ge=0, le=100)
+    # Usually short of sleep: the usual night is under this many hours.
+    usual_sleep_low_hours: float = Field(default=6.0, ge=0, le=9)
 
 
 class AdaptationThresholds(BaseModel):

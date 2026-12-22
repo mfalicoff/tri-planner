@@ -7,6 +7,12 @@
 {% block styles %}<link rel="stylesheet" href="/static/today.css"><script src="/static/log.js" defer></script>{% endblock %}
 {% block title %}Today · Tri Planner{% endblock %}
 
+{#- Under the readiness signals: a very short or poor night, a usual night that is short, and whether the plan changed. #}
+{% macro readiness_notes() -%}
+{% for w in sleep_warnings %}<div class="ready-warning"><i class="i i-alert" aria-hidden="true"></i><span><strong>{{ w.title }}.</strong> {{ w.text }}</span></div>{% endfor %}
+{% if plan_note %}<p class="small ready-plan">{{ plan_note }}</p>{% endif %}
+{%- endmacro %}
+
 {% macro readiness_card(r) -%}
 <section class="card" aria-labelledby="ready-h">
   <div class="card-head"><h3 id="ready-h" aria-level="2">Readiness</h3><span class="muted small">From last night</span></div>
@@ -18,6 +24,7 @@
     </div>
   </div>
   {% if r.level.value != "green" %}{{ parts.readiness_signals(r) }}{% endif %}
+  {{ readiness_notes() }}
 </section>
 {%- endmacro %}
 
@@ -116,6 +123,7 @@
           {%- set off = readiness.off|length %}
           <p class="small muted">{% if made_easy %}{{ {1: "One signal is", 2: "Two signals are", 3: "Three signals are", 4: "Four signals are"}.get(off, off ~ " signals are") }} clearly off, so today's hard session is now easy.{% else %}{{ readiness.reason }}{% endif %}</p>
           {{ parts.readiness_signals(readiness) }}
+          {{ readiness_notes() }}
         </div>
       </div>
     </section>
@@ -212,6 +220,12 @@
     </section>
     {% endif %}
     {% if fuel %}{{ fuel_card(fuel, fuel_note) }}{% endif %}
+    {% if fuelling_warning %}
+    <div class="banner banner-warn">
+      <i class="i i-alert" aria-hidden="true"></i>
+      <div class="banner-body"><strong>You may be under-fuelling</strong><span>{{ fuelling_warning }} <a href="/nutrition">See Nutrition</a></span></div>
+    </div>
+    {% endif %}
     {% if tomorrow or tomorrow_events %}
     <section class="tomorrow" aria-labelledby="tomorrow-h">
       <div class="section-title"><h4 id="tomorrow-h" aria-level="2">Tomorrow</h4><a class="small" href="/week/{{ tomorrow_monday.isoformat() }}">Week</a></div>

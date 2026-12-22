@@ -607,3 +607,45 @@ def test_the_page_shows_body_weight_in_pounds_with_miles(client):
     assert "<small>kg</small>" not in text and " kg</" not in text
     today = client.get("/").text
     assert "at 163 lb</span>" in today  # Today's fuelling card
+
+
+# Today's one-line warning
+
+
+def test_no_fuelling_warning_without_data_or_with_enough_food(client):
+    store = client.app.state.store
+    assert n.fuelling_warning(store, TODAY) is None
+    add_days(store, "macrofactor", four_weeks(low_days=set()))
+    assert n.fuelling_warning(store, TODAY) is None
+    assert "under-fuelling" not in client.get("/today").text
+
+
+def test_today_warns_when_intake_is_well_under(client):
+    store = client.app.state.store
+    add_days(store, "macrofactor", four_weeks(low_days={1, 3, 5}))
+    assert n.fuelling_warning(store, TODAY) == "You ate well under what you burned on 3 of the last 7 days."
+    text = client.get("/today").text
+    assert "You may be under-fuelling" in text and '<a href="/nutrition">See Nutrition</a>' in text
+    # Old intake says nothing about this week.
+    assert n.fuelling_warning(store, TODAY + timedelta(days=n.STALE_INTAKE_DAYS + 1)) is None
+
+
+def test_today_warns_when_weight_falls_fast(client):
+    store = client.app.state.store
+    # Down 1.5% a week; weight only, no food log.
+    add_days(store, "macrofactor", {TODAY - timedelta(days=i): {"weight_kg": 70 + 0.15 * i} for i in range(1, 29)})
+    assert n.fuelling_warning(store, TODAY) == "Your weight dropped more than 1% a week for two weeks."
+    assert n.fuelling_warning(store, TODAY + timedelta(days=8)) is None
+
+
+def test_today_warns_on_low_energy_availability(client):
+    store = client.app.state.store
+    rows = {TODAY - timedelta(days=i): {"calories_kcal": 1700, "weight_kg": 75} for i in range(1, 8)}
+    for values in rows.values():
+        values["expenditure_kcal"] = 1800
+    add_days(store, "macrofactor", rows)
+    assert n.fuelling_warning(store, TODAY) is None  # needs a body-fat percentage
+    store.save_settings(store.settings().model_copy(update={"body_fat_percent": 15.0}))
+    assert n.fuelling_warning(store, TODAY) == (
+        "Energy availability is low, at about 27 kcal per kg of fat-free mass a day."
+    )

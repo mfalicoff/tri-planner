@@ -101,10 +101,12 @@
 
   /* Action sheet rows */
   .acts-list { list-style: none; margin: 0; padding: 0; }
-  .acts-list a { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: 0 var(--s1); color: var(--ink); text-decoration: none; font-weight: 600; --icon: 22px; }
-  .acts-list a .i { color: var(--accent-ink); }
-  .acts-list a small { display: block; font-weight: 400; font-size: var(--text-sm); color: var(--muted); }
+  .acts-list a, .acts-list button { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: 0 var(--s1); color: var(--ink); text-decoration: none; font-weight: 600; --icon: 22px; }
+  .acts-list a .i, .acts-list button .i { color: var(--accent-ink); flex: none; }
+  .acts-list a small, .acts-list button small { display: block; font-weight: 400; font-size: var(--text-sm); color: var(--muted); }
   .acts-list li + li { border-top: 1px solid var(--line); }
+  .acts-list form { margin: 0; }
+  .acts-list button { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 
   /* Move: the days, each with what's there and whether the session can go */
   .days-list { list-style: none; margin: 0; padding: 0; }
@@ -217,7 +219,7 @@
     <div class="day-head"><h2>Wednesday, Feb 24</h2><span class="side"><i class="i i-cloud"></i>−2 °C</span></div>
     <div class="stack">
       <div class="session s-strength" style="position: relative"><span class="sport-icon"><i class="i i-strength"></i></span><div class="session-body"><span class="slot-tag"><span class="time">6:00</span> · Morning</span><span class="session-title">Strength: full body</span><div class="session-meta"><span>60 min</span><span><i class="i i-indoor"></i>Gym</span></div></div></div>
-      <div class="session s-bike is-hard" style="position: relative"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">18:00</span> · Evening</span><span class="session-title">Sweet-spot intervals</span><div class="session-meta"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span></div></div></div>
+      <div class="session s-bike is-hard" style="position: relative"><span class="sport-icon"><i class="i i-bike"></i></span><div class="session-body"><span class="slot-tag"><span class="time">18:00</span> · Evening</span><span class="session-title">Sweet-spot intervals</span><div class="session-meta"><span>75 min</span><span><i class="i i-indoor"></i>Trainer</span><span class="watch sent"><i class="i i-watch"></i>Updated</span></div><span class="session-tags"><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span><span class="badge badge-key"><i class="i i-key"></i>Key</span></span></div></div>
     </div>
   </div>
 </main>
@@ -230,6 +232,7 @@
     <ul class="acts-list">
       <li><a href="#"><i class="i i-week"></i><span>Move to another day or time…<small>The week re-plans around it in a draft; nothing changes until you apply it</small></span></a></li>
       <li><a href="session.html"><i class="i i-chevron-right"></i><span>Open session<small>The workout, its targets and the watch</small></span></a></li>
+      <li><form><button><i class="i i-x"></i><span>Skip it this week<small>The week loses 75 min of riding. Undo is under Changes the app made</small></span></button></form></li>
     </ul>
   </div>
   <div class="sh-foot"><a class="btn" href="#">Cancel</a></div>
