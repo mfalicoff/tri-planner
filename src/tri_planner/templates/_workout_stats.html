@@ -1,11 +1,11 @@
 {# A finished workout's stats (docs/design/screens/workout.html), from `workout_stats.Stats`: on a done session's page and
    on an activity's own. ``named`` heads the block with the activity's name when a page shows more than one. #}
 {% macro chart(c, label, size) -%}
-<svg class="chart workout-chart {{ size }}" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ label }}">
+<div class="chart-box {{ size }}" data-width="{{ c.width }}" data-left="{{ c.left }}" data-right="{{ c.right }}" data-ys="{{ c.panels|map(attribute='ys')|list|tojson|forceescape }}"><svg class="chart workout-chart" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ label }}">
 {%- for p in c.panels %}<text class="axis strong" x="0" y="{{ p.title_y }}">{{ p.title }}</text>
 {%- for y, text in p.grid %}<line class="grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ y }}" y2="{{ y }}"/><text class="axis" x="{{ c.left - 6 }}" y="{{ y|float + 4 }}" text-anchor="end">{{ text }}</text>{% endfor %}
 {%- if p.area %}<path class="{{ p.css }} area" d="{{ p.area }}"/>{% endif %}<path class="{{ p.css }}" d="{{ p.path }}"/>{% endfor %}
-{%- for x, text in c.times %}<text class="axis" x="{{ x }}" y="{{ c.times_y }}" text-anchor="{{ 'start' if loop.first else 'middle' }}">{{ text }}</text>{% endfor %}</svg>
+{%- for x, text in c.times %}<text class="axis" x="{{ x }}" y="{{ c.times_y }}" text-anchor="{{ 'start' if loop.first else 'middle' }}">{{ text }}</text>{% endfor %}</svg></div>
 {%- endmacro %}
 
 {% macro tiles(items) -%}
@@ -24,7 +24,8 @@
 {% if s.charts %}
 <section class="card s-{{ s.sport }}" aria-labelledby="over-{{ n }}">
   <div class="card-head"><h3 id="over-{{ n }}">Over the workout{{ of }}</h3></div>
-  {{ chart(s.charts.desktop, s.charts.label, "desktop-only") }}{{ chart(s.charts.phone, s.charts.label, "phone-only") }}
+  {#- static/workout.js shows the values at the point under the pointer, a finger or the arrow keys. #}
+  <div class="workout-over" data-points="{{ s.charts.points|tojson|forceescape }}">{{ chart(s.charts.desktop, s.charts.label, "desktop-only") }}{{ chart(s.charts.phone, s.charts.label, "phone-only") }}</div>
 </section>
 {% endif %}
 {% if s.zones %}

@@ -3,7 +3,7 @@
 {% extends "base.html" %}
 {% from "_workout_stats.html" import workout_stats %}
 {% set tab = "week" %}
-{% block styles %}<link rel="stylesheet" href="/static/today.css"><link rel="stylesheet" href="/static/workout.css">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/today.css"><link rel="stylesheet" href="/static/workout.css"><script src="/static/workout.js" defer></script>{% endblock %}
 {% block title %}{{ name }} · Tri Planner{% endblock %}
 {% block head %}<a class="back" href="{{ back.href }}"><i class="i i-chevron-left" aria-hidden="true"></i>{{ back.label }}</a>{% endblock %}
 {% block content %}

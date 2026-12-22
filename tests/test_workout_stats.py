@@ -158,6 +158,29 @@ def test_a_run_recorded_as_one_lap_is_split_and_its_pace_is_drawn_faster_up(tmp_
     assert sum(z.percent for z in s.zones) == 100
 
 
+def test_the_values_under_the_pointer_are_the_ones_drawn(tmp_path):
+    rows = samples(1801, heart_rate=lambda i: 140 if i < 900 else 150, speed=3.0, distance=lambda i: i * 3.0)
+    settings = Settings(run_threshold_s_per_km=285)
+    charts = stats_of(tmp_path, activity("run", 30, 5400), fit_file(rows), settings).charts
+    points = charts["points"]
+    assert [r["name"] for r in points["rows"]] == ["Pace", "Heart rate"]
+    pace, heart = (r["values"] for r in points["rows"])
+    assert pace[60] == "5:33 /km" and (heart[10], heart[-10]) == ("140 bpm", "150 bpm")
+    assert points["at"][120] == "15:04" and points["far"][120] == "2.71 km"
+    # Each size of the chart has a height for every point it says a value at.
+    for size in ("desktop", "phone"):
+        assert all(len(p["ys"]) == len(points["at"]) for p in charts[size]["panels"])
+
+
+def test_a_point_without_a_value_says_so():
+    r = recording(power=[200.0] * 1500, hr=[140.0] * 600 + [None] * 300 + [140.0] * 600)
+    charts = workout_stats._charts(r, "bike", Settings())
+    heart = next(row for row in charts["points"]["rows"] if row["name"] == "Heart rate")
+    drawn = next(p for p in charts["phone"]["panels"] if p["css"] == "heart")
+    assert "–" in heart["values"] and [v == "–" for v in heart["values"]] == [y is None for y in drawn["ys"]]
+    assert set(charts["points"]["far"]) == {""}  # no distance recorded: none is said
+
+
 def test_miles_change_every_figure(tmp_path):
     rows = samples(1801, heart_rate=150, speed=3.0, distance=lambda i: i * 3.0, enhanced_altitude=lambda i: 50 + i / 20)
     settings = Settings(run_threshold_s_per_km=285, distance_unit="mi")

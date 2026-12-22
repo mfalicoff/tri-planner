@@ -242,6 +242,19 @@ def _held(day: int, minute: int) -> Callable:
     return action
 
 
+def _point_at_chart(page) -> None:
+    """The pointer over the workout's charts, 40% of the way across. The event is sent to the chart:
+    the capture makes the viewport as tall as the page, which would move a real mouse off it."""
+    page.locator(".chart-box.live").first.wait_for(state="attached")
+    page.evaluate(
+        """() => document.querySelectorAll(".chart-box").forEach((box) => {
+          const r = box.querySelector("svg").getBoundingClientRect();
+          const at = { clientX: r.left + r.width * 0.4, clientY: r.top + r.height * 0.3, bubbles: true };
+          if (r.width) box.dispatchEvent(new PointerEvent("pointermove", at));
+        })"""
+    )
+
+
 def _open_long_run(page) -> None:
     """Planner details with the long run's explanation open."""
     page.evaluate(
@@ -325,6 +338,7 @@ STATES = [
     State("session", "linked", "linked", "/session/2027-02-22/swim-1?from=week"),
     State("workout", "swim", "workout", "/session/2027-02-22/swim-2?from=today"),
     State("workout", "ride", "workout", "/activity/garmin/w13-hills"),
+    State("workout", "ride-point", "workout", "/activity/garmin/w13-hills", _point_at_chart),
     State("season", "default", "base", "/season"),
     State("season", "no-data", "logged", "/season"),
     State("nutrition", "default", "base", "/nutrition"),

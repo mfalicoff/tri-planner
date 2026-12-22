@@ -741,9 +741,30 @@ def _charts(r: Recording, sport: str, settings: Settings) -> dict | None:
     if not series:
         return None
     return {
+        "points": _readings(series, r, settings),
         "desktop": _chart(series, r.seconds, DESKTOP),
         "phone": _chart(series, r.seconds, PHONE),
         "label": f"{', '.join(s.title.split(',')[0] for s in series)} over {clock_time(r.seconds)}",
+    }
+
+
+def _readings(series: list[Series], r: Recording, settings: Settings) -> dict:
+    """What the page says at each point of the charts (`static/workout.js`): the time into the workout, how far, and
+    each line's value there, the same mean the line is drawn from."""
+    at = [share for share, _ in _points(series[0].values, CHART_POINTS)]
+    far = [v for _, v in _points(r.distance, CHART_POINTS)] if r.distance else [None] * len(at)
+    return {
+        "at": [clock_time(share * r.seconds) for share in at],
+        "far": ["" if v is None else " ".join(_distance(settings, "", v)) for v in far],
+        "rows": [
+            {
+                "name": s.title.split(", ")[0],
+                "css": s.css,
+                "values": ["–" if v is None else f"{s.fmt(v)} {unit}" for _, v in _points(s.values, CHART_POINTS)],
+            }
+            for s in series
+            for unit in [s.title.split(", ")[1]]
+        ],
     }
 
 
@@ -784,6 +805,7 @@ def _chart(series: list[Series], seconds: int, f: Frame) -> dict:
                 "title": s.title,
                 "css": s.css,
                 "title_y": _r(top + 12),
+                "ys": [None if v is None else round(y(v), 1) for _, v in points],
                 "path": path,
                 "area": area,
                 "grid": [(_r(y(t)), s.fmt(t)) for t in ticks],
