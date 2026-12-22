@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your calendars · Tri Planner design</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+</style>
+</head>
+<body>
+<section class="state" data-state="week" data-title="The Week page with two of the athlete's calendars: busy times and Tuesday's hockey at their own times, the week planned around them, and why under Changes the app made">
+</section>
+<section class="state" data-state="hide" data-title="An event's menu: Hide, and Hide every one when it repeats (a menu on a desktop, a sheet on a phone)">
+</section>
+<section class="state" data-state="hidden" data-title="Friday's dinner hidden: its time free again, Undo in the notice, and the hidden events listed with Show again">
+</section>
+<section class="state" data-state="add" data-title="Connections, Your calendars: none added; the private link, a name and what its events are, and where to find the link">
+</section>
+<section class="state" data-state="connected" data-title="Two calendars: one with what its events mean open to change and an exception by name, one failing with its last events kept">
+</section>
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
+</body>
+</html>

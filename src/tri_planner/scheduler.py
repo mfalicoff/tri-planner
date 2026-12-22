@@ -166,6 +166,8 @@ class FixedEvent:
     long: bool = False
     # Its activity's id, for skipping it this week.
     activity: str = ""
+    # An event from the athlete's own calendar (`calendars.Item.key`), for hiding it; empty for anything else.
+    calendar: str = ""
 
     @property
     def end(self) -> time:
@@ -2343,7 +2345,28 @@ def _room(settings: Settings, req: ScheduleRequest, session: Session, pin: Pin, 
             for st in _grid_starts(ranges, minutes, busy, trip_minutes(settings)):
                 if not any(_overlaps((st, st + minutes + gap), b) for b in busy):
                     return None
+    if by := _calendar_in_the_way(settings, req, session, pin.day, w):
+        return f"{by}, from your calendar, leaves no room for {session.minutes} minutes"
     return f"the {w.name.lower()} window ({w}) has no room for {session.minutes} minutes"
+
+
+def _calendar_in_the_way(settings: Settings, req: ScheduleRequest, session: Session, day: int, w: Window) -> str:
+    """The calendar events (a day of work as one long event) that leave a window no room for a session it would hold
+    without them, by name; "" when they aren't what is in the way."""
+    lo, hi = minute_of(w.start), minute_of(w.end)
+    theirs = [f for f in req.fixed if f.calendar and f.day == day]
+    taking = [f for f in theirs if minute_of(f.start) < hi and minute_of(f.start) + f.minutes > lo]
+    if not taking:
+        return ""
+    rest = [f for f in req.fixed if f not in theirs]
+    busy = busy_spans(rest, req.changeover, req.before).get(day, [])
+    for indoor in (True, False):
+        ranges = session_ranges(settings, req.away, session, day, w.span, indoor)
+        starts = _grid_starts(ranges, session.minutes, busy, trip_minutes(settings))
+        spans = [(st, st + session.minutes + req.changeover) for st in starts]
+        if any(not any(_overlaps(span, b) for b in busy) for span in spans):
+            return _and(list(dict.fromkeys(f.label for f in taking)))
+    return ""
 
 
 def drop_reasons(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dict[str, str]:
@@ -2594,6 +2617,14 @@ def blocking_event(schedule: Schedule, session_id: str) -> FixedEvent | None:
     )
 
 
+def comes_back(f: FixedEvent, what: str) -> str:
+    """How to take an other activity out of this week, and ``what`` that does: one from the athlete's calendar is
+    hidden, any other is removed under Other activities this week."""
+    if f.calendar:
+        return f"Hide {f.label} (from your calendar) {what}"
+    return f"Remove the {f.label} for this week under Other activities this week {what}"
+
+
 def blocked_words(f: FixedEvent) -> str:
     """Why an activity left no day for a long session, in a phrase."""
     day = DAY_NAMES[f.day]
@@ -2654,8 +2685,8 @@ def explain(
     for f in race_eve_events(settings, schedule):
         why = "hard and tires the legs" if f.hard and f.legs else "hard" if f.hard else "tires the legs"
         notes.append(
-            f"{f.label} on {DAY_NAMES[f.day]} is the day before the race, and {why}: remove it for this week under"
-            " Other activities this week to race on fresh legs."
+            f"{f.label} on {DAY_NAMES[f.day]} is the day before the race, and {why}. "
+            f"{comes_back(f, 'to race on fresh legs')}."
         )
     tests = {p.day: p for p in schedule.placements if p.session.test}
     for s in schedule.dropped:
@@ -2673,8 +2704,7 @@ def explain(
             continue
         if (f := blocking_event(schedule, s.id)) is not None:
             notes.append(
-                f"Dropped: {s.name} ({s.minutes} min): {blocked_words(f)}. Remove the {f.label} for this week under"
-                " Other activities this week and it comes back."
+                f"Dropped: {s.name} ({s.minutes} min): {blocked_words(f)}. {comes_back(f, 'and it comes back')}."
             )
             continue
         if why := schedule.drop_reasons.get(s.id):

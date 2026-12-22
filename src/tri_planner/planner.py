@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import decisions
+from . import calendars, decisions
 from .plan import (
     LOWER_AND_CORE,
     STRENGTH_PREFIX,
@@ -56,6 +56,7 @@ from .settings import (
     DAY_NAMES,
     FACILITY_LABELS,
     LEGACY_HOCKEY,
+    ActivitySport,
     Settings,
     SlotName,
     Window,
@@ -474,6 +475,44 @@ class WeekEdits(BaseModel):
     as_planned: list[str] = Field(default_factory=list)
     # The athlete's answers to this week's decisions (Your call), in order (`Choice`).
     choices: list[Choice] = Field(default_factory=list)
+    # What changed in the athlete's own calendars this week, and what the re-plan moved (`calendar_sync`).
+    calendar_notes: list[calendars.Note] = Field(default_factory=list)
+    # This week's events from those calendars, and the hidden ones, as they are now: put here when the edits are
+    # read (`Store.edits`), never saved with them. `with_past` sets the days that are over (`calendar_from`: the
+    # first that isn't) back to what the last solve had.
+    calendar: list[calendars.Item] = Field(default_factory=list, exclude=True)
+    calendar_hidden: list[calendars.Item] = Field(default_factory=list, exclude=True)
+    calendar_from: int = Field(default=0, exclude=True)
+
+    def with_past(self, last: Schedule | None, first_open: int, opens: int) -> WeekEdits:
+        """These edits with the calendar events that are over as the last solve had them: whatever changed in the
+        calendar since, or was hidden, a finished day stays as it was."""
+        if last is None or not (first_open or opens) or not (self.calendar or any(f.calendar for f in last.fixed)):
+            return self
+
+        def over(day: int, end: int) -> bool:
+            return (day, end) <= (first_open, opens) if day == first_open else day < first_open
+
+        past = [
+            calendars.Item(
+                key=f.calendar,
+                calendar="",
+                source="",
+                title=f.label,
+                weekday=f.day,
+                start=f.start,
+                minutes=f.minutes,
+                activity=f.kind is FixedKind.ACTIVITY,
+                intensity=f.intensity,
+                legs=f.legs,
+                sport=ActivitySport(f.sport) if f.sport else None,
+                same=f.activity,
+            )
+            for f in last.fixed
+            if f.calendar and over(f.day, minute_of(f.start) + f.minutes)
+        ]
+        ahead = [i for i in self.calendar if not over(i.weekday, i.end)]
+        return self.model_copy(update={"calendar": past + ahead, "calendar_from": first_open})
 
     def skipped(self) -> set[str]:
         """Sessions the athlete skipped this week (Your call): not in the week."""
@@ -662,6 +701,10 @@ class WeekEdits(BaseModel):
             unswapped=[sid for sid in self.unswapped if sid in over],
             as_planned=[sid for sid in self.as_planned if sid in over],
             choices=[c for c in self.choices if c.action in ("keep", "move") and c.session in over],
+            # The athlete's calendars, and what they hid of them, aren't the week's own changes: they stay.
+            calendar_notes=self.calendar_notes,
+            calendar=self.calendar,
+            calendar_hidden=self.calendar_hidden,
         )
 
     @model_validator(mode="before")
@@ -693,6 +736,29 @@ def occurrences_for(settings: Settings, edits: WeekEdits | None) -> list[Occurre
     chosen = edits.activities if edits is not None and edits.activities is not None else usual_occurrences(settings)
     known = {a.id for a in settings.activities}
     return sorted((o for o in chosen if o.activity in known), key=lambda o: (o.weekday, o.start))
+
+
+def entered_by_hand(settings: Settings, edits: WeekEdits | None) -> list[Occurrence]:
+    """This week's other activities without those that come from the athlete's calendar instead (`calendars.instead`):
+    the same game never counts twice."""
+    out = occurrences_for(settings, edits)
+    if edits is None or not (edits.calendar or edits.calendar_hidden):
+        return out
+
+    def doubled(o: Occurrence) -> bool:
+        a = settings.activity(o.activity)
+        minutes = o.minutes or (a.minutes if a else 0)
+        return calendars.instead(
+            o.activity,
+            o.weekday,
+            minute_of(o.start),
+            minutes,
+            edits.calendar,
+            edits.calendar_hidden,
+            edits.calendar_from,
+        )
+
+    return [o for o in out if not doubled(o)]
 
 
 def week_windows(settings: Settings, edits: WeekEdits | None) -> list[list[Window]]:
@@ -773,10 +839,13 @@ def occurrence_key(o: Occurrence) -> str:
 def _counted(settings: Settings, edits: WeekEdits | None) -> list[tuple[str, Sport, int, bool]]:
     """This week's other activities that count as a sport: key, sport, minutes and whether hard."""
     out = []
-    for o in occurrences_for(settings, edits):
+    for o in entered_by_hand(settings, edits):
         a = settings.activity(o.activity)
         if a is not None and a.sport is not None:
             out.append((occurrence_key(o), Sport(a.sport.value), o.minutes or a.minutes, a.hard))
+    for i in edits.calendar if edits else []:
+        if i.activity and i.sport is not None:
+            out.append((f"{i.key}@{i.weekday}", Sport(i.sport.value), i.minutes, i.hard))
     return out
 
 
@@ -788,7 +857,7 @@ def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> lis
     events: list[FixedEvent] = []
     counted = _counted(settings, edits)
     took = count_activities(_base_sessions(settings, week, edits), counted)[1] if counted else {}
-    for o in occurrences_for(settings, edits):
+    for o in entered_by_hand(settings, edits):
         a = settings.activity(o.activity)
         assert a is not None
         replaced = took.get(occurrence_key(o))
@@ -809,6 +878,24 @@ def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> lis
         )
     for b in edits.blocked if edits else []:
         events.append(FixedEvent(b.weekday, b.start, b.minutes, FixedKind.BLOCKED, "Blocked"))
+    for i in edits.calendar if edits else []:
+        replaced = took.get(f"{i.key}@{i.weekday}")
+        events.append(
+            FixedEvent(
+                i.weekday,
+                i.start,
+                i.minutes,
+                FixedKind.ACTIVITY if i.activity else FixedKind.BLOCKED,
+                i.title,
+                intensity=i.intensity,
+                legs=i.legs,
+                sport=i.sport.value if i.sport else None,
+                counts_as=replaced.name if replaced else "",
+                long=bool(replaced and replaced.long),
+                activity=i.same,
+                calendar=i.key,
+            )
+        )
     if week.race_week:
         # Race day holds the race and nothing else.
         race_day = settings.race_date.weekday()
@@ -1004,6 +1091,28 @@ def opens_at(week: Week, today: date, now: datetime | None) -> int:
     return -(-minute // GRID) * GRID
 
 
+def local_now(settings: Settings, week: Week, edits: WeekEdits | None, today: date | None, now: datetime) -> datetime:
+    """``now`` on the athlete's clock: a trip's on its days there (`zone_now`), else home's."""
+    home = settings.zone()
+    on_trip = edits is not None and today is not None and 0 <= (today - week.start).days < 7
+    return now.astimezone(edits.zone_on(today.weekday(), home) if on_trip else home)
+
+
+def open_from(
+    settings: Settings, week: Week, edits: WeekEdits | None, today: date | None, now: datetime | None
+) -> tuple[int, int]:
+    """The week's first open day and the first minute open on it. The days that are over, and the part of today that
+    is, take nothing new, from the week's first solve on (a plan created on a Tuesday evening), and nothing goes
+    before the plan starts."""
+    first_open = opens = 0
+    if today is not None:
+        if now is not None and now.tzinfo is not None:
+            now = local_now(settings, week, edits, today, now)
+        first_open = max(0, min(7, (today - week.start).days))
+        opens = opens_at(week, today, now)
+    return (week.first_day, 0) if week.first_day > first_open else (first_open, opens)
+
+
 def zone_now(home: tzinfo, edits_for: Callable[[date], WeekEdits], now: datetime) -> tzinfo:
     """The clock the athlete lives on at ``now``: a trip's (`Away.timezone`) while it is one of its days there, else
     home's. ``edits_for`` gives a week's edits by its Monday. Today, what's over and the part of today that's gone
@@ -1094,27 +1203,17 @@ def plan_week(
     none for the legs (`macrofactor.leg_sets_done`), the Sunday before included: `LEG_SETS` or more count as leg
     strength, planned or not, and strength done with fewer doesn't.
     """
-    sessions = week_sessions(settings, week, edits)
-    first_open = 0
-    opens = 0
+    if now is not None and now.tzinfo is not None:
+        now = local_now(settings, week, edits, today, now)
+    first_open, opens = open_from(settings, week, edits, today, now)
     locked: dict[str, Pin] = {}
     # Missed sessions a rule sends back into the open days, while still where they were missed.
     retries = {c.session: c for c in edits.active(ChangeKind.RETRY)} if edits else {}
     retry = {(c.session, c.weekday, c.window) for c in retries.values()}
     retried: dict[str, Placement] = {}
-    if now is not None and now.tzinfo is not None:
-        # On the athlete's clock: a trip's on its days there (`zone_now`), else home's.
-        home = settings.zone()
-        on_trip = edits is not None and today is not None and 0 <= (today - week.start).days < 7
-        now = now.astimezone(edits.zone_on(today.weekday(), home) if on_trip else home)
-    if today is not None:
-        # The days that are over, and the part of today that is, take nothing new, from the week's first solve on (a
-        # plan created on a Tuesday evening).
-        first_open = max(0, min(7, (today - week.start).days))
-        opens = opens_at(week, today, now)
-    if week.first_day > first_open:
-        # Nothing goes before the plan starts.
-        first_open, opens = week.first_day, 0
+    if edits is not None:
+        edits = edits.with_past(last_solve, first_open, opens)
+    sessions = week_sessions(settings, week, edits)
     # Where the athlete put a session that started earlier today and isn't done (Move… offers it, `draft.movables`):
     # a draft's pin, or the keep an applied draft left, at a place still ahead. It goes there instead of staying.
     put_ahead = {

@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 from forecasts import forecast_json
+from icsfile import event, ics
 from signin import PASSWORD, sign_in
 from test_garmin import KEY, SERVER_SECRET, FakeGarmin, activity
 from test_health_import import metric, payload, post
@@ -35,7 +36,11 @@ KCAL = 2468.3
 LAT, LON = 47.1234, -8.7654
 PLACE = Location(name="Synthville", latitude=LAT, longitude=LON)
 INTERVALS_KEY = "synthIntervalsKey7788"
-VALUES = ["151.37", "263.71", "71.93", "287.61", "2468.3", "47.1234", "-8.7654", "Synthville", KEY, INTERVALS_KEY]
+CALENDAR_LINK = "https://calendar.example/synthPrivateLink4455/k3Vd"
+VALUES = [
+    *("151.37", "263.71", "71.93", "287.61", "2468.3", "47.1234", "-8.7654", "Synthville", KEY, INTERVALS_KEY),
+    *("synthPrivateLink4455", "Synthmatinee"),
+]
 
 
 class Calendar:
@@ -72,6 +77,10 @@ def garmin_activities() -> list[dict]:
     ]
 
 
+# In the middle of the night, so the week it is in is planned the same with or without it.
+OWN_CALENDAR = ics(event("made-up", datetime(2027, 5, 15, 1), datetime(2027, 5, 15, 2), "Synthmatinee"))
+
+
 def make_app(tmp_path, fake=None, fetch=None):
     app = create_app(
         tmp_path / "t.db",
@@ -81,6 +90,7 @@ def make_app(tmp_path, fake=None, fetch=None):
         watch_connect=lambda key: Calendar(),
         forecast_fetch=fetch or (lambda lat, lon: forecast_json(MONDAY)),
         now=lambda: NOON,
+        read_calendar=lambda link: OWN_CALENDAR,
     )
     app.state.jobs.now = lambda: NOON
     return app
@@ -116,6 +126,10 @@ def fill(c: TestClient) -> dict:
     r = c.post("/settings/macrofactor/import", files={"file": ("export.xlsx", book, "application/octet-stream")})
     assert r.status_code == 200 and "Imported" in r.text
     assert c.post("/settings/watch", data={"how": "intervals", "key": INTERVALS_KEY}).status_code == 200
+    r = c.post("/settings/calendars/add", data={"link": CALENDAR_LINK, "cal_name": "Mine", "cal_what": "busy"})
+    assert r.status_code == 200 and "Calendar added." in r.text
+    event_key = store.edits(MONDAY).calendar[0].key
+    assert "1 hidden event" in c.post(f"/week/{MONDAY.isoformat()}/calendar/{event_key}/hide").text
     for job in (garmin.JOB, weather.FORECAST_JOB, weather.REPLAN_JOB, send_workouts.JOB):
         assert c.post(f"/api/jobs/{job}/run").json()["result"] == "ok", job
     r = c.post(f"/week/{MONDAY.isoformat()}/blocked/add", data={"weekday": "1", "start": "17:00", "end": "19:00"})
@@ -222,13 +236,17 @@ def test_the_export_says_which_secrets_are_set_and_never_holds_them(full):
     assert data["secrets"] == {
         "auth": [{"set": True}],
         "import_tokens": [{"name": health_import.TOKEN_NAME, "set": True}],
-        "secrets": [{"name": garmin.KEY_NAME, "set": True}, {"name": send_workouts.KEY_NAME, "set": True}],
+        "secrets": [
+            {"name": f"calendar:{store.calendars()[0].id}", "set": True},
+            {"name": garmin.KEY_NAME, "set": True},
+            {"name": send_workouts.KEY_NAME, "set": True},
+        ],
     }
     assert not {"auth", "secrets", "import_tokens"} & set(data["tables"])
     token_hash = store.db.execute("select token_hash from import_tokens").fetchone()[0]
     ciphertext = store.secret_ciphertext(garmin.KEY_NAME)
     secrets = (KEY, KEY[-4:], ciphertext, full.extra["token"], token_hash, store.password_hash(), PASSWORD)
-    for secret in (*secrets, INTERVALS_KEY, store.secret_ciphertext(send_workouts.KEY_NAME)):
+    for secret in (*secrets, INTERVALS_KEY, "synthPrivateLink4455", store.secret_ciphertext(send_workouts.KEY_NAME)):
         assert secret not in text
 
 

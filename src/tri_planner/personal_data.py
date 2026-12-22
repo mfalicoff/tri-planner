@@ -59,6 +59,10 @@ TABLES: dict[str, Table] = {
     "watch_workouts": Table(),  # workouts sent to the watch: event ids and when, never the key
     "garmin_connect_workouts": Table(),  # workouts sent with Send to Garmin Connect: their ids there and when
     "session_logs": Table(),  # sessions logged by hand: done or skipped, the minutes and the effort
+    "calendars": Table(),  # the athlete's calendars and what their events mean; each link is in secrets
+    # The weeks are planned around these, so they go with their calendar (Remove) or a reset, not with synced data.
+    "calendar_events": Table(),  # each event's time, title and busy or free
+    "calendar_hidden": Table(),  # the events the athlete hid
     "past_seasons": Table(),  # finished seasons: the settings each was planned with, its finished weeks included
     # Secrets: only that they are set
     "auth": Table(secret=True),

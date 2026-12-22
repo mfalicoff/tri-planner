@@ -11,6 +11,9 @@ from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from pathlib import Path
 
+from . import calendars
+from .calendars import CalendarSource, Hide, SourceStatus
+from .ics import Occurrence as CalendarEvent
 from .plan import Intensity, Session, Sport
 from .planner import Draft, WeekEdits
 from .scheduler import LEGACY_WINDOW_NAMES, DayBefore, FixedEvent, Placement, Schedule
@@ -104,6 +107,31 @@ create table if not exists activity_weather (
 create trigger if not exists activity_weather_gone after delete on activities begin
     delete from activity_weather where source = old.source and source_id = old.source_id;
 end;
+-- The athlete's own calendars (`calendars.py`): each one and what its events mean (its link is in secrets), the events
+-- read from it, only their times, title and busy or free, and the ones the athlete hid.
+create table if not exists calendars (id text primary key, json text not null, status text);
+create table if not exists calendar_events (
+    calendar text not null,
+    uid text not null,
+    occurrence text not null,
+    start text not null,
+    end text not null,
+    title text not null,
+    all_day integer not null,
+    free integer not null,
+    repeats integer not null,
+    primary key (calendar, uid, occurrence)
+);
+create index if not exists calendar_events_start on calendar_events (start);
+create table if not exists calendar_hidden (
+    calendar text not null,
+    uid text not null,
+    occurrence text not null,
+    title text not null,
+    start text not null,
+    hidden_at text not null,
+    primary key (calendar, uid, occurrence)
+);
 create table if not exists health_days (
     source text not null,
     day text not null,
@@ -516,8 +544,25 @@ class Store:
     # Week edits
 
     def edits(self, week_start: date) -> WeekEdits:
+        """The week's edits, with its events from the athlete's calendars (`WeekEdits.calendar`)."""
         row = self.db.execute("select json from week_edits where week_start = ?", (week_start.isoformat(),)).fetchone()
-        return WeekEdits.model_validate_json(row[0]) if row else WeekEdits()
+        return self._with_calendar(week_start, WeekEdits.model_validate_json(row[0]) if row else WeekEdits())
+
+    def _with_calendar(self, week_start: date, edits: WeekEdits) -> WeekEdits:
+        events = self.calendar_events(week_start - timedelta(days=2), week_start + timedelta(days=9))
+        if not events:
+            return edits
+        settings = self.settings()
+        home = settings.zone()
+        edits.calendar, edits.calendar_hidden = calendars.week_items(
+            self.calendars(),
+            events,
+            self.calendar_hides(),
+            settings.activities,
+            week_start,
+            lambda day: edits.zone_on(day, home),
+        )
+        return edits
 
     def save_edits(self, week_start: date, edits: WeekEdits) -> None:
         with self.db:
@@ -525,6 +570,88 @@ class Store:
                 "insert into week_edits (week_start, json) values (?, ?) "
                 "on conflict(week_start) do update set json = excluded.json",
                 (week_start.isoformat(), edits.model_dump_json()),
+            )
+
+    # The athlete's own calendars (`calendars.py`)
+
+    def calendars(self) -> list[CalendarSource]:
+        rows = self.db.execute("select json from calendars order by rowid").fetchall()
+        return [CalendarSource.model_validate_json(r[0]) for r in rows]
+
+    def calendar_status(self, calendar: str) -> SourceStatus:
+        row = self.db.execute("select status from calendars where id = ?", (calendar,)).fetchone()
+        if row is None or not row[0]:
+            return SourceStatus()
+        d = json.loads(row[0])
+        return SourceStatus(
+            _dt(d["read_at"]), d["error"], _dt(d["failing_since"]), d.get("own") or 0, d.get("unread") or 0
+        )
+
+    def save_calendar(self, source: CalendarSource) -> None:
+        with self.db:
+            self.db.execute(
+                "insert into calendars (id, json) values (?, ?) on conflict(id) do update set json = excluded.json",
+                (source.id, source.model_dump_json()),
+            )
+
+    def save_calendar_status(self, calendar: str, status: SourceStatus) -> None:
+        text = json.dumps(asdict(status), default=lambda t: t.isoformat())
+        with self.db:
+            self.db.execute("update calendars set status = ? where id = ?", (text, calendar))
+
+    def delete_calendar(self, calendar: str) -> None:
+        """Forget a calendar: its events and what was hidden of it too."""
+        with self.db:
+            self.db.execute("delete from calendars where id = ?", (calendar,))
+            self.db.execute("delete from calendar_events where calendar = ?", (calendar,))
+            self.db.execute("delete from calendar_hidden where calendar = ?", (calendar,))
+
+    def save_calendar_events(self, calendar: str, events: list[CalendarEvent]) -> bool:
+        """A calendar's events as just read, in the place of the ones before. False when the calendar was removed in
+        the meantime."""
+        with self.db:
+            if self.db.execute("select 1 from calendars where id = ?", (calendar,)).fetchone() is None:
+                return False
+            self.db.execute("delete from calendar_events where calendar = ?", (calendar,))
+            self.db.executemany(
+                "insert or replace into calendar_events (calendar, uid, occurrence, start, end, title, all_day, free, "
+                "repeats) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (calendar, e.uid, e.occurrence, e.start, e.end, e.title, e.all_day, e.free, e.repeats)
+                    for e in events
+                ],
+            )
+        return True
+
+    def calendar_events(self, first: date | None = None, last: date | None = None) -> dict[str, list[CalendarEvent]]:
+        """The events by calendar, those from ``first`` to ``last`` (UTC dates, both included) when given."""
+        rows = self.db.execute(
+            "select calendar, uid, occurrence, start, end, title, all_day, free, repeats from calendar_events "
+            "where end >= ? and start < ? order by start, uid, occurrence",
+            (first.isoformat() if first else "", (last + timedelta(days=1)).isoformat() if last else "a"),
+        ).fetchall()
+        out: dict[str, list[CalendarEvent]] = {}
+        for r in rows:
+            out.setdefault(r[0], []).append(CalendarEvent(*r[1:6], bool(r[6]), bool(r[7]), bool(r[8])))
+        return out
+
+    def calendar_hides(self) -> list[Hide]:
+        rows = self.db.execute("select calendar, uid, occurrence, title, start, hidden_at from calendar_hidden")
+        return [Hide(*r[:5], datetime.fromisoformat(r[5])) for r in rows.fetchall()]
+
+    def save_hide(self, hide: Hide) -> None:
+        with self.db:
+            self.db.execute(
+                "insert or replace into calendar_hidden (calendar, uid, occurrence, title, start, hidden_at) "
+                "values (?, ?, ?, ?, ?, ?)",
+                (hide.calendar, hide.uid, hide.occurrence, hide.title, hide.start, hide.hidden_at.isoformat()),
+            )
+
+    def delete_hide(self, calendar: str, uid: str, occurrence: str) -> None:
+        with self.db:
+            self.db.execute(
+                "delete from calendar_hidden where calendar = ? and uid = ? and occurrence = ?",
+                (calendar, uid, occurrence),
             )
 
     # Draft weeks (`draft.py`): the athlete's moves, the week solved around them, and what that solve started from

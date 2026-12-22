@@ -1,0 +1,80 @@
+{# Settings → Connections → Your calendars: the athlete's own calendars by private link, and what their events mean
+   (docs/design/screens/settings.html, calendars-* states). #}
+{% from "settings/_calendar_meaning.html" import meaning_fields with context %}
+{% set cs = calendars %}
+{% if cs.saved %}<p class="notice good" role="status">{{ cs.saved }}</p>{% endif %}
+{% for c in cs.list %}
+<div class="card" id="cal-{{ c.id }}">
+  <div class="source">
+    <span class="sport-icon"><i class="i i-week" aria-hidden="true"></i></span>
+    <div class="source-body">
+      <div class="source-title">{{ c.name }}
+        {% if c.error %}<span class="badge badge-bad"><i class="i i-alert" aria-hidden="true"></i>Failing</span>{% else %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Connected</span>{% endif %}
+      </div>
+      {% if c.error %}<div class="error-detail">{{ c.error }} Its last events are kept.</div>{% endif %}
+      <p class="small">{{ c.read }}{% if c.last4 %} · link ends in <span class="code">{{ c.last4 }}</span>{% endif %}{% if c.failing_since %} · failing since {{ c.failing_since }}{% endif %}</p>
+      {% if c.left_out %}<p class="small muted">{{ c.left_out }}</p>{% endif %}
+      <p class="small">Its events are: <strong>{{ c.words }}</strong>{% for r in c.rules %}{% if r.contains %}<br>“{{ r.contains }}” in the name: {{ r.words }}{% endif %}{% endfor %}</p>
+      <details class="act-edit"{% if c.open %} open{% endif %}>
+        <summary><span class="btn btn-sm"><i class="i i-edit" aria-hidden="true"></i>Change what its events mean</span></summary>
+        <form method="post" action="/settings/calendars/{{ c.id }}" class="act-fields">
+          {% if c.problem %}<span class="error" role="alert"><i class="i i-alert" aria-hidden="true"></i>Not saved: {{ c.problem }}</span>{% endif %}
+          <label class="cal-name">Name <input name="cal_name" value="{{ c.name }}" maxlength="60" required></label>
+          {{ meaning_fields("cal", c.meaning, c.value, "Its events are") }}
+          <span class="strong">Exceptions, by name</span>
+          <span class="small muted">The first that matches counts. “hockey” matches “Hockey vs. Rovers”.</span>
+          {% for r in c.rules %}
+          <div class="cal-rule">
+            <label>Name has <input name="rule_{{ loop.index0 }}_contains" value="{{ r.contains }}" maxlength="80"{% if not r.contains %} placeholder="hockey"{% endif %}></label>
+            {{ meaning_fields("rule_" ~ loop.index0, r.meaning, r.value, "Then it is") }}
+          </div>
+          {% endfor %}
+          <span class="small muted">Empty the name to take an exception away. Save to add another.</span>
+          <label class="check"><input type="checkbox" name="cal_all_day"{% if c.all_day %} checked{% endif %}> Count all-day events too (they take the whole day)</label>
+          <label class="check"><input type="checkbox" name="cal_free"{% if c.free %} checked{% endif %}> Count events marked free too</label>
+          <div><button class="btn btn-sm btn-primary">Save</button></div>
+        </form>
+      </details>
+      <div class="cluster">
+        <form method="post" action="/settings/jobs/calendars/run"><button class="btn btn-sm"><i class="i i-refresh" aria-hidden="true"></i>{{ "Try now" if c.error else "Read now" }}</button></form>
+        <form method="post" action="/settings/calendars/{{ c.id }}/remove"><button class="btn btn-sm btn-quiet"><i class="i i-trash" aria-hidden="true"></i>Remove</button></form>
+      </div>
+      <p class="small muted">Remove forgets the link, its events and what you hid. Finished days stay as they were.</p>
+    </div>
+  </div>
+</div>
+{% endfor %}
+<div class="card" id="cal-new">
+  <div class="source">
+    <span class="sport-icon"><i class="i i-plus" aria-hidden="true"></i></span>
+    <div class="source-body">
+      <div class="source-title">{{ "Add another calendar" if cs.list else "Add a calendar" }}</div>
+      <p class="small muted">Work, a match, evenings out: the week is planned around them. The app reads the calendar every hour and never changes it.</p>
+      <form method="post" action="/settings/calendars/add" class="act-fields">
+        <div class="field">
+          <label for="cal-link">Private link</label>
+          <input class="input" id="cal-link" name="link" type="password" value="" autocomplete="off" spellcheck="false" required placeholder="https:// or webcal://"{% if not secret_ready %} disabled{% endif %}>
+          {% if not secret_ready %}<span class="error"><i class="i i-alert" aria-hidden="true"></i>{{ secret_error or "Set TRI_PLANNER_SECRET_KEY on the server to add one: the link is stored encrypted with it." }}</span>
+          {% elif cs.add_error %}<span class="error" role="alert"><i class="i i-alert" aria-hidden="true"></i>Not added: {{ cs.add_error }}</span>{% endif %}
+          <span class="hint">Anyone with this link can read your calendar, so it is kept encrypted and only its last 4 characters show.</span>
+        </div>
+        <label class="cal-name">Name <input name="cal_name" value="{{ cs.add_name }}" maxlength="60" required placeholder="Work"></label>
+        {{ meaning_fields("cal", cs.add_meaning, cs.add_value, "Its events are") }}
+        <span class="small muted">All-day events and events marked free are left out. You can change that, and add exceptions by event name, once it is added.</span>
+        <div><button class="btn btn-sm btn-primary"{% if not secret_ready %} disabled{% endif %}><i class="i i-plus" aria-hidden="true"></i>Add calendar</button></div>
+      </form>
+      <details class="cal-help">
+        <summary>Where to find the link</summary>
+        <ul class="small">
+          <li><strong>Google Calendar</strong> (on a computer): Settings, pick the calendar, Integrate calendar, then Secret address in iCal format.</li>
+          <li><strong>iCloud</strong>: share the calendar as a Public Calendar, then copy its link.</li>
+          <li><strong>Outlook</strong> (on the web): Settings, Calendar, Shared calendars, Publish a calendar, then copy the ICS link.</li>
+        </ul>
+        <p class="small muted">These services refresh the link's copy on their own schedule, so a change can take some hours to arrive.</p>
+      </details>
+    </div>
+  </div>
+</div>
+{% if cs.list %}
+<p class="small muted">While a calendar has one of your Other activities in a week, its times come from the calendar that week, and the usual times in Settings don't count.</p>
+{% endif %}

@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse
 
 from .. import (
     adaptation,
+    calendar_view,
     commute_view,
     decisions_view,
     form_refill,
@@ -86,6 +87,8 @@ WEEK_NOTICES = {
     "undone": "That was already undone, in another tab or window.",
     "decided": "That was already decided, or the week changed since: the week below is up to date.",
     "reset": "Nothing of yours is left to reset this week: it is already the app's own plan.",
+    "hidden": "Hidden: the week is planned without it. Undo is under Changes the app made.",
+    "shown": "Shown again: the week is planned around it.",
     "rearranged": "Nothing is kept in place this week any more: the planner already arranges all of it.",
 }
 
@@ -133,6 +136,7 @@ def render_week(site: Site, request: Request, monday: date, params, rejected: We
         windows, schedule, actuals.unplanned, site.today() - monday, legs, away_days, usual_window_names(settings)
     )
     by_hour = hour_grid(site, settings, edits, windows, schedule, actuals, first_open)
+    open_now = (first_open, opens_at(site, settings, week))
     editing = params.get("edit")
     editor = None
     if editing is not None and editing.isdigit() and first_open <= int(editing) <= 6:
@@ -193,6 +197,12 @@ def render_week(site: Site, request: Request, monday: date, params, rejected: We
             # Week ⋯ → Reset this week…, and its confirmation (?confirm=reset): what it clears.
             "can_reset": (can_reset := resettable(site.store, week, site.today(), site.now())),
             "resetting": reset_confirmation(site, week) if can_reset and params.get("confirm") == "reset" else None,
+            # The athlete's own calendars: the events that can be hidden, the hidden ones, and what changed.
+            "hideable": (hideable := {} if is_past(week, site.today()) else calendar_view.hideable(edits, *open_now)),
+            "hidden_events": calendar_view.hidden_rows(edits, *open_now),
+            "calendar_rows": calendar_view.change_rows(edits, *open_now),
+            "calendar_events": calendar_view.event_rows(edits, hideable),
+            "folded_events": lambda start, end: calendar_view.outside(schedule, start, end),
             "window_changes": window_changes(settings, monday, edits, schedule),
             "editor": editor,
             "changed_days": set(edits.windows) - away_days,
@@ -465,6 +475,22 @@ def draft_page(site: Site, settings, week, schedule, edits, windows, actuals, pa
             out["acting"]["link"] = f"{base}?link=1&from=week#link"
             if actuals.session(p).linked:
                 out["acting"]["unlink"] = f"{base}/unlink"
+    elif acting and acting.startswith("c:") and found is None:
+        # An event from the athlete's calendar: Hide, here only (`calendar_sync.hide`).
+        event = calendar_view.hideable(edits, first_open, opens).get(acting[2:])
+        if event is not None:
+            i = event["item"]
+            out["acting"] = {
+                "key": acting,
+                "name": i.title,
+                "day": i.weekday,
+                "sport": "other",
+                "icon": "other" if i.activity else "blocked",
+                "hard": i.hard,
+                "line": f"{i.when} · from {i.source}",
+                "href": None,
+                "hide": event,
+            }
     key = params.get("move")
     if key in things:
         out["moving"] = move_panel(

@@ -267,6 +267,23 @@ def _week_menu(page) -> None:
     page.click(".week-more > summary")
 
 
+def _calendar_event(page) -> None:
+    """An event of the athlete's calendar with its menu open: the "…" on the grid, the sheet on a phone."""
+    if page.viewport_size["width"] < 900:
+        page.locator(".phone-only a[href*='act=c%3A'], .phone-only a[href*='act=c:']").first.click()
+        page.locator(".sheet").wait_for()
+    else:
+        page.evaluate("document.querySelector('.tg .busy.has-menu .card-more').open = true")
+
+
+def _open_hidden(page) -> None:
+    page.evaluate("document.querySelectorAll('.hidden-events').forEach((d) => (d.open = true))")
+
+
+def _change_calendar(page) -> None:
+    page.evaluate("document.querySelector('#cal-personal details.act-edit').open = true")
+
+
 W13 = "/week/2027-02-22"
 W14 = "2027-03-01"
 STATES = [
@@ -367,6 +384,11 @@ STATES = [
     State("settings", "runs-after-dark", "after-dark", "/settings/location"),
     State("navigation", "settings-index", "base", "/settings"),
     State("navigation", "settings-page", "base", "/settings/routine"),
+    State("calendars", "week", "example-calendars", W13),
+    State("calendars", "hide", "example-calendars", W13, _calendar_event),
+    State("calendars", "hidden", "example-calendar-hidden", W13, _open_hidden),
+    State("calendars", "add", "base", "/settings/connections/calendars"),
+    State("calendars", "connected", "example-calendar-hidden", "/settings/connections/calendars", _change_calendar),
     State("navigation", "settings-connections", "base", "/settings/connections"),
     State("navigation", "settings-app", "base", "/settings/app"),
     State("navigation", "tab-order", "base", "/today"),

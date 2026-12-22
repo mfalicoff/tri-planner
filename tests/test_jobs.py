@@ -222,6 +222,7 @@ def test_the_default_app_syncs_garmin_and_the_forecast_replans_in_the_evening_an
     assert [(j["name"], j["every_seconds"], j["at"]) for j in jobs] == [
         ("garmin", 3600, None),
         ("forecast", 3 * 3600, None),
+        ("calendars", 3600, None),
         ("replan", None, "18:00"),
         ("send-workouts", None, "06:00"),
     ]

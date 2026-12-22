@@ -38,6 +38,8 @@ from ortools.sat.python import cp_model
 
 from tri_planner import (
     calendar_feed,
+    calendar_sync,
+    calendars,
     garmin,
     health_import,
     macrofactor,
@@ -233,6 +235,11 @@ SCENARIOS: dict[str, Scenario] = {
     "example-swim-moved": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
     # The example week at 9:10: Monday's technique swim rowed instead at 12:15 and the long run ridden on the trainer
     # at 7:05, nothing planned at those times (Week, link); then each linked to its session (Week, linked).
+    # The example week with two of the athlete's calendars added this morning: a busy Thursday evening and Saturday
+    # morning, Tuesday's hockey from the team's calendar and dinner on Friday (Your calendars, week and hide). Then
+    # Friday's dinner hidden, and the team's calendar failing since (hidden, connected).
+    "example-calendars": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
+    "example-calendar-hidden": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
     "example-link": Scenario(_at(date(2027, 2, 23), 9, 10), example=True),
     "example-linked": Scenario(_at(date(2027, 2, 23), 9, 10), example=True),
     # Monday, March 8 with the example weeks: week 15 solved with two hockey tournaments and an away weekend.
@@ -2074,6 +2081,9 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
             service.save_and_replan(
                 store, store.settings(), store.settings().model_copy(update={"commute": COMMUTE}), today, now
             )
+    if variant in ("example-calendars", "example-calendar-hidden"):
+        with _one_worker(EXAMPLE_SEED):
+            _own_calendars(store, today, now, variant)
     store.close()
     if variant in EXAMPLE_CHANGES:
         with _one_worker(CHANGE_SEEDS.get(variant, EXAMPLE_SEED)), _the_app(path) as client:
@@ -2092,6 +2102,54 @@ def _calendar(store: Store, today: date) -> None:
     store.save_secret(calendar_feed.SECRET, box.encrypt(CALENDAR_TOKEN), CALENDAR_TOKEN[-4:], None)
     fetched = {"at": _local(today, 6, 58).isoformat(), "count": 112, "first": "2027-02-08", "last": "2027-06-13"}
     store.set_state(calendar_feed.FETCHED_STATE, json.dumps(fetched))
+
+
+def _ics(*events: tuple[str, date, str, str, str, bool]) -> bytes:
+    """A made-up calendar file: each event's UID, day, start, end, title, and whether it repeats every week."""
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Design scenario//EN"]
+    for uid, day, start, end, title, weekly in events:
+        a, b = (datetime.combine(day, parse_clock(t), TZ).astimezone(UTC) for t in (start, end))
+        lines += ["BEGIN:VEVENT", f"UID:{uid}", "DTSTAMP:20270101T000000Z", f"DTSTART:{a:%Y%m%dT%H%M%SZ}"]
+        lines += [f"DTEND:{b:%Y%m%dT%H%M%SZ}", f"SUMMARY:{title}", *(["RRULE:FREQ=WEEKLY"] if weekly else [])]
+        lines.append("END:VEVENT")
+    return "\r\n".join([*lines, "END:VCALENDAR", ""]).encode()
+
+
+def _own_calendars(store: Store, today: date, now: datetime, variant: str) -> None:
+    """The athlete's own calendars, added this morning by invented links, and read without a network."""
+    box = secret_box_from_env()
+    tuesday, friday, saturday = (WEEK_13 + timedelta(days=d) for d in (1, 4, 5))
+    files = {
+        "https://calendar.example/personal/k3Vd": _ics(
+            ("review", WEEK_13 + timedelta(days=2), "17:00", "19:00", "Quarterly review", False),
+            ("dinner", friday, "18:30", "21:00", "Dinner with friends", False),
+            ("market", saturday, "8:00", "10:00", "Farmers market", True),
+        ),
+        "https://calendar.example/team/p8Wn": _ics(("game", tuesday, "19:45", "21:15", "Hockey vs. Rovers", True)),
+    }
+    sources = [
+        calendars.CalendarSource(
+            id="personal",
+            name="Personal",
+            rules=[calendars.NameRule(contains="lunch", what="ignored")],
+        ),
+        calendars.CalendarSource(
+            id="team", name="Team", meaning=calendars.Meaning(what="activity", same="hockey-game")
+        ),
+    ]
+    for source, link in zip(sources, files, strict=True):
+        calendar_sync.add(store, box, source, link, today, now, files.__getitem__)
+    calendar_sync.replan(store, today, now, lead="You added Personal and Team to your calendars.")
+    _job(store, calendar_sync.JOB, now.replace(minute=15))
+    if variant == "example-calendar-hidden":
+        week = next(w for w in season(store.settings()) if w.start == WEEK_13)
+        dinner = next(i for i in store.edits(WEEK_13).calendar if i.title == "Dinner with friends")
+        calendar_sync.hide(store, week, dinner.key, False, today, now)
+        failing = store.calendar_status("team")
+        store.save_calendar_status(
+            "team",
+            replace(failing, error="The link no longer works. Copy a new one from the calendar.", failing_since=now),
+        )
 
 
 def _draft(store: Store, today: date, variant: str) -> None:

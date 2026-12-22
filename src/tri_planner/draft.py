@@ -121,8 +121,9 @@ def session_key(p: Placement) -> str:
 
 
 def occurrence_of(settings: Settings, edits: WeekEdits, event: FixedEvent) -> Occurrence | None:
-    """The week's other activity a fixed event comes from (None for blocked time and the race)."""
-    if event.kind is not FixedKind.ACTIVITY:
+    """The week's other activity a fixed event comes from (None for blocked time, the race, and an event from the
+    athlete's calendar, which moves only there)."""
+    if event.kind is not FixedKind.ACTIVITY or event.calendar:
         return None
     for o in occurrences_for(settings, edits):
         a = settings.activity(o.activity)
@@ -905,6 +906,7 @@ def basis(store: Store, week: Week, today: date) -> str:
         [
             _schedule_to_json(schedule) if schedule else "",
             store.edits(week.start).model_dump_json(),
+            *(i.model_dump_json() for i in store.edits(week.start).calendar),
             store.settings().model_dump_json(),
             today.isoformat(),
         ]

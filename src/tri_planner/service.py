@@ -336,12 +336,16 @@ def solve_week(
     now: datetime | None = None,
     previous: dict[str, tuple[int, str]] | None = None,
     afresh: bool = False,
+    steady: bool = False,
 ) -> Schedule:
-    """Solve the week with the latest forecast and store it. With ``open_through``, only sessions up to that day
+    """Solve the week with the latest forecast and store it. ``steady`` moves as little as possible (`plan`).
+    With ``open_through``, only sessions up to that day
     may move. With ``now``, nothing new goes in the part of today that is over (`planner.plan_week`). ``previous``
     overrides where the week is kept stable around, and ``afresh`` keeps it around nothing (`planner.plan_week`)."""
     with _solving:
-        schedule = plan(store, week, today, open_through=open_through, now=now, previous=previous, afresh=afresh)
+        schedule = plan(
+            store, week, today, open_through=open_through, now=now, previous=previous, afresh=afresh, steady=steady
+        )
         store.save_schedule(schedule)
     return schedule
 
@@ -350,6 +354,11 @@ def solve_week(
 # (`after_settings_change`) and a week edit or sync re-solving the same week never overwrite each other with a solve
 # made from older edits. Each solve reads the settings and edits as they are when it starts.
 _solving = threading.RLock()
+
+
+# What moving a session costs in a steady re-plan: above the small preferences (indoors, a third session, strength on
+# an easy day), below tired legs and a hard session on a hard activity's day, which a new event can bring.
+STEADY = 5
 
 
 def plan(
@@ -366,11 +375,17 @@ def plan(
     stay: bool = False,
     previous: dict[str, tuple[int, str]] | None = None,
     afresh: bool = False,
+    steady: bool = False,
 ) -> Schedule:
     """The week solved from its stored state, without storing it. A draft week passes its own ``edits`` and the
     sessions the athlete put somewhere (``pinned``). ``now`` closes the part of today that is over. ``movable`` and
-    ``stay`` are the evening re-plan's (`weather_replan`), with the solve it starts from as ``last_solve``."""
+    ``stay`` are the evening re-plan's (`weather_replan`), with the solve it starts from as ``last_solve``.
+    ``steady`` moves a session
+    only when a rule needs it or it saves more than `STEADY`: a change in the athlete's calendar (`calendar_sync`)."""
     settings = store.settings()
+    if steady:
+        penalties_ = settings.penalties.model_copy(update={"moved": max(settings.penalties.moved, STEADY)})
+        settings = settings.model_copy(update={"penalties": penalties_})
     last_solve = last_solve or store.schedule(week.start)
     weather = hour_weather(settings, current_forecast(store, settings, now), week.start, today)
     return plan_week(

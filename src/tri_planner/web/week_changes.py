@@ -11,6 +11,7 @@ from ..planner import (
     Away,
     WeekEdits,
     describe_windows,
+    entered_by_hand,
     occurrences_for,
     usual_occurrences,
 )
@@ -112,6 +113,7 @@ def activity_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
     """The week's other activities and blocked time, as the week page lists them."""
     usual = usual_occurrences(settings)
     current = occurrences_for(settings, edits)
+    counted = entered_by_hand(settings, edits)
     rows: list[dict] = []
     for index, o in enumerate(current):
         a = settings.activity(o.activity)
@@ -121,6 +123,8 @@ def activity_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
         meta.append(a.intensity.value)
         if added:
             meta.append("added this week")
+        if o not in counted:
+            meta = [meta[0], "your calendar has it, so this one doesn't count"]
         rows.append({"kind": "activity", "name": a.name, "meta": " · ".join(meta), "index": index, "o": o})
     for u in usual:
         if not any(u.same_time(o) for o in current):

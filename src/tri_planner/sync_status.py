@@ -11,6 +11,7 @@ from .store import JobRun
 JOB_LABELS = {
     "garmin": "Garmin sync",
     "send-workouts": "Send workouts",
+    "calendars": "Your calendars",
     "forecast": "Forecast",
     "replan": "Evening re-plan",
 }
