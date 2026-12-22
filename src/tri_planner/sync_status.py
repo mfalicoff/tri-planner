@@ -70,6 +70,8 @@ def job_rows(runner: JobRunner, now: datetime, tz: tzinfo) -> list[JobRow]:
     # In the order Settings lists them (JOB_LABELS), then any other job.
     order = list(JOB_LABELS)
     for name in sorted(runner.jobs, key=lambda n: order.index(n) if n in order else len(order)):
+        if not runner.jobs[name].listed:
+            continue
         last = runner.store.job_run(name)
         stopped = not runner.jobs[name].on()
         rows.append(

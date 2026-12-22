@@ -94,6 +94,19 @@ create index if not exists activity_links_session on activity_links (monday, ses
 create trigger if not exists activity_links_gone after delete on activities begin
     delete from activity_links where source = old.source and source_id = old.source_id;
 end;
+-- How a synced activity felt: the athlete's effort out of 10 and a short note (`feel.py`). Kept by activity, so it
+-- stays through syncs and re-plans, moves with the activity when it is linked to another session, and goes with it.
+create table if not exists activity_feels (
+    source text not null,
+    source_id text not null,
+    effort integer,
+    note text,
+    saved_at text not null,
+    primary key (source, source_id)
+);
+create trigger if not exists activity_feels_gone after delete on activities begin
+    delete from activity_feels where source = old.source and source_id = old.source_id;
+end;
 -- The weather of the hours each outdoor activity was done in (`session_weather.py`): kept once, gone with its activity.
 create table if not exists activity_weather (
     source text not null,
@@ -152,6 +165,8 @@ MIGRATIONS = [
     ("health_days", "sleep_rem_seconds", "integer"),
     ("health_days", "sleep_awake_seconds", "integer"),
     ("activities", "utc_offset_min", "integer"),
+    ("session_logs", "note", "text"),
+    ("session_logs", "effort_picked", "integer"),
 ]
 
 HEALTH_FIELDS = (
@@ -209,8 +224,9 @@ class SavedSecret:
 
 @dataclass(frozen=True)
 class SessionLog:
-    """A planned session the athlete logged by hand: done (its minutes and an effort out of 10) or skipped. ``start`` is
-    the session's planned start, with its time zone; ``sport`` is the session's (swim, bike, run, brick, strength)."""
+    """A planned session the athlete logged by hand: done (its minutes, an effort out of 10 and an optional short note)
+    or skipped. ``start`` is the session's planned start, with its time zone; ``sport`` is the session's (swim, bike,
+    run, brick, strength)."""
 
     monday: date
     session_id: str
@@ -221,10 +237,33 @@ class SessionLog:
     minutes: int
     effort: int | None
     logged_at: datetime
+    note: str | None = None  # the athlete's private words: never logged, nor sent to an outside service
+    # Whether the athlete picked the effort, or it is the plan's own ("Done as planned", a form's effort left as it
+    # was filled in), which gives way to the watch's once an activity replaces the log (`feel.feels`).
+    picked: bool = True
 
     @property
     def done(self) -> bool:
         return self.status == "done"
+
+
+@dataclass(frozen=True)
+class Feel:
+    """How a done session felt: the athlete's effort out of 10 and a short private note, either of them optional.
+    ``watch`` is the effort they gave on the watch, which is ``effort`` too until they type another (`feel.feels`);
+    ``planned``: the effort is the plan's, from a log where they picked none."""
+
+    effort: int | None = None
+    note: str | None = None
+    watch: int | None = None
+    planned: bool = False
+
+    @property
+    def from_watch(self) -> bool:
+        return self.watch is not None and self.effort == self.watch
+
+    def __bool__(self) -> bool:
+        return self.effort is not None or bool(self.note)
 
 
 @dataclass(frozen=True)
@@ -387,6 +426,24 @@ class Store:
         self._migrate_windows()
         self._fill_offsets()
         self._clean_keeps()
+        self._fill_picked()
+
+    def _fill_picked(self) -> None:
+        """Logs saved before they kept whether the athlete picked the effort: one equal to its session's planned effort
+        wasn't picked, as far as can be told. Any other was, and so is one whose session left its week."""
+        from .load import PLANNED_EFFORT  # load reads the store
+
+        rows = self.db.execute(
+            "select l.monday, l.session_id, l.effort, (select json_extract(p.value, '$.session.intensity') "
+            "from schedules s, json_each(s.json, '$.placements') p where s.week_start = l.monday "
+            "and json_extract(p.value, '$.session.id') = l.session_id) from session_logs l "
+            "where l.effort_picked is null"
+        ).fetchall()
+        with self.db:
+            self.db.executemany(
+                "update session_logs set effort_picked = ? where monday = ? and session_id = ?",
+                [(effort != PLANNED_EFFORT.get(intensity, 0), monday, sid) for monday, sid, effort, intensity in rows],
+            )
 
     def _clean_keeps(self) -> None:
         """Keeps saved before #175, when an Undo of a draft kept every session it had moved, come off once: only the
@@ -777,7 +834,7 @@ class Store:
         with self.db:
             self.db.execute(
                 "insert or replace into session_logs (monday, session_id, sport, name, start, status, minutes, effort, "
-                "logged_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "logged_at, note, effort_picked) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     log.monday.isoformat(),
                     log.session_id,
@@ -788,6 +845,8 @@ class Store:
                     log.minutes,
                     log.effort,
                     log.logged_at.isoformat(),
+                    log.note,
+                    log.picked,
                 ),
             )
 
@@ -799,7 +858,10 @@ class Store:
 
     def logs(self, monday: date | None = None) -> list[SessionLog]:
         """Every logged session, or one week's, in start order."""
-        sql = "select monday, session_id, sport, name, start, status, minutes, effort, logged_at from session_logs"
+        sql = (
+            "select monday, session_id, sport, name, start, status, minutes, effort, logged_at, note, effort_picked "
+            "from session_logs"
+        )
         where, args = (" where monday = ?", (monday.isoformat(),)) if monday else ("", ())
         rows = self.db.execute(sql + where + " order by start", args)
         return [
@@ -813,7 +875,39 @@ class Store:
                 r[6],
                 r[7],
                 datetime.fromisoformat(r[8]),
+                r[9],
+                bool(r[10]),
             )
+            for r in rows
+        ]
+
+    # How synced activities felt (`feel.py`)
+
+    def save_feel(self, source: str, source_id: str, feel: Feel, *, now: datetime) -> None:
+        """Save what the athlete typed about an activity, in place of what was saved. An empty one is kept too: they
+        cleared it, so nothing carried over from a log shows in its place (`feel.feels`)."""
+        with self.db:
+            self.db.execute(
+                "insert or replace into activity_feels (source, source_id, effort, note, saved_at) "
+                "values (?, ?, ?, ?, ?)",
+                (source, source_id, feel.effort, feel.note, now.isoformat()),
+            )
+
+    def feels(self, first: date, last: date) -> list[tuple[Activity, Feel | None, int | None]]:
+        """The activities from ``first`` to ``last`` (UTC dates, both included) with how they felt, in start order:
+        what the athlete typed (None: nothing) and the effort they gave on the watch, once its file was read
+        (`load.read_fits`)."""
+        rows = self.db.execute(
+            "select a.source, a.source_id, a.sport, a.type_key, a.name, a.start, a.duration_s, a.distance_m, a.avg_hr, "
+            "a.max_hr, a.avg_power, a.max_power, a.calories, a.utc_offset_min, f.saved_at, f.effort, f.note, "
+            "json_extract(s.json, '$.effort') as watch from activities a "
+            "left join activity_feels f on f.source = a.source and f.source_id = a.source_id "
+            "left join fit_summaries s on s.source = a.source and s.source_id = a.source_id "
+            "where a.start >= ? and a.start < ? and (f.saved_at is not null or watch is not null) order by a.start",
+            (first.isoformat(), (last + timedelta(days=1)).isoformat()),
+        )
+        return [
+            (Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:14]), Feel(*r[15:17]) if r[14] else None, r[17])
             for r in rows
         ]
 
@@ -884,6 +978,18 @@ class Store:
             "select json from fit_summaries where source = ? and source_id = ?", (source, source_id)
         ).fetchone()
         return json.loads(row[0]) if row else None
+
+    def unread_fits(self, limit: int = 1) -> list[Activity]:
+        """Activities whose FIT file is still to be read for the effort given on the watch, the latest first: no
+        summary kept, or one kept before it was read."""
+        rows = self.db.execute(
+            "select a.source, a.source_id, a.sport, a.type_key, a.name, a.start, a.duration_s, a.distance_m, a.avg_hr, "
+            "a.max_hr, a.avg_power, a.max_power, a.calories, a.utc_offset_min from activities a "
+            "left join fit_summaries s on s.source = a.source and s.source_id = a.source_id "
+            "where a.fit is not null and json_type(s.json, '$.effort') is null order by a.start desc limit ?",
+            (limit,),
+        )
+        return [Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows]
 
     def save_fit_summary(self, source: str, source_id: str, summary: dict) -> None:
         with self.db:

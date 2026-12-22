@@ -16,7 +16,7 @@
         {% if kind == "reset" %}
         <p class="small">This deletes your plan, settings, password and keys, and {{ counts }} from this instance. The setup then starts again. Garmin and Apple Health keep their own copies.</p>
         {% else %}
-        <p class="small">This deletes {{ counts }} from this instance. Your plan, settings and the weeks already done stay. Garmin and Apple Health keep their own copies.</p>
+        <p class="small">This deletes {{ counts }} from this instance. {% if feels %}The efforts and notes you added to those activities go too. {% endif %}Your plan, settings and the weeks already done stay. Garmin and Apple Health keep their own copies.</p>
         {% endif %}
         <p class="small">It can't be undone. Download everything first if you want a copy.</p>
         <div class="field"><label for="confirm-type">Type <strong>{{ word }}</strong> to confirm</label>

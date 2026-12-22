@@ -148,7 +148,7 @@ def test_fit_summary_is_read_once_and_again_for_a_new_file(tmp_path):
     assert load.fit_summary(store, ride).normalized_power == pytest.approx(300)
     store.save_activity(activity("bike", source_id="2"), b"garbage")
     assert load.fit_summary(store, activity("bike", source_id="2")) is None
-    assert store.fit_summary("garmin", "2") == {}
+    assert store.fit_summary("garmin", "2") == load.UNREADABLE
 
 
 # Scoring activities

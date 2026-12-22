@@ -2,8 +2,9 @@
    opened from the session it counts for. #}
 {% extends "base.html" %}
 {% from "_workout_stats.html" import workout_stats %}
+{% from "_feel.html" import feel_card %}
 {% set tab = "week" %}
-{% block styles %}<link rel="stylesheet" href="/static/today.css"><link rel="stylesheet" href="/static/workout.css"><script src="/static/workout.js" defer></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/today.css"><link rel="stylesheet" href="/static/workout.css"><script src="/static/workout.js" defer></script>{% if feel %}<script src="/static/log.js" defer></script>{% endif %}{% endblock %}
 {% block title %}{{ name }} · Tri Planner{% endblock %}
 {% block head %}<a class="back" href="{{ back.href }}"><i class="i i-chevron-left" aria-hidden="true"></i>{{ back.label }}</a>{% endblock %}
 {% block content %}
@@ -18,6 +19,7 @@
 <div class="stack workout-page">
   {% if session %}<p class="small">Counts for <a href="{{ session.href }}">{{ session.name }}</a>.</p>{% endif %}
   {{ workout_stats(stats) }}
+  {% if feel %}{{ feel_card(feel, open=feel_open or not feel.said, error=error) }}{% endif %}
   {% if link %}<div class="cluster"><a class="btn btn-sm" href="{{ link }}"><i class="i i-link" aria-hidden="true"></i>Link to a planned session…</a></div>{% endif %}
 </div>
 {% endblock %}

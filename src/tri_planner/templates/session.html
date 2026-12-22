@@ -4,6 +4,7 @@
 {% import "_session_parts.html" as parts with context %}
 {% import "_log_form.html" as logging with context %}
 {% from "_workout_stats.html" import workout_stats %}
+{% from "_feel.html" import feel_card %}
 {% set tab = "week" %}
 {% set c = card %}
 {% block styles %}<link rel="stylesheet" href="/static/today.css">{% if stats %}<link rel="stylesheet" href="/static/workout.css"><script src="/static/workout.js" defer></script>{% endif %}<script src="/static/log.js" defer></script>{% endblock %}
@@ -230,6 +231,7 @@
       {% endif %}
     </section>
     {% endif %}
+    {% if feel and not log_form %}{{ feel_card(feel, open=feel_open or not feel.said, error=log_error) }}{% endif %}
     {% if commute and not c.result.status %}
     <section class="card" aria-labelledby="where-h">
       <div class="card-head"><h3 id="where-h">When and where</h3></div>

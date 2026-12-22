@@ -20,6 +20,7 @@ from ..races import (
     RIDER_KG,
     LegEstimate,
     RaceType,
+    detrained,
     estimate,
     format_goal,
     format_km,
@@ -65,7 +66,7 @@ def leg_targets(race: RaceType, settings: Settings, weeks: list[Week], today: da
 
     Without a goal, the race estimate. With one, the same times as the race-pace targets (`races.LegGoal`): the goal's
     share, the estimate when the thresholds are already faster, and never faster than they can reach."""
-    legs = estimate(race, settings).legs
+    legs = estimate(race, detrained(settings, today)).legs
     check = goal_check(race, settings, weeks, today)
     if check is None:
         return legs
