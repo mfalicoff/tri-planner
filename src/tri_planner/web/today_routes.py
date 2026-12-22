@@ -1,0 +1,205 @@
+"""Today (the home page) and a session's details: logging it by hand, linking it to an activity, another version."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+
+from .. import (
+    links,
+    send_workouts,
+)
+from .. import today as today_page
+from ..planner import (
+    first_minute,
+)
+from ..scheduler import (
+    clock,
+)
+from ..service import (
+    adapt_after_log,
+    after_week_edit,
+    athlete_zone,
+    week_schedule,
+)
+from ..store import Activity, SessionLog
+from .site import Site, to_week
+
+
+def install(app: FastAPI, site: Site) -> None:
+    @app.get("/")
+    def home() -> RedirectResponse:
+        if redirect := site.to_setup():
+            return redirect
+        return RedirectResponse("/today", status_code=303)
+
+    @app.get("/today", response_class=HTMLResponse)
+    def today_view(request: Request, log: str | None = None, error: str | None = None):
+        """Today. ``log`` opens a session's "Done, but different" form; ``error`` names its field that was refused."""
+        if redirect := site.to_setup():
+            return redirect
+        view = today_page.today_view(site.store, site.today(), site.now(), open_log=log)
+        return site.templates.TemplateResponse(request, "today.html", {**view, "log_error": error})
+
+    @app.post("/today/sources-hint/dismiss")
+    def dismiss_sources_hint():
+        """ "Not now" on Today's "Your plan is ready" banner: it stays hidden."""
+        site.store.set_state(today_page.SOURCES_HINT_DISMISSED, site.today().isoformat())
+        return RedirectResponse("/today", status_code=303)
+
+    @app.get("/session/{monday}/{session_id}", response_class=HTMLResponse)
+    def session_page(
+        request: Request,
+        monday: date,
+        session_id: str,
+        back: str | None = Query(None, alias="from"),
+        change: bool = False,
+        error: str | None = None,
+        link: bool = False,
+    ):
+        if redirect := site.to_setup():
+            return redirect
+        view = today_page.session_view(
+            site.store, site.today(), monday, session_id, site.now(), edit_log=change, link_open=link
+        )
+        if view is None:
+            raise HTTPException(404, "That session is not in the plan.")
+        c = view["card"]
+        watch = send_workouts.session_card(
+            site.store, monday, c.placement, site.today(), site.now(), c.result.status is not None
+        )
+        context = {**view, "back": back, "watch": watch, "log_error": error}
+        return site.templates.TemplateResponse(request, "session.html", context)
+
+    def log_back(back: str, monday: date, session_id: str) -> str:
+        """Where a log goes back to: Today, or the session's own page (with its "from")."""
+        page = f"/session/{monday.isoformat()}/{session_id}"
+        if back == "today":
+            return "/today"
+        return back if back in (page, f"{page}?from=today") else page
+
+    @app.post("/session/{monday}/{session_id}/log")
+    async def log_session(request: Request, monday: date, session_id: str):
+        """Log a session by hand: done as planned, done with its minutes and effort, or skipped. It counts like a
+        synced activity, and the rules that change the plan run again (a skipped key session is made up)."""
+        form = await request.form()
+        back = log_back(str(form.get("back") or ""), monday, session_id)
+        now = site.now()
+        view = today_page.session_view(site.store, site.today(), monday, session_id, now)
+        if view is None:
+            raise HTTPException(404, "That session is not in the plan.")
+        c = view["card"]
+        settings = site.store.settings()
+        if not today_page.can_log(
+            c, site.today(), today_page.minute_now(settings, site.today(), now, athlete_zone(site.store, now))
+        ):
+            raise HTTPException(409, "That session can't be logged: it isn't over, or it was synced.")
+        how = str(form.get("how") or "")
+        minutes, effort = c.minutes, c.planned_effort
+        if how == "done":
+
+            def refused(field: str) -> RedirectResponse:
+                if back == "/today":
+                    return RedirectResponse(f"/today?log={session_id}&error={field}#log-{session_id}", status_code=303)
+                joiner = "&" if "?" in back else "?"
+                return RedirectResponse(f"{back}{joiner}change=1&error={field}#log", status_code=303)
+
+            text = str(form.get("minutes") or "").strip()
+            if not text.isdigit() or not 1 <= int(text) <= 720:
+                return refused("minutes")
+            minutes = int(text)
+            chosen = str(form.get("effort") or "").strip()
+            if not chosen.isdigit() or not 1 <= int(chosen) <= 10:
+                return refused("effort")
+            effort = int(chosen)
+        elif how not in ("planned", "skipped"):
+            raise HTTPException(400, "Say whether the session was done or skipped.")
+        p = c.placement
+        start = datetime.combine(c.day, clock(first_minute(p)), tzinfo=settings.zone())
+        site.store.save_log(
+            SessionLog(
+                monday,
+                session_id,
+                p.session.sport.value,
+                p.session.name,
+                start,
+                "skipped" if how == "skipped" else "done",
+                0 if how == "skipped" else minutes,
+                None if how == "skipped" else effort,
+                now,
+            )
+        )
+        adapt_after_log(site.store, site.today(), now)
+        return RedirectResponse(back, status_code=303)
+
+    @app.post("/session/{monday}/{session_id}/log/remove")
+    async def remove_log(request: Request, monday: date, session_id: str):
+        """Remove a log by hand (Undo on Today's "You skipped" banner, Remove log on the session's page)."""
+        form = await request.form()
+        site.store.delete_log(monday, session_id)
+        return RedirectResponse(log_back(str(form.get("back") or ""), monday, session_id), status_code=303)
+
+    def linked_activity(value: str, monday: date) -> Activity:
+        """The activity a link form names, done in the week of ``monday``."""
+        key = links.parse_key(value)
+        activity = site.store.activity(*key) if key else None
+        if activity is None or not links.in_week(activity, monday, site.store.settings().zone()):
+            raise HTTPException(400, "Pick an activity done this week.")
+        return activity
+
+    def link_to(monday: date, session_id: str, activity: Activity) -> None:
+        week = site.plan_week_of(monday)
+        schedule = week_schedule(site.store, week, site.today(), site.now())
+        try:
+            links.link(site.store, schedule, session_id, activity, site.now())
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+        # The rules that change the plan run again: a linked key session is no longer made up.
+        adapt_after_log(site.store, site.today(), site.now())
+
+    @app.post("/session/{monday}/{session_id}/link")
+    async def link_activity(request: Request, monday: date, session_id: str):
+        """Link an activity…: the session counts as done with the activity picked, whatever automatic matching
+        would give it (`links`)."""
+        form = await request.form()
+        back = log_back(str(form.get("back") or ""), monday, session_id)
+        link_to(monday, session_id, linked_activity(str(form.get("activity") or ""), monday))
+        return RedirectResponse(back, status_code=303)
+
+    @app.post("/session/{monday}/{session_id}/unlink")
+    async def unlink_activity(request: Request, monday: date, session_id: str):
+        """Unlink: automatic matching takes the session and its activities again."""
+        form = await request.form()
+        back = str(form.get("back") or "")
+        site.store.unlink_session(monday, session_id)
+        adapt_after_log(site.store, site.today(), site.now())
+        if back == "week":
+            return to_week(monday)
+        return RedirectResponse(log_back(back, monday, session_id), status_code=303)
+
+    @app.post("/week/{monday}/link")
+    async def link_from_week(request: Request, monday: date):
+        """Link to a planned session…: an activity that wasn't planned counts for the session picked."""
+        form = await request.form()
+        session_id = str(form.get("session") or "")
+        link_to(monday, session_id, linked_activity(str(form.get("activity") or ""), monday))
+        if form.get("back") == "today":
+            return RedirectResponse("/today", status_code=303)
+        return to_week(monday)
+
+    @app.post("/session/{monday}/{session_id}/version")
+    def another_version(monday: date, session_id: str, back: str | None = Query(None, alias="from")):
+        """Try another version: the session's next workout version, kept as a week edit; the re-solve that follows
+        updates the watch."""
+        view = today_page.session_view(site.store, site.today(), monday, session_id, site.now())
+        if view is None or view["versions"] is None:
+            raise HTTPException(404, "That session has no other version.")
+        session = view["card"].placement.session
+        edits = site.store.edits(monday)
+        edits.variants[session.id] = (session.variant + 1) % view["versions"][1]
+        site.store.save_edits(monday, edits)
+        after_week_edit(site.store, view["week"], site.today(), site.now())
+        query = "?from=today" if back == "today" else ""
+        return RedirectResponse(f"/session/{monday.isoformat()}/{session_id}{query}", status_code=303)

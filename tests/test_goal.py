@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from fitfile import fit_file
 from signin import sign_in
 
-from tri_planner.app import create_app, goal_trend, race_estimate, thresholds_from_form
+from tri_planner.app import create_app
 from tri_planner.plan import Sport, season
 from tri_planner.races import (
     FULL,
@@ -42,6 +42,8 @@ from tri_planner.threshold_tests import (
     run_threshold_from,
 )
 from tri_planner.watch_workouts import Kind, Repeat, for_session
+from tri_planner.web.goal_view import goal_trend, race_estimate
+from tri_planner.web.thresholds_form import thresholds_from_form
 from tri_planner.workouts import RACE_BAND
 
 # The design's invented athlete: FTP 245 W, run threshold 4:45 /km, CSS 1:52 /100 m, 74 kg.

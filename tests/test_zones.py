@@ -2,10 +2,11 @@ from datetime import date
 
 import pytest
 
-from tri_planner.app import race_estimate, threshold_fields, thresholds_from_form, thresholds_note
 from tri_planner.plan import season
 from tri_planner.races import FULL, HALF, OLYMPIC, SPRINT, custom_triathlon, estimate, flat_speed_mps
 from tri_planner.settings import DistanceUnit, Settings
+from tri_planner.web.goal_view import race_estimate
+from tri_planner.web.thresholds_form import threshold_fields, thresholds_from_form, thresholds_note
 from tri_planner.zones import format_pace, parse_pace, zones
 
 # The design's invented athlete: FTP 245 W, run threshold 4:45 /km, CSS 1:52 /100 m, 74 kg.

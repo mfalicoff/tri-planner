@@ -250,8 +250,9 @@ def test_a_game_past_midnight_sits_in_the_last_row_with_its_real_end(tmp_path):
     from fastapi.testclient import TestClient
     from signin import sign_in
 
-    from tri_planner.app import create_app, week_grid
+    from tri_planner.app import create_app
     from tri_planner.planner import week_windows
+    from tri_planner.web.week_view import week_grid
 
     settings = Settings(activities=[late_game()])
     schedule = plan_week(settings, season(settings)[3])

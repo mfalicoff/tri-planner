@@ -11,9 +11,10 @@ from starlette.datastructures import FormData
 from test_settings_rejected import changed, page_form, save
 
 from tri_planner import settings_view, setup
-from tri_planner.app import create_app, settings_from_form
+from tri_planner.app import create_app
 from tri_planner.routine import facility_rows, home_hours_text
 from tri_planner.settings import WEEKDAYS, Facility, FacilityHours, RunLimit, Settings, TimeRange
+from tri_planner.web.settings_form import settings_from_form
 
 TODAY = date(2027, 1, 6)
 

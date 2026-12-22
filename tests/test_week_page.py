@@ -2,10 +2,11 @@
 
 from datetime import date, time
 
-from tri_planner.app import _busy, overfull, week_card, week_dates
 from tri_planner.plan import Intensity, Phase, Session, Sport, Week
 from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.settings import Settings, Window
+from tri_planner.web.week_view import _busy, overfull, week_card
+from tri_planner.web.words import week_dates
 
 MONDAY = date(2027, 3, 8)
 WEEK = Week(index=14, start=MONDAY, phase=Phase.BASE, hours=12, recovery=False, race_week=False)

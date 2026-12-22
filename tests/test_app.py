@@ -273,7 +273,7 @@ def test_a_place_is_looked_up_once_and_sets_the_time_zone(geo_client):
         calls.append(name)
         return fake_geocode(name)
 
-    from tri_planner.app import settings_from_form
+    from tri_planner.web.settings_form import settings_from_form
 
     s2 = settings_from_form(
         s, {**_settings_form(geo_client), "place": "Springfield", "timezone": "Europe/Paris"}, counting

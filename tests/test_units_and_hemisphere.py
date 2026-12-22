@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from signin import sign_in
 from test_app import _settings_form
 
-from tri_planner.app import create_app, settings_from_form
+from tri_planner.app import create_app
 from tri_planner.geocoding import Place
 from tri_planner.races import HALF, OLYMPIC, format_km
 from tri_planner.settings import (
@@ -21,6 +21,7 @@ from tri_planner.settings import (
     SweatTest,
     outdoor_months_for,
 )
+from tri_planner.web.settings_form import settings_from_form
 
 PLACES = {
     "Northtown": Place(latitude=44.6, longitude=-79.4, timezone="America/Toronto"),

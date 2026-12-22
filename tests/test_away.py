@@ -369,7 +369,7 @@ def test_days_away_drop_the_other_activities_on_them_and_undo_brings_them_back(c
 
 
 def test_an_activity_kept_on_the_trip_stays_and_shows_in_the_row_of_its_time(client):
-    from tri_planner.app import week_grid
+    from tri_planner.web.week_view import week_grid
 
     store = client.app.state.store
     monday = date(2027, 1, 11)

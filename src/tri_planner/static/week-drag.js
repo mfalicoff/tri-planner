@@ -58,7 +58,7 @@
   }
 
   // ---------- What can go where ----------
-  // The windows of a day: {name, from, to, ok, reason, times, open, ...} (app.py's draft_page).
+  // The windows of a day: {name, from, to, ok, reason, times, open, ...} (web/week_page.py's draft_page).
   function windowsOf(day) {
     return Object.entries(data[key].targets)
       .filter(([at]) => Number(at.split("|")[0]) === day)
