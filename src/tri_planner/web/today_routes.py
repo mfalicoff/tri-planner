@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .. import (
+    garmin_connect,
     links,
     send_workouts,
 )
@@ -72,7 +73,10 @@ def install(app: FastAPI, site: Site) -> None:
         watch = send_workouts.session_card(
             site.store, monday, c.placement, site.today(), site.now(), c.result.status is not None
         )
-        context = {**view, "back": back, "watch": watch, "log_error": error, "editing": edit}
+        key = send_workouts.key_of(monday, session_id)
+        day = monday + timedelta(days=c.placement.day)
+        connect = garmin_connect.session_button(site.store, key, day, site.now())
+        context = {**view, "back": back, "watch": watch, "connect": connect, "log_error": error, "editing": edit}
         return site.templates.TemplateResponse(request, "session.html", context)
 
     def log_back(back: str, monday: date, session_id: str) -> str:

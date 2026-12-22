@@ -39,8 +39,10 @@
     <form method="post" action="{{ base }}/send{% if back == 'today' %}?from=today{% endif %}"><button class="btn btn-sm{% if w.state in ('pending', 'failed') %} btn-primary{% endif %}"><i class="i i-{{ 'refresh' if w.state == 'failed' else 'send' }}" aria-hidden="true"></i>{{ "Try again" if w.state == "failed" else "Send now" }}</button></form>
     {% endif %}
     <a class="btn btn-sm" href="{{ base }}/workout.fit" download><i class="i i-download" aria-hidden="true"></i>Download FIT file</a>
+    {% if connect %}<form method="post" action="{{ base }}/garmin-connect{% if back == 'today' %}?from=today{% endif %}"><button class="btn btn-sm"><i class="i i-send" aria-hidden="true"></i>{{ "Send to Garmin Connect again" if connect.again else "Send to Garmin Connect" }}</button></form>{% endif %}
     {% if w.state in ("failed", "fit") %}<a class="btn btn-sm btn-quiet" href="/settings/connections/watch">Settings</a>{% endif %}
   </div>
+  {% if connect and connect.text %}<p class="small{% if not connect.failed %} muted{% endif %}" style="margin-top: var(--s2){% if connect.failed %}; color: var(--bad){% endif %}">{{ connect.text }}</p>{% endif %}
   {% endif %}
 </section>
 {%- endmacro %}

@@ -129,7 +129,7 @@ def test_intervals_text_in_its_workout_builder_format():
 def test_intervals_text_for_swims_runs_heart_rate_and_effort():
     (swim,) = from_workout("Endurance swim", workout("Endurance swim", Sport.SWIM, Intensity.EASY, 45), ALL)
     text = intervals_text(swim, ALL)
-    assert "mtr " in text and "/100m Pace" in text and "- 30s rest" in text
+    assert "mtr " in text and "/100m Pace" in text and "- 30s intensity=rest" in text
     (run,) = from_workout("Easy run", workout("Easy run", Sport.RUN, Intensity.EASY, 40), ALL)
     assert "/km-" in intervals_text(run, ALL)
     miles = ALL.model_copy(update={"distance_unit": DistanceUnit.MILES})

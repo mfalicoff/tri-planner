@@ -195,9 +195,23 @@ watch**:
   every day at 6:00 and after every re-plan, updating workouts the plan moved and removing ones it dropped; past
   days are never touched. Each session's page shows whether its workout was sent, with **Send now**.
 - **FIT files only.** Nothing is sent anywhere. Each swim, bike and run session's page has **Download FIT file**,
-  a workout file you can copy to the watch or import into Garmin Connect.
+  a workout file to copy to the watch's `GARMIN/NewFiles` folder over USB. (Garmin Connect's own import only takes
+  finished activities, not workouts.)
 
 The FIT download works in both modes.
+
+**Send to Garmin Connect** (optional, by hand). Under the same page's **Send to Garmin Connect button**, sign in with
+your Garmin email and password, and the verification code if Garmin asks for one. Each swim, bike and run session's
+page then has a button that puts its workout on your Garmin Connect calendar on its day, from where it syncs to the
+watch.
+
+- It uses the unofficial API of Garmin's own apps (the `garminconnect` library), since Garmin offers no official way
+  for one athlete to send workouts. It can stop working at any time; the FIT download stays as the way out.
+- The password is used once and never stored. Garmin's sign-in token is stored encrypted with the server secret. It
+  gives access to your Garmin account, so **Sign out** when you stop using it.
+- Nothing is sent until you press the button, and a workout you sent isn't updated by itself when the plan changes:
+  send it again, which updates the copy already there. **Sign out** leaves sent workouts on Garmin Connect.
+- With intervals.icu on as well, the watch gets both copies of a workout.
 
 Switching from intervals.icu to **FIT files only** removes the workouts the app sent for today on from the
 intervals.icu calendar (and so the watch), since nothing would keep them up to date any more; past days stay. The
@@ -310,6 +324,7 @@ Everything the server sends out:
 | Open-Meteo geocoding | The town or city name you typed | Once, when you save it in the setup or Settings |
 | Open-Meteo forecast | That place's coordinates (4 decimals), the weather fields wanted and the number of days | Every 3 hours, once a place is set |
 | Garmin | Your Personal API key, to read your own data | Every hour, once a key is saved |
+| Garmin Connect (unofficial API) | Your Garmin email, password and verification code; then a session's workout | When you sign in under Settings; when you press Send to Garmin Connect |
 | intervals.icu | Your API key and the next 7 days' planned workouts | Daily at 6:00 and after re-plans, with intervals.icu chosen |
 
 Only the coordinates the geocoder returned for the town go to the forecast, never anything more precise, and
@@ -403,6 +418,7 @@ not over yet, so their details appear or go.
 | "A saved secret can't be read: TRI_PLANNER_SECRET_KEY has changed since it was saved." | The secret differs from the one the keys were saved with | Restore the old secret, or paste the keys again |
 | "Garmin refused the key (401)" | The Garmin key expired, was revoked or replaced, or isn't registered and active in Garmin's developer portal yet | Check the key in the developer portal, or create a new one in Garmin Connect and paste it |
 | "intervals.icu refused the API key. Check it in Settings." | Wrong or revoked intervals.icu key | Copy it again from intervals.icu |
+| "Garmin no longer accepts the saved sign-in. Sign in again in Settings." | The Garmin Connect sign-in ran out, or you changed your Garmin password | Sign in again under Settings, Connections, Workouts on the watch |
 | Health Auto Export gets `401` | Wrong token, or the `Bearer ` prefix is missing | Check the header, or create a new token |
 | Pages fail with an error after a restore | The restored file belongs to another user | Restore through the backup API as above |
 | `docker compose exec` fails under Podman with an OCI permission error | A Podman and Compose quirk on some hosts | `podman exec <container> ...` runs the same command (`docker compose ps` shows the name) |

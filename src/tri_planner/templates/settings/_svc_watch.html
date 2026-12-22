@@ -35,4 +35,31 @@
       {% if wv.key_last4 %}<form method="post" action="/settings/watch/disconnect" class="cluster"><button class="btn btn-sm btn-quiet"><i class="i i-trash" aria-hidden="true"></i>Disconnect</button><span class="hint">Forgets the key and removes the workouts sent for today on.</span></form>{% endif %}
     </div>
   </div>
+  <div class="source" id="garmin-connect">
+    <span class="sport-icon"><i class="i i-watch" aria-hidden="true"></i></span>
+    <div class="source-body">
+      <div class="source-title">Send to Garmin Connect button{% if connect.signed_in %} <span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Signed in</span>{% endif %}</div>
+      <p class="small muted">Optional: a button on each swim, bike and run session that puts its workout straight on your Garmin Connect calendar. It uses Garmin's unofficial API, so it can stop working at any time. Nothing is sent until you press it, and a workout you sent isn't updated when the plan changes. With intervals.icu on as well, the watch gets both copies.</p>
+      {% if connect_error %}<p class="notice bad" role="status">{{ connect_error }}</p>
+      {% elif connect_saved and connect.signed_in %}<p class="notice good" role="status">Signed in. The button is on each session's page, under Garmin watch.</p>
+      {% elif connect_removed %}<p class="notice good" role="status">Signed out: the sign-in is forgotten. Workouts already sent stay on Garmin Connect.</p>{% endif %}
+      {% if connect.waiting %}
+      <form method="post" action="/settings/garmin-connect/code" class="field">
+        <label for="connect-code">Verification code</label>
+        <div class="input-group"><input class="input mono" id="connect-code" name="code" inputmode="numeric" autocomplete="one-time-code" required><button class="btn btn-sm">Finish signing in</button></div>
+        <span class="hint">Garmin sent you a code. It has to be entered within 10 minutes.</span>
+      </form>
+      {% elif connect.signed_in %}
+      <form method="post" action="/settings/garmin-connect/disconnect" class="cluster"><button class="btn btn-sm btn-quiet"><i class="i i-trash" aria-hidden="true"></i>Sign out</button><span class="hint">Forgets the sign-in. Workouts already sent stay on Garmin Connect.</span></form>
+      {% else %}
+      <form method="post" action="/settings/garmin-connect" class="source-body">
+        <div class="field"><label for="connect-email">Garmin email</label><input class="input" id="connect-email" name="email" type="email" autocomplete="off" required{% if not secret_ready %} disabled{% endif %}></div>
+        <div class="field"><label for="connect-password">Garmin password</label>
+          <div class="input-group"><input class="input" id="connect-password" name="password" type="password" autocomplete="off" required{% if not secret_ready %} disabled{% endif %}><button class="btn btn-sm"{% if not secret_ready %} disabled{% endif %}>Sign in</button></div>
+          {% if not secret_ready %}<span class="error"><i class="i i-alert" aria-hidden="true"></i>{{ secret_error or "Set TRI_PLANNER_SECRET_KEY on the server first: it encrypts the sign-in." }}</span>{% endif %}
+          <span class="hint">Used once to sign in and never stored. Garmin's sign-in token is kept instead, encrypted.</span></div>
+      </form>
+      {% endif %}
+    </div>
+  </div>
 </div>
