@@ -1378,11 +1378,20 @@ def _session(d: dict) -> Session:
     return Session(**{**d, "sport": Sport(d["sport"]), "intensity": Intensity(d["intensity"])})
 
 
+def placement_to_dict(p: Placement) -> dict:
+    """A placement on its own as JSON holds it, as in a stored week."""
+    return json.loads(json.dumps(asdict(p), default=_json_default))
+
+
+def placement_from_dict(d: dict) -> Placement:
+    return Placement.from_dict(d, _session(d["session"]))
+
+
 def _schedule_from_json(text: str) -> Schedule:
     d = json.loads(text)
     return Schedule(
         week_start=date.fromisoformat(d["week_start"]),
-        placements=[Placement.from_dict(p, _session(p["session"])) for p in d["placements"]],
+        placements=[placement_from_dict(p) for p in d["placements"]],
         fixed=[FixedEvent.from_dict(f) for f in d["fixed"]],
         dropped=[_session(s) for s in d["dropped"]],
         tradeoffs=d["tradeoffs"],

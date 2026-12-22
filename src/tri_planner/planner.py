@@ -351,6 +351,9 @@ class AppliedDraft(BaseModel):
     keep_before: list[Keep] = Field(default_factory=list)
     activities_before: list[Occurrence] | None = None
     back: list[Keep] = Field(default_factory=list)
+    # Those of ``back`` whose time today was already over when the draft was applied, as they stood (placements, by
+    # session): Undo the same day puts them back there. Empty in a draft applied before this was recorded.
+    over: dict[str, dict] = Field(default_factory=dict)
     # The keeps this draft set (one per session it placed): Undo takes back only these, never a later draft's.
     kept: list[Keep] = Field(default_factory=list)
 
@@ -940,6 +943,15 @@ def _counted(settings: Settings, edits: WeekEdits | None, week: Week) -> list[tu
 
 def _base_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> list[Session]:
     return home_versions(settings, sessions_for(settings, adjusted_week(week, edits)), week.start)
+
+
+def stands_in_for(settings: Settings, week: Week, edits: WeekEdits | None, event: FixedEvent) -> Session | None:
+    """The planned session an other activity that counts as a sport took the place of, from Settings or from the
+    athlete's calendar alike; None when it took no session's place."""
+    if not event.counts_as:
+        return None
+    planned = _base_sessions(settings, week, edits)
+    return next((s for s in planned if (s.name, s.sport.value) == (event.counts_as, event.sport)), None)
 
 
 def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> list[FixedEvent]:

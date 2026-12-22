@@ -247,3 +247,50 @@ def test_the_time_limit_holds_over_https(certificate, part):
             get(port, HTTPS_LINK, context=trusted, seconds=0.6)
         took = time.perf_counter() - began
     assert 0.5 < took < 4
+
+
+class NoTimer:
+    """The time limit's timer, on a machine too busy to run it."""
+
+    daemon = True
+
+    def __init__(self, *_):
+        pass
+
+    def start(self):
+        pass
+
+    def cancel(self):
+        pass
+
+
+def test_the_socket_running_out_of_time_first_is_too_long_as_well(certificate, monkeypatch):
+    server_side, trusted = certificate
+    monkeypatch.setattr("tri_planner.calendar_fetch.threading.Timer", NoTimer)
+    with https_server(server_side, "handshake") as port, pytest.raises(CalendarError, match="too long"):
+        get(port, HTTPS_LINK, context=trusted, seconds=0.6)
+
+
+@pytest.mark.parametrize(
+    ("error", "words"),
+    [
+        (TimeoutError(), "took too long to answer"),
+        (ConnectionRefusedError(), "didn't answer"),
+        (ConnectionResetError(), "didn't answer"),
+    ],
+)
+def test_a_connection_that_fails_says_why(error, words):
+    def connect(address, timeout):
+        raise error
+
+    with pytest.raises(CalendarError, match=words):
+        fetch(LINK, resolve=lambda host, port: [PUBLIC], connect=connect)
+
+
+def test_a_connection_dropped_after_the_time_limit_is_too_long():
+    def connect(address, timeout):
+        time.sleep(0.2)
+        raise ConnectionResetError
+
+    with pytest.raises(CalendarError, match="too long"):
+        fetch(LINK, resolve=lambda host, port: [PUBLIC], connect=connect, seconds=0.1)

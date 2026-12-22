@@ -16,9 +16,10 @@ from . import aerobic, intensity, load, races, session_weather, workouts
 from .intensity import SPORTS, EasySession, Split, TooHard, together
 from .macrofactor import without_duplicates
 from .matching import is_open_water, local_day
-from .plan import Intensity, Phase, Week, is_past, monday_of
+from .plan import Intensity, Phase, Session, Week, is_past, monday_of
+from .planner import stands_in_for
 from .races import RaceEffort
-from .scheduler import Placement, Schedule
+from .scheduler import Schedule
 from .service import actuals_for, done_by_sport_by_week
 from .settings import Settings
 from .store import Activity, Store
@@ -86,15 +87,25 @@ class _Measure:
         )
 
 
-def _planned(p: Placement, settings: Settings, effort: RaceEffort) -> dict[str, Split]:
-    w = workouts.for_session(p.session, p.total_minutes, settings.swim_css_s_per_100m, settings.pool)
+def _planned(session: Session, minutes: int, settings: Settings, effort: RaceEffort) -> dict[str, Split]:
+    w = workouts.for_session(session, minutes, settings.swim_css_s_per_100m, settings.pool)
     return intensity.planned(w.steps, effort)
 
 
-def _planned_week(schedule: Schedule | None, settings: Settings, effort: RaceEffort) -> dict[str, Split]:
+def _planned_week(
+    store: Store, week: Week, schedule: Schedule | None, settings: Settings, effort: RaceEffort
+) -> dict[str, Split]:
+    """The week's sessions, and each other activity that counts as a sport (a club ride) as the session it took the
+    place of: its recording is in what was done."""
+    if schedule is None:
+        return {}
+    parts = [(p.session, p.total_minutes) for p in schedule.placements]
+    if counted := [f for f in schedule.fixed if f.counts_as]:
+        edits = store.edits(week.start)
+        parts += [(s, f.minutes) for f in counted if (s := stands_in_for(settings, week, edits, f)) is not None]
     out: dict[str, Split] = {}
-    for p in schedule.placements if schedule else ():
-        for sport, split in _planned(p, settings, effort).items():
+    for session, minutes in parts:
+        for sport, split in _planned(session, minutes, settings, effort).items():
             out[sport] = out.get(sport, Split()) + split
     return out
 
@@ -118,7 +129,7 @@ def week_splits(
     return [
         WeekSplit(
             week=w,
-            plan=_planned_week(schedules.get(w.start), settings, effort),
+            plan=_planned_week(store, w, schedules.get(w.start), settings, effort),
             done=done.get(w.start, {}),
             minutes={s: m for s, m in minutes.get(w.start, {}).items() if s in SPORTS},
             measured=dict(measured.get(w.start, {})),
@@ -145,7 +156,7 @@ def easy_sessions(
             acts = actuals.session(p).activities
             if not acts or sport not in SPORTS or p.session.intensity is not Intensity.EASY or p.session.test:
                 continue
-            plan = _planned(p, settings, effort).get(sport, Split())
+            plan = _planned(p.session, p.total_minutes, settings, effort).get(sport, Split())
             if not first <= day <= today or plan.easy_share < intensity.EASY_SESSION:
                 continue
             if any(a.sport != sport for a in acts):

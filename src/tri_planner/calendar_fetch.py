@@ -201,6 +201,11 @@ def _get(to: Target, networks, until, most, resolve, connect, context) -> tuple[
         raise CalendarError("The calendar's server took too long to answer.")
     sock = timer = None
     late = threading.Event()
+
+    def too_long(e: Exception) -> bool:
+        # The socket's own timeout ends at the same moment as the timer below, and either can come first.
+        return late.is_set() or isinstance(e, TimeoutError) or monotonic() >= until
+
     try:
         for i, address in enumerate(addresses):
             try:
@@ -257,11 +262,11 @@ def _get(to: Target, networks, until, most, resolve, connect, context) -> tuple[
             return 200, body, None
     except CalendarError:
         raise
-    except ssl.SSLError:
-        words = "took too long to answer" if late.is_set() else "doesn't have a certificate the app trusts"
+    except ssl.SSLError as e:
+        words = "took too long to answer" if too_long(e) else "doesn't have a certificate the app trusts"
         raise CalendarError(f"The calendar's server {words}.") from None
-    except (OSError, http.client.HTTPException, ValueError):
-        words = "took too long to answer" if late.is_set() else "didn't answer"
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        words = "took too long to answer" if too_long(e) else "didn't answer"
         raise CalendarError(f"The calendar's server {words}.") from None
     finally:
         if timer is not None:
