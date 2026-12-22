@@ -349,6 +349,9 @@ class AppliedDraft(BaseModel):
     keep_before: list[Keep] = Field(default_factory=list)
     activities_before: list[Occurrence] | None = None
     back: list[Keep] = Field(default_factory=list)
+    # Those of ``back`` whose time today was already over when the draft was applied, as they stood (placements, by
+    # session): Undo the same day puts them back there. Empty in a draft applied before this was recorded.
+    over: dict[str, dict] = Field(default_factory=dict)
     # The keeps this draft set (one per session it placed): Undo takes back only these, never a later draft's.
     kept: list[Keep] = Field(default_factory=list)
 
