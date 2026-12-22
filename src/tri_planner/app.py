@@ -107,7 +107,9 @@ def create_app(
     if jobs is None:
         jobs = [
             garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today, now_utc),
-            race_forecast.with_race_day(weather.forecast_job(store, forecast_fetch), store, race_forecast_fetch, today),
+            race_forecast.with_race_day(
+                weather.forecast_job(store, forecast_fetch, now_utc), store, race_forecast_fetch, today
+            ),
             weather.replan_job(store, today, now_utc),
             send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
         ]

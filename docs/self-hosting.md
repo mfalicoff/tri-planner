@@ -318,6 +318,11 @@ outdoor rides and runs away from rain, storms, strong wind, snow, cold, freezing
 next 3 days if the forecast for a planned outdoor session got worse. With a place for the race in Settings → Race, race
 day's forecast there is used in the race estimate from 7 days before.
 
+Each synced outdoor swim, ride or run keeps the weather of the hours it was done in (temperature, "feels like", wind,
+rain and snow), shown in the session page's Planned and done. It comes from the same forecasts, so nothing more is
+sent. Activities indoors, on days away from home or in another time zone keep none, nor do those from before a place
+was set. It is stored in the database (the `activity_weather` table, in the export) and deleted with the synced data.
+
 Everything the server sends out:
 
 | To | What | When |
