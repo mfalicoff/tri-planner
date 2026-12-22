@@ -247,9 +247,9 @@ def test_the_evening_replan_takes_it_to_the_pool_and_says_so(tmp_path):
     assert p.weather_change.startswith(f"{was_day(was)}: Open-water swim moved to the pool")
     assert p.weather_reason.startswith("Thunderstorms forecast ")
     assert_hard_rules(settings, after)
-    # Everything else stays where it was.
-    rest = {q.session.id: (q.day, q.start) for q in first.placements if q is not was}
-    assert {q.session.id: (q.day, q.start) for q in after.placements if q is not p} == rest
+    # The other days stay as they were (the storm moves that day's outdoor sessions too).
+    rest = {q.session.id: (q.day, q.start) for q in first.placements if q.day != was.day}
+    assert {q.session.id: (q.day, q.start) for q in after.placements if q.session.id in rest} == rest
     # The row has no Undo: the water stays shut.
     (row,) = [r for r in adaptation.rows(week, after, store.edits(week.start), weather.reason_icon) if "pool" in r.what]
     assert row.undo is None
