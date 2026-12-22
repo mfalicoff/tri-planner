@@ -1406,6 +1406,7 @@ def plan_week(
     stay: bool = False,
     no_hard_days: set[int] | None = None,
     previous: dict[str, tuple[int, str]] | None = None,
+    hold: dict[str, Pin] | None = None,
     afresh: bool = False,
     leg_sets: dict[date, float] | None = None,
 ) -> Schedule:
@@ -1438,6 +1439,9 @@ def plan_week(
 
     `previous` overrides where the last solve had some sessions (day and window), the places the solve keeps the
     week stable around: Undo of days away passes where they were before the trip.
+
+    `hold` (Undo) has the exact places to put sessions back at, for this solve only: only a hard rule, or something
+    else there, keeps one from it (`scheduler.solve`). A session that is done, over or kept stays as that says.
 
     ``afresh`` (Reset this week) keeps nothing stable: the sessions still ahead go where the planner would put them
     whatever the last solve had, and none is marked as moved from there.
@@ -1571,7 +1575,7 @@ def plan_week(
         runs_apart=settings.run_limit is not None,
         elsewhere=elsewhere,
     )
-    schedule = solve(settings, request)
+    schedule = solve(settings, request, hold={i: p for i, p in (hold or {}).items() if i not in locked | kept | drags})
     schedule.dropped += left_out
     # A draft's pin on a session that has to stay (done, or started where the pin is already over) is never silently
     # lost: Review says it wasn't kept, and why.

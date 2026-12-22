@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 from datetime import date, time, timedelta
 from enum import StrEnum
@@ -1501,6 +1502,7 @@ def solve(
     time_limit: float = 10.0,
     *,
     force: dict[int, int] | None = None,
+    hold: dict[str, Pin] | None = None,
 ) -> Schedule:
     """The week: the options the solver picks (`_options`), with each hard rule a constraint and each soft rule a
     penalty. With "Show planner details" on (`Settings.show_planner_details`), the schedule carries why each choice
@@ -1508,6 +1510,10 @@ def solve(
 
     ``force`` (for tests of the planner details) holds the options to place, by index in `_options`, each at its
     start: every other option is left out, so the solve only checks that week and prices it.
+
+    ``hold`` (Undo) has places to put sessions back at, each at its exact start: only a hard rule, or something else
+    there, keeps one from it. It is this solve's own preference, never a pin or a keep: no option carries its cost,
+    so the week's cost, its reasons and Your call read as if the planner had chosen those places.
     """
     began = perf_counter()
     pen = settings.penalties
@@ -1751,6 +1757,19 @@ def solve(
         objective.append(pen.moved * grew)
 
     objective.extend(o.cost * x[i] for i, o in enumerate(options) if o.cost)
+    at_hold = [
+        (i, minute_of(pin.start), model.new_bool_var(f"h{i}"))
+        for i, o in enumerate(options)
+        if (pin := (hold or {}).get(o.session.id)) is not None
+        and (o.day, o.window, o.legs) == (pin.day, pin.window, tuple(pin.legs))
+        and minute_of(pin.start) in o.starts
+    ]
+    # Above what soft rules cost a place, and all of them together below dropping a session.
+    hold_cost = min(DRAG_PIN, DROP // (len(at_hold) + 1))
+    for i, at, here in at_hold:
+        model.add_implication(here, x[i])
+        model.add(start[i] == at).only_enforce_if(here)
+        objective.append(-hold_cost * here)
     model.minimize(sum(objective))
     if force is not None:
         for i in range(len(options)):
@@ -1766,7 +1785,8 @@ def solve(
         raise RuntimeError(f"Scheduler found no week: {solver.status_name(status)}")
 
     chosen = [(i, solver.value(start[i])) for i, _ in enumerate(options) if solver.boolean_value(x[i])]
-    starts = _pack(settings, req, options, chosen)
+    held = [i for i, _, here in at_hold if solver.boolean_value(here)]
+    starts = _pack(settings, req, options, chosen, held)
     placements = [
         Placement(
             o.session,
@@ -1793,7 +1813,8 @@ def solve(
         fixed=list(req.fixed),
         dropped=dropped,
         tradeoffs=[],
-        cost=round(solver.objective_value),  # a float a hair off the integer (21.9999…)
+        # The solver's is a float a hair off the integer (21.9999…).
+        cost=round(solver.objective_value) + hold_cost * len(held),
         optimal=status == cp_model.OPTIMAL,
         before=req.before,
     )
@@ -2556,9 +2577,14 @@ def not_kept(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> di
 
 
 def _pack(
-    settings: Settings, req: ScheduleRequest, options: list[_Option], chosen: list[tuple[int, int]]
+    settings: Settings,
+    req: ScheduleRequest,
+    options: list[_Option],
+    chosen: list[tuple[int, int]],
+    held: Collection[int] = (),
 ) -> dict[int, int]:
-    """Start times as early as each window allows, in the order the solver put the sessions.
+    """Start times as early as each window allows, in the order the solver put the sessions. Those of ``held`` stay
+    at the solver's (`solve`'s ``hold``).
 
     Taking the earliest start that fits, session by session in the solver's order, never ends one later than the
     solver had it, so every session still fits. Nothing moves in front of a session the solver put before it that
@@ -2588,6 +2614,7 @@ def _pack(
                 st
                 for st in o.starts
                 if floor[o.day] <= st <= at
+                and i not in held
                 and not any(a.clashes(b) for a in _spans(settings, o, st, gap) for b in taken[o.day])
             ),
             at,

@@ -358,6 +358,7 @@ def solve_week(
     open_through: int | None = None,
     now: datetime | None = None,
     previous: dict[str, tuple[int, str]] | None = None,
+    hold: dict[str, Pin] | None = None,
     afresh: bool = False,
     steady: bool = False,
 ) -> Schedule:
@@ -367,7 +368,15 @@ def solve_week(
     overrides where the week is kept stable around, and ``afresh`` keeps it around nothing (`planner.plan_week`)."""
     with _solving:
         schedule = plan(
-            store, week, today, open_through=open_through, now=now, previous=previous, afresh=afresh, steady=steady
+            store,
+            week,
+            today,
+            open_through=open_through,
+            now=now,
+            previous=previous,
+            hold=hold,
+            afresh=afresh,
+            steady=steady,
         )
         store.save_schedule(schedule)
     return schedule
@@ -397,6 +406,7 @@ def plan(
     movable: set[str] | None = None,
     stay: bool = False,
     previous: dict[str, tuple[int, str]] | None = None,
+    hold: dict[str, Pin] | None = None,
     afresh: bool = False,
     steady: bool = False,
 ) -> Schedule:
@@ -430,6 +440,7 @@ def plan(
         stay=stay,
         no_hard_days=recover,
         previous=previous,
+        hold=hold,
         afresh=afresh,
         leg_sets=leg_sets_done(store, week.start - timedelta(days=1), min(today, week.start + timedelta(days=6))),
     )
@@ -666,11 +677,16 @@ def _undo_reset(store: Store, week: Week, c: Choice, today: date, now: datetime 
     edits.changes.extend(since)
     store.save_edits(week.start, edits)
     first_open = max(0, (today - week.start).days)
-    places = {k.session: (k.weekday, k.window) for k in c.placed_before if k.weekday >= first_open}
-    schedule = after_week_edit(store, week, today, now, previous=places)
+    places = {k.session: k.pin for k in c.placed_before if k.weekday >= first_open}
+    schedule = after_week_edit(store, week, today, now, previous=places_of(places), hold=places)
     if c.draft is not None:
         store.save_draft(week.start, c.draft, None, None)
     return schedule
+
+
+def places_of(pins: dict[str, Pin]) -> dict[str, tuple[int, str]]:
+    """The day and window of each place an Undo puts sessions back at, to keep the week stable around."""
+    return {sid: pin.place for sid, pin in pins.items()}
 
 
 def after_week_edit(
@@ -679,17 +695,19 @@ def after_week_edit(
     today: date,
     now: datetime | None = None,
     previous: dict[str, tuple[int, str]] | None = None,
+    hold: dict[str, Pin] | None = None,
     afresh: bool = False,
 ) -> Schedule:
     """Re-solve the edited week, then the next one, whose Monday depends on this Sunday. ``previous`` overrides
-    where the week is kept stable around (Undo of days away: where sessions were before the trip); ``afresh`` keeps
-    it around nothing (Reset this week).
+    where the week is kept stable around (Undo of days away: where sessions were before the trip) and ``hold`` puts
+    them back at those exact places whenever they can (`planner.plan_week`); ``afresh`` keeps it around nothing (Reset
+    this week).
 
     A past week that was never planned keeps its edits but is not solved.
     """
     if is_past(week, today) and store.schedule(week.start) is None:
         return unplanned(week)
-    schedule = solve_week(store, week, today, now=now, previous=previous, afresh=afresh)
+    schedule = solve_week(store, week, today, now=now, previous=previous, hold=hold, afresh=afresh)
     following = week_for(store.settings(), week.start + timedelta(days=7))
     if following is not None and store.schedule(following.start) is not None:
         solve_week(store, following, today, now=now)

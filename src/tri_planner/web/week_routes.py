@@ -37,6 +37,7 @@ from ..service import (
     after_week_edit,
     choose,
     extend_break,
+    places_of,
     rearrange,
     reset_week,
     skip_session,
@@ -377,8 +378,8 @@ def install(app: FastAPI, site: Site) -> None:
             return to_week(monday, "undone")
         site.store.save_edits(monday, edits)
         first_open = max(0, (site.today() - monday).days)
-        before = {k.session: (k.weekday, k.window) for k in away.placed_before if k.weekday >= first_open}
-        after_week_edit(site.store, week, site.today(), site.now(), previous=before)
+        before = {k.session: k.pin for k in away.placed_before if k.weekday >= first_open}
+        after_week_edit(site.store, week, site.today(), site.now(), previous=places_of(before), hold=before)
         return to_week(monday)
 
     @app.post("/week/{monday}/away/swap/{session_id}/undo")

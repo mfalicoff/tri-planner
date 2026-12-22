@@ -1,6 +1,7 @@
 """Days away from home for one week: the day editor's Away section, the week after, and no commute while away
 (synthetic data only)."""
 
+from dataclasses import replace
 from datetime import date, time
 
 import pytest
@@ -323,7 +324,21 @@ def test_undo_of_a_trip_puts_every_session_back_where_it_was_tests_too(tmp_path)
         for i, w in enumerate(store.settings().windows(3)):
             thursday.update({f"w_{i}_name": w.name, f"w_{i}_start": str(w.start), f"w_{i}_end": str(w.end)})
         assert client.post(f"{page}/windows/3", data=thursday).status_code == 200
-        before = {p.session.id: (p.day, p.window) for p in store.schedule(monday).placements}
+        # One session starts later than the planner would start it, a place as good: Undo goes back to the minute.
+        schedule = store.schedule(monday)
+        alone = next(
+            i
+            for i, p in enumerate(schedule.placements)
+            if p.window == "Evening"
+            and p.day > 0
+            and not any(
+                q.day == p.day and q.start >= p.start for q in [*schedule.placements, *schedule.fixed] if q != p
+            )
+        )
+        p = schedule.placements[alone]
+        schedule.placements[alone] = replace(p, start=time(p.start.hour, p.start.minute + 15))
+        store.save_schedule(schedule)
+        before = {p.session.id: (p.day, p.window, p.start) for p in store.schedule(monday).placements}
         assert any(p.session.test for p in store.schedule(monday).placements)
         form = {"away": "1", "from": "3", "to": "5", "there_run_outdoors": "1", "there_gym": "1"}
         for i, w in enumerate(store.settings().windows(3)):
@@ -331,12 +346,12 @@ def test_undo_of_a_trip_puts_every_session_back_where_it_was_tests_too(tmp_path)
             form[f"w_{i}_removed"] = "on"
         form.update({"new_name": "Hotel", "new_start": "6:00", "new_end": "7:00"})
         assert client.post(f"{page}/away/3", data=form).status_code == 200
-        during = {p.session.id: (p.day, p.window) for p in store.schedule(monday).placements}
+        during = {p.session.id: (p.day, p.window, p.start) for p in store.schedule(monday).placements}
         assert during != before, "the trip moved something"
         assert store.edits(monday).away[0].placed_before
         assert client.post(f"{page}/away/3/undo").status_code == 200
         after = store.schedule(monday)
-        assert {p.session.id: (p.day, p.window) for p in after.placements} == before
+        assert {p.session.id: (p.day, p.window, p.start) for p in after.placements} == before
         assert_hard_rules(store.settings(), after)
 
 
