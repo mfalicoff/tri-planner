@@ -1,0 +1,41 @@
+{# How it felt: the effort out of 10 and a short note on a done session or an activity (docs/design/screens/session.html
+   done, felt, logged; workout.html). `f`: what was said (`today.felt_card`); `open`: its form is open. #}
+{% macro feel_card(f, open=false, error=none) -%}
+<section class="card feel-card" id="feel" aria-labelledby="feel-h">
+  <div class="card-head"><h3 id="feel-h">How it felt</h3>{% if open and not f.said %}<span class="muted small">Optional</span>{% endif %}</div>
+  {% if open and f.action %}
+  <form class="log-form" method="post" action="{{ f.action }}">
+    <input type="hidden" name="back" value="{{ f.page }}">
+    <div class="field">
+      <span class="label" id="feel-effort">Effort</span>
+      <div class="effort" role="radiogroup" aria-labelledby="feel-effort">
+        {% for n in range(1, 11) %}<label class="chip"><input class="sr-only" type="radio" name="effort" value="{{ n }}" data-word="{{ f.words[n] }}"{% if n == f.effort %} checked{% endif %}>{{ n }}</label>{% endfor %}
+      </div>
+      <div class="effort-scale" aria-hidden="true"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
+      <span class="hint"><strong class="effort-word">{% if f.effort %}{{ f.effort }} · {{ f.words[f.effort] }}{% endif %}</strong>{% if f.effort %}. {% endif %}How hard the whole session felt, warm-up to cool-down.</span>
+      {% if error == "effort" %}<span class="error" role="alert"><i class="i i-alert" aria-hidden="true"></i>Pick how hard it felt, 1 to 10.</span>{% endif %}
+    </div>
+    {{ note_field(f.note, f.note_length, error) }}
+    <div class="log-actions">
+      <button class="btn btn-sm btn-primary">Save</button>
+      {% if f.said %}<a class="btn btn-sm btn-quiet" href="{{ f.page }}#feel">Cancel</a>{% endif %}{% if f.watch and not f.from_watch %}<button class="btn btn-sm btn-quiet" name="watch" value="1">Use your watch's {{ f.watch }}</button>{% endif %}{% if f.typed %}<button class="btn btn-sm btn-quiet" name="remove" value="1" formnovalidate>Remove</button>{% endif %}
+    </div>
+  </form>
+  {% else %}
+  {% if f.effort %}<p class="strong num">Effort {{ f.effort }} of 10 · {{ f.words[f.effort] }}</p>{% endif %}
+  {% if f.from_watch %}<p class="small muted">From your watch</p>{% elif f.watch %}<p class="small muted">You changed it: your watch said {{ f.watch }}</p>{% endif %}
+  {% if f.above %}<p class="small feel-above"><span class="status status-partial"><i class="i i-alert" aria-hidden="true"></i>Well above {{ f.above }}.</span> One hard day is normal. If easy or usual training keeps feeling harder than it should, that can be an early sign of fatigue.</p>{% endif %}
+  {% if f.note %}<p class="small feel-note">{{ f.note }}</p>{% endif %}
+  {% if f.action %}<div class="cluster" style="margin-top: var(--s3)"><a class="btn btn-sm" href="{{ f.change }}"><i class="i i-edit" aria-hidden="true"></i>{{ "Change" if f.typed else "Change or add a note" }}</a></div>{% endif %}
+  {% endif %}
+</section>
+{%- endmacro %}
+
+{% macro note_field(note, length, error=none, extra="") -%}
+<div class="field{{ extra }}">
+  <label for="feel-note">Note <span class="muted">(optional)</span></label>
+  <textarea class="input note-input" id="feel-note" name="note" rows="3" maxlength="{{ length }}"{% if error == "note" %} aria-invalid="true"{% endif %}>{{ note or "" }}</textarea>
+  <span class="hint">Up to {{ length }} characters. Only you see it: it stays in this app and its export.</span>
+  {% if error == "note" %}<span class="error" role="alert"><i class="i i-alert" aria-hidden="true"></i>Keep the note to {{ length }} characters.</span>{% endif %}
+</div>
+{%- endmacro %}

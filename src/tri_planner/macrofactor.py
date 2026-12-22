@@ -513,6 +513,16 @@ def workout_id(day: date, n: int) -> str:
     return f"{day.isoformat()}#{n}"
 
 
+def _workout_ids(export: Export) -> list[str]:
+    """Each workout's id, in the file's order: its day and its number that day."""
+    per_day: dict[date, int] = defaultdict(int)
+    ids = []
+    for w in export.workouts or ():
+        per_day[w.day] += 1
+        ids.append(workout_id(w.day, per_day[w.day]))
+    return ids
+
+
 def save(
     store: Store, export: Export, tz: tzinfo, now: datetime | None = None, today: date | None = None
 ) -> LastImport:
@@ -544,9 +554,12 @@ def save(
             if today is not None:  # days after today an earlier import stored
                 store.db.execute("delete from nutrition_days where source = ? and day > ?", (source, today.isoformat()))
         if export.workouts is not None:
+            # A workout the file has again is updated below, not deleted: what the athlete added to it (a link to a
+            # session, its effort and note) would go with it.
             store.db.execute(
-                "delete from activities where source = ? and substr(source_id, 1, 10) between ? and ?",
-                (source, *span),
+                "delete from activities where source = ? and substr(source_id, 1, 10) between ? and ? "
+                "and source_id not in (select value from json_each(?))",
+                (source, *span, json.dumps(_workout_ids(export))),
             )
             store.db.execute(
                 "delete from strength_sets where source = ? and substr(workout_id, 1, 10) between ? and ?",
@@ -559,10 +572,7 @@ def save(
                     "insert into strength_days (source, day, leg_sets, leg_volume_kg) values (?, ?, ?, ?)",
                     (source, leg.day.isoformat(), leg.leg_sets, leg.leg_volume_kg),
                 )
-    per_day: dict[date, int] = defaultdict(int)
-    for w in export.workouts or ():
-        per_day[w.day] += 1
-        wid = workout_id(w.day, per_day[w.day])
+    for w, wid in zip(export.workouts or (), _workout_ids(export), strict=True):
         store.save_activity(
             Activity(
                 source=source,

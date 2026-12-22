@@ -31,6 +31,7 @@ from . import (
     weather,
     workout_stats,
 )
+from .feel import NO_FEEL, NOTE_LENGTH, feels, session_feel
 from .intervals import Interval, Reason, SetResult, Verdict
 from .load import placement_tss
 from .matching import LOG_SOURCE, STEP_DONE, Result, Status, is_multisport, step_completion
@@ -68,7 +69,7 @@ from .settings import (
     format_clock,
     window_at,
 )
-from .store import Store
+from .store import Activity, Feel, Store
 from .weather import Forecast, SessionForecast, session_forecast
 from .workouts import (
     RED_DAY_STRENGTH,
@@ -1024,11 +1025,63 @@ def _done_tss(store: Store, settings: Settings, c: Card, today: date) -> float:
     zones = load.heart_rate_zones(store)
     resting = load.recent_resting_hr(store, today)
     total = 0.0
+    felt = _felt(store, settings, c)
     for a in c.result.activities:
         fit = load.fit_summary(store, a) if a.sport in ("bike", "run", "swim") else None
         th = load.thresholds_for(a.sport, zones, resting, settings)
-        total += load.activity_stress(a, th, fit, load.activity_effort(a, settings)).tss
+        total += load.activity_stress(
+            a, th, fit, load.activity_effort(a, settings), felt.get(_activity_key(a), NO_FEEL).effort
+        ).tss
     return total
+
+
+def _activity_key(a: Activity) -> tuple[str, str]:
+    return a.source, a.source_id
+
+
+def _felt(store: Store, settings: Settings, c: Card) -> dict[tuple[str, str], Feel]:
+    load.read_fits(store, c.result.activities)  # the watch's effort, before the job got to these files
+    return feels(store, week_activities(store, monday_of(c.day)), settings.zone())
+
+
+def feel_view(feel: Feel, page: str, action: str | None, above: str = "") -> dict:
+    """The How it felt card (`templates/_feel.html`): the effort and note, what they are well ``above`` ("what an easy
+    run should feel like"), and where the form posts (None for a log by hand, changed in its own form)."""
+    return {
+        "shown": feel,
+        "effort": feel.effort,
+        "note": feel.note,
+        "said": bool(feel),
+        # The effort the watch gave: shown as its own until another is typed, then what it was.
+        "watch": feel.watch,
+        "from_watch": feel.from_watch,
+        "typed": bool(feel.note) or (feel.effort is not None and not feel.from_watch),
+        "above": above,
+        "words": EFFORT_WORDS,
+        "note_length": NOTE_LENGTH,
+        "action": action,
+        "page": page,
+        "change": f"{page}{'&' if '?' in page else '?'}feel=1#feel",
+    }
+
+
+def _session_feel_view(store: Store, settings: Settings, c: Card, back: str | None) -> dict | None:
+    """How it felt, for a done session: a synced one's form, or what a log by hand says when it has a note or its effort
+    is well above the session's intent (How it went has the rest)."""
+    if not c.result.done:
+        return None
+    log, session = c.result.log, c.placement.session
+    feel = session_feel(c.result, {} if log is not None else _felt(store, settings, c))
+    above = load.effort_felt(feel.effort, session.intensity, all_out=session.test) is load.EffortFelt.ABOVE
+    if log is not None and not feel.note and not above:
+        return None
+    page = f"/session/{monday_of(c.day).isoformat()}/{session.id}"
+    return feel_view(
+        feel,
+        page + ("?from=today" if back == "today" else ""),
+        None if log is not None else f"{page}/feel",
+        f"what {c.feel} should feel like" if above else "",
+    )
 
 
 def _comparison(
@@ -1209,7 +1262,7 @@ def _how_logged(c: Card, tz) -> str:
         counts = "It counts as done."
     line = f"{when}: {log.minutes} of {c.minutes} minutes{effort}. {counts}"
     if log.effort and log.effort > c.planned_effort + 1:
-        line += f" Harder than {c.feel} should feel, so the load uses your effort, not the plan's."
+        line += " Harder than planned, so the load uses your effort, not the plan's."
     elif log.effort and log.effort < c.planned_effort - 1:
         line += " Easier than planned, so the load uses your effort, not the plan's."
     return line
@@ -1344,6 +1397,7 @@ def session_view(
     now: datetime | None = None,
     edit_log: bool = False,
     link_open: bool = False,
+    back: str | None = None,
 ) -> dict | None:
     """Everything the session details page shows, or None when the week has no such session. ``edit_log``: Change
     opened the log form on a logged session; ``link_open``: Link an activity… opened its list."""
@@ -1449,6 +1503,8 @@ def session_view(
         "reps": _rep_rows(sets),
         "no_verdicts": _no_verdicts(sets),
         "stats": stats,
+        "feel": _session_feel_view(store, settings, c, back),
+        "note_length": NOTE_LENGTH,
         "how": _how_it_went(c, _verdict_words(sets), settings.zone()) if c.result.status else None,
         # Log this session (docs/design/screens/session.html, log and logged): the form, shown while nothing is
         # logged or synced or when Change opens it, filled with the log or the plan.
@@ -1457,6 +1513,7 @@ def session_view(
             "skipped": log is not None and not log.done,
             "minutes": log.minutes if log is not None and log.done else c.minutes,
             "effort": log.effort if log is not None and log.done and log.effort else c.planned_effort,
+            "note": log.note if log is not None and log.done else None,
         },
         "logged": log,
         "not_logged": loggable and c.result.status is None,

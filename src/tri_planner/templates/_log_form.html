@@ -1,5 +1,6 @@
 {# Logging a session by hand (docs/design/screens/today.html log-details, session.html log): the time and the
-   effort, 1 to 10. `choose` adds Done and Skipped (Session details); Today's form is "Done, but different". #}
+   effort, 1 to 10. `choose` adds Done and Skipped and a note (Session details); Today's form is "Done, but different". #}
+{% from "_feel.html" import note_field %}
 {% macro log_form(c, values, back, choose=false, error=none, cancel=none) -%}
 <form class="log-form" method="post" action="{{ c.log_url }}">
   <input type="hidden" name="back" value="{{ back }}">
@@ -23,6 +24,7 @@
     <span class="hint"><strong class="effort-word">{{ values.effort }} · {{ efforts[values.effort] }}</strong>{% if values.effort == c.planned_effort %}, as planned for {{ c.feel }}{% endif %}. How hard the whole session felt, warm-up to cool-down.</span>
     {% if error == "effort" %}<span class="error"><i class="i i-alert" aria-hidden="true"></i>Pick how hard it felt, 1 to 10.</span>{% endif %}
   </div>
+  {% if choose %}{{ note_field(values.note, note_length, error, " log-done") }}{% endif %}
   <div class="log-actions">
     <button class="btn btn-sm btn-primary">Save</button>
     {% if cancel %}<a class="btn btn-sm btn-quiet" href="{{ cancel }}">Cancel</a>{% endif %}

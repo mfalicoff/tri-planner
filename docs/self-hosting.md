@@ -368,6 +368,25 @@ Lifts from another app can be uploaded as a CSV with a header row: `date` (YYYY-
 optionally `sets`, `reps`, `weight (kg)` or `weight (lb)`, `workout` and `duration` (minutes). Without a duration a
 workout counts 3 minutes a set.
 
+## How a session felt
+
+On a done session's page, or on the page of an activity that wasn't planned, you can add an effort out of 10 and a
+note of up to 280 characters.
+
+If you rate the workout on your Garmin watch when it ends, that rating is used and shown as "From your watch", with
+nothing to type. It is in the activity's FIT file, so activities synced before are read too, in the background after
+the update. The watch asks for it when
+[Self Evaluation](https://www8.garmin.com/manuals/webhelp/fenix6-6ssport/EN-US/GUID-743C403F-B72D-4929-8FB8-D2178FA6FB11.html)
+is on, on most watches in each activity's settings: **Always**, or **Workouts Only**. It may be off. Give the rating
+before you save: users report that one changed later in Garmin Connect isn't in the file. An effort you type in Tri
+Planner wins over the watch's, through syncs too, until you take it back. So does one you pick when
+logging a session by hand, once the activity syncs; the effort of "Done as planned", or one the form filled in and you
+left as it was, gives way to the watch's. Only the effort is read, not how you felt.
+
+What you type is kept with the activity (the `activity_feels` table) or with a session logged by hand
+(`session_logs`). It is in the export, and an activity's is deleted with the synced data. Notes are never logged, sent
+to another service or put in the calendar.
+
 ## Weather, and what leaves the server
 
 The weather forecast comes from [Open-Meteo](https://open-meteo.com/), with no key and no account. It moves

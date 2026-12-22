@@ -14,6 +14,7 @@ from .. import (
     send_workouts,
 )
 from .. import today as today_page
+from ..feel import picked, read_note
 from ..planner import (
     first_minute,
 )
@@ -26,8 +27,9 @@ from ..service import (
     athlete_zone,
     week_schedule,
 )
-from ..settings import STRENGTH_MINUTES
+from ..settings import STRENGTH_MINUTES, FieldError
 from ..store import Activity, SessionLog
+from .feel_form import read_feel, save_feel
 from .site import Site, to_week
 
 
@@ -65,11 +67,12 @@ def install(app: FastAPI, site: Site) -> None:
         error: str | None = None,
         link: bool = False,
         edit: bool = False,
+        feel: bool = False,
     ):
         if redirect := site.to_setup():
             return redirect
         view = today_page.session_view(
-            site.store, site.today(), monday, session_id, site.now(), edit_log=change, link_open=link
+            site.store, site.today(), monday, session_id, site.now(), edit_log=change, link_open=link, back=back
         )
         if view is None:
             raise HTTPException(404, "That session is not in the plan.")
@@ -81,6 +84,7 @@ def install(app: FastAPI, site: Site) -> None:
         day = monday + timedelta(days=c.placement.day)
         connect = garmin_connect.session_button(site.store, key, day, site.now())
         context = {**view, "back": back, "watch": watch, "connect": connect, "log_error": error, "editing": edit}
+        context["feel_open"] = feel
         return site.templates.TemplateResponse(request, "session.html", context)
 
     def log_back(back: str, monday: date, session_id: str) -> str:
@@ -107,7 +111,9 @@ def install(app: FastAPI, site: Site) -> None:
         ):
             raise HTTPException(409, "That session can't be logged: it isn't over, or it was synced.")
         how = str(form.get("how") or "")
-        minutes, effort = c.minutes, c.planned_effort
+        minutes, effort, chose = c.minutes, c.planned_effort, False
+        # Today's log form has no note: one already written stays.
+        note = c.result.log.note if c.result.log is not None else None
         if how == "done":
 
             def refused(field: str) -> RedirectResponse:
@@ -124,6 +130,12 @@ def install(app: FastAPI, site: Site) -> None:
             if not chosen.isdigit() or not 1 <= int(chosen) <= 10:
                 return refused("effort")
             effort = int(chosen)
+            chose = picked(effort, c.result.log, c.planned_effort)
+            if "note" in form:
+                try:
+                    note = read_note(str(form["note"]))
+                except ValueError:
+                    return refused("note")
         elif how not in ("planned", "skipped"):
             raise HTTPException(400, "Say whether the session was done or skipped.")
         p = c.placement
@@ -139,6 +151,8 @@ def install(app: FastAPI, site: Site) -> None:
                 0 if how == "skipped" else minutes,
                 None if how == "skipped" else effort,
                 now,
+                None if how == "skipped" else note,
+                chose,
             )
         )
         adapt_after_log(site.store, site.today(), now)
@@ -150,6 +164,26 @@ def install(app: FastAPI, site: Site) -> None:
         form = await request.form()
         site.store.delete_log(monday, session_id)
         return RedirectResponse(log_back(str(form.get("back") or ""), monday, session_id), status_code=303)
+
+    @app.post("/session/{monday}/{session_id}/feel")
+    async def session_felt(request: Request, monday: date, session_id: str):
+        """How it felt: the effort and note of a session done with synced activities, saved with each of them (a
+        brick's ride and run). A session logged by hand has its own in its log."""
+        form = await request.form()
+        back = log_back(str(form.get("back") or f"/session/{monday.isoformat()}/{session_id}"), monday, session_id)
+        view = today_page.session_view(site.store, site.today(), monday, session_id, site.now())
+        if view is None:
+            raise HTTPException(404, "That session is not in the plan.")
+        result = view["card"].result
+        if not result.done or result.log is not None:
+            raise HTTPException(409, "Say how it felt once the session is done and synced, or in its log.")
+        try:
+            feel = read_feel(form)
+        except FieldError as e:
+            joiner = "&" if "?" in back else "?"
+            return RedirectResponse(f"{back}{joiner}feel=1&error={e.field}#feel", status_code=303)
+        save_feel(site, result.activities, feel, view["feel"]["shown"])
+        return RedirectResponse(f"{back}#feel", status_code=303)
 
     def linked_activity(value: str, monday: date) -> Activity:
         """The activity a link form names, done in the week of ``monday``."""

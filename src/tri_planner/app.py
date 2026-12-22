@@ -19,6 +19,7 @@ from . import (
     garmin,
     health,
     health_import,
+    load,
     macrofactor,
     nutrition,
     personal_data,
@@ -126,6 +127,7 @@ def create_app(
             calendar_sync.job(store, secret_box, today, now_utc, read_calendar),
             weather.replan_job(store, today, now_utc),
             send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
+            load.read_fits_job(store),
         ]
     runner = JobRunner(store, jobs, tz=lambda: store.settings().zone(), now=now_utc)
     app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))

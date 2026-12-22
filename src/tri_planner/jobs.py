@@ -39,6 +39,8 @@ class Job:
     # Whether the job has anything to run with (its source connected). An inactive job isn't run on its schedule;
     # Settings says it is stopped. "Run now" still runs it.
     active: Callable[[], bool] | None = None
+    # Whether Settings' Sync status lists it: not for work inside the app that no source feeds.
+    listed: bool = True
 
     def on(self) -> bool:
         return self.active is None or bool(self.active())

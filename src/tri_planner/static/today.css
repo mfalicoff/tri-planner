@@ -126,3 +126,9 @@
 .session.unplanned { border-style: dashed; flex-wrap: wrap; }
 .session.unplanned .unplanned-actions { flex-basis: 100%; margin-top: 0; padding-left: 52px; }
 .session.unplanned .session-body { flex-basis: 0; }
+
+/* How it felt: the effort and note of a done session or an activity (docs/design/screens/session.html done, felt). */
+.note-input { min-height: 88px; padding: var(--s2) var(--s3); line-height: 1.45; resize: vertical; }
+.feel-above, .feel-note { margin-top: var(--s2); }
+.feel-above .status { align-items: flex-start; white-space: normal; }
+.feel-note { white-space: pre-line; overflow-wrap: anywhere; }

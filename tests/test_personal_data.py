@@ -37,9 +37,22 @@ LAT, LON = 47.1234, -8.7654
 PLACE = Location(name="Synthville", latitude=LAT, longitude=LON)
 INTERVALS_KEY = "synthIntervalsKey7788"
 CALENDAR_LINK = "https://calendar.example/synthPrivateLink4455/k3Vd"
+NOTE = "synthetic heavy legs <b>uphill</b>"
 VALUES = [
-    *("151.37", "263.71", "71.93", "287.61", "2468.3", "47.1234", "-8.7654", "Synthville", KEY, INTERVALS_KEY),
-    *("synthPrivateLink4455", "Synthmatinee"),
+    NOTE,
+    "synthetic heavy legs",
+    "151.37",
+    "263.71",
+    "71.93",
+    "287.61",
+    "2468.3",
+    "47.1234",
+    "-8.7654",
+    "Synthville",
+    KEY,
+    INTERVALS_KEY,
+    "synthPrivateLink4455",
+    "Synthmatinee",
 ]
 
 
@@ -164,6 +177,9 @@ def fill(c: TestClient) -> dict:
     done = next(a for a in store.activities() if links.in_week(a, MONDAY, store.settings().zone()))
     linked = {"activity": links.activity_key(done), "session": schedule.placements[-1].session.id}
     assert c.post(f"/week/{MONDAY.isoformat()}/link", data=linked).status_code == 200
+    # How a synced activity felt, with the athlete's own words.
+    felt = {"effort": "7", "note": NOTE}
+    assert c.post(f"/activity/{done.source}/{done.source_id}/feel", data=felt).status_code == 200
     assert c.get("/season").status_code == 200  # reads the FIT files for training load
     return {"token": token}
 
@@ -224,6 +240,8 @@ def test_download_everything_as_one_json_file(full):
     assert runs["9001"]["avg_hr"] == HR
     assert base64.b64decode(runs["9001"]["fit_base64"]) == b"FIT 9001"
     assert "fit" not in runs["9001"]
+    [felt] = tables["activity_feels"]
+    assert (felt["effort"], felt["note"]) == (7, NOTE)
     assert any(h["resting_hr"] == 47 for h in tables["health_days"])
     assert any(n["carbohydrate_g"] == CARBS for n in tables["nutrition_days"])
     assert tables["strength_sets"] and tables["strength_days"] and tables["readiness_days"]
