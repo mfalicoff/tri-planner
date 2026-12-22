@@ -17,7 +17,7 @@ from tri_planner.draft import movables, targets
 from tri_planner.matching import Result, Status, match_week
 from tri_planner.plan import OPEN_WATER_SWIM, Intensity, Phase, Session, Sport, race_type, season, week_for
 from tri_planner.planner import Keep, WeekEdits, plan_week
-from tri_planner.scheduler import Placement, placement_place, solve
+from tri_planner.scheduler import Placement, Schedule, placement_place, solve
 from tri_planner.service import plan, solve_week, undo
 from tri_planner.settings import (
     DistanceUnit,
@@ -327,6 +327,15 @@ def test_a_draft_offers_the_water_and_the_pool():
     dry = settings.model_copy(update={"facilities": {**settings.facilities, Facility.POOL: FacilityHours()}})
     water = times(p.day, dry)
     assert p.start in water and times(p.day, settings) >= water
+
+
+def test_other_weather_rows_keep_their_undo():
+    ride = Placement(Session("bike-1", Sport.BIKE, "Endurance ride", 60), 1, "Morning", time(7), 60, True, False)
+    ride = replace(ride, weather_change="Tuesday: Endurance ride moved indoors", weather_reason="Snow forecast 7:00")
+    schedule = Schedule(date(2027, 7, 5), [ride], [], [], [], 0, True)
+    week = week_for(athlete(), schedule.week_start)
+    (row,) = adaptation.rows(week, schedule, WeekEdits(), weather.reason_icon)
+    assert row.undo == "weather-bike-1"
 
 
 # The workout

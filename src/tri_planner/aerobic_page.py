@@ -50,8 +50,8 @@ def read_activity(store: Store, activity: Activity) -> None:
 
 
 def read_job(store: Store) -> Job:
-    """Reads the runs' and rides' files not read yet, resting as long as it works so the pages stay quick. Nothing to
-    read, it doesn't run."""
+    """Reads the swims', rides' and runs' files not read yet, resting as long as it works so the pages stay quick.
+    Nothing to read, it doesn't run."""
 
     def waiting() -> list[Activity]:
         return store.aerobic_unread(aerobic.VERSION)

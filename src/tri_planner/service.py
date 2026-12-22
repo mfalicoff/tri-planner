@@ -157,13 +157,14 @@ def done_known_from(store: Store) -> date | None:
     return min((monday_of(log_day(log, tz)) for log in store.logs()), default=None)
 
 
-def done_by_sport_by_week(store: Store) -> dict[date, dict[str, float]]:
+def done_by_sport_by_week(store: Store, leave_out: Collection[date] = ()) -> dict[date, dict[str, float]]:
     """Minutes done per sport in each week, by Monday: synced activities (each piece of training once) and sessions
     logged done by hand that no synced activity replaced.
 
     A swim, ride or run counts as itself and a multisport activity as a brick (its ride and its run). Strength counts
     as strength. Any other activity counts only when the athlete linked it to a planned session (`links`): then as
     that session's sport. As in `done_minutes_by_week`, a swim, ride or run linked to a strength session stays itself.
+    ``leave_out``: days that don't count (a race).
     """
     tz = store.settings().zone()
     sessions = {
@@ -181,6 +182,8 @@ def done_by_sport_by_week(store: Store) -> dict[date, dict[str, float]]:
         else:
             continue
         day = local_day(a, tz)
+        if day in leave_out:
+            continue
         week = weeks[day - timedelta(days=day.weekday())]
         for s, m in _split(sport, a.duration_s / 60).items():
             week[s] += m

@@ -220,6 +220,8 @@ def weights(settings: Settings) -> list[dict]:
                 }
             )
     for name, const in CONSTANTS:
+        if name == "open_water_bonus" and not settings.has_open_water:
+            continue
         if hasattr(sch, const):
             out.append(
                 {
