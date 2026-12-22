@@ -363,7 +363,8 @@ def rows(
         elif c.kind is ChangeKind.TEST:
             p = next((q for q in schedule.placements if q.session.test and q.session.sport.value == c.sport), None)
             if p is not None:
-                what = f"{_day(week_start, p.day)}: {_lower(p.session.name)}, postponed from last week"
+                why = "as you asked" if c.rule is Rule.PACES else "postponed from last week"
+                what = f"{_day(week_start, p.day)}: {_lower(p.session.name)}, {why}"
                 out.append(Row("refresh", what, c.reason, c.key))
         elif c.kind is ChangeKind.EASIER and p is not None and c.weekday is not None:
             was = (c.was or "").split(" (")[0]
