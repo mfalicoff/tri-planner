@@ -66,6 +66,8 @@ class Facts:
     done: dict[str, float] | None = None  # None: nothing synced or logged yet
     on_target: dict[str, OnTarget] = field(default_factory=dict)  # by session id
     skipped: Sequence[Session] = ()  # key sessions the athlete took out of the week
+    # The names of the week's key sessions, to tell when an other activity (a club ride) took the place of one.
+    key_names: frozenset[str] = frozenset()
     changes: Sequence[Row] = ()  # the Week page's rows
     # Fitness, fatigue and form at the end of the Sunday before the week and of the week's last day.
     before: LoadDay | None = None
@@ -219,7 +221,8 @@ def _extra(f: Facts) -> str:
 
 
 def key_sessions(f: Facts) -> list[KeySession]:
-    """Every key session of the week by day, the race among them, then those that left the week."""
+    """Every key session of the week by day, the race among them and one an other activity took the place of, then
+    those that left the week."""
     rows: list[tuple[int, KeySession]] = []
     for p in f.schedule.placements:
         if p.session.key:
@@ -230,6 +233,12 @@ def key_sessions(f: Facts) -> list[KeySession]:
             result = f.actuals.event(e)
             words = f"Done, {hm(result.minutes)}" if result.done else NOT_LOGGED
             rows.append((e.day, KeySession(e.label, DAY_NAMES[e.day], "done" if result.done else "", words)))
+        elif e.kind is FixedKind.ACTIVITY and e.counts_as in f.key_names:
+            result = f.actuals.event(e)
+            partly = result.status is Status.PARTIAL
+            words = f"{'Partly done' if partly else 'Done'}, as {e.label}" if result.done else NOT_LOGGED
+            status = ("partial" if partly else "done") if result.done else ""
+            rows.append((e.day, KeySession(e.counts_as, DAY_NAMES[e.day], status, words)))
     out = [row for _, row in sorted(rows, key=lambda r: r[0])]
     changes = {(c.kind, c.session): c for c in f.edits.active()}
     for s in f.schedule.dropped:

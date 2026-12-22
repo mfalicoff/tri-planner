@@ -560,6 +560,13 @@ def test_the_review_says_what_the_calendars_changed(tmp_path):
     assert not any("Dinner" in c.what for c in r.changes)  # the athlete hid it: not the app's change
 
 
+def test_the_review_lists_the_key_ride_a_club_ride_took_the_place_of(tmp_path):
+    store, r = reviewed(tmp_path)
+    club = next(f for f in store.schedule(MONDAY).fixed if f.label == "Club ride")
+    assert {k.name: (k.when, k.words) for k in r.keys}[club.counts_as] == ("Sat", "Done, as Club ride")
+    assert next(h for h in r.hours if h.sport == "bike").done == "1" and not r.extra
+
+
 # Days off ill or injured
 
 ALL = ["swim", "bike", "run", "strength"]
