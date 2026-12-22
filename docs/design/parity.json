@@ -41,11 +41,13 @@
   "/settings/connections/{slug}": "settings"
  },
  "states": {
-  "health/default": {"verdict": "matches", "difference": {"phone-light": 0.08, "phone-dark": 0.05, "desktop-light": 0.02, "desktop-dark": 0.02}},
-  "health/metric": {"verdict": "matches", "difference": {"phone-light": 0.38, "phone-dark": 0.31, "desktop-light": 0.4, "desktop-dark": 0.39}},
+  "health/default": {"verdict": "matches", "difference": {"phone-light": 0.05, "phone-dark": 0.05, "desktop-light": 0.03, "desktop-dark": 0.03}},
+  "health/metric": {"verdict": "matches", "difference": {"phone-light": 0.38, "phone-dark": 0.36, "desktop-light": 0.41, "desktop-dark": 0.39}},
   "health/readiness": {"verdict": "matches", "difference": {"phone-light": 0.12, "phone-dark": 0.11, "desktop-light": 0.09, "desktop-dark": 0.08}},
-  "health/partial": {"verdict": "matches", "difference": {"phone-light": 0.03, "phone-dark": 0.03, "desktop-light": 0.01, "desktop-dark": 0.01}},
-  "health/gap": {"verdict": "matches", "difference": {"phone-light": 0.22, "phone-dark": 0.22, "desktop-light": 0.31, "desktop-dark": 0.31}},
+  "health/partial": {"verdict": "matches", "difference": {"phone-light": 0.03, "phone-dark": 0.03, "desktop-light": 0.02, "desktop-dark": 0.02}},
+  "health/gap": {"verdict": "matches", "difference": {"phone-light": 0.22, "phone-dark": 0.22, "desktop-light": 0.32, "desktop-dark": 0.31}},
+  "health/aerobic": {"verdict": "matches", "difference": {"phone-light": 0.13, "phone-dark": 0.12, "desktop-light": 0.02, "desktop-dark": 0.01}},
+  "health/aerobic-few": {"verdict": "matches", "difference": {"phone-light": 0.04, "phone-dark": 0.04, "desktop-light": 0.01, "desktop-dark": 0.02}},
   "health/no-garmin": {"verdict": "matches", "difference": {"phone-light": 0.43, "phone-dark": 0.4, "desktop-light": 0.02, "desktop-dark": 0.01}},
   "navigation/settings-index": {"verdict": "matches", "difference": {"phone-light": 0.16, "phone-dark": 0.15, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "navigation/settings-page": {"verdict": "matches", "difference": {"phone-light": 0.25, "phone-dark": 0.19, "desktop-light": 0.0, "desktop-dark": 0.0}},

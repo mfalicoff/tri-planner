@@ -47,6 +47,7 @@
       <p class="xsmall muted stored">Only the numbers are stored, on your own server.</p>
     </section>
   </div>
+  {% include "_aerobic.html" %}
 {% else %}
   {% if not o.last_night %}
   <div class="banner banner-info night-banner">
@@ -92,6 +93,7 @@
   <div class="stage-key num">{% for cls, _, text in c.stages %}<span><span class="sw {{ cls }}"></span>{{ text }}</span>{% endfor %}</div>{% endif %}{{ c.spark }}
 </a>{% endfor %}
   </div>
+  {% include "_aerobic.html" %}
   <p class="xsmall muted foot">Your range is the middle of your own last {{ o.window_days }} days; a baseline is the average of the last 7. This page shows what your watch recorded. It isn’t medical advice.</p>
 {% endif %}
 {% endblock %}

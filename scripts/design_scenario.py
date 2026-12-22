@@ -219,6 +219,10 @@ SCENARIOS: dict[str, Scenario] = {
     "new-paces": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "paces-explained": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "paces-used": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date with what the season's runs and rides say about the aerobic base (Health, aerobic); and with too
+    # few runs to say, and rides without power (Health, aerobic-few).
+    "aerobic": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "aerobic-few": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The design date with how Tuesday's endurance swim felt: an effort well above an easy swim's, typed over the
     # watch's, and a note (Session details, felt).
     "felt": Scenario(_at(date(2027, 2, 23), 7, 30)),
@@ -1355,6 +1359,47 @@ def _recorded(store: Store) -> None:
     store.save_activity(ride, fit_file(samples, laps=laps))
 
 
+def _aerobic(store: Store, few: bool) -> None:
+    """What the season's runs and rides read as, invented: easy ones a little better each week, a run in the hills now
+    and then, intervals and tests uneven. ``few``: runs with a heart rate only lately, and rides without power."""
+    from tri_planner import aerobic
+
+    first = settings().plan_start
+    for week in range(12):
+        for weekday in (2, 4):  # two easy runs on their own at noon
+            day = first + timedelta(weeks=week, days=weekday)
+            store.save_activity(_activity(RUN, f"noon-{day.isoformat()}", "Easy run", day, time(12, 10), 45))
+    for n, a in enumerate(a for a in store.activities() if a.sport in aerobic.SPORTS):
+        day = a.local_start(TZ).date()
+        if day < first or few and a.sport == "run" and day < date(2027, 2, 12):
+            continue
+        weeks, noise = (day - first).days / 7, math.sin(n * 2.4)
+        steady = any(word in a.name.lower() for word in ("easy", "long", "endurance"))
+        if a.sport == "run":
+            hr, better = 138 + 2 * noise, 1.18 * (1 + 0.006 * weeks) * (1 + 0.012 * math.sin(n * 1.7))
+            hills = 18.0 if n % 7 == 3 else 5.0
+            per_beat = better * (0.94 if hills > 10 else 1)
+            output = per_beat * hr / 60
+        else:
+            hr, hills = 131 + 2 * noise, None
+            per_beat = 1.16 * (1 + 0.005 * weeks) * (1 + 0.012 * math.sin(n * 1.7))
+            output = per_beat * hr
+        if few and a.sport == "bike":
+            output = per_beat = None
+        reading = aerobic.Reading(
+            seconds=max(round(a.duration_s) - 900, 0),
+            output=output,
+            hr=hr,
+            per_beat=per_beat,
+            variation=0.05 if steady else 0.3,
+            drift=0.045 - 0.0015 * weeks + 0.008 * noise if steady and per_beat and a.duration_s >= 3600 else None,
+            hr_known=1.0,
+            hr_jump=4.0,
+            hills=hills,
+        )
+        store.save_aerobic_reading(a.source, a.source_id, aerobic.VERSION, vars(reading))
+
+
 # The threshold swims before the design date, each by its day and the seconds per 100 m past its target's slow edge.
 # paces-explained: slow after February 2's short night and on February 17, with resting heart rate up.
 SLOW_SWIMS = {
@@ -1982,6 +2027,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
             store.save_fit_summary(a.source, a.source_id, {**_swim_laps(), **rated})
     if variant == "workout":
         _recorded(store)
+    if variant in ("aerobic", "aerobic-few"):
+        _aerobic(store, few=variant == "aerobic-few")
     if variant in SLOW_SWIMS:
         _threshold_swims(store, SLOW_SWIMS[variant])
     if variant == "paces-used":

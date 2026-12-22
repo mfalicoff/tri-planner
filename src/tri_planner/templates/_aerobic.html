@@ -1,0 +1,44 @@
+{# docs/design/screens/health.html, aerobic and aerobic-few: is easy training working (aerobic_page.Panel, `a`) #}
+{% if a %}
+<section class="card aerobic" id="aerobic" aria-labelledby="aerobic-h">
+  <div class="card-head"><h3 id="aerobic-h">Is your easy training working?</h3><span class="muted small">Easy runs and rides since {{ a.since }}</span></div>
+  <div class="aerobic-sports">
+    {% for s in a.sports %}
+    <div class="aerobic-sport">
+      <span class="sport s-{{ s.sport }}"><i class="i i-{{ s.sport }}"></i>{{ s.name }}</span>
+      <p class="strong">{{ s.trend.title }}</p>
+      <p class="small muted num">{{ s.trend.detail }}</p>
+      {% if s.desktop %}
+      <p class="small strong aerobic-axis">{{ s.chart_title }}</p>
+      <div class="desktop-only">{{ s.desktop }}</div>
+      <div class="phone-only">{{ s.phone }}</div>
+      <div class="key"><span><span class="dt s-{{ s.sport }}"></span>One session</span>{% if s.averaged %}<span><span class="ln s-{{ s.sport }}"></span>3-week average</span>{% endif %}{% if s.marked %}<span><span class="dt marked"></span>{{ s.marked }}</span>{% endif %}</div>
+      {% endif %}
+      {% for note in s.notes %}<p class="xsmall muted">{{ note }}</p>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="aerobic-drift">
+    <h4>Heart rate drift on long steady sessions</h4>
+    {% if a.drifts %}
+    <ul class="rows">
+      {% for d in a.drifts %}<li><a href="{{ d.href }}"><span class="sport s-{{ d.sport }}"><i class="i i-{{ d.sport }}"></i>{{ d.title }}</span><br><span class="small muted">{{ d.when }}</span></a><span class="num strong nowrap">{{ d.value }}</span></li>
+      {% endfor %}
+    </ul>
+    <p class="small muted">How much less pace or power each heartbeat gave in the second half than in the first. Coaches commonly take 5% or less as good endurance for that length.</p>
+    {% else %}
+    <p class="small muted">None yet. It takes an hour or more of running or riding at one steady effort, with heart rate, and power on the bike.</p>
+    {% endif %}
+  </div>
+  <details class="aerobic-how">
+    <summary class="small">How it’s measured</summary>
+    <div class="small muted stack about">
+      <p>Speed or power for each heartbeat, shown as the pace or watts at your usual easy heart rate. The first 10 minutes, the last 5 and stops are left out. The last 3 weeks are compared with the 3 weeks six weeks earlier.</p>
+      <p>Only steady, easy sessions with good heart rate data count. Hilly runs and sessions in the heat are marked and don’t count. Swims are left out: heart rate is hard to record in water, and the walls break the effort up.</p>
+      <p>A new watch, heart rate strap or power meter can move the figure without any change in you. This only informs: your plan doesn’t change.</p>
+    </div>
+  </details>
+  {% if a.reading %}<p class="xsmall muted">Some earlier recordings are still being read. This fills in as they are.</p>{% endif %}
+</section>
+{% endif %}

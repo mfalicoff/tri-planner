@@ -11,8 +11,8 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import auth as signin
 from . import (
+    aerobic_page,
     calendar_feed,
     garmin,
     health,
@@ -26,6 +26,7 @@ from . import (
     weather,
     workout_stats,
 )
+from . import auth as signin
 from . import garmin_connect as garmin_connect_send
 from . import setup as first_run
 from . import today as today_page
@@ -123,6 +124,7 @@ def create_app(
             weather.replan_job(store, today, now_utc),
             send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
             load.read_fits_job(store),
+            aerobic_page.read_job(store),
         ]
     runner = JobRunner(store, jobs, tz=lambda: store.settings().zone(), now=now_utc)
     app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))
