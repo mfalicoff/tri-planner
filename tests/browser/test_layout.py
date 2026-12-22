@@ -240,7 +240,7 @@ def test_a_finished_weeks_review_fits_the_screen(target, own_page, fresh, captur
     page.goto(fresh.base + "/today")
     page.get_by_role("link", name="Read the review").click()
     review = page.get_by_role("region", name="How week 1 went")
-    assert review.get_by_role("heading", name="Key sessions").is_visible()
+    review.get_by_role("heading", name="Key sessions").wait_for()  # the click doesn't wait for the page
     wide = {}
     for width in WIDTHS if target.phone else (page.viewport_size["width"],):
         page.set_viewport_size({"width": width, "height": 844})
