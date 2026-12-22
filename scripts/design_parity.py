@@ -366,6 +366,8 @@ STATES = [
     State("health", "partial", "partial", "/health"),
     State("health", "gap", "partial", "/health/resting-hr?range=3m"),
     State("health", "no-garmin", "no-sources", "/health"),
+    State("health", "aerobic", "aerobic", "/health"),
+    State("health", "aerobic-few", "aerobic-few", "/health"),
     State("settings", "default", "base", "/settings/hours"),
     State("settings", "race", "course", "/settings/race"),
     State("settings", "confirm-delete", "base", "/settings/data/delete"),
