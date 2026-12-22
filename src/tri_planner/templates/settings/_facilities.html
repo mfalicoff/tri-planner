@@ -54,7 +54,8 @@
   <input type="hidden" name="ow_shown" value="1">
   <div class="card-head"><h2 id="ow-h">Open water <span class="muted small">(optional)</span></h2></div>
   <p class="small muted">With hours here, one easy swim a week in Build and Peak goes to open water, in daylight. Leave them empty to swim only in the pool, for example if your race swims in one.</p>
-  {% if open_water.used and not s.location %}<div class="banner banner-info"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><span>No swims go there yet: the app needs your town to know when it is light. Set it in <a href="/settings/location">Location and units</a>.</span></div></div>{% endif %}
+  {% if open_water.used and not s.location %}<div class="banner banner-info" style="margin-top: var(--s3)"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><span>No swims go there yet: the app needs your town to know when it is light. Set it in <a href="/settings/location">Location and units</a>.</span></div></div>{% endif %}
+  {% if open_water.why_none %}<div class="banner banner-info" style="margin-top: var(--s3)"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><span>{{ open_water.why_none }}</span></div></div>{% endif %}
   <div class="field" style="margin-top: var(--s3)"><span class="label" id="ow-hours-label">When you can swim there</span>
     <div class="cluster" role="group" aria-labelledby="ow-hours-label"><label class="input-group"><span class="unit">Weekdays</span><input class="input hours" name="fac_open_water_weekdays" value="{{ open_water.weekdays }}" placeholder="None" aria-label="Open water, weekday hours"></label><label class="input-group"><span class="unit">Weekends</span><input class="input hours" name="fac_open_water_weekends" value="{{ open_water.weekends }}" placeholder="None" aria-label="Open water, weekend hours"></label></div>
     <span class="hint">Like 6:00–20:00, or with days: Sat 8:00–11:00.</span>

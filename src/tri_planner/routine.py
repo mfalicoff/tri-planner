@@ -400,8 +400,9 @@ def facilities_from_form(current: Settings, form) -> dict[Facility, FacilityHour
     return facilities
 
 
-def open_water_view(settings: Settings) -> dict:
-    """The Open water card: its hours as typed (empty for none), the trip and the season."""
+def open_water_view(settings: Settings, why_none: str | None = None) -> dict:
+    """The Open water card: its hours as typed (empty for none), the trip, the season, and why no swim goes there
+    (`open_water.why_none`)."""
     hours = settings.facilities.get(Facility.OPEN_WATER, FacilityHours())
     texts = [hours.text(group) for group in (WEEKDAYS, WEEKENDS)]
     return {
@@ -410,6 +411,7 @@ def open_water_view(settings: Settings) -> dict:
         "weekends": "" if texts[1] == "Closed" else texts[1],
         "travel": settings.travel_minutes.get(Facility.OPEN_WATER, 0),
         "months": settings.open_water_months,
+        "why_none": why_none,
     }
 
 

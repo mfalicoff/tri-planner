@@ -59,6 +59,7 @@ class _Measure:
 
     def __init__(self, store: Store, settings: Settings, today: date) -> None:
         self.settings = settings
+        self.open_water = False  # whether a swim in open water was left out
         self.readings = store.aerobic_readings(aerobic.VERSION)
         zones, resting = load.heart_rate_zones(store), load.recent_resting_hr(store, today)
         self.threshold = {s: load.thresholds_for(s, zones, resting, settings).threshold_hr for s in SPORTS}
@@ -70,7 +71,10 @@ class _Measure:
         return (self.reading(a).get("hills") or 0) > aerobic.HILLY_M_PER_KM
 
     def __call__(self, a: Activity) -> tuple[Basis, Split] | None:
-        if a.sport not in SPORTS or is_open_water(a):  # open water's pace says little about the effort
+        if is_open_water(a):  # its pace says little about the effort
+            self.open_water = True
+            return None
+        if a.sport not in SPORTS:
             return None
         return intensity.measure(
             self.reading(a).get("effort"),
@@ -208,6 +212,7 @@ class Panel:
     notes: list[Note]
     left_out: list[str]
     reading: bool
+    open_water: bool = False  # a swim in open water was left out
 
 
 def panel(store: Store, settings: Settings, weeks: Sequence[Week], today: date, over: bool = False) -> Panel | None:
@@ -235,6 +240,7 @@ def panel(store: Store, settings: Settings, weeks: Sequence[Week], today: date, 
         notes=notes,
         left_out=_left_out(recent),
         reading=bool(store.aerobic_unread(aerobic.VERSION)),
+        open_water=measure.open_water,
     )
 
 

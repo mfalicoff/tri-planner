@@ -12,13 +12,14 @@ from signin import sign_in
 from test_settings_rejected import page_form
 
 from tri_planner import adaptation, load, open_water, weather
+from tri_planner import draft as drafts
 from tri_planner.app import create_app
 from tri_planner.draft import movables, targets
 from tri_planner.matching import Result, Status, match_week
 from tri_planner.plan import OPEN_WATER_SWIM, Intensity, Phase, Session, Sport, race_type, season, week_for
-from tri_planner.planner import Keep, WeekEdits, plan_week
+from tri_planner.planner import BlockedTime, Keep, WeekEdits, plan_week
 from tri_planner.scheduler import Placement, Schedule, placement_place, solve
-from tri_planner.service import plan, solve_week, undo
+from tri_planner.service import plan, reset_week, solve_week, undo, undo_choice
 from tri_planner.settings import (
     DistanceUnit,
     Facility,
@@ -338,6 +339,92 @@ def test_other_weather_rows_keep_their_undo():
     assert row.undo == "weather-bike-1"
 
 
+# Undo puts a swim back as it was, in the pool or in open water
+
+
+def _in_the_pool_while_open(store: Store, settings: Settings, week) -> Placement:
+    """The week stored as solved while a storm shut the water: its swim is in the pool, and the water is open again."""
+    storms = {week.start + timedelta(days=d): STORM for d in range(7)}
+    shut = open_water.shut_hours(settings, forecasts(settings, week.start, storms), week.start, week.start)
+    schedule = plan_week(settings, week, water_shut=shut)
+    store.save_schedule(schedule)
+    return next(p for p in schedule.placements if p.session.name == "Endurance swim")
+
+
+def _where(p: Placement) -> tuple:
+    return p.day, p.window, p.start, p.indoor, p.session.name
+
+
+def _swim(store: Store, week, sid: str) -> Placement:
+    return next(p for p in store.schedule(week.start).placements if p.session.id == sid)
+
+
+def _move_away(store: Store, week, sid: str) -> None:
+    thing, found = drafts.target_list(store, week, week.start, f"s:{sid}")
+    for t in found:
+        at = next((c for c in t.times if c.ok), None) if t.ok and t.swap is None and t.day != thing.day else None
+        if at is not None:
+            drafts.move(store, week, week.start, f"s:{sid}", t.day, t.window.name, 0, start=at.start)
+            drafts.apply(store, week, week.start)
+            return
+    pytest.fail("the swim has no other day")
+
+
+@pytest.fixture(params=["pool", "open water"])
+def swim_week(request, tmp_path):
+    pool = FacilityHours.from_text("5:00–22:00", "5:00–22:00")
+    settings = athlete()
+    settings = settings.model_copy(update={"facilities": {**settings.facilities, Facility.POOL: pool}})
+    store, week, first = stored(tmp_path, settings)
+    if request.param == "pool":
+        was = _in_the_pool_while_open(store, settings, week)
+        # Only a real case when the water is open then: the swim could come back there.
+        spans = open_water.open_spans(settings, week.start, {})
+        start = was.start.hour * 60 + was.start.minute
+        assert was.indoor and any(d == was.day and a <= start and start + was.minutes <= b for d, a, b in spans)
+    else:
+        (was,) = wet(first)
+    return store, week, was
+
+
+def test_undo_of_an_applied_draft_brings_back_the_same_kind_of_swim(swim_week):
+    store, week, was = swim_week
+    _move_away(store, week, was.session.id)
+    assert _swim(store, week, was.session.id).day != was.day
+    drafts.undo_apply(store, week, week.start, 0)
+    assert _where(_swim(store, week, was.session.id)) == _where(was)
+
+
+def test_undo_of_reset_this_week_brings_back_the_same_kind_of_swim(swim_week):
+    store, week, was = swim_week
+    edits = store.edits(week.start)
+    edits.as_planned = [was.session.id]  # something of the athlete's to clear
+    store.save_edits(week.start, edits)
+    reset_week(store, week, week.start)
+    undo_choice(store, week, 0, week.start)
+    assert _where(_swim(store, week, was.session.id)) == _where(was)
+
+
+# An event in the athlete's calendar
+
+
+def test_a_calendar_event_over_the_swim_moves_it_within_the_rules(tmp_path):
+    settings = athlete()
+    store, week, first = stored(tmp_path, settings)
+    (was,) = wet(first)
+    before = {p.session.id: _where(p) for p in first.placements}
+    calm = solve_week(store, week, week.start, steady=True)
+    assert {p.session.id: _where(p) for p in calm.placements} == before, "nothing changed: nothing moves"
+    edits = store.edits(week.start)
+    end = (datetime.combine(week.start, was.start) + timedelta(minutes=was.minutes)).time()
+    edits.blocked = [BlockedTime(weekday=was.day, start=was.start, end=end)]
+    store.save_edits(week.start, edits)
+    after = solve_week(store, week, week.start, steady=True)
+    assert_hard_rules(settings, after)
+    assert_open_water_rules(settings, week, after)
+    assert _where(_swim(store, week, was.session.id))[:3] != _where(was)[:3]
+
+
 # The workout
 
 
@@ -469,3 +556,40 @@ def test_the_session_page_and_card_say_what_to_know(client):
     assert shown.place == "Open water" and shown.distance is None
     assert shown.forecast.warning.startswith("Strong wind forecast")
     assert replace(p.session, water=()) == p.session
+
+
+def _card(c) -> str:
+    page = c.get("/settings/facilities").text
+    return page[page.index('id="open-water"') : page.index('id="saved-places"')]
+
+
+def test_the_card_says_why_no_swim_goes_there(client):
+    c, store = client
+    # Build and Peak from late April to June 2028, before the default season's months are of any use.
+    spring = {"race_date": date(2028, 6, 4), "plan_start": date(2027, 11, 1)}
+    store.save_settings(athlete(**spring))
+    weeks = main_weeks(store.settings())
+    assert not any(w.start.month in (6, 7, 8, 9) for w in weeks)
+    months = f"{weeks[0].start:%B} to {weeks[-1].start + timedelta(days=6):%B}"
+    said = f"No swims go there: your Build and Peak weeks are in {months}, with no day in this season and these hours."
+    assert said in _card(c)
+    # With a season that reaches them, or without hours, there is nothing to say.
+    store.save_settings(athlete(**spring, open_water=OpenWater(months=(4, 9))))
+    assert "No swims go there" not in _card(c)
+    store.save_settings(athlete(("", ""), **spring))
+    assert "No swims go there" not in _card(c)
+
+
+def test_the_card_says_when_the_race_has_no_swim(client):
+    c, store = client
+    store.save_settings(athlete())
+    assert "No swims go there" not in _card(c)
+    dry = {"swim": 0.0, "bike": 40.0, "run": 10.0}
+    s = athlete(race_type="custom", custom_legs_km=dry)
+    assert open_water.why_none(s, [], date(2027, 7, 5)) == "No swims go there: your race has no swim."
+
+
+def test_the_card_says_when_build_and_peak_are_over():
+    s = athlete()
+    said = open_water.why_none(s, season(s), RACE - timedelta(days=3))
+    assert said.startswith("No swims go there: only Build and Peak weeks have them")

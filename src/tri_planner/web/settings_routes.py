@@ -20,6 +20,7 @@ from .. import (
     garmin,
     health_import,
     macrofactor,
+    open_water,
     race_forecast,
     send_workouts,
     settings_view,
@@ -415,7 +416,7 @@ def install(
                     for u, label in PLACE_USE_LABELS.items()
                     if u is not PlaceUse.OPEN_WATER or settings.has_open_water
                 },
-                "open_water": open_water_view(settings),
+                "open_water": open_water_view(settings, open_water.why_none(settings, weeks, site.today())),
                 "ow_limits": {
                     k: (m.show(getattr(settings.open_water, k)), m.unit)
                     for k, m in open_water_measures(settings).items()

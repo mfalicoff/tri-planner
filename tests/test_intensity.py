@@ -289,6 +289,7 @@ def test_a_swim_in_open_water_isnt_judged_by_its_pace(store):
     do(store, "lake", "swim", monday(1) + timedelta(days=1), laps, minutes=20, type_key="open_water_swimming")
     week = splits(store)[-2]
     assert week.minutes["swim"] == 40 and week.measured["swim"] == 20
+    assert "Strength, other activities, swims in open water and the race are left out" in page(store)
 
 
 def test_a_mixed_week_by_sport_with_a_session_left_out(store):

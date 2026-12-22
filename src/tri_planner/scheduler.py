@@ -1801,6 +1801,10 @@ def solve(
         and (o.day, o.window, o.legs) == (pin.day, pin.window, tuple(pin.legs))
         and minute_of(pin.start) in o.starts
     ]
+    # As the version it was there (a swim in the pool or in open water), when the week still has that one there.
+    same = {i for i, _, _ in at_hold if version_of(options[i].session) == hold[options[i].session.id].version}
+    kept_as = {options[i].session.id for i in same}
+    at_hold = [h for h in at_hold if h[0] in same or options[h[0]].session.id not in kept_as]
     # Above what soft rules cost a place, and all of them together below dropping a session.
     hold_cost = min(DRAG_PIN, DROP // (len(at_hold) + 1))
     for i, at, here in at_hold:

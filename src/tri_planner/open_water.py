@@ -92,6 +92,24 @@ def open_spans(
     return tuple(out)
 
 
+def why_none(settings: Settings, weeks: list[Week], today: date) -> str | None:
+    """Why no swim can go to open water although it has hours, for its card in Settings: a race without a swim, or no
+    day ahead in a Build or Peak week when it can be swum in. None when one can, without hours, or without a location
+    (the card asks for that itself)."""
+    if not settings.has_open_water or settings.location is None:
+        return None
+    if not races_a_swim(settings):
+        return "No swims go there: your race has no swim."
+    ahead = [w for w in weeks if w.phase in PHASES and w.start + timedelta(days=6) >= today]
+    if not ahead:
+        return "No swims go there: only Build and Peak weeks have them, and none are left before your race."
+    if any(w.start + timedelta(days=day) >= today for w in ahead for day, _, _ in open_spans(settings, w.start, {})):
+        return None
+    first, last = max(ahead[0].start, today), ahead[-1].start + timedelta(days=6)
+    months = f"{first:%B}" if (first.year, first.month) == (last.year, last.month) else f"{first:%B} to {last:%B}"
+    return f"No swims go there: your Build and Peak weeks are in {months}, with no day in this season and these hours."
+
+
 def candidate(settings: Settings, week: Week, sessions: list[Session]) -> Session | None:
     """The one swim of the week that can go to open water: the longest easy endurance swim of a Build or Peak week,
     for a race with a swim. None in a week off or easing back in, or with one there already."""
