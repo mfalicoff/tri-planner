@@ -218,7 +218,11 @@ def assert_hard_rules(
             assert not [s for s in todays if s.long and s.id not in locked], (
                 f"a long session on day {day}, whose activity is already the long session"
             )
-        assert len(todays) + len(fixed) <= max(settings.max_sessions_per_day, len(fixed))
+        # What is done can go over a cap lowered since; then the day takes nothing more.
+        done = sum(1 for s in todays if s.id in locked)
+        assert len(todays) + len(fixed) <= max(settings.max_sessions_per_day, len(fixed) + done), (
+            f"{len(todays) + len(fixed)} things on day {day}"
+        )
 
     # Strength on two days running works different muscles (upper body one day, the legs the other): no muscle group
     # two days running, nor on Monday after Sunday's strength worked it.

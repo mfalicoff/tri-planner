@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import time
 
 from .plan import Session, Sport
-from .scheduler import Schedule, ScheduleRequest, clock, leg_lift, minute_of, solve
+from .scheduler import Schedule, ScheduleRequest, clock, leg_lift, minute_of, solve, version_of
 from .settings import ASK_LABELS, DAY_FULL, DAY_NAMES, Settings, format_clock
 
 # The most other places a decision offers.
@@ -54,6 +54,8 @@ class Option:
     name: str = ""
     # skip: the other activity skipped this week (its id; ``weekday`` and ``start`` say which time), for tired legs.
     activity: str | None = None
+    # move: the version of the session that goes there (`scheduler.version_of`), when it isn't as planned.
+    version: str = ""
 
 
 @dataclass
@@ -240,6 +242,7 @@ def _moves(
                 sorted({r for t in asks if (r := settings.ask.rule_of(t.rule))}),
                 session=session_id if other else None,
                 name=other or "",
+                version=version_of(o.session),
             )
         )
     return sorted(out, key=lambda x: (x.weekday or 0, x.start or ""))

@@ -48,6 +48,7 @@ from .scheduler import (
     morning_after,
     solve,
     span_penalty,
+    version_of,
 )
 from .settings import (
     DAY_NAMES,
@@ -201,6 +202,8 @@ class Keep(BaseModel):
     # leaves it. Any other kept session (a draft move applied, a missed session put back) the re-plan takes indoors
     # at its day and time when the forecast forces it (`service.weather_replan`).
     weather_ok: bool = False
+    # The version it was kept as (`scheduler.version_of`): body weight on a day away, other muscles by a test.
+    version: str = ""
 
     @model_validator(mode="before")
     @classmethod
@@ -209,12 +212,20 @@ class Keep(BaseModel):
 
     @property
     def pin(self) -> Pin:
-        return Pin(self.weekday, self.window, self.start, None, self.indoor, tuple(self.legs))
+        return Pin(self.weekday, self.window, self.start, None, self.indoor, tuple(self.legs), version=self.version)
 
     @classmethod
     def of(cls, p: Placement) -> Keep:
         """Keep a session where it is placed, commute legs included."""
-        return cls(session=p.session.id, weekday=p.day, window=p.window, start=p.start, indoor=p.indoor, legs=p.legs)
+        return cls(
+            session=p.session.id,
+            weekday=p.day,
+            window=p.window,
+            start=p.start,
+            indoor=p.indoor,
+            legs=p.legs,
+            version=version_of(p.session),
+        )
 
 
 class DraftMove(BaseModel):
@@ -1053,15 +1064,25 @@ def plan_week(
         if _pin_ahead(pin, first_open, opens)
     }
     if today is not None and last_solve is not None:
-        ids = {s.id for s in sessions}
+        planned = {s.id: s for s in sessions}
+        ids = set(planned)
+
+        def stays(p: Placement) -> None:
+            """Hold it where it was, as what it was: its test-day version, or the session of a week whose sessions
+            changed since (the race moved, and a test week became a Prep week)."""
+            nonlocal sessions
+            locked[p.session.id] = p.pin
+            now_is = planned[p.session.id]
+            changed = (p.session.sport, p.session.name) != (now_is.sport, now_is.name) and not p.session.swapped_from
+            if p.session.switched_from or changed:
+                sessions = [p.session if s.id == p.session.id else s for s in sessions]
+
         for p in last_solve.placements:
             if p.session.id not in ids:
                 continue
             done = actuals is not None and actuals.session(p).done
             if movable is not None and p.session.id not in movable:
-                locked[p.session.id] = p.pin
-                if p.session.switched_from:
-                    sessions = [p.session if s.id == p.session.id else s for s in sessions]
+                stays(p)
             elif p.day < first_open and not done and (p.session.id, p.day, p.window) in retry:
                 retried[p.session.id] = p
             elif (
@@ -1070,10 +1091,7 @@ def plan_week(
                 or (open_through is not None and p.day > open_through)
                 or (p.day == first_open and first_minute(p) < opens and p.session.id not in put_ahead)
             ):
-                locked[p.session.id] = p.pin
-                if p.session.switched_from:
-                    # Done, or over, as its test-day version: it stays that.
-                    sessions = [p.session if s.id == p.session.id else s for s in sessions]
+                stays(p)
     # A session made easy for low readiness stays where the hard one was, and its day takes no other hard session.
     # A test postponed for low readiness goes to a later open day, never one after red readiness (as a missed key
     # session does), and its day takes no hard session either.
@@ -1134,12 +1152,7 @@ def plan_week(
         runs_apart=settings.run_limit is not None,
         elsewhere=elsewhere,
     )
-    try:
-        schedule = solve(settings, request)
-    except RuntimeError:
-        if not locked or last_solve is None:
-            raise
-        schedule = _solve_around(settings, request, [p for p in last_solve.placements if p.session.id in locked])
+    schedule = solve(settings, request)
     schedule.dropped += left_out
     # A draft's pin on a session that has to stay (done, or started where the pin is already over) is never silently
     # lost: Review says it wasn't kept, and why.
@@ -1188,32 +1201,6 @@ def plan_week(
             settings, request, schedule, edits.accepted() if edits else None, edits.skipped() if edits else None
         )
     ]
-    return schedule
-
-
-def _solve_around(settings: Settings, request: ScheduleRequest, held: list[Placement]) -> Schedule:
-    """The week solved around ``held``, the placements that are done, over or already started, when holding them in
-    the model leaves no week: the week's sessions changed under them (the race moved, and a test week's session became
-    a Prep week's). Each stays exactly as it was, outside the model, and its time is taken; the rest of the week is
-    placed around it, and a session of the same id isn't placed again."""
-    ids = {p.session.id for p in held}
-    taken = [
-        FixedEvent(p.day, part_start, part_minutes, FixedKind.BLOCKED, "")
-        for p in held
-        for part_start, part_minutes in [(p.start, p.minutes), *((leg.start, leg.minutes) for leg in p.legs)]
-        if part_minutes
-    ]
-    around = replace(
-        request,
-        sessions=[s for s in request.sessions if s.id not in ids],
-        locked={},
-        fixed=[*request.fixed, *taken],
-        switches={sid: s for sid, s in request.switches.items() if sid not in ids},
-    )
-    schedule = solve(settings, around)
-    schedule.fixed = [f for f in schedule.fixed if not any(f is t for t in taken)]
-    schedule.placements = sorted([*schedule.placements, *held], key=lambda p: (p.day, minute_of(p.start)))
-    schedule.tradeoffs = explain(settings, schedule, elsewhere=request.elsewhere, kept=set(request.kept))
     return schedule
 
 

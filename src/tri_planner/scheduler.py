@@ -60,10 +60,14 @@ DAY_MINUTES = 24 * 60
 # every soft-rule penalty Settings allows (50) and above dropping any one session (a long session, 100), so only a
 # hard rule stops it.
 DRAG_PIN = 150
-# Dropping a session costs this more than its priority: above any sum of soft-rule costs a place can carry, so the
-# planner never drops a session while a place exists (docs/training-science.md, "Your call"). Between sessions that
-# can't all fit, the lowest priority still goes first.
+# Dropping a session costs this and its priority at `DROP_PRIORITY` a point: above any sum of soft-rule costs a place
+# can carry, so the planner never drops a session while a place exists (docs/training-science.md, "Your call").
+# Between sessions that can't all fit, priority decides before how many go, and a key session outweighs every other
+# session of the week together (`drop_cost`).
 DROP = 1000
+DROP_PRIORITY = 200
+# The most priority a session has (a long session).
+TOP_PRIORITY = 100
 # Placing a session's version for a day away (a ride as a run, gym strength as body weight) instead of the session:
 # above moving a session home, below dropping it.
 SWAP_COST = 4
@@ -380,7 +384,9 @@ class Placement:
 
     @property
     def pin(self) -> Pin:
-        return Pin(self.day, self.window, self.start, self.minutes, self.indoor, self.legs)
+        return Pin(
+            self.day, self.window, self.start, self.minutes, self.indoor, self.legs, version=version_of(self.session)
+        )
 
     @classmethod
     def from_dict(cls, d: dict, session: Session) -> Placement:
@@ -420,6 +426,9 @@ class Pin:
     # A draft pin at a time the athlete chose (`planner.DraftMove.at_time`): another start in its window costs as
     # much as another place (`DRAG_PIN`), so the re-plan keeps the time unless a hard rule stops it.
     exact: bool = False
+    # The version of the session that was kept there (`version_of`): body weight on a day away, or other muscles by a
+    # test. Empty: as planned.
+    version: str = ""
 
     @property
     def place(self) -> tuple[int, str]:
@@ -579,9 +588,32 @@ class ScheduleRequest:
 
 
 def drop_cost(req: ScheduleRequest, s: Session) -> int:
-    """What leaving a session out of the week costs: `DROP` and its priority, and `DRAG_PIN` more for one the athlete
-    put somewhere in a draft."""
-    return DROP + s.priority + (DRAG_PIN if s.id in req.pinned else 0)
+    """What leaving a session out of the week costs: `DROP` and its priority. A key session costs more than all the
+    sessions that aren't key together, so none is dropped to make room for them, however many they are. One the
+    athlete put somewhere in a draft is as safe as the week's most important key session, and a little more."""
+
+    def by_priority(priority: int) -> int:
+        return DROP + DROP_PRIORITY * priority
+
+    pinned = s.id in req.pinned
+    if not (s.key or pinned):
+        return by_priority(s.priority)
+    others = sum(by_priority(o.priority) for o in req.sessions if not o.key and o.id not in req.pinned)
+    return others + (by_priority(max(s.priority, TOP_PRIORITY)) + DRAG_PIN if pinned else by_priority(s.priority))
+
+
+def version_of(s: Session) -> str:
+    """The name of a session's version for a day away or a test's day; empty for the session as planned."""
+    return s.name if s.switched_from or s.swapped_from else ""
+
+
+def held_in_place(req: ScheduleRequest, options: list[_Option]) -> set[str]:
+    """The kept sessions the week really holds where they were kept. One whose place can't take it any more is placed
+    as usual (`_options`), and every rule applies to it as to any other session."""
+    places: dict[str, set[tuple[int, str]]] = defaultdict(set)
+    for o in options:
+        places[o.session.id].add((o.day, o.window))
+    return {sid for sid, pin in req.kept.items() if places.get(sid) == {pin.place}}
 
 
 def _uses(session: Session) -> set[Sport]:
@@ -1178,8 +1210,11 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
             rest = _rest(s, kept.legs)
             here = [(minute_of(kept.start), minute_of(kept.start) + rest)] if rest else []
             here += [(minute_of(leg.start), minute_of(leg.start) + leg.minutes) for leg in kept.legs]
-            if any(_overlaps(h, b) for h in here for b in busy[kept.day]):
-                kept = None
+            over = kept.day < req.first_open_day or (
+                kept.day == req.first_open_day and minute_of(kept.start) < req.opens
+            )
+            if any(_overlaps(h, b) for h in here for b in busy[kept.day]) or (kept.day in race_days and not over):
+                kept = None  # something else has its time, or the race moved to its day
         first = len(options)
         lengths = [(s.minutes, False)]
         if s.long:
@@ -1218,24 +1253,23 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                         settings, req, s, day, w, minutes, cost, shortened=shortened, parts=tuple(parts), at=chosen
                     )
             swap = req.swaps.get(s.id)
-            if swap is not None and day in req.away and (kept is None or day != kept.day):
+            if swap is not None and day in req.away:
                 for w in today:
                     options += _window_options(
                         settings, req, swap, day, w, swap.minutes, SWAP_COST, parts=(("swap_cost", SWAP_COST),)
                     )
-            if kept is None or day != kept.day:
-                for version in req.switches.get(s.id, []):
-                    for w in today:
-                        options += _window_options(
-                            settings,
-                            req,
-                            version,
-                            day,
-                            w,
-                            version.minutes,
-                            p.test_day_switch,
-                            parts=(("test_day_switch", p.test_day_switch),),
-                        )
+            for version in req.switches.get(s.id, []):
+                for w in today:
+                    options += _window_options(
+                        settings,
+                        req,
+                        version,
+                        day,
+                        w,
+                        version.minutes,
+                        p.test_day_switch,
+                        parts=(("test_day_switch", p.test_day_switch),),
+                    )
             options += _commute_options(settings, req, s, day, today, busy[day], chosen)
         pin = req.pinned.get(s.id)
         if pin is not None:
@@ -1270,9 +1304,12 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 and o.legs == kept.legs
                 and (at in o.starts or (kept.legs and not o.minutes))
             ]
-            over = kept.day < req.first_open_day or (
-                kept.day == req.first_open_day and minute_of(kept.start) < req.opens
-            )
+            # The version kept there; as planned when the week has no such version any more (home again, no test).
+            versions = [v for v in (req.swaps.get(s.id), *req.switches.get(s.id, [])) if v is not None]
+            chose = next((v for v in versions if version_of(v) == kept.version), s)
+            if not over and not any(version_of(o.session) == version_of(chose) for o in there):
+                chose = s
+            there = [o for o in there if version_of(o.session) == version_of(chose)]
             if there or over:
                 # Indoors at the kept day and time, when the weather forces it and it can (`kept_indoors`).
                 inside = [
@@ -1290,7 +1327,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     and o.weather == 0
                 ]
                 del options[first:]
-                rest = _rest(s, kept.legs)
+                rest = _rest(chose, kept.legs)
                 trim = 0
                 if not kept.legs and kept.minutes is not None and kept.minutes < s.minutes and trimmable(s):
                     # Trimmed for commute legs (`_trims`): it stays as short, so the sport's minutes don't grow.
@@ -1298,7 +1335,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 indoor = bool(kept.indoor)
                 # The forecast over its outdoor hours, so Trade-offs says when it is outdoors in bad weather. Only
                 # with an indoor way to weigh it against does it cost anything.
-                pen = 0 if over else _kept_weather(settings, req, s, kept.day, at, rest, indoor, kept.legs)
+                pen = 0 if over else _kept_weather(settings, req, chose, kept.day, at, rest, indoor, kept.legs)
                 # The cheapest way there, as the place it is kept at (`session_place`: home over the gym when it can).
                 own = (
                     ()
@@ -1307,7 +1344,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 )
                 options.append(
                     _Option(
-                        s,
+                        chose,
                         kept.day,
                         kept.window,
                         rest,
@@ -1321,7 +1358,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                         parts=_named(*own, ("weather", pen if inside else 0)),
                         place=None
                         if over or not settings.travels
-                        else session_place(settings, req.away, s, kept.day, at, rest, indoor),
+                        else session_place(settings, req.away, chose, kept.day, at, rest, indoor),
                     )
                 )
                 options += inside[:1]
@@ -1412,28 +1449,8 @@ def _retried_hard(req: ScheduleRequest, s: Session) -> bool:
 
 
 def _without_kept(req: ScheduleRequest, s: Session) -> ScheduleRequest:
-    return ScheduleRequest(
-        week_start=req.week_start,
-        sessions=[s],
-        windows=req.windows,
-        fixed=req.fixed,
-        weather=req.weather,
-        previous=req.previous,
-        easy_days=req.easy_days,
-        retried=req.retried,
-        recover_days=req.recover_days,
-        first_open_day=req.first_open_day,
-        opens=req.opens,
-        red_days=req.red_days,
-        before=req.before,
-        changeover=req.changeover,
-        commute=req.commute,
-        no_commute=req.no_commute,
-        commute_off=req.commute_off,
-        window_only=req.window_only,
-        switches=req.switches,
-        as_planned=req.as_planned,
-    )
+    """The request for one session as if it had never been kept, everything else about the week the same."""
+    return replace(req, sessions=[s], locked={}, kept={}, pinned={})
 
 
 def solve(
@@ -1543,6 +1560,14 @@ def solve(
     def on_day(day: int, pred) -> cp_model.LinearExpr:
         return sum(x[i] for i in by_day.get(day, []) if pred(options[i]))
 
+    # What is done stays as it was, whatever the rules say of it now (the most sessions a day lowered, the week's
+    # sessions changed under it): a cap never asks less than what is done, and then the day takes nothing more.
+    locked = [o for o in options if o.session.id in req.locked]
+
+    def at_most_one(days: tuple[int, ...], pred) -> None:
+        done = sum(1 for o in locked if o.day in days and pred(o))
+        model.add(sum(on_day(day, pred) for day in days) <= max(1, done))
+
     hard_day = []
     strength = []
     for day in range(7):
@@ -1550,20 +1575,21 @@ def solve(
         # sport (a club ride) as a session of it (sessions already done stay).
         counted = {f.sport for f in fixed_by_day[day] if f.kind is FixedKind.ACTIVITY and f.sport}
         for sport in (Sport.SWIM, Sport.BIKE, Sport.RUN, Sport.STRENGTH):
-            model.add(on_day(day, lambda o, sp=sport: sp in _uses(o.session)) <= 1)
+            at_most_one((day,), lambda o, sp=sport: sp in _uses(o.session))
             if sport.value in counted:
                 model.add(
                     on_day(day, lambda o, sp=sport: sp in _uses(o.session) and o.session.id not in req.locked) == 0
                 )
-        model.add(on_day(day, lambda o: o.session.endurance and o.session.hard) <= 1)
-        model.add(on_day(day, lambda o: o.session.long) <= 1)
+        at_most_one((day,), lambda o: o.session.endurance and o.session.hard)
+        at_most_one((day,), lambda o: o.session.long)
         if any(f.long for f in fixed_by_day[day]):
             # An activity that is the week's long session (a club ride): no other long session that day.
             model.add(on_day(day, lambda o: o.session.long and o.session.id not in req.locked) == 0)
 
         fixed_count = sum(1 for f in fixed_by_day[day] if f.counts_as_session)
         count = on_day(day, lambda o: True) + fixed_count
-        model.add(count <= max(settings.max_sessions_per_day, fixed_count))
+        done_count = sum(1 for o in locked if o.day == day)
+        model.add(count <= max(settings.max_sessions_per_day, fixed_count + done_count))
         third = model.new_int_var(0, 8, f"third{day}")
         model.add(third >= count - 2)
         objective.append(pen.third_session * third)
@@ -1617,7 +1643,7 @@ def solve(
     if before.strength and req.first_open_day == 0:
         # No strength on Monday that works a muscle group Sunday's did. Once Monday is past, what happened there
         # stays, whatever last Sunday became.
-        model.add(on_day(0, lambda o: bool(o.session.muscles & before.muscles)) == 0)
+        model.add(on_day(0, lambda o: bool(o.session.muscles & before.muscles) and o.session.id not in req.locked) == 0)
     if before.hard:
         objective.append(pen.hard_back_to_back * hard_day[0])
     if before.hard_activity:
@@ -1627,11 +1653,7 @@ def solve(
         # Strength on two days running works different muscles (upper body one day, the legs the other): no muscle
         # group two days running (MAZ-471, docs/training-science.md).
         for group in ALL_MUSCLES:
-            model.add(
-                on_day(day, lambda o, g=group: g in o.session.muscles)
-                + on_day(day + 1, lambda o, g=group: g in o.session.muscles)
-                <= 1
-            )
+            at_most_one((day, day + 1), lambda o, g=group: g in o.session.muscles)
         if req.runs_apart:
             # A run that can still move never comes the day before or after another run.
             for i in by_day.get(day, []) + by_day.get(day + 1, []):
@@ -1829,8 +1851,8 @@ def _test_day_strength(req, model, options, x, by_day) -> None:
     switches to muscles the test doesn't use (`ScheduleRequest.switches`), goes on another day, or is dropped. A
     switched version only goes on a test's day or the day before one that needs it: with no test near, the session
     is as planned. Not for sessions the athlete kept as planned (`as_planned`), nor between two sessions already done
-    or kept where they were, nor for a switched version already done or started."""
-    fixed_place = set(req.locked) | set(req.kept)
+    or kept where they were, nor for a switched version already done, started or kept."""
+    fixed_place = set(req.locked) | held_in_place(req, options)
 
     def tests_on(day: int, kind, fixed_too: bool = True) -> cp_model.LinearExpr:
         if not 0 <= day <= 6:
@@ -1846,9 +1868,9 @@ def _test_day_strength(req, model, options, x, by_day) -> None:
             s = options[i].session
             if s.sport is not Sport.STRENGTH:
                 continue
-            if s.switched_from and s.id not in req.locked:
-                # A switched version already done or started stays, even once the week holds no test near it (the
-                # race moved and the week is no longer a test week).
+            if s.switched_from and s.id not in fixed_place:
+                # A switched version already done, started or kept there stays, even once the week holds no test near
+                # it (the race moved and the week is no longer a test week).
                 kind = leg_test if not s.legs else swim_test
                 model.add(x[i] <= tests_on(day, kind) + tests_on(day + 1, kind))
             if s.id in req.as_planned:
@@ -1895,7 +1917,7 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
     were, don't bind each other by the hard rule; a kept session still pays the soft costs (MAZ-474).
     """
     pen = settings.penalties
-    fixed_place = set(req.locked) | set(req.kept)
+    fixed_place = set(req.locked) | held_in_place(req, options)
     done = set(req.locked)
 
     for day in range(7):
@@ -1998,7 +2020,7 @@ def _long_run_longest(req, model, options, x) -> None:
     """The long run is the week's longest run (hard, docs/training-science.md): no other run is placed longer than
     it, so a shortened long run never ends up shorter than the race-pace or easy run the week kept. Sessions already
     done, or kept where they were, don't bind each other."""
-    fixed_place = set(req.locked) | set(req.kept)
+    fixed_place = set(req.locked) | held_in_place(req, options)
     runs: dict[str, list[int]] = defaultdict(list)
     for i, o in enumerate(options):
         if o.session.sport is Sport.RUN:

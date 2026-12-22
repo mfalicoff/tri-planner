@@ -43,9 +43,9 @@ def _with_request(settings: Settings, week, **kw):
 
 
 def test_dropping_costs_more_than_any_place():
-    s = Session("x", Sport.RUN, "Easy run", 40, priority=5)
+    s = Session("x", Sport.RUN, "Easy run", 40, priority=5)  # the lowest a session has
     req = ScheduleRequest(week_start=date(2027, 1, 4), sessions=[s], windows=Settings().routine.week())
-    assert drop_cost(req, s) == DROP + 5 > 50 * 20  # above the most every soft rule Settings allows could add up to
+    assert drop_cost(req, s) > DROP >= 50 * 20  # above the most every soft rule Settings allows could add up to
 
 
 def test_every_week_of_the_default_season_asks_instead_of_deciding():
