@@ -6,7 +6,7 @@
 <title>Race-day plan · Tri Planner design</title>
 <link rel="stylesheet" href="../tokens.css">
 <style>
-/* The app's stylesheets (src/tri_planner/static): app.css and race.css. Drawn by scripts/draw_race_day.py. */
+/* The app's stylesheets (app.css and race.css). Drawn by scripts/draw_race_day.py. */
 /* What every page of the app adds to the design system (tokens.css, a copy of docs/design/tokens.css): the
    banners above a page's content and one-line notices after a save. Page layouts are in each page's stylesheet. */
 
@@ -131,13 +131,13 @@ main#main:focus { outline: none; }
    weather, the fuelling timeline, the transitions and the checklist; one column on a phone and on paper. */
 
 .race-page .btn[hidden], .page-head .btn[hidden] { display: none; }
-.race-grid { display: grid; gap: var(--s4); }
+.race-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
 .race-grid > * { min-width: 0; }
 @media (min-width: 900px) {
   .race-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .race-grid > .wide { grid-column: 1 / -1; }
 }
-.race-col { display: grid; gap: var(--s4); min-width: 0; }
+.race-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); min-width: 0; }
 .race-notes { display: flex; flex-direction: column; gap: var(--s2); }
 .race-notes strong { color: var(--ink); }
 .missing { display: grid; gap: var(--s2); margin-bottom: var(--s4); }
@@ -326,7 +326,7 @@ main#main:focus { outline: none; }
 
 
 <section class="card race-list wide" id="transitions" aria-labelledby="transitions-h">
-  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions">Edit<span class="sr-only"> the transition steps</span></a></div>
+  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions" aria-label="Edit the transition steps">Edit</a></div>
   
   <div class="race-parts">
   
@@ -342,7 +342,7 @@ main#main:focus { outline: none; }
 </section>
 
 <section class="card race-list wide" id="checklist" aria-labelledby="checklist-h">
-  <div class="card-head"><h3 id="checklist-h" aria-level="2">Checklist</h3><a class="btn btn-sm" href="/race?edit=checklist#checklist">Edit<span class="sr-only"> the checklist</span></a></div>
+  <div class="card-head"><h3 id="checklist-h" aria-level="2">Checklist</h3><a class="btn btn-sm" href="/race?edit=checklist#checklist" aria-label="Edit the checklist">Edit</a></div>
   
   <form method="post" action="/race/ticks" data-ticks="">
     <div class="race-parts">
@@ -492,7 +492,7 @@ main#main:focus { outline: none; }
 
 
 <section class="card race-list wide" id="transitions" aria-labelledby="transitions-h">
-  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions">Edit<span class="sr-only"> the transition steps</span></a></div>
+  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions" aria-label="Edit the transition steps">Edit</a></div>
   
   <div class="race-parts">
   
@@ -508,7 +508,7 @@ main#main:focus { outline: none; }
 </section>
 
 <section class="card race-list wide" id="checklist" aria-labelledby="checklist-h">
-  <div class="card-head"><h3 id="checklist-h" aria-level="2">Checklist</h3><a class="btn btn-sm" href="/race?edit=checklist#checklist">Edit<span class="sr-only"> the checklist</span></a></div>
+  <div class="card-head"><h3 id="checklist-h" aria-level="2">Checklist</h3><a class="btn btn-sm" href="/race?edit=checklist#checklist" aria-label="Edit the checklist">Edit</a></div>
   
   <form method="post" action="/race/ticks" data-ticks="">
     <div class="race-parts">
@@ -538,7 +538,7 @@ main#main:focus { outline: none; }
 </div>
 </section>
 
-<section class="state" data-state="missing" data-title="No goal, thresholds, weight, race place or start time: typical times, food per kg, and where to set them">
+<section class="state" data-state="missing" data-title="Nothing set but the race: typical times, food per kg, and where to set the rest">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="app">
 <header class="topbar">
@@ -666,7 +666,7 @@ main#main:focus { outline: none; }
 
 
 <section class="card race-list wide" id="transitions" aria-labelledby="transitions-h">
-  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions">Edit<span class="sr-only"> the transition steps</span></a></div>
+  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions" aria-label="Edit the transition steps">Edit</a></div>
   
   <div class="race-parts">
   
@@ -682,7 +682,7 @@ main#main:focus { outline: none; }
 </section>
 
 <section class="card race-list wide" id="checklist" aria-labelledby="checklist-h">
-  <div class="card-head"><h3 id="checklist-h" aria-level="2">Checklist</h3><a class="btn btn-sm" href="/race?edit=checklist#checklist">Edit<span class="sr-only"> the checklist</span></a></div>
+  <div class="card-head"><h3 id="checklist-h" aria-level="2">Checklist</h3><a class="btn btn-sm" href="/race?edit=checklist#checklist" aria-label="Edit the checklist">Edit</a></div>
   
   <form method="post" action="/race/ticks" data-ticks="">
     <div class="race-parts">
@@ -832,7 +832,7 @@ main#main:focus { outline: none; }
 
 
 <section class="card race-list wide" id="transitions" aria-labelledby="transitions-h">
-  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions">Edit<span class="sr-only"> the transition steps</span></a></div>
+  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions" aria-label="Edit the transition steps">Edit</a></div>
   
   <div class="race-parts">
   

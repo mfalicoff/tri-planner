@@ -17,7 +17,7 @@ SCREEN = ROOT / "docs" / "design" / "screens" / "race-day.html"
 TITLES = {
     "default": "Race week: targets with clock times, the forecast, eating and drinking, transitions and the checklist",
     "hot": "A hot forecast: more to drink, sodium with it, and slower targets",
-    "missing": "No goal, thresholds, weight, race place or start time: typical times, food per kg, and where to set them",
+    "missing": "Nothing set but the race: typical times, food per kg, and where to set the rest",
     "edit": "Editing the checklist, one item a line",
     "not-open": "Before race week: when it opens",
 }
@@ -37,7 +37,7 @@ def main() -> int:
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         "<title>Race-day plan · Tri Planner design</title>\n"
         '<link rel="stylesheet" href="../tokens.css">\n<style>\n'
-        "/* The app's stylesheets (src/tri_planner/static): app.css and race.css. Drawn by scripts/draw_race_day.py. */\n"
+        "/* The app's stylesheets (app.css and race.css). Drawn by scripts/draw_race_day.py. */\n"
         f"{css}\n</style>\n</head>\n<body>\n\n{sections}\n{script}",
         encoding="utf-8",
     )

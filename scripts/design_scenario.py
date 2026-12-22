@@ -214,6 +214,11 @@ SCENARIOS: dict[str, Scenario] = {
     # The same morning with recordings to read (Workout stats): Tuesday's endurance swim as the watch recorded it, and
     # Monday evening's hilly ride, which nothing planned.
     "workout": Scenario(_at(date(2027, 2, 23), 9, 10)),
+    # The design date after threshold swims off their targets (Today: new-paces); with the slow ones on days that
+    # explain them (paces-explained); and once the athlete used the new CSS (paces-used).
+    "new-paces": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "paces-explained": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "paces-used": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The design date with the example week: week 13 as the scheduler solves it, not as drawn (see the module's
     # docstring). The designs move to it state by state.
     "example": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
@@ -1345,6 +1350,48 @@ def _recorded(store: Store) -> None:
     store.save_activity(ride, fit_file(samples, laps=laps))
 
 
+# The threshold swims before the design date, each by its day and the seconds per 100 m past its target's slow edge.
+# paces-explained: slow after February 2's short night and on February 17, with resting heart rate up.
+SLOW_SWIMS = {
+    "new-paces": {date(2027, 2, 4): 2, date(2027, 2, 10): 0, date(2027, 2, 13): 2, date(2027, 2, 19): 2},
+    "paces-explained": {date(2027, 2, 2): 3, date(2027, 2, 10): 0, date(2027, 2, 17): 3},
+}
+
+
+def _threshold_swims(store: Store, swims: dict[date, int]) -> None:
+    """Weeks 10 to 12 with these threshold swims in place of their hard swims and swim test, each followed on the
+    watch. The thresholds then date from week 8's tests: nothing tested the CSS since."""
+    from tri_planner.workouts import Part, for_session
+
+    s = store.settings()
+    store.save_settings(s.model_copy(update={"thresholds_updated": date(2027, 1, 24)}))
+    slow_edge = s.swim_css_s_per_100m + 3
+    for monday in (date(2027, 2, 1), date(2027, 2, 8), date(2027, 2, 15)):
+        schedule = store.schedule(monday)
+        schedule.placements = [
+            p for p in schedule.placements if p.session.sport is not SWIM or p.session.intensity is not Intensity.HARD
+        ]
+        for day, past in swims.items():
+            if not monday <= day < monday + timedelta(days=7):
+                continue
+            session = Session(f"css-{day.day}", SWIM, "Threshold intervals (CSS)", 60, Intensity.HARD, key=True)
+            schedule.placements.append(Placement(session, (day - monday).days, "Morning", time(6), 60, True, False))
+            laps = []
+            for step in for_session(session, 60, s.swim_css_s_per_100m, s.pool).steps:
+                pace = 130 if step.part is not Part.MAIN else slow_edge + past if past else s.swim_css_s_per_100m
+                for _ in range(step.repeats):
+                    metres = step.distance_m or 0
+                    laps.append([metres * pace / 100 if metres else step.seconds, metres])
+                    if step.repeats > 1 and step.rest_seconds:
+                        laps.append([step.rest_seconds, 0])
+            swim = _activity(SWIM, f"css-{day.isoformat()}", "Pool swim", day, time(6), 60)
+            store.save_activity(swim)
+            store.save_fit_summary(swim.source, swim.source_id, {"distance_m": 2600.0, "laps": laps})
+            # The week's other swims share some of these days: this one is the threshold swim's.
+            store.link(swim, monday, session.id, now=_at(day, 8))
+        store.save_schedule(schedule)
+
+
 def _activity(sport: Sport, sid: str, name: str, day: date, at: time, minutes: int) -> Activity:
     hour, minute = at.hour, at.minute
     return Activity(
@@ -1919,6 +1966,10 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
             store.save_fit_summary(a.source, a.source_id, _swim_laps())
     if variant == "workout":
         _recorded(store)
+    if variant in SLOW_SWIMS:
+        _threshold_swims(store, SLOW_SWIMS[variant])
+    if variant == "paces-used":
+        store.save_settings(store.settings().model_copy(update={"swim_css_s_per_100m": 114}))
     if variant == "crowded":
         monday = WEEK_13
         store.save_activity(_activity(RUN, "crowded-run", "Springfield Running", monday, time(16, 56), 23))

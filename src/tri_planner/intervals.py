@@ -5,8 +5,8 @@ what was done (`Interval`), or why there is no verdict (`SetResult.reason`). The
 watch records them, in order (`matching.match_laps`); laps that don't match get no verdict rather than a guess. Warm-up,
 cool-down and rests never count, nor do blocks done by feel (strides, run-walk), which have no numbers to meet.
 
-Pure, and worked out when it is asked for: nothing is stored. The rules are in docs/training-science.md ("Intervals
-against their targets").
+`pace_check` reads several sessions of these to suggest a new threshold. Pure, and worked out when it is asked for:
+nothing is stored. The rules are in docs/training-science.md ("Intervals against their targets").
 """
 
 from __future__ import annotations
@@ -62,6 +62,7 @@ class Interval:
     done: float | None = None
     seconds: float = 0
     metres: float = 0
+    hr: float | None = None  # the lap's average heart rate
 
 
 @dataclass(frozen=True)
@@ -142,6 +143,7 @@ def compare(
                 done=done,
                 seconds=lap.seconds if lap else 0,
                 metres=lap.metres if lap else 0,
+                hr=lap.avg_hr if lap else None,
             )
         )
     return SetResult(sport, tuple(found))

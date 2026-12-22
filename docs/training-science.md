@@ -115,7 +115,7 @@ A finished workout's stats (`src/tri_planner/workout_stats.py`) describe what wa
 
 ## Intervals against their targets
 
-A done swim, ride or run is compared with its workout one work interval at a time (`src/tri_planner/intervals.py`), never by the session's average: rests, the warm-up and the cool-down would make a session done exactly on pace look slow. It informs only, and the plan never reads it.
+A done swim, ride or run is compared with its workout one work interval at a time (`src/tri_planner/intervals.py`), never by the session's average: rests, the warm-up and the cool-down would make a session done exactly on pace look slow. The plan never changes from it on its own: it informs, and several key sessions off target the same way make the app suggest a new threshold ([below](#when-key-sessions-keep-missing-or-beating-their-targets)).
 
 | Rule | How it is worked out | Evidence |
 | --- | --- | --- |
@@ -124,6 +124,25 @@ A done swim, ride or run is compared with its workout one work interval at a tim
 | Cut short | An interval under 90% of its planned time or distance isn't on target, whatever its pace; one never started counts as not done | Judgment |
 | The main set | On target when at least three quarters of its intervals are (5 of 6, 3 of 4, not 2 of 3), so one repeat that got away doesn't fail the session. The page always gives the count | Judgment |
 | Matching laps to steps | In order, one lap for each step and each rest, as a watch following the workout records them. A lap must be within 25% of its step's time or distance (the last one may stop short); a rest marked as one, or a swim's lap at the wall, may take any time. With a lap too many or too few there is no verdict, because a wrong match would judge a rest as an interval | Judgment |
+
+## When key sessions keep missing or beating their targets
+
+Every target comes from the thresholds, so a threshold that no longer fits shows as the same miss again and again. When it does, Today suggests a new CSS, FTP or run threshold with the reason (`src/tri_planner/pace_check.py`). The athlete uses it, keeps the current one or puts a test into next week; nothing changes without an answer. Using it changes the targets from today on, the workouts on the watch and the race estimate.
+
+| Rule | How it is worked out | Evidence |
+| --- | --- | --- |
+| Which sessions | Hard key swims, rides and runs of the last 21 days (the latest 4 at most) with a verdict for their intervals ([above](#intervals-against-their-targets)), done after the day the sport's threshold last changed and after its last test. So a miss against an old threshold never counts again. Not tests, bricks, open-water swims, sessions logged by hand, nor race pace that the goal makes harder than the threshold alone would | Judgment |
+| Off target | More than a quarter of the intervals too slow (or under power), or too fast. Some of each, or fewer than half the intervals done, says nothing; no verdict is not a miss | Judgment |
+| When it suggests | At least 2 sessions off target the same way, at least two thirds of those that count, the latest among them, and none the other way: 2 of 2, 2 of 3 or 3 of 4. One session never does it | A single measurement is noisy: a repeated 20-minute test varies by 2.9% in trained cyclists [109], and critical swim speed from 200 m and 400 m by up to 4% in national-level swimmers [110]. That supports asking for repeats; 2 sessions, two thirds and 21 days are judgment |
+| What doesn't count | A session off target in heat (an hour of it felt as hot as the heat limit), after a night much shorter than usual or poorly scored, on a yellow or red day, or while under-fuelled (as [Adapting the plan](#adapting-the-plan) reads it); and a slow run on hills (its flat-ground distance 2% or more over its distance). When those days explain the misses, Today says so and the threshold stays. What isn't known (no weather, readiness or intake for the day) is said on the suggestion, never taken as fine. Sessions on target count whatever the day | Heat and lost sleep lower performance [85, 86, 95, 100]. That one yellow day or a week under-fuelled does so on a given day is judgment, as is the 2% |
+| Beating targets | Counts only at a normal effort: the intervals' average heart rate no higher than the top of the target's zone, and never above threshold heart rate. Without a heart rate, only a target at threshold itself counts (threshold swims: a watch's heart rate in water isn't used), and the suggestion says the effort is unknown and to use it only if it felt normal. A tempo or sweet-spot session done too fast without a heart rate says nothing: it may only have been a harder session | Judgment |
+| The new threshold | Each session's distance past the target's edge, averaged over its intervals (0 for those on target), then the median of the sessions off target: added to CSS in seconds, or as a share of FTP or of threshold pace. The edge, not the middle, so the change is the smallest that explains the sessions | Judgment |
+| The most it changes | 3% slower or down in watts, 2% faster or up; under 1% (and under 1 s or 1 W) it isn't suggested. Past the cap, the card says a test would show if it is more | A step no bigger than a test's own error [109, 110]; three weeks at the pace the goal check calls reachable is 1.5–3% ([Goal time](#goal-time)). The figures are judgment, and up is smaller because targets too hard cost more than targets a little easy |
+| After an answer | The sport isn't asked about again for 14 days, and then only sessions done after the answer count, so a declined suggestion needs at least 2 new ones | Judgment |
+| When it waits | Race week, and when the sport's test is within 7 days: the test settles it | Judgment |
+| The goal | The card says when the new threshold puts the goal out of reach (with the realistic one), leaves it out of reach, or brings it within reach, by the same check as the Season page | As [Goal time](#goal-time) |
+
+Adjusting training to how the athlete responds has some support: recreational runners whose load was adjusted twice a week from heart rate variability, perceived recovery and heart rate against speed improved their 10 km more than those on a fixed plan (6.2% against 2.9%, 30 runners) [111]. That trial changed the load, not the target paces, and we found none that tests changing a threshold from missed intervals. The rule as a whole is judgment. It can't see wind, a current, a miscalibrated power meter or a treadmill's error, which is why it asks.
 
 ## Zones and tests
 
@@ -411,3 +430,6 @@ After each sync and import the app checks these rules (`src/tri_planner/adaptati
 106. Peiffer JJ, Abbiss CR (2011). Influence of environmental temperature on 40 km cycling time-trial performance. Int J Sports Physiol Perform 6(2):208–20. https://doi.org/10.1123/ijspp.6.2.208 (abstract read)
 107. Australian Bureau of Meteorology. About the approximation to the WBGT used by the Bureau of Meteorology. http://www.bom.gov.au/info/thermal_stress/
 108. Allen RG, Pereira LS, Raes D, Smith M (1998). Crop evapotranspiration: guidelines for computing crop water requirements. FAO Irrigation and Drainage Paper 56, chapter 3 (equation 47). https://www.fao.org/4/x0490e/x0490e07.htm
+109. Klitzke Borszcz F, Tramontin AF, Costa VP (2020). Reliability of the functional threshold power in competitive cyclists. Int J Sports Med 41(3):175–81. https://doi.org/10.1055/a-1018-1965 (abstract read)
+110. Scott BE, Burden R, Dekerle J (2023). Stroke-specific swimming critical speed testing: balancing feasibility and scientific rigour. J Hum Kinet 90:239–51. https://doi.org/10.5114/jhk/170882 (abstract read)
+111. Nuuttila OP, Nummela A, Korhonen E, Häkkinen K, Kyröläinen H (2022). Individualized endurance training based on recovery and training status in recreational runners. Med Sci Sports Exerc 54(10):1690–701. https://doi.org/10.1249/MSS.0000000000002968 (abstract read)

@@ -9,7 +9,8 @@ Garmin Connect and the watch. Without a key nothing is sent: "FIT files only" le
 (which forgets the key), first removes the workouts the app sent for today on (`withdraw`), since nothing would keep
 them up to date any more, and Settings says how many it removed or why it couldn't.
 
-The job sends the next 7 days of workouts once a day at 6:00 and after every re-plan. It keeps what it sent per
+The job sends the next 7 days of workouts once a day at 6:00, after every re-plan and after a change of thresholds or
+pool. It keeps what it sent per
 session (the event id and a fingerprint of what was sent), so a session the plan moves or changes is updated in
 place, one it drops is removed, and one that didn't change is left alone. Sessions on past days are never touched.
 """
@@ -650,9 +651,14 @@ def send_job(
     def due() -> bool:
         if not connected(store):
             return False
+        from .service import TARGETS_CHANGED
+
         solved = store.last_solved_at()
         last = store.job_run(JOB)
-        return solved is not None and (last is None or solved > last.finished_at)
+        if solved is None or last is None:
+            return solved is not None
+        changed = store.state(TARGETS_CHANGED)
+        return solved > last.finished_at or bool(changed and datetime.fromisoformat(changed) > last.finished_at)
 
     return Job(JOB, run, at=SEND_AT, due=due, active=lambda: connected(store))
 
