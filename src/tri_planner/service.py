@@ -44,7 +44,7 @@ from .planner import (
     zone_now,
 )
 from .readiness import Level, stored
-from .scheduler import FixedKind, Pin, Placement, Schedule
+from .scheduler import FixedKind, Pin, Placement, Schedule, version_of
 from .settings import ActivityIntensity, PostRace, Settings, StartingVolume, format_clock, parse_clock
 from .store import KEEPS_CLEANED, Activity, Store
 from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
@@ -924,6 +924,7 @@ def undo(store: Store, week: Week, key: str, today: date, now: datetime | None =
                 indoor=p.was_indoor,
                 legs=list(p.was_legs),
                 weather_ok=True,
+                version=version_of(p.session) if p.day == p.was_day else "",
             )
         )
     else:
@@ -1010,7 +1011,9 @@ def _answer(
         # The other session of a cost between two moves instead (MAZ-474: the legs, not the brick).
         moving, name = (o.session, o.name) if o.session else (sid, d.name)
         earlier = edits.kept(moving)
-        edits.keep_session(Keep(session=moving, weekday=o.weekday, window=o.window, start=start, indoor=o.indoor))
+        edits.keep_session(
+            Keep(session=moving, weekday=o.weekday, window=o.window, start=start, indoor=o.indoor, version=o.version)
+        )
         edits.choices.append(
             Choice(session=moving, action="move", name=name, rules=o.rules, weekday=o.weekday, start=start,
                    keep_before=earlier, cost=o.cost)

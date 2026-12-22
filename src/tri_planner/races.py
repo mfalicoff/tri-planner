@@ -282,7 +282,7 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     b = _Builder()
 
     if week.race_week:
-        return race_week_sessions(race, swim, bike, run, total)
+        return race_week_sessions(race, swim, bike, run, total, settings.race_date.weekday())
 
     key = not week.recovery
     test = week.test
@@ -416,29 +416,38 @@ RACE_WEEK_RUN = 0.3
 OPENERS_MOST = 45
 
 
-def race_week_sessions(race: RaceType, swim: float, bike: float, run: float, total: float) -> list[Session]:
+def race_week_sessions(race: RaceType, swim: float, bike: float, run: float, total: float, days: int) -> list[Session]:
     """Race week (docs/training-science.md, "Taper"): volume down, intensity and frequency kept. A swim with
     race-pace efforts and, with room, a short one; a ride and a run at race pace as long as the race calls for (a
     share of its longest ride and long run, at least 30 and 25 minutes); openers on the bike and a shakeout run
     for the day before; with room, a run with strides and an easy ride. Together they make the week's hours
-    (`to_target`), so the Week page's target is what is planned."""
+    (`to_target`), so the Week page's target is what is planned.
+
+    ``days`` come before the race, and all of it goes on them. With two there is no room for the short swim, the
+    easy ride and the run with strides; with one, only the openers and the shakeout; with none, nothing."""
+    if days == 0:
+        return []
     caps = race.caps
     b = _Builder()
-    two = swim >= 40
+    early, extras = days > 1, days > 2
+    two = extras and swim >= 40
     first = max(swim * 0.6, SHORTEST_SWIM) if two else max(swim, SHORTEST_SWIM)
-    b.add(Sport.SWIM, "Easy swim with race-pace efforts", first, priority=10)
+    if early:
+        b.add(Sport.SWIM, "Easy swim with race-pace efforts", first, priority=10)
     if two:
         b.add(Sport.SWIM, "Short swim", max(swim - first, 20), priority=5)
     ride = max(min(bike * 0.55, caps.long_ride * RACE_WEEK_SHARE), SHORTEST_EASY[Sport.BIKE])
-    b.add(Sport.BIKE, "Race-pace ride", ride, intensity=Intensity.MODERATE, key=True, priority=20)
+    if early:
+        b.add(Sport.BIKE, "Race-pace ride", ride, intensity=Intensity.MODERATE, key=True, priority=20)
     openers = min(max(bike - ride, 20), OPENERS_MOST)
     b.add(Sport.BIKE, "Ride with race-pace openers", openers, intensity=Intensity.MODERATE, priority=15, eve=True)
-    if bike - ride - openers >= SHORTEST_EASY[Sport.BIKE]:
+    if extras and bike - ride - openers >= SHORTEST_EASY[Sport.BIKE]:
         b.add(Sport.BIKE, "Easy ride", bike - ride - openers, priority=5, commute=True)
     pace = max(min(run * 0.45, caps.long_run * RACE_WEEK_RUN), 25)
-    b.add(Sport.RUN, "Race-pace run", pace, intensity=Intensity.MODERATE, key=True, priority=20)
+    if early:
+        b.add(Sport.RUN, "Race-pace run", pace, intensity=Intensity.MODERATE, key=True, priority=20)
     strides = 0.0
-    if run - pace >= SHORTEST_EASY[Sport.RUN] + 15:
+    if extras and run - pace >= SHORTEST_EASY[Sport.RUN] + 15:
         strides = max(run * 0.35, SHORTEST_EASY[Sport.RUN])
         b.add(Sport.RUN, "Run with strides", strides, priority=10, commute=True)
     shakeout = min(max(run - pace - strides, 15), 20)

@@ -46,6 +46,7 @@ from .scheduler import (
     leg_lift,
     leg_test,
     minute_of,
+    race_closes,
     swim_test,
     tired_target,
     tires_legs,
@@ -74,7 +75,7 @@ ESTIMATE = (
 # Soft rules in plain words, by their name in `Penalties` (or the scheduler's constants in lower case). A rule not
 # here reads as its name.
 RULE_WORDS = {
-    "drop": "dropped from the week (above any place, and its priority)",
+    "drop": "dropped from the week (above any place, by its priority; a key session above all the others together)",
     "key_after_game": "a key session the day after a hard activity",
     "hard_back_to_back": "hard days back to back",
     "hard_with_long": "a hard session on the long-session day",
@@ -109,7 +110,7 @@ RULE_WORDS = {
 # Hard rules in plain words, by the name this module gives them.
 HARD_WORDS = {
     "past": "the day or time is already over",
-    "race_day": "race day takes no training",
+    "race_day": "race day and the days after it take no training",
     "readiness": "low readiness: no hard session",
     "recovery": "a made-up hard session stays off recovery days",
     "red_day": "red readiness: nothing new that day",
@@ -296,7 +297,7 @@ class _Evaluator:
         for f in req.fixed:
             self.fixed_by_day[f.day].append(f)
         self.taken = {day: _union(self.fixed_spans[day]) for day in range(7)}
-        self.fixed_place = set(req.locked) | set(req.kept)
+        self.fixed_place = set(req.locked) | sch.held_in_place(req, options)
         # Sessions already done: soft costs between two of them are fixed, and not counted. A kept session pays.
         self.done = set(req.locked)
         self.sessions = {s.id: s for s in req.sessions}
@@ -368,6 +369,8 @@ class _Evaluator:
             if day in days or day - 1 in days:
                 self._tired(v, chosen, by_day, day, label)
         self._week(v, chosen, by_day, on, names, label, days)
+        # What is done stays as it was: a cap that only done sessions go over breaks nothing (`scheduler.solve`).
+        v.breaches = [b for b in v.breaches if not b.sessions or not set(b.sessions) <= self.done]
         return v
 
     def _day(self, v: Verdict, chosen, by_day, day, on, names, label) -> None:
@@ -488,7 +491,8 @@ class _Evaluator:
                 )
         fixed_count = sum(1 for f in fixed if f.counts_as_session)
         count = len(idx) + fixed_count
-        most = max(self.settings.max_sessions_per_day, fixed_count)
+        done_count = sum(1 for i in idx if opts[i].session.id in req.locked)
+        most = max(self.settings.max_sessions_per_day, fixed_count + done_count)
         if count > most:
             v.breaches.append(
                 Breach("max_sessions", f"{name} would have {count} things, the most is {most}", names(idx))
@@ -619,7 +623,7 @@ class _Evaluator:
         # Strength on a test's day (`scheduler._test_day_strength`).
         for i in lifts:
             s = opts[i].session
-            if s.switched_from and s.id not in req.locked:
+            if s.switched_from and s.id not in self.fixed_place:
                 kind = leg_test if not s.legs else swim_test
                 near = on(day, lambda o, k=kind: k(o.session)) + (
                     on(day + 1, lambda o, k=kind: k(o.session)) if day < 6 else []
@@ -997,8 +1001,8 @@ def _no_option(settings: Settings, req: ScheduleRequest, s: Session, day: int, w
     name = DAY_FULL[day]
     if day < req.first_open_day:
         return "past", f"{name} is over"
-    if any(f.day == day and f.kind is FixedKind.RACE for f in req.fixed):
-        return "race_day", f"{name} is race day"
+    if closes := race_closes(req.fixed, day):
+        return "race_day", f"{name} is {closes}"
     if day in req.easy_days and s.endurance and s.hard:
         return "readiness", f"{name} takes no hard session: readiness is low"
     if day in req.recover_days and sch._retried_hard(req, s):

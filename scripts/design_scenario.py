@@ -456,7 +456,7 @@ def week_13() -> tuple[Schedule, WeekEdits]:
 # The example week: week 13 solved by the scheduler with one worker and this seed. Of the week's equally good
 # solves, seed 3 puts every session in the morning but the ones that can't go there, the long ride on Saturday and
 # the sweet-spot intervals on Sunday, and like the drawn week misses Monday's technique swim.
-EXAMPLE_SEED = 3
+EXAMPLE_SEED = 32
 
 
 def example_edits() -> WeekEdits:
@@ -1044,14 +1044,44 @@ PAST_WEEKS = (
 WINDOW_NAMES = {"M": "Morning", "E": "Evening"}
 
 
+# Where the example weeks' sessions were when the Week mockups were drawn, as `PAST_WEEKS`: week 13, week 14 after it,
+# and week 15 of the overfull scenario. The solver starts from there, as a re-plan does, so of a week's equally good
+# solves it finds the drawn one whatever changed in the scheduler; a week the rules now place better still moves.
+EXAMPLE_WEEKS = {
+    WEEK_13: (
+        "swim-1:0:M0600 bike-3:0:E1730 run-1:1:M0545 strength-1:1:E1730 swim-2:2:M0600 run-3:2:M0715 run-2:3:M0715 "
+        "strength-3:3:E1915 swim-3:4:M0600 bike-1:5:M0700 run-4:5:M1000 bike-2:6:M0700 strength-2:6:M0830"
+    ),
+    WEEK_14: (
+        "run-3:0:M0700 bike-3:0:E1730 bike-1:1:M0545 strength-1:1:E1730 swim-2:2:M0600 run-4:2:M0715 run-2:3:M0700 "
+        "strength-3:3:E1730 swim-3:4:M0600 run-1:5:M0700 strength-2:5:M0830 swim-1:6:M0800 bike-2:6:E1600"
+    ),
+    WEEK_15: (
+        "run-1:0:M0545 swim-3:0:M0715 strength-1:0:E1730 swim-1:1:M0600 bike-2:1:M0700 run-3:2:M0645 "
+        "strength-2:2:M0730 bike-1:2:E1730 swim-2:3:M0600 run-2:3:M0715 strength-3:4:M0545"
+    ),
+}
+
+
+# The solver's seed for the change some scenarios make to their week, picked like `EXAMPLE_SEED`: of the equally good
+# weeks, the one drawn. The others use `EXAMPLE_SEED`.
+CHANGE_SEEDS = {"draft-phone": 13, "example-not-kept": 0, "example-away-week": 2}
+
+
+def _drawn_places(week: str) -> dict[str, tuple[int, str, time]]:
+    """The day, window and start of each session in a week written as `PAST_WEEKS` writes them."""
+    where = {}
+    for item in week.split():
+        sid, day, at = item.split(":")
+        where[sid] = (int(day), WINDOW_NAMES[at[0]], time(int(at[1:3]), int(at[3:])))
+    return where
+
+
 def _as_drawn(schedule: Schedule, week: int) -> Schedule:
     """``schedule`` (week ``week``, 0-based, solved) with its sessions where ``PAST_WEEKS`` puts them."""
     if week >= len(PAST_WEEKS):
         return schedule
-    where = {}
-    for item in PAST_WEEKS[week].split():
-        sid, day, at = item.split(":")
-        where[sid] = (int(day), WINDOW_NAMES[at[0]], time(int(at[1:3]), int(at[3:])))
+    where = _drawn_places(PAST_WEEKS[week])
     if set(where) != {p.session.id for p in schedule.placements} or any(p.legs for p in schedule.placements):
         return schedule
     placements = [
@@ -1068,6 +1098,12 @@ def _solve_season(store: Store, drawn: dict[date, Schedule], seeds: dict[date, i
     Scenarios with the same settings share one solve, so seeding them all stays quick.
     """
     seeds = seeds or {}
+
+    def drawn_at(monday: date) -> dict[str, tuple[int, str]] | None:
+        if not seeds or monday not in EXAMPLE_WEEKS:
+            return None
+        return {sid: at[:2] for sid, at in _drawn_places(EXAMPLE_WEEKS[monday]).items()}
+
     edits = {monday: store.edits(monday).model_dump_json() for monday in seeds}
     key = (store.settings().model_dump_json(), tuple(sorted(drawn)), tuple(sorted(seeds.items())), str(edits))
     if key in _SOLVED:
@@ -1083,9 +1119,13 @@ def _solve_season(store: Store, drawn: dict[date, Schedule], seeds: dict[date, i
                 schedule = drawn[week.start]
             elif week.start in seeds:
                 with _one_worker(seeds[week.start]):
-                    schedule = plan_week(s, week, store.edits(week.start), previous_week=previous)
+                    schedule = plan_week(
+                        s, week, store.edits(week.start), previous_week=previous, previous=drawn_at(week.start)
+                    )
             else:
-                schedule = plan_week(s, week, store.edits(week.start), previous_week=previous)
+                schedule = plan_week(
+                    s, week, store.edits(week.start), previous_week=previous, previous=drawn_at(week.start)
+                )
                 if week.start < WEEK_13:
                     schedule = _as_drawn(schedule, week.index)
             store.save_schedule(schedule)
@@ -1856,8 +1896,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         from tri_planner import draft
 
         week = next(w for w in season(store.settings()) if w.start == WEEK_13)
-        # Seed 3: of the equally good re-plans on the quarter hour, the one closest to the week the mockup drew.
-        with _one_worker(3):
+        # Its seed: of the equally good re-plans on the quarter hour, the one closest to the week the mockup drew.
+        with _one_worker(CHANGE_SEEDS[variant]):
             draft.move(store, week, today, "s:bike-2", 6, "Evening", 0)
     if variant in COMMUTE_VARIANTS:
         # Set last, so the weeks before 13 and their history stay as the other mockups draw them.
@@ -1895,7 +1935,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
             )
     store.close()
     if variant in EXAMPLE_CHANGES:
-        with _one_worker(EXAMPLE_SEED), _the_app(path) as client:
+        with _one_worker(CHANGE_SEEDS.get(variant, EXAMPLE_SEED)), _the_app(path) as client:
             EXAMPLE_CHANGES[variant](client)
     return scenario
 

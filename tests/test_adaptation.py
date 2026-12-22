@@ -632,7 +632,7 @@ def retried(store: Store, week) -> set[str]:
 
 def test_a_missed_hard_session_isnt_made_up_after_red_readiness_or_on_the_long_session_day(tmp_path, one_worker):
     # One of the equally good weeks, the same each run: today's hard session made easy needs one on Saturday.
-    one_worker()
+    one_worker(5)
     # Week 3: nothing done since Monday, two poor nights, a sync on Saturday morning.
     store = Store(tmp_path / "db")
     store.save_settings(Settings())

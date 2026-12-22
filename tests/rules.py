@@ -196,9 +196,9 @@ def assert_hard_rules(
                     f"{p.session.name} on day {p.day} starts at {t.start}, "
                     "before the rest after something past midnight"
                 )
-    race_days = {f.day for f in schedule.fixed if f.kind is FixedKind.RACE}
+    race = min((f.day for f in schedule.fixed if f.kind is FixedKind.RACE), default=7)
     for p in schedule.placements:
-        assert p.day not in race_days or p.session.id in locked, f"{p.session.name} on race day"
+        assert p.day < race or p.session.id in locked, f"{p.session.name} on or after race day"
 
     for day in range(7):
         todays = [p.session for p in schedule.placements if p.day == day]
@@ -218,7 +218,11 @@ def assert_hard_rules(
             assert not [s for s in todays if s.long and s.id not in locked], (
                 f"a long session on day {day}, whose activity is already the long session"
             )
-        assert len(todays) + len(fixed) <= max(settings.max_sessions_per_day, len(fixed))
+        # What is done can go over a cap lowered since; then the day takes nothing more.
+        done = sum(1 for s in todays if s.id in locked)
+        assert len(todays) + len(fixed) <= max(settings.max_sessions_per_day, len(fixed) + done), (
+            f"{len(todays) + len(fixed)} things on day {day}"
+        )
 
     # Strength on two days running works different muscles (upper body one day, the legs the other): no muscle group
     # two days running, nor on Monday after Sunday's strength worked it.
