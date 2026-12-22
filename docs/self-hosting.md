@@ -218,9 +218,11 @@ then written in whole lengths of it, and the watch is told the length where the 
 
 - The FIT file holds the pool's length and whether it is in metres or yards.
 - intervals.icu gets a `pool length: 50m` line at the end of the workout, which it passes on to Garmin. Without one it
-  takes 25 m, so a 25 m pool has no line. Its developer documents this line for metres and yards; a length with
-  decimals (33.33 m) isn't documented, so check the first one on your watch. In a yard pool, people have reported Garmin
-  watches showing the intervals converted to metres (500 yd as 457 m) and counting one length short on a long one.
+  takes 25 m, so a 25 m pool has no line. Its developer describes this line for metres and yards. In a yard pool, people
+  have reported Garmin watches showing the intervals converted to metres (500 yd as 457 m) and counting one length short
+  on a long one.
+- Neither has been tried on a real watch with Tri Planner yet, so check the first swim you send. A length with decimals
+  (33.33 m) may not get through intervals.icu: one person reported that 33.3 yd didn't reach their COROS watch.
 - **Send to Garmin Connect** doesn't send the pool's length yet, only distances in whole lengths of it.
 
 A new pool length reaches workouts already sent to intervals.icu at the next daily send, or with **Send now**.
