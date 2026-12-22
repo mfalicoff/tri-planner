@@ -144,6 +144,42 @@ def test_a_finished_workouts_stats_fit_the_screen(target, own_page, fresh, captu
     assert not wide, wide
 
 
+def test_the_charts_say_the_values_under_the_pointer(target, own_page, fresh):
+    """The mouse, a finger or the arrow keys over a finished workout's charts; the values never widen the page."""
+    page = own_page
+    path = finished_ride_and_swim(fresh.store)[0]
+    for width in WIDTHS if target.phone else (page.viewport_size["width"],):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(fresh.base + path)
+        chart, values = page.locator(".chart-box:visible"), page.locator(".readout:visible")
+        assert values.count() == 0
+        chart.scroll_into_view_if_needed()
+        box = chart.bounding_box()
+        seen = []
+        for share in (0.2, 0.5, 0.95):
+            x, y = box["x"] + box["width"] * share, box["y"] + 60
+            page.touchscreen.tap(x, y) if target.phone else page.mouse.move(x, y)
+            text = values.inner_text()
+            assert all(word in text for word in ("Time", "Distance", "Power", "Heart rate", "Elevation")), text
+            seen.append(text)
+            shown = values.bounding_box()
+            assert shown["x"] >= box["x"] - 1 and shown["x"] + shown["width"] <= box["x"] + box["width"] + 1
+            assert not too_wide(page, width)
+        assert len(set(seen)) == 3
+    # Off the chart, the values go.
+    heading = page.get_by_role("heading", name="Over the workout")
+    heading.tap() if target.phone else heading.hover()
+    assert values.count() == 0
+    # The keyboard, and what a screen reader says.
+    chart.focus()
+    page.keyboard.press("Home")
+    first = chart.get_attribute("aria-valuetext")
+    page.keyboard.press("ArrowRight")
+    assert values.count() == 1 and chart.get_attribute("aria-valuetext") != first and "Power" in first
+    page.keyboard.press("Escape")
+    assert values.count() == 0
+
+
 @pytest.mark.devices("phone")
 @pytest.mark.parametrize("width", WIDTHS)
 def test_setup_forms_fit_a_phone_when_open_or_rejected(target, own_page, fresh, width):

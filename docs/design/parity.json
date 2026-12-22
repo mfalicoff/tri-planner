@@ -69,6 +69,7 @@
   "session/upcoming": {"verdict": "matches", "difference": {"phone-light": 0.04, "phone-dark": 0.03, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "session/done": {"verdict": "matches", "difference": {"phone-light": 0.17, "phone-dark": 0.16, "desktop-light": 0.06, "desktop-dark": 0.06}},
   "workout/swim": {"verdict": "matches", "note": "Drawn from the app (scenario workout).", "difference": {"phone-light": 0.09, "phone-dark": 0.08, "desktop-light": 0.01, "desktop-dark": 0.01}},
+  "workout/ride-point": {"verdict": "matches", "note": "Drawn from the app (scenario workout), the pointer over its charts.", "difference": {"phone-light": 0.03, "phone-dark": 0.03, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "workout/ride": {"verdict": "matches", "note": "Drawn from the app (scenario workout).", "difference": {"phone-light": 0.03, "phone-dark": 0.03, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "session/long": {"verdict": "matches", "difference": {"phone-light": 0.04, "phone-dark": 0.04, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "session/watch-failed": {"verdict": "matches", "difference": {"phone-light": 0.04, "phone-dark": 0.04, "desktop-light": 0.01, "desktop-dark": 0.01}},

@@ -11,6 +11,17 @@
 .workout-chart .heart { stroke: var(--chart-fatigue); }
 .workout-chart .height { stroke: var(--muted); stroke-width: 1.25; }
 .workout-chart .area { stroke: none; fill: var(--surface-2); }
+.chart-box { position: relative; }
+.chart-box.live { cursor: crosshair; touch-action: pan-y; border-radius: var(--radius-sm); }
+.chart-box.live:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.workout-chart .guide { stroke: var(--ink); stroke-width: 1; opacity: .45; }
+.workout-chart circle, .workout-chart circle.effort { stroke: var(--surface); stroke-width: 1.5; fill: var(--c); }
+.workout-chart circle.heart { stroke: var(--surface); fill: var(--chart-fatigue); }
+.workout-chart circle.height { stroke: var(--surface); fill: var(--muted); }
+.readout { position: absolute; top: 0; z-index: 2; padding: var(--s2) var(--s3); border: 1px solid var(--card-border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--text-sm); line-height: 1.45; white-space: nowrap; pointer-events: none; }
+.readout > div { display: flex; justify-content: space-between; gap: var(--s4); }
+.readout span { color: var(--muted); }
+.readout strong { font-variant-numeric: tabular-nums; }
 .time-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
 .time-rows > li { display: grid; grid-template-columns: 1fr auto; gap: 4px var(--s3); align-items: baseline; }
 .time-bar { grid-column: 1 / -1; height: 8px; border-radius: var(--radius-pill); background: var(--surface-2); overflow: hidden; }
