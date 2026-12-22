@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import race_forecast, race_plan
+from .. import intensity_page, race_forecast, race_plan
 from ..hours_chart import DESKTOP as HOURS_DESKTOP
 from ..hours_chart import PHONE as HOURS_PHONE
 from ..hours_chart import WeekHours, counted, hours_row
@@ -117,6 +117,7 @@ def install(app: FastAPI, site: Site) -> None:
                 "hours_desktop": hours_chart(hours, now, HOURS_DESKTOP),
                 "hours_phone": hours_chart(hours, now, HOURS_PHONE),
                 "hours_rows": [hours_row(h, r["current"]) for h, r in zip(hours, rows, strict=True)],
+                "easy": intensity_page.panel(site.store, settings, weeks, now, over=settings is not current),
                 "next_test": next_test_week(weeks, now),
                 "estimate": race_estimate(
                     settings,

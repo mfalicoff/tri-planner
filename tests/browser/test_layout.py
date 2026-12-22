@@ -176,6 +176,44 @@ def test_is_your_easy_training_working_fits_the_screen(target, own_page, fresh, 
     assert not wide, wide
 
 
+def test_how_easy_training_was_fits_the_screen(target, own_page, fresh, capture):
+    """The Season page's section with every sport, partly measured weeks, a too-hard note and its tables open."""
+    page, store, monday = own_page, fresh.store, date.fromisoformat(MONDAY)
+    plan = {"plan_start": monday - timedelta(weeks=12), "ftp_w": 245, "threshold_hr": 165, "swim_css_s_per_100m": 112}
+    store.save_settings(store.settings().model_copy(update=plan))
+    page.goto(fresh.base + "/season")  # the weeks are planned
+    for week in range(1, 5):
+        schedule = store.schedule(monday - timedelta(weeks=week)) or store.schedule(monday)
+        for p in schedule.placements:
+            sport = p.session.sport.value
+            if sport not in ("swim", "bike", "run"):
+                continue
+            start = datetime.combine(monday - timedelta(weeks=week) + timedelta(days=p.day), p.start, UTC)
+            sid, seconds = f"{week}-{p.session.id}", p.total_minutes * 60.0
+            store.save_activity(Activity("garmin", sid, sport, sport, p.session.name, start, seconds, 1.0))
+            effort = {
+                "swim": {"laps": [[1200, 1000], [600, 400]]},
+                "bike": {"of": 3600, "power": {"from": 200, "s": [3600]}},
+                "run": None if week % 2 else {"of": 3600, "heart": {"from": 140, "s": [3600]}},
+            }[sport]
+            reading = aerobic.Reading(effort=effort)
+            store.save_aerobic_reading("garmin", sid, aerobic.VERSION, vars(reading))
+    wide = {}
+    for width in WIDTHS if target.phone else (page.viewport_size["width"],):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(fresh.base + "/season")
+        section = page.locator("#easy")
+        assert section.get_by_role("heading", name="By week").is_visible()
+        section.get_by_text("Easy share by sport, week by week").click()
+        section.get_by_text("How it’s measured").click()
+        assert section.get_by_text("your plan doesn’t change").is_visible()
+        if width == WIDTHS[0] or not target.phone:
+            capture(page, "/season easy")
+        if problem := too_wide(page, width):
+            wide[f"/season at {width} px"] = problem
+    assert not wide, wide
+
+
 def test_the_race_day_plan_fits_the_screen_and_keeps_its_ticks(target, own_page, fresh, capture):
     """The race-day plan in race week, with every table and list at its widest; a tick is saved as it is made, and on
     paper only the plan is left."""

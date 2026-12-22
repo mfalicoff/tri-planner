@@ -17,13 +17,13 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from enum import StrEnum
 
-from . import workout_stats
+from . import intensity, workout_stats
 from .settings import DistanceUnit, Settings
 from .workout_stats import Recording
 from .zones import POWER_BOUNDS, RUN_PACE_BOUNDS, format_pace, run_pace_shown, run_pace_unit
 
 # Raise it when `read` finds something new or differently.
-VERSION = 1
+VERSION = 2
 SPORTS = ("run", "bike")
 
 # What compares. The figures and their backing are in docs/training-science.md; keep the two in step.
@@ -57,6 +57,8 @@ class Reading:
     hr_known: float = 0.0  # the share of the moving seconds with a heart rate
     hr_jump: float = 0.0  # the most the heart rate changed from one minute to the next
     hills: float | None = None  # metres climbed or descended, whichever is more, per km
+    # The seconds at each effort, for the time done easy, moderate and hard (`intensity.facts`); swims have only this.
+    effort: dict | None = None
 
 
 def read(r: Recording, sport: str) -> Reading:
@@ -78,6 +80,7 @@ def read(r: Recording, sport: str) -> Reading:
         hr_known=len(known) / len(moving) if moving else 0.0,
         hr_jump=max((abs(b - a) for a, b in zip(minutes, minutes[1:], strict=False)), default=0.0),
         hills=_hills(r, start, end),
+        effort=intensity.facts(r, sport),
     )
 
 

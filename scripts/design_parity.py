@@ -414,6 +414,8 @@ STATES = [
     State("season", "default", "base", "/season"),
     State("season", "course", "course", "/season"),
     State("season", "no-data", "logged", "/season"),
+    State("season", "intensity", "intensity", "/season"),
+    State("season", "intensity-few", "intensity-few", "/season"),
     State("race-day", "default", "race-day", "/race"),
     State("race-day", "hot", "race-day-hot", "/race"),
     State("race-day", "missing", "race-day-empty", "/race"),

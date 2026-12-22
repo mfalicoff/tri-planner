@@ -1,0 +1,74 @@
+{# docs/design/screens/season.html, intensity: how easy training was against the plan (intensity_page.Panel, `easy`) #}
+{% if easy %}
+{% macro split(parts) %}<span class="split-bar" aria-hidden="true">{% for part, cls in [(parts[0], "easy"), (parts[1], "moderate"), (parts[2], "hard")] if part %}<span class="{{ cls }}" style="flex: {{ part }}"></span>{% endfor %}</span>{% endmacro %}
+{% macro said(parts) %}<span class="num">{{ parts[0] }}%</span> easy, <span class="num">{{ parts[1] }}%</span> moderate, <span class="num">{{ parts[2] }}%</span> hard{% endmacro %}
+<section class="card easy-share" id="easy" aria-labelledby="easy-h">
+  <div class="card-head"><h3 id="easy-h" aria-level="2">How easy was your training?</h3>{% if easy.span %}<span class="muted small">{{ easy.span }}</span>{% endif %}</div>
+  <div class="easy-said">
+    <p class="strong">{{ easy.title }}</p>
+    <p class="small muted num">{{ easy.detail }}</p>
+    {% for line in easy.left_out %}<p class="small muted">{{ line }}</p>
+    {% endfor %}
+  </div>
+  {% for n in easy.notes %}
+  <div class="easy-note">
+    <p class="strong">{{ n.title }}</p>
+    <p class="small">{{ n.detail }}</p>
+    <ul class="rows">
+      {% for name, share, href in n.sessions %}<li><a href="{{ href }}">{{ name }}</a><span class="small muted num nowrap">{{ share }}</span></li>
+      {% endfor %}
+    </ul>
+    {% if n.more %}<p class="small muted">{{ n.more }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  <div class="key"><span><span class="sw easy"></span>Easy, zones 1–2</span><span><span class="sw moderate"></span>Moderate, zone 3</span><span><span class="sw hard"></span>Hard, zones 4–5</span><span><span class="plan-tick"></span>The plan’s easy share</span></div>
+  <div class="easy-cols">
+    {% if easy.sports %}
+    <div>
+      <h4 aria-level="3">By sport</h4>
+      <ul class="easy-sports">
+        {% for r in easy.sports %}<li><span class="easy-name"><span class="sport s-{{ r.sport }}"><i class="i i-{{ r.sport }}"></i>{{ r.name }}</span>{% if r.partly %}<span class="xsmall muted num">{{ r.partly }}</span>{% endif %}</span>
+          <span class="easy-line"><span class="xsmall muted">Done</span>{{ split(r.done) }}</span><span class="xsmall">{{ said(r.done) }}</span>
+          {% if r.plan %}<span class="easy-line"><span class="xsmall muted">Plan</span>{{ split(r.plan) }}</span><span class="xsmall muted">{{ said(r.plan) }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    <div>
+      <h4 aria-level="3">By week</h4>
+      <ul class="easy-weeks">
+        {% for r in easy.weeks %}<li><span class="easy-name"><span><a href="{{ r.href }}">{{ r.name }}</a>{% if r.tag %} <span class="xsmall muted">{{ r.tag }}</span>{% endif %}</span><span class="xsmall muted num">{% if r.done %}<strong>{{ r.done[0] }}%</strong> easy{% else %}Nothing measured{% endif %}{% if r.plan %} · plan {{ r.plan[0] }}%{% endif %}{% if r.partly %} · {{ r.partly }}{% endif %}</span></span>
+          <span class="easy-line"><span class="split-box">{% if r.done %}{{ split(r.done) }}{% else %}<span class="split-bar none" aria-hidden="true"></span>{% endif %}{% if r.plan %}<span class="plan-tick" style="left: {{ r.plan[0] }}%" aria-hidden="true"></span>{% endif %}</span></span></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  <div>
+  <details class="easy-more">
+    <summary class="small">Easy share by sport, week by week</summary>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Week</th><th class="num">Swim</th><th class="num">Bike</th><th class="num">Run</th><th class="num">All</th><th class="num">Measured</th></tr></thead>
+        <tbody>
+        {% for r in easy.table %}
+          <tr{% if r.current %} class="current"{% endif %}><th scope="row"><a href="/week/{{ r.week.start.isoformat() }}">{{ r.week.number }}</a></th>{% for done, plan in r.cells %}<td class="num">{% if done is none %}<span class="muted">–</span>{% else %}{{ done }}%{% endif %}{% if plan is not none %} <span class="muted">of {{ plan }}%</span>{% endif %}</td>{% endfor %}<td class="num">{% if r.covered is none %}<span class="muted">–</span>{% else %}{{ r.covered }}%{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">The share of the time that was easy, of the share the plan had, and how much of the time done could be measured.</p>
+  </details>
+  <details class="easy-more">
+    <summary class="small">How it’s measured</summary>
+    <div class="small muted stack">
+      <p>By time, not by counting sessions: an interval session’s warm-up, easy stretches and cool-down count as easy. The plan’s share is measured the same way, from its workouts’ targets. About 80% of the time easy is what the plan aims for over a season. Test, recovery, taper and race weeks, and weeks with days off, have their own share.</p>
+      <p>Rides go by power, runs by pace and swims by the pace of each lap, without the rests at the wall. Heart rate takes over on rides without power, and on hilly or treadmill runs, where pace says little. It lags behind short efforts and creeps up in long sessions, so it isn’t the first choice.</p>
+      <p>Every week is judged with your zones as they are in <a href="/settings/thresholds">Settings</a> now, so a new threshold changes earlier weeks too.</p>
+      <p>Strength, other activities and the race are left out. So is a session without a recording, or one logged by hand: how hard it felt doesn’t say how long each part took. This only informs: your plan doesn’t change.</p>
+    </div>
+  </details>
+  </div>
+  {% if easy.reading %}<p class="xsmall muted">Some earlier recordings are still being read. This fills in as they are.</p>{% endif %}
+</section>
+{% endif %}
