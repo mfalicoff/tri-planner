@@ -234,6 +234,45 @@ def test_a_week_with_days_off_on_the_page(tmp_path, one_worker):
     assert "Missed" not in said and "Didn't fit" not in said
 
 
+def off_and_back(tmp_path, kind, sports, first: date, back: date):
+    """The app on the Monday after the return week, everything left in the plan done: days off from ``first`` until
+    ``back``, both solved as they were said."""
+    store = make(tmp_path, MONDAY).state.store
+    store.mark_set_up()
+    for monday in (MONDAY, NEXT):
+        solved(store, monday, MONDAY)
+    start_break(store, kind, first, sports, first, datetime.combine(first, time(5), UTC), later=lambda *a: None)
+    end_break(store, back, back, datetime.combine(back, time(5), UTC), later=lambda *a: None)
+    for monday in (MONDAY, NEXT):
+        for p in store.schedule(monday).placements:
+            do(store, p, monday)
+    return make(tmp_path, NEXT + timedelta(days=7)), store
+
+
+def test_an_injury_of_one_sport_leaves_the_others_in_the_review(tmp_path, one_worker):
+    one_worker(0)
+    app, store = off_and_back(tmp_path, BreakKind.INJURED, ["run"], MONDAY, NEXT)
+    with sign_in(TestClient(app)) as c:
+        said = section(c.get(f"/week/{MONDAY}").text)
+    assert "You were injured all week, so no running was planned then. None of it counts as missed." in said
+    assert "Bike" in said and "Swim" in said and "Run " not in said
+    assert "Coming back gradually." in said and "eases back into running." in said
+    assert "Missed" not in said and "Didn't fit" not in said
+    left = store.schedule(MONDAY).planned_minutes / 60
+    assert f"{left:.1f} of {left:.1f} h done" in said
+
+
+def test_a_week_of_easing_back_in(tmp_path, one_worker):
+    one_worker(0)
+    app, store = off_and_back(tmp_path, BreakKind.ILL, list(BREAK_SPORTS), MONDAY, NEXT)
+    with sign_in(TestClient(app)) as c:
+        said = section(c.get(f"/week/{NEXT}").text)
+    assert "A week of easing back in after being ill: less training, on purpose." in said
+    assert "Missed" not in said and "Didn't fit" not in said
+    left = store.schedule(NEXT).planned_minutes / 60
+    assert 0 < left and f"{left:.1f} of {left:.1f} h done" in said
+
+
 # The one thing to watch: each cause alone, then all at once, taken away one by one in the order that decides.
 
 MISSED = WeekActuals({**DONE.sessions, "bike-1": Result(Status.MISSED)})
