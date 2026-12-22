@@ -16,7 +16,7 @@ import io
 import math
 import statistics
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import lru_cache
 from urllib.parse import quote
@@ -564,6 +564,18 @@ def _zones(store: Store, a: Activity, r: Recording, settings: Settings) -> tuple
 # Laps
 
 
+def averaged(r: Recording, laps: Sequence[Lap]) -> list[Lap]:
+    """The laps with their average heart rate and power, from the recording's seconds where the watch gave none."""
+    out, at = [], 0.0
+    for lap in laps:
+        start, at = at, at + lap.seconds
+        span = slice(round(start), round(at))
+        heart = lap.avg_hr or (_mean(r.hr[span]) if r.hr else None)
+        power = lap.avg_power or (_mean(r.power[span]) if r.power else None)
+        out.append(replace(lap, avg_hr=heart, avg_power=power))
+    return out
+
+
 def _laps(r: Recording, sport: str, settings: Settings) -> tuple[str, list[LapRow]]:
     """The laps the watch recorded, a rest shown beside the lap before it; a run recorded as one lap is split by
     kilometre or mile."""
@@ -576,19 +588,14 @@ def _laps(r: Recording, sport: str, settings: Settings) -> tuple[str, list[LapRo
         if len(laps) < 2:
             return title, []
     rows: list[LapRow] = []
-    at = 0.0
-    for lap in laps:
-        start, at = at, at + lap.seconds
+    for lap in averaged(r, laps):
         if _is_rest(lap, sport):
             if rows and not rows[-1].rest:
                 last = rows.pop()
                 rows.append(LapRow(last.number, last.time, last.distance, last.pace, last.hr, clock_time(lap.seconds)))
             continue
-        span = slice(round(start), round(at))
-        heart = lap.avg_hr or (_mean(r.hr[span]) if r.hr else None)
-        power = lap.avg_power or (_mean(r.power[span]) if r.power else None)
-        if sport == "bike" and power:
-            pace = f"{round(power)} W"
+        if sport == "bike" and lap.avg_power:
+            pace = f"{round(lap.avg_power)} W"
         else:
             pace = " ".join(_pace(settings, sport, lap.metres / lap.seconds)) if lap.metres else ""
         rows.append(
@@ -597,7 +604,7 @@ def _laps(r: Recording, sport: str, settings: Settings) -> tuple[str, list[LapRo
                 time=clock_time(lap.seconds),
                 distance=" ".join(_distance(settings, sport, lap.metres)) if lap.metres else "",
                 pace=pace,
-                hr=f"{round(heart)}" if heart else "",
+                hr=f"{round(lap.avg_hr)}" if lap.avg_hr else "",
                 rest="",
             )
         )

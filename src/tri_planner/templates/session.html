@@ -138,8 +138,13 @@
           <tbody>
             {% for what, planned, done, css in compare %}<tr><td>{{ what }}</td><td class="num">{{ planned }}</td><td class="num{% if css %} {{ css }}{% endif %}">{{ done }}</td></tr>{% endfor %}
           </tbody>
+          {% if reps %}<tbody>
+            <tr><th colspan="3" scope="rowgroup">Main set, one by one</th></tr>
+            {% for r in reps %}<tr><td>{{ r.what }}</td><td class="num">{{ r.target }}</td><td class="num {{ 'better' if r.on_target else 'under' }}">{{ r.done }}{% if r.note %}{% if r.done %}<br>{% endif %}<span class="small">{{ r.note }}</span>{% endif %}</td></tr>{% endfor %}
+          </tbody>{% endif %}
         </table>
       </div>
+      {% for line in no_verdicts %}<p class="small muted" style="margin-top: var(--s3)">{{ line }}</p>{% endfor %}
     </section>
     {% endif %}
     {% for s in stats %}{{ workout_stats(s, loop.index, stats|length > 1) }}{% endfor %}
