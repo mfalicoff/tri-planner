@@ -8,6 +8,7 @@ the day and during sessions come from `nutrition.py` (the day's targets need a b
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 
@@ -900,15 +901,28 @@ def _planned_metres(c: Card, settings: Settings) -> float | None:
 
 def _main_sets(store: Store, settings: Settings, c: Card) -> list[SetResult]:
     """Each work interval of a done session against its target (`intervals.compare`), by sport: a brick has two."""
-    if not c.result.done or c.result.log is not None:
+    return main_sets(
+        settings, c.placement, c.day, c.result, lambda activity: workout_stats.recorded_laps(store, activity)
+    )
+
+
+def main_sets(
+    settings: Settings,
+    p: Placement,
+    day: date,
+    result: Result,
+    laps_of: Callable[[Activity], list[workout_stats.Lap] | None],
+) -> list[SetResult]:
+    """`_main_sets` for a session of any page, its laps from ``laps_of`` (None: not read yet, so no verdict)."""
+    if not result.done or result.log is not None:
         return []
-    steps = for_session(c.placement.session, c.minutes, settings.swim_css_s_per_100m, settings.pool).steps
-    effort = race_pace(settings, c.day)
+    steps = for_session(p.session, p.minutes or p.total_minutes, settings.swim_css_s_per_100m, settings.pool).steps
+    effort = race_pace(settings, day)
     out = []
     for sport in dict.fromkeys(s.sport for s in steps):
         its = [s for s in steps if s.sport is sport]
-        acts = [a for a in c.result.activities if a.sport == sport.value and not is_multisport(a)]
-        laps = workout_stats.recorded_laps(store, acts[0]) if len(acts) == 1 else []
+        acts = [a for a in result.activities if a.sport == sport.value and not is_multisport(a)]
+        laps = (laps_of(acts[0]) or []) if len(acts) == 1 else []
         found = intervals.compare(sport, its, laps, settings, effort)
         if found.reason is not Reason.NO_TARGET and len(acts) != 1:
             found = SetResult(sport, reason=Reason.NOT_ONE)
@@ -955,7 +969,7 @@ def _set_words(r: SetResult) -> str:
     return f"{r.on_target} of {len(r.intervals)} {what} {on}"
 
 
-def _verdict_words(sets: list[SetResult]) -> str:
+def verdict_words(sets: list[SetResult]) -> str:
     """The sets with a verdict, as How it went ends its sentence: ", 5 of 6 reps on pace"."""
     several = len(sets) > 1
     return "".join(
@@ -1509,7 +1523,7 @@ def session_view(
         "stats": stats,
         "feel": _session_feel_view(store, settings, c, back),
         "note_length": NOTE_LENGTH,
-        "how": _how_it_went(c, _verdict_words(sets), settings.zone()) if c.result.status else None,
+        "how": _how_it_went(c, verdict_words(sets), settings.zone()) if c.result.status else None,
         # Log this session (docs/design/screens/session.html, log and logged): the form, shown while nothing is
         # logged or synced or when Change opens it, filled with the log or the plan.
         "log_form": loggable and (log is None or edit_log) and link_rows is None,

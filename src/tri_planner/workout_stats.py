@@ -2,7 +2,8 @@
 
 A done session's page shows them under Planned and done, one block per activity (a brick has two); an activity that
 wasn't planned has a page of its own (``/activity/<source>/<id>``). Everything comes from the activity's stored FIT
-file, read when the page opens (`read`, the last few kept in memory), so no sync is needed and nothing new is stored.
+file, read when the page opens (`read`, the last few kept in memory), so no sync is needed. Only the laps are stored
+(`kept_laps`), for what looks at many workouts at once.
 What a recording lacks is left out rather than guessed: an activity without a FIT file shows its synced totals.
 
 The timeline is one value per second of training: pauses (the timer stopped, or a long gap between records) and what
@@ -13,8 +14,10 @@ described in docs/training-science.md ("Workout stats"); they inform only, and t
 from __future__ import annotations
 
 import io
+import logging
 import math
 import statistics
+import time as clock
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -26,6 +29,7 @@ import fitdecode
 
 from . import load, macrofactor, route
 from .feel import feel_of
+from .jobs import Job
 from .session_weather import INDOOR_WORDS
 from .settings import DistanceUnit, Settings
 from .store import Activity, Store
@@ -43,6 +47,8 @@ from .zones import (
     swim_pace_text,
     zones,
 )
+
+log = logging.getLogger(__name__)
 
 # A longer gap between records is a pause, not training. A pool swim is recorded at each wall, so its gaps are longer.
 MAX_GAP_S = 10
@@ -734,6 +740,55 @@ def recorded_laps(store: Store, activity: Activity) -> list[Lap]:
         return averaged(r, r.laps)
     fit = load.fit_summary(store, activity)
     return [Lap(seconds, metres, False) for seconds, metres in fit.laps] if fit else []
+
+
+def kept_laps(store: Store, activity: Activity, *, read: bool = True) -> list[Lap] | None:
+    """`recorded_laps`, kept once read: a recording takes about a second to read. With ``read`` off, None instead of
+    reading a file, for a page; `read_laps_job` reads them in the background."""
+    rows = store.activity_laps(activity.source, activity.source_id)
+    if rows is not None:
+        return [Lap(*row) for row in rows]
+    has_file = store.has_fit(activity.source, activity.source_id)
+    if has_file and not read:
+        return None
+    laps = recorded_laps(store, activity)
+    if has_file:
+        rows = [[x.seconds, x.metres, x.rest, x.avg_hr, x.avg_power] for x in laps]
+        store.save_activity_laps(activity.source, activity.source_id, rows)
+    return laps
+
+
+READ_LAPS_JOB = "workout-laps"
+READ_LAPS_SECONDS = 60  # a run's length; with more to read, the next run starts right after
+
+
+def read_laps_job(store: Store) -> Job:
+    """Reads the laps of the plan's swims, rides and runs not read yet, the latest first, resting as long as it works
+    so the pages stay quick. Nothing to read, it doesn't run."""
+
+    def waiting() -> Activity | None:
+        first = store.first_planned_week()
+        return store.unread_laps(first) if first else None
+
+    def run() -> None:
+        until = clock.monotonic() + READ_LAPS_SECONDS
+        while clock.monotonic() < until and (activity := waiting()) is not None:
+            began = clock.monotonic()
+            try:
+                kept_laps(store, activity)
+            except (ArithmeticError, ValueError):  # one odd file doesn't keep the rest waiting
+                log.warning("An activity's laps could not be read.")
+                store.save_activity_laps(activity.source, activity.source_id, [])
+            clock.sleep(min(clock.monotonic() - began, 5.0))
+
+    return Job(
+        READ_LAPS_JOB,
+        run,
+        every=timedelta(hours=1),
+        due=lambda: waiting() is not None,
+        active=lambda: waiting() is not None,
+        listed=False,
+    )
 
 
 def _laps(r: Recording, sport: str, settings: Settings) -> tuple[str, list[LapRow]]:

@@ -117,6 +117,17 @@ create table if not exists activity_weather (
 create trigger if not exists activity_weather_gone after delete on activities begin
     delete from activity_weather where source = old.source and source_id = old.source_id;
 end;
+-- The laps of each swim's, ride's and run's recording (`workout_stats.read_laps_job`): read once, again when the file
+-- changes, and gone with its activity.
+create table if not exists activity_laps (
+    source text not null,
+    source_id text not null,
+    json text not null,
+    primary key (source, source_id)
+);
+create trigger if not exists activity_laps_gone after delete on activities begin
+    delete from activity_laps where source = old.source and source_id = old.source_id;
+end;
 -- What the aerobic efficiency and heart rate drift read from each run's and ride's FIT file (`aerobic.py`): read again
 -- when the reading's version or the file changes, gone with its activity.
 create table if not exists aerobic_readings (
@@ -435,6 +446,8 @@ class Store:
                 columns = {row[1] for row in self.db.execute(f"pragma table_info({table})")}
                 if column not in columns:
                     self.db.execute(f"alter table {table} add column {column} {definition}")
+            # The laps kept as one named value before `activity_laps`.
+            self.db.execute("delete from state where name = 'pace_laps'")
         self._migrate_windows()
         self._fill_offsets()
         self._clean_keeps()
@@ -666,6 +679,10 @@ class Store:
         row = self.db.execute("select max(solved_at) from schedules").fetchone()
         return datetime.fromisoformat(row[0]).astimezone() if row and row[0] else None
 
+    def first_planned_week(self) -> date | None:
+        (first,) = self.db.execute("select min(week_start) from schedules").fetchone()
+        return date.fromisoformat(first) if first else None
+
     def schedules(self) -> dict[date, Schedule]:
         rows = self.db.execute("select week_start, json from schedules").fetchall()
         return {date.fromisoformat(w): _schedule_from_json(j) for w, j in rows}
@@ -809,7 +826,7 @@ class Store:
                 ),
             )
             if fit is not None:  # a new file: read it again for training load
-                for table in ("fit_summaries", "aerobic_readings"):
+                for table in ("fit_summaries", "activity_laps", "aerobic_readings"):
                     self.db.execute(f"delete from {table} where source = ? and source_id = ?", (a.source, a.source_id))
 
     def activities(self, source: str | None = None, *, every: bool = False) -> list[Activity]:
@@ -983,6 +1000,41 @@ class Store:
             "select fit from activities where source = ? and source_id = ?", (source, source_id)
         ).fetchone()
         return row[0] if row else None
+
+    def has_fit(self, source: str, source_id: str) -> bool:
+        return bool(
+            self.db.execute(
+                "select 1 from activities where source = ? and source_id = ? and fit is not null", (source, source_id)
+            ).fetchone()
+        )
+
+    # The laps of each recording, read once (`workout_stats.kept_laps`)
+
+    def activity_laps(self, source: str, source_id: str) -> list | None:
+        row = self.db.execute(
+            "select json from activity_laps where source = ? and source_id = ?", (source, source_id)
+        ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_activity_laps(self, source: str, source_id: str, laps: list) -> None:
+        """Keep them; nothing for an activity deleted while its file was read."""
+        with self.db:
+            self.db.execute(
+                "insert or replace into activity_laps (source, source_id, json) "
+                "select source, source_id, ? from activities where source = ? and source_id = ?",
+                (json.dumps(laps), source, source_id),
+            )
+
+    def unread_laps(self, first: date) -> Activity | None:
+        """The latest swim, ride or run since ``first`` whose recording's laps aren't kept yet."""
+        row = self.db.execute(
+            "select a.source, a.source_id from activities a "
+            "left join activity_laps l on l.source = a.source and l.source_id = a.source_id "
+            "where a.fit is not null and a.sport in ('swim', 'bike', 'run') and l.json is null "
+            "and substr(a.start, 1, 10) >= ? order by a.start desc limit 1",
+            (first.isoformat(),),
+        ).fetchone()
+        return self.activity(*row) if row else None
 
     # What training load reads from each FIT file, read once ({} when the file couldn't be read)
 

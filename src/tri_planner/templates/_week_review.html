@@ -1,0 +1,48 @@
+{#- A finished week's review (docs/design/screens/week-review.html, week_review.py). Needs the Week page's context. -#}
+<section class="card week-review" id="review" aria-labelledby="review-h">
+  <div class="card-head"><h2 id="review-h">How week {{ week.number }} went</h2><span class="muted small">Informs only: it changes nothing in the plan</span></div>
+  {% if review.notes %}<p class="small rv-note">{{ review.notes|join(" ") }}</p>{% endif %}
+  <div class="rv-watch"><i class="i i-key" aria-hidden="true"></i><div><h3>{{ "To watch in week %d"|format(review.next_number) if review.next_number else "To watch next" }}</h3><p><strong>{{ review.watch.title }}.</strong> {{ review.watch.text }}</p></div></div>
+  <div class="rv-grid">
+    <section aria-labelledby="rv-hours">
+      <h3 id="rv-hours">Hours</h3>
+      <p class="rv-total">{% if review.known %}<strong class="num">{{ "%.1f"|format(actuals.done_minutes / 60) }}</strong> of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done{% else %}<strong class="num">{{ "%.1f"|format(schedule.planned_minutes / 60) }}</strong> h planned{% endif %}</p>
+      <dl class="rv-rows">
+        {% for h in review.hours %}<div><dt class="sport s-{{ h.sport }}"><span class="sport-dot"></span>{{ h.sport|capitalize }}{% if h.sport == "strength" %}, not counted{% endif %}</dt><dd class="num">{% if h.done is not none %}{{ h.done }} <span class="muted">of {{ h.planned }} h</span>{% else %}{{ h.planned }} h{% endif %}</dd></div>
+        {% endfor %}
+      </dl>
+      {% if review.extra %}<p class="small muted">{{ review.extra }}</p>{% endif %}
+      {% if not review.known %}<p class="small muted">Nothing synced or logged, so only the plan is known. Open a session to log it.</p>{% endif %}
+    </section>
+    <section aria-labelledby="rv-keys">
+      <h3 id="rv-keys">Key sessions</h3>
+      {% if review['keys'] %}<ul class="rv-list">
+        {% for k in review['keys'] %}<li><span class="name">{% if k.session %}<a href="/session/{{ week.start.isoformat() }}/{{ k.session|urlencode }}?from=week">{{ k.name }}</a>{% else %}{{ k.name }}{% endif %}{% if k.when %} <span class="muted">{{ k.when }}</span>{% endif %}</span>
+          <span class="{% if k.status %}status status-{{ k.status }}{% else %}muted{% endif %}">{% if k.status %}<i class="i i-{{ {'done': 'check', 'partial': 'partial', 'missed': 'x'}[k.status] }}" aria-hidden="true"></i>{% endif %}{{ k.words }}</span></li>
+        {% endfor %}
+      </ul>{% else %}<p class="small muted">None this week.</p>{% endif %}
+    </section>
+    <section aria-labelledby="rv-changes">
+      <h3 id="rv-changes">What the app changed</h3>
+      {% if review.changes %}<ul class="rv-list">
+        {% for c in review.changes %}<li><span class="name">{{ c.what }}</span>{% if c.why %}<span class="muted small">{{ c.why }}</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% if review.more_changes %}<p class="small"><a href="#notes">{{ review.more_changes }} more below</a></p>{% endif %}
+      {% else %}<p class="small muted">Nothing.</p>{% endif %}
+    </section>
+    {% if review.load_note or review.stood_out %}
+    <section aria-labelledby="rv-body">
+      <h3 id="rv-body">{{ "Fitness, fatigue and form" if review.load_note else "What stood out" }}</h3>
+      {% if review.load %}
+      <dl class="rv-rows">
+        {% for x in review.load %}<div><dt>{{ x.name }}</dt><dd class="num">{% if x.before is not none %}<span class="muted">{{ x.before }}</span> <span aria-hidden="true">→</span><span class="sr-only">to</span> {% endif %}{{ x.after }}</dd></div>
+        {% endfor %}
+      </dl>
+      {% endif %}
+      {% if review.load_note %}<p class="small muted">{{ review.load_note }}</p>{% endif %}
+      {% if review.stood_out %}{% if review.load_note %}<h3 class="rv-more">What stood out</h3>{% endif %}<ul class="rv-list small">{% for line in review.stood_out %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+    </section>
+    {% endif %}
+  </div>
+</section>

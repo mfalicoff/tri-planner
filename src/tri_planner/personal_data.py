@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 
 from . import auth as signin
-from . import health_import, load, macrofactor, pace_check, readiness
+from . import health_import, load, macrofactor, readiness
 from .logs import quiet_logs
 from .service import after_settings_change
 from .store import LockedConnection, Store
@@ -71,6 +71,7 @@ TABLES: dict[str, Table] = {
     "activity_links": Table(synced=True),
     "activity_feels": Table(synced=True),  # how each activity felt: the athlete's effort and note; they go with it
     "activity_weather": Table(synced=True),  # the weather each outdoor activity was done in
+    "activity_laps": Table(synced=True),  # the laps read from each FIT file
     "aerobic_readings": Table(synced=True),  # what aerobic efficiency reads from each run's and ride's file
     "health_days": Table(synced=True),
     "readiness_days": Table(synced=True),
@@ -84,7 +85,6 @@ TABLES: dict[str, Table] = {
 SYNCED_STATE = (
     load.HR_ZONES_STATE,
     readiness.THRESHOLDS_STATE,
-    pace_check.LAPS_STATE,
     macrofactor.STATE_KEY,
     f"{health_import.SOURCE}.last_received",
 )
