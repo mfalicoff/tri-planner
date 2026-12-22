@@ -63,6 +63,7 @@ class Facts:
     after: LoadDay | None = None
     settled: bool = False  # enough history for form and the ramp to mean something, as `adaptation.signals` asks
     from_logs: bool = False
+    load_waiting: bool = False  # recordings the background job hasn't read yet: no load until it has
     readiness: dict[date, Level] = field(default_factory=dict)
     bad_nights: Sequence[date] = ()  # the mornings after a short or poor night
     fuelling: LowIntake | None = None
@@ -251,6 +252,10 @@ def _load(f: Facts) -> list[LoadChange]:
 
 
 def _load_note(f: Facts) -> str:
+    if f.load_waiting:
+        return "Still reading your recordings. Look again in a few minutes."
+    if f.after is None:
+        return ""
     out = "From the start of the week to its end." if f.before is not None else "At the end of the week."
     if f.from_logs:
         return f"{out} From the sessions you logged and the plan for the rest."

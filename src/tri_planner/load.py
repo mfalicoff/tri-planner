@@ -434,8 +434,7 @@ def fit_summaries(store: Store, activities: Iterable[Activity]) -> dict[tuple[st
     for a in activities:
         key = _key(a)
         summary = saved.get(key)
-        # Summaries saved before grade adjustment (runs) or before laps were kept are read again.
-        stale = bool(summary) and ("laps" not in summary or (a.sport == "run" and "graded_distance_m" not in summary))
+        stale = _stale(summary, a)
         if summary in ({}, UNREADABLE):
             found[key] = None
         elif summary is not None and not stale:
@@ -447,6 +446,20 @@ def fit_summaries(store: Store, activities: Iterable[Activity]) -> dict[tuple[st
     if fresh:
         store.save_fit_summaries(fresh)
     return found
+
+
+def _stale(summary: dict | None, a: Activity) -> bool:
+    """Summaries saved before grade adjustment (runs) or before laps were kept are read again."""
+    return bool(summary) and ("laps" not in summary or (a.sport == "run" and "graded_distance_m" not in summary))
+
+
+def fits_waiting(store: Store) -> bool:
+    """Whether `season_load` would open a FIT file now, for a page that shouldn't: `read_fits_job` reads them soon."""
+    activities = [a for a in store.activities() if a.sport in ("bike", "run", "swim")]
+    saved = store.fit_summaries(_key(a) for a in activities)
+    return any(
+        ((summary := saved.get(_key(a))) is None or _stale(summary, a)) and store.has_fit(*_key(a)) for a in activities
+    )
 
 
 def read_fits(store: Store, activities: Iterable[Activity]) -> None:

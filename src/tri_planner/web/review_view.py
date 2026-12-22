@@ -36,7 +36,8 @@ def review(
     known = since is not None and sunday >= since
     days = {}
     from_logs = settled = False
-    if known:
+    waiting = known and load.fits_waiting(store)
+    if known and not waiting:
         season = load.season_load(store, settings, weeks, today)
         days = {d.day: d for d in season.days}
         from_logs = season.from_logs
@@ -64,6 +65,7 @@ def review(
             after=after,
             settled=settled,
             from_logs=from_logs,
+            load_waiting=waiting,
             readiness={d: r.level for d, r in ready.items() if r.level is not None},
             bad_nights=_bad_nights(store, now, ready),
             fuelling=nutrition.under_fuelled(store, next_monday),

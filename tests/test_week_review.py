@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from signin import sign_in
 from test_pace_check import Season
 
-from tri_planner import adaptation, workout_stats
+from tri_planner import adaptation, load, workout_stats
 from tri_planner.app import create_app
 from tri_planner.load import LoadDay
 from tri_planner.matching import Result, Status, Unplanned, WeekActuals
@@ -414,19 +414,25 @@ def test_poor_nights_and_low_readiness_come_from_the_stored_days(finished):
 # On target, without reading a recording for the page
 
 
-def test_on_target_comes_from_the_kept_laps_and_never_from_a_file(tmp_path, monkeypatch):
+def test_the_page_never_opens_a_recording(tmp_path, monkeypatch):
     plan = Season(tmp_path)
     monday, day = date(2027, 1, 18), date(2027, 1, 19)
     plan.add(day, Sport.SWIM, 0)
     plan.store.mark_set_up()
-    with monkeypatch.context() as m, plan.client() as c:
-        m.setattr(workout_stats, "recorded_laps", lambda *a: pytest.fail("read a file for a page"))
-        said = section(c.get(f"/week/{monday}").text)
-        assert "Done" in said and "on target" not in said
+
+    def page() -> str:
+        with monkeypatch.context() as m, plan.client() as c:
+            m.setattr(type(plan.store), "activity_fit", lambda *a: pytest.fail("read a file for a page"))
+            return section(c.get(f"/week/{monday}").text)
+
+    said = page()
+    assert "Done" in said and "on target" not in said
+    assert "Still reading your recordings." in said and "Fatigue" not in said
+    # Once the background jobs have read it.
     workout_stats.read_laps_job(plan.store).run()
-    with monkeypatch.context() as m, plan.client() as c:
-        m.setattr(workout_stats, "recorded_laps", lambda *a: pytest.fail("read a file for a page"))
-        assert "Done, on target" in section(c.get(f"/week/{monday}").text)
+    load.read_fits_job(plan.store).run()
+    said = page()
+    assert "Done, on target" in said and "Still reading" not in said and "Fatigue" in said
 
 
 def test_the_laps_job_goes_past_a_recording_it_cannot_read(tmp_path, monkeypatch):
