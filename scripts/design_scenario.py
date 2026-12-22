@@ -1260,9 +1260,9 @@ def _example_done(schedule: Schedule, now: datetime) -> list[Activity]:
 def _swim_laps() -> dict:
     """Tuesday's swim as the watch recorded it, following the workout: a lap per step and rest, the cool-down
     stopped at 150 m (session `done`: ticks, then "150 m"). 2,750 m in all."""
-    laps = [(500, 400)]
+    laps = [(480, 400)]
     laps += [(68, 50), (15, 0)] * 4
-    laps += [(590, 500), (30, 0)] * 4
+    laps += [(605, 500), (30, 0), (614, 500), (30, 0), (612, 500), (30, 0), (610, 500), (30, 0)]
     laps.append((200, 150))
     return {"distance_m": 2750.0, "laps": [list(lap) for lap in laps]}
 
@@ -1276,8 +1276,6 @@ def _recorded(store: Store) -> None:
     laps, samples, at, metres = [], [], 0, 0.0
     heart = 96.0
     for n, (seconds, distance) in enumerate(_swim_laps()["laps"]):
-        # Steady 500s around 2:02 /100 m, on the target, and a shorter warm-up: 58 minutes in all.
-        seconds = {500: 610 + (0, 4, -3, 2, -5)[n % 5], 400: 480}.get(distance, seconds)
         aim = 104 if not distance else 128 if distance < 500 else 136 + n / 3
         beats = []
         for k in range(seconds):

@@ -1146,19 +1146,28 @@ def pace_range(sport: Sport, target: Target, settings: Settings, effort: RaceEff
     return None
 
 
+def power_range(target: Target, settings: Settings, effort: RaceEffort) -> tuple | None:
+    """A bike target in watts, low edge first (None: open), as `target_text` words it; None without an FTP."""
+    if not settings.ftp_w:
+        return None
+    ftp = settings.ftp_w
+    share = (effort.bike_ftp - RACE_BAND, effort.bike_ftp + RACE_BAND) if target.race else target.ftp
+    if share:
+        return round(ftp * share[0]), round(ftp * share[1])
+    return _between([round(ftp * b) for b in POWER_BOUNDS], *zones_of(Sport.BIKE, target, effort))
+
+
 def target_text(sport: Sport, target: Target, settings: Settings, effort: RaceEffort) -> str:
     """The target in the athlete's numbers: "216–228 W (88–93% FTP)", "5:35–6:10 /km", "RPE 3–4"."""
     low, high = zones_of(sport, target, effort)
     if sport is Sport.BIKE and settings.ftp_w:
-        ftp = settings.ftp_w
         share = target.ftp
         if target.race:
             share = (effort.bike_ftp - RACE_BAND, effort.bike_ftp + RACE_BAND)
         if share:
             pct = f"{round(share[0] * 100)}–{round(share[1] * 100)}% FTP"
-            return f"{round(ftp * share[0])}–{round(ftp * share[1])} W ({pct})"
-        lo, hi = _between([round(ftp * b) for b in POWER_BOUNDS], low, high)
-        return _span(lo, hi, "W")
+            return f"{_span(*power_range(target, settings, effort), 'W')} ({pct})"
+        return _span(*power_range(target, settings, effort), "W")
     if sport is Sport.RUN and settings.run_threshold_s_per_km:
         threshold = run_pace_shown(settings, settings.run_threshold_s_per_km)
         unit = run_pace_unit(settings)

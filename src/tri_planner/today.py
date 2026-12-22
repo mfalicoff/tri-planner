@@ -15,6 +15,7 @@ from . import (
     commute_view,
     garmin,
     health_import,
+    intervals,
     links,
     load,
     macrofactor,
@@ -25,6 +26,7 @@ from . import (
     weather,
     workout_stats,
 )
+from .intervals import Interval, Reason, SetResult, Verdict
 from .load import placement_tss
 from .matching import LOG_SOURCE, STEP_DONE, Result, Status, is_multisport, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
@@ -66,13 +68,11 @@ from .weather import Forecast, SessionForecast, session_forecast
 from .workouts import (
     RED_DAY_STRENGTH,
     Described,
-    Part,
     brick_run,
     describe,
     duration_text,
     fast_running,
     for_session,
-    pace_range,
     purpose,
     swim_metres,
     variant_count,
@@ -866,40 +866,140 @@ def _planned_metres(c: Card, settings: Settings) -> float | None:
     return total
 
 
+def _main_sets(store: Store, settings: Settings, c: Card) -> list[SetResult]:
+    """Each work interval of a done session against its target (`intervals.compare`), by sport: a brick has two."""
+    if not c.result.done or c.result.log is not None:
+        return []
+    steps = for_session(c.placement.session, c.minutes, settings.swim_css_s_per_100m, settings.pool).steps
+    effort = race_pace(settings, c.day)
+    out = []
+    for sport in dict.fromkeys(s.sport for s in steps):
+        its = [s for s in steps if s.sport is sport]
+        acts = [a for a in c.result.activities if a.sport == sport.value and not is_multisport(a)]
+        laps = _recorded_laps(store, acts[0]) if len(acts) == 1 else []
+        found = intervals.compare(sport, its, laps, settings, effort)
+        if found.reason is not Reason.NO_TARGET and len(acts) != 1:
+            found = SetResult(sport, reason=Reason.NOT_ONE)
+        out.append(found)
+    return [r for r in out if r.reason is not Reason.NO_TARGET]
+
+
+def _recorded_laps(store: Store, activity) -> list[workout_stats.Lap]:
+    """The activity's laps from its recording, or as they were kept for training load without one."""
+    data = store.activity_fit(activity.source, activity.source_id)
+    if data and (r := workout_stats.read(data)) is not None:
+        return workout_stats.averaged(r, r.laps)
+    fit = load.fit_summary(store, activity)
+    return [workout_stats.Lap(seconds, metres, False) for seconds, metres in fit.laps] if fit else []
+
+
 @dataclass(frozen=True)
-class Pace:
-    planned: str  # "2:00–2:10 /100 m"
-    done: str  # "2:07 /100 m"
+class RepRow:
+    """One work interval under Planned and done: "1 · 500 m", "2:00–2:10", "2:14 /100 m", "too slow"."""
+
+    what: str
+    target: str
+    done: str
+    note: str
     on_target: bool
 
 
-def _pace(c: Card, settings: Settings, metres: float) -> Pace | None:
-    """The main set's pace against the done one, for swims and runs with a threshold."""
-    sport = c.placement.session.sport
-    if sport not in (Sport.SWIM, Sport.RUN) or not metres or not c.result.minutes:
-        return None
-    effort = race_pace(settings, c.day)
-    main = next(
-        (
-            s
-            for s in for_session(c.placement.session, c.minutes, settings.swim_css_s_per_100m, settings.pool).steps
-            if s.part is Part.MAIN
-        ),
-        None,
+SET_SPORTS = {Sport.SWIM: "swim", Sport.BIKE: "ride", Sport.RUN: "run"}
+
+
+def _measure(sport: Sport) -> str:
+    return "power" if sport is Sport.BIKE else "pace"
+
+
+def _done_at(i: Interval) -> str:
+    if i.done is None:
+        return ""
+    return f"{round(i.done)} {i.unit}" if i.unit == "W" else f"{format_pace(i.done)} {i.unit}"
+
+
+def _off(sport: Sport, i: Interval) -> str:
+    """What was off about an interval, in words; empty when it was on target."""
+    slow, fast = ("too low", "too high") if sport is Sport.BIKE else ("too slow", "too fast")
+    return {Verdict.ON_TARGET: "", Verdict.TOO_EASY: slow, Verdict.TOO_HARD: fast}.get(i.verdict, i.verdict.value)
+
+
+def _set_words(r: SetResult) -> str:
+    """ "5 of 6 reps on pace"; for a main set of one block, "pace on target"."""
+    if len(r.intervals) == 1:
+        return f"{_measure(r.sport)} {'on' if r.met else 'off'} target"
+    what = "reps" if len({i.step for i in r.intervals}) == 1 else "parts"
+    on = "on target" if r.sport is Sport.BIKE else "on pace"
+    return f"{r.on_target} of {len(r.intervals)} {what} {on}"
+
+
+def _verdict_words(sets: list[SetResult]) -> str:
+    """The sets with a verdict, as How it went ends its sentence: ", 5 of 6 reps on pace"."""
+    several = len(sets) > 1
+    return "".join(
+        f", {SET_SPORTS[r.sport] + ': ' if several else ''}{_set_words(r)}" for r in sets if r.reason is None
     )
-    edges = pace_range(sport, main.target, settings, effort) if main and main.target else None
-    if edges is None:
+
+
+def _set_row(r: SetResult, several: bool) -> tuple[str, str, str, str]:
+    """A main set's row in Planned and done."""
+    targets = {i.target for i in r.intervals}
+    what = f"{SET_SPORTS[r.sport].capitalize()} {_measure(r.sport)}" if several else f"Main set {_measure(r.sport)}"
+    if len(r.intervals) == 1:
+        i = r.intervals[0]
+        done = ", ".join(x for x in (_done_at(i), _off(r.sport, i)) if x)
+    else:
+        done = _set_words(r)
+    return (what, targets.pop() if len(targets) == 1 else "", done, "better" if r.met else "under")
+
+
+def _rep_rows(sets: list[SetResult]) -> list[RepRow]:
+    """Every interval of the main sets that have more than one, with what it is when they aren't repeats of one step."""
+    rows = []
+    for r in sets:
+        if len(r.intervals) < 2:
+            continue
+        several = len({i.step for i in r.intervals}) > 1
+        for n, i in enumerate(r.intervals, 1):
+            what = f"{n} · {i.amount} {i.label}" if several else f"{n} · {i.amount}"
+            # The unit is beside it, on what was done.
+            target = i.target.removesuffix(f" {i.unit}") if i.done is not None else i.target
+            rows.append(RepRow(what, target, _done_at(i), _off(r.sport, i), i.verdict is Verdict.ON_TARGET))
+    return rows
+
+
+def _no_verdicts(sets: list[SetResult]) -> list[str]:
+    """Why a main set has no verdict, one line each."""
+    out = []
+    for r in sets:
+        if r.reason is None:
+            continue
+        sport, measure = SET_SPORTS[r.sport], _measure(r.sport)
+        why = {
+            Reason.NOT_ONE: f"the {sport} isn't one activity of its own, so its laps can't be matched to the workout",
+            Reason.NO_LAPS: f"the {sport} has no laps to match to the workout's steps",
+            Reason.UNMATCHED: f"the {sport}'s laps don't match the workout's steps",
+            Reason.NO_VALUE: f"the {sport}'s laps have no {'power' if r.sport is Sport.BIKE else 'distance'}",
+        }[r.reason]
+        out.append(f"No {measure} verdict: {why}.")
+    return out
+
+
+def _whole_pace(c: Card, settings: Settings) -> tuple[str, str, str, str] | None:
+    """The whole session's pace, compared with nothing: for a swim or run without a verdict or stats of its own."""
+    sport = c.placement.session.sport
+    metres = sum(a.distance_m or 0 for a in c.result.activities)
+    if sport not in (Sport.SWIM, Sport.RUN) or not metres or not c.result.minutes:
         return None
     seconds = c.result.minutes * 60
     if sport is Sport.SWIM:
-        done, unit = settings.pool.pace_shown(seconds / metres * 100), settings.pool.pace_unit
-    else:
-        done, unit = run_pace_shown(settings, seconds / metres * 1000), run_pace_unit(settings)
-    slow, fast = edges
-    described = next((t for t in c.workout.steps if t.main), None)
-    planned = (described.brief or described.target).split(". ")[0].split(", ")[0] if described else ""
-    on_target = (slow is None or done <= slow + 0.5) and (fast is None or done >= fast - 0.5)
-    return Pace(planned, f"{format_pace(done)} {unit}", on_target)
+        pool = settings.pool
+        return ("Pace", "", f"{format_pace(pool.pace_shown(seconds / metres * 100))} {pool.pace_unit} with rests", "")
+    return (
+        "Pace",
+        "",
+        f"{format_pace(run_pace_shown(settings, seconds / metres * 1000))} {run_pace_unit(settings)}",
+        "",
+    )
 
 
 def _done_tss(store: Store, settings: Settings, c: Card, today: date) -> float:
@@ -914,9 +1014,9 @@ def _done_tss(store: Store, settings: Settings, c: Card, today: date) -> float:
 
 
 def _comparison(
-    c: Card, settings: Settings, pace: Pace | None, planned_tss: int, done_tss: float
+    c: Card, settings: Settings, paces: list[tuple[str, str, str, str]], planned_tss: int, done_tss: float
 ) -> list[tuple[str, str, str, str]]:
-    """Planned against done, row by row: (what, planned, done, css class of done)."""
+    """Planned against done, row by row: (what, planned, done, css class of done). ``paces``: the main sets' rows."""
     acts = c.result.activities
     rows = [("Time", duration(c.minutes), duration(c.result.minutes), "")]
     distance = sum(a.distance_m or 0 for a in acts)
@@ -930,8 +1030,7 @@ def _comparison(
                 "",
             )
         )
-    if pace:
-        rows.append(("Pace", pace.planned, pace.done, "better" if pace.on_target else "under"))
+    rows += paces
     main = next((s for s in c.workout.steps if s.main), None)
     heart = [a.avg_hr for a in acts if a.avg_hr]
     if heart:
@@ -991,15 +1090,12 @@ def _logged_comparison(c: Card, planned_tss: int) -> list[tuple[str, str, str, s
     ]
 
 
-def _how_it_went(c: Card, pace: Pace | None, tz=None) -> str:
+def _how_it_went(c: Card, on_pace: str = "", tz=None) -> str:
     r = c.result
     if r.log is not None:
         return _how_logged(c, tz)
     if r.linked:
-        return _how_linked(c, pace)
-    on_pace = ""
-    if pace:
-        on_pace = ", pace on target" if pace.on_target else ", pace off target"
+        return _how_linked(c, on_pace)
     if r.status is Status.DONE:
         short = c.minutes - r.minutes
         if short > 0:
@@ -1011,11 +1107,10 @@ def _how_it_went(c: Card, pace: Pace | None, tz=None) -> str:
     return "Nothing was synced for this session on its day, so it counts as missed."
 
 
-def _how_linked(c: Card, pace: Pace | None) -> str:
+def _how_linked(c: Card, on_pace: str) -> str:
     """How it went, for a session the athlete linked to an activity."""
     r = c.result
     what = " and ".join(links.activity_name(a) for a in r.activities)
-    on_pace = (", pace on target" if pace.on_target else ", pace off target") if pace else ""
     if r.status is Status.PARTIAL:
         counts = f"It counts as partly done: {r.minutes} of {c.minutes} minutes, under 70% of the planned time."
     elif r.minutes < c.minutes:
@@ -1267,20 +1362,23 @@ def session_view(
     first = min(c.result.activities, key=lambda a: a.start, default=None)
     done_at = first.local_start(settings.zone()) if first is not None else None
     planned_tss = round(placement_tss(p.total_minutes, p.session.intensity))
-    pace = _pace(c, settings, sum(a.distance_m or 0 for a in c.result.activities)) if c.result.done else None
     # Linked to another sport's activity: its pace and distance don't compare with the plan's.
     other_sport = c.result.linked and any(
         a.sport not in _session_sports(p) and not is_multisport(a) for a in c.result.activities
     )
-    if other_sport:
-        pace = None
+    sets = [] if other_sport else _main_sets(store, settings, c)
+    stats = _stats(store, settings, c)
     compare = []
     log = c.result.log
     if log is not None and log.done:
         done_at = None  # the planned start, not when it was done
         compare = _logged_comparison(c, planned_tss)
     elif c.result.done:
-        compare = _comparison(c, settings, pace, planned_tss, _done_tss(store, settings, c, today))
+        paces = [_set_row(r, len(sets) > 1) for r in sets if r.reason is None]
+        # Without a verdict the stats have the whole session's pace; without stats it is a row, compared with nothing.
+        if sets and not paces and not stats and (whole := _whole_pace(c, settings)):
+            paces = [whole]
+        compare = _comparison(c, settings, paces, planned_tss, _done_tss(store, settings, c, today))
         if other_sport:
             done_sports = ", ".join(dict.fromkeys(links.sport_word(a) for a in c.result.activities))
             planned_sport = SESSION_SPORT_WORDS.get(p.session.sport.value, p.session.sport.value.capitalize())
@@ -1330,8 +1428,10 @@ def session_view(
         "link_rows": link_rows,
         "linked": [linked_line(settings, a) for a in c.result.activities] if c.result.linked else [],
         "compare": compare,
-        "stats": _stats(store, settings, c),
-        "how": _how_it_went(c, pace, settings.zone()) if c.result.status else None,
+        "reps": _rep_rows(sets),
+        "no_verdicts": _no_verdicts(sets),
+        "stats": stats,
+        "how": _how_it_went(c, _verdict_words(sets), settings.zone()) if c.result.status else None,
         # Log this session (docs/design/screens/session.html, log and logged): the form, shown while nothing is
         # logged or synced or when Change opens it, filled with the log or the plan.
         "log_form": loggable and (log is None or edit_log) and link_rows is None,
