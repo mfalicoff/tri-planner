@@ -48,6 +48,7 @@ from .web import (
     activity_routes,
     break_routes,
     pace_routes,
+    race_routes,
     season_routes,
     settings_routes,
     site,
@@ -165,6 +166,7 @@ def create_app(
     pace_routes.install(app, pages)
     activity_routes.install(app, pages)
     season_routes.install(app, pages)
+    race_routes.install(app, pages)
     week_routes.install(app, pages)
     settings_routes.install(app, pages, secret_box, geocode)
 

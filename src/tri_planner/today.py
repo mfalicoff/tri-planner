@@ -25,6 +25,7 @@ from . import (
     pace_check_view,
     places,
     race_forecast,
+    race_plan,
     readiness,
     send_workouts,
     session_weather,
@@ -576,6 +577,7 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         "tomorrow_monday": monday_of(today + timedelta(days=1)),
         "first_day": weeks[0].first_date,
         "race_date": settings.race_date,
+        "race_plan": race_plan.is_open(settings.race_date, today),
         "made_easy": False,
         "during_what": "training",
         "sources_hint": no_sources(store) and store.state(SOURCES_HINT_DISMISSED) is None,
@@ -602,6 +604,7 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
     weight = body_weight(store, settings, today)
     actuals = actuals_for(store, schedule, today)
     weekday = today.weekday()
+    race_start = race_plan.load(store, settings.race_date).start
     slots = []
     # A session wholly on the commute has no part in a window: its legs are slots of their own.
     items: list = [p for p in schedule.placements if p.day == weekday and p.minutes]
@@ -613,7 +616,9 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
             if isinstance(p, Placement)
         ]
         events = [
-            race_event(f, actuals.event(f), settings, today, forecast, today, weight)
+            race_event(
+                replace(f, start=race_start or f.start), actuals.event(f), settings, today, forecast, today, weight
+            )
             if f.kind is FixedKind.RACE
             else event(f, actuals.event(f), settings)
             for f in inside

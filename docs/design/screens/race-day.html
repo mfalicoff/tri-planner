@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Race-day plan · Tri Planner design</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+/* The app's stylesheets (app.css and race.css). Drawn by scripts/draw_race_day.py. */
+/* What every page of the app adds to the design system (tokens.css, a copy of docs/design/tokens.css): the
+   banners above a page's content and one-line notices after a save. Page layouts are in each page's stylesheet. */
+
+/* Five main tabs with Health (docs/design/screens/*.html set this in each screen's own styles). */
+.tabs { grid-template-columns: repeat(5, 1fr); }
+
+.banner-slot, .page > .banner { margin-bottom: var(--s4); }
+.banner-slot form, .banner form { margin: 0; }
+
+.notice { margin: 0; padding: var(--s2) var(--s3); border-radius: var(--radius); font-size: var(--text-sm); background: var(--surface-2); }
+.notice.good { background: var(--good-soft); }
+.notice.bad { background: var(--bad-soft); }
+/* "See what to change" scrolls to a rejected form's error (form_refill.ERROR_ID): below the sticky header, with its
+   field's label and input above it still on screen. */
+#form-error { scroll-margin-top: 140px; }
+
+/* Commute icons (the designs keep them local to each screen until tokens.css has them): Settings, Week, Today and
+   Session details. */
+.i-commute { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='18' height='13' rx='2'/%3E%3Cpath d='M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18'/%3E%3C/svg%3E"); }
+.i-home { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-7 9 7M5 10v10h14V10M10 20v-5h4v5'/%3E%3C/svg%3E"); }
+.i-away { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='6' y='6' width='12' height='13' rx='2'/%3E%3Cpath d='M10 6V3h4v3M10 10v5M14 10v5'/%3E%3Ccircle cx='9' cy='21' r='1'/%3E%3Ccircle cx='15' cy='21' r='1'/%3E%3C/svg%3E"); }
+.leg-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); font-size: var(--text-xs); font-weight: 650; color: var(--ink); white-space: nowrap; --icon: 13px; }
+.session .part { display: flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 650; color: var(--c-ink); --icon: 13px; }
+.session .whole-line { font-size: var(--text-sm); color: var(--ink); }
+.leg-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border: 1px dashed var(--line); border-radius: var(--radius); font-size: var(--text-sm); color: var(--muted); --icon: 16px; }
+.leg-row > span { display: inline-flex; align-items: center; gap: 6px; }
+.leg-row form { margin: 0; }
+
+/* A long name with no spaces (an activity, a window, a race) wraps inside its card or row instead of running out
+   of it, and a row's buttons stay in view. */
+.session-title, .activity-row .name, .spread > .strong, .page-head h1 { overflow-wrap: anywhere; }
+.activity-row > :first-child, .spread > .strong { min-width: 0; }
+.activity-row > :not(:first-child) { flex-shrink: 0; }
+
+/* Skip to content: the first Tab stop on every page, shown only while it has focus. */
+.skip-link { position: absolute; left: var(--s3); top: -100px; z-index: 100; padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font-weight: 600; box-shadow: 0 2px 8px rgb(0 0 0 / 0.2); }
+.skip-link:focus { top: var(--s3); }
+/* Settings comes after the five tabs in the page (Tab order: the brand, the tabs, Settings; navigation.html,
+   tab-order) and sits in the top bar where the design draws it: fixed on a phone, in the bar's row on a desktop. */
+.settings-link { position: fixed; top: calc((56px - var(--tap)) / 2); right: var(--s4); z-index: 6; }
+@media (min-width: 900px) {
+  .settings-link {
+    position: sticky; top: calc((64px - var(--tap)) / 2); grid-row: 1; grid-column: 1; justify-self: end; align-self: center;
+    margin-right: max(var(--s5), calc((100% - var(--content)) / 2 + var(--s5)));
+  }
+}
+main#main:focus { outline: none; }
+
+/* An other activity that counts as a sport (a club ride, a swim squad): the badge in the sport's colours, and under
+   Counts as only the hint for the sport picked. */
+.badge-sport { color: var(--c-ink); background: color-mix(in srgb, var(--c) 16%, var(--surface)); }
+.counts-as:not(:has(input[value="swim"]:checked)) .hint[data-sport="swim"],
+.counts-as:not(:has(input[value="bike"]:checked)) .hint[data-sport="bike"],
+.counts-as:not(:has(input[value="run"]:checked)) .hint[data-sport="run"] { display: none; }
+
+/* A list to pick one from: Move…'s times, and Link an activity… or a planned session (week.css, today.css). */
+.choice { display: flex; gap: var(--s3); align-items: flex-start; min-height: var(--tap); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--text-sm); cursor: pointer; }
+.choice + .choice { margin-top: var(--s2); }
+.choice > span:last-child { display: grid; }
+.choice .radio { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--line-strong); }
+.choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.choice:has(input:checked) .radio { border: 6px solid var(--accent); }
+.choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.choice.off { border-style: dashed; color: var(--muted); cursor: default; }
+.choice .what { font-weight: 600; }
+.choice .num { font-variant-numeric: tabular-nums; }
+
+/* Your call (docs/design/screens/decisions.html): decisions the athlete makes, on the Week page and Today. */
+.i-ask { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01'/%3E%3C/svg%3E"); }
+.i-user { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6'/%3E%3C/svg%3E"); }
+.session.is-ask { outline: 2px solid var(--warn); outline-offset: -1px; }
+.session.is-placed { outline: 2px solid var(--ink); outline-offset: -1px; }
+.ask-tag { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--radius-pill);
+  background: var(--warn-soft); color: var(--warn); font-size: var(--text-xs); font-weight: 700; white-space: nowrap; --icon: 13px; }
+.chose-tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 650; color: var(--ink); --icon: 13px; }
+.ask-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s4); padding: var(--s3) var(--s4);
+  border-radius: 14px; background: color-mix(in srgb, var(--warn-soft) 60%, var(--surface)); color: var(--ink); text-decoration: none; --icon: 20px; }
+.ask-row > .i { color: var(--warn); flex: none; }
+.ask-row .body { flex: 1; min-width: 0; font-size: var(--text-sm); }
+.ask-row .body strong { display: block; font-size: var(--text-md); }
+.ask-row .btn { flex: none; }
+.ask-card { box-shadow: var(--shadow-raised); }
+/* Your call spans the panels under the grid, first (docs/design/screens/decisions.html, week). */
+.panels > .ask-card { grid-column: 1 / -1; }
+.ask-card .card-head h3 { display: flex; align-items: center; gap: var(--s2); }
+.ask-card .card-head h3 .i { color: var(--warn); }
+.decision { display: grid; gap: var(--s2); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.decision:first-of-type { border-top: 0; padding-top: 0; }
+@media (min-width: 900px) { .decision { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s4); } }
+.decision .ask-q { font-weight: 650; overflow-wrap: anywhere; }
+.decision .cost { font-size: var(--text-sm); color: var(--muted); }
+.decision .acts, .today-ask .acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.today-ask .acts form { margin: 0; }
+.accept-all { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); margin: 0; padding-top: var(--s3); border-top: 1px solid var(--line); }
+.decide-layer .sh-head .ask-tag { margin-bottom: 4px; }
+.why-box { display: flex; gap: var(--s2); align-items: flex-start; margin: var(--s2) 0 var(--s3); padding: var(--s3); border-radius: var(--radius); background: color-mix(in srgb, var(--warn-soft) 55%, var(--surface)); font-size: var(--text-sm); --icon: 18px; }
+.why-box > .i { color: var(--warn); margin-top: 1px; flex: none; }
+.opts-group { border: 0; margin: 0; padding: 0; min-width: 0; }
+.opts { display: grid; gap: var(--s2); }
+.opt { display: flex; align-items: flex-start; gap: var(--s3); padding: var(--s3); border: 1px solid var(--line-strong); border-radius: var(--radius); cursor: pointer; }
+.opt input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }
+.opt:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
+.opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.opt .body { flex: 1; min-width: 0; }
+.opt .t { font-weight: 650; }
+.opt .m { font-size: var(--text-sm); color: var(--muted); }
+.opt .price { display: flex; align-items: flex-start; gap: 4px; margin-top: 4px; font-size: var(--text-sm); font-weight: 600; --icon: 16px; }
+.opt .price .i { margin-top: 2px; flex: none; }
+.price.none { color: var(--good); }
+.price.small { color: var(--muted); }
+.price.ask { color: var(--warn); }
+.price.skip { color: var(--ink); }
+.opt-label { font-size: var(--text-label); font-weight: 600; color: var(--muted); margin: var(--s3) 0 var(--s1); }
+.opt-label:first-of-type { margin-top: 0; }
+@media (min-width: 900px) {
+  .decide-layer .sheet { left: 50%; right: auto; bottom: auto; top: 48px; width: 600px; max-height: calc(100% - 96px); transform: translateX(-50%); border-radius: 20px; }
+  .decide-layer .grab { display: none; }
+}
+.today-ask { display: grid; gap: var(--s2); margin-bottom: var(--s4); box-shadow: var(--shadow-raised), 0 0 0 2px color-mix(in srgb, var(--warn) 45%, transparent); }
+.today-ask .ask-tag { justify-self: start; }
+/* The race-day plan (docs/design/screens/race-day.html), on tokens.css: the start time, each leg's target, the
+   weather, the fuelling timeline, the transitions and the checklist; one column on a phone and on paper. */
+
+.race-page .btn[hidden], .page-head .btn[hidden] { display: none; }
+.race-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.race-grid > * { min-width: 0; }
+@media (min-width: 900px) {
+  .race-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .race-grid > .wide { grid-column: 1 / -1; }
+}
+.race-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); min-width: 0; }
+.race-notes { display: flex; flex-direction: column; gap: var(--s2); }
+.race-notes strong { color: var(--ink); }
+.missing { display: grid; gap: var(--s2); margin-bottom: var(--s4); }
+
+/* The start time */
+.start-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.start-form label { font-weight: 600; }
+.start-form .hint { color: var(--muted); font-size: var(--text-sm); flex: 1 1 14em; }
+.start-form .input { width: 8.5em; }
+.race-error { color: var(--bad); font-size: var(--text-sm); font-weight: 500; margin-bottom: var(--s2); }
+
+/* Targets */
+.targets td:first-child { font-weight: 600; }
+.targets td.num, .targets th.num { white-space: nowrap; }
+.targets .sub { display: block; font-size: var(--text-xs); font-weight: 400; color: var(--muted); }
+.targets tfoot td { font-weight: 700; border-top: 2px solid var(--line-strong); border-bottom: 0; }
+.targets + .race-notes, .table-wrap + .race-notes { margin-top: var(--s3); }
+@media (max-width: 899px) {
+  .targets th, .targets td { padding-left: var(--s1); padding-right: var(--s1); }
+  .targets .dist { display: none; }
+}
+
+/* Weather */
+.race-weather .now { font-size: var(--text-lg); font-weight: 650; }
+.race-weather .hot { color: var(--warn); }
+
+/* The timeline of food and drink */
+.fuel-line { list-style: none; margin: 0; padding: 0; }
+.fuel-line li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.fuel-line li:first-child { border-top: 0; padding-top: 0; }
+.fuel-line .mark { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); --icon: 18px; }
+.fuel-line [class*="s-"] .mark { background: color-mix(in srgb, var(--c) 16%, var(--surface)); color: var(--c-ink); }
+.fuel-line .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s3); font-size: var(--text-sm); color: var(--muted); }
+.fuel-line .top strong { color: var(--ink); }
+.fuel-line .amount { font-weight: 650; }
+
+/* Transitions and the checklist */
+.race-list h4 { margin: 0 0 var(--s1); font-size: var(--text-sm); font-weight: 650; color: var(--ink); }
+.race-list ol { margin: 0; padding-left: 1.4em; }
+.race-list ol li { padding: 3px 0; overflow-wrap: anywhere; }
+.race-parts { display: grid; gap: var(--s4) var(--s5); align-items: start; }
+.race-parts > * { min-width: 0; }
+@media (min-width: 900px) { .race-parts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tick { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); cursor: pointer; }
+.tick input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent); }
+.tick span { overflow-wrap: anywhere; min-width: 0; }
+.tick input:checked + span { color: var(--muted); text-decoration: line-through; }
+.list-form { display: grid; gap: var(--s4); }
+.list-form textarea { height: auto; padding: var(--s2) var(--s3); line-height: 1.5; resize: vertical; width: 100%; }
+.list-form .acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
+
+.save-ticks { margin-top: var(--s3); }
+
+/* Paper: the plan and nothing to press */
+@media print {
+  @page { margin: 14mm; }
+  .topbar, .tabs, .settings-link, .skip-link, .back, .banner, .btn, .race-page .no-print { display: none !important; }
+  .page { padding: 0; max-width: none; }
+  .race-grid { display: block; }
+  .race-col { display: block; }
+  .race-page .card { box-shadow: none; margin-bottom: 5mm; padding: 4mm; }
+  .fuel-line li, .tick, .race-list ol li, .targets tr { break-inside: avoid; }
+  .tick { min-height: 0; padding: 2px 0; }
+}
+</style>
+</head>
+<body>
+
+<section class="state" data-state="default" data-title="Race week: targets with clock times, the forecast, eating and drinking, transitions and the checklist">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="/today"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+</header>
+<nav class="tabs" aria-label="Main">
+  
+  <a class="tab" href="/today"><i class="i i-today" aria-hidden="true"></i>Today</a>
+  
+  <a class="tab" href="/week"><i class="i i-week" aria-hidden="true"></i>Week</a>
+  
+  <a class="tab" href="/season" aria-current="page"><i class="i i-season" aria-hidden="true"></i>Season</a>
+  
+  <a class="tab" href="/nutrition"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a>
+  
+  <a class="tab" href="/health"><i class="i i-heart" aria-hidden="true"></i>Health</a>
+  
+</nav>
+
+<a class="icon-button settings-link" href="/settings"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a>
+<main class="page" id="main" tabindex="-1">
+  
+<a class="back" href="/season"><i class="i i-chevron-left" aria-hidden="true"></i>Season</a>
+<div class="page-head">
+  <div>
+    <h1>Race-day plan</h1>
+    <p>Lakeshore 70.3 · Sunday, June 13, 2027 · <span class="nowrap">113 km</span></p>
+  </div>
+  <button class="btn" type="button" data-print=""><i class="i i-file" aria-hidden="true"></i>Print</button>
+</div>
+
+  
+
+
+  
+
+<div class="race-page">
+
+<div class="race-grid">
+<section class="card wide" aria-label="Race start">
+  
+  <form class="start-form" method="post" action="/race/start">
+    <label for="race-start">Race start</label>
+    <input class="input" id="race-start" type="time" name="start" value="07:30">
+    <button class="btn">Save</button>
+    <span class="hint">The race's local time. Your wave or start group, if it has one.</span>
+  </form>
+</section>
+
+<div class="race-col">
+<section class="card" aria-labelledby="targets-h">
+  <div class="card-head"><h3 id="targets-h" aria-level="2">Targets</h3><span class="badge badge-good">1 min under goal</span></div>
+  <div class="table-wrap">
+    <table class="table targets">
+      <thead><tr><th>Leg</th><th class="num dist">Distance</th><th class="num">Target</th><th class="num">Time</th></tr></thead>
+      <tbody>
+      
+        <tr><td><span class="sport s-swim"><span class="sport-dot"></span>Swim</span><span class="sub num">7:30–8:08</span></td><td class="num dist">1.9 km</td><td class="num">2:01 /100 m</td><td class="num">0:38:20<span class="sub">goal 0:36:31</span></td></tr>
+      
+        <tr><td>T1<span class="sub num">8:08–8:12</span></td><td class="num dist"></td><td class="num"></td><td class="num">0:03:51<span class="sub">goal 0:03:51</span></td></tr>
+      
+        <tr><td><span class="sport s-bike"><span class="sport-dot"></span>Bike</span><span class="sub num">8:12–11:16</span></td><td class="num dist">90 km</td><td class="num">185 W · 29.4 km/h</td><td class="num">3:03:50<span class="sub">goal 3:11:17</span></td></tr>
+      
+        <tr><td>T2<span class="sub num">11:16–11:19</span></td><td class="num dist"></td><td class="num"></td><td class="num">0:02:53<span class="sub">goal 0:02:53</span></td></tr>
+      
+        <tr><td><span class="sport s-run"><span class="sport-dot"></span>Run</span><span class="sub num">11:19–13:14</span></td><td class="num dist">21.1 km</td><td class="num">5:29 /km</td><td class="num">1:55:30<span class="sub">goal 1:50:28</span></td></tr>
+      
+      </tbody>
+      <tfoot><tr><td>Total<span class="sub num">finish 13:14</span></td><td class="num dist">113 km</td><td></td><td class="num">5:44:24<span class="sub">goal 5:45</span></td></tr></tfoot>
+    </table>
+  </div>
+  <div class="small muted race-notes">
+    <p>These are what your thresholds can hold, at the effort of your race-pace sessions.</p>
+    <p>The course and weather you see here are counted. <a href="/season">Season</a> says how the estimate is made. Change the goal and the course in <a href="/settings/race">Settings</a>.</p>
+  </div>
+</section>
+
+<section class="card race-weather" aria-labelledby="weather-h">
+  <div class="card-head"><h3 id="weather-h" aria-level="2">Weather</h3><span class="muted small">Forecast, averaged over 7:00–13:00</span></div>
+  <p class="now num">21 °C · feels like up to 22 °C · 60% humidity · wind 12 km/h</p>
+  <div class="small race-notes">
+    <p>Under your heat limit of 32 °C, so drink the usual 400–800 ml an hour.</p>
+    
+  </div>
+</section>
+
+</div>
+
+<section class="card" aria-labelledby="fuel-h">
+  <div class="card-head"><h3 id="fuel-h" aria-level="2"><i class="i i-fuel" aria-hidden="true"></i>Eating and drinking</h3></div>
+  <ol class="fuel-line">
+  
+    <li><div class="plain"><span class="mark"><i class="i i-nutrition" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>2 days before</strong><span class="num">Friday, June 11</span></div><div class="amount num">740–890 g carbohydrate</div><p class="small muted">Carbohydrate loading, 10–12 g per kg.</p></div></li>
+  
+    <li><div class="plain"><span class="mark"><i class="i i-nutrition" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>The day before</strong><span class="num">Saturday, June 12</span></div><div class="amount num">740–890 g carbohydrate</div><p class="small muted">Carbohydrate loading, 10–12 g per kg.</p></div></li>
+  
+    <li><div class="plain"><span class="mark"><i class="i i-clock" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Race morning</strong><span class="num">3:30 to 6:30</span></div><div class="amount num">70–300 g carbohydrate</div><p class="small muted">1–4 g per kg, 1–4 h before the start: less the closer you eat to it. Eat what you have practised before long sessions.</p></div></li>
+  
+    <li><div class="s-swim"><span class="mark"><i class="i i-swim" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Swim</strong><span class="num">7:30–8:08</span></div><div class="amount num">Nothing to take</div><p class="small muted">Eating and drinking start after it.</p></div></li>
+  
+    <li><div class="s-bike"><span class="mark"><i class="i i-bike" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Bike</strong><span class="num">8:12–11:16</span></div><div class="amount num">185–275 g carbohydrate on the bike</div><p class="small muted">60–90 g an hour, from the first 20 minutes. Drink 400–800 ml an hour, 1.2–2.5 L in all. Sodium 300–600 mg an hour, 900–1850 mg in all, from drinks or salt tabs.</p></div></li>
+  
+    <li><div class="s-run"><span class="mark"><i class="i i-run" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Run</strong><span class="num">11:19–13:14</span></div><div class="amount num">115–175 g carbohydrate on the run</div><p class="small muted">60–90 g an hour. Drink 400–800 ml an hour, 0.8–1.6 L in all. Sodium 300–600 mg an hour, 600–1150 mg in all, from drinks or salt tabs.</p></div></li>
+  
+  </ol>
+  <div class="small muted race-notes" style="margin-top: var(--s3)">
+    <p>Above 60 g an hour, use a glucose and fructose mix. Take what your long sessions have shown you can hold.</p>
+    <p>The fluid range is a starting point; a sweat test in <a href="/settings/location#body-more">Settings</a> makes it yours. Don't drink more than you sweat: too much is dangerous too.</p>
+  </div>
+</section>
+
+
+<section class="card race-list wide" id="transitions" aria-labelledby="transitions-h">
+  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions" aria-label="Edit the transition steps">Edit</a></div>
+  
+  <div class="race-parts">
+  
+  <div><h4 aria-level="3">T1: swim to bike</h4>
+  <ol><li>Goggles and cap off, wetsuit down to the waist on the way to your place</li><li>Helmet on and fastened before you touch the bike</li><li>Glasses and bike shoes on, race number if it is needed on the bike</li><li>Walk or run the bike to the mount line and get on after it</li></ol></div>
+  
+  <div><h4 aria-level="3">T2: bike to run</h4>
+  <ol><li>Get off before the dismount line and walk or run the bike in</li><li>Rack the bike, then take the helmet off</li><li>Running shoes on, race number to the front</li><li>Take your gels and cap, and put them on as you go</li></ol></div>
+  
+  </div>
+  <p class="small muted" style="margin-top: var(--s3)">Common practice, not your race's rules: check those in the race's guide.</p>
+  
+</section>
+
+<section class="card race-list wide" id="checklist" aria-labelledby="checklist-h">
+  <div class="card-head"><h3 id="checklist-h" aria-level="2">Checklist</h3><a class="btn btn-sm" href="/race?edit=checklist#checklist" aria-label="Edit the checklist">Edit</a></div>
+  
+  <form method="post" action="/race/ticks" data-ticks="">
+    <div class="race-parts">
+    
+      <div role="group" aria-labelledby="gear-swim"><h4 id="gear-swim" aria-level="3">Swim</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="swim:Tri suit or swimsuit"><span>Tri suit or swimsuit</span></label><label class="tick"><input type="checkbox" name="tick" value="swim:Goggles, and a spare pair"><span>Goggles, and a spare pair</span></label><label class="tick"><input type="checkbox" name="tick" value="swim:Swim cap"><span>Swim cap</span></label><label class="tick"><input type="checkbox" name="tick" value="swim:Wetsuit, if the race allows it" checked=""><span>Wetsuit, if the race allows it</span></label></div>
+    
+      <div role="group" aria-labelledby="gear-bike"><h4 id="gear-bike" aria-level="3">Bike</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="bike:Bike, with brakes, gears and tyres checked"><span>Bike, with brakes, gears and tyres checked</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Helmet" checked=""><span>Helmet</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Bike shoes"><span>Bike shoes</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Sunglasses"><span>Sunglasses</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Bottles and food for the ride"><span>Bottles and food for the ride</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Spare tube, tyre levers, and a pump or CO2"><span>Spare tube, tyre levers, and a pump or CO2</span></label></div>
+    
+      <div role="group" aria-labelledby="gear-run"><h4 id="gear-run" aria-level="3">Run</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="run:Running shoes and socks"><span>Running shoes and socks</span></label><label class="tick"><input type="checkbox" name="tick" value="run:Race belt and number"><span>Race belt and number</span></label><label class="tick"><input type="checkbox" name="tick" value="run:Cap or visor"><span>Cap or visor</span></label><label class="tick"><input type="checkbox" name="tick" value="run:Gels for the run"><span>Gels for the run</span></label></div>
+    
+      <div role="group" aria-labelledby="gear-day"><h4 id="gear-day" aria-level="3">The day</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="day:Photo ID and race entry" checked=""><span>Photo ID and race entry</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Timing chip"><span>Timing chip</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Watch and bike computer, charged"><span>Watch and bike computer, charged</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Race-morning meal and drink"><span>Race-morning meal and drink</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Sunscreen"><span>Sunscreen</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Dry clothes for after"><span>Dry clothes for after</span></label></div>
+    
+    </div>
+    <button class="btn save-ticks" data-save="" hidden="">Save ticks</button>
+  </form>
+  
+</section>
+</div>
+</div>
+
+
+</main>
+</div>
+</section>
+
+<section class="state" data-state="hot" data-title="A hot forecast: more to drink, sodium with it, and slower targets">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="/today"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+</header>
+<nav class="tabs" aria-label="Main">
+  
+  <a class="tab" href="/today"><i class="i i-today" aria-hidden="true"></i>Today</a>
+  
+  <a class="tab" href="/week"><i class="i i-week" aria-hidden="true"></i>Week</a>
+  
+  <a class="tab" href="/season" aria-current="page"><i class="i i-season" aria-hidden="true"></i>Season</a>
+  
+  <a class="tab" href="/nutrition"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a>
+  
+  <a class="tab" href="/health"><i class="i i-heart" aria-hidden="true"></i>Health</a>
+  
+</nav>
+
+<a class="icon-button settings-link" href="/settings"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a>
+<main class="page" id="main" tabindex="-1">
+  
+<a class="back" href="/season"><i class="i i-chevron-left" aria-hidden="true"></i>Season</a>
+<div class="page-head">
+  <div>
+    <h1>Race-day plan</h1>
+    <p>Lakeshore 70.3 · Sunday, June 13, 2027 · <span class="nowrap">113 km</span></p>
+  </div>
+  <button class="btn" type="button" data-print=""><i class="i i-file" aria-hidden="true"></i>Print</button>
+</div>
+
+  
+
+
+  
+
+<div class="race-page">
+
+<div class="race-grid">
+<section class="card wide" aria-label="Race start">
+  
+  <form class="start-form" method="post" action="/race/start">
+    <label for="race-start">Race start</label>
+    <input class="input" id="race-start" type="time" name="start" value="07:30">
+    <button class="btn">Save</button>
+    <span class="hint">The race's local time. Your wave or start group, if it has one.</span>
+  </form>
+</section>
+
+<div class="race-col">
+<section class="card" aria-labelledby="targets-h">
+  <div class="card-head"><h3 id="targets-h" aria-level="2">Targets</h3><span class="badge badge-warn">7 min over goal</span></div>
+  <div class="table-wrap">
+    <table class="table targets">
+      <thead><tr><th>Leg</th><th class="num dist">Distance</th><th class="num">Target</th><th class="num">Time</th></tr></thead>
+      <tbody>
+      
+        <tr><td><span class="sport s-swim"><span class="sport-dot"></span>Swim</span><span class="sub num">7:30–8:08</span></td><td class="num dist">1.9 km</td><td class="num">2:01 /100 m</td><td class="num">0:38:20<span class="sub">goal 0:35:43</span></td></tr>
+      
+        <tr><td>T1<span class="sub num">8:08–8:12</span></td><td class="num dist"></td><td class="num"></td><td class="num">0:03:46<span class="sub">goal 0:03:46</span></td></tr>
+      
+        <tr><td><span class="sport s-bike"><span class="sport-dot"></span>Bike</span><span class="sub num">8:12–11:19</span></td><td class="num dist">90 km</td><td class="num">175 W · 29.0 km/h</td><td class="num">3:06:30<span class="sub">goal 3:09:59</span></td></tr>
+      
+        <tr><td>T2<span class="sub num">11:19–11:21</span></td><td class="num dist"></td><td class="num"></td><td class="num">0:02:49<span class="sub">goal 0:02:49</span></td></tr>
+      
+        <tr><td><span class="sport s-run"><span class="sport-dot"></span>Run</span><span class="sub num">11:21–13:22</span></td><td class="num dist">21.1 km</td><td class="num">5:43 /km</td><td class="num">2:00:30<span class="sub">goal 1:52:43</span></td></tr>
+      
+      </tbody>
+      <tfoot><tr><td>Total<span class="sub num">finish 13:22</span></td><td class="num dist">113 km</td><td></td><td class="num">5:51:55<span class="sub">goal 5:45</span></td></tr></tfoot>
+    </table>
+  </div>
+  <div class="small muted race-notes">
+    <p>Your thresholds point to 5:51:55, slower than your goal of 5:45. The targets are what they can hold.</p>
+    <p>The course and weather you see here are counted. <a href="/season">Season</a> says how the estimate is made. Change the goal and the course in <a href="/settings/race">Settings</a>.</p>
+  </div>
+</section>
+
+<section class="card race-weather" aria-labelledby="weather-h">
+  <div class="card-head"><h3 id="weather-h" aria-level="2">Weather</h3><span class="muted small">Forecast, averaged over 7:00–13:00</span></div>
+  <p class="now num hot">30 °C · feels like up to 34 °C · 65% humidity · wind 12 km/h</p>
+  <div class="small race-notes">
+    <p>Over your heat limit of 32 °C: drink 600–1000 ml an hour instead of 400–800 ml an hour, with 300–700 mg of sodium an hour.</p>
+    
+  </div>
+</section>
+
+</div>
+
+<section class="card" aria-labelledby="fuel-h">
+  <div class="card-head"><h3 id="fuel-h" aria-level="2"><i class="i i-fuel" aria-hidden="true"></i>Eating and drinking</h3></div>
+  <ol class="fuel-line">
+  
+    <li><div class="plain"><span class="mark"><i class="i i-nutrition" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>2 days before</strong><span class="num">Friday, June 11</span></div><div class="amount num">740–890 g carbohydrate</div><p class="small muted">Carbohydrate loading, 10–12 g per kg.</p></div></li>
+  
+    <li><div class="plain"><span class="mark"><i class="i i-nutrition" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>The day before</strong><span class="num">Saturday, June 12</span></div><div class="amount num">740–890 g carbohydrate</div><p class="small muted">Carbohydrate loading, 10–12 g per kg.</p></div></li>
+  
+    <li><div class="plain"><span class="mark"><i class="i i-clock" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Race morning</strong><span class="num">3:30 to 6:30</span></div><div class="amount num">70–300 g carbohydrate</div><p class="small muted">1–4 g per kg, 1–4 h before the start: less the closer you eat to it. Eat what you have practised before long sessions.</p></div></li>
+  
+    <li><div class="s-swim"><span class="mark"><i class="i i-swim" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Swim</strong><span class="num">7:30–8:08</span></div><div class="amount num">Nothing to take</div><p class="small muted">Eating and drinking start after it.</p></div></li>
+  
+    <li><div class="s-bike"><span class="mark"><i class="i i-bike" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Bike</strong><span class="num">8:12–11:19</span></div><div class="amount num">185–280 g carbohydrate on the bike</div><p class="small muted">60–90 g an hour, from the first 20 minutes. Drink 600–1000 ml an hour, 1.9–3.1 L in all. Sodium 300–700 mg an hour, 950–2200 mg in all, from drinks or salt tabs.</p></div></li>
+  
+    <li><div class="s-run"><span class="mark"><i class="i i-run" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Run</strong><span class="num">11:21–13:22</span></div><div class="amount num">120–180 g carbohydrate on the run</div><p class="small muted">60–90 g an hour. Drink 600–1000 ml an hour, 1.2–2.0 L in all. Sodium 300–700 mg an hour, 600–1400 mg in all, from drinks or salt tabs.</p></div></li>
+  
+  </ol>
+  <div class="small muted race-notes" style="margin-top: var(--s3)">
+    <p>Above 60 g an hour, use a glucose and fructose mix. Take what your long sessions have shown you can hold.</p>
+    <p>The fluid range is a starting point; a sweat test in <a href="/settings/location#body-more">Settings</a> makes it yours. Don't drink more than you sweat: too much is dangerous too.</p>
+  </div>
+</section>
+
+
+<section class="card race-list wide" id="transitions" aria-labelledby="transitions-h">
+  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions" aria-label="Edit the transition steps">Edit</a></div>
+  
+  <div class="race-parts">
+  
+  <div><h4 aria-level="3">T1: swim to bike</h4>
+  <ol><li>Goggles and cap off, wetsuit down to the waist on the way to your place</li><li>Helmet on and fastened before you touch the bike</li><li>Glasses and bike shoes on, race number if it is needed on the bike</li><li>Walk or run the bike to the mount line and get on after it</li></ol></div>
+  
+  <div><h4 aria-level="3">T2: bike to run</h4>
+  <ol><li>Get off before the dismount line and walk or run the bike in</li><li>Rack the bike, then take the helmet off</li><li>Running shoes on, race number to the front</li><li>Take your gels and cap, and put them on as you go</li></ol></div>
+  
+  </div>
+  <p class="small muted" style="margin-top: var(--s3)">Common practice, not your race's rules: check those in the race's guide.</p>
+  
+</section>
+
+<section class="card race-list wide" id="checklist" aria-labelledby="checklist-h">
+  <div class="card-head"><h3 id="checklist-h" aria-level="2">Checklist</h3><a class="btn btn-sm" href="/race?edit=checklist#checklist" aria-label="Edit the checklist">Edit</a></div>
+  
+  <form method="post" action="/race/ticks" data-ticks="">
+    <div class="race-parts">
+    
+      <div role="group" aria-labelledby="gear-swim"><h4 id="gear-swim" aria-level="3">Swim</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="swim:Tri suit or swimsuit"><span>Tri suit or swimsuit</span></label><label class="tick"><input type="checkbox" name="tick" value="swim:Goggles, and a spare pair"><span>Goggles, and a spare pair</span></label><label class="tick"><input type="checkbox" name="tick" value="swim:Swim cap"><span>Swim cap</span></label><label class="tick"><input type="checkbox" name="tick" value="swim:Wetsuit, if the race allows it" checked=""><span>Wetsuit, if the race allows it</span></label></div>
+    
+      <div role="group" aria-labelledby="gear-bike"><h4 id="gear-bike" aria-level="3">Bike</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="bike:Bike, with brakes, gears and tyres checked"><span>Bike, with brakes, gears and tyres checked</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Helmet" checked=""><span>Helmet</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Bike shoes"><span>Bike shoes</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Sunglasses"><span>Sunglasses</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Bottles and food for the ride"><span>Bottles and food for the ride</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Spare tube, tyre levers, and a pump or CO2"><span>Spare tube, tyre levers, and a pump or CO2</span></label></div>
+    
+      <div role="group" aria-labelledby="gear-run"><h4 id="gear-run" aria-level="3">Run</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="run:Running shoes and socks"><span>Running shoes and socks</span></label><label class="tick"><input type="checkbox" name="tick" value="run:Race belt and number"><span>Race belt and number</span></label><label class="tick"><input type="checkbox" name="tick" value="run:Cap or visor"><span>Cap or visor</span></label><label class="tick"><input type="checkbox" name="tick" value="run:Gels for the run"><span>Gels for the run</span></label></div>
+    
+      <div role="group" aria-labelledby="gear-day"><h4 id="gear-day" aria-level="3">The day</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="day:Photo ID and race entry" checked=""><span>Photo ID and race entry</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Timing chip"><span>Timing chip</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Watch and bike computer, charged"><span>Watch and bike computer, charged</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Race-morning meal and drink"><span>Race-morning meal and drink</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Sunscreen"><span>Sunscreen</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Dry clothes for after"><span>Dry clothes for after</span></label></div>
+    
+    </div>
+    <button class="btn save-ticks" data-save="" hidden="">Save ticks</button>
+  </form>
+  
+</section>
+</div>
+</div>
+
+
+</main>
+</div>
+</section>
+
+<section class="state" data-state="missing" data-title="Nothing set but the race: typical times, food per kg, and where to set the rest">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="/today"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+</header>
+<nav class="tabs" aria-label="Main">
+  
+  <a class="tab" href="/today"><i class="i i-today" aria-hidden="true"></i>Today</a>
+  
+  <a class="tab" href="/week"><i class="i i-week" aria-hidden="true"></i>Week</a>
+  
+  <a class="tab" href="/season" aria-current="page"><i class="i i-season" aria-hidden="true"></i>Season</a>
+  
+  <a class="tab" href="/nutrition"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a>
+  
+  <a class="tab" href="/health"><i class="i i-heart" aria-hidden="true"></i>Health</a>
+  
+</nav>
+
+<a class="icon-button settings-link" href="/settings"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a>
+<main class="page" id="main" tabindex="-1">
+  
+<a class="back" href="/season"><i class="i i-chevron-left" aria-hidden="true"></i>Season</a>
+<div class="page-head">
+  <div>
+    <h1>Race-day plan</h1>
+    <p>Lakeshore 70.3 · Sunday, June 13, 2027 · <span class="nowrap">113 km</span></p>
+  </div>
+  <button class="btn" type="button" data-print=""><i class="i i-file" aria-hidden="true"></i>Print</button>
+</div>
+
+  
+
+
+  
+
+<div class="race-page">
+
+<div class="missing">
+
+<div class="banner banner-info"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><span>Your swim CSS, FTP, and run threshold aren't set, so those legs are at a typical time. <a href="/settings/thresholds">Set your thresholds</a>.</span></div></div>
+
+<div class="banner banner-info"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><span>Your body weight isn't set, so food is per kg of body weight. <a href="/settings/location">Set your weight</a>.</span></div></div>
+
+</div>
+
+<div class="race-grid">
+<section class="card wide" aria-label="Race start">
+  
+  <form class="start-form" method="post" action="/race/start">
+    <label for="race-start">Race start</label>
+    <input class="input" id="race-start" type="time" name="start" value="">
+    <button class="btn">Save</button>
+    <span class="hint">Not set yet. With it, this page has clock times for the meal and each leg.</span>
+  </form>
+</section>
+
+<div class="race-col">
+<section class="card" aria-labelledby="targets-h">
+  <div class="card-head"><h3 id="targets-h" aria-level="2">Targets</h3></div>
+  <div class="table-wrap">
+    <table class="table targets">
+      <thead><tr><th>Leg</th><th class="num dist">Distance</th><th class="num">Target</th><th class="num">Time</th></tr></thead>
+      <tbody>
+      
+        <tr><td><span class="sport s-swim"><span class="sport-dot"></span>Swim</span></td><td class="num dist">1.9 km</td><td class="num"><span class="muted">Typical</span></td><td class="num">0:38:00</td></tr>
+      
+        <tr><td>T1</td><td class="num dist"></td><td class="num"></td><td class="num">0:04:00</td></tr>
+      
+        <tr><td><span class="sport s-bike"><span class="sport-dot"></span>Bike</span></td><td class="num dist">90 km</td><td class="num"><span class="muted">Typical</span></td><td class="num">2:54:10</td></tr>
+      
+        <tr><td>T2</td><td class="num dist"></td><td class="num"></td><td class="num">0:03:00</td></tr>
+      
+        <tr><td><span class="sport s-run"><span class="sport-dot"></span>Run</span></td><td class="num dist">21.1 km</td><td class="num"><span class="muted">Typical</span></td><td class="num">1:50:50</td></tr>
+      
+      </tbody>
+      <tfoot><tr><td>Total</td><td class="num dist">113 km</td><td></td><td class="num">5:30:00</td></tr></tfoot>
+    </table>
+  </div>
+  <div class="small muted race-notes">
+    <p>No goal time set, so these come from the race estimate.</p>
+    <p><a href="/season">Season</a> says how the estimate is made. Change the goal and the course in <a href="/settings/race">Settings</a>.</p>
+  </div>
+</section>
+
+<section class="card race-weather" aria-labelledby="weather-h">
+  <div class="card-head"><h3 id="weather-h" aria-level="2">Weather</h3><span class="muted small">No forecast yet</span></div>
+  
+  <div class="small race-notes">
+    <p>Without a temperature the plan is for a cool day: 400–800 ml an hour. In heat you need more.</p>
+    <p class="muted">Set where the race is to get its forecast from 7 days before. <a href="/settings/race">Settings</a></p>
+  </div>
+</section>
+
+</div>
+
+<section class="card" aria-labelledby="fuel-h">
+  <div class="card-head"><h3 id="fuel-h" aria-level="2"><i class="i i-fuel" aria-hidden="true"></i>Eating and drinking</h3></div>
+  <ol class="fuel-line">
+  
+    <li><div class="plain"><span class="mark"><i class="i i-nutrition" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>2 days before</strong><span class="num">Friday, June 11</span></div><div class="amount num">10–12 g per kg of carbohydrate</div><p class="small muted">Carbohydrate loading.</p></div></li>
+  
+    <li><div class="plain"><span class="mark"><i class="i i-nutrition" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>The day before</strong><span class="num">Saturday, June 12</span></div><div class="amount num">10–12 g per kg of carbohydrate</div><p class="small muted">Carbohydrate loading.</p></div></li>
+  
+    <li><div class="plain"><span class="mark"><i class="i i-clock" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Race morning</strong><span class="num">1–4 h before the start</span></div><div class="amount num">1–4 g per kg of carbohydrate</div><p class="small muted">1–4 h before the start: less the closer you eat to it. Eat what you have practised before long sessions.</p></div></li>
+  
+    <li><div class="s-swim"><span class="mark"><i class="i i-swim" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Swim</strong><span class="num">About 0:38:00</span></div><div class="amount num">Nothing to take</div><p class="small muted">Eating and drinking start after it.</p></div></li>
+  
+    <li><div class="s-bike"><span class="mark"><i class="i i-bike" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Bike</strong><span class="num">About 2:54:10</span></div><div class="amount num">175–260 g carbohydrate on the bike</div><p class="small muted">60–90 g an hour, from the first 20 minutes. Drink 400–800 ml an hour, 1.1–2.3 L in all. Sodium 300–600 mg an hour, 850–1750 mg in all, from drinks or salt tabs.</p></div></li>
+  
+    <li><div class="s-run"><span class="mark"><i class="i i-run" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Run</strong><span class="num">About 1:50:50</span></div><div class="amount num">110–165 g carbohydrate on the run</div><p class="small muted">60–90 g an hour. Drink 400–800 ml an hour, 0.8–1.5 L in all. Sodium 300–600 mg an hour, 550–1100 mg in all, from drinks or salt tabs.</p></div></li>
+  
+  </ol>
+  <div class="small muted race-notes" style="margin-top: var(--s3)">
+    <p>Above 60 g an hour, use a glucose and fructose mix. Take what your long sessions have shown you can hold.</p>
+    <p>The fluid range is a starting point; a sweat test in <a href="/settings/location#body-more">Settings</a> makes it yours. Don't drink more than you sweat: too much is dangerous too.</p>
+  </div>
+</section>
+
+
+<section class="card race-list wide" id="transitions" aria-labelledby="transitions-h">
+  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions" aria-label="Edit the transition steps">Edit</a></div>
+  
+  <div class="race-parts">
+  
+  <div><h4 aria-level="3">T1: swim to bike</h4>
+  <ol><li>Goggles and cap off, wetsuit down to the waist on the way to your place</li><li>Helmet on and fastened before you touch the bike</li><li>Glasses and bike shoes on, race number if it is needed on the bike</li><li>Walk or run the bike to the mount line and get on after it</li></ol></div>
+  
+  <div><h4 aria-level="3">T2: bike to run</h4>
+  <ol><li>Get off before the dismount line and walk or run the bike in</li><li>Rack the bike, then take the helmet off</li><li>Running shoes on, race number to the front</li><li>Take your gels and cap, and put them on as you go</li></ol></div>
+  
+  </div>
+  <p class="small muted" style="margin-top: var(--s3)">Common practice, not your race's rules: check those in the race's guide.</p>
+  
+</section>
+
+<section class="card race-list wide" id="checklist" aria-labelledby="checklist-h">
+  <div class="card-head"><h3 id="checklist-h" aria-level="2">Checklist</h3><a class="btn btn-sm" href="/race?edit=checklist#checklist" aria-label="Edit the checklist">Edit</a></div>
+  
+  <form method="post" action="/race/ticks" data-ticks="">
+    <div class="race-parts">
+    
+      <div role="group" aria-labelledby="gear-swim"><h4 id="gear-swim" aria-level="3">Swim</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="swim:Tri suit or swimsuit"><span>Tri suit or swimsuit</span></label><label class="tick"><input type="checkbox" name="tick" value="swim:Goggles, and a spare pair"><span>Goggles, and a spare pair</span></label><label class="tick"><input type="checkbox" name="tick" value="swim:Swim cap"><span>Swim cap</span></label><label class="tick"><input type="checkbox" name="tick" value="swim:Wetsuit, if the race allows it"><span>Wetsuit, if the race allows it</span></label></div>
+    
+      <div role="group" aria-labelledby="gear-bike"><h4 id="gear-bike" aria-level="3">Bike</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="bike:Bike, with brakes, gears and tyres checked"><span>Bike, with brakes, gears and tyres checked</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Helmet"><span>Helmet</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Bike shoes"><span>Bike shoes</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Sunglasses"><span>Sunglasses</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Bottles and food for the ride"><span>Bottles and food for the ride</span></label><label class="tick"><input type="checkbox" name="tick" value="bike:Spare tube, tyre levers, and a pump or CO2"><span>Spare tube, tyre levers, and a pump or CO2</span></label></div>
+    
+      <div role="group" aria-labelledby="gear-run"><h4 id="gear-run" aria-level="3">Run</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="run:Running shoes and socks"><span>Running shoes and socks</span></label><label class="tick"><input type="checkbox" name="tick" value="run:Race belt and number"><span>Race belt and number</span></label><label class="tick"><input type="checkbox" name="tick" value="run:Cap or visor"><span>Cap or visor</span></label><label class="tick"><input type="checkbox" name="tick" value="run:Gels for the run"><span>Gels for the run</span></label></div>
+    
+      <div role="group" aria-labelledby="gear-day"><h4 id="gear-day" aria-level="3">The day</h4>
+      <label class="tick"><input type="checkbox" name="tick" value="day:Photo ID and race entry"><span>Photo ID and race entry</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Timing chip"><span>Timing chip</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Watch and bike computer, charged"><span>Watch and bike computer, charged</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Race-morning meal and drink"><span>Race-morning meal and drink</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Sunscreen"><span>Sunscreen</span></label><label class="tick"><input type="checkbox" name="tick" value="day:Dry clothes for after"><span>Dry clothes for after</span></label></div>
+    
+    </div>
+    <button class="btn save-ticks" data-save="" hidden="">Save ticks</button>
+  </form>
+  
+</section>
+</div>
+</div>
+
+
+</main>
+</div>
+</section>
+
+<section class="state" data-state="edit" data-title="Editing the checklist, one item a line">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="/today"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+</header>
+<nav class="tabs" aria-label="Main">
+  
+  <a class="tab" href="/today"><i class="i i-today" aria-hidden="true"></i>Today</a>
+  
+  <a class="tab" href="/week"><i class="i i-week" aria-hidden="true"></i>Week</a>
+  
+  <a class="tab" href="/season" aria-current="page"><i class="i i-season" aria-hidden="true"></i>Season</a>
+  
+  <a class="tab" href="/nutrition"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a>
+  
+  <a class="tab" href="/health"><i class="i i-heart" aria-hidden="true"></i>Health</a>
+  
+</nav>
+
+<a class="icon-button settings-link" href="/settings"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a>
+<main class="page" id="main" tabindex="-1">
+  
+<a class="back" href="/season"><i class="i i-chevron-left" aria-hidden="true"></i>Season</a>
+<div class="page-head">
+  <div>
+    <h1>Race-day plan</h1>
+    <p>Lakeshore 70.3 · Sunday, June 13, 2027 · <span class="nowrap">113 km</span></p>
+  </div>
+  <button class="btn" type="button" data-print=""><i class="i i-file" aria-hidden="true"></i>Print</button>
+</div>
+
+  
+
+
+  
+
+<div class="race-page">
+
+<div class="race-grid">
+<section class="card wide" aria-label="Race start">
+  
+  <form class="start-form" method="post" action="/race/start">
+    <label for="race-start">Race start</label>
+    <input class="input" id="race-start" type="time" name="start" value="07:30">
+    <button class="btn">Save</button>
+    <span class="hint">The race's local time. Your wave or start group, if it has one.</span>
+  </form>
+</section>
+
+<div class="race-col">
+<section class="card" aria-labelledby="targets-h">
+  <div class="card-head"><h3 id="targets-h" aria-level="2">Targets</h3><span class="badge badge-good">1 min under goal</span></div>
+  <div class="table-wrap">
+    <table class="table targets">
+      <thead><tr><th>Leg</th><th class="num dist">Distance</th><th class="num">Target</th><th class="num">Time</th></tr></thead>
+      <tbody>
+      
+        <tr><td><span class="sport s-swim"><span class="sport-dot"></span>Swim</span><span class="sub num">7:30–8:08</span></td><td class="num dist">1.9 km</td><td class="num">2:01 /100 m</td><td class="num">0:38:20<span class="sub">goal 0:36:31</span></td></tr>
+      
+        <tr><td>T1<span class="sub num">8:08–8:12</span></td><td class="num dist"></td><td class="num"></td><td class="num">0:03:51<span class="sub">goal 0:03:51</span></td></tr>
+      
+        <tr><td><span class="sport s-bike"><span class="sport-dot"></span>Bike</span><span class="sub num">8:12–11:16</span></td><td class="num dist">90 km</td><td class="num">185 W · 29.4 km/h</td><td class="num">3:03:50<span class="sub">goal 3:11:17</span></td></tr>
+      
+        <tr><td>T2<span class="sub num">11:16–11:19</span></td><td class="num dist"></td><td class="num"></td><td class="num">0:02:53<span class="sub">goal 0:02:53</span></td></tr>
+      
+        <tr><td><span class="sport s-run"><span class="sport-dot"></span>Run</span><span class="sub num">11:19–13:14</span></td><td class="num dist">21.1 km</td><td class="num">5:29 /km</td><td class="num">1:55:30<span class="sub">goal 1:50:28</span></td></tr>
+      
+      </tbody>
+      <tfoot><tr><td>Total<span class="sub num">finish 13:14</span></td><td class="num dist">113 km</td><td></td><td class="num">5:44:24<span class="sub">goal 5:45</span></td></tr></tfoot>
+    </table>
+  </div>
+  <div class="small muted race-notes">
+    <p>These are what your thresholds can hold, at the effort of your race-pace sessions.</p>
+    <p>The course and weather you see here are counted. <a href="/season">Season</a> says how the estimate is made. Change the goal and the course in <a href="/settings/race">Settings</a>.</p>
+  </div>
+</section>
+
+<section class="card race-weather" aria-labelledby="weather-h">
+  <div class="card-head"><h3 id="weather-h" aria-level="2">Weather</h3><span class="muted small">Forecast, averaged over 7:00–13:00</span></div>
+  <p class="now num">21 °C · feels like up to 22 °C · 60% humidity · wind 12 km/h</p>
+  <div class="small race-notes">
+    <p>Under your heat limit of 32 °C, so drink the usual 400–800 ml an hour.</p>
+    
+  </div>
+</section>
+
+</div>
+
+<section class="card" aria-labelledby="fuel-h">
+  <div class="card-head"><h3 id="fuel-h" aria-level="2"><i class="i i-fuel" aria-hidden="true"></i>Eating and drinking</h3></div>
+  <ol class="fuel-line">
+  
+    <li><div class="plain"><span class="mark"><i class="i i-nutrition" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>2 days before</strong><span class="num">Friday, June 11</span></div><div class="amount num">740–890 g carbohydrate</div><p class="small muted">Carbohydrate loading, 10–12 g per kg.</p></div></li>
+  
+    <li><div class="plain"><span class="mark"><i class="i i-nutrition" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>The day before</strong><span class="num">Saturday, June 12</span></div><div class="amount num">740–890 g carbohydrate</div><p class="small muted">Carbohydrate loading, 10–12 g per kg.</p></div></li>
+  
+    <li><div class="plain"><span class="mark"><i class="i i-clock" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Race morning</strong><span class="num">3:30 to 6:30</span></div><div class="amount num">70–300 g carbohydrate</div><p class="small muted">1–4 g per kg, 1–4 h before the start: less the closer you eat to it. Eat what you have practised before long sessions.</p></div></li>
+  
+    <li><div class="s-swim"><span class="mark"><i class="i i-swim" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Swim</strong><span class="num">7:30–8:08</span></div><div class="amount num">Nothing to take</div><p class="small muted">Eating and drinking start after it.</p></div></li>
+  
+    <li><div class="s-bike"><span class="mark"><i class="i i-bike" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Bike</strong><span class="num">8:12–11:16</span></div><div class="amount num">185–275 g carbohydrate on the bike</div><p class="small muted">60–90 g an hour, from the first 20 minutes. Drink 400–800 ml an hour, 1.2–2.5 L in all. Sodium 300–600 mg an hour, 900–1850 mg in all, from drinks or salt tabs.</p></div></li>
+  
+    <li><div class="s-run"><span class="mark"><i class="i i-run" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>Run</strong><span class="num">11:19–13:14</span></div><div class="amount num">115–175 g carbohydrate on the run</div><p class="small muted">60–90 g an hour. Drink 400–800 ml an hour, 0.8–1.6 L in all. Sodium 300–600 mg an hour, 600–1150 mg in all, from drinks or salt tabs.</p></div></li>
+  
+  </ol>
+  <div class="small muted race-notes" style="margin-top: var(--s3)">
+    <p>Above 60 g an hour, use a glucose and fructose mix. Take what your long sessions have shown you can hold.</p>
+    <p>The fluid range is a starting point; a sweat test in <a href="/settings/location#body-more">Settings</a> makes it yours. Don't drink more than you sweat: too much is dangerous too.</p>
+  </div>
+</section>
+
+
+<section class="card race-list wide" id="transitions" aria-labelledby="transitions-h">
+  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3><a class="btn btn-sm" href="/race?edit=transitions#transitions" aria-label="Edit the transition steps">Edit</a></div>
+  
+  <div class="race-parts">
+  
+  <div><h4 aria-level="3">T1: swim to bike</h4>
+  <ol><li>Goggles and cap off, wetsuit down to the waist on the way to your place</li><li>Helmet on and fastened before you touch the bike</li><li>Glasses and bike shoes on, race number if it is needed on the bike</li><li>Walk or run the bike to the mount line and get on after it</li></ol></div>
+  
+  <div><h4 aria-level="3">T2: bike to run</h4>
+  <ol><li>Get off before the dismount line and walk or run the bike in</li><li>Rack the bike, then take the helmet off</li><li>Running shoes on, race number to the front</li><li>Take your gels and cap, and put them on as you go</li></ol></div>
+  
+  </div>
+  <p class="small muted" style="margin-top: var(--s3)">Common practice, not your race's rules: check those in the race's guide.</p>
+  
+</section>
+
+<section class="card race-list wide" id="checklist" aria-labelledby="checklist-h">
+  <div class="card-head"><h3 id="checklist-h" aria-level="2">Checklist</h3></div>
+  <form class="list-form no-print" method="post" action="/race/lists/checklist">
+  
+  <p class="small muted">One item a line.</p>
+  <div class="race-parts">
+  
+  <div class="field"><label for="list-swim">Swim</label><textarea class="input" id="list-swim" name="swim" rows="5">Tri suit or swimsuit
+Goggles, and a spare pair
+Swim cap
+Wetsuit, if the race allows it</textarea></div>
+  
+  <div class="field"><label for="list-bike">Bike</label><textarea class="input" id="list-bike" name="bike" rows="7">Bike, with brakes, gears and tyres checked
+Helmet
+Bike shoes
+Sunglasses
+Bottles and food for the ride
+Spare tube, tyre levers, and a pump or CO2</textarea></div>
+  
+  <div class="field"><label for="list-run">Run</label><textarea class="input" id="list-run" name="run" rows="5">Running shoes and socks
+Race belt and number
+Cap or visor
+Gels for the run</textarea></div>
+  
+  <div class="field"><label for="list-day">The day</label><textarea class="input" id="list-day" name="day" rows="7">Photo ID and race entry
+Timing chip
+Watch and bike computer, charged
+Race-morning meal and drink
+Sunscreen
+Dry clothes for after</textarea></div>
+  
+  </div>
+  <div class="acts"><button class="btn btn-primary">Save</button><a class="btn" href="/race#checklist">Cancel</a><button class="btn btn-quiet" name="suggested" value="1">Use the suggested list</button></div>
+</form>
+</section>
+</div>
+</div>
+
+
+</main>
+</div>
+</section>
+
+<section class="state" data-state="not-open" data-title="Before race week: when it opens">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="/today"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+</header>
+<nav class="tabs" aria-label="Main">
+  
+  <a class="tab" href="/today"><i class="i i-today" aria-hidden="true"></i>Today</a>
+  
+  <a class="tab" href="/week"><i class="i i-week" aria-hidden="true"></i>Week</a>
+  
+  <a class="tab" href="/season" aria-current="page"><i class="i i-season" aria-hidden="true"></i>Season</a>
+  
+  <a class="tab" href="/nutrition"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a>
+  
+  <a class="tab" href="/health"><i class="i i-heart" aria-hidden="true"></i>Health</a>
+  
+</nav>
+
+<a class="icon-button settings-link" href="/settings"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a>
+<main class="page" id="main" tabindex="-1">
+  
+<a class="back" href="/season"><i class="i i-chevron-left" aria-hidden="true"></i>Season</a>
+<div class="page-head">
+  <div>
+    <h1>Race-day plan</h1>
+    <p>Lakeshore 70.3 · Sunday, June 13</p>
+  </div>
+  
+</div>
+
+  
+
+
+  
+
+<section class="card" aria-labelledby="closed-h">
+  <h2 id="closed-h">Opens on Monday, June 7</h2>
+  <p class="muted" style="margin-top: var(--s2)">From race week, this page has your target for each leg, what to eat and drink, the race's forecast, the transitions and a checklist. Until then, <a href="/season">Season</a> has the race estimate.</p>
+</section>
+
+
+</main>
+</div>
+</section>
+
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
+</body>
+</html>

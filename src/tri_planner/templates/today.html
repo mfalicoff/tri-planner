@@ -55,7 +55,7 @@
 <div class="page-head{% if breaking.can_start and not breaking.status %} has-break{% endif %}">
   <div>
     <h1>Today</h1>
-    <p>{{ date }}{% if week %} · Week {{ week.number }} of {{ total_weeks }}, {{ week.phase.value }}{% if week.race_week %}, race week{% elif week.recovery %}, recovery week{% endif %}{% endif %}</p>
+    <p>{{ date }}{% if week %} · Week {{ week.number }} of {{ total_weeks }}, {{ week.phase.value }}{% if week.race_week %}, race week{% elif week.recovery %}, recovery week{% endif %}{% endif %}{% if race_plan %} · <a href="/race">Race-day plan</a>{% endif %}</p>
   </div>
   {% if breaking.can_start and not breaking.status %}<a class="btn btn-sm btn-quiet break-link" href="/today?break=start#break">Ill or injured?</a>{% endif %}
 </div>
