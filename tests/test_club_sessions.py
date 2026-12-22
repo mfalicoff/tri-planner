@@ -5,7 +5,6 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from rules import assert_hard_rules
 
-from tri_planner.app import activity_skips
 from tri_planner.matching import match_week
 from tri_planner.plan import Intensity, Phase, Sport, season
 from tri_planner.planner import (
@@ -28,6 +27,7 @@ from tri_planner.settings import (
     Window,
 )
 from tri_planner.store import Activity
+from tri_planner.web.week_view import activity_skips
 
 CLUB_RIDE = OtherActivity(
     id="club-ride",

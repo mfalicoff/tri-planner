@@ -18,7 +18,7 @@ from .zones import format_pace, run_pace_shown, run_pace_unit
 @dataclass(frozen=True)
 class Page:
     """One Settings page: its URL slug, title, icon, the group it is in and the save section of the form it holds
-    (`app.SAVE_SECTIONS`; None for a page without the settings form)."""
+    (`web.settings_form.SAVE_SECTIONS`; None for a page without the settings form)."""
 
     slug: str
     title: str
@@ -323,7 +323,7 @@ def _long_date(d) -> str:
 
 def connection_rows(src: dict) -> dict[str, list[dict]]:
     """The Connections page's rows, by direction ("in", "out"): each service with its state in words and a badge.
-    `src` is the Settings sources context (`app.sources_context`)."""
+    `src` is the Settings sources context (`sources_context` in `web/settings_routes.py`)."""
     rows: dict[str, list[dict]] = {"in": [], "out": []}
     key = src["garmin_key"]
     if key:

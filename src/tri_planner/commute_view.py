@@ -1,7 +1,7 @@
 """How the pages show commutes: a session's parts (its commute legs and the rest in a window), what happens between
 them, the Week's commute rows ("To work", "Home") and why a commute day has no leg.
 
-Pure: Week (`app.week_grid`), Today and Session details read it (docs/design/screens/week.html, today.html and
+Pure: Week (`web.week_view.week_grid`), Today and Session details read it (docs/design/screens/week.html, today.html and
 session.html, the `commute` states).
 """
 

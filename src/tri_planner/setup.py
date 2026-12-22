@@ -73,6 +73,16 @@ from .settings import (
     parse_clock,
 )
 from .store import Store
+from .web.settings_form import (
+    SETTING_FIELDS,
+    STRENGTH_LABELS,
+    equipment_from_form,
+    location_from_form,
+    run_limit_from_form,
+    timezone_choices,
+    weaker_from_form,
+)
+from .web.words import error_message, phase_rows
 
 DRAFT = "setup_draft"
 STEPS = {
@@ -289,8 +299,6 @@ def start_word(start: date, today: date) -> str | None:
 
 
 def summary_lines(s: Settings, today: date) -> list[tuple[int, str, str]]:
-    from .app import STRENGTH_LABELS
-
     weeks = len(season(s))
     weaker = _and(list(s.weaker_sports)) if s.weaker_sports else "none"
     split = STRENGTH_LABELS[s.strength_split].lower().replace(" / ", "/").replace(" ", "-")
@@ -348,8 +356,6 @@ def install(
     today: Callable[[], date],
     geocode: Geocoder,
 ) -> None:
-    from .app import STRENGTH_LABELS, _message, phase_rows, run_limit_from_form, timezone_choices, weaker_from_form
-
     def draft() -> dict:
         found = load_draft(store)
         if found is None:
@@ -365,7 +371,7 @@ def install(
             weeks = season(s)
             check_length(s)
         except ValueError as e:
-            return {"weeks": None, "phases": [], "error": _message(e)}
+            return {"weeks": None, "phases": [], "error": error_message(e)}
         return {"weeks": len(weeks), "phases": phase_rows(weeks, today()), "error": None}
 
     def page(request: Request, step: int, error: str | None = None, status: int = 200, **extra):
@@ -423,11 +429,11 @@ def install(
         """The step as it was posted, with the error next to its field (at the top when no field is known)."""
         field = e.field if isinstance(e, FieldError) else field_of(e, form)
         extra = {"routine": posted_routine(routine_rows(current_draft()), form)} if step == 4 else {}
-        problem = form_refill.Problem(_message(e), field) if field else None
+        problem = form_refill.Problem(error_message(e), field) if field else None
         html = page(request, step, status=400, **extra).body.decode()
         html = form_refill.refill(html, "setup-form", form, problem)
         if form_refill.ERROR_ID not in html:  # no field on the page shows it: at the top
-            html = page(request, step, error=_message(e), status=400, **extra).body.decode()
+            html = page(request, step, error=error_message(e), status=400, **extra).body.decode()
             html = form_refill.refill(html, "setup-form", form)
         return HTMLResponse(html, status_code=400, headers={"Cache-Control": "no-store"})
 
@@ -466,7 +472,7 @@ def install(
                 update["run_limit"] = run_limit_from_form(s, q, today())
             s = Settings.model_validate({**s.model_dump(), **update})
         except (ValueError, ValidationError) as e:
-            return JSONResponse({"error": _message(e)}, status_code=422)
+            return JSONResponse({"error": error_message(e)}, status_code=422)
         shown = preview(s)
         split = shown_split(s, today())
         return JSONResponse(
@@ -507,7 +513,7 @@ def install(
             check_length(settings)
             season(settings)
         except (ValueError, ValidationError) as e:
-            return page(request, SUMMARY, error=_message(e), status=400)
+            return page(request, SUMMARY, error=error_message(e), status=400)
         store.save_settings(settings)
         store.mark_set_up()
         store.set_state(DRAFT, None)
@@ -569,8 +575,6 @@ def server_timezone() -> str | None:
 def read_location(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
     """Step 7. The time zone field is the athlete's (or their browser's) choice when no town is set; a newly
     found town sets its own time zone over it."""
-    from .app import location_from_form
-
     chosen = str(form.get("timezone") or "").strip()
     if chosen:
         s = _valid(s, {"timezone": chosen})
@@ -593,8 +597,6 @@ def stay_at(step: int, form, updated: Settings) -> str:
 
 def field_of(e: Exception, form) -> str | None:
     """The field on the step a refused setting came from (``strength_sessions``, ``act_0_minutes``), if any."""
-    from .app import SETTING_FIELDS
-
     if not isinstance(e, ValidationError) or not e.errors() or not e.errors()[0]["loc"]:
         return None
     loc = e.errors()[0]["loc"]
@@ -672,8 +674,6 @@ def read_start(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
 
 
 def read_sports(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
-    from .app import run_limit_from_form, weaker_from_form
-
     return _valid(
         s,
         {
@@ -740,8 +740,6 @@ def read_routine(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
 
 
 def read_facilities(s: Settings, form, today: date, geocode: Geocoder) -> Settings:
-    from .app import equipment_from_form
-
     return _valid(
         s,
         {

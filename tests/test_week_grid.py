@@ -8,10 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from tri_planner.app import week_grid
 from tri_planner.matching import Unplanned
 from tri_planner.scheduler import Schedule
 from tri_planner.settings import Window
+from tri_planner.web.week_view import week_grid
 
 ROOT = Path(__file__).resolve().parents[1]
 MONDAY = date(2027, 2, 22)

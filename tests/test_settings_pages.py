@@ -127,9 +127,9 @@ def test_the_connections_row_badges_what_needs_attention():
 
 
 def test_new_test_results_badge_thresholds(client, monkeypatch):
-    import tri_planner.app as app_module
+    import tri_planner.web.settings_routes as settings_routes
 
-    monkeypatch.setattr(app_module, "test_results_view", lambda *a: {"week": 8, "words": "FTP 250 W"})
+    monkeypatch.setattr(settings_routes, "test_results_view", lambda *a: {"week": 8, "words": "FTP 250 W"})
     assert "New from tests" in client.get("/settings").text
 
 

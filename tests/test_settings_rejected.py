@@ -191,12 +191,12 @@ def test_an_error_shows_once_and_the_top_of_the_page_points_to_it(client):
 
 
 def test_an_error_no_field_or_section_shows_stays_at_the_top(client, monkeypatch):
-    import tri_planner.app as app_module
+    import tri_planner.web.settings_routes as settings_routes
 
     def refuse(*args, **kwargs):
-        raise app_module.Rejected("The plan can't be built.", None, None)
+        raise settings_routes.Rejected("The plan can't be built.", None, None)
 
-    monkeypatch.setattr(app_module, "settings_from_form", refuse)
+    monkeypatch.setattr(settings_routes, "settings_from_form", refuse)
     r = client.post("/settings", data=_multi(page_form(client, "/settings/race")))
     assert r.status_code == 400
     assert 'id="not-saved">Not saved: The plan can&#39;t be built.</p>' in r.text

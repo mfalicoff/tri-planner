@@ -13,7 +13,7 @@ from signin import sign_in
 from test_app import _settings_form
 
 from tri_planner import planner
-from tri_planner.app import create_app, starting_note
+from tri_planner.app import create_app
 from tri_planner.plan import (
     Phase,
     Sport,
@@ -29,6 +29,7 @@ from tri_planner.service import NotApplied, ensure_solved, save_and_replan
 from tri_planner.settings import FinishedWeek, Settings, StartingVolume
 from tri_planner.setup import pattern_routine
 from tri_planner.store import Store
+from tri_planner.web.starting_view import starting_note
 
 TZ = "America/Toronto"
 MONDAY = date(2027, 1, 4)
