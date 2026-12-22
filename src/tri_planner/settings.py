@@ -1037,6 +1037,31 @@ class SavedPlace(BaseModel):
         return f"{self.name}, {self.address}" if self.address else self.name
 
 
+class LegCourse(BaseModel):
+    """The bike or run leg's hills, for the race estimate (`course.py`): its climbing as typed, or the slopes read from
+    a GPX file (only those, never where the course goes)."""
+
+    climb_m: float = Field(default=0, ge=0, le=10000)
+    # From a file: each grade (rise over distance) and its share of the distance, and how long the file's course is.
+    slopes: list[tuple[float, float]] = Field(default_factory=list, max_length=100)
+    file_km: float | None = Field(default=None, gt=0)
+
+
+class RaceCourse(BaseModel):
+    """The race's course and the weather to expect there, all optional: what isn't given changes nothing in the race
+    estimate (`races.estimate`)."""
+
+    bike: LegCourse | None = None
+    run: LegCourse | None = None
+    # Where the race is, resolved like `Location`: its forecast replaces the typical weather close to race day
+    # (`race_forecast.py`).
+    place: Location | None = None
+    # Typical for the place and date, in the race's hours.
+    temperature_c: float | None = Field(default=None, ge=-20, le=50)
+    humidity_percent: float | None = Field(default=None, ge=0, le=100)
+    wind_kmh: float | None = Field(default=None, ge=0, le=100)
+
+
 class FinishedWeek(BaseModel):
     """A week that was over when the plan last changed, kept as it was planned.
 
@@ -1112,6 +1137,8 @@ class Settings(BaseModel):
     custom_legs_km: dict[str, float] = Field(default_factory=lambda: {"swim": 1.9, "bike": 90.0, "run": 21.1})
     # Optional goal finish time, in seconds.
     goal_seconds: int | None = Field(default=None, ge=60, le=24 * 3600)
+    # The course's hills and the expected weather, or None: flat, calm and cool (`RaceCourse`).
+    course: RaceCourse | None = None
     # 6 to 52 weeks before race week; it may be in the past, to join a plan midway.
     plan_start: date = date(2026, 12, 7)
     min_hours: float = Field(default=12.0, ge=3, le=30)

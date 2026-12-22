@@ -446,6 +446,16 @@
   .ask-rule .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .ask-rule .seg label:has(input:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
   .ask-rule .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+  /* Race: the course's climbing or GPX file, and the weather to expect */
+  .course .form-grid { margin-top: var(--s3); }
+  .course .gpx { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); font-size: var(--text-sm); font-weight: 400; color: var(--muted); }
+  .course .gpx input { min-width: 0; max-width: 100%; font: inherit; color: var(--muted); }
+  .course .gpx input::file-selector-button { min-height: 36px; margin: 0 var(--s2) 0 0; padding: 0 var(--s3); border: 0; border-radius: 10px; background: var(--surface-2); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+  @media (max-width: 899px) { .course .gpx input::file-selector-button { min-height: var(--tap); } }
+  .course .gpx + .hint { margin-top: 0; }
+  .course-weather { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); }
+  .course-weather label { display: grid; gap: var(--s1); font-size: var(--text-sm); font-weight: 400; color: var(--muted); }
+  .course-weather .input.short { width: 3.6em; padding-left: var(--s2); padding-right: var(--s2); }
   /* End of the app's stylesheets. */
   /* A full-page render can't show a sticky bar in place: the design draws the Save where it rests, at the end of the
      section (the app keeps it sticky above the tabs on a phone). */
@@ -633,6 +643,177 @@
 
   </div>
 </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="race" data-title="Race on its own page: the distance, date and goal, then the course's climbing or GPX file, where the race is and its typical weather">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="/today"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+</header>
+<nav class="tabs" aria-label="Main">
+  
+  <a class="tab" href="/today"><i class="i i-today" aria-hidden="true"></i>Today</a>
+  
+  <a class="tab" href="/week"><i class="i i-week" aria-hidden="true"></i>Week</a>
+  
+  <a class="tab" href="/season"><i class="i i-season" aria-hidden="true"></i>Season</a>
+  
+  <a class="tab" href="/nutrition"><i class="i i-nutrition" aria-hidden="true"></i>Nutrition</a>
+  
+  <a class="tab" href="/health"><i class="i i-heart" aria-hidden="true"></i>Health</a>
+  
+</nav>
+
+<a class="icon-button settings-link" href="/settings" aria-current="page"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a>
+<main class="page" id="main" tabindex="-1">
+  
+  
+
+
+  
+<div class="settings-layout">
+  <nav class="side-nav" aria-label="Settings">
+    <ul>
+    
+      <li><a href="/settings"><i class="i i-menu" aria-hidden="true"></i>Overview</a></li>
+    
+      <li class="group">Your plan</li>
+      
+    
+      <li><a href="/settings/race" aria-current="page"><i class="i i-race" aria-hidden="true"></i>Race</a></li>
+    
+      <li><a href="/settings/hours"><i class="i i-clock" aria-hidden="true"></i>Hours and sports</a></li>
+    
+      <li><a href="/settings/thresholds"><i class="i i-hard" aria-hidden="true"></i>Thresholds and zones</a></li>
+    
+      <li><a href="/settings/strength"><i class="i i-strength" aria-hidden="true"></i>Strength</a></li>
+    
+      <li class="group">Your week</li>
+      
+    
+      <li><a href="/settings/routine"><i class="i i-week" aria-hidden="true"></i>Weekly routine</a></li>
+    
+      <li><a href="/settings/facilities"><i class="i i-pool" aria-hidden="true"></i>Facilities and equipment</a></li>
+    
+      <li><a href="/settings/activities"><i class="i i-other" aria-hidden="true"></i>Other activities</a></li>
+    
+      <li class="group">Connections</li>
+      
+    
+      <li><a href="/settings/connections"><i class="i i-link" aria-hidden="true"></i>Connections</a></li>
+    
+      <li class="group">You and the app</li>
+      
+    
+      <li><a href="/settings/location"><i class="i i-pin" aria-hidden="true"></i>Location and units</a></li>
+    
+      <li><a href="/settings/app"><i class="i i-file" aria-hidden="true"></i>Rules, export, setup</a></li>
+    
+    </ul>
+  </nav>
+  <div class="settings-main">
+  
+<a class="back" href="/settings"><i class="i i-chevron-left" aria-hidden="true"></i>Settings</a>
+
+<section class="set" id="race" aria-labelledby="page-h">
+  <div class="sub-head">
+    <h1 id="page-h">Race</h1>
+    <p>The race the plan counts back from.</p>
+  </div>
+  
+  
+  <form method="post" action="/settings" class="settings" id="settings-form" enctype="multipart/form-data">
+    <input type="hidden" name="page" value="race">
+    <div class="stack">
+      
+      
+<div class="card">
+  <div class="form-grid">
+    <div class="field full"><span class="label" id="race-type-label">Distance</span>
+      <div class="seg" role="radiogroup" aria-labelledby="race-type-label">
+      
+        <label><input type="radio" name="race_type" value="sprint">Sprint</label>
+      
+        <label><input type="radio" name="race_type" value="olympic">Olympic</label>
+      
+        <label><input type="radio" name="race_type" value="70.3" checked="">70.3</label>
+      
+        <label><input type="radio" name="race_type" value="ironman">Ironman</label>
+      
+        <label><input type="radio" name="race_type" value="custom">Custom</label>
+      
+      </div>
+      
+        <span class="hint race-hint" data-race="sprint">0.75 km swim, 20 km bike, 5 km run. Custom lets you set each leg.</span>
+      
+        <span class="hint race-hint" data-race="olympic">1.5 km swim, 40 km bike, 10 km run. Custom lets you set each leg.</span>
+      
+        <span class="hint race-hint" data-race="70.3">1.9 km swim, 90 km bike, 21.1 km run. Custom lets you set each leg.</span>
+      
+        <span class="hint race-hint" data-race="ironman">3.8 km swim, 180 km bike, 42.2 km run. Custom lets you set each leg.</span>
+      
+        <span class="hint race-hint" data-race="custom">1.9 km swim, 90 km bike, 21.1 km run. Custom lets you set each leg.</span>
+      
+      <div class="input-group custom-legs">
+        
+          <label>Swim <input class="input short" type="number" step="any" min="0.1" name="custom_swim_km" value="1.9"> <span class="unit">km</span></label>
+        
+          <label>Bike <input class="input short" type="number" step="any" min="0.1" name="custom_bike_km" value="90"> <span class="unit">km</span></label>
+        
+          <label>Run <input class="input short" type="number" step="any" min="0.1" name="custom_run_km" value="21.1"> <span class="unit">km</span></label>
+        
+      </div>
+    </div>
+    <div class="field"><label for="race-name">Name</label><input class="input" id="race-name" name="race_name" value="Lakeshore 70.3"></div>
+    <div class="field"><label for="race-date">Date</label><input class="input" id="race-date" type="date" name="race_date" value="2027-06-13"></div>
+    <div class="field"><label for="race-goal">Goal time <span class="muted">(optional)</span></label><input class="input short" id="race-goal" name="goal_time" placeholder="h:mm:ss" value="5:45:00"></div>
+  </div>
+</div>
+
+<section class="card course" aria-labelledby="course-h">
+  <input type="hidden" name="course_shown" value="1">
+  <div class="card-head"><h2 id="course-h">Course and weather <span class="muted">(optional)</span></h2></div>
+  <p class="small muted">For the race estimate and your goal's split. What you leave empty isn't counted.</p>
+  <div class="form-grid">
+    
+<div class="field"><label for="course-bike">Bike climbing</label>
+  <div class="input-group"><input class="input short num" id="course-bike" name="course_bike_climb" inputmode="numeric" value="800"><span class="unit">m</span></div>
+  <label class="gpx"><span>Or its GPX file</span><input type="file" name="course_bike_gpx" accept=".gpx,application/gpx+xml"></label>
+  <span class="hint">From your GPX file (45 km), used for the whole leg. Type another figure to use that instead.</span>
+</div>
+
+    
+<div class="field"><label for="course-run">Run climbing</label>
+  <div class="input-group"><input class="input short num" id="course-run" name="course_run_climb" inputmode="numeric" value="120"><span class="unit">m</span></div>
+  <label class="gpx"><span>Or its GPX file</span><input type="file" name="course_run_gpx" accept=".gpx,application/gpx+xml"></label>
+  
+</div>
+
+    <p class="small muted full">Climbing is for the whole leg. A GPX file also gives the slopes, so the time is closer; one lap is enough. Only its slopes are kept, not the route.</p>
+    <div class="field"><label for="course-place">Where the race is</label><input class="input" id="course-place" name="course_place" value="Lakeshore" autocomplete="off"><span class="hint">For its forecast, used from 7 days before the race.</span></div>
+    <div class="field" role="group" aria-labelledby="course-weather"><span class="label" id="course-weather">Typical weather in the race's hours</span>
+      <div class="course-weather">
+        <label>Temperature<span class="input-group"><input class="input short num" name="course_temperature" inputmode="text" value="24"><span class="unit">°C</span></span></label><label>Humidity<span class="input-group"><input class="input short num" name="course_humidity" inputmode="numeric" value="60"><span class="unit">%</span></span></label><label>Wind<span class="input-group"><input class="input short num" name="course_wind" inputmode="numeric" value="15"><span class="unit">km/h</span></span></label>
+      </div></div>
+  </div>
+</section>
+    </div>
+    
+    <div class="save-bar">
+      <p>Saving re-plans the weeks not done yet.</p>
+      <button class="btn btn-primary" name="section" value="race" aria-label="Save Race">Save</button>
+    </div>
+    
+  </form>
+  
+</section>
+
+  </div>
+</div>
+
 </main>
 </div>
 </section>

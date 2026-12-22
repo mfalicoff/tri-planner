@@ -20,6 +20,8 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from enum import StrEnum
 
+from . import course
+from .course import bike_watts, flat_speed_mps
 from .plan import Intensity, Phase, Session, Sport, Week, _Builder
 from .settings import RunLimit, Settings
 
@@ -184,16 +186,17 @@ class RaceType:
     def typical_minutes(self) -> float:
         return sum(leg.typical_minutes for leg in self.legs)
 
-    def goal_split(self, goal_seconds: int) -> list[tuple[Leg, int]]:
-        """The goal time split over the legs in proportion to their typical times."""
-        total = self.typical_minutes()
+    def goal_split(self, goal_seconds: int, minutes: list[float] | None = None) -> list[tuple[Leg, int]]:
+        """The goal time split over the legs in proportion to their typical times, or to ``minutes`` (`goal_legs`)."""
+        minutes = minutes or [leg.typical_minutes for leg in self.legs]
+        total = sum(minutes)
         split: list[tuple[Leg, int]] = []
         used = 0
         for i, leg in enumerate(self.legs):
             if i == len(self.legs) - 1:
                 seconds = goal_seconds - used
             else:
-                seconds = round(goal_seconds * leg.typical_minutes / total)
+                seconds = round(goal_seconds * minutes[i] / total)
             used += seconds
             split.append((leg, seconds))
         return split
@@ -942,26 +945,55 @@ def parse_goal(text: str) -> int | None:
 
 # --- Race estimate -----------------------------------------------------------------------
 
-# The bike leg's speed from power on a flat, windless course: power at the wheel = rolling resistance + air drag
-# (Martin et al. 1998). Figures for an age-group triathlete on aero bars; see docs/training-science.md.
-CDA_M2 = 0.32
-CRR = 0.005
-AIR_DENSITY = 1.2  # kg/m³, about 20 °C near sea level
-DRIVETRAIN = 0.976
+# The course and the weather change speeds, never the efforts (`course.py`). Without `Settings.course` it is flat, calm
+# and cool.
 BIKE_KG = 10.0  # bike, bottles and kit
 RIDER_KG = 75.0  # when Settings has no body weight
-GRAVITY = 9.81
 
 
-def flat_speed_mps(watts: float, total_kg: float) -> float:
-    """Steady speed on flat ground with no wind that `watts` at the pedals hold."""
-    wheel = watts * DRIVETRAIN
-    lo, hi = 0.0, 30.0
-    for _ in range(60):
-        v = (lo + hi) / 2
-        need = CRR * total_kg * GRAVITY * v + 0.5 * AIR_DENSITY * CDA_M2 * v**3
-        lo, hi = (v, hi) if need < wheel else (lo, v)
-    return (lo + hi) / 2
+def total_kg(settings: Settings) -> float:
+    return (settings.body_weight_kg or RIDER_KG) + BIKE_KG
+
+
+@dataclass(frozen=True)
+class LegConditions:
+    """One leg's slopes and the race's weather, for `course.py`'s bike and run models."""
+
+    slopes: course.Slopes
+    weather: course.Conditions
+
+    @property
+    def run_factor(self) -> float:
+        return course.run_factor(self.slopes, self.weather)
+
+    def bike_speed(self, watts: float, kg: float) -> float:
+        return course.bike_speed_mps(watts, kg, self.slopes, self.weather)
+
+    def bike_watts(self, speed_mps: float, kg: float) -> float:
+        return course.course_watts(speed_mps, kg, self.slopes, self.weather)
+
+
+def leg_conditions(leg: Leg, settings: Settings) -> LegConditions:
+    c = settings.course
+    hills = {Sport.BIKE: c.bike, Sport.RUN: c.run}.get(leg.sport) if c else None
+    return LegConditions(course.slopes(hills, leg.km, leg.sport or ""), course.conditions(c))
+
+
+def typical_minutes_on(leg: Leg, settings: Settings) -> float:
+    """The leg's typical length on the race's course: the reference pace's effort over its hills and in its weather."""
+    if settings.course is None or leg.sport not in (Sport.BIKE, Sport.RUN):
+        return leg.typical_minutes
+    on = leg_conditions(leg, settings)
+    if leg.sport is Sport.RUN:
+        return leg.typical_minutes * on.run_factor
+    flat = leg.km * 1000 / (leg.typical_minutes * 60)
+    kg = total_kg(settings)
+    return leg.typical_minutes * flat / on.bike_speed(bike_watts(flat, kg), kg)
+
+
+def goal_legs(race: RaceType, settings: Settings) -> list[tuple[Leg, int]]:
+    """The goal time split over the legs in proportion to their typical times on the race's course."""
+    return race.goal_split(settings.goal_seconds or 0, [typical_minutes_on(leg, settings) for leg in race.legs])
 
 
 @dataclass(frozen=True)
@@ -1003,8 +1035,9 @@ def _ten(seconds: float) -> int:
 def estimate(race: RaceType, settings: Settings) -> RaceEstimate:
     """Each leg's time from the athlete's thresholds and the race's `RaceEffort`; transitions at their typical length.
 
-    Swim at CSS plus a few seconds per 100 m, bike at a share of FTP turned into speed on a flat course, run at a
-    share of threshold speed. A leg whose threshold is unknown uses the typical pace. Legs round to 10 seconds.
+    Swim at CSS plus a few seconds per 100 m, bike at a share of FTP turned into speed on the race's course, run at a
+    share of threshold speed over the course's hills. Heat takes its share off both. A leg whose threshold is unknown
+    uses the typical pace. Legs round to 10 seconds.
     """
     effort = race.effort
     legs: list[LegEstimate] = []
@@ -1014,13 +1047,15 @@ def estimate(race: RaceType, settings: Settings) -> RaceEstimate:
             legs.append(LegEstimate(leg, _ten(leg.km * 10 * pace), swim_pace_s_per_100m=pace))
         elif leg.sport is Sport.BIKE and settings.ftp_w:
             watts = settings.ftp_w * effort.bike_ftp
-            speed = flat_speed_mps(watts, (settings.body_weight_kg or RIDER_KG) + BIKE_KG)
+            on = leg_conditions(leg, settings)
+            speed = on.bike_speed(watts, total_kg(settings))
+            watts *= 1 - on.weather.heat_loss
             legs.append(LegEstimate(leg, _ten(leg.km * 1000 / speed), watts=watts, speed_kmh=speed * 3.6))
         elif leg.sport is Sport.RUN and settings.run_threshold_s_per_km:
-            pace = settings.run_threshold_s_per_km / effort.run_threshold
+            pace = settings.run_threshold_s_per_km / effort.run_threshold * leg_conditions(leg, settings).run_factor
             legs.append(LegEstimate(leg, _ten(leg.km * pace), run_pace_s_per_km=pace))
         else:
-            legs.append(LegEstimate(leg, _ten(leg.typical_minutes * 60)))
+            legs.append(LegEstimate(leg, _ten(typical_minutes_on(leg, settings) * 60)))
     return RaceEstimate(legs)
 
 
@@ -1037,15 +1072,6 @@ IMPROVEMENT: dict[Sport, dict[Phase, float]] = {
 }
 # A leg's gap to its goal, as a share of the goal leg, that moves the split toward it.
 EMPHASIS_GAP = 0.02
-
-
-def bike_watts(speed_mps: float, total_kg: float) -> float:
-    """The power at the pedals that holds `speed_mps` on flat ground with no wind (the inverse of `flat_speed_mps`)."""
-    return (CRR * total_kg * GRAVITY * speed_mps + 0.5 * AIR_DENSITY * CDA_M2 * speed_mps**3) / DRIVETRAIN
-
-
-def total_kg(settings: Settings) -> float:
-    return (settings.body_weight_kg or RIDER_KG) + BIKE_KG
 
 
 @dataclass(frozen=True)
@@ -1139,7 +1165,7 @@ def goal_check(race: RaceType, settings: Settings, weeks: list[Week], today: dat
     best = estimate(race, reached)
     legs = [
         LegGoal(leg, goal, n.seconds, b.seconds if n.from_threshold else n.seconds, n.from_threshold)
-        for (leg, goal), n, b in zip(race.goal_split(settings.goal_seconds), now.legs, best.legs, strict=True)
+        for (leg, goal), n, b in zip(goal_legs(race, settings), now.legs, best.legs, strict=True)
     ]
     left = sum(1 for w in weeks if w.start > today and not w.race_week)
     return GoalCheck(legs, left, reached)
@@ -1157,7 +1183,7 @@ def goal_emphasis(race: RaceType, settings: Settings) -> Sport | None:
     now = estimate(race, settings)
     legs = [
         LegGoal(leg, goal, n.seconds, n.seconds, n.from_threshold)
-        for (leg, goal), n in zip(race.goal_split(settings.goal_seconds), now.legs, strict=True)
+        for (leg, goal), n in zip(goal_legs(race, settings), now.legs, strict=True)
     ]
     return _emphasis(legs)
 
@@ -1181,10 +1207,11 @@ def race_pace_effort(race: RaceType, settings: Settings, weeks: list[Week], toda
         if g.leg.sport is Sport.SWIM and settings.swim_css_s_per_100m:
             swim = round(seconds / (g.leg.km * 10) - settings.swim_css_s_per_100m, 1)
         elif g.leg.sport is Sport.BIKE and settings.ftp_w:
-            watts = bike_watts(g.leg.km * 1000 / seconds, total_kg(settings))
+            watts = leg_conditions(g.leg, settings).bike_watts(g.leg.km * 1000 / seconds, total_kg(settings))
             bike = round(watts / settings.ftp_w, 3)
         elif g.leg.sport is Sport.RUN and settings.run_threshold_s_per_km:
-            run = round(settings.run_threshold_s_per_km / (seconds / g.leg.km), 3)
+            flat = seconds / g.leg.km / leg_conditions(g.leg, settings).run_factor
+            run = round(settings.run_threshold_s_per_km / flat, 3)
     return RaceEffort(swim_css_plus_s=swim, bike_ftp=bike, run_threshold=run)
 
 
@@ -1208,7 +1235,8 @@ class LegTarget:
 
 
 def leg_targets(race: RaceType, settings: Settings, check: GoalCheck) -> list[LegTarget]:
-    """Each leg's target: the pace, speed (and power with an FTP) that finishes it in its share of the goal."""
+    """Each leg's target: the pace, speed (and power with an FTP) that finishes it in its share of the goal. On a
+    course, the effort that does, as the flat and cool pace race-pace sessions hold it at (`race_pace_effort`)."""
     out = []
     for g in check.legs:
         seconds = g.target_seconds
@@ -1216,11 +1244,15 @@ def leg_targets(race: RaceType, settings: Settings, check: GoalCheck) -> list[Le
         if sport is Sport.SWIM and km:
             out.append(LegTarget(g.leg, seconds, swim_pace_s_per_100m=seconds / (km * 10)))
         elif sport is Sport.BIKE and km:
-            speed = km * 1000 / seconds
-            watts = bike_watts(speed, total_kg(settings)) if settings.ftp_w else None
+            speed, kg = km * 1000 / seconds, total_kg(settings)
+            watts = leg_conditions(g.leg, settings).bike_watts(speed, kg)
+            if settings.course is not None:
+                speed = flat_speed_mps(watts, kg)
+            watts = watts if settings.ftp_w else None
             out.append(LegTarget(g.leg, seconds, speed_kmh=speed * 3.6, watts=watts))
         elif sport is Sport.RUN and km:
-            out.append(LegTarget(g.leg, seconds, run_pace_s_per_km=seconds / km))
+            pace = seconds / km / leg_conditions(g.leg, settings).run_factor
+            out.append(LegTarget(g.leg, seconds, run_pace_s_per_km=pace))
         else:
             out.append(LegTarget(g.leg, seconds))
     return out

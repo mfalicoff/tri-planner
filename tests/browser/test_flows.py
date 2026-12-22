@@ -460,3 +460,32 @@ def test_your_call_keep_a_decision_then_undo(target, own_page, fresh, capture):
     assert page.locator('form[action*="/choices/"]').count() == 0
     assert page.locator('a[href*="?decide="]').count() >= 1
     assert not page.js_errors, page.js_errors
+
+
+def test_a_course_from_a_gpx_file_reaches_the_race_estimate(target, own_page, fresh, capture):
+    """Settings → Race takes a GPX file: a bad one is refused beside its field, a good one is in Season's estimate."""
+    page = own_page
+    page.goto(f"{fresh.base}/settings/race")
+    save = page.locator('button[aria-label="Save Race"]')
+    upload = page.locator('input[name="course_bike_gpx"]')
+    upload.set_input_files({"name": "lap.gpx", "mimeType": "application/gpx+xml", "buffer": b"not a course"})
+    save.click()
+    page.locator("#not-saved").wait_for()
+    error = page.locator("#form-error")
+    assert "isn't a GPX file" in error.inner_text()
+    assert error.evaluate("(e) => !!e.closest('.field').querySelector('[name=course_bike_climb]')")
+    capture(page, "rejected file")
+
+    points = "".join(
+        f'<trkpt lat="0" lon="{5 + i / 1000}"><ele>{100 + 3 * min(i, 200 - i)}</ele></trkpt>' for i in range(201)
+    )
+    lap = f"<gpx><trk><trkseg>{points}</trkseg></trk></gpx>".encode()
+    upload.set_input_files({"name": "lap.gpx", "mimeType": "application/gpx+xml", "buffer": lap})
+    with slow(page):
+        save.click()
+        page.wait_for_url("**/settings/race?saved=true*")
+    assert page.get_by_text("From your GPX file").is_visible()
+    assert int(page.locator("#course-bike").input_value()) > 0
+    capture(page, "saved")
+    page.goto(f"{fresh.base}/season")
+    assert "of climbing on the bike" in page.locator(".estimate-notes").inner_text()

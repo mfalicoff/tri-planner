@@ -78,9 +78,11 @@ from tri_planner.settings import (
     Direction,
     Facility,
     FacilityHours,
+    LegCourse,
     Location,
     OtherActivity,
     Penalties,
+    RaceCourse,
     ReadinessThresholds,
     Routine,
     RunLimit,
@@ -180,6 +182,9 @@ SCENARIOS: dict[str, Scenario] = {
     # to the hockey game (Settings, other-sport; setup step-6-sport from its own setup scenario).
     "other-sport": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "setup-sport": Scenario(_at(date(2026, 11, 26), 20, 0), set_up=False),
+    # The design date with the race's course and weather filled in, the bike's hills from a GPX file of one lap
+    # (Settings, race; Season, course).
+    "course": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The design date with the calendar link on, its invented token, last fetched at 6:58 (Settings, calendar-on and
     # calendar-regenerate).
     "calendar": Scenario(_at(date(2027, 2, 23), 7, 30)),
@@ -1679,6 +1684,17 @@ def _logged(store: Store, s: Settings, variant: str) -> None:
     store.set_state(today_page.SOURCES_HINT_DISMISSED, (WEEK_13 - timedelta(days=60)).isoformat())
 
 
+# The "course" variant: a rolling 45 km lap ridden twice, 800 m of climbing in all, and a warm, breezy June day.
+COURSE = RaceCourse(
+    bike=LegCourse(file_km=45, slopes=[(-0.04, 0.06), (-0.02, 0.32444), (0.0, 0.23112), (0.02, 0.32444), (0.04, 0.06)]),
+    run=LegCourse(climb_m=120),
+    place=Location(name="Lakeshore", latitude=44.0, longitude=-79.0),
+    temperature_c=24,
+    humidity_percent=60,
+    wind_kmh=15,
+)
+
+
 def seed(path: str | Path, variant: str = "base") -> Scenario:
     """A new database at ``path`` for ``variant``. Run it with the clock frozen at the scenario's ``now``."""
     from argon2 import PasswordHasher
@@ -1721,6 +1737,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         return scenario
     if variant in ("overfull", "no-place", "example-overfull"):
         s = s.model_copy(update={"activities": [*s.activities, TOURNAMENT]})
+    if variant == "course":
+        s = s.model_copy(update={"course": COURSE})
     if variant == "no-sources":
         s = s.model_copy(
             update={

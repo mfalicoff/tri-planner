@@ -18,13 +18,16 @@ from .. import (
     garmin,
     health_import,
     macrofactor,
+    race_forecast,
     send_workouts,
     settings_view,
     threshold_tests,
     weather,
 )
 from .. import setup as first_run
+from ..course import climb_m
 from ..geocoding import Geocoder, GeocodingError
+from ..gpx import MAX_BYTES as MAX_GPX_BYTES
 from ..jobs import AlreadyRunning, JobRunner, UnknownJob
 from ..plan import (
     MAX_WEEKS,
@@ -36,6 +39,7 @@ from ..races import (
     SPLIT_LABELS,
     all_types,
     format_goal,
+    format_km,
     goal_emphasis,
     race_type,
 )
@@ -57,6 +61,8 @@ from ..settings import (
     PLACE_USE_LABELS,
     ActivityIntensity,
     Facility,
+    RaceCourse,
+    Settings,
     format_clock,
 )
 from ..sync_status import job_rows
@@ -75,7 +81,7 @@ from .settings_form import (
 from .site import Site
 from .starting_view import new_season_text, starting_hint
 from .thresholds_form import history_update, test_results_view, threshold_fields, thresholds_note
-from .units import weather_display, weather_labels
+from .units import course_measures, weather_display, weather_labels
 from .words import error_message, phase_rows, short_error
 
 # The buttons inside a Settings row that opens, and the row to come back to with it open.
@@ -109,6 +115,30 @@ MONTHS = [
     "November",
     "December",
 ]
+
+
+def course_view(settings: Settings) -> dict:
+    """Course and weather as Settings → Race shows it: each field's value and unit, and the GPX file a leg's climbing
+    came from."""
+    c, measures = settings.course or RaceCourse(), course_measures(settings)
+    km = {leg.sport: leg.km for leg in race_type(settings).legs}
+    values = {
+        "bike_climb": climb_m(c.bike, km["bike"]) if c.bike else None,
+        "run_climb": climb_m(c.run, km["run"]) if c.run else None,
+        "temperature": c.temperature_c,
+        "humidity": c.humidity_percent,
+        "wind": c.wind_kmh,
+    }
+    return {
+        "place": c.place.name if c.place else "",
+        "files": {
+            sport: format_km(leg.file_km, settings.miles)
+            for sport, leg in (("bike", c.bike), ("run", c.run))
+            if leg and leg.file_km
+        },
+        "forecast_days": race_forecast.DAYS,
+        **{k: {"value": measures[k].show(v), "unit": measures[k].unit} for k, v in values.items()},
+    }
 
 
 def _back_in_settings(request: Request, default: str) -> str:
@@ -289,6 +319,7 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
         deleted: bool = False,
         posted=None,
         problem: form_refill.Problem | None = None,
+        status: int = 200,
     ):
         """One Settings page with its section of the settings form. With `posted` (a rejected save), the page shows
         what was posted, nothing saved, with the error next to its field (`form_refill`)."""
@@ -312,6 +343,7 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
                 "phases": phase_rows(weeks, site.today()),
                 "limits": (MIN_WEEKS, MAX_WEEKS),
                 "format_goal": format_goal,
+                "course": course_view(settings),
                 "saved": saved is not None,
                 "new_season": saved if request.query_params.get("season") == "new" else None,
                 "replanned": request.query_params.get("replanned") != "0",
@@ -350,6 +382,7 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
                 "zones": zones(settings),
                 "deleted": deleted,
             },
+            status_code=status,
         )
         if posted is None:
             return response
@@ -467,6 +500,10 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
 
     @app.post("/settings")
     async def save_settings(request: Request, background: BackgroundTasks):
+        length = request.headers.get("content-length") or ""
+        if length.isdigit() and int(length) > 2 * MAX_GPX_BYTES + 1024 * 1024:  # both GPX files at their largest
+            too_large = f"The files are too large (over {MAX_GPX_BYTES // 1024**2} MB each)."
+            return render_settings(request, settings_view.PAGES["race"], error=too_large, status=413)
         form = await request.form()
         current = site.store.settings()
         # Each page posts its own section; the rest of the settings stay as they are. A form naming no page (the
