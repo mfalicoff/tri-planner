@@ -23,6 +23,7 @@ from . import (
     race_forecast,
     send_workouts,
     weather,
+    workout_stats,
 )
 from . import garmin_connect as garmin_connect_send
 from . import setup as first_run
@@ -43,7 +44,7 @@ from .settings import (
     format_clock,
 )
 from .store import Store
-from .web import season_routes, settings_routes, site, today_routes, week_routes
+from .web import activity_routes, season_routes, settings_routes, site, today_routes, week_routes
 from .web.units import leg_shown
 from .web.words import days_name
 
@@ -122,6 +123,7 @@ def create_app(
     # The key-expiring banner, on every page with the main navigation.
     templates.env.globals["garmin_expiry"] = lambda: garmin.show_expiry_banner(store, today())
     templates.env.globals["main_tabs"] = main_tabs
+    templates.env.globals["activity_href"] = workout_stats.activity_href
     templates.env.globals["duration"] = today_page.duration
     # Same windows on (the day editor): "Wed to Fri", and the banner's "Thursday's and Friday's".
     templates.env.globals["days_name"] = days_name
@@ -148,6 +150,7 @@ def create_app(
     pages = site.Site(store, runner, templates, today)
     site.install(app)
     today_routes.install(app, pages)
+    activity_routes.install(app, pages)
     season_routes.install(app, pages)
     week_routes.install(app, pages)
     settings_routes.install(app, pages, secret_box, geocode)

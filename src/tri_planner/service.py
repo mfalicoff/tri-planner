@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, tzinfo
 
 from . import adaptation
 from .decisions import Decision, from_dict, skip_words
-from .macrofactor import without_duplicates
+from .macrofactor import leg_sets_done, without_duplicates
 from .matching import (
     WeekActuals,
     apply_logs,
@@ -393,6 +393,7 @@ def plan(
         no_hard_days=recover,
         previous=previous,
         afresh=afresh,
+        leg_sets=leg_sets_done(store, week.start - timedelta(days=1), min(today, week.start + timedelta(days=6))),
     )
 
 
@@ -877,6 +878,25 @@ def adapt_after_sync(store: Store, today: date, now: datetime | None = None) -> 
         adapt(store, today, now)
     except Exception:
         log.exception("The rules that adapt the plan failed")
+
+
+def recent_leg_sets(store: Store, today: date) -> dict[date, float]:
+    """The imported leg sets that can still tire a session to come: yesterday's and today's."""
+    return leg_sets_done(store, today - timedelta(days=1), today)
+
+
+def replan_leg_sets(store: Store, was: dict[date, float], today: date, now: datetime | None = None) -> None:
+    """After a strength import: re-plan this week when it changed yesterday's or today's leg sets (``was`` before it),
+    so tired legs are weighed and asked about (`scheduler._tired_legs`). Logs instead of failing the import."""
+    if recent_leg_sets(store, today) == was:
+        return
+    week = week_for(store.settings(), monday_of(today))
+    if week is None or store.schedule(week.start) is None:
+        return
+    try:
+        after_week_edit(store, week, today, now)
+    except Exception:
+        log.exception("Re-planning after a strength import failed")
 
 
 def adapt_after_log(store: Store, today: date, now: datetime | None = None) -> None:

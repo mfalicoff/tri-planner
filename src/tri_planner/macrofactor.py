@@ -11,7 +11,8 @@ MacroFactor's data export is an ``.xlsx`` workbook. The sheets read here:
   strength activity (so planned-against-done matches it to the day's strength session and training load counts
   it) with its sets in ``strength_sets``. The export has no time of day, so a workout starts at local noon.
 - **Muscle Groups - Sets** and **Muscle Groups - Volume**: one row per day, a column per muscle. The leg
-  muscles' sets and volume are stored per day in ``strength_days``, for the scheduler and the load model.
+  muscles' sets and volume are stored per day in ``strength_days``. The scheduler reads the sets
+  (``leg_sets_done``); training load doesn't (docs/training-science.md, "Training load").
   Without these sheets (and for the CSV), leg sets are counted from exercise names.
 
 Warm-up sets are stored but don't count toward working sets, volume or leg sets counted from exercise names.
@@ -636,6 +637,20 @@ def leg_days(store: Store) -> dict[date, LegDay]:
     return dict(sorted(days.items()))
 
 
+def leg_sets_done(store: Store, first: date, last: date) -> dict[date, float]:
+    """The working leg sets of each day from ``first`` to ``last`` with imported strength, 0 when none was for the
+    legs. A day without an import isn't there: nothing is known about it."""
+    if not store.db.execute("select 1 from sqlite_master where name = 'strength_days'").fetchone():
+        return {}  # nothing was ever imported
+    rows = store.db.execute(
+        "select distinct substr(workout_id, 1, 10) from strength_sets where substr(workout_id, 1, 10) between ? and ?",
+        (first.isoformat(), last.isoformat()),
+    )
+    days = {date.fromisoformat(day): 0.0 for (day,) in rows}
+    days.update({d: leg.leg_sets for d, leg in leg_days(store).items() if first <= d <= last})
+    return dict(sorted(days.items()))
+
+
 def without_duplicates(activities: Sequence[Activity], tz: tzinfo) -> list[Activity]:
     """Drop imported workouts on days where another source (a watch) recorded as many strength activities.
 
@@ -697,6 +712,9 @@ def install(app: FastAPI, store: Store, today: Callable[[], date]) -> None:
         length = request.headers.get("content-length")
         if length and length.isdigit() and int(length) > MAX_UPLOAD_BYTES + 64 * 1024:
             return back("macrofactor_error=" + quote("The file is too large (over 50 MB)."))
+        from .service import adapt_after_sync, recent_leg_sets, replan_leg_sets
+
+        legs = recent_leg_sets(store, today())
         form = await request.form()
         file = form.get("file")
         try:
@@ -706,7 +724,6 @@ def install(app: FastAPI, store: Store, today: Callable[[], date]) -> None:
             save(store, export, store.settings().zone(), today=today())
         except ImportRejected as e:
             return back("macrofactor_error=" + quote(str(e)[:200]))
-        from .service import adapt_after_sync
-
         adapt_after_sync(store, today(), request.app.state.jobs.now())
+        replan_leg_sets(store, legs, today(), request.app.state.jobs.now())
         return back("macrofactor=imported")

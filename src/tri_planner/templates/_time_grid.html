@@ -83,14 +83,14 @@
     "duration": duration(e.minutes) if e.minutes else "", "hard": e.intensity and e.intensity.value == "hard", "moderate": e.intensity and e.intensity.value == "moderate",
     "status": {"kind": "done", "minutes": r.minutes} if r.done else none, "note": ("Counts as " ~ COUNTS_AS[e.sport]) if e.sport else none, "ends": true} %}
 <div class="ev s-{{ 'race' if e.kind.value == 'race' else 'other' }} {{ b.tier }}{% if r.done %} is-done{% endif %}" style="{{ style }}"{% if drop and key in movable %} data-move="{{ key }}"{% endif %} data-at="{{ b.at }}">
-<div class="open">{{ lines(b, f, phone) }}</div>
+{% if r.done and r.activities %}<a class="open" href="{{ activity_href(r.activities[0]) }}">{{ lines(b, f, phone) }}</a>{% else %}<div class="open">{{ lines(b, f, phone) }}</div>{% endif %}
 {% if menus and key in movable %}{{ card_more(key, e.label, "more") if phone else card_menu(key, none, e.label) }}{% endif %}
 </div>
 {% elif b.kind == "extra" %}
 {% set u = b.item %}{% set ak = link_key(u.activity) %}{% set name = activity_name(u.activity) %}
 {% set f = {"name": name, "icon": u.activity.sport if u.activity.sport in ("swim", "bike", "run", "strength") else "other", "start": format_clock(u.start), "times": format_clock(u.start), "duration": "Not planned", "status": {"kind": "done", "minutes": u.minutes}, "ends": false} %}
 <div class="ev s-{{ u.activity.sport }} {{ b.tier }} is-done extra" style="{{ style }}" data-at="{{ b.at }}" title="{{ name }}, not planned">
-<div class="open">{{ lines(b, f, phone) }}</div>
+<a class="open" href="{{ activity_href(u.activity) }}">{{ lines(b, f, phone) }}</a>
 {% if menus %}{% if phone %}<a class="more" href="/week/{{ week.start.isoformat() }}?link={{ ak|urlencode }}" data-sheet data-key="a:{{ ak }}" aria-label="Link {{ name }} to a planned session"><i class="i i-more" aria-hidden="true"></i></a>{% else %}{{ card_menu("a:" ~ ak, none, name, false, "/week/" ~ week.start.isoformat() ~ "?link=" ~ ak|urlencode ~ "#link", none, "Link to a planned session…") }}{% endif %}{% endif %}
 </div>
 {% endif %}
