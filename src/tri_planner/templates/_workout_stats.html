@@ -1,0 +1,63 @@
+{# A finished workout's stats (docs/design/screens/workout.html), from `workout_stats.Stats`: on a done session's page and
+   on an activity's own. ``named`` heads the block with the activity's name when a page shows more than one. #}
+{% macro chart(c, label, size) -%}
+<svg class="chart workout-chart {{ size }}" viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ label }}">
+{%- for p in c.panels %}<text class="axis strong" x="0" y="{{ p.title_y }}">{{ p.title }}</text>
+{%- for y, text in p.grid %}<line class="grid" x1="{{ c.left }}" x2="{{ c.right }}" y1="{{ y }}" y2="{{ y }}"/><text class="axis" x="{{ c.left - 6 }}" y="{{ y|float + 4 }}" text-anchor="end">{{ text }}</text>{% endfor %}
+{%- if p.area %}<path class="{{ p.css }} area" d="{{ p.area }}"/>{% endif %}<path class="{{ p.css }}" d="{{ p.path }}"/>{% endfor %}
+{%- for x, text in c.times %}<text class="axis" x="{{ x }}" y="{{ c.times_y }}" text-anchor="{{ 'start' if loop.first else 'middle' }}">{{ text }}</text>{% endfor %}</svg>
+{%- endmacro %}
+
+{% macro tiles(items) -%}
+<div class="stats workout-tiles">{% for t in items %}<div class="stat"><span class="label">{{ t.label }}</span><span class="value num">{{ t.value }}{% if t.unit %} <small>{{ t.unit }}</small>{% endif %}</span>{% if t.note %}<span class="muted small num">{{ t.note }}</span>{% endif %}</div>{% endfor %}</div>
+{%- endmacro %}
+
+{% macro workout_stats(s, n=1, named=false) -%}
+{% set of = " · " ~ s.name if named else "" %}
+{% if s.tiles or s.missing %}
+<section class="card s-{{ s.sport }}" aria-labelledby="stats-{{ n }}">
+  <div class="card-head"><h3 id="stats-{{ n }}">Stats{{ of }}</h3></div>
+  {{ tiles(s.tiles) }}
+  {% if s.missing %}<p class="small muted" style="margin-top: var(--s3)">{{ s.missing }}</p>{% endif %}
+</section>
+{% endif %}
+{% if s.charts %}
+<section class="card s-{{ s.sport }}" aria-labelledby="over-{{ n }}">
+  <div class="card-head"><h3 id="over-{{ n }}">Over the workout{{ of }}</h3></div>
+  {{ chart(s.charts.desktop, s.charts.label, "desktop-only") }}{{ chart(s.charts.phone, s.charts.label, "phone-only") }}
+</section>
+{% endif %}
+{% if s.zones %}
+<section class="card s-{{ s.sport }}" aria-labelledby="zones-{{ n }}">
+  <div class="card-head"><h3 id="zones-{{ n }}">Time in zones{{ of }}</h3><span class="muted small num">{{ s.zone_basis }}</span></div>
+  <ul class="time-rows">{% for z in s.zones %}
+    <li><span><span class="strong">Z{{ z.number }} {{ z.name }}</span> <span class="muted small num">{{ z.range }}</span></span><span class="num"><span class="strong">{{ z.time }}</span> <span class="muted small">{{ z.percent }}%</span></span><span class="time-bar" aria-hidden="true"><span style="width: {{ z.percent }}%"></span></span></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if s.bests %}
+<section class="card s-{{ s.sport }}" aria-labelledby="bests-{{ n }}">
+  <div class="card-head"><h3 id="bests-{{ n }}">Best in this workout{{ of }}</h3></div>
+  {{ tiles(s.bests) }}
+</section>
+{% endif %}
+{% if s.laps %}{% set rests = s.laps|selectattr("rest")|list %}{% set hearts = s.laps|selectattr("hr")|list %}
+<section class="card s-{{ s.sport }}" aria-labelledby="laps-{{ n }}">
+  <div class="card-head"><h3 id="laps-{{ n }}">{{ s.lap_title }}{{ of }}</h3></div>
+  <div class="table-wrap">
+    <table class="table laps">
+      <thead><tr><th class="num">#</th><th class="num">Time</th><th class="num">Distance</th><th class="num">{{ s.lap_pace }}</th>{% if hearts %}<th class="num">bpm</th>{% endif %}{% if rests %}<th class="num">Rest</th>{% endif %}</tr></thead>
+      <tbody>{% for l in s.laps %}
+        <tr><td class="num muted">{{ l.number }}</td><td class="num">{{ l.time }}</td><td class="num">{{ l.distance }}</td><td class="num strong">{{ l.pace }}</td>{% if hearts %}<td class="num">{{ l.hr }}</td>{% endif %}{% if rests %}<td class="num muted">{{ l.rest }}</td>{% endif %}</tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% if s.strength %}
+<section class="card s-strength" aria-labelledby="sets-{{ n }}">
+  <div class="card-head"><h3 id="sets-{{ n }}">Sets{{ of }}</h3></div>
+  <ul class="time-rows set-rows">{% for x in s.strength %}<li><span class="strong">{{ x.exercise }}</span><span class="num small">{{ x.sets }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{%- endmacro %}

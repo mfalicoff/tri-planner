@@ -101,6 +101,17 @@ Training load (`src/tri_planner/load.py`) puts every session on one scale, the t
 | Planned sessions: duration × IF² × 100 with easy 0.65, moderate 0.8, hard 0.9 (42, 64 and 81 per hour); a race at 0.95 up to 1.5 h, 0.88 up to 3 h, 0.8 up to 6 h, then 0.7 | Rules of thumb for projecting, not measurements. | Weak |
 | Fitness = 42-day and fatigue = 7-day exponentially weighted average of daily TSS (each day moves 1/42 and 1/7 of the way); form = fitness − fatigue; both start at zero on the first synced activity. Without any synced activity they count the sessions logged by hand, the plan for every session not logged, and start from the weekly hours the plan starts from (`plan.starting_hours`) at the load per hour of the plan's first week, as if trained steadily before it, instead of from zero: from zero, a plan's first weeks project form far under −30 that the athlete never had | The fitness–fatigue model [8]; the 42 and 7 days are the common convention (the original model fitted constants per athlete). Today counts what was done, or what is planned if nothing is done yet. Race-day form is the form going into race day. | Moderate for the model; constants are convention |
 
+## Workout stats
+
+A finished workout's stats (`src/tri_planner/workout_stats.py`) describe what was done. They change nothing in the plan. They come from the FIT file with pauses left out.
+
+| Stat | How it is worked out | Evidence |
+| --- | --- | --- |
+| Time in zones | Seconds in each of the athlete's own zones ([Zones and tests](#zones-and-tests)): by power or pace when that threshold is set, else by heart rate. A swim is counted by each lap's pace, without the rests | As the zones |
+| Efficiency | Normalised power, or metres a minute, for each heartbeat a minute. Only comparable between similar workouts: heat, hills and tiredness change it | Convention: descriptive |
+| Heart rate drift | How much less power or speed each heartbeat gave in the second half than in the first. Shown only for at least 20 minutes of steady effort (its minutes vary by no more than 10% of their average, as a standard deviation), because intervals and hills make it meaningless | Convention; the 20 minutes and 10% are the app's |
+| Best efforts | The best average power, or the fastest distance, within this one workout. Not a threshold test | Descriptive |
+
 ## Zones and tests
 
 Zones (`src/tri_planner/zones.py`) and the tests that set them. Five zones per sport, shown in Settings.

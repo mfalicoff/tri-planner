@@ -3,9 +3,10 @@
 {% extends "base.html" %}
 {% import "_session_parts.html" as parts with context %}
 {% import "_log_form.html" as logging with context %}
+{% from "_workout_stats.html" import workout_stats %}
 {% set tab = "week" %}
 {% set c = card %}
-{% block styles %}<link rel="stylesheet" href="/static/today.css"><script src="/static/log.js" defer></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/today.css">{% if stats %}<link rel="stylesheet" href="/static/workout.css">{% endif %}<script src="/static/log.js" defer></script>{% endblock %}
 {% block title %}{{ c.name }} · Tri Planner{% endblock %}
 
 {% macro workout_card() -%}
@@ -139,6 +140,7 @@
       </div>
     </section>
     {% endif %}
+    {% for s in stats %}{{ workout_stats(s, loop.index, stats|length > 1) }}{% endfor %}
     {% if commute %}
     <section class="card s-{{ c.sport }}" aria-labelledby="parts-h">
       <div class="card-head"><h3 id="parts-h">The parts</h3><span class="muted small num">{{ commute.head }}</span></div>
