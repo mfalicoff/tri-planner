@@ -12,17 +12,21 @@ from ..plan import (
     last_test_week,
 )
 from ..settings import (
+    RECORDED_THRESHOLDS,
+    THRESHOLDS,
     FieldError,
     Settings,
-    current_record,
-    threshold_records,
+    threshold_update,
 )
 from ..zones import format_pace, parse_pace, run_pace_shown, run_pace_stored, run_pace_unit, swim_pace_text
 from .words import join_words
 
-THRESHOLD_FIELDS = ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m")
-# The thresholds the race estimate reads, kept in `Settings.threshold_history`.
-RECORDED_FIELDS = ("ftp_w", "run_threshold_s_per_km", "swim_css_s_per_100m")
+NAMES = {
+    "ftp_w": "FTP",
+    "run_threshold_s_per_km": "run threshold",
+    "swim_css_s_per_100m": "CSS",
+    "threshold_hr": "threshold heart rate",
+}
 
 
 def threshold_fields(settings: Settings) -> dict[str, str]:
@@ -45,7 +49,8 @@ def threshold_fields(settings: Settings) -> dict[str, str]:
 
 
 def thresholds_from_form(current: Settings, form, today: date) -> dict:
-    """The Thresholds section. A form without it keeps the current thresholds; a changed threshold dates them today.
+    """The Thresholds section. A form without it keeps the current thresholds; a changed threshold is dated today,
+    and only that one.
 
     A pace left as it was shown keeps its exact stored value (the run pace may be shown in miles, the CSS per 100 yd).
     """
@@ -85,9 +90,7 @@ def thresholds_from_form(current: Settings, form, today: date) -> dict:
         "run_threshold_s_per_km": run,
         "swim_css_s_per_100m": swim_test_css(current, form) or css,
     }
-    if any(values[k] != getattr(current, k) for k in THRESHOLD_FIELDS):
-        values["thresholds_updated"] = today
-    return values | history_update(current, values, today)
+    return values | threshold_update(current, values, today)
 
 
 def swim_test_css(current: Settings, form) -> int | None:
@@ -113,15 +116,6 @@ def swim_test_css(current: Settings, form) -> int | None:
     return css
 
 
-def history_update(current: Settings, values: dict, today: date) -> dict:
-    """The threshold history with today's swim, bike and run thresholds, when `values` changes any of them."""
-    if all(values.get(k, getattr(current, k)) == getattr(current, k) for k in RECORDED_FIELDS):
-        return {}
-    record = current_record(current.model_copy(update={k: values[k] for k in RECORDED_FIELDS if k in values}), today)
-    kept = [r for r in threshold_records(current) if r.day != today]
-    return {"threshold_history": kept + ([record] if record is not None else [])}
-
-
 def test_results_view(settings: Settings, results: threshold_tests.ThresholdResults | None) -> dict | None:
     """The test results Settings offers to use: the week and the results in words ("FTP 252 W and run threshold
     4:41 /km"); None when there are none, or none that differ from the thresholds."""
@@ -136,19 +130,30 @@ def test_results_view(settings: Settings, results: threshold_tests.ThresholdResu
     return {"week": results.week.number, "words": join_words(words)} if results and words else None
 
 
+def _test_week_of(weeks: list[Week], day: date) -> Week | None:
+    """The test week a day is in, if it is in one."""
+    week = last_test_week(weeks, day)
+    return week if week is not None and day < week.start + timedelta(days=7) else None
+
+
 def thresholds_test(settings: Settings, weeks: list[Week]) -> Week | None:
-    """The test week the thresholds were last set in, if they were set in one."""
-    updated = settings.thresholds_updated
-    if updated is None:
-        return None
-    week = last_test_week(weeks, updated)
-    return week if week is not None and updated < week.start + timedelta(days=7) else None
+    """The test week the last swim, bike or run threshold to change was set in, if it was set in one."""
+    days = [day for k in RECORDED_THRESHOLDS if getattr(settings, k) and (day := settings.threshold_dates.get(k))]
+    return _test_week_of(weeks, max(days)) if days else None
 
 
 def thresholds_note(settings: Settings, weeks: list[Week]) -> str:
-    """Where the thresholds came from: "From week 11's tests", or the day they were set outside a test week."""
-    updated = settings.thresholds_updated
-    if updated is None or not any(getattr(settings, k) for k in THRESHOLD_FIELDS):
-        return ""
-    week = thresholds_test(settings, weeks)
-    return f"From week {week.number}'s tests" if week else f"Set {updated:%b} {updated.day}"
+    """Where the thresholds came from: "From week 11's tests", or the day they were set outside a test week. When they
+    don't all come from the same place, each is named: "FTP and run threshold from week 11's tests; CSS set Feb 3"."""
+    named: dict[str, list[str]] = {}
+    shown = [k for k in THRESHOLDS if getattr(settings, k)]
+    for k in shown:
+        if (day := settings.threshold_dates.get(k)) is not None:
+            week = _test_week_of(weeks, day)
+            source = f"from week {week.number}'s tests" if week else f"set {day:%b} {day.day}"
+            named.setdefault(source, []).append(NAMES[k])
+    if any(len(names) == len(shown) for names in named.values()):
+        note = next(iter(named))
+    else:
+        note = "; ".join(f"{join_words(names)} {source}" for source, names in named.items())
+    return note[:1].upper() + note[1:]
