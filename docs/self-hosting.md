@@ -10,6 +10,7 @@ planner.
 - [Run it](#run-it)
 - [The server secret: `TRI_PLANNER_SECRET_KEY`](#the-server-secret-tri_planner_secret_key)
 - [First run and signing in](#first-run-and-signing-in)
+- [Signing in with your identity provider (OpenID Connect)](#signing-in-with-your-identity-provider-openid-connect)
 - [Reaching it from your phone](#reaching-it-from-your-phone)
 - [Garmin](#garmin)
 - [Workouts on the watch: intervals.icu or FIT files](#workouts-on-the-watch-intervalsicu-or-fit-files)
@@ -132,6 +133,81 @@ If an identity proxy (Authelia, Authentik, oauth2-proxy and the like) already si
 `TRI_PLANNER_TRUSTED_USER_HEADER` to the header it sets, for example `Remote-User`. Any request with that header is
 signed in, so use it only when the app can be reached through that proxy alone and the proxy strips the header
 from incoming requests.
+
+The app can also sign you in with such a provider itself, without a proxy in front: see the next section.
+
+## Signing in with your identity provider (OpenID Connect)
+
+Optional, and off until you set it up on the server. The sign-in page then has a **Sign in with …** button next to the
+password, for a provider you run (Authelia, Authentik, Keycloak, Pocket ID) or Google.
+
+**One instance is still one athlete's plan.** Everyone on the list opens the same plan, with the same health data and the
+same settings, and can change all of it. List only yourself, and people you would give the password to.
+
+You need the app on an `https://` address, and at the provider a client (a "web application", confidential, with a
+secret) whose redirect address, often called callback URL, is exactly:
+
+```text
+https://tri.example.com/sign-in/sso/callback
+```
+
+Then set, in the container's environment:
+
+```yaml
+    environment:
+      TRI_PLANNER_PUBLIC_URL: https://tri.example.com
+      TRI_PLANNER_OIDC_ISSUER: https://id.example.com
+      TRI_PLANNER_OIDC_CLIENT_ID: the-client-id
+      TRI_PLANNER_OIDC_CLIENT_SECRET_FILE: /run/secrets/tri-planner/oidc.secret
+      TRI_PLANNER_OIDC_NAME: Pocket ID
+      TRI_PLANNER_OIDC_ALLOWED_SUBJECTS: 5f0c1b9e-0000-0000-0000-000000000000
+```
+
+The secret file sits next to `secret.key`, readable by uid 10001 as in [Run it](#run-it). Restart the app after a change.
+
+**Who gets in** is the list, not whoever has an account at the provider. An empty list lets nobody in: the button stays
+away, and the sign-in page and the log say why.
+
+- `TRI_PLANNER_OIDC_ALLOWED_SUBJECTS`: the provider's IDs for people (the `sub` claim), separated by commas. The better
+  choice: an ID never changes and is never given to someone else. When someone who isn't listed signs in, the page that
+  refuses them shows them their own ID (never anyone else's), to copy here.
+- `TRI_PLANNER_OIDC_ALLOWED_EMAILS`: email addresses, separated by commas. One counts only when the provider puts it in
+  the ID token and says there that it is verified (`email_verified`). Some, such as Authelia, leave it out by default:
+  list the ID instead.
+
+**Pocket ID**, as an example of one you run: choose **Add client**, enter the address above under **Callback URLs**, and
+create a client secret. The issuer is Pocket ID's own address, such as `https://id.example.com`.
+
+**Google**: in the Google Cloud Console, create an OAuth client of type "Web application" with the redirect address above
+as an authorized redirect URI. Google takes only `https://` addresses there, and no bare IP address.
+
+```yaml
+      TRI_PLANNER_OIDC_ISSUER: https://accounts.google.com
+      TRI_PLANNER_OIDC_NAME: Google
+      TRI_PLANNER_OIDC_ALLOWED_EMAILS: you@example.com
+```
+
+Anyone can have a Google account, so the list is all that keeps strangers out. Google itself advises against telling people
+apart by email address: once you know your ID, list it instead of the address.
+
+For another provider, the issuer is the `issuer` value at `<issuer>/.well-known/openid-configuration`, to the letter,
+including a slash at the end if it has one. If your provider's certificate comes from your own authority, point
+`REQUESTS_CA_BUNDLE` at a file with that authority's certificate **and** the public ones; the Garmin and intervals.icu
+connections use the same file.
+
+**The password** stays as the way in when the provider is down. To turn it off, set `TRI_PLANNER_PASSWORD_SIGN_IN: "0"`.
+That counts only while the provider is set up properly. `tri-planner set-password` keeps working; to sign in with the
+password again, remove the setting and restart.
+
+**A new instance** with these settings isn't open to whoever finds it first: the setup waits until someone on the list has
+signed in. It still asks for a password at the end, unless password sign-in is off. If the settings are wrong, it stays
+closed too: fix them, or run `tri-planner set-password`.
+
+**Sessions** last 30 days, as with the password. Changing either list, the issuer or the client ID, or turning this off, signs
+out everyone who came in through the provider once the app restarts, and a new password signs everyone out. Disabling an account at
+the provider doesn't end a session here: take it off the list as well. **Sign out** ends the session here, not the one at the provider.
+
+The app keeps nothing from the provider: no name, address, ID or token, in the database or the log.
 
 ## Reaching it from your phone
 
@@ -365,6 +441,7 @@ Everything the server sends out:
 | Open-Meteo forecast, for the race | The race's place's coordinates (4 decimals), the race's date and the weather fields wanted | Every 3 hours in the last 7 days before the race, once the race has a place |
 | Garmin | Your Personal API key, to read your own data | Every hour, once a key is saved |
 | Garmin Connect (unofficial API) | Your Garmin email, password and verification code; then a session's workout | When you sign in under Settings; when you press Send to Garmin Connect |
+| Your identity provider | The client's ID and secret, and the code from your sign-in | When someone signs in with it, only if you set one up |
 | intervals.icu | Your API key and the next 7 days' planned workouts | Daily at 6:00 and after re-plans, with intervals.icu chosen |
 
 Only the coordinates the geocoder returned for the town go to the forecast, never anything more precise, and
@@ -440,6 +517,14 @@ an older version isn't supported: to go back, restore the backup made before upg
 | `TRI_PLANNER_SESSION_KEY_FILE` | `session.key` next to the database | The key that signs session cookies (at least 32 bytes) |
 | `TRI_PLANNER_TRUSTED_USER_HEADER` | none | The header an identity proxy sets to the signed-in user |
 | `TRI_PLANNER_TRUSTED_PROXIES` | none | Reverse proxies (addresses or networks, comma-separated) whose `X-Forwarded-For` the calendar link's private-networks check reads |
+| `TRI_PLANNER_PUBLIC_URL` | none | The app's own `https://` address, for signing in with an identity provider |
+| `TRI_PLANNER_OIDC_ISSUER` | none | The identity provider's issuer address ([OpenID Connect](#signing-in-with-your-identity-provider-openid-connect)) |
+| `TRI_PLANNER_OIDC_CLIENT_ID` | none | The app's client ID at the provider |
+| `TRI_PLANNER_OIDC_CLIENT_SECRET`, `TRI_PLANNER_OIDC_CLIENT_SECRET_FILE` | none | The client's secret, or a file that holds it |
+| `TRI_PLANNER_OIDC_ALLOWED_SUBJECTS` | none | Who may sign in, by the provider's ID, separated by commas |
+| `TRI_PLANNER_OIDC_ALLOWED_EMAILS` | none | Who may sign in, by verified email address, separated by commas |
+| `TRI_PLANNER_OIDC_NAME` | the issuer's host name | The provider's name on the sign-in button |
+| `TRI_PLANNER_PASSWORD_SIGN_IN` | `1` | `0` turns password sign-in off, while an identity provider is set up |
 | `TRI_PLANNER_JOBS` | `1` | `0` turns background jobs (syncs, forecast, re-plan, sending) off |
 
 Everything about the athlete (race, hours, routine and commute, facilities, other activities, thresholds, units, location,
@@ -465,6 +550,10 @@ not over yet, so their details appear or go.
 | "Garmin refused the key (401)" | The Garmin key expired, was revoked or replaced, or isn't registered and active in Garmin's developer portal yet | Check the key in the developer portal, or create a new one in Garmin Connect and paste it |
 | "intervals.icu refused the API key. Check it in Settings." | Wrong or revoked intervals.icu key | Copy it again from intervals.icu |
 | "Garmin no longer accepts the saved sign-in. Sign in again in Settings." | The Garmin Connect sign-in ran out, or you changed your Garmin password | Sign in again under Settings, Connections, Workouts on the watch |
+| "Single sign-on is off: …" on the sign-in page | A setting for the identity provider is missing or wrong, or nobody is listed | Set what the message names, then restart |
+| "That … account isn't on this instance's list" | The provider's ID isn't listed, or the email address isn't, or isn't verified there | Add the ID the page shows to `TRI_PLANNER_OIDC_ALLOWED_SUBJECTS` |
+| "… can't be reached right now" when signing in with a provider | It is down, or its answer can't be used | The log has the reason: `SSLError` is a certificate the server doesn't trust; "the provider's own issuer differs" means `TRI_PLANNER_OIDC_ISSUER` isn't exactly what the provider calls itself |
+| "…'s answer couldn't be checked" | The log has the reason | `invalid_client` is a wrong client ID or secret; `ExpiredTokenError` a wrong clock on one of the two servers |
 | Health Auto Export gets `401` | Wrong token, or the `Bearer ` prefix is missing | Check the header, or create a new token |
 | Pages fail with an error after a restore | The restored file belongs to another user | Restore through the backup API as above |
 | `docker compose exec` fails under Podman with an OCI permission error | A Podman and Compose quirk on some hosts | `podman exec <container> ...` runs the same command (`docker compose ps` shows the name) |
