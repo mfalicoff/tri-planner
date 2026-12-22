@@ -16,7 +16,7 @@
       {% if c.left_out %}<p class="small muted">{{ c.left_out }}</p>{% endif %}
       <p class="small">Its events are: <strong>{{ c.words }}</strong>{% for r in c.rules %}{% if r.contains %}<br>“{{ r.contains }}” in the name: {{ r.words }}{% endif %}{% endfor %}</p>
       <details class="act-edit"{% if c.open %} open{% endif %}>
-        <summary><span class="btn btn-sm"><i class="i i-edit" aria-hidden="true"></i>Change what its events mean</span></summary>
+        <summary><span class="btn btn-sm"><i class="i i-edit" aria-hidden="true"></i>Change<span class="sr-only"> what the events of {{ c.name }} mean</span></span></summary>
         <form method="post" action="/settings/calendars/{{ c.id }}" class="act-fields">
           {% if c.problem %}<span class="error" role="alert"><i class="i i-alert" aria-hidden="true"></i>Not saved: {{ c.problem }}</span>{% endif %}
           <label class="cal-name">Name <input name="cal_name" value="{{ c.name }}" maxlength="60" required></label>
