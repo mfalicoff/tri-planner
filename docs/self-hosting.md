@@ -325,6 +325,13 @@ Lifts from another app can be uploaded as a CSV with a header row: `date` (YYYY-
 optionally `sets`, `reps`, `weight (kg)` or `weight (lb)`, `workout` and `duration` (minutes). Without a duration a
 workout counts 3 minutes a set.
 
+## How a session felt
+
+On a done session's page, or on the page of an activity that wasn't planned, you can add an effort out of 10 and a
+note of up to 280 characters. They are kept with the activity (the `activity_feels` table) or with a session logged by
+hand (`session_logs`), are in the export, and an activity's are deleted with the synced data. Notes are never logged,
+sent to another service or put in the calendar.
+
 ## Weather, and what leaves the server
 
 The weather forecast comes from [Open-Meteo](https://open-meteo.com/), with no key and no account. It moves

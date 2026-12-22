@@ -94,6 +94,19 @@ create index if not exists activity_links_session on activity_links (monday, ses
 create trigger if not exists activity_links_gone after delete on activities begin
     delete from activity_links where source = old.source and source_id = old.source_id;
 end;
+-- How a synced activity felt: the athlete's effort out of 10 and a short note (`feel.py`). Kept by activity, so it
+-- stays through syncs and re-plans, moves with the activity when it is linked to another session, and goes with it.
+create table if not exists activity_feels (
+    source text not null,
+    source_id text not null,
+    effort integer,
+    note text,
+    saved_at text not null,
+    primary key (source, source_id)
+);
+create trigger if not exists activity_feels_gone after delete on activities begin
+    delete from activity_feels where source = old.source and source_id = old.source_id;
+end;
 -- The weather of the hours each outdoor activity was done in (`session_weather.py`): kept once, gone with its activity.
 create table if not exists activity_weather (
     source text not null,
@@ -152,6 +165,7 @@ MIGRATIONS = [
     ("health_days", "sleep_rem_seconds", "integer"),
     ("health_days", "sleep_awake_seconds", "integer"),
     ("activities", "utc_offset_min", "integer"),
+    ("session_logs", "note", "text"),
 ]
 
 HEALTH_FIELDS = (
@@ -209,8 +223,9 @@ class SavedSecret:
 
 @dataclass(frozen=True)
 class SessionLog:
-    """A planned session the athlete logged by hand: done (its minutes and an effort out of 10) or skipped. ``start`` is
-    the session's planned start, with its time zone; ``sport`` is the session's (swim, bike, run, brick, strength)."""
+    """A planned session the athlete logged by hand: done (its minutes, an effort out of 10 and an optional short note)
+    or skipped. ``start`` is the session's planned start, with its time zone; ``sport`` is the session's (swim, bike,
+    run, brick, strength)."""
 
     monday: date
     session_id: str
@@ -221,10 +236,22 @@ class SessionLog:
     minutes: int
     effort: int | None
     logged_at: datetime
+    note: str | None = None  # the athlete's private words: never logged, nor sent to an outside service
 
     @property
     def done(self) -> bool:
         return self.status == "done"
+
+
+@dataclass(frozen=True)
+class Feel:
+    """How a done session felt: the athlete's effort out of 10 and a short private note, either of them optional."""
+
+    effort: int | None = None
+    note: str | None = None
+
+    def __bool__(self) -> bool:
+        return self.effort is not None or bool(self.note)
 
 
 @dataclass(frozen=True)
@@ -777,7 +804,7 @@ class Store:
         with self.db:
             self.db.execute(
                 "insert or replace into session_logs (monday, session_id, sport, name, start, status, minutes, effort, "
-                "logged_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "logged_at, note) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     log.monday.isoformat(),
                     log.session_id,
@@ -788,6 +815,7 @@ class Store:
                     log.minutes,
                     log.effort,
                     log.logged_at.isoformat(),
+                    log.note,
                 ),
             )
 
@@ -799,7 +827,9 @@ class Store:
 
     def logs(self, monday: date | None = None) -> list[SessionLog]:
         """Every logged session, or one week's, in start order."""
-        sql = "select monday, session_id, sport, name, start, status, minutes, effort, logged_at from session_logs"
+        sql = (
+            "select monday, session_id, sport, name, start, status, minutes, effort, logged_at, note from session_logs"
+        )
         where, args = (" where monday = ?", (monday.isoformat(),)) if monday else ("", ())
         rows = self.db.execute(sql + where + " order by start", args)
         return [
@@ -813,9 +843,31 @@ class Store:
                 r[6],
                 r[7],
                 datetime.fromisoformat(r[8]),
+                r[9],
             )
             for r in rows
         ]
+
+    # How synced activities felt (`feel.py`)
+
+    def save_feel(self, source: str, source_id: str, feel: Feel, *, now: datetime) -> None:
+        """Save how an activity felt, in place of what was saved. An empty one is kept too: the athlete cleared it, so
+        nothing carried over from a log shows in its place (`feel.feels`)."""
+        with self.db:
+            self.db.execute(
+                "insert or replace into activity_feels (source, source_id, effort, note, saved_at) "
+                "values (?, ?, ?, ?, ?)",
+                (source, source_id, feel.effort, feel.note, now.isoformat()),
+            )
+
+    def feels(self) -> list[tuple[Activity, Feel]]:
+        """Every activity the athlete said how it felt, with what they said, in start order."""
+        rows = self.db.execute(
+            "select a.source, a.source_id, a.sport, a.type_key, a.name, a.start, a.duration_s, a.distance_m, a.avg_hr, "
+            "a.max_hr, a.avg_power, a.max_power, a.calories, a.utc_offset_min, f.effort, f.note from activity_feels f "
+            "join activities a on a.source = f.source and a.source_id = f.source_id order by a.start"
+        )
+        return [(Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:14]), Feel(*r[14:])) for r in rows]
 
     # Activities linked to sessions by hand (`matching.match_week`): an activity is linked to one session at most
 

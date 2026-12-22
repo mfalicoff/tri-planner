@@ -94,7 +94,7 @@ from tri_planner.settings import (
     parse_clock,
     parse_ranges,
 )
-from tri_planner.store import Activity, HealthDay, JobRun, SessionLog, Store
+from tri_planner.store import Activity, Feel, HealthDay, JobRun, SessionLog, Store
 
 TZ = ZoneInfo("America/Toronto")
 PASSWORD = "design-parity-only"  # signs the capture browser in; the instance is thrown away
@@ -207,6 +207,9 @@ SCENARIOS: dict[str, Scenario] = {
     # The same morning with recordings to read (Workout stats): Tuesday's endurance swim as the watch recorded it, and
     # Monday evening's hilly ride, which nothing planned.
     "workout": Scenario(_at(date(2027, 2, 23), 9, 10)),
+    # The design date with how Tuesday's endurance swim felt: an effort well above an easy swim's, and a note (Session
+    # details, felt).
+    "felt": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The design date with the example week: week 13 as the scheduler solves it, not as drawn (see the module's
     # docstring). The designs move to it state by state.
     "example": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
@@ -1718,10 +1721,13 @@ COMMUTE = Commute(
 COMMUTE_VARIANTS = ("commute", "commute-whole", "commute-off")
 
 
+LOG_NOTE = "Hot, and my legs were still tired from Sunday."
+
+
 def _logged(store: Store, s: Settings, variant: str) -> None:
     """No data source, sessions logged by hand (today.html log, session.html log and logged, season.html no-data):
     Monday's technique swim skipped, Monday's strength and this morning's swim done as planned, and in
-    ``logged-run`` the run at 35 of 40 minutes, effort 6. "Not now" on the sources banner."""
+    ``logged-run`` the run at 35 of 40 minutes, effort 6, with a note. "Not now" on the sources banner."""
     from tri_planner import today as today_page
 
     zone = s.zone()
@@ -1729,7 +1735,7 @@ def _logged(store: Store, s: Settings, variant: str) -> None:
     week, _ = week_13()
     placed = {p.session.id: p for p in week.placements}
 
-    def log(sid: str, status: str = "done", minutes: int | None = None, effort: int | None = None, at=None):
+    def log(sid: str, status: str = "done", minutes: int | None = None, effort: int | None = None, at=None, note=None):
         p = placed[sid]
         day = WEEK_13 + timedelta(days=p.day)
         store.save_log(
@@ -1743,6 +1749,7 @@ def _logged(store: Store, s: Settings, variant: str) -> None:
                 0 if status == "skipped" else minutes or p.total_minutes,
                 None if status == "skipped" else effort or PLANNED_EFFORT[p.session.intensity.value],
                 at or logged_at,
+                note,
             )
         )
 
@@ -1750,7 +1757,7 @@ def _logged(store: Store, s: Settings, variant: str) -> None:
     log("strength-1", at=_local(WEEK_13, 19, 0))
     log("swim-2")
     if variant == "logged-run":
-        log("run-3", minutes=35, effort=6, at=_local(WEEK_13 + timedelta(days=1), 8, 2))
+        log("run-3", minutes=35, effort=6, at=_local(WEEK_13 + timedelta(days=1), 8, 2), note=LOG_NOTE)
     store.set_state(today_page.SOURCES_HINT_DISMISSED, (WEEK_13 - timedelta(days=60)).isoformat())
 
 
@@ -1893,6 +1900,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
             store.save_fit_summary(a.source, a.source_id, _swim_laps())
     if variant == "workout":
         _recorded(store)
+    if variant == "felt":
+        store.save_feel("garmin", "w13-swim-2", Feel(5, "Arms heavy from the third repeat. Slept badly."), now=now)
     if variant == "crowded":
         monday = WEEK_13
         store.save_activity(_activity(RUN, "crowded-run", "Springfield Running", monday, time(16, 56), 23))

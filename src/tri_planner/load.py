@@ -8,7 +8,8 @@ two in step.
 
 Thresholds (FTP, run threshold pace, swim CSS, threshold heart rate) come from the athlete's test results in
 Settings. Without them endurance activities are scored from heart rate against Garmin's zones, and anything without
-power, pace or heart rate from duration times a perceived effort. Run pace is grade-adjusted when the FIT file has
+power, pace or heart rate from duration times a perceived effort: the athlete's own out of 10 when they gave one
+(``feel.py``), else an assumed one. Run pace is grade-adjusted when the FIT file has
 altitude, so a hilly run scores what it cost.
 
 A session the athlete logged by hand is scored from its minutes and their effort out of 10 (``logged_tss``). Without
@@ -25,11 +26,13 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta, tzinfo
+from enum import StrEnum
 from statistics import median
 
 import fitdecode
 
 from .course import FLAT_COST, running_cost
+from .feel import NO_FEEL, feels
 from .macrofactor import without_duplicates
 from .matching import kept_logs, log_day
 from .plan import Intensity, Week, starting_hours
@@ -48,6 +51,8 @@ INTENSITY_FACTOR = {"easy": 0.65, "moderate": 0.8, "hard": 0.9}
 # A session logged by hand: its effort out of 10 (session RPE) as an intensity factor, 0.5 + 0.05 × effort, so 3, 6
 # and 8 give the easy, moderate and hard factors above. "Done as planned" logs the plan's effort for the session.
 PLANNED_EFFORT = {"easy": 3, "moderate": 6, "hard": 8}
+# An effort this many points over the plan's is well above what the session is for (docs/training-science.md).
+EFFORT_ABOVE = 2
 
 # A race is held at a lower fraction of threshold the longer it lasts: (up to this many minutes, IF).
 RACE_FACTOR = ((90, 0.95), (180, 0.88), (360, 0.8), (math.inf, 0.7))
@@ -197,6 +202,23 @@ def effort_tss(seconds: float, intensity: str) -> float:
 def effort_factor(effort: int) -> float:
     """The intensity factor of a logged effort, 1 (very easy) to 10 (all out)."""
     return 0.5 + 0.05 * effort
+
+
+class EffortFelt(StrEnum):
+    NORMAL = "normal"
+    ABOVE = "above"
+    UNKNOWN = "unknown"
+
+
+def effort_felt(effort: int | None, intensity: Intensity | str | None, all_out: bool = False) -> EffortFelt:
+    """Whether a done session's effort was normal for what the session was for, or well above it. Unknown without an
+    effort or an ``intensity`` (a workout that wasn't planned). An ``all_out`` session (a threshold test) is meant to
+    be as hard as it can be, so no effort is above it."""
+    if effort is None or intensity is None:
+        return EffortFelt.UNKNOWN
+    if not all_out and effort >= PLANNED_EFFORT[str(intensity)] + EFFORT_ABOVE:
+        return EffortFelt.ABOVE
+    return EffortFelt.NORMAL
 
 
 def logged_tss(log: SessionLog) -> float:
@@ -386,16 +408,19 @@ def activity_stress(
     thresholds: Thresholds,
     fit: FitSummary | None = None,
     effort: str = "moderate",
+    rated: int | None = None,
 ) -> Stress:
     """Score one activity with the best data it has.
 
     Rides use power when there is an FTP and power data; runs and swims use pace when their threshold is known;
     then heart rate against threshold and resting heart rate. Strength and other activities, and anything left,
-    use duration times ``effort`` (easy, moderate or hard).
+    use duration times effort: the athlete's own out of 10 (``rated``), else the assumed ``effort`` (easy, moderate
+    or hard).
     """
     seconds = activity.duration_s
+    by_effort = Stress(tss(seconds, effort_factor(rated)) if rated else effort_tss(seconds, effort), "effort")
     if activity.sport in ("strength", "other"):
-        return Stress(effort_tss(seconds, effort), "effort")
+        return by_effort
     th = thresholds
     distance = (fit.distance_m if fit else None) or activity.distance_m
     moving = (fit.moving_s if fit else None) or seconds
@@ -413,7 +438,7 @@ def activity_stress(
         return Stress(swim_tss(seconds, speed, th.swim_css_s_per_100m), "pace")
     if activity.avg_hr and th.threshold_hr and th.resting_hr and th.threshold_hr > th.resting_hr:
         return Stress(heart_rate_tss(seconds, activity.avg_hr, th.threshold_hr, th.resting_hr), "heart rate")
-    return Stress(effort_tss(seconds, effort), "effort")
+    return by_effort
 
 
 def activity_effort(activity: Activity, settings: Settings) -> str:
@@ -521,13 +546,15 @@ def actual_by_day(
     ranged = first is not None and last is not None
     activities = without_duplicates(store.activities_done(first, last, tz) if ranged else store.activities(), tz)
     fits = fit_summaries(store, (a for a in activities if a.sport in ("bike", "run", "swim")))
+    logs, links = store.logs(), store.links()
+    felt = feels(store, activities, tz, logs, links)
     for a in activities:
         fit = fits.get(_key(a))
         th = thresholds_for(a.sport, zones, resting, settings)
-        stress = activity_stress(a, th, fit, activity_effort(a, settings))
+        stress = activity_stress(a, th, fit, activity_effort(a, settings), felt.get(_key(a), NO_FEEL).effort)
         days[a.local_start(tz).date()] += stress.tss
         methods[stress.method] += 1
-    for log in kept_logs(store.logs(), activities, tz, store.schedules(), store.linked_sessions()):
+    for log in kept_logs(logs, activities, tz, store.schedules(), set(links.values())):
         if log.done and (not ranged or first <= log_day(log, tz) <= last):
             days[log_day(log, tz)] += logged_tss(log)
             methods["effort"] += 1

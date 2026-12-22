@@ -323,6 +323,7 @@ STATES = [
     State("week", "linked", "example-linked", W13),
     State("session", "upcoming", "base", "/session/2027-02-22/bike-2?from=week"),
     State("session", "done", "base", "/session/2027-02-22/swim-2?from=today"),
+    State("session", "felt", "felt", "/session/2027-02-22/swim-2?from=today"),
     State("session", "long", "base", "/session/2027-02-22/run-1?from=week"),
     State("session", "watch-failed", "base", "/session/2027-02-22/swim-3?from=week"),
     State("session", "commute", "commute", "/session/2027-02-22/run-3?from=week"),

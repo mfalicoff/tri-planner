@@ -6,11 +6,13 @@ instance of its own."""
 import json
 import re
 from contextlib import contextmanager
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from conftest import ACTION, MONDAY, open_page
 from pages import pressable
+
+from tri_planner.store import Activity
 
 WEEK = date.fromisoformat(MONDAY)
 SOLVE = 120_000  # a save that re-plans, or the setup's Create my plan, solves weeks: slower than a page
@@ -381,6 +383,32 @@ def test_log_a_session_by_hand(target, own_page, fresh, capture):
     assert page.get_by_text("Logged by you at").first.is_visible()
     assert page.get_by_text("41 of").first.is_visible()
     capture(page, "logged")
+
+
+def test_say_how_a_synced_session_felt(target, own_page, fresh, capture):
+    """An effort and a note on a session done with a synced activity, then changed and removed."""
+    page = own_page
+    schedule = fresh.store.schedule(date.fromisoformat(MONDAY))
+    p = next(p for p in schedule.placements if p.day == 0)
+    sport = "bike" if p.session.sport.value == "brick" else p.session.sport.value
+    start = datetime.combine(date.fromisoformat(MONDAY), p.start, UTC)
+    done = Activity("garmin", "felt", sport, "synced", "Synced", start, p.total_minutes * 60.0, utc_offset_min=0)
+    fresh.store.save_activity(done)
+    fresh.store.link(done, date.fromisoformat(MONDAY), p.session.id, now=start)
+    page.goto(f"{fresh.base}/session/{MONDAY}/{p.session.id}")
+    card = page.locator("#feel")
+    card.locator(".effort label.chip", has_text=re.compile(r"^\s*10\s*$")).click()
+    assert card.locator(".hint").first.inner_text().startswith("10 · All out. How hard the whole session felt")
+    card.get_by_label("Note").fill("Slept badly")
+    capture(page, "how it felt form")
+    go(page, card.locator("button", has_text="Save"))
+    assert card.get_by_text("Effort 10 of 10 · All out").is_visible()
+    assert card.get_by_text("Slept badly").is_visible()
+    capture(page, "how it felt")
+    go(page, card.locator("a", has_text="Change"))
+    assert card.get_by_label("Note").input_value() == "Slept badly"
+    go(page, card.locator("button", has_text="Remove"))
+    assert card.get_by_label("Note").input_value() == ""
 
 
 def test_settings_saves_and_shows_an_error_by_its_field(target, own_page, fresh, capture):

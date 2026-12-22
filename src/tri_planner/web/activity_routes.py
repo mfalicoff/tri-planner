@@ -3,21 +3,29 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .. import links, workout_stats
+from ..feel import feel_of
 from ..matching import activity_time, local_day
 from ..service import season_with, week_schedule
+from ..settings import FieldError
 from ..time_grid import clock_text
-from ..today import SOURCE_LABELS, actuals_for, day_label, session_href
+from ..today import SOURCE_LABELS, actuals_for, day_label, feel_view, session_href
+from .feel_form import read_feel, save_feel
 from .site import Site
+
+
+def activity_url(source: str, source_id: str) -> str:
+    return f"/activity/{quote(source, safe='')}/{quote(source_id)}"
 
 
 def install(app: FastAPI, site: Site) -> None:
     @app.get("/activity/{source}/{source_id:path}", response_class=HTMLResponse)
-    def activity_page(request: Request, source: str, source_id: str):
+    def activity_page(request: Request, source: str, source_id: str, feel: bool = False, error: str | None = None):
         if redirect := site.to_setup():
             return redirect
         activity = site.store.activity(source, source_id)
@@ -40,6 +48,9 @@ def install(app: FastAPI, site: Site) -> None:
             for p in schedule.placements:
                 if any(links.activity_key(a) == key for a in actuals.session(p).activities):
                     session = {"href": session_href(monday, p), "name": p.session.name}
+        # Done for a session, how it felt is on the session's page: a brick's ride and run have one effort.
+        page = activity_url(source, source_id)
+        felt = None if session else feel_view(feel_of(site.store, activity, tz), page, f"{page}/feel")
         week_url = f"/week/{monday.isoformat()}"
         return site.templates.TemplateResponse(
             request,
@@ -52,6 +63,9 @@ def install(app: FastAPI, site: Site) -> None:
                 "source": SOURCE_LABELS.get(source, f"From {source.title()}"),
                 "stats": workout_stats.stats(site.store, activity, settings),
                 "session": session,
+                "feel": felt,
+                "feel_open": feel,
+                "error": error,
                 "unplanned": unplanned,
                 "back": {"href": week_url, "label": f"Week {week.number}"}
                 if week is not None
@@ -59,3 +73,17 @@ def install(app: FastAPI, site: Site) -> None:
                 "link": f"{week_url}?link={links.activity_key(activity)}#link" if unplanned else None,
             },
         )
+
+    @app.post("/activity/{source}/{source_id:path}/feel")
+    async def activity_felt(request: Request, source: str, source_id: str):
+        """How it felt: the effort and note of an activity on a page of its own."""
+        activity = site.store.activity(source, source_id)
+        if activity is None:
+            raise HTTPException(404, "That activity isn't here: it may have been deleted.")
+        page = activity_url(source, source_id)
+        try:
+            feel = read_feel(await request.form())
+        except FieldError as e:
+            return RedirectResponse(f"{page}?feel=1&error={e.field}#feel", status_code=303)
+        save_feel(site, [activity], feel)
+        return RedirectResponse(f"{page}#feel", status_code=303)

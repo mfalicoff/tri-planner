@@ -158,7 +158,7 @@ def _overlap(a: Activity, b: Activity) -> float:
     return (min(_end(a), _end(b)) - max(a.start, b.start)).total_seconds()
 
 
-def _same_training(a: Activity, b: Activity) -> bool:
+def same_training(a: Activity, b: Activity) -> bool:
     if _kind(a) != _kind(b):
         return False
     shorter = min(a.duration_s, b.duration_s)
@@ -201,7 +201,7 @@ def distinct(activities: Sequence[Activity]) -> list[Activity]:
     legs = [a for a in activities if not (is_multisport(a) and _has_legs(a, _near(every, a)))]
     kept: dict[date, list[Activity]] = defaultdict(list)
     for a in sorted(legs, key=_richer, reverse=True):
-        if not any(_same_training(a, k) for k in _near(kept, a)):
+        if not any(same_training(a, k) for k in _near(kept, a)):
             kept[a.start.astimezone(UTC).date()].append(a)
     return sorted((a for day in kept.values() for a in day), key=lambda a: a.start)
 
