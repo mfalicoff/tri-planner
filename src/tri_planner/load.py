@@ -157,6 +157,16 @@ def thresholds_for(
     )
 
 
+def threshold_hr_source(sport: str, zones: dict[str, HeartRateZones], settings: Settings) -> str:
+    """Where the threshold heart rate of `thresholds_for` comes from, in the pages' words; "" without one."""
+    if settings.threshold_hr:
+        return "from Settings"
+    z = next((z for z in (zones.get(sport), zones.get("default")) if z and z.threshold()), None)
+    if z is None:
+        return ""
+    return "from Garmin" if z.threshold_hr else "estimated from your heart rate zones in Garmin"
+
+
 def recent_resting_hr(store: Store, today: date, days: int = 14) -> float | None:
     """The median resting heart rate over the last two weeks, from any source."""
     since = today - timedelta(days=days)

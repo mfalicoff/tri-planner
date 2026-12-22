@@ -18,6 +18,7 @@ import statistics
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from enum import StrEnum
 from functools import lru_cache
 from urllib.parse import quote
 
@@ -28,12 +29,13 @@ from .feel import feel_of
 from .settings import DistanceUnit, Settings
 from .store import Activity, Store
 from .zones import (
-    HEART_RATE_BOUNDS,
     KM_PER_MILE,
     POWER_BOUNDS,
     RUN_PACE_BOUNDS,
     ZONE_NAMES,
     format_pace,
+    heart_rate_bounds,
+    heart_rate_ranges,
     run_pace_shown,
     run_pace_unit,
     swim_bounds,
@@ -56,6 +58,8 @@ COOL_DOWN_S = 5 * 60
 # Elevation gain counts a climb once it is this high, so the sensor's noise adds nothing.
 CLIMB_M = 3.0
 PACE_SMOOTHING_S = 15
+# Time in heart rate zones says how much of the workout it covers when it is under this share.
+NEARLY_ALL = 0.95
 POWER_BESTS = ((5, "5 s"), (60, "1 min"), (300, "5 min"), (1200, "20 min"))
 RUN_BESTS = ((1000.0, "1 km"), (KM_PER_MILE * 1000, "1 mile"), (5000.0, "5 km"), (10000.0, "10 km"))
 CHART_POINTS = 240
@@ -362,6 +366,17 @@ class ZoneRow:
 
 
 @dataclass(frozen=True)
+class ZoneView:
+    """Time in zones by one basis; a workout with two has a switch between them."""
+
+    key: str
+    label: str
+    basis: str
+    rows: list[ZoneRow]
+    notes: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class LapRow:
     number: int
     time: str
@@ -386,8 +401,7 @@ class Stats:
     href: str
     tiles: list[Tile] = field(default_factory=list)
     charts: dict | None = None
-    zone_basis: str = ""
-    zones: list[ZoneRow] = field(default_factory=list)
+    zones: list[ZoneView] = field(default_factory=list)
     lap_title: str = "Laps"
     lap_pace: str = "Pace"
     laps: list[LapRow] = field(default_factory=list)
@@ -449,9 +463,12 @@ def stats(store: Store, activity: Activity, settings: Settings, whole: bool = Tr
     r = read(data) if data else None
     fit = load.fit_summary(store, activity)
     sets = _strength(store, activity, settings)
-    title, basis, zone_rows = "Laps", "", []
+    title, zone_views = "Laps", []
     if r is not None:
-        basis, zone_rows = _zones(store, activity, r, settings)
+        garmin = load.heart_rate_zones(store)
+        threshold_hr = load.thresholds_for(sport, garmin, None, settings).threshold_hr
+        source = load.threshold_hr_source(sport, garmin, settings)
+        zone_views = _zone_views(r, sport, settings, threshold_hr, source)
         title, lap_rows = _laps(r, sport, settings)
     else:
         lap_rows = []
@@ -461,8 +478,7 @@ def stats(store: Store, activity: Activity, settings: Settings, whole: bool = Tr
         href=activity_href(activity),
         tiles=_tiles(store, activity, r, fit, settings, whole),
         charts=_charts(r, sport, settings) if r is not None else None,
-        zone_basis=basis,
-        zones=zone_rows,
+        zones=zone_views,
         lap_title=title,
         lap_pace="Pace" if sport in ("run", "swim") else "Power" if r and _known(r.power) else "Speed",
         laps=lap_rows,
@@ -557,42 +573,100 @@ def _zone(value: float, bounds: Sequence[float], faster_is_lower: bool) -> int:
     return sum(value >= b for b in bounds[:3]) + (value > bounds[3])
 
 
-def _zones(store: Store, a: Activity, r: Recording, settings: Settings) -> tuple[str, list[ZoneRow]]:
-    """The time in each of the athlete's zones, by power or heart rate on a bike and by pace on foot and in the water;
-    nothing without the sport's threshold. As in Settings, with today's thresholds."""
-    seconds = [0.0] * 5
-    if a.sport == "bike" and settings.ftp_w:
-        basis = f"By power, FTP {settings.ftp_w} W"
-        bounds = [round(settings.ftp_w * b) for b in POWER_BOUNDS]
-        for v in _known(r.power):
-            seconds[_zone(round(v), bounds, False)] += 1
-    elif a.sport == "bike" and settings.threshold_hr:
-        basis = f"By heart rate, threshold {settings.threshold_hr} bpm"
-        bounds = [round(settings.threshold_hr * b) for b in HEART_RATE_BOUNDS]
-        for v in _known(r.hr):
-            seconds[_zone(round(v), bounds, False)] += 1
-    elif a.sport == "run" and settings.run_threshold_s_per_km and r.speed:
+class Basis(StrEnum):
+    """What time in zones goes by."""
+
+    POWER = "power"
+    PACE = "pace"
+    HEART_RATE = "heart"
+
+
+@dataclass(frozen=True)
+class ZoneTime:
+    """The seconds in each of the five zones by one basis, and how many the recording had."""
+
+    basis: Basis
+    seconds: tuple[float, ...]
+    of: float
+
+    @property
+    def counted(self) -> float:
+        return sum(self.seconds)
+
+
+def time_in_zones(r: Recording, sport: str, settings: Settings, threshold_hr: float | None) -> list[ZoneTime]:
+    """The time in the athlete's zones by each basis the recording and the thresholds allow, the default first: power or
+    pace, then heart rate for a run or a ride. Pure, for any workout; nothing here is stored."""
+    found: list[ZoneTime] = []
+
+    def add(basis: Basis, values, bounds: Sequence[float], faster_is_lower: bool = False, of: float = r.seconds):
+        """``values``: (a value as shown, the seconds it held)."""
+        seconds = [0.0] * 5
+        for value, held in values:
+            seconds[_zone(round(value), bounds, faster_is_lower)] += held
+        if sum(seconds):
+            found.append(ZoneTime(basis, tuple(seconds), of))
+
+    if sport == "bike" and settings.ftp_w:
+        add(Basis.POWER, ((v, 1) for v in _known(r.power)), [round(settings.ftp_w * b) for b in POWER_BOUNDS])
+    elif sport == "run" and settings.run_threshold_s_per_km and r.speed:
         threshold = run_pace_shown(settings, settings.run_threshold_s_per_km)
-        basis = f"By pace, threshold {format_pace(threshold)} {run_pace_unit(settings)}"
-        bounds = [round(threshold * b) for b in RUN_PACE_BOUNDS]
-        for v in smooth(r.speed, PACE_SMOOTHING_S):
-            if v is not None and v >= MOVING_SPEED:
-                seconds[_zone(round(run_pace_shown(settings, 1000 / v)), bounds, True)] += 1
-    elif a.sport == "swim" and settings.swim_css_s_per_100m:
-        basis = f"By pace of each lap, CSS {swim_pace_text(settings, settings.swim_css_s_per_100m)}"
-        bounds = swim_bounds(settings)
-        for lap in r.laps:
-            if lap.metres and not lap.rest:
-                pace = settings.pool.pace_shown(lap.seconds / lap.metres * 100)
-                seconds[_zone(round(pace), bounds, True)] += lap.seconds
-    total = sum(seconds)
-    shown = zones(settings)
-    if not total or shown is None:
-        return "", []
-    return basis, [
-        ZoneRow(i + 1, ZONE_NAMES[i], getattr(shown[i], a.sport), clock_time(s), round(s / total * 100))
-        for i, s in enumerate(seconds)
+        paces = [
+            (run_pace_shown(settings, 1000 / v), 1)
+            for v in smooth(r.speed, PACE_SMOOTHING_S)
+            if v is not None and v >= MOVING_SPEED
+        ]
+        add(Basis.PACE, paces, [round(threshold * b) for b in RUN_PACE_BOUNDS], True, len(paces))
+    elif sport == "swim" and settings.swim_css_s_per_100m:
+        laps = [lap for lap in r.laps if lap.metres and not lap.rest]
+        paces = [(settings.pool.pace_shown(lap.seconds / lap.metres * 100), lap.seconds) for lap in laps]
+        add(Basis.PACE, paces, swim_bounds(settings), True, sum(lap.seconds for lap in laps))
+    if sport in ("run", "bike") and threshold_hr:
+        add(Basis.HEART_RATE, ((v, 1) for v in _known(r.hr)), heart_rate_bounds(sport, threshold_hr))
+    return found
+
+
+def _zone_views(
+    r: Recording, sport: str, settings: Settings, threshold_hr: float | None, source: str
+) -> list[ZoneView]:
+    """Time in zones as the page shows it, a view for each basis; with today's thresholds, as in Settings."""
+    return [
+        _zone_view(t, sport, settings, threshold_hr, source) for t in time_in_zones(r, sport, settings, threshold_hr)
     ]
+
+
+def _zone_view(t: ZoneTime, sport: str, settings: Settings, threshold_hr: float | None, source: str) -> ZoneView:
+    whole, notes = t.counted, []
+    if t.basis is Basis.HEART_RATE:
+        label, words = "Heart rate", f"By heart rate, threshold {round(threshold_hr)} bpm {source}"
+        ranges = heart_rate_ranges(sport, threshold_hr)
+        note = "Heart rate lags at the start of each effort, so short intervals look easier than they were."
+        if settings.threshold_hr:
+            note += (
+                " Settings has one threshold heart rate for runs and rides; yours may differ a little between the two."
+            )
+        notes.append(note)
+        if t.counted < NEARLY_ALL * t.of:
+            whole = t.of
+            notes.insert(
+                0,
+                f"Heart rate was recorded for {clock_time(t.counted)} of {clock_time(t.of)}. "
+                "The percentages are of the whole workout.",
+            )
+    else:
+        ranges = [getattr(z, sport) for z in zones(settings)]
+        if t.basis is Basis.POWER:
+            label, words = "Power", f"By power, FTP {settings.ftp_w} W"
+        elif sport == "run":
+            threshold = run_pace_shown(settings, settings.run_threshold_s_per_km)
+            label, words = "Pace", f"By pace, threshold {format_pace(threshold)} {run_pace_unit(settings)}"
+        else:
+            css = swim_pace_text(settings, settings.swim_css_s_per_100m)
+            label, words = "Pace", f"By pace of each lap, CSS {css}"
+    rows = [
+        ZoneRow(i + 1, ZONE_NAMES[i], ranges[i], clock_time(s), round(s / whole * 100)) for i, s in enumerate(t.seconds)
+    ]
+    return ZoneView(t.basis.value, label, words, rows, notes)
 
 
 # Laps
