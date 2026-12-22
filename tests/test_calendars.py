@@ -17,8 +17,8 @@ from tri_planner.scheduler import FixedKind, minute_of
 from tri_planner.secret_box import SecretBox
 from tri_planner.service import after_week_edit, reset_week, resettable, solve_week, undo_choice
 from tri_planner.settings import ActivityIntensity, ActivitySport, ActivityTime, BreakKind, OtherActivity, Settings
-from tri_planner.store import Store
-from tri_planner.web import break_view
+from tri_planner.store import Activity, Store
+from tri_planner.web import break_view, review_view
 
 D = datetime
 MONDAY = date(2027, 4, 26)  # a Build week
@@ -534,6 +534,30 @@ def test_without_a_calendar_nothing_is_different(tmp_path):
     assert store.edits(MONDAY).calendar == [] and calendar_sync.replan(store, TODAY, NOW) == 0
     assert store.schedule(MONDAY) == was
     assert not calendar_sync.job(store, lambda: BOX, lambda: TODAY, lambda: NOW, Calendar()).on()
+
+
+# The weekly review
+
+
+def reviewed(tmp_path):
+    """A finished week with a club ride from the calendar, done, and a dinner the athlete hid: its store and review."""
+    store = plan(tmp_path)
+    ride = {"what": "activity", "sport": ActivitySport.BIKE, "intensity": ActivityIntensity.HARD}
+    calendar = Calendar(event("r", at(5, 8), at(5, 9), "Club ride"), event("d", at(3, 17), at(3, 19), "Dinner"))
+    add(store, calendar, BUSY, NameRule(contains="club", **ride))
+    calendar_sync.hide(store, week(store), key(store, "Dinner"), False, TODAY, NOW)
+    store.save_activity(Activity("garmin", "a0", "run", "running", "Run", NOW - timedelta(days=40), 1800))
+    start = at(5, 8).replace(tzinfo=UTC)
+    store.save_activity(Activity("garmin", "a1", "bike", "cycling", "Club ride", start, 3600))
+    schedule, edits = store.schedule(MONDAY), store.edits(MONDAY)
+    actuals = service.actuals_for(store, schedule, NEXT)
+    return store, review_view.review(store, week(store), schedule, actuals, edits, [], NEXT)
+
+
+def test_the_review_says_what_the_calendars_changed(tmp_path):
+    store, r = reviewed(tmp_path)
+    assert [c.what for c in r.changes] == [n.text for n in store.edits(MONDAY).calendar_notes] != []
+    assert not any("Dinner" in c.what for c in r.changes)  # the athlete hid it: not the app's change
 
 
 # Days off ill or injured
