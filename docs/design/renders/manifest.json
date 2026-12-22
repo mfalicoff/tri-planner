@@ -1168,35 +1168,99 @@
   "png": "8b44b91d6aa51dee6ec8d9a116c40f3fdc9ca8a40a548585be92ee03eec8d80c"
  },
  "sign-in/default-desktop-dark.png": {
-  "source": "2ef29761654f4d21c116abe8afe48922eca7dcea63b0d38251fe46752af137f8",
-  "png": "6400441b7708397af64bdf4569ccaa6af1f40e19f09cbda4339cf274939e0e8e"
+  "source": "d80508366336e843e2e19d22c291152e8deb539182ee48db7aa58aeee57570e6",
+  "png": "ccd77a58256fb7ba26185b8de437a3a0980321a74cab23292d4849a06a4ec53f"
  },
  "sign-in/default-desktop-light.png": {
-  "source": "78462ed2831845eb3fedc33a5d7b8e77bd3c16834f0a4a492502cedaa78762ef",
+  "source": "7079046a5ceb59b1575fd83ef01c941efcac00f1e564b433dcfc37abfa7e26bf",
   "png": "e7ce68d00265d253c4ef70c0337c421392426f20c4f7ff2bcf1d65d055929cdd"
  },
  "sign-in/default-phone-dark.png": {
-  "source": "3699a4384760933cf83a0f0ac548f9ba2a885b44bc66e426bf791fd32753155d",
+  "source": "f0222d9c06c7b64f4abc0252356a86bb115c87a999cf9902c92729b5ec671472",
   "png": "80cf4ac6b06e72ee435ceefbe2ecea7478533fdba48b36a5450a5d44307a01cc"
  },
  "sign-in/default-phone-light.png": {
-  "source": "2fa8a1e44f51123328cb6385c6bc25a9b8b4c76f130f2c9bf276c88cb0a7a947",
+  "source": "8dd26abe7b51bfe4746767da3e27552d69bbc282e3a69915a2e209fc581f16b9",
   "png": "9e50514ebbe3e4f3764b9f6448deba3a9d473a88f207022a94aa9f14e9c0d10a"
  },
+ "sign-in/sso-desktop-dark.png": {
+  "source": "f3bf2e1dddebcd92337f6339f746863f3afd783048b28600f62b385acf789892",
+  "png": "ca6b7d8921ecd2c967e877479c1fcff37c007b092ce62c20de1c53b1f6cbe1f8"
+ },
+ "sign-in/sso-desktop-light.png": {
+  "source": "861153d758dda2010fb81e3ea9b42fc1ef509cfa44e656197d9d4074d0bf0805",
+  "png": "c3fa6398a8aac2c095e2ff19f746a69a6cafce2ef573519e179e654cca48ed01"
+ },
+ "sign-in/sso-failed-desktop-dark.png": {
+  "source": "84021fc906c431a5a2cd0da595418a55706ce2a9a09bae5df025dc606460f652",
+  "png": "b3ebfb1338e58129d6a193b91632e4da3b4ace2c196be6e20d959e672cff18de"
+ },
+ "sign-in/sso-failed-desktop-light.png": {
+  "source": "5f41b1024aeba6b44e266c0ba51ce1eebf80c2d562f48de3faf954cc37f0c22f",
+  "png": "2e085d5979a95cddc98de6e4cc0730e1d43d2237b0577134899d321fc037c9bc"
+ },
+ "sign-in/sso-failed-phone-dark.png": {
+  "source": "33eb1735f9fa183fd22006839773c23bfdc9ee88275a9430d2b5c8d1cedabade",
+  "png": "d4dcce44045ef0d2d89491f264f75ffe9111de1f3b2749adf214326100ad0fd3"
+ },
+ "sign-in/sso-failed-phone-light.png": {
+  "source": "e7f8b6ae15a6e4ac184121454329657342853fe880dc79f212127533ab6f48ec",
+  "png": "6366f62a7e3dd0adf61e28adc67c88519fef7aa030440dacbdcb0bf86fa2d7c0"
+ },
+ "sign-in/sso-off-desktop-dark.png": {
+  "source": "879a954375d6d3d93f7efc3ccd0950a9ecf01d2c482dfabd398012c565e395c8",
+  "png": "253554176d82ae68c065850d9a750e2f447c45bc09e48d9098e67ea1c0305cfe"
+ },
+ "sign-in/sso-off-desktop-light.png": {
+  "source": "cce447d31a73c3bd3be3ac7184345d2c5ea6db0dedb3e9148689fed56c5e7fd8",
+  "png": "1d44de1f06199445d636b1d6bdc698065e3d7df6d9ba6d0f4893b06aa6ef9b0c"
+ },
+ "sign-in/sso-off-phone-dark.png": {
+  "source": "d1da89aedb2ab833adbe6b2e05e117c5d131c27ce7635e56395569201fe6a029",
+  "png": "1e4ab7af3757e4e61710b41d66ada94ac635accb7ad266b0c49ee95e501a4485"
+ },
+ "sign-in/sso-off-phone-light.png": {
+  "source": "9bdc0556f7a81a67cc57480b128b281ca8b0000732682fee8b86422292e1e9fe",
+  "png": "d42043bea34cdbac2188c16ca5c28b7a25af415f0b10adf1e8f030116f3bc987"
+ },
+ "sign-in/sso-only-desktop-dark.png": {
+  "source": "c3136b8b3b6127984b92dfd04836133e7cdff01de874a14c8a3d61290532cc10",
+  "png": "d64d575063463f5f3fb9acfa9a319453efa8356bd49fc772a0d32e362d14e23a"
+ },
+ "sign-in/sso-only-desktop-light.png": {
+  "source": "16b1a48596eb96d61637618c0b885b4cf1fc0e4bd5a4e27d24639229e39ec83a",
+  "png": "b6a8075352b9a8c4d495b9623bc0bb9931f24dd518f9762bca690c566b03b73c"
+ },
+ "sign-in/sso-only-phone-dark.png": {
+  "source": "657b6bd894d772a7ce3354aca1186791a657b5a05bfab7fa3a897687f3a99502",
+  "png": "67f5d5c326d014bea1eed6e8657c21d94bc666153bbe6382128d2d90684637e8"
+ },
+ "sign-in/sso-only-phone-light.png": {
+  "source": "760238075f935a3207177a065449c0a80fbdca60415592225f5e5f602b6bee14",
+  "png": "bd69221147ecb4c12ddf58c28af861632ca6241234f3e6e622b7b7cc670998ac"
+ },
+ "sign-in/sso-phone-dark.png": {
+  "source": "9a6549d31c4637b5f6352486d58f02f26b44aa4139f34a84a36f79cf858e5b6b",
+  "png": "d6f46ace29cf232ed285327bdab88423660fce496b7cf38aedfa8b256a0addce"
+ },
+ "sign-in/sso-phone-light.png": {
+  "source": "34ab3deeb4f335c014f515859c7b72e588e7f1bc6db04467b7f7a7f1febae398",
+  "png": "3c382f0902de56333577567c8f87a6f57169636462157fba8bcd60253e2f0641"
+ },
  "sign-in/wrong-password-desktop-dark.png": {
-  "source": "a298bd441ea199f6b75edad7bcb420696f6d083804e4201b3a58764720bc03f6",
+  "source": "19478be3eb4cb2e1901523f098242259ad83266968459035af47c5e9453ddecc",
   "png": "36269b99535ca44467bb5f0ffeb71a57754df26ee4d0a0bf43e6305615e2d93a"
  },
  "sign-in/wrong-password-desktop-light.png": {
-  "source": "28afd552b4b4b422285568b2b80d651b7052c30f42d7c080ce3634eb457c1adf",
+  "source": "a7aa604d5bc0d3da2af1b7b6e1792d184760d551bcd46f798824d8cb4ca7d37d",
   "png": "5f2f8259812220624a315f5d6c1b77da84c906e26bd1cfa31256d2aa1f7198aa"
  },
  "sign-in/wrong-password-phone-dark.png": {
-  "source": "d23047e937346b2b81bf4520109196328859a7afffcdda64b8c0796d4f9d5f56",
+  "source": "8f9af881445d3c86aeb9b509cd3e119d7eee07bb5302ebf94a4980529a5fc4c2",
   "png": "8be05b2a9aed666fcb5cf64f4090c738002624e231adabdd1fb98a10750e94c2"
  },
  "sign-in/wrong-password-phone-light.png": {
-  "source": "40da0d3ab4388e0fb999caf9dab63a75f1ec8f5f5ca2112eef165d35e24288de",
+  "source": "512d36db68fff067e70b0ef314856803ea08058465f2cdb7398eab40e689ea6d",
   "png": "14d93fc24048c934296239211738ace6377058b8c97e99fb3b860f84f5c91bb3"
  },
  "states/key-expiring-desktop-dark.png": {

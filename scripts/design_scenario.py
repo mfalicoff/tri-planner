@@ -28,7 +28,7 @@ import random
 import statistics
 import sys
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
@@ -117,6 +117,8 @@ class Scenario:
     set_up: bool = True
     # Week 13 is the example week, solved by the scheduler (``EXAMPLE_SEED``), rather than the week drawn by hand.
     example: bool = False
+    # The server's environment, for what only the server sets.
+    env: dict[str, str] = field(default_factory=dict)
 
     @property
     def today(self) -> date:
@@ -127,9 +129,23 @@ def _at(day: date, hour: int, minute: int = 0) -> datetime:
     return datetime.combine(day, time(hour, minute), TZ)
 
 
+# An identity provider to sign in with, invented: nothing listens at its address.
+SSO = {
+    "TRI_PLANNER_OIDC_ISSUER": "https://127.0.0.1:1",
+    "TRI_PLANNER_OIDC_CLIENT_ID": "tri-planner",
+    "TRI_PLANNER_OIDC_CLIENT_SECRET": "not-a-real-secret",
+    "TRI_PLANNER_OIDC_NAME": "Pocket ID",
+    "TRI_PLANNER_OIDC_ALLOWED_SUBJECTS": "athlete",
+    "TRI_PLANNER_PUBLIC_URL": "https://tri.example.com",
+}
+
 SCENARIOS: dict[str, Scenario] = {
     # Tuesday, February 23, 2027, 7:30: the design date. Most screens.
     "base": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date, on a server with an identity provider; with the password off; and with nobody listed.
+    "sso": Scenario(_at(date(2027, 2, 23), 7, 30), env=SSO),
+    "sso-only": Scenario(_at(date(2027, 2, 23), 7, 30), env={**SSO, "TRI_PLANNER_PASSWORD_SIGN_IN": "0"}),
+    "sso-off": Scenario(_at(date(2027, 2, 23), 7, 30), env={**SSO, "TRI_PLANNER_OIDC_ALLOWED_SUBJECTS": ""}),
     # Wednesday the 24th after a bad night: red readiness.
     "low-readiness": Scenario(_at(date(2027, 2, 24), 6, 0)),
     # The design date, after Thursday's windows changed for the week (Week, windows-changed).

@@ -149,7 +149,7 @@ def create_app(
     app.mount("/static", FreshStatic(directory=HERE / "static"), name="static")
     if trusted_user_header is None:
         trusted_user_header = os.environ.get("TRI_PLANNER_TRUSTED_USER_HEADER")
-    auth = signin.Auth(store, signin.session_key(db_path), trusted_user_header)
+    auth = signin.Auth(store, signin.session_key(db_path), trusted_user_header, *signin.sso_from_env())
     signin.install(app, auth, templates)
     health_import.install(app, store, today)
     macrofactor.install(app, store, today)
