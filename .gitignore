@@ -16,3 +16,5 @@ build/
 
 # Local environment for uv run tri-planner (copy .env.example)
 .env
+# pytest puts its temporary folder here when the system one is full
+pytest-of-*/
