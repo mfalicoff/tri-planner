@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 from .. import nutrition, race_forecast, race_plan
+from ..breaks import estimate_day
 from ..course import conditions
 from ..plan import Intensity, Sport, Week, monday_of
 from ..race_forecast import RaceForecast
@@ -20,6 +21,7 @@ from ..races import (
     RIDER_KG,
     LegEstimate,
     RaceType,
+    detrained,
     estimate,
     format_goal,
     format_km,
@@ -30,6 +32,7 @@ from ..races import (
 from ..settings import Settings
 from ..store import Store
 from ..today import body_weight, long_date
+from .break_view import race_notes
 from .goal_view import _against_goal as against_goal
 from .goal_view import _leg_pace as leg_pace
 from .units import course_measures
@@ -65,7 +68,7 @@ def leg_targets(race: RaceType, settings: Settings, weeks: list[Week], today: da
 
     Without a goal, the race estimate. With one, the same times as the race-pace targets (`races.LegGoal`): the goal's
     share, the estimate when the thresholds are already faster, and never faster than they can reach."""
-    legs = estimate(race, settings).legs
+    legs = estimate(race, detrained(settings, estimate_day(settings, today))).legs
     check = goal_check(race, settings, weeks, today)
     if check is None:
         return legs
@@ -320,6 +323,7 @@ def page(store: Store, race: RaceType, weeks: list[Week], today: date, now: date
         "date": f"{long_date(planned.race_date)}, {planned.race_date.year}",
         "km": format_km(race.km, planned.miles),
         "targets": targets,
+        "time_off": race_notes(planned, today),
         "weather": weather,
         "steps": steps,
         "mix": bool(fuel.carbs_per_hour_g and fuel.carbs_per_hour_g[1] > 60),

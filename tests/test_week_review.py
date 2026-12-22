@@ -18,11 +18,18 @@ from tri_planner.plan import Intensity, Phase, Session, Sport, Week, season, wee
 from tri_planner.planner import Change, ChangeKind, Rule, WeekEdits
 from tri_planner.readiness import Level
 from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
-from tri_planner.service import actuals_for, done_by_sport_by_week, planned_by_sport, week_schedule
-from tri_planner.settings import AdaptationThresholds
+from tri_planner.service import (
+    actuals_for,
+    done_by_sport_by_week,
+    end_break,
+    planned_by_sport,
+    start_break,
+    week_schedule,
+)
+from tri_planner.settings import BREAK_SPORTS, AdaptationThresholds, BreakKind
 from tri_planner.store import Activity, HealthDay
 from tri_planner.web.review_view import to_read
-from tri_planner.week_review import Facts, OnTarget, build
+from tri_planner.week_review import DaysOff, Facts, OnTarget, build
 
 MONDAY = date(2027, 2, 1)
 NEXT = MONDAY + timedelta(days=7)
@@ -191,6 +198,42 @@ def test_only_what_stood_out_is_said():
     ]
 
 
+@pytest.mark.parametrize(
+    ("off", "said"),
+    [
+        (DaysOff(True, (1, 2, 3)), "You were ill from Tuesday to Thursday, so no training was planned then."),
+        (DaysOff(True, tuple(range(7))), "You were ill all week, so no training was planned then."),
+        (DaysOff(False, (6,), ("running",)), "You were injured on Sunday, so no running was planned then."),
+        (DaysOff(True, ()), "A week of easing back in after being ill: less training, on purpose."),
+    ],
+)
+def test_days_off_ill_or_injured_dont_read_as_a_bad_week(off, said):
+    assert build(facts(off=[off])).notes[0].startswith(said)
+
+
+def test_a_week_with_days_off_on_the_page(tmp_path, one_worker):
+    one_worker(0)
+    store = make(tmp_path, MONDAY).state.store
+    store.mark_set_up()
+    ill = MONDAY + timedelta(days=2)
+    for monday in (MONDAY, NEXT):
+        solved(store, monday, MONDAY)
+    noon = datetime.combine(ill, time(5), UTC)
+    start_break(store, BreakKind.ILL, ill, list(BREAK_SPORTS), ill, noon, later=lambda *a: None)
+    for p in store.schedule(MONDAY).placements:
+        do(store, p, MONDAY)
+    end_break(
+        store, NEXT + timedelta(days=1), NEXT + timedelta(days=1), noon + timedelta(days=6), later=lambda *a: None
+    )
+    with sign_in(TestClient(make(tmp_path, NEXT + timedelta(days=1)))) as c:
+        said = section(c.get(f"/week/{MONDAY}").text)
+    assert (
+        "You were ill from Wednesday to Sunday, so no training was planned then. None of it counts as missed." in said
+    )
+    assert "Coming back gradually." in said
+    assert "Missed" not in said and "Didn't fit" not in said
+
+
 # The one thing to watch: each cause alone, then all at once, taken away one by one in the order that decides.
 
 MISSED = WeekActuals({**DONE.sessions, "bike-1": Result(Status.MISSED)})
@@ -198,6 +241,7 @@ NIGHTS = [MONDAY, MONDAY + timedelta(days=3)]
 LOW = LowIntake(NEXT - timedelta(days=1), (MONDAY,) * 7, (MONDAY,) * 3)
 TIRED = LoadDay(NEXT - timedelta(days=1), 0, 60, 95, False)  # up 10 in the week, form −35
 CAUSES = [
+    ({"next_week": week(NEXT, race_week=True), "next_off": [DaysOff(True, (0,))]}, "Coming back gradually", "Week 6"),
     ({"next_week": week(NEXT, race_week=True)}, "Arriving fresh", "Week 6 is race week."),
     ({"fuelling": LOW}, "Eating enough", "the Nutrition page has each day's targets."),
     ({"after": TIRED}, "Fatigue", "Form ended the week at −35, under −30."),

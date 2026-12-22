@@ -47,6 +47,15 @@ class OnTarget:
 
 
 @dataclass(frozen=True)
+class DaysOff:
+    """Days off ill or injured, or the return after them, in one week (`breaks.py`)."""
+
+    ill: bool
+    days: tuple[int, ...]  # the weekdays off; none in a week that only eases back in
+    sports: tuple[str, ...] = ()  # "running"; none when everything was off
+
+
+@dataclass(frozen=True)
 class Facts:
     week: Week
     schedule: Schedule
@@ -71,6 +80,8 @@ class Facts:
     next_week: Week | None = None
     next_schedule: Schedule | None = None
     next_edits: WeekEdits | None = None
+    off: Sequence[DaysOff] = ()  # this week's days off ill or injured
+    next_off: Sequence[DaysOff] = ()
 
 
 @dataclass(frozen=True)
@@ -142,7 +153,7 @@ def build(f: Facts) -> Review:
 def week_notes(f: Facts) -> list[str]:
     """Why the week holds less than others by design, so its figures don't read as a bad week."""
     w = f.week
-    out = []
+    out = [_off_note(b) for b in f.off]
     if w.days < 7:
         out.append(f"The plan started on {DAY_FULL[w.first_day]}, so the week had {_count(w.days, 'day')}.")
     if w.race_week:
@@ -159,6 +170,20 @@ def week_notes(f: Facts) -> list[str]:
     elif w.test:
         out.append("A test week.")
     return out
+
+
+def _off_note(b: DaysOff) -> str:
+    was = "ill" if b.ill else "injured"
+    what = _join(list(b.sports)) if b.sports else "training"
+    if not b.days:
+        return f"A week of easing back in after being {was}: less {what}, on purpose."
+    if len(b.days) == 7:
+        when = "all week"
+    elif len(b.days) == 1:
+        when = f"on {DAY_FULL[b.days[0]]}"
+    else:
+        when = f"from {DAY_FULL[b.days[0]]} to {DAY_FULL[b.days[-1]]}"
+    return f"You were {was} {when}, so no {what} was planned then. None of it counts as missed."
 
 
 def _raced(f: Facts) -> bool:
@@ -289,11 +314,12 @@ def stood_out(f: Facts) -> list[str]:
 
 
 def watch(f: Facts, keys: Sequence[KeySession]) -> Watch:
-    """The first that applies: the race just done, race week ahead, eating too little, deep fatigue, poor sleep, low
-    readiness, fitness rising too fast, what next week is for, a key session that didn't happen, one off its target.
-    Nothing is made up when none does."""
+    """The first that applies, in the order of the calls below: recovery and health before training, then what the next
+    week is for, then the key sessions. Nothing is made up when none does."""
     for found in (
         _race(f),
+        _coming_back(f),
+        _race_week(f),
         _fuelling(f),
         _fatigue(f),
         _rest(f),
@@ -313,6 +339,22 @@ def _race(f: Facts) -> Watch | None:
     if f.week.race_week and (_raced(f) or f.done is None or f.from_logs):
         text = "Give the race time to leave your legs: keep the week after it easy, even if you feel good."
         return Watch("Recovering from the race", text)
+    return None
+
+
+def _coming_back(f: Facts) -> Watch | None:
+    """The next week still has days off ill or injured, or eases back in after them."""
+    if not f.next_off or f.next_week is None:
+        return None
+    b, week = f.next_off[0], f"Week {f.next_week.number}"
+    what = _join(list(b.sports)) if b.sports else "training"
+    if len(b.days) == 7:
+        return Watch("Getting better first", f"{week} holds no {what}, and nothing has to be made up.")
+    text = f"{week} eases back into {what}. Keep to it even if you feel good: nothing has to be made up."
+    return Watch("Coming back gradually", text)
+
+
+def _race_week(f: Facts) -> Watch | None:
     if f.next_week is not None and f.next_week.race_week:
         text = f"Week {f.next_week.number} is race week. The training is done: sleep and easy days are what still help."
         return Watch("Arriving fresh", text)

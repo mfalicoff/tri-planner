@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .. import (
@@ -25,16 +25,45 @@ from ..service import (
     adapt_after_log,
     after_week_edit,
     athlete_zone,
+    extend_break,
     week_schedule,
 )
 from ..settings import STRENGTH_MINUTES, FieldError
 from ..store import Activity, SessionLog
+from . import break_view
 from .feel_form import read_feel, save_feel
 from .review_view import to_read
 from .site import Site, to_week
 
 
-def install(app: FastAPI, site: Site) -> None:
+def install(app: FastAPI, site: Site):
+    """The routes. Returns what draws Today, for a break ill or injured that was refused (`break_routes`)."""
+
+    def render_today(request: Request, breaking: dict | None = None, **more):
+        view = today_page.today_view(site.store, site.today(), site.now(), open_log=more.pop("open_log", None))
+        settings = site.store.settings()
+        return site.templates.TemplateResponse(
+            request,
+            "today.html",
+            {
+                "log_error": None,
+                "pace_answered": None,
+                **view,
+                **more,
+                "breaking": {
+                    "status": break_view.status(settings, site.today(), view["trained_off"]),
+                    "can_start": break_view.can_start(settings, site.today()),
+                    "form": None,
+                    "activities": break_view.activities(site.store, site.today(), site.now()),
+                    **(breaking or {}),
+                },
+                "break_back": "today",
+                "break_page": "/today",
+                "review_week": to_read(site.store, site.today()),
+            },
+            status_code=400 if breaking and (breaking.get("message") or (breaking["form"] or {}).get("error")) else 200,
+        )
+
     @app.get("/")
     def home() -> RedirectResponse:
         if redirect := site.to_setup():
@@ -42,16 +71,24 @@ def install(app: FastAPI, site: Site) -> None:
         return RedirectResponse("/today", status_code=303)
 
     @app.get("/today", response_class=HTMLResponse)
-    def today_view(request: Request, log: str | None = None, error: str | None = None, pace: str | None = None):
+    def today_view(
+        request: Request,
+        background: BackgroundTasks,
+        log: str | None = None,
+        error: str | None = None,
+        pace: str | None = None,
+        opened: str | None = Query(None, alias="break"),
+    ):
         """Today. ``log`` opens a session's "Done, but different" form; ``error`` names its field that was refused;
-        ``pace`` is the answer just given to a suggested threshold."""
+        ``pace`` is the answer just given to a suggested threshold;
+        ``break`` opens the form that starts days off ill or injured, or ends them (`break_view.form`)."""
         if redirect := site.to_setup():
             return redirect
-        view = today_page.today_view(site.store, site.today(), site.now(), open_log=log)
+        extend_break(site.store, site.today(), site.now(), later=background.add_task)
+        shown = break_view.form(site.store.settings(), site.today(), opened)
         answered = pace_check_view.answered_view(site.store.settings(), pace, site.today())
-        context = {**view, "log_error": error, "pace_answered": answered}
-        context["review_week"] = to_read(site.store, site.today())
-        return site.templates.TemplateResponse(request, "today.html", context)
+        more = {"open_log": log, "log_error": error, "pace_answered": answered}
+        return render_today(request, {"form": shown} if shown else None, **more)
 
     @app.post("/today/sources-hint/dismiss")
     def dismiss_sources_hint():
@@ -297,3 +334,5 @@ def install(app: FastAPI, site: Site) -> None:
         after_week_edit(site.store, view["week"], site.today(), site.now())
         query = "?from=today" if back == "today" else ""
         return RedirectResponse(f"/session/{monday.isoformat()}/{session_id}{query}", status_code=303)
+
+    return render_today

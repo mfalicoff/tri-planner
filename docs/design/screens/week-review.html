@@ -127,6 +127,28 @@ main#main:focus { outline: none; }
 }
 .today-ask { display: grid; gap: var(--s2); margin-bottom: var(--s4); box-shadow: var(--shadow-raised), 0 0 0 2px color-mix(in srgb, var(--warn) 45%, transparent); }
 .today-ask .ask-tag { justify-self: start; }
+
+/* Days off ill or injured, on Today and the Week page (templates/_break.html; docs/design/screens/today.html). */
+.page-head.has-break { position: relative; }
+.break-link { position: absolute; top: 0; right: 0; }
+.break-card { display: grid; gap: var(--s2); margin-bottom: var(--s4); scroll-margin-top: 80px; }
+.break-card .card-head { margin-bottom: 0; }
+.break-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.break-actions form { margin: 0; }
+.break-activity { display: grid; gap: var(--s2); justify-items: start; padding: var(--s3); border-radius: var(--radius); background: var(--warn-soft); }
+.break-activity p, .break-activity form { margin: 0; }
+.break-off summary { cursor: pointer; color: var(--accent-ink); }
+.break-off ul { margin: var(--s2) 0 0; padding-left: 1.1em; font-size: var(--text-sm); }
+.break-form { display: grid; gap: var(--s4); margin: 0; }
+.break-form .input[type="date"] { max-width: 220px; }
+.break-form fieldset.seg { margin: 0; border: 0; min-width: 0; justify-self: start; }
+.break-form .seg > label { position: relative; display: inline-flex; align-items: center; min-height: 38px; padding: 0 var(--s3); border-radius: 9px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); cursor: pointer; }
+.break-form .seg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.break-form .seg > label:has(:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.break-form .chip { cursor: pointer; }
+.break-form .chip:has(:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.break-form .seg > label:has(:focus-visible), .break-form .chip:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.break-form:has(input[value="ill"]:checked) .break-sports { display: none; }
 /* week.css */
 @scope (.state[data-state="default"], .state[data-state="recovery"], .state[data-state="no-source"]) {
 /* The Week page (docs/design/screens/week.html), on tokens.css: the head and pager, the done summary, the week
@@ -1048,6 +1070,10 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 
 
 
+
+
+
+
 <section class="card week-review" id="review" aria-labelledby="review-h">
   <div class="card-head"><h2 id="review-h">How week 13 went</h2><span class="muted small">Informs only: it changes nothing in the plan</span></div>
   
@@ -1100,8 +1126,8 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
         <div><dt>Form</dt><dd class="num"><span class="muted">−2</span> <span aria-hidden="true">→</span><span class="sr-only">to</span> −14</dd></div>
         
       </dl>
-      <p class="small muted">From the start of the week to its end.</p>
       
+      <p class="small muted">From the start of the week to its end.</p>
       <h3 class="rv-more">What stood out</h3><ul class="rv-list small"><li>Sleep was short or poor on 2 nights, before Monday and Tuesday.</li><li>Readiness was yellow on Monday, Tuesday and Wednesday.</li></ul>
     </section>
     
@@ -2401,6 +2427,10 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 
 
 
+
+
+
+
 <section class="card week-review" id="review" aria-labelledby="review-h">
   <div class="card-head"><h2 id="review-h">How week 12 went</h2><span class="muted small">Informs only: it changes nothing in the plan</span></div>
   <p class="small rv-note">A recovery and test week: fewer hours, on purpose. Fitness can dip a little while form rises.</p>
@@ -2449,8 +2479,8 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
         <div><dt>Form</dt><dd class="num"><span class="muted">−5</span> <span aria-hidden="true">→</span><span class="sr-only">to</span> −2</dd></div>
         
       </dl>
-      <p class="small muted">From the start of the week to its end.</p>
       
+      <p class="small muted">From the start of the week to its end.</p>
       <h3 class="rv-more">What stood out</h3><ul class="rv-list small"><li>You ate well under what you burned on 3 of the 7 days to Feb 21 (Feb 17, 19 and 21).</li></ul>
     </section>
     
@@ -3658,6 +3688,10 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 
 
 
+
+
+
+
 <section class="card week-review" id="review" aria-labelledby="review-h">
   <div class="card-head"><h2 id="review-h">How week 13 went</h2><span class="muted small">Informs only: it changes nothing in the plan</span></div>
   
@@ -3710,8 +3744,8 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
         <div><dt>Form</dt><dd class="num"><span class="muted">+3</span> <span aria-hidden="true">→</span><span class="sr-only">to</span> +3</dd></div>
         
       </dl>
-      <p class="small muted">From the start of the week to its end. From the sessions you logged and the plan for the rest.</p>
       
+      <p class="small muted">From the start of the week to its end. From the sessions you logged and the plan for the rest.</p>
       
     </section>
     
@@ -4908,17 +4942,22 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 <a class="icon-button settings-link" href="/settings"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a>
 <main class="page" id="main" tabindex="-1">
   
-<div class="page-head">
+<div class="page-head has-break">
   <div>
     <h1>Today</h1>
     <p>Monday, March 1 · Week 14 of 28, Base</p>
   </div>
+  <a class="btn btn-sm btn-quiet break-link" href="/today?break=start#break">Ill or injured?</a>
 </div>
 
   
 
 
   
+
+
+
+
 
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from .. import load, nutrition, readiness, workout_stats
+from .. import breaks, load, nutrition, readiness, workout_stats
 from .. import today as today_page
 from ..intervals import SetResult, Verdict
 from ..matching import WeekActuals
@@ -13,9 +13,10 @@ from ..plan import Week, is_past
 from ..planner import WeekEdits, week_sessions
 from ..scheduler import Schedule
 from ..service import done_by_sport_by_week, done_known_from, planned_by_sport, season_with
-from ..settings import Settings
+from ..settings import BREAK_SPORTS, BreakKind, Settings
 from ..store import Store
-from ..week_review import Facts, OnTarget, Review, build
+from ..week_review import DaysOff, Facts, OnTarget, Review, build
+from .break_view import SPORT_WORDS
 
 # The Monday of the last week whose review was opened, so Today stops linking to it.
 SEEN_STATE = "week_review_seen"
@@ -72,8 +73,21 @@ def review(
             next_week=next((w for w in next_found[1] if w.start == next_monday), None) if next_found else None,
             next_schedule=store.schedule(next_monday),
             next_edits=store.edits(next_monday),
+            off=_days_off(settings, monday),
+            next_off=_days_off(next_found[0], next_monday) if next_found else (),
         )
     )
+
+
+def _days_off(settings: Settings, monday: date) -> list[DaysOff]:
+    return [
+        DaysOff(
+            b.kind is BreakKind.ILL,
+            tuple(i for i, day in enumerate(breaks.week_days(monday)) if breaks.is_off(b, day)),
+            () if set(b.sports) == set(BREAK_SPORTS) else tuple(SPORT_WORDS[s] for s in b.sports),
+        )
+        for b in breaks.touching(settings, monday)
+    ]
 
 
 def _on_target(store: Store, settings: Settings, schedule: Schedule, actuals: WeekActuals) -> dict[str, OnTarget]:

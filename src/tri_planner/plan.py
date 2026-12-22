@@ -17,7 +17,8 @@ from datetime import date, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from .settings import FinishedWeek, Settings, StrengthSplit
+from . import breaks
+from .settings import BreakKind, FinishedWeek, Settings, StrengthSplit, TrainingBreak
 
 if TYPE_CHECKING:
     from .races import RaceType
@@ -139,6 +140,11 @@ class Week:
     days: int = 7
     # One of the easy recovery weeks after the race the season before ended with (`Settings.post_race`).
     after_race: bool = False
+    # Days off ill or injured, or the return after them, fall in this week (`breaks.py`): ``hours`` are what they
+    # leave, and ``sized`` the week's hours without them, which its sessions are made from and then eased
+    # (`planner.on_break`).
+    paused: bool = False
+    sized: float | None = None
 
     @property
     def number(self) -> int:
@@ -339,6 +345,10 @@ def season(settings: Settings) -> list[Week]:
     load: float | None = None
     top = 0.0  # the most hours any loading week reached
     for i, phase in enumerate(phases):
+        off = breaks.touching(settings, mondays[i])
+        # The week a break started in was planned as usual; what it takes off comes off its sessions. The weeks after
+        # it, until the return is over, ramp up from nothing: they hold the training before the break, eased.
+        resumes = any(b.start < mondays[i] for b in off)
         if i and (phases[i - 1] is not phase or i == post):
             # A phase that comes back (Build, Base, Build after a race change) starts over, and Prep after the
             # recovery weeks after a race.
@@ -350,7 +360,7 @@ def season(settings: Settings) -> list[Week]:
         after_race = i < post
         if (f := kept.get(mondays[i])) is not None:
             # A short first week stands for a whole week of its hours: the ramp goes on from that.
-            full = f.hours * 7 / f.days
+            full = (f.sized or f.hours) * 7 / f.days
             lower_from = lower_why = None
             if i and full < previous and not f.recovery and phase is not Phase.TAPER and not race_week:
                 measured_here = mondays[i] == since and since > first
@@ -368,9 +378,13 @@ def season(settings: Settings) -> list[Week]:
                     lower_why=lower_why,
                     days=days,
                     after_race=after_race,
+                    paused=bool(off),
+                    sized=f.sized,
                 )
             )
-            if not f.recovery and phase is not Phase.TAPER:
+            if load is not None and (lost := breaks.lost_load(settings, off, mondays[i])):
+                load = previous = _floor_half(load * (1 - lost))
+            elif not f.recovery and phase is not Phase.TAPER and not resumes:
                 load = full
                 top = max(top, full)
                 if run_cap is not None and not fresh and mondays[i] >= since:
@@ -417,10 +431,10 @@ def season(settings: Settings) -> list[Week]:
             # Start near the athlete's recent training and ramp up from there; a recovery week never goes above the
             # loading week before it.
             cap = start if load is None else max(_floor_half(load * (1 + RAMP_PER_WEEK)), load + RAMP_MIN_STEP)
-            if recovery:
+            if recovery or (resumes and load is not None):
                 cap = load if load is not None else start
             hours = max(min(hours, cap), 3.0)
-            if not recovery:
+            if not recovery and not resumes:
                 load = hours
                 top = max(top, hours)
         run_hours = None
@@ -429,11 +443,19 @@ def season(settings: Settings) -> list[Week]:
                 run_hours = round(run_cap, 2)
             elif not recovery:
                 run_cap = None  # running has caught up with its share
-            if run_cap is not None and not recovery and phase is not Phase.TAPER:
+            if run_cap is not None and not recovery and phase is not Phase.TAPER and not resumes:
                 run_cap = max(run_cap * (1 + RUN_RAMP_PER_WEEK), run_cap + RUN_RAMP_MIN_STEP)
-        previous = hours
+        if not resumes:
+            previous = hours
         lower_from = lower_why = None
-        if before is not None and hours < before and not recovery and phase is not Phase.TAPER and not race_week:
+        if (
+            not off
+            and before is not None
+            and hours < before
+            and not recovery
+            and phase is not Phase.TAPER
+            and not race_week
+        ):
             lower_from, lower_why = before, _lower_why(settings, phase, max(before, loaded or 0), i == done and fresh)
         if days < 7:
             # The ramp counts the whole week's hours; the week holds its days' share of them.
@@ -442,6 +464,14 @@ def season(settings: Settings) -> list[Week]:
                 run_hours = round(run_hours * days / 7, 2)
         if race_week:
             hours = race_week_hours(hours, settings.race_date.weekday())
+        sized = None
+        if off:
+            sized = hours
+            left = sum(x * breaks.share(settings, mondays[i], s.value) for s, x in race.shares(settings, phase).items())
+            hours = _round_half(hours * left)
+            if load is not None and (lost := breaks.lost_load(settings, off, mondays[i])):
+                # A long break: the weeks after the return build again from a little less.
+                load = previous = max(_floor_half(load * (1 - lost)), 3.0)
         weeks.append(
             Week(
                 index=i,
@@ -455,11 +485,38 @@ def season(settings: Settings) -> list[Week]:
                 lower_why=lower_why,
                 days=days,
                 after_race=after_race,
+                paused=bool(off),
+                sized=sized,
             )
         )
-    tests = tested_weeks(weeks)
+    tests = _tests_after_breaks(settings, weeks, tested_weeks(weeks))
     weeks = [replace(w, test=True) if w.index in tests else w for w in weeks]
     return _taper_caps(settings, race, weeks)
+
+
+def _tests_after_breaks(settings: Settings, weeks: list[Week], tests: set[int]) -> set[int]:
+    """The test weeks with none on days off ill or injured or while easing back: each goes to the first week after the
+    return, unless that is Peak or later or the next test week is as near. After a long break there is always one,
+    since the thresholds may have dropped. The week a break started in keeps its tests: some may be done."""
+    out = set(tests)
+    if not settings.breaks:
+        return out
+    moved = set()
+    for w in weeks:
+        off = breaks.touching(settings, w.start)
+        started = any(w.start <= b.start for b in off)
+        long = any(b.end and breaks.days_off(settings, b) >= breaks.LONG_BREAK for b in off)
+        if w.index in out and off or long:
+            moved.add(w.index)
+            if not started:
+                out.discard(w.index)
+    for i in sorted(moved):
+        later = next((w for w in weeks[i + 1 :] if not w.paused), None)
+        if later is None or later.race_week or later.phase in (Phase.PEAK, Phase.TAPER):
+            continue
+        if not out & {later.index, later.index + 1}:
+            out.add(later.index)
+    return out
 
 
 def _taper_caps(settings: Settings, race: RaceType, weeks: list[Week]) -> list[Week]:
@@ -467,6 +524,7 @@ def _taper_caps(settings: Settings, race: RaceType, weeks: list[Week]) -> list[W
     by the taper week's share of the most hours any of them reached, so no taper session is longer than the long
     sessions before it (docs/training-science.md, "Taper")."""
     before = [w for w in weeks if w.phase is not Phase.TAPER and not w.race_week]
+    before = [w for w in before if not w.paused] or before
     if not before or not any(w.phase is Phase.TAPER and not w.race_week for w in weeks):
         return weeks
     ride, run = _longest_before(settings, race, before)
@@ -658,6 +716,7 @@ def phase_notes(settings: Settings, weeks: list[Week]) -> list[str]:
     """The Season page's lines on a phase cut short: the finished weeks were planned for another race date or
     distance, and the weeks still to plan went back to an earlier phase (`_phases`)."""
     race = race_type(settings)
+    first = weeks[0].start
     runs = phase_lengths(weeks)
     order = list(Phase)
     notes = []
@@ -685,7 +744,20 @@ def phase_notes(settings: Settings, weeks: list[Week]) -> list[str]:
             f"{phase.value} stopped after {count} {weeks_word} when your race changed: the weeks still to plan "
             f"follow the {race.label} from {after.value}."
         )
-    return notes
+    return notes + [_break_note(settings, b) for b in settings.breaks if first <= b.start]
+
+
+def _break_note(settings: Settings, b: TrainingBreak) -> str:
+    """The Season page's line on days off ill or injured, and what the plan does after them."""
+    what = "Off ill" if b.kind is BreakKind.ILL else f"Off injured ({' and '.join(b.sports)})"
+    if b.end is None:
+        return (
+            f"{what} since {b.start:%b} {b.start.day}. The plan assumes you are back on {breaks.back(b):%b} "
+            f"{breaks.back(b).day} and eases in from there; it changes when you say you're back."
+        )
+    last, full = b.end - timedelta(days=1), breaks.full_from(settings, b)
+    dates = f"{b.start:%b} {b.start.day}" + (f" to {last:%b} {last.day}" if last != b.start else "")
+    return f"{what} {dates}: training eases back in, and the full plan is on again from {full:%b} {full.day}."
 
 
 def is_past(week: Week, today: date) -> bool:
@@ -703,7 +775,12 @@ def keep_finished_weeks(old: Settings, new: Settings, today: date, planned: Coll
     for week in season(old):
         if is_past(week, today) and week.start in planned:
             kept[week.start] = FinishedWeek(
-                start=week.start, phase=week.phase.value, hours=week.hours, recovery=week.recovery, days=week.days
+                start=week.start,
+                phase=week.phase.value,
+                hours=week.hours,
+                recovery=week.recovery,
+                days=week.days,
+                sized=week.sized,
             )
     return new.model_copy(update={"finished_weeks": [kept[m] for m in sorted(kept)]})
 
@@ -740,6 +817,8 @@ class _Builder:
 def sessions_for(settings: Settings, week: Week) -> list[Session]:
     """The sessions the scheduler must place this week: the race type's, then strength."""
     race = race_type(settings)
+    if week.sized is not None:
+        week = replace(week, hours=week.sized)
     sessions = race.library(race, settings, week)
     if week.race_week:
         return sessions

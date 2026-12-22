@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 
 from . import (
+    breaks,
     commute_view,
     garmin,
     health_import,
@@ -589,6 +590,7 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         "week_log": None,
         "efforts": EFFORT_WORDS,
         "unplanned": [],
+        "trained_off": False,
         "decisions": [],
         "paces": [],
     }
@@ -690,6 +692,8 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         for u in actuals.unplanned
         if week.start + timedelta(days=u.day) == today
     ]
+    done = [(u.day, u.activity.sport) for u in actuals.unplanned]
+    view["trained_off"] = breaks.trained(settings, week.start, done, today)
     view["fuel"] = nutrition.fuelling_today(store, today)
     trend = nutrition.weight_trend(health_import.daily(store))
     unweighed = settings.model_copy(update={"body_weight_kg": None})

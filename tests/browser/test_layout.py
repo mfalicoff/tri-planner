@@ -27,8 +27,13 @@ WIDTHS = (PHONE_WIDTH, 360, 320)
 PARITY = Path(__file__).parents[2] / "docs" / "design" / "parity.json"
 # Each page the app serves as a screen, and where to open it. A page parity.json maps to a screen must be here.
 PAGES = {
-    "/today": ["/today"],
-    "/week/{monday}": [f"/week/{MONDAY}", f"/week/{MONDAY}?edit=3", f"/week/{MONDAY}?edit=2&away=1"],
+    "/today": ["/today", "/today?break=start"],
+    "/week/{monday}": [
+        f"/week/{MONDAY}",
+        f"/week/{MONDAY}?edit=3",
+        f"/week/{MONDAY}?edit=2&away=1",
+        f"/week/{MONDAY}?break=start",
+    ],
     "/session/{monday}/{session_id}": [],  # the first session on the week page
     # Needs a finished activity: test_a_finished_workouts_stats_fit_the_screen.
     "/activity/{source}/{source_id:path}": [],

@@ -3,6 +3,7 @@
 {% extends "base.html" %}
 {% import "_session_parts.html" as parts with context %}
 {% import "_log_form.html" as logging with context %}
+{% import "_break.html" as break_parts with context %}
 {% set tab = "today" %}
 {% block styles %}<link rel="stylesheet" href="/static/today.css"><script src="/static/log.js" defer></script>{% endblock %}
 {% block title %}Today · Tri Planner{% endblock %}
@@ -51,15 +52,17 @@
 {%- endmacro %}
 
 {% block head %}
-<div class="page-head">
+<div class="page-head{% if breaking.can_start and not breaking.status %} has-break{% endif %}">
   <div>
     <h1>Today</h1>
     <p>{{ date }}{% if week %} · Week {{ week.number }} of {{ total_weeks }}, {{ week.phase.value }}{% if week.race_week %}, race week{% elif week.recovery %}, recovery week{% endif %}{% endif %}{% if race_plan %} · <a href="/race">Race-day plan</a>{% endif %}</p>
   </div>
+  {% if breaking.can_start and not breaking.status %}<a class="btn btn-sm btn-quiet break-link" href="/today?break=start#break">Ill or injured?</a>{% endif %}
 </div>
 {% endblock %}
 {% block content %}
 {% set watch_marker = watch_markers() %}
+{{ break_parts.card() }}
 {% if sources_hint %}
 <div class="banner banner-info sources-hint" style="margin-bottom: var(--s4)">
   <i class="i i-info" aria-hidden="true"></i>
@@ -151,8 +154,10 @@
   {% elif rest %}
   <section class="card hero-rest" aria-labelledby="rest-title">
     <span class="light"><i class="i i-rest" aria-hidden="true"></i></span>
-    <h2 id="rest-title">Rest day</h2>
-    <p class="muted" style="margin-top: var(--s2)">Nothing planned. Rest is where last week's training turns into fitness.</p>
+    {% if breaking.status and breaking.status.off and breaking.status.whole %}<h2 id="rest-title">Day off</h2>
+    <p class="muted" style="margin-top: var(--s2)">Nothing planned until you're back.</p>
+    {% else %}<h2 id="rest-title">Rest day</h2>
+    <p class="muted" style="margin-top: var(--s2)">Nothing planned. Rest is where last week's training turns into fitness.</p>{% endif %}
   </section>
   {% else %}
   <div>

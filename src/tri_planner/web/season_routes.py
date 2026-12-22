@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from fastapi import FastAPI, Request
+from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .. import race_forecast, race_plan
@@ -29,6 +29,7 @@ from ..service import (
     done_by_sport_by_week,
     done_known_from,
     ensure_solved,
+    extend_break,
     planned_by_sport,
 )
 from .goal_view import race_estimate
@@ -39,10 +40,11 @@ from .words import phase_rows, tick
 
 def install(app: FastAPI, site: Site) -> None:
     @app.get("/season", response_class=HTMLResponse)
-    def season_page(request: Request, race: date | None = None):
+    def season_page(request: Request, background: BackgroundTasks, race: date | None = None):
         """This season, or with ``race`` the finished season that ended with that race (`service.next_season`)."""
         if redirect := site.to_setup():
             return redirect
+        extend_break(site.store, site.today(), site.now(), later=background.add_task)
         current = site.store.settings()
         past = site.store.past_seasons()
         settings = next((p for p in past if p.race_date == race), current) if race is not None else current

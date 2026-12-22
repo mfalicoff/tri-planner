@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse
 
 from .. import (
     adaptation,
+    breaks,
     commute_view,
     decisions_view,
     form_refill,
@@ -54,6 +55,7 @@ from ..settings import (
     Settings,
     format_clock,
 )
+from . import break_view
 from .away_form import AWAY_ICONS, away_editor, away_line, away_there, no_window_days, trip_clocks
 from .review_view import review, seen
 from .site import Site
@@ -115,10 +117,13 @@ def hour_grid(site: Site, settings, edits, windows, schedule, actuals, first_ope
     )
 
 
-def render_week(site: Site, request: Request, monday: date, params, rejected: WeekRejected | None = None, posted=None):
+def render_week(
+    site: Site, request: Request, monday: date, params, rejected: WeekRejected | None = None, posted=None, breaking=None
+):
     """The Week page, with `params` as its query (which editor or Move… is open). With `rejected` (an edit that
     was refused, nothing saved), the forms it names show what was `posted`, with the error next to its field, or
-    the error at the top of the page when no field is known (`form_refill`)."""
+    the error at the top of the page when no field is known (`form_refill`). ``breaking`` is a break ill or injured
+    that was refused (`break_routes`)."""
     settings = site.store.settings()
     week = site.plan_week_of(monday)
     schedule = week_schedule(site.store, week, site.today(), site.now())
@@ -193,13 +198,16 @@ def render_week(site: Site, request: Request, monday: date, params, rejected: We
             # A finished week's review (docs/design/screens/week-review.html).
             "review": reviewed,
             # The week's target after the hours rules' changes, for the header.
-            "target_hours": adjusted_week(week, edits).hours,
+            "target_hours": None if week.paused else adjusted_week(week, edits).hours,
             "show_planner_details": settings.show_planner_details,
             # Week ⋯ → Let the planner rearrange this week: only with a keep on a day still open (MAZ-474).
             "can_rearrange": not is_past(week, site.today()) and edits.can_rearrange(first_open),
             # Week ⋯ → Reset this week…, and its confirmation (?confirm=reset): what it clears.
             "can_reset": (can_reset := resettable(site.store, week, site.today(), site.now())),
             "resetting": reset_confirmation(site, week) if can_reset and params.get("confirm") == "reset" else None,
+            "breaking": break_card(site, settings, week, edits, schedule, actuals, params, breaking),
+            "break_back": monday.isoformat(),
+            "break_page": f"/week/{monday.isoformat()}",
             "window_changes": window_changes(settings, monday, edits, schedule),
             "editor": editor,
             "changed_days": set(edits.windows) - away_days,
@@ -214,7 +222,7 @@ def render_week(site: Site, request: Request, monday: date, params, rejected: We
             ),
             "day_full": DAY_FULL_NAMES,
             "first_open": first_open,
-            "activity_rows": activity_rows(settings, edits),
+            "activity_rows": activity_rows(settings, edits, monday),
             "activities_changed": edits.activities is not None,
             "activities": settings.activities,
             "blocked": edits.blocked,
@@ -237,7 +245,9 @@ def render_week(site: Site, request: Request, monday: date, params, rejected: We
             "cv": commute_view,
             "no_commute": lambda d: commute_view.no_commute(settings, d),
             # Sessions a rule made easier carry the outline every change by the app has.
-            "overfull": None if is_past(week, site.today()) else overfull(schedule, adjusted_week(week, edits)),
+            "overfull": None
+            if is_past(week, site.today()) or week.paused
+            else overfull(schedule, adjusted_week(week, edits)),
             # An other activity that left no day for a long session, or is hard the day before the race: Skip.
             "skips": [] if is_past(week, site.today()) else activity_skips(settings, edits, schedule),
             # A trip that leaves days with no window: the banner points at its Change, where Restore is.
@@ -286,6 +296,8 @@ def render_week(site: Site, request: Request, monday: date, params, rejected: We
         },
     )
     if rejected is None:
+        if breaking is not None:
+            response.status_code = 400
         return response
     page = response.body.decode()
     if rejected.forms and f'id="{rejected.forms[0]}"' not in page:
@@ -297,6 +309,23 @@ def render_week(site: Site, request: Request, monday: date, params, rejected: We
         error_id = form_refill.ERROR_ID if i == 0 else f"{form_id}-error"
         page = form_refill.refill(page, form_id, posted or {}, problem, error_id=error_id)
     return HTMLResponse(page, status_code=400)
+
+
+def break_card(site: Site, settings, week: Week, edits, schedule: Schedule, actuals, params, refused) -> dict:
+    """Days off ill or injured on this week and the next: their card and forms, and whether the ⋯ menu offers them."""
+    today = site.today()
+    near = monday_of(today) <= week.start <= monday_of(today) + timedelta(days=7) or week.paused
+    now = week.start == monday_of(today)
+    off = breaks.trained(settings, week.start, [(u.day, u.activity.sport) for u in actuals.unplanned], today)
+    status = break_view.status(settings, today, off) if near and not is_past(week, today) else None
+    return {
+        "status": status,
+        "can_start": now and break_view.can_start(settings, today),
+        "form": break_view.form(settings, today, params.get("break")) if near else None,
+        "activities": break_view.activities(site.store, today, site.now(), week.start) if status else [],
+        "came_off": break_view.came_off(settings, week.start, edits, schedule) if status else [],
+        **(refused or {}),
+    }
 
 
 def link_panel(site: Site, settings: Settings, schedule: Schedule, actuals, params) -> dict | None:
