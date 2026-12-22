@@ -9,13 +9,16 @@ captures are asked for (``conftest.py``). The Design parity check compares Chrom
 """
 
 import json
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 import pytest
 from conftest import MONDAY, PHONE_WIDTH
+from fitfile import fit_file
 from pages import pressable, too_wide
 
 from tri_planner import settings_view
+from tri_planner.store import Activity
 
 # The widths measured: the designs' phone, a small Android phone, and a phone (or laptop) at 200% zoom.
 WIDTHS = (PHONE_WIDTH, 360, 320)
@@ -25,6 +28,8 @@ PAGES = {
     "/today": ["/today"],
     "/week/{monday}": [f"/week/{MONDAY}", f"/week/{MONDAY}?edit=3", f"/week/{MONDAY}?edit=2&away=1"],
     "/session/{monday}/{session_id}": [],  # the first session on the week page
+    # Needs a finished activity: test_a_finished_workouts_stats_fit_the_screen.
+    "/activity/{source}/{source_id:path}": [],
     "/season": ["/season"],
     "/nutrition": ["/nutrition"],
     "/health": ["/health"],
@@ -89,6 +94,53 @@ def test_no_page_is_wider_than_its_screen(target, page, shared, capture):
                 open_everything(page, path)
                 if problem := too_wide(page, narrow):
                     wide[f"{path} at {narrow} px"] = problem
+    assert not wide, wide
+
+
+def finished_ride_and_swim(store) -> list[str]:
+    """Two finished workouts with the widest tables: a ride with power and a swim with rests. Their pages."""
+    start = datetime.combine(date.fromisoformat(MONDAY) - timedelta(days=2), time(8), UTC)
+    records = [
+        {
+            "timestamp": start + timedelta(seconds=i),
+            "power": 180 + i % 40,
+            "heart_rate": 140,
+            "cadence": 88,
+            "distance": i * 8.0,
+            "enhanced_altitude": 100 + i % 900 / 10,
+        }
+        for i in range(4500)
+    ]
+    laps = [{"total_timer_time": 900, "total_distance": 7200} for _ in range(5)]
+    ride = Activity("garmin", "ride", "bike", "cycling", "A long ride in the hills", start, 4500.0, 36000.0)
+    store.save_activity(ride, fit_file(records, laps=laps))
+    later = start + timedelta(hours=4)
+    beats = [{"timestamp": later + timedelta(seconds=i), "heart_rate": 140} for i in range(2540)]
+    rests = [
+        lap
+        for _ in range(10)
+        for lap in (
+            {"total_timer_time": 224, "total_distance": 200, "avg_heart_rate": 140, "intensity": 0},
+            {"total_timer_time": 30, "total_distance": 0, "intensity": 1},
+        )
+    ]
+    swim = Activity("garmin", "swim", "swim", "lap_swimming", "Swim", later, 2540.0, 2000.0)
+    store.save_activity(swim, fit_file(beats, laps=rests))
+    return ["/activity/garmin/ride", "/activity/garmin/swim"]
+
+
+def test_a_finished_workouts_stats_fit_the_screen(target, own_page, fresh, capture):
+    page = own_page
+    wide = {}
+    for path in finished_ride_and_swim(fresh.store):
+        for width in WIDTHS if target.phone else (page.viewport_size["width"],):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.goto(fresh.base + path)
+            assert page.get_by_role("heading", name="Laps").is_visible()
+            if width == WIDTHS[0] or not target.phone:
+                capture(page, path)
+            if problem := too_wide(page, width):
+                wide[f"{path} at {width} px"] = problem
     assert not wide, wide
 
 

@@ -323,6 +323,8 @@ STATES = [
     State("planner-details", "week-menu", "details", W13, _week_menu),
     State("session", "link", "link", "/session/2027-02-22/swim-1?link=1&from=week#link"),
     State("session", "linked", "linked", "/session/2027-02-22/swim-1?from=week"),
+    State("workout", "swim", "workout", "/session/2027-02-22/swim-2?from=today"),
+    State("workout", "ride", "workout", "/activity/garmin/w13-hills"),
     State("season", "default", "base", "/season"),
     State("season", "no-data", "logged", "/season"),
     State("nutrition", "default", "base", "/nutrition"),

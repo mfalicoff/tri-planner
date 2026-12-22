@@ -1,0 +1,20 @@
+/* A finished workout's stats, as drawn in docs/design/screens/workout.html (its page styles). */
+.workout-page { max-width: 820px; }
+.workout-tiles { gap: var(--s4) var(--s5); }
+.workout-tiles .stat .value small { white-space: nowrap; }
+.workout-chart { width: 100%; height: auto; font-family: var(--font); }
+.workout-chart .grid { stroke: var(--chart-grid); stroke-width: 1; }
+.workout-chart .axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.workout-chart .axis.strong { fill: var(--ink); font-weight: 650; }
+.workout-chart path { fill: none; stroke-width: 1.75; stroke-linejoin: round; }
+.workout-chart .effort { stroke: var(--c); }
+.workout-chart .heart { stroke: var(--chart-fatigue); }
+.workout-chart .height { stroke: var(--muted); stroke-width: 1.25; }
+.workout-chart .area { stroke: none; fill: var(--surface-2); }
+.time-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
+.time-rows > li { display: grid; grid-template-columns: 1fr auto; gap: 4px var(--s3); align-items: baseline; }
+.time-bar { grid-column: 1 / -1; height: 8px; border-radius: var(--radius-pill); background: var(--surface-2); overflow: hidden; }
+.time-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--c); }
+.set-rows > li { grid-template-columns: 1fr; padding-top: var(--s3); border-top: 1px solid var(--line); }
+.set-rows > li:first-child { padding-top: 0; border-top: 0; }
+@media (max-width: 899px) { .laps th, .laps td { padding-left: 6px; padding-right: 6px; } }

@@ -141,7 +141,8 @@
         {% set res = actuals.event(item) %}{% set key = activity_keys.get((item.day, item.start, item.label)) if activity_keys else none %}
         {% set menu = menus and key in movable %}
         {% if menu %}<div class="card-slot">{% endif %}
-        <div class="session {{ 's-race' if item.kind.value == 'race' else 'event' }}{% if res.done %} is-done has-status{% endif %}{% if menu %} has-menu{% endif %}">
+        {% set done_href = activity_href(res.activities[0]) if res.done and res.activities else none %}
+        <{{ 'a' if done_href else 'div' }} class="session {{ 's-race' if item.kind.value == 'race' else 'event' }}{% if res.done %} is-done has-status{% endif %}{% if menu %} has-menu{% endif %}"{% if done_href %} href="{{ done_href }}"{% endif %}>
           <span class="sport-icon"><i class="i i-{{ 'race' if item.kind.value == 'race' else 'other' }}" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">{{ format_clock(item.start) }}</span> · {{ row.name }}</span>
@@ -150,12 +151,12 @@
             {% if item.kind.value == "activity" and item.intensity and item.intensity.value != "easy" %}<div class="session-tags">{{ intensity_badge(item.intensity.value) }}</div>{% endif %}
           </div>
           {% if res.done %}<span class="side-status status status-done"><i class="i i-check" aria-hidden="true"></i>{{ res.minutes }} min</span>{% endif %}
-        </div>
+        </{{ 'a' if done_href else 'div' }}>
         {% if menu %}{{ card_more(key, item.label) }}</div>{% endif %}
       {% else %}
         {% set ak = link_key(item.activity) %}
         {% if menus %}<div class="card-slot">{% endif %}
-        <div class="session unplanned is-done has-status s-{{ item.activity.sport }}{% if menus %} has-menu{% endif %}">
+        <a class="session unplanned is-done has-status s-{{ item.activity.sport }}{% if menus %} has-menu{% endif %}" href="{{ activity_href(item.activity) }}">
           <span class="sport-icon"><i class="i i-other" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">{{ format_clock(item.start) }}</span> · {{ row.name }}</span>
@@ -163,7 +164,7 @@
             <div class="session-meta"><span>Not planned</span></div>
           </div>
           <span class="side-status status status-done"><i class="i i-check" aria-hidden="true"></i>{{ item.minutes }} min</span>
-        </div>
+        </a>
         {% if menus %}<a class="card-more" href="/week/{{ week.start.isoformat() }}?link={{ ak|urlencode }}" data-sheet data-key="a:{{ ak }}" aria-label="Link {{ activity_name(item.activity) }} to a planned session"><i class="i i-more" aria-hidden="true"></i></a></div>{% endif %}
       {% endif %}
       {% endfor %}
