@@ -33,6 +33,7 @@ from .matching import (
     tracked_by_sport,
     tri_minutes_by_week,
 )
+from .open_water import shut_hours, shut_reason
 from .plan import (
     Phase,
     Week,
@@ -55,6 +56,7 @@ from .planner import (
     occurrences_for,
     opens_at,
     plan_week,
+    water_move,
     week_sessions,
     zone_now,
 )
@@ -416,6 +418,7 @@ def plan(
         actuals=actuals_for(store, last_solve, today) if last_solve is not None else None,
         weather=penalties(weather),
         weather_reasons=reasons(weather),
+        water_shut=shut_hours(settings, current_forecast(store, settings, now), week.start, today),
         open_through=open_through,
         pinned=pinned,
         recover_days=(recover := recover_days(store, week, today)),
@@ -430,18 +433,31 @@ def plan(
     )
 
 
-def forced_by_weather(schedule: Schedule, weather: dict, first_day: int, last_day: int, keep: set[str]) -> set[str]:
+def forced_by_weather(
+    schedule: Schedule, weather: dict, first_day: int, last_day: int, keep: set[str], shut: dict | None = None
+) -> set[str]:
     """The sessions from ``first_day`` to ``last_day`` with an outdoor part the forecast now puts over a limit,
     leaving out those the athlete put back with Undo of a weather move (``keep``). Commute legs are outdoors, the
     rest in a window only when it is, and an indoor brick's run off the bike when that is (`Placement.outdoor_spans`).
+    A swim in open water goes by the hours the forecast shuts it (``shut``, `open_water.shut_hours`), kept or not.
     """
     out = set()
     for p in schedule.placements:
-        if not first_day <= p.day <= last_day or p.session.id in keep:
+        if not first_day <= p.day <= last_day:
+            continue
+        if water_shut(p, shut or {}):
+            out.add(p.session.id)
+        if p.session.id in keep:
             continue
         if _bad_weather(weather, p) is not None:
             out.add(p.session.id)
     return out
+
+
+def water_shut(p: Placement, shut: dict) -> bool:
+    """Whether the forecast now shuts the open water a swim is in."""
+    start = minute_of(p.start)
+    return p.in_open_water and shut_reason(shut, p.day, start, start + p.minutes) is not None
 
 
 def _bad_weather(weather: dict, p: Placement):
@@ -473,7 +489,9 @@ def _weather_replan(store: Store, week: Week, today: date, first_day: int, last_
     edits = store.edits(week.start)
     # A session put back with Undo of a weather move stays; any other kept session (a draft move applied) meets the
     # forecast too, indoors at its day and time when it can (`planner.Keep.weather_ok`).
-    forced = forced_by_weather(last, weather, first_day, last_day, {k.session for k in edits.keep if k.weather_ok})
+    shut = shut_hours(settings, current_forecast(store, settings, now), week.start, today)
+    kept = {k.session for k in edits.keep if k.weather_ok}
+    forced = forced_by_weather(last, weather, first_day, last_day, kept, shut)
     if not forced:
         return False
     same_day = plan(store, week, today, now=now, last_solve=last, movable=forced, stay=True)
@@ -486,7 +504,7 @@ def _weather_replan(store: Store, week: Week, today: date, first_day: int, last_
             last, placements=[placed[p.session.id] if p.session.id in settled else p for p in last.placements]
         )
         schedule = plan(store, week, today, now=now, last_solve=start, movable=forced - settled)
-    schedule.placements = [_said(week, p, last, weather) for p in schedule.placements]
+    schedule.placements = [_said(week, p, last, weather, shut) for p in schedule.placements]
     # A kept session the weather moved stays where it went through later re-solves, until Undo puts it back.
     moved = [p for p in schedule.placements if p.weather_change and edits.kept(p.session.id) is not None]
     for p in moved:
@@ -498,10 +516,11 @@ def _weather_replan(store: Store, week: Week, today: date, first_day: int, last_
     return True
 
 
-def _said(week: Week, p: Placement, last: Schedule, weather: dict) -> Placement:
+def _said(week: Week, p: Placement, last: Schedule, weather: dict, shut: dict | None = None) -> Placement:
     """The placement, with a row in "Changes the app made" if the re-plan moved it and nothing says so yet: what
     happened, the forecast it moved for, and, when it is still outdoors in bad weather, that forecast too."""
     was = next((q for q in last.placements if q.session.id == p.session.id), None)
+    p = water_move(week, p, was, shut or {})
     if (
         was is None
         or p.weather_change

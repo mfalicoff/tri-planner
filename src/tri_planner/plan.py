@@ -46,6 +46,10 @@ class Intensity(StrEnum):
     HARD = "hard"
 
 
+# The name of a swim's open-water version (`open_water.version`).
+OPEN_WATER_SWIM = "Open-water swim"
+
+
 @dataclass(frozen=True)
 class Session:
     id: str
@@ -84,6 +88,14 @@ class Session:
     switched_from: str = ""
     # The saved place the athlete picked for it this week (`settings.SavedPlace.id`); empty: the usual one.
     place: str = ""
+    # A swim's open-water version (`open_water.version`): when the water can be swum in this week, as (day, start, end)
+    # in minutes after midnight: its hours, in season, in daylight, without the forecast hours over a limit.
+    water: tuple[tuple[int, int, int], ...] = field(default=(), compare=False)
+
+    @property
+    def open_water(self) -> bool:
+        """The open-water version of a swim (it is swum outdoors, in `Facility.OPEN_WATER`)."""
+        return self.name == OPEN_WATER_SWIM
 
     @property
     def part(self) -> str:

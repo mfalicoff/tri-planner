@@ -123,6 +123,7 @@
   "week/discard": {"verdict": "matches", "note": "Drawn from the app's Week page on the example week (scripts/design_week.py, scenario example-draft).", "difference": {"phone-light": 0.1, "phone-dark": 0.09, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "settings/commute": {"verdict": "matches", "difference": {"phone-light": 0.02, "phone-dark": 0.05, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "settings/facilities": {"verdict": "matches", "difference": {"phone-light": 0.03, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
+  "settings/open-water": {"verdict": "matches", "difference": {"phone-light": 0.02, "phone-dark": 0.03, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "settings/running-limit": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.04, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "settings/other-sport": {"verdict": "matches", "difference": {"phone-light": 0.12, "phone-dark": 0.12, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "settings/calendar-off": {"verdict": "matches", "difference": {"phone-light": 0.08, "phone-dark": 0.09, "desktop-light": 0.01, "desktop-dark": 0.01}},

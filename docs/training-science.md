@@ -231,6 +231,22 @@ Session details show why each session is in the plan, after the week's phase ("B
 
 A done session marks each step from the laps in its FIT file: a watch following the workout records a lap per step, matched by order, each within 25% of its step's planned time or distance (rests looser). A step done to 90% gets a tick; less shows what was done. Laps that don't follow the steps give no marks. This reads what was done and changes nothing in the plan.
 
+## Open-water swims
+
+Off until the athlete gives open water hours in Settings → Facilities and equipment. Then one easy endurance swim a week in Build and Peak goes there while it can be swum in (`src/tri_planner/open_water.py`). Without hours, for a race without a swim, or without the athlete's town (daylight isn't known then), every swim stays in the pool.
+
+| Rule | Why | Evidence |
+| --- | --- | --- |
+| At most one swim a week, in Build and Peak: the longest endurance swim. Never a test, a hard set or drills, which need walls and a clock. Soft rule: open water is worth `OPEN_WATER_BONUS` (3) when it is open, so a swim doesn't break a dearer rule to get there | A pool swimmer has no turns, lane lines or black line to rely on in open water, and has to look where they are going; coaches advise practising that, and swimming in the wetsuit, before the race [121, 122]. The phases, once a week and the bonus are the app's. | Weak: coaching advice; judgment |
+| The workout is by time and effort: steady with sighting, race starts (4 × 30 s fast) or race effort (2 × 2 min). No distances, no pace per 100 | There are no walls or pace clock, and pool speed doesn't carry over: turns, currents, waves and the line swum change it [121]. The sets' lengths are the app's, kept at the load of the pool session they replace. | Weak: coaching advice; judgment |
+| A synced open-water swim is the planned swim, but its pace isn't judged: no comparison with targets, no time in pace zones, nothing for the CSS or for new paces, and its load comes from heart rate or effort | As above: its pace says as much about the water as about the swimmer | Judgment |
+| Hard rule: only between sunrise and sunset, in the place's hours and its season. The season starts as June to September, or December to March south of the equator; the athlete sets it | Being seen, and seeing. The months are a guess at when water is warm enough, not a measurement | Judgment |
+| Hard rule: never in an hour with a thunderstorm forecast, nor the hour after it | Get out and away from water at the first thunder, and stay in shelter for at least 30 minutes after the last one [123, 124]. The forecast is by the hour, so the app takes a whole hour. | Safety guidance |
+| Hard rule: never in an hour whose forecast wind is 25 km/h or more, or that feels colder than 10 °C (both in Settings). Rain alone doesn't matter | Don't swim when the water is too rough, and check the forecast first [125]. The two figures are the app's, not a safety limit. | Judgment |
+| A swim the weather keeps out of the water goes to the pool when it is open then, with time to get there; else the usual rules place it at another time or day, or drop it. Never open water on days away from home | The training matters more than the place | Judgment |
+
+**What the app doesn't know.** Its forecast (Open-Meteo) has the air's temperature, wind and storms, not the water's temperature, currents or quality [126]. Open-Meteo's separate marine forecast has a sea surface temperature on a coarse grid, which it says is of limited accuracy at the coast [127], and says nothing about lakes, so the app doesn't use it. Every open-water workout says to check the water, and never to swim alone, as swimming bodies advise [125]. The app can't tell whether a place is safe.
+
 ## Race estimate
 
 The Season page's race-split estimate (`races.estimate`) holds each leg at a share of threshold that falls with race length, and adds the transitions at their typical length. Legs without a threshold use the typical pace.
@@ -501,3 +517,10 @@ The athlete says they are ill or injured, from which day and, for an injury, whi
 118. Schwellnus M, Adami PE, Bougault V, et al. (2022). International Olympic Committee (IOC) consensus statement on acute respiratory illness in athletes part 1: acute respiratory infections. Br J Sports Med 56:1066–88. https://doi.org/10.1136/bjsports-2022-105759
 119. Caterisano A, Decker D, Snyder B, et al. (2019). CSCCa and NSCA joint consensus guidelines for transition periods: safe return to training following inactivity. Strength Cond J 41(3):1–23. https://doi.org/10.1519/SSC.0000000000000477
 120. Coyle EF, Martin WH, Sinacore DR, et al. (1984). Time course of loss of adaptations after stopping prolonged intense endurance training. J Appl Physiol 57(6):1857–64. https://doi.org/10.1152/jappl.1984.57.6.1857 (abstract read)
+121. Bullock D (2018). 9 reasons why pool speed may not translate to open water. TrainingPeaks. https://www.trainingpeaks.com/coach-blog/9-reasons-why-pool-speed-may-not-translate-to-openwater/
+122. Heggy T (2018). Open water or pool swimming? Both is better. U.S. Masters Swimming. https://www.usms.org/en/fitness-and-training/articles-and-videos/articles/open-water-or-pool-swimming-both-is-better
+123. National Weather Service. Lightning tips. https://www.weather.gov/safety/lightning-tips
+124. National Weather Service. Lightning safety and outdoor sports activities. https://www.weather.gov/safety/lightning-sports
+125. Swim Wales. Open water swimming responsibly. https://swimwales.org/open-water-swimming/open-water-swimming-safely
+126. Open-Meteo. Weather forecast API. https://open-meteo.com/en/docs
+127. Open-Meteo. Marine weather API. https://open-meteo.com/en/docs/marine-weather-api

@@ -352,7 +352,9 @@ def rows(
     moved = [p for p in schedule.placements if p.weather_change]
 
     def weather_row(p: Placement) -> Row:
-        return Row(weather_icon(p.weather_reason), p.weather_change, p.weather_reason, f"weather-{p.session.id}")
+        # A swim taken out of open water has no Undo: the water stays shut (`planner.water_move`).
+        undo = f"weather-{p.session.id}" if p.was_day is not None else None
+        return Row(weather_icon(p.weather_reason), p.weather_change, p.weather_reason, undo)
 
     first = [weather_row(p) for p in moved if p.was_legs]
     out = [weather_row(p) for p in moved if not p.was_legs]

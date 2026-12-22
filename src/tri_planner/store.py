@@ -1246,6 +1246,7 @@ def _schedule_to_json(schedule: Schedule) -> str:
 
 
 def _session(d: dict) -> Session:
+    d = {**d, "water": tuple(tuple(span) for span in d.get("water") or ())}
     return Session(**{**d, "sport": Sport(d["sport"]), "intensity": Intensity(d["intensity"])})
 
 

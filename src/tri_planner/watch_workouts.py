@@ -109,7 +109,8 @@ class WatchWorkout:
 
 
 def is_sent(session: Session) -> bool:
-    return session.sport in SENT_SPORTS
+    """Whether a session goes to the watch. Not an open-water swim: a watch's swim workouts are for a pool."""
+    return session.sport in SENT_SPORTS and not session.open_water
 
 
 def goal(sport: Sport, target: Target | None, settings: Settings, effort: RaceEffort) -> Goal:

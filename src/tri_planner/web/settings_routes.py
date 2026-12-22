@@ -45,9 +45,11 @@ from ..races import (
     race_type,
 )
 from ..routine import (
+    PLACES,
     building_choices,
     facility_rows,
     home_hours_text,
+    open_water_view,
     routine_rows,
 )
 from ..secret_box import SecretBox, SecretError
@@ -62,6 +64,7 @@ from ..settings import (
     PLACE_USE_LABELS,
     ActivityIntensity,
     Facility,
+    PlaceUse,
     RaceCourse,
     Settings,
     format_clock,
@@ -83,7 +86,7 @@ from .settings_form import (
 from .site import Site
 from .starting_view import new_season_text, starting_hint
 from .thresholds_form import test_results_view, threshold_fields, thresholds_note
-from .units import course_measures, weather_display, weather_labels
+from .units import course_measures, open_water_measures, weather_display, weather_labels
 from .words import error_message, phase_rows, short_error
 
 # The buttons inside a Settings row that opens, and the row to come back to with it open.
@@ -331,7 +334,7 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
         settings = site.store.settings()
         if posted is not None:
             # A facility whose hours were being edited stays in its edit row.
-            edit = next((f.value for f in Facility if f"fac_{f.value}_weekdays" in posted), edit)
+            edit = next((f.value for f in PLACES if f"fac_{f.value}_weekdays" in posted), edit)
         saved = saved_text(request) if posted is None else None
         response = site.templates.TemplateResponse(
             request,
@@ -374,7 +377,16 @@ def install(app: FastAPI, site: Site, secret_box: Callable[[], SecretBox | None]
                 "months": MONTHS,
                 "facilities": facility_rows(settings),
                 "building_choices": building_choices(settings),
-                "place_uses": PLACE_USE_LABELS,
+                "place_uses": {
+                    u: label
+                    for u, label in PLACE_USE_LABELS.items()
+                    if u is not PlaceUse.OPEN_WATER or settings.has_open_water
+                },
+                "open_water": open_water_view(settings),
+                "ow_limits": {
+                    k: (m.show(getattr(settings.open_water, k)), m.unit)
+                    for k, m in open_water_measures(settings).items()
+                },
                 "editing_facility": edit,
                 # ?edit=<activity id> opens that other activity's form, as ?edit=pool opens a facility's.
                 "editing_activity": edit,

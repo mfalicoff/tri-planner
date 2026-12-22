@@ -11,6 +11,8 @@ from .settings import PlaceUse, SavedPlace, Settings
 
 def use_of(settings: Settings, p: Placement) -> PlaceUse:
     """What a placement is, to find its usual place: at the pool, gym or track, at home, or outdoors."""
+    if p.in_open_water:
+        return PlaceUse.OPEN_WATER
     there = placement_place(settings, p)
     if there is not None:
         return PlaceUse(there.value)
