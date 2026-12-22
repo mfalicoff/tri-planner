@@ -1213,8 +1213,9 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
             over = kept.day < req.first_open_day or (
                 kept.day == req.first_open_day and minute_of(kept.start) < req.opens
             )
-            if any(_overlaps(h, b) for h in here for b in busy[kept.day]) or (kept.day in race_days and not over):
-                kept = None  # something else has its time, or the race moved to its day
+            raced = race_closes(req.fixed, kept.day) is not None and not over
+            if raced or any(_overlaps(h, b) for h in here for b in busy[kept.day]):
+                kept = None  # something else has its time, or the race moved to its day or before it
         first = len(options)
         lengths = [(s.minutes, False)]
         if s.long:
@@ -1224,7 +1225,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
             # The start the athlete chose that day, a valid start even off the quarter hour.
             chosen = minute_of(mine.start) if mine is not None and mine.day == day else None
             if kept is None or day != kept.day:
-                if day < req.first_open_day or day in race_days:
+                if day < req.first_open_day or race_closes(req.fixed, day):
                     continue
                 if day in req.easy_days and s.endurance and s.hard:
                     continue
@@ -1392,6 +1393,15 @@ def _kept_weather(
     elif brick_run_outdoors(settings, req.away, s, day, start, minutes, indoor):
         pen = max(pen, span_penalty(req.weather, day, start + minutes - brick_run(minutes), start + minutes))
     return pen
+
+
+def race_closes(fixed: list[FixedEvent], day: int) -> str | None:
+    """Why the race leaves a day without training: it is race day, or comes after the race in race week (the week is
+    built to lead up to it; docs/training-science.md, "Taper"). None when the day is open."""
+    race = min((f.day for f in fixed if f.kind is FixedKind.RACE), default=None)
+    if race is None or day < race:
+        return None
+    return "race day" if day == race else "after the race"
 
 
 def race_week_cost(session: Session, day: int, race_days: set[int]) -> int:
@@ -2344,8 +2354,8 @@ def _day_reason(
 ) -> str:
     """The hard rule or place that keeps a dropped session off ``day`` in the solved week (`drop_reasons`)."""
     name = DAY_FULL[day]
-    if any(f.day == day and f.kind is FixedKind.RACE for f in req.fixed):
-        return "race day"
+    if closes := race_closes(req.fixed, day):
+        return closes
     others = [p for p in schedule.placements if p.session.id != s.id]
     on_day = [p for p in others if p.day == day]
     if reason := day_conflict(settings, s, day, on_day, [f for f in req.fixed if f.day == day]):
@@ -2372,8 +2382,8 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
         return f"{name} is over"
     if day == req.first_open_day and minute_of(pin.start) < req.opens:
         return f"{format_clock(pin.start)} on {name} is already over"
-    if any(f.day == day and f.kind is FixedKind.RACE for f in req.fixed):
-        return f"{name} is race day"
+    if closes := race_closes(req.fixed, day):
+        return f"{name} is {closes}"
     if day in req.easy_days and session.endurance and session.hard:
         return f"{name} takes no hard session: readiness is low"
     others = [p for p in schedule.placements if p.session.id != session.id]
@@ -2865,13 +2875,12 @@ def _kept_off(schedule: Schedule, p: Placement) -> list[str]:
     for q in schedule.placements:
         if q is not p:
             hard[q.day] |= hard_effort(q.session)
-    race_days = {f.day for f in schedule.fixed if f.kind is FixedKind.RACE}
     rehearsal = {q.day for q in schedule.placements if q.session.rehearsal}
     word = SPORT_WORDS[p.session.sport]
     # Each reason, singular and plural, with the days it keeps the session off.
     reasons: dict[tuple[str, str], list[int]] = {}
     for day in range(7):
-        if day == p.day or day in race_days:
+        if day == p.day or race_closes(schedule.fixed, day):
             continue
         here = [q for q in schedule.placements if q.day == day]
         if hard[day]:

@@ -146,7 +146,7 @@ def test_a_keep_gives_way_to_the_race_on_its_day():
     req = ScheduleRequest(MONDAY, [run], fixed=[race], kept={"run-1": Pin(5, "Evening", time(17), None, False)})
     windows = [[w("Evening", "16:00", "20:00")] for _ in range(7)]
     schedule = solve(s, ScheduleRequest(**{**vars(req), "windows": windows}))
-    assert [p.day for p in schedule.placements if p.day != 5]  # placed, on another day than the race
+    assert [p.day for p in schedule.placements if p.day < 5]  # placed, on a day before the race
     assert_hard_rules(s, schedule, windows=windows)
 
 

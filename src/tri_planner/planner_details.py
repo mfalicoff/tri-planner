@@ -46,6 +46,7 @@ from .scheduler import (
     leg_lift,
     leg_test,
     minute_of,
+    race_closes,
     swim_test,
     tired_target,
     tires_legs,
@@ -109,7 +110,7 @@ RULE_WORDS = {
 # Hard rules in plain words, by the name this module gives them.
 HARD_WORDS = {
     "past": "the day or time is already over",
-    "race_day": "race day takes no training",
+    "race_day": "race day and the days after it take no training",
     "readiness": "low readiness: no hard session",
     "recovery": "a made-up hard session stays off recovery days",
     "red_day": "red readiness: nothing new that day",
@@ -1000,8 +1001,8 @@ def _no_option(settings: Settings, req: ScheduleRequest, s: Session, day: int, w
     name = DAY_FULL[day]
     if day < req.first_open_day:
         return "past", f"{name} is over"
-    if any(f.day == day and f.kind is FixedKind.RACE for f in req.fixed):
-        return "race_day", f"{name} is race day"
+    if closes := race_closes(req.fixed, day):
+        return "race_day", f"{name} is {closes}"
     if day in req.easy_days and s.endurance and s.hard:
         return "readiness", f"{name} takes no hard session: readiness is low"
     if day in req.recover_days and sch._retried_hard(req, s):

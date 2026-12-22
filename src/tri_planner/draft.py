@@ -60,6 +60,7 @@ from .scheduler import (
     home_hours_words,
     minute_of,
     placement_place,
+    race_closes,
     session_place,
     session_ranges,
     test_first,
@@ -810,7 +811,6 @@ def targets(
     way) nothing starts before minute ``opens`` (`opens_at`): a window over by then is "Already over". The rules
     across days are checked against what the re-plan can't move (``held``, `holds`)."""
     out: list[Target] = []
-    race_days = {f.day for f in schedule.fixed if f.kind is FixedKind.RACE}
     for day in range(7):
         others = [
             p
@@ -856,8 +856,8 @@ def targets(
             if minute_of(w.end) <= earliest:
                 out.append(Target(day, w, False, ALREADY_OVER, lower_first(ALREADY_OVER)))
                 continue
-            if day in race_days:
-                out.append(Target(day, w, False, "Race day", f"{DAY_FULL[day]} is race day"))
+            if (closes := race_closes(schedule.fixed, day)) and (thing.placement or closes == "race day"):
+                out.append(Target(day, w, False, closes[:1].upper() + closes[1:], f"{DAY_FULL[day]} is {closes}"))
                 continue
             if conflict:
                 out.append(Target(day, w, False, conflict[:1].upper() + conflict[1:], conflict))

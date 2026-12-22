@@ -170,6 +170,18 @@ def next_monday(today: date) -> date:
 # RACE_WEEK_MIN_HOURS, enough for a sprint's few short sessions.
 RACE_WEEK = 0.3
 RACE_WEEK_MIN_HOURS = 2.5
+# All of race week's training comes before the race: with fewer days than this before it, the hours are cut in
+# proportion.
+RACE_WEEK_DAYS = 4
+
+
+def race_week_hours(hours: float, days: int) -> float:
+    """Race week's hours with ``days`` days before the race: at least an hour a day, enough for the short sessions
+    `races.race_week_sessions` keeps, and none for a race on Monday."""
+    if days >= RACE_WEEK_DAYS:
+        return hours
+    return min(hours, max(_round_half(hours * days / RACE_WEEK_DAYS), float(days)))
+
 
 # A plan runs from 6 to 52 weeks, race week included.
 MIN_WEEKS = 6
@@ -426,6 +438,8 @@ def season(settings: Settings) -> list[Week]:
             hours = max(_round_half(hours * days / 7), MIN_FIRST_WEEK_HOURS)
             if run_hours is not None:
                 run_hours = round(run_hours * days / 7, 2)
+        if race_week:
+            hours = race_week_hours(hours, settings.race_date.weekday())
         weeks.append(
             Week(
                 index=i,
