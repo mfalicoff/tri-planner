@@ -14,7 +14,8 @@
 {%- endmacro %}
 
 {% macro event_card(e, when=None) -%}
-<div class="session {{ 's-race' if e.race else 'event' }}{% if e.result.done %} is-done{% endif %}">
+{% set stats = activity_href(e.result.activities[0]) if e.result.done and e.result.activities else none %}
+<{{ 'a' if stats else 'div' }} class="session {{ 's-race' if e.race else 'event' }}{% if e.result.done %} is-done{% endif %}"{% if stats %} href="{{ stats }}"{% endif %}>
   <span class="sport-icon"><i class="i i-{{ 'race' if e.race else 'other' }}" aria-hidden="true"></i></span>
   <div class="session-body">
     <div class="session-title">{{ e.label }}</div>
@@ -29,7 +30,7 @@
     {% endif %}
   </div>
   {% if e.result.done %}<div class="session-side"><span class="status status-done"><i class="i i-check" aria-hidden="true"></i>Done</span><span class="muted num">{{ duration(e.result.minutes) }}</span></div>{% endif %}
-</div>
+</{{ 'a' if stats else 'div' }}>
 {%- endmacro %}
 
 {% macro compact(c, when) -%}

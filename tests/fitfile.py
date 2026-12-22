@@ -16,6 +16,7 @@ RECORD_FIELDS = {
     "distance": (5, 4, 0x86, "I", 100),
     "speed": (6, 2, 0x84, "H", 1000),
     "power": (7, 2, 0x84, "H", 1),
+    "cadence": (4, 1, 0x02, "B", 1),
     "enhanced_altitude": (78, 4, 0x86, "I", 5),  # stored as (m + 500) × 5
 }
 SESSION_FIELDS = {
@@ -26,6 +27,13 @@ SESSION_FIELDS = {
 LAP_FIELDS = {
     "total_timer_time": (8, 4, 0x86, "I", 1000),
     "total_distance": (9, 4, 0x86, "I", 100),
+    "avg_heart_rate": (15, 1, 0x02, "B", 1),
+    "intensity": (23, 1, 0x00, "B", 1),  # 0 active, 1 rest
+}
+EVENT_FIELDS = {
+    "timestamp": (253, 4, 0x86, "I", 1),
+    "event": (0, 1, 0x00, "B", 1),  # 0 timer
+    "event_type": (1, 1, 0x00, "B", 1),  # 0 start, 4 stop all
 }
 
 
@@ -57,9 +65,15 @@ def _data(local: int, fields: dict, values: dict) -> bytes:
     return out
 
 
-def fit_file(samples: list[dict], session: dict | None = None, laps: list[dict] | None = None) -> bytes:
-    """``samples``: dicts with timestamp (aware datetime), heart_rate, distance (m), speed (m/s), power (W) and
-    enhanced_altitude (m). ``laps``: dicts with total_timer_time (s) and total_distance (m)."""
+def fit_file(
+    samples: list[dict],
+    session: dict | None = None,
+    laps: list[dict] | None = None,
+    timer: list[tuple[datetime, bool]] | None = None,
+) -> bytes:
+    """``samples``: dicts with timestamp (aware datetime), heart_rate, distance (m), speed (m/s), power (W), cadence
+    and enhanced_altitude (m). ``laps``: dicts with total_timer_time (s) and total_distance (m), and optionally
+    avg_heart_rate and intensity (1: rest). ``timer``: when the timer stopped (True) or started again (False)."""
     body = b""
     names = [n for n in RECORD_FIELDS if all(n in s for s in samples)] if samples else ["timestamp"]
     record = {n: RECORD_FIELDS[n] for n in names}
@@ -67,9 +81,14 @@ def fit_file(samples: list[dict], session: dict | None = None, laps: list[dict] 
     for s in samples:
         body += _data(0, record, s)
     if laps:
-        body += _definition(2, 19, LAP_FIELDS)
+        lap_fields = {n: LAP_FIELDS[n] for n in LAP_FIELDS if all(n in lap for lap in laps)}
+        body += _definition(2, 19, lap_fields)
         for lap in laps:
-            body += _data(2, LAP_FIELDS, lap)
+            body += _data(2, lap_fields, lap)
+    if timer:
+        body += _definition(3, 21, EVENT_FIELDS)
+        for stamp, stopped in timer:
+            body += _data(3, EVENT_FIELDS, {"timestamp": stamp, "event": 0, "event_type": 4 if stopped else 0})
     if session:
         fields = {n: SESSION_FIELDS[n] for n in SESSION_FIELDS if n in session}
         body += _definition(1, 18, fields) + _data(1, fields, session)

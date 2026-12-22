@@ -1,0 +1,23 @@
+{# An activity's own page (docs/design/screens/workout.html): the stats of a workout that wasn't planned, or of one
+   opened from the session it counts for. #}
+{% extends "base.html" %}
+{% from "_workout_stats.html" import workout_stats %}
+{% set tab = "week" %}
+{% block styles %}<link rel="stylesheet" href="/static/today.css"><link rel="stylesheet" href="/static/workout.css">{% endblock %}
+{% block title %}{{ name }} · Tri Planner{% endblock %}
+{% block head %}<a class="back" href="{{ back.href }}"><i class="i i-chevron-left" aria-hidden="true"></i>{{ back.label }}</a>{% endblock %}
+{% block content %}
+<div class="hero s-{{ stats.sport }}">
+  <span class="sport-icon"><i class="i i-{{ stats.sport }}" aria-hidden="true"></i></span>
+  <div>
+    <h1>{{ name }}</h1>
+    <div class="session-meta"><span>{{ day }}</span><span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ times }}</span>{% if word != name %}<span>{{ word }}</span>{% endif %}</div>
+    <div class="session-tags"><span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>Done</span><span class="badge">{{ source }}</span>{% if unplanned %}<span class="badge">Not planned</span>{% endif %}</div>
+  </div>
+</div>
+<div class="stack workout-page">
+  {% if session %}<p class="small">Counts for <a href="{{ session.href }}">{{ session.name }}</a>.</p>{% endif %}
+  {{ workout_stats(stats) }}
+  {% if link %}<div class="cluster"><a class="btn btn-sm" href="{{ link }}"><i class="i i-link" aria-hidden="true"></i>Link to a planned session…</a></div>{% endif %}
+</div>
+{% endblock %}

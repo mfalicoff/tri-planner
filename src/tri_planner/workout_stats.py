@@ -1,0 +1,803 @@
+"""Workout stats (docs/design/screens/workout.html): what a finished workout's own recording says.
+
+A done session's page shows them under Planned and done, one block per activity (a brick has two); an activity that
+wasn't planned has a page of its own (``/activity/<source>/<id>``). Everything comes from the activity's stored FIT
+file, read when the page opens (`read`, the last few kept in memory), so no sync is needed and nothing new is stored.
+What a recording lacks is left out rather than guessed: an activity without a FIT file shows its synced totals.
+
+The timeline is one value per second of training: pauses (the timer stopped, or a long gap between records) and what
+the watch recorded after the end are left out. Swims count the time swum, not the rests at the wall. The measures are
+described in docs/training-science.md ("Workout stats"); they inform only, and the plan never reads them.
+"""
+
+from __future__ import annotations
+
+import io
+import math
+import statistics
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from functools import lru_cache
+from urllib.parse import quote
+
+import fitdecode
+
+from . import load, macrofactor
+from .settings import DistanceUnit, Settings
+from .store import Activity, Store
+from .zones import (
+    HEART_RATE_BOUNDS,
+    KM_PER_MILE,
+    POWER_BOUNDS,
+    RUN_PACE_BOUNDS,
+    ZONE_NAMES,
+    format_pace,
+    run_pace_shown,
+    run_pace_unit,
+    swim_bounds,
+    swim_pace_text,
+    zones,
+)
+
+# A longer gap between records is a pause, not training. A pool swim is recorded at each wall, so its gaps are longer.
+MAX_GAP_S = 10
+SWIM_GAP_S = 90
+MOVING_SPEED = load.MOVING_SPEED
+# Heart rate drift and efficiency need this much training; drift also needs a steady effort: its minutes vary by at
+# most this share of their mean (intervals, a stop-and-go ride and hills don't compare half with half).
+LONG_ENOUGH_S = 20 * 60
+STEADY = 0.10
+# Elevation gain counts a climb once it is this high, so the sensor's noise adds nothing.
+CLIMB_M = 3.0
+PACE_SMOOTHING_S = 15
+POWER_BESTS = ((5, "5 s"), (60, "1 min"), (300, "5 min"), (1200, "20 min"))
+RUN_BESTS = ((1000.0, "1 km"), (KM_PER_MILE * 1000, "1 mile"), (5000.0, "5 km"), (10000.0, "10 km"))
+CHART_POINTS = 240
+FEET_PER_M = 3.28084
+KEPT_IN_MEMORY = 16
+
+
+# Reading the FIT file
+
+
+@dataclass(frozen=True)
+class Lap:
+    seconds: float
+    metres: float
+    rest: bool
+    avg_hr: float | None = None
+    avg_power: float | None = None
+
+
+@dataclass(frozen=True)
+class Recording:
+    """An activity second by second of training. A column is None when the file never has it."""
+
+    seconds: int
+    hr: tuple[float | None, ...] | None = None
+    power: tuple[float | None, ...] | None = None
+    speed: tuple[float | None, ...] | None = None  # m/s
+    distance: tuple[float | None, ...] | None = None  # m from the start
+    altitude: tuple[float | None, ...] | None = None
+    cadence: tuple[float | None, ...] | None = None  # as recorded: one leg's steps a minute on foot
+    laps: tuple[Lap, ...] = ()
+    swum_s: float | None = None  # pool lengths swum, without the rests
+    ascent_m: float | None = None
+
+
+COLUMNS = ("hr", "power", "speed", "distance", "altitude", "cadence")
+
+
+def _value(frame, *names: str) -> float | None:
+    for name in names:
+        value = frame.get_value(name, fallback=None)
+        if isinstance(value, int | float) and math.isfinite(value):
+            return float(value)
+    return None
+
+
+@lru_cache(maxsize=KEPT_IN_MEMORY)
+def read(data: bytes) -> Recording | None:
+    """The recording in a FIT file; None when it can't be read or holds no records."""
+    rows: list[tuple[datetime, dict[str, float | None]]] = []
+    stops: list[tuple[datetime, bool]] = []  # (when, the timer stopped)
+    laps: list[Lap] = []
+    swum = 0.0
+    ascent = None
+    swim = False
+    try:
+        with fitdecode.FitReader(io.BytesIO(data), check_crc=fitdecode.CrcCheck.DISABLED) as fit:
+            for frame in fit:
+                if frame.frame_type != fitdecode.FIT_FRAME_DATA:
+                    continue
+                if frame.name == "record":
+                    stamp = frame.get_value("timestamp", fallback=None)
+                    if isinstance(stamp, datetime):
+                        rows.append(
+                            (
+                                stamp,
+                                {
+                                    "hr": _value(frame, "heart_rate") or None,
+                                    "power": _value(frame, "power"),
+                                    "speed": _value(frame, "enhanced_speed", "speed"),
+                                    "distance": _value(frame, "distance"),
+                                    "altitude": _value(frame, "enhanced_altitude", "altitude"),
+                                    "cadence": _value(frame, "cadence"),
+                                },
+                            )
+                        )
+                elif frame.name == "event" and frame.get_value("event", fallback=None) == "timer":
+                    stamp = frame.get_value("timestamp", fallback=None)
+                    kind = str(frame.get_value("event_type", fallback=""))
+                    if isinstance(stamp, datetime):
+                        stops.append((stamp, kind.startswith("stop")))
+                elif frame.name == "lap":
+                    seconds = _value(frame, "total_timer_time")
+                    if seconds:
+                        laps.append(
+                            Lap(
+                                seconds,
+                                _value(frame, "total_distance") or 0.0,
+                                str(frame.get_value("intensity", fallback="")) == "rest",
+                                _value(frame, "avg_heart_rate") or None,
+                                _value(frame, "avg_power"),
+                            )
+                        )
+                elif frame.name == "length":
+                    if str(frame.get_value("length_type", fallback="")) == "active":
+                        swum += _value(frame, "total_timer_time", "total_elapsed_time") or 0.0
+                elif frame.name == "session":
+                    ascent = _value(frame, "total_ascent")
+                    swim = swim or frame.get_value("sport", fallback=None) == "swimming"
+    except (fitdecode.FitError, ValueError, TypeError, OverflowError):
+        return None
+    if not rows:
+        return None
+    rows.sort(key=lambda r: r[0])
+    columns = _seconds(rows, _pauses(stops), SWIM_GAP_S if swim or swum else MAX_GAP_S)
+    found = {
+        name: tuple(values) if any(v is not None for v in values) else None
+        for name, values in zip(COLUMNS, columns, strict=True)
+    }
+    return Recording(seconds=len(columns[0]), laps=tuple(laps), swum_s=swum or None, ascent_m=ascent, **found)
+
+
+def _pauses(stops: list[tuple[datetime, bool]]) -> list[tuple[datetime, datetime | None]]:
+    """The times the timer was stopped; the last one is open when it never started again (the end)."""
+    out: list[tuple[datetime, datetime | None]] = []
+    since = None
+    for stamp, stopped in sorted(stops, key=lambda s: s[0]):
+        if stopped:
+            since = since or stamp
+        elif since is not None:
+            out.append((since, stamp))
+            since = None
+    if since is not None:
+        out.append((since, None))
+    return out
+
+
+def _seconds(rows, pauses, max_gap: int) -> list[list[float | None]]:
+    """One value per second of training in each of `COLUMNS`: a record's values hold until the next, and distance is
+    drawn straight between them."""
+    out: list[list[float | None]] = [[] for _ in COLUMNS]
+    at = COLUMNS.index("distance")
+    for i, (stamp, values) in enumerate(rows):
+        after = rows[i + 1] if i + 1 < len(rows) else None
+        gap = round((after[0] - stamp).total_seconds()) if after else 1
+        if not 0 < gap <= max_gap:
+            continue
+        start, end = values["distance"], after[1]["distance"] if after else None
+        for k in range(gap):
+            moment = stamp + timedelta(seconds=k)
+            if any(a <= moment and (b is None or moment < b) for a, b in pauses):
+                continue
+            for column, name in zip(out, COLUMNS, strict=True):
+                column.append(values[name])
+            if start is not None and end is not None and end >= start:
+                out[at][-1] = start + (end - start) * k / gap
+    return out
+
+
+# The measures
+
+
+def _known(values: Sequence[float | None] | None) -> list[float]:
+    return [v for v in values or () if v is not None]
+
+
+def _mean(values: Sequence[float | None] | None) -> float | None:
+    known = _known(values)
+    return sum(known) / len(known) if known else None
+
+
+def _output(r: Recording, sport: str) -> tuple[float | None, ...] | None:
+    """What the effort bought each second: watts on a bike with a power meter, else the speed on foot."""
+    if sport == "bike":
+        return r.power
+    return r.speed if sport == "run" else None
+
+
+def efficiency(r: Recording, sport: str) -> float | None:
+    """Metres (a run) or watts (a ride: per beat a minute) for each heartbeat, over the seconds that have both."""
+    return _per_beat(r, sport, 0, r.seconds) if r.seconds >= LONG_ENOUGH_S else None
+
+
+def _per_beat(r: Recording, sport: str, start: int, end: int) -> float | None:
+    output = _output(r, sport)
+    if output is None or r.hr is None:
+        return None
+    pairs = [
+        (o, h)
+        for o, h in zip(output[start:end], r.hr[start:end], strict=True)
+        if o is not None and h and (sport == "bike" or o >= MOVING_SPEED)
+    ]
+    if len(pairs) < (end - start) / 2:
+        return None
+    out, beats = sum(o for o, _ in pairs), sum(h for _, h in pairs)
+    return out * (60 if sport == "run" else 1) / beats
+
+
+def drift(r: Recording, sport: str) -> float | None:
+    """How much less each heartbeat bought in the second half than in the first, as a share: positive when heart rate
+    drifted up. None for a short workout or an effort that wasn't steady."""
+    output = _output(r, sport)
+    if r.seconds < LONG_ENOUGH_S or output is None:
+        return None
+    minutes = [_mean(output[i : i + 60]) for i in range(0, r.seconds - 59, 60)]
+    known = _known(minutes)
+    if len(known) < 2 or statistics.mean(known) <= 0:
+        return None
+    if statistics.pstdev(known) / statistics.mean(known) > STEADY:
+        return None
+    half = r.seconds // 2
+    first, second = _per_beat(r, sport, 0, half), _per_beat(r, sport, half, r.seconds)
+    return (first - second) / first if first and second else None
+
+
+def climbed(altitude: Sequence[float | None] | None) -> float | None:
+    """Metres climbed, a rise counted once it reaches `CLIMB_M`."""
+    known = _known(altitude)
+    if not known:
+        return None
+    total, low = 0.0, known[0]
+    for a in known:
+        if a < low:
+            low = a
+        elif a - low >= CLIMB_M:
+            total += a - low
+            low = a
+    return total
+
+
+def best_average(values: Sequence[float | None] | None, window: int) -> float | None:
+    """The best average over ``window`` seconds of training, a second without a value counting as nothing."""
+    if values is None or len(values) < window:
+        return None
+    filled = [v or 0.0 for v in values]
+    total = best = sum(filled[:window])
+    for i in range(window, len(filled)):
+        total += filled[i] - filled[i - window]
+        best = max(best, total)
+    return best / window
+
+
+def fastest(distance: Sequence[float | None] | None, metres: float) -> int | None:
+    """The fewest seconds of training that covered ``metres``."""
+    known = _known(distance)
+    best, i = None, 0
+    for j, d in enumerate(known):
+        while i + 1 < j and d - known[i + 1] >= metres:
+            i += 1
+        if d - known[i] >= metres and (best is None or j - i < best):
+            best = j - i
+    return best
+
+
+def smooth(values: Sequence[float | None], window: int) -> list[float | None]:
+    """The mean of the last ``window`` seconds that have a value."""
+    out: list[float | None] = []
+    total, count = 0.0, 0
+    for i, v in enumerate(values):
+        if v is not None:
+            total, count = total + v, count + 1
+        if i >= window and (old := values[i - window]) is not None:
+            total, count = total - old, count - 1
+        out.append(total / count if count else None)
+    return out
+
+
+# What the pages show
+
+
+@dataclass(frozen=True)
+class Tile:
+    label: str
+    value: str
+    unit: str = ""
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class ZoneRow:
+    number: int
+    name: str
+    range: str
+    time: str
+    percent: int
+
+
+@dataclass(frozen=True)
+class LapRow:
+    number: int
+    time: str
+    distance: str
+    pace: str
+    hr: str
+    rest: str
+
+
+@dataclass(frozen=True)
+class StrengthRow:
+    exercise: str
+    sets: str
+
+
+@dataclass(frozen=True)
+class Stats:
+    """One activity's stats, ready for ``templates/_workout_stats.html``."""
+
+    name: str
+    sport: str
+    href: str
+    tiles: list[Tile] = field(default_factory=list)
+    charts: dict | None = None
+    zone_basis: str = ""
+    zones: list[ZoneRow] = field(default_factory=list)
+    lap_title: str = "Laps"
+    lap_pace: str = "Pace"
+    laps: list[LapRow] = field(default_factory=list)
+    bests: list[Tile] = field(default_factory=list)
+    strength: list[StrengthRow] = field(default_factory=list)
+    # Why there is little to show, when the activity has no recording.
+    missing: str = ""
+
+    @property
+    def recorded(self) -> bool:
+        return not self.missing and bool(self.tiles or self.strength)
+
+
+def activity_href(activity: Activity) -> str:
+    return f"/activity/{quote(activity.source, safe='')}/{quote(activity.source_id, safe='')}"
+
+
+def clock_time(seconds: float) -> str:
+    """45 s as 0:45, an hour and a bit as 1:02:03."""
+    whole = round(seconds)
+    if whole >= 3600:
+        return f"{whole // 3600}:{whole // 60 % 60:02d}:{whole % 60:02d}"
+    return f"{whole // 60}:{whole % 60:02d}"
+
+
+def _miles(settings: Settings) -> bool:
+    return settings.distance_unit is DistanceUnit.MILES
+
+
+def _speed(settings: Settings, mps: float) -> tuple[float, str]:
+    return (mps * 3.6 / KM_PER_MILE, "mph") if _miles(settings) else (mps * 3.6, "km/h")
+
+
+def _height(settings: Settings, metres: float) -> tuple[int, str]:
+    return (round(metres * FEET_PER_M), "ft") if _miles(settings) else (round(metres), "m")
+
+
+def _distance(settings: Settings, sport: str, metres: float) -> tuple[str, str]:
+    if sport == "swim":
+        return f"{settings.pool.shown(metres):,}", settings.pool.unit.value
+    return (f"{metres / 1000 / KM_PER_MILE:.2f}", "mi") if _miles(settings) else (f"{metres / 1000:.2f}", "km")
+
+
+def _pace(settings: Settings, sport: str, mps: float) -> tuple[str, str]:
+    """A speed as the sport shows it: /100 m (or yd), /km or /mi, or km/h or mph on a bike."""
+    if sport == "swim":
+        return format_pace(settings.pool.pace_shown(100 / mps)), settings.pool.pace_unit
+    if sport == "run":
+        return format_pace(run_pace_shown(settings, 1000 / mps)), run_pace_unit(settings)
+    value, unit = _speed(settings, mps)
+    return f"{value:.1f}", unit
+
+
+def stats(store: Store, activity: Activity, settings: Settings, whole: bool = True) -> Stats:
+    """The activity's stats. ``whole`` adds the time, distance and load, which a session's page already compares with
+    the plan."""
+    sport = activity.sport
+    data = store.activity_fit(activity.source, activity.source_id)
+    r = read(data) if data else None
+    fit = load.fit_summary(store, activity)
+    sets = _strength(store, activity, settings)
+    title, basis, zone_rows = "Laps", "", []
+    if r is not None:
+        basis, zone_rows = _zones(store, activity, r, settings)
+        title, lap_rows = _laps(r, sport, settings)
+    else:
+        lap_rows = []
+    return Stats(
+        name=activity.name or sport.capitalize(),
+        sport=sport if sport in ("swim", "bike", "run", "strength") else "other",
+        href=activity_href(activity),
+        tiles=_tiles(store, activity, r, fit, settings, whole),
+        charts=_charts(r, sport, settings) if r is not None else None,
+        zone_basis=basis,
+        zones=zone_rows,
+        lap_title=title,
+        lap_pace="Pace" if sport in ("run", "swim") else "Power" if r and _known(r.power) else "Speed",
+        laps=lap_rows,
+        bests=_bests(r, sport, settings) if r is not None else [],
+        strength=sets,
+        missing=""
+        if r is not None or sets
+        else "There is no recording to read for this activity, "
+        "only its totals: the charts, zones and laps need the watch's file.",
+    )
+
+
+def _tiles(store: Store, a: Activity, r: Recording | None, fit, settings: Settings, whole: bool) -> list[Tile]:
+    tiles: list[Tile] = []
+    distance = a.distance_m or (fit.distance_m if fit else None)
+    moving = fit.moving_s if fit and fit.moving_s and a.sport in ("bike", "run") else None
+    if whole:
+        stopped = moving is not None and a.duration_s - moving >= 60
+        tiles.append(Tile("Time", clock_time(a.duration_s), "", f"{clock_time(moving)} moving" if stopped else ""))
+        if distance:
+            tiles.append(Tile("Distance", *_distance(settings, a.sport, distance)))
+    if distance and a.sport in ("swim", "bike", "run"):
+        swum = _swum(r) if r is not None and a.sport == "swim" else None
+        seconds = swum or moving or a.duration_s
+        label = "Speed" if a.sport == "bike" else "Pace"
+        tiles.append(
+            Tile(label, *_pace(settings, a.sport, distance / seconds), "swimming, without the rests" if swum else "")
+        )
+    power = a.avg_power or (_mean(r.power) if r else None)
+    if power and a.sport in ("bike", "run"):
+        normalized = fit.normalized_power if fit else None
+        tiles.append(
+            Tile("Power", f"{round(power)}", "W avg", f"{round(normalized)} W normalised" if normalized else "")
+        )
+    heart = a.avg_hr or (_mean(r.hr) if r else None)
+    if heart:
+        top = a.max_hr or max(_known(r.hr if r else None), default=None)
+        tiles.append(Tile("Heart rate", f"{round(heart)}", "bpm avg", f"{round(top)} at most" if top else ""))
+    if r is not None and a.sport in ("bike", "run"):
+        climb = r.ascent_m if r.ascent_m is not None else climbed(r.altitude)
+        if climb is not None:
+            height, unit = _height(settings, climb)
+            tiles.append(Tile("Climbing", f"{height:,}", unit))
+        turning = [c for c in _known(r.cadence) if c > 0]
+        if turning:
+            steps = a.sport == "run"
+            tiles.append(
+                Tile(
+                    "Cadence",
+                    f"{round(statistics.mean(turning) * (2 if steps else 1))}",
+                    "steps/min" if steps else "rpm",
+                )
+            )
+        if (per_beat := efficiency(r, a.sport)) is not None:
+            unit = "m per beat" if a.sport == "run" else "W per bpm"
+            tiles.append(Tile("Efficiency", f"{per_beat:.2f}", unit))
+        if (drifted := drift(r, a.sport)) is not None:
+            words = "less" if drifted >= 0 else "more"
+            what = "pace" if a.sport == "run" else "power"
+            tiles.append(
+                Tile(
+                    "Heart rate drift",
+                    f"{drifted * 100:.1f}".replace("-", "−"),
+                    "%",
+                    f"{words} {what} per beat in the second half",
+                )
+            )
+    if whole:
+        resting = load.recent_resting_hr(store, a.local_start(settings.zone()).date())
+        th = load.thresholds_for(a.sport, load.heart_rate_zones(store), resting, settings)
+        stress = load.activity_stress(a, th, fit, load.activity_effort(a, settings))
+        tiles.append(Tile("Load", f"{round(stress.tss)}", "TSS", f"from {stress.method}"))
+    if a.calories:
+        tiles.append(Tile("Energy", f"{round(a.calories):,}", "kcal"))
+    return tiles
+
+
+def _swum(r: Recording) -> float | None:
+    """The seconds swum: the pool lengths', else the laps that covered distance."""
+    return r.swum_s or sum(lap.seconds for lap in r.laps if lap.metres and not lap.rest) or None
+
+
+# Time in zones
+
+
+def _zone(value: float, bounds: Sequence[float], faster_is_lower: bool) -> int:
+    """The zone (0 to 4) a value falls in, as Settings shows them: a boundary starts the harder zone, except the last,
+    which ends zone 4."""
+    if faster_is_lower:
+        return sum(value <= b for b in bounds[:3]) + (value < bounds[3])
+    return sum(value >= b for b in bounds[:3]) + (value > bounds[3])
+
+
+def _zones(store: Store, a: Activity, r: Recording, settings: Settings) -> tuple[str, list[ZoneRow]]:
+    """The time in each of the athlete's zones, by power or heart rate on a bike and by pace on foot and in the water;
+    nothing without the sport's threshold. As in Settings, with today's thresholds."""
+    seconds = [0.0] * 5
+    if a.sport == "bike" and settings.ftp_w:
+        basis = f"By power, FTP {settings.ftp_w} W"
+        bounds = [round(settings.ftp_w * b) for b in POWER_BOUNDS]
+        for v in _known(r.power):
+            seconds[_zone(round(v), bounds, False)] += 1
+    elif a.sport == "bike" and settings.threshold_hr:
+        basis = f"By heart rate, threshold {settings.threshold_hr} bpm"
+        bounds = [round(settings.threshold_hr * b) for b in HEART_RATE_BOUNDS]
+        for v in _known(r.hr):
+            seconds[_zone(round(v), bounds, False)] += 1
+    elif a.sport == "run" and settings.run_threshold_s_per_km and r.speed:
+        threshold = run_pace_shown(settings, settings.run_threshold_s_per_km)
+        basis = f"By pace, threshold {format_pace(threshold)} {run_pace_unit(settings)}"
+        bounds = [round(threshold * b) for b in RUN_PACE_BOUNDS]
+        for v in smooth(r.speed, PACE_SMOOTHING_S):
+            if v is not None and v >= MOVING_SPEED:
+                seconds[_zone(round(run_pace_shown(settings, 1000 / v)), bounds, True)] += 1
+    elif a.sport == "swim" and settings.swim_css_s_per_100m:
+        basis = f"By pace of each lap, CSS {swim_pace_text(settings, settings.swim_css_s_per_100m)}"
+        bounds = swim_bounds(settings)
+        for lap in r.laps:
+            if lap.metres and not lap.rest:
+                pace = settings.pool.pace_shown(lap.seconds / lap.metres * 100)
+                seconds[_zone(round(pace), bounds, True)] += lap.seconds
+    total = sum(seconds)
+    shown = zones(settings)
+    if not total or shown is None:
+        return "", []
+    return basis, [
+        ZoneRow(i + 1, ZONE_NAMES[i], getattr(shown[i], a.sport), clock_time(s), round(s / total * 100))
+        for i, s in enumerate(seconds)
+    ]
+
+
+# Laps
+
+
+def _laps(r: Recording, sport: str, settings: Settings) -> tuple[str, list[LapRow]]:
+    """The laps the watch recorded, a rest shown beside the lap before it; a run recorded as one lap is split by
+    kilometre or mile."""
+    title = "Laps"
+    laps = list(r.laps)
+    if sum(1 for lap in laps if not _is_rest(lap, sport)) < 2:
+        if sport != "run":
+            return title, []
+        title, laps = "Splits", _splits(r, KM_PER_MILE * 1000 if _miles(settings) else 1000.0)
+        if len(laps) < 2:
+            return title, []
+    rows: list[LapRow] = []
+    at = 0.0
+    for lap in laps:
+        start, at = at, at + lap.seconds
+        if _is_rest(lap, sport):
+            if rows and not rows[-1].rest:
+                last = rows.pop()
+                rows.append(LapRow(last.number, last.time, last.distance, last.pace, last.hr, clock_time(lap.seconds)))
+            continue
+        span = slice(round(start), round(at))
+        heart = lap.avg_hr or (_mean(r.hr[span]) if r.hr else None)
+        power = lap.avg_power or (_mean(r.power[span]) if r.power else None)
+        if sport == "bike" and power:
+            pace = f"{round(power)} W"
+        else:
+            pace = " ".join(_pace(settings, sport, lap.metres / lap.seconds)) if lap.metres else ""
+        rows.append(
+            LapRow(
+                number=len(rows) + 1,
+                time=clock_time(lap.seconds),
+                distance=" ".join(_distance(settings, sport, lap.metres)) if lap.metres else "",
+                pace=pace,
+                hr=f"{round(heart)}" if heart else "",
+                rest="",
+            )
+        )
+    return title, rows
+
+
+def _is_rest(lap: Lap, sport: str) -> bool:
+    return lap.rest or (sport == "swim" and not lap.metres)
+
+
+def _splits(r: Recording, metres: float) -> list[Lap]:
+    """A run cut every ``metres``; the last piece is left out when it is under 50 m."""
+    out: list[Lap] = []
+    start, base, last = 0, None, 0.0
+    for i, d in enumerate(r.distance or ()):
+        if d is None:
+            continue
+        base = d if base is None else base
+        last = d
+        if d - base >= metres:
+            out.append(Lap(i - start, d - base, False))
+            start, base = i, d
+    if base is not None and last - base >= 50 and r.seconds > start:
+        out.append(Lap(r.seconds - start, last - base, False))
+    return out
+
+
+def _bests(r: Recording, sport: str, settings: Settings) -> list[Tile]:
+    if sport == "bike":
+        best = ((label, best_average(r.power, window)) for window, label in POWER_BESTS)
+        return [Tile(label, f"{round(watts)}", "W") for label, watts in best if watts]
+    if sport != "run":
+        return []
+    out = []
+    for metres, label in RUN_BESTS:
+        if (label == "1 km" and _miles(settings)) or (label == "1 mile" and not _miles(settings)):
+            continue
+        if seconds := fastest(r.distance, metres):
+            out.append(Tile(label, clock_time(seconds), "", " ".join(_pace(settings, sport, metres / seconds))))
+    return out
+
+
+def _strength(store: Store, a: Activity, settings: Settings) -> list[StrengthRow]:
+    """The working sets of an imported strength workout, by exercise in the order done: "8 × 60 kg, 8 × 62.5 kg"."""
+    if a.sport != "strength":
+        return []
+    pounds = _miles(settings)
+    done: dict[str, list[str]] = {}
+    for s in macrofactor.workout_sets(store, a.source, a.source_id):
+        if s.warmup:
+            continue
+        weight = s.weight_kg * 2.20462 if s.weight_kg and pounds else s.weight_kg
+        parts = [f"{s.reps:g}" if s.reps else "", f"{round(weight, 1):g} {'lb' if pounds else 'kg'}" if weight else ""]
+        done.setdefault(s.exercise, []).append(" × ".join(p for p in parts if p) or "1 set")
+    return [StrengthRow(name, ", ".join(sets)) for name, sets in done.items()]
+
+
+# The charts: a panel each for pace or power, heart rate and elevation, over the same minutes
+
+
+@dataclass(frozen=True)
+class Frame:
+    width: int
+    left: float
+    right: float
+    panel: float  # a panel's height
+    ticks: int  # about this many times along the bottom
+
+
+DESKTOP = Frame(760, 46, 752, 92, 8)
+PHONE = Frame(326, 40, 320, 80, 4)
+HEAD = 24  # a panel's label
+GAP = 14
+
+
+def _r(x: float) -> str:
+    return f"{round(x, 1):g}"
+
+
+def _points(values: Sequence[float | None], count: int) -> list[tuple[float, float | None]]:
+    """``count`` equal stretches of the workout: (the middle as a share of it, the mean)."""
+    n = len(values)
+    count = min(count, n)
+    return [((i + 0.5) / count, _mean(values[i * n // count : (i + 1) * n // count])) for i in range(count)]
+
+
+def _nice(low: float, high: float, steps: Sequence[float]) -> tuple[float, float, float]:
+    """An axis around ``low`` to ``high`` with at most four steps between its ends."""
+    step = next((s for s in steps if (high - low) / s <= 3), steps[-1])
+    first = math.floor(low / step) * step
+    last = math.ceil(high / step) * step
+    return first, max(last, first + step), step
+
+
+NUMBER_STEPS = (5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000)
+PACE_STEPS = (10, 15, 30, 60, 120, 300, 600)
+
+
+@dataclass(frozen=True)
+class Series:
+    title: str
+    css: str
+    values: Sequence[float | None]
+    steps: Sequence[float]
+    fmt: Callable[[float], str]
+    flipped: bool = False  # a faster pace is a lower number, drawn higher
+    area: bool = False
+
+
+def _series(r: Recording, sport: str, settings: Settings) -> list[Series]:
+    out: list[Series] = []
+    whole = lambda v: f"{round(v):,}"  # noqa: E731
+    if sport == "bike" and _known(r.power):
+        out.append(Series("Power, W", "effort", smooth(r.power, PACE_SMOOTHING_S), NUMBER_STEPS, whole))
+    elif sport == "bike" and r.speed:
+        shown = [None if v is None else _speed(settings, v)[0] for v in r.speed]
+        out.append(Series(f"Speed, {_speed(settings, 1)[1]}", "effort", shown, NUMBER_STEPS, whole))
+    elif sport == "run" and r.speed:
+        paces = [
+            run_pace_shown(settings, 1000 / v) if v is not None and v >= MOVING_SPEED else None
+            for v in smooth(r.speed, PACE_SMOOTHING_S)
+        ]
+        out.append(Series(f"Pace, {run_pace_unit(settings)}", "effort", paces, PACE_STEPS, format_pace, flipped=True))
+    if r.hr:
+        out.append(Series("Heart rate, bpm", "heart", r.hr, NUMBER_STEPS, whole))
+    if r.altitude and sport in ("bike", "run"):
+        high = [None if v is None else v * (FEET_PER_M if _miles(settings) else 1) for v in r.altitude]
+        out.append(Series(f"Elevation, {_height(settings, 0)[1]}", "height", high, NUMBER_STEPS, whole, area=True))
+    return [s for s in out if len(_known(s.values)) >= 2]
+
+
+def _charts(r: Recording, sport: str, settings: Settings) -> dict | None:
+    series = _series(r, sport, settings) if r.seconds >= 60 else []
+    if not series:
+        return None
+    return {
+        "desktop": _chart(series, r.seconds, DESKTOP),
+        "phone": _chart(series, r.seconds, PHONE),
+        "label": f"{', '.join(s.title.split(',')[0] for s in series)} over {clock_time(r.seconds)}",
+    }
+
+
+def _chart(series: list[Series], seconds: int, f: Frame) -> dict:
+    panels, top = [], 0.0
+    for s in series:
+        points = _points(s.values, CHART_POINTS)
+        known = sorted(_known([v for _, v in points]))
+        # The slowest and fastest 2% (a stop, a jump in the signal) don't stretch the axis; the line is cut there.
+        cut = len(known) // 50 if not s.area else 0
+        first, last, step = _nice(known[cut], known[-1 - cut], s.steps)
+        y0, y1 = top + HEAD, top + HEAD + f.panel
+
+        def y(v: float, first=first, last=last, y0=y0, y1=y1, flipped=s.flipped) -> float:
+            share = (min(max(v, first), last) - first) / (last - first)
+            return y0 + (y1 - y0) * (share if flipped else 1 - share)
+
+        lines: list[list[tuple[float, float]]] = [[]]
+        for share, v in points:
+            if v is None:
+                if lines[-1]:
+                    lines.append([])
+            else:
+                lines[-1].append((f.left + (f.right - f.left) * share, y(v)))
+        path = " ".join(
+            f"{'M' if i == 0 else 'L'}{_r(px)} {_r(py)}" for line in lines for i, (px, py) in enumerate(line)
+        )
+        area = " ".join(
+            f"M{_r(line[0][0])} {_r(y1)} "
+            + " ".join(f"L{_r(px)} {_r(py)}" for px, py in line)
+            + f" L{_r(line[-1][0])} {_r(y1)} Z"
+            for line in lines
+            if s.area and line
+        )
+        ticks = [first + step * i for i in range(round((last - first) / step) + 1)]
+        panels.append(
+            {
+                "title": s.title,
+                "css": s.css,
+                "title_y": _r(top + 12),
+                "path": path,
+                "area": area,
+                "grid": [(_r(y(t)), s.fmt(t)) for t in ticks],
+            }
+        )
+        top = y1 + GAP
+    minute = next(m for m in (1, 2, 5, 10, 15, 20, 30, 60, 120, 240, 600) if seconds / 60 / m <= f.ticks or m == 600)
+    times = [
+        (
+            _r(f.left + (f.right - f.left) * m * 60 / seconds),
+            f"{m // 60}:{m % 60:02d}" if seconds >= 5400 else f"{m} min" if m else "0",
+        )
+        for m in range(0, int(seconds // 60) + 1, minute)
+        if m * 60 <= seconds * 0.97
+    ]
+    return {
+        "width": f.width,
+        "height": _r(top + 10),
+        "left": f.left,
+        "right": f.right,
+        "panels": panels,
+        "times": times,
+        "times_y": _r(top + 4),
+    }

@@ -30,6 +30,7 @@ from .plan import (
 from .races import BODY_WEIGHT, TEST_MINUTES, body_weight, home_versions, shortest, test_name
 from .scheduler import (
     GRID,
+    LEG_SETS,
     LEGACY_WINDOW_NAMES,
     DayBefore,
     FixedEvent,
@@ -43,6 +44,7 @@ from .scheduler import (
     explain,
     hard_effort,
     indoor_place,
+    leg_lift,
     leg_penalty,
     minute_of,
     morning_after,
@@ -929,17 +931,24 @@ def rotation(weeks: list[Week], key: str, n: int) -> dict[int, int]:
     return out
 
 
-def day_before(previous_week: Schedule | None, changeover: int = 0) -> DayBefore | None:
+def day_before(
+    previous_week: Schedule | None, changeover: int = 0, leg_sets: float | None = None, over: bool = True
+) -> DayBefore | None:
+    """The last day of the previous week. ``leg_sets`` are Sunday's imported leg sets (None: nothing imported). Once
+    Sunday is ``over`` they say whether its strength tired the legs, whatever was planned."""
+    tiring = leg_sets if leg_sets is not None and leg_sets >= LEG_SETS else 0
     if previous_week is None:
-        return None
+        return DayBefore(legs=True, leg_sets=tiring) if tiring else None
     sunday = [p for p in previous_week.placements if p.day == 6]
     fixed = [f for f in previous_week.fixed if f.day == 6]
+    lifted = any(leg_lift(p.session) for p in sunday) and (leg_sets is None or not over)
     return DayBefore(
         hard=any(hard_effort(p.session) for p in sunday) or any(f.hard for f in fixed),
         strength=any(p.session.sport is Sport.STRENGTH for p in sunday),
         strength_muscles=tuple(sorted({m for p in sunday for m in p.session.muscles})),
         hard_activity=any(f.hard_activity for f in fixed),
-        legs=any(p.session.sport is Sport.STRENGTH and p.session.legs for p in sunday) or any(f.legs for f in fixed),
+        legs=bool(tiring) or lifted or any(f.legs for f in fixed),
+        leg_sets=tiring,
         long=any(p.session.long for p in sunday),
         # Sunday's activity running past midnight keeps Monday morning free (`scheduler.night_after`).
         busy_until=max((morning_after(f, changeover) for f in fixed), default=0),
@@ -951,6 +960,36 @@ def _where_missed(session: Session, change: Change, p: Placement | None) -> Plac
     if p is not None:
         return p
     return Placement(session, change.weekday, change.window, change.start, session.minutes, bool(change.indoor), False)
+
+
+def _as_lifted(
+    settings: Settings,
+    week: Week,
+    sessions: list[Session],
+    placements: dict[str, Placement],
+    actuals: WeekActuals | None,
+    first_open: int,
+    leg_sets: dict[int, float],
+) -> list[Session]:
+    """The week's sessions with leg strength that is over counted as what was lifted, by the imported ``leg_sets`` of
+    each day: one done with few leg sets, or on another day (its sets count there), isn't leg strength. A day without
+    an import keeps its session as planned."""
+    from .matching import local_day  # matching reads this package's types
+
+    def tired(s: Session) -> bool:
+        p = placements.get(s.id)
+        if p is None:
+            return True
+        result = actuals.session(p) if actuals is not None else None
+        done = result is not None and result.done
+        if not done and p.day >= first_open:
+            return True
+        day = p.day
+        if done and result.activities:
+            day = (local_day(result.activities[0], settings.zone()) - week.start).days
+        return day not in leg_sets or (day == p.day and leg_sets[day] >= LEG_SETS)
+
+    return [replace(s, legs=False) if leg_lift(s) and not tired(s) else s for s in sessions]
 
 
 def opens_at(week: Week, today: date, now: datetime | None) -> int:
@@ -1013,6 +1052,7 @@ def plan_week(
     no_hard_days: set[int] | None = None,
     previous: dict[str, tuple[int, str]] | None = None,
     afresh: bool = False,
+    leg_sets: dict[date, float] | None = None,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
@@ -1046,6 +1086,10 @@ def plan_week(
 
     ``afresh`` (Reset this week) keeps nothing stable: the sessions still ahead go where the planner would put them
     whatever the last solve had, and none is marked as moved from there.
+
+    ``leg_sets`` are the working leg sets done on each day a strength import covers, 0 on a day it had strength but
+    none for the legs (`macrofactor.leg_sets_done`), the Sunday before included: `LEG_SETS` or more count as leg
+    strength, planned or not, and strength done with fewer doesn't.
     """
     sessions = week_sessions(settings, week, edits)
     first_open = 0
@@ -1104,6 +1148,10 @@ def plan_week(
                 or (p.day == first_open and first_minute(p) < opens and p.session.id not in put_ahead)
             ):
                 stays(p)
+    lifted = {(d - week.start).days: n for d, n in (leg_sets or {}).items() if today is None or d <= today}
+    if lifted and last_solve is not None:
+        was = {p.session.id: p for p in last_solve.placements}
+        sessions = _as_lifted(settings, week, sessions, was, actuals, first_open, lifted)
     # A session made easy for low readiness stays where the hard one was, and its day takes no other hard session.
     # A test postponed for low readiness goes to a later open day, never one after red readiness (as a missed key
     # session does), and its day takes no hard session either.
@@ -1142,7 +1190,10 @@ def plan_week(
         first_open_day=first_open,
         opens=opens,
         red_days={d for d in red if d >= first_open},
-        before=day_before(previous_week, settings.changeover_minutes),
+        before=day_before(
+            previous_week, settings.changeover_minutes, lifted.get(-1), today is None or today >= week.start
+        ),
+        leg_sets={d: n for d, n in lifted.items() if 0 <= d <= 6 and n >= LEG_SETS},
         kept=kept,
         # The evening re-plan: a kept session the forecast forces may go indoors at its day and time.
         kept_indoors={sid for sid in kept if sid in movable} if movable is not None else set(),

@@ -26,6 +26,7 @@ import math
 import os
 import random
 import statistics
+import sys
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -198,6 +199,9 @@ SCENARIOS: dict[str, Scenario] = {
     # Today, unplanned); then the athlete linked each to its session (Week, Session details and Today, linked).
     "link": Scenario(_at(date(2027, 2, 23), 9, 10)),
     "linked": Scenario(_at(date(2027, 2, 23), 9, 10)),
+    # The same morning with recordings to read (Workout stats): Tuesday's endurance swim as the watch recorded it, and
+    # Monday evening's hilly ride, which nothing planned.
+    "workout": Scenario(_at(date(2027, 2, 23), 9, 10)),
     # The design date with the example week: week 13 as the scheduler solves it, not as drawn (see the module's
     # docstring). The designs move to it state by state.
     "example": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
@@ -1263,6 +1267,74 @@ def _swim_laps() -> dict:
     return {"distance_m": 2750.0, "laps": [list(lap) for lap in laps]}
 
 
+def _recorded(store: Store) -> None:
+    """The recordings of the `workout` scenario, second by second: invented, and the same on every run."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+    from fitfile import fit_file
+
+    swim = store.activity(garmin.SOURCE, "w13-swim-2")
+    laps, samples, at, metres = [], [], 0, 0.0
+    heart = 96.0
+    for n, (seconds, distance) in enumerate(_swim_laps()["laps"]):
+        # Steady 500s around 2:02 /100 m, on the target, and a shorter warm-up: 58 minutes in all.
+        seconds = {500: 610 + (0, 4, -3, 2, -5)[n % 5], 400: 480}.get(distance, seconds)
+        aim = 104 if not distance else 128 if distance < 500 else 136 + n / 3
+        beats = []
+        for k in range(seconds):
+            heart += (aim - heart) / 25
+            beats.append(heart)
+            samples.append(
+                {
+                    "timestamp": swim.start + timedelta(seconds=at + k),
+                    "heart_rate": round(heart + 1.5 * math.sin(k / 11)),
+                    "distance": metres + distance * k / seconds,
+                }
+            )
+        at, metres = at + seconds, metres + distance
+        laps.append(
+            {
+                "total_timer_time": seconds,
+                "total_distance": distance,
+                "avg_heart_rate": round(sum(beats) / len(beats)),
+                "intensity": 0 if distance else 1,
+            }
+        )
+    store.save_activity(replace(swim, distance_m=2750.0, max_hr=146), fit_file(samples, laps=laps))
+
+    ride = _activity(BIKE, "w13-hills", "Springfield Hills", WEEK_13, time(17, 40), 75)
+    samples, metres, heart = [], 0.0, 98.0
+    for k in range(75 * 60):
+        hill = math.sin(k / 420 - 1.2)
+        watts = 172 + 46 * hill + 22 * math.sin(k / 37) + 14 * math.sin(k / 7.3)
+        speed = 8.1 - 2.6 * hill + 0.4 * math.sin(k / 53)
+        heart += (92 + watts * 0.27 + k / 700 - heart) / 40
+        samples.append(
+            {
+                "timestamp": ride.start + timedelta(seconds=k),
+                "heart_rate": round(heart),
+                "distance": metres,
+                "speed": speed,
+                "power": round(watts),
+                "cadence": round(84 - 7 * hill + 2 * math.sin(k / 19)),
+                "enhanced_altitude": 142 - 58 * math.cos(k / 420 - 1.2),
+            }
+        )
+        metres += speed
+    beats = [x["heart_rate"] for x in samples]
+    watts = [x["power"] for x in samples]
+    course = [x["distance"] for x in samples]
+    laps = [{"total_timer_time": 900, "total_distance": course[i + 899] - course[i]} for i in range(0, 4500, 900)]
+    ride = replace(
+        ride,
+        distance_m=metres,
+        avg_hr=sum(beats) / len(beats),
+        max_hr=max(beats),
+        avg_power=sum(watts) / len(watts),
+        max_power=max(watts),
+    )
+    store.save_activity(ride, fit_file(samples, laps=laps))
+
+
 def _activity(sport: Sport, sid: str, name: str, day: date, at: time, minutes: int) -> Activity:
     hour, minute = at.hour, at.minute
     return Activity(
@@ -1803,6 +1875,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_activity(a)
         if a.source_id == "w13-swim-2" and not scenario.example:
             store.save_fit_summary(a.source, a.source_id, _swim_laps())
+    if variant == "workout":
+        _recorded(store)
     if variant == "crowded":
         monday = WEEK_13
         store.save_activity(_activity(RUN, "crowded-run", "Springfield Running", monday, time(16, 56), 23))
