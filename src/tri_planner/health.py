@@ -4,7 +4,7 @@ own range, with readiness history.
 Three pages: the overview (``/health``: today's readiness with the last 14 days, then one card per metric), one
 metric over time (``/health/<metric>``: 7 days, 4 weeks, 3 months or the season, with the day's training load and
 hard days under it) and readiness history (``/health/readiness``). Without Garmin data the overview explains how to
-connect it.
+connect it. The overview also says whether easy training is working (`aerobic_page.py`).
 
 Ranges and baselines are readiness's own (`readiness.normal_range`, `seven_day_baseline`, `usual_sleep`, over the
 same window), so the page and readiness always agree. Missing days are never filled in. The wording describes the
@@ -23,7 +23,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import garmin, health_chart, load, readiness
+from . import aerobic_page, garmin, health_chart, load, readiness
 from .plan import Intensity
 from .planner import Rule
 from .readiness import Level, Readiness, SignalName
@@ -742,7 +742,9 @@ def install(app: FastAPI, store: Store, templates: Jinja2Templates, today: Calla
     def health_page(request: Request):
         if not store.is_set_up():
             return RedirectResponse("/setup", status_code=303)
-        return templates.TemplateResponse(request, "health.html", {"o": overview(store, today())})
+        return templates.TemplateResponse(
+            request, "health.html", {"o": overview(store, today()), "a": aerobic_page.panel(store, today())}
+        )
 
     @app.get("/health/readiness", response_class=HTMLResponse)
     def readiness_page(request: Request):
