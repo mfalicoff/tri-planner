@@ -42,6 +42,8 @@ from tri_planner import (
     health_import,
     macrofactor,
     nutrition,
+    race_forecast,
+    race_plan,
     readiness,
     scheduler,
     send_workouts,
@@ -186,6 +188,11 @@ SCENARIOS: dict[str, Scenario] = {
     # The design date with the race's course and weather filled in, the bike's hills from a GPX file of one lap
     # (Settings, race; Season, course).
     "course": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # Tuesday of race week, June 8, 2027 (Race day): the course, race day's forecast and a 7:30 start; a hot forecast;
+    # and an athlete with no goal, thresholds, weight, course or start time.
+    "race-day": Scenario(_at(date(2027, 6, 8), 7, 30)),
+    "race-day-hot": Scenario(_at(date(2027, 6, 8), 7, 30)),
+    "race-day-empty": Scenario(_at(date(2027, 6, 8), 7, 30)),
     # The design date with the calendar link on, its invented token, last fetched at 6:58 (Settings, calendar-on and
     # calendar-regenerate).
     "calendar": Scenario(_at(date(2027, 2, 23), 7, 30)),
@@ -1812,6 +1819,27 @@ COURSE = RaceCourse(
 )
 
 
+NO_THRESHOLDS = {
+    "thresholds_updated": None,
+    "ftp_w": None,
+    "run_threshold_s_per_km": None,
+    "swim_css_s_per_100m": None,
+    "threshold_hr": None,
+}
+
+
+def _race_day(store: Store, s: Settings, variant: str, now: datetime) -> None:
+    """The race-day plan's own data: a 7:30 start, what is ticked so far and race day's forecast."""
+    if variant == "race-day-empty":
+        return
+    ticked = ["swim:Wetsuit, if the race allows it", "bike:Helmet", "day:Photo ID and race entry"]
+    race_plan.save(store, race_plan.Saved(race=s.race_date, start=time(7, 30), ticked=ticked))
+    temperature, feels, humidity = (30.0, 34.0, 65) if variant == "race-day-hot" else (21.0, 22.0, 60)
+    hours = dict(zip(race_forecast.HOURLY, ([temperature] * 24, [humidity] * 24, [12.0] * 24), strict=True))
+    answer = {"hourly": {**hours, race_forecast.FEELS: [feels] * 24}}
+    race_forecast.refresh(store, lambda *_: answer, now.date(), now)
+
+
 def seed(path: str | Path, variant: str = "base") -> Scenario:
     """A new database at ``path`` for ``variant``. Run it with the clock frozen at the scenario's ``now``."""
     from argon2 import PasswordHasher
@@ -1854,23 +1882,21 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         return scenario
     if variant in ("overfull", "no-place", "example-overfull"):
         s = s.model_copy(update={"activities": [*s.activities, TOURNAMENT]})
-    if variant == "course":
+    if variant == "race-day-empty":
+        s = s.model_copy(update={**NO_THRESHOLDS, "goal_seconds": None, "body_weight_kg": None})
+    if variant in ("course", "race-day", "race-day-hot"):
         s = s.model_copy(update={"course": COURSE})
     if variant == "no-sources":
-        s = s.model_copy(
-            update={
-                "thresholds_updated": None,
-                "ftp_w": None,
-                "run_threshold_s_per_km": None,
-                "swim_css_s_per_100m": None,
-                "threshold_hr": None,
-            }
-        )
+        s = s.model_copy(update=NO_THRESHOLDS)
     store.save_settings(s)
     store.save_password_hash(PasswordHasher().hash(PASSWORD))
     store.mark_set_up()
     today, now = scenario.today, scenario.now
 
+    if variant.startswith("race-day"):
+        _race_day(store, s, variant, now)
+        store.close()
+        return scenario
     w13, e13 = week_13()
     w15, e15 = week_15()
     if scenario.example:

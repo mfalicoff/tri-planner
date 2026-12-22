@@ -18,6 +18,7 @@ from fitfile import fit_file
 from pages import pressable, too_wide
 
 from tri_planner import settings_view
+from tri_planner.settings import DistanceUnit
 from tri_planner.store import Activity
 
 # The widths measured: the designs' phone, a small Android phone, and a phone (or laptop) at 200% zoom.
@@ -31,6 +32,8 @@ PAGES = {
     # Needs a finished activity: test_a_finished_workouts_stats_fit_the_screen.
     "/activity/{source}/{source_id:path}": [],
     "/season": ["/season"],
+    # Not open yet with the default race; test_the_race_day_plan_fits_the_screen opens it.
+    "/race": ["/race"],
     "/nutrition": ["/nutrition"],
     "/health": ["/health"],
     "/health/readiness": ["/health/readiness"],
@@ -127,6 +130,47 @@ def finished_ride_and_swim(store) -> list[str]:
     swim = Activity("garmin", "swim", "swim", "lap_swimming", "Swim", later, 2540.0, 2000.0)
     store.save_activity(swim, fit_file(beats, laps=rests))
     return ["/activity/garmin/ride", "/activity/garmin/swim"]
+
+
+def test_the_race_day_plan_fits_the_screen_and_keeps_its_ticks(target, own_page, fresh, capture):
+    """The race-day plan in race week, with every table and list at its widest; a tick is saved as it is made, and on
+    paper only the plan is left."""
+    page, settings = own_page, fresh.store.settings()
+    race = date.fromisoformat(MONDAY) + timedelta(days=6)
+    fresh.store.save_settings(
+        settings.model_copy(
+            update={
+                "race_date": race,
+                "plan_start": race - timedelta(weeks=12),
+                "race_type": "ironman",
+                "goal_seconds": 13 * 3600,
+                "ftp_w": 245,
+                "run_threshold_s_per_km": 285,
+                "swim_css_s_per_100m": 112,
+                "distance_unit": DistanceUnit.MILES,
+            }
+        )
+    )
+    wide = {}
+    for width in WIDTHS if target.phone else (page.viewport_size["width"],):
+        page.set_viewport_size({"width": width, "height": 844})
+        for path in ("/race", "/race?edit=checklist", "/race?edit=transitions"):
+            page.goto(fresh.base + path)
+            if width == WIDTHS[0] or not target.phone:
+                capture(page, path)
+            if problem := too_wide(page, width):
+                wide[f"{path} at {width} px"] = problem
+    assert not wide, wide
+    page.goto(fresh.base + "/race")
+    assert not page.get_by_role("button", name="Save ticks").is_visible()
+    with page.expect_response(lambda r: r.url.endswith("/race/ticks")) as saved:
+        page.get_by_label("Helmet", exact=True).check()
+    assert saved.value.status == 204
+    page.reload()
+    assert page.get_by_label("Helmet", exact=True).is_checked()
+    page.emulate_media(media="print")
+    assert page.get_by_role("heading", name="Checklist").is_visible()
+    assert not page.locator(".tabs").is_visible() and not page.get_by_role("button", name="Print").is_visible()
 
 
 def test_a_finished_workouts_stats_fit_the_screen(target, own_page, fresh, capture):
