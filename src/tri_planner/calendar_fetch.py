@@ -187,6 +187,12 @@ def _refused(status: int) -> str:
     return f"The calendar's server answered with an error ({status})."
 
 
+def too_long(e: Exception, until: float, late: threading.Event) -> bool:
+    """Whether a connection from `opened` failed for running out of time. The socket's own timeout ends at the same
+    moment as the timer there, and either can come first."""
+    return late.is_set() or isinstance(e, TimeoutError) or monotonic() >= until
+
+
 @contextmanager
 def opened(
     to: Target,
@@ -277,9 +283,9 @@ def _get(to: Target, networks, until, most, resolve, connect, context) -> tuple[
                 return 200, body, None
     except CalendarError:
         raise
-    except ssl.SSLError:
-        words = "took too long to answer" if late.is_set() else "doesn't have a certificate the app trusts"
+    except ssl.SSLError as e:
+        words = "took too long to answer" if too_long(e, until, late) else "doesn't have a certificate the app trusts"
         raise CalendarError(f"The calendar's server {words}.") from None
-    except (OSError, http.client.HTTPException, ValueError):
-        words = "took too long to answer" if late.is_set() else "didn't answer"
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        words = "took too long to answer" if too_long(e, until, late) else "didn't answer"
         raise CalendarError(f"The calendar's server {words}.") from None

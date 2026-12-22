@@ -200,9 +200,17 @@ class Instance:
     def store(self):
         return self.app.state.store
 
+    def set_clock(self, now: datetime) -> None:
+        """The instance's clock and day from here on."""
+        self.app.state.test_clock.update(today=now.date(), now=now)
+
 
 def _make_app(db: Path, today: date = TODAY, now: datetime = NOW):
-    app = create_app(db, today=lambda: today, now=lambda: now, run_jobs=False, geocode=lambda name: None)
+    clock = {"today": today, "now": now}
+    app = create_app(
+        db, today=lambda: clock["today"], now=lambda: clock["now"], run_jobs=False, geocode=lambda name: None
+    )
+    app.state.test_clock = clock
     app.state.auth.failure_delay = 0
     return app
 

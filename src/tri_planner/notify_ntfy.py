@@ -24,7 +24,18 @@ from ipaddress import ip_network
 from time import monotonic
 from urllib.parse import urlsplit
 
-from .calendar_fetch import CalendarError, Connect, Resolve, Target, _connect, opened, reachable, resolve_host, target
+from .calendar_fetch import (
+    CalendarError,
+    Connect,
+    Resolve,
+    Target,
+    _connect,
+    opened,
+    reachable,
+    resolve_host,
+    target,
+    too_long,
+)
 from .notifications import Message, NotSent
 
 PUBLIC_SERVER = "https://ntfy.sh"
@@ -106,15 +117,18 @@ class Ntfy:
                 with http_.getresponse() as response:
                     status = response.status
                     answer = response.read(MOST) if status == 200 else b""
-        except ssl.SSLError:
+        except ssl.SSLError as e:
             if sent:
                 raise NotSent(UNSURE, again=False, unsure=True) from None
-            words = "took too long to answer" if late.is_set() else "doesn't have a certificate the app trusts"
+            words = (
+                "took too long to answer" if too_long(e, until, late) else "doesn't have a certificate the app trusts"
+            )
             raise NotSent(f"The server {words}.", again=True) from None
-        except (OSError, http.client.HTTPException, ValueError):
+        except (OSError, http.client.HTTPException, ValueError) as e:
             if sent:
                 raise NotSent(UNSURE, again=False, unsure=True) from None
-            raise NotSent("The server can't be reached.", again=True) from None
+            words = "took too long to answer" if too_long(e, until, late) else "can't be reached"
+            raise NotSent(f"The server {words}.", again=True) from None
         self._check(status, answer)
 
     def _addresses(self, to: Target) -> list[str]:

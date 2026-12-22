@@ -9,7 +9,7 @@ import time
 from contextlib import contextmanager
 
 import pytest
-from test_calendar_fetch import certificate  # noqa: F401  (a fixture)
+from test_calendar_fetch import NoTimer, certificate, https_server  # noqa: F401  (the certificate is a fixture)
 
 from tri_planner.notifications import Message, NotSent
 from tri_planner.notify_ntfy import Ntfy, clean_server, new_topic
@@ -158,6 +158,33 @@ def test_no_answer_after_sending_isnt_tried_again_and_no_connection_is():
         raise OSError(f"no such host {host}")
 
     assert failed(Ntfy("https://ntfy.example", TOPIC, resolve=lost)).again
+
+
+@pytest.mark.parametrize(
+    ("error", "wait", "words"),
+    [
+        (TimeoutError(), 0, "took too long to answer"),
+        (ConnectionResetError(), 0.2, "took too long to answer"),  # dropped after the time limit
+        (ConnectionRefusedError(), 0, "can't be reached"),
+    ],
+)
+def test_a_connection_that_fails_says_why_and_is_tried_again(error, wait, words):
+    def connect(at, timeout):
+        time.sleep(wait)
+        raise error
+
+    e = failed(Ntfy("https://ntfy.example", TOPIC, TOKEN, lambda host, port: [PUBLIC], connect, seconds=0.1))
+    assert words in str(e) and e.again and not e.unsure
+
+
+@pytest.mark.parametrize("timer", [True, False])
+def test_a_handshake_that_runs_out_of_time_is_too_long_whichever_limit_ends_it(certificate, monkeypatch, timer):  # noqa: F811
+    server_side, trusted = certificate
+    if not timer:  # the socket's own timeout comes first
+        monkeypatch.setattr("tri_planner.calendar_fetch.threading.Timer", NoTimer)
+    with https_server(server_side, "handshake") as port:
+        e = failed(ntfy(port, "https://calendar.example", (PUBLIC,), context=trusted, seconds=0.6))
+    assert "took too long to answer" in str(e) and e.again and not e.unsure
 
 
 def test_addresses_and_topics():
