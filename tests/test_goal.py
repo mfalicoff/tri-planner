@@ -19,6 +19,8 @@ from tri_planner.races import (
     SPRINT,
     TESTS,
     TRIATHLONS,
+    GoalCheck,
+    LegGoal,
     SplitGroup,
     bike_watts,
     custom_triathlon,
@@ -105,7 +107,7 @@ def test_race_pace_bike_power_and_swim_pace_follow_the_goal():
     bike = next(g for g in check.legs if g.leg.sport is Sport.BIKE)
     speed = flat_speed_mps(245 * effort.bike_ftp, 84)
     assert 90_000 / speed == pytest.approx(bike.goal_seconds, rel=0.005)
-    # The swim goal is out of reach: race pace is the best reachable swim.
+    # The swim can't reach its share: race pace is the best reachable swim.
     swim = next(g for g in check.legs if g.leg.sport is Sport.SWIM)
     assert not swim.reachable
     assert 112 + effort.swim_css_plus_s == pytest.approx(swim.reachable_seconds / 19, abs=0.1)
@@ -185,17 +187,88 @@ def test_thresholds_improve_by_the_table_over_the_weeks_left():
 def test_an_out_of_reach_goal_says_so_and_suggests_a_realistic_one():
     settings = Settings(**ATHLETE, goal_seconds=4 * 3600 + 30 * 60)
     shown = race_estimate(settings, HALF, season(settings), TODAY)
-    assert shown["out_of_reach"] and shown["realistic"]
-    assert any(t.startswith("The bike goal of ") and "needs an FTP of about" in t for t in shown["out_of_reach"])
+    assert shown["short_legs"] and shown["realistic"] and shown["made_up"] == ""
+    assert any(t.startswith("The bike goal of ") and "needs an FTP of about" in t for t in shown["short_legs"])
     check = goal_check(HALF, settings, season(settings), TODAY)
     assert check.realistic_seconds > settings.goal_seconds and check.realistic_seconds % 60 == 0
 
 
 def test_a_reachable_goal_has_no_warning():
     shown = race_estimate(Settings(**ATHLETE, goal_seconds=5 * 3600 + 45 * 60), HALF, season(Settings()), TODAY)
-    assert shown["out_of_reach"] == [] and shown["realistic"] == ""
+    assert shown["short_legs"] == [] and shown["realistic"] == "" and shown["made_up"] == ""
     assert shown["targets"].startswith("swim ") and "/100 m" in shown["targets"] and " W · " in shown["targets"]
     assert [r["goal"] for r in shown["rows"]][0] and all(r["goal"] for r in shown["rows"])
+
+
+def _check(*legs: tuple[int, int, int], known: bool = True) -> GoalCheck:
+    """A goal check from (goal, now, reachable) seconds for the swim, bike and run, and a transition at its goal."""
+    swim, t1, bike, _, run = HALF.legs
+    sports = [LegGoal(leg, *times, from_threshold=known) for leg, times in zip((swim, bike, run), legs, strict=True)]
+    return GoalCheck([*sports, LegGoal(t1, 300, 400, 400, from_threshold=False)], 10, Settings(**ATHLETE))
+
+
+def test_one_short_leg_is_not_out_of_reach_when_the_total_is_within_the_goal():
+    check = _check((2000, 2200, 2100), (9000, 8900, 8800), (6000, 6000, 5900))
+    assert [g.leg.sport for g in check.short_legs] == [Sport.SWIM]
+    assert [g.leg.sport for g in check.spare_legs] == [Sport.BIKE, Sport.RUN]
+    assert not check.out_of_reach
+
+
+def test_a_goal_the_whole_race_cannot_meet_is_out_of_reach():
+    check = _check((2000, 2400, 2300), (9000, 8900, 8800), (6000, 6000, 5950))
+    assert check.out_of_reach
+    # Never faster than the athlete's own goal.
+    assert check.realistic_seconds > sum(g.goal_seconds for g in check.legs)
+
+
+def test_every_leg_within_its_share_is_in_reach():
+    check = _check((2000, 2100, 1990), (9000, 9000, 8800), (6000, 6100, 6000))
+    assert check.short_legs == [] and not check.out_of_reach
+
+
+def test_a_goal_met_exactly_is_in_reach():
+    # 300 s for the transition: 17,300 s in all, not a whole minute, so rounding up first would flag it.
+    exact = _check((2000, 2200, 2100), (9000, 9000, 8900), (6000, 6000, 6000))
+    assert exact.short_legs and not exact.out_of_reach
+    over = _check((2000, 2200, 2101), (9000, 9000, 8900), (6000, 6000, 6000))
+    assert over.out_of_reach
+
+
+def test_legs_without_thresholds_do_not_decide():
+    assert not _check((2000, 2400, 2400), (9000, 9900, 9900), (6000, 6600, 6600), known=False).out_of_reach
+
+
+def test_no_goal_suggests_a_faster_one():
+    warned = set()
+    for minutes in range(4 * 60, 6 * 60 + 30, 5):
+        settings = Settings(**ATHLETE, goal_seconds=minutes * 60)
+        weeks = season(settings)
+        check = goal_check(HALF, settings, weeks, TODAY)
+        shown = race_estimate(settings, HALF, weeks, TODAY)
+        assert bool(shown["realistic"]) is check.out_of_reach
+        assert bool(shown["made_up"]) is bool(check.short_legs and not check.out_of_reach)
+        if check.out_of_reach:
+            assert check.realistic_seconds > settings.goal_seconds
+        warned.add(check.out_of_reach)
+    assert warned == {True, False}
+
+
+def test_the_season_page_says_which_legs_make_up_for_a_short_one(tmp_path):
+    def page(goal: int) -> str:
+        app = create_app(tmp_path / f"{goal}.db", today=lambda: TODAY)
+        with TestClient(app) as client:
+            sign_in(client)
+            client.app.state.store.save_settings(Settings(**ATHLETE, goal_seconds=goal))
+            return client.get("/season").text
+
+    short = page(5 * 3600 + 5 * 60)
+    assert "The swim falls short of its share of the goal, but the bike and run can make up for it." in short
+    assert "The swim goal of " in short and "can reasonably reach about" in short
+    assert "what you can reach where a leg falls short of it" in short
+    assert "The goal looks out of reach" not in short and "A realistic goal" not in short
+    over = page(4 * 3600 + 30 * 60)
+    assert "The goal looks out of reach" in over and "A realistic goal is about" in over
+    assert "make up for" not in over
 
 
 def test_leg_goals_and_race_pace_notes_show_only_when_a_leg_is_behind():
@@ -217,7 +290,7 @@ def test_without_a_goal_nothing_changes():
     assert race_pace(settings, TODAY) == HALF.effort
     assert HALF.sport_split(settings) == HALF.suggested_split([])
     shown = race_estimate(settings, HALF, weeks, TODAY)
-    assert shown["targets"] == "" and shown["trend"] == [] and shown["out_of_reach"] == []
+    assert shown["targets"] == "" and shown["trend"] == [] and shown["short_legs"] == []
     assert all(r["goal"] == "" for r in shown["rows"])
 
 
