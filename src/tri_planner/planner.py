@@ -943,6 +943,15 @@ def _base_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> l
     return home_versions(settings, sessions_for(settings, adjusted_week(week, edits)), week.start)
 
 
+def stands_in_for(settings: Settings, week: Week, edits: WeekEdits | None, event: FixedEvent) -> Session | None:
+    """The planned session an other activity that counts as a sport took the place of, from Settings or from the
+    athlete's calendar alike; None when it took no session's place."""
+    if not event.counts_as:
+        return None
+    planned = _base_sessions(settings, week, edits)
+    return next((s for s in planned if (s.name, s.sport.value) == (event.counts_as, event.sport)), None)
+
+
 def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> list[FixedEvent]:
     events: list[FixedEvent] = []
     counted = _counted(settings, edits, week)
