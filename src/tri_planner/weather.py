@@ -212,12 +212,15 @@ def current_forecast(store, settings: Settings, now: datetime | None = None) -> 
 
 def refresh(store, fetch: Fetch, now: datetime | None = None) -> Forecast | None:
     """Fetch and keep the forecast. Without a location there is nothing to fetch."""
+    from . import session_weather
+
     loc = store.settings().location
     if loc is None:
         return None
     data = fetch(loc.latitude, loc.longitude)
     forecast = parse_open_meteo(data, now or datetime.now(UTC), loc.latitude, loc.longitude)
     store.set_state(STATE_KEY, forecast.to_json())
+    session_weather.remember(store, forecast)
     return forecast
 
 
@@ -534,9 +537,13 @@ def describe_commute_off(
 # Jobs
 
 
-def forecast_job(store, fetch: Fetch) -> Job:
+def forecast_job(store, fetch: Fetch, now: Callable[[], datetime] | None = None) -> Job:
     def run() -> None:
-        refresh(store, fetch)
+        from .session_weather import keep_after
+
+        moment = now() if now else datetime.now(UTC)
+        refresh(store, fetch, moment)
+        keep_after(store, moment)  # activities synced before their hours' forecast was here
 
     return Job(FORECAST_JOB, run, every=FORECAST_EVERY)
 

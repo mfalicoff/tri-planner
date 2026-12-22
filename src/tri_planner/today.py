@@ -21,6 +21,7 @@ from . import (
     nutrition,
     places,
     readiness,
+    session_weather,
     weather,
     workout_stats,
 )
@@ -1286,6 +1287,7 @@ def session_view(
             compare = [("Sport", planned_sport, done_sports, "under")] + [
                 row for row in compare if row[0] not in ("Distance", "Pace")
             ]
+        compare += session_weather.compare_rows(store, settings, c.result.activities)
     now_minute = minute_now(settings, today, now, athlete_zone(store, now) if now else None)
     loggable = can_log(c, today, now_minute)
     why = purpose(p.session.name, p.session.sport, p.session.intensity)
