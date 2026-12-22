@@ -43,6 +43,7 @@ import time as clock
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 DESIGN = ROOT / "docs" / "design"
@@ -90,6 +91,11 @@ def _wrong_password(page) -> None:
     # The mockup shows what was typed, without focus.
     page.fill("input[name=password]", "x" * 11)
     page.locator("input[name=password]").blur()
+
+
+def _sso_unreachable(page) -> None:
+    page.click("button[form=sso]")
+    page.wait_for_selector(".banner-bad")
 
 
 def _passwords(page) -> None:
@@ -393,6 +399,10 @@ STATES = [
     State("setup", "summary", "setup", "/setup/summary", _passwords),
     State("sign-in", "default", "base", "/sign-in"),
     State("sign-in", "wrong-password", "base", "/sign-in", _wrong_password),
+    State("sign-in", "sso", "sso", "/sign-in"),
+    State("sign-in", "sso-only", "sso-only", "/sign-in"),
+    State("sign-in", "sso-failed", "sso", "/sign-in", _sso_unreachable),
+    State("sign-in", "sso-off", "sso-off", "/sign-in"),
     State("states", "no-sources", "no-sources", "/today"),
     State("states", "key-expiring", "key-expiring", "/today"),
     State("states", "sync-failing", "sync-failing", "/settings"),
@@ -646,7 +656,7 @@ def capture(states: list[State], out: Path, overflows: dict[str, int] | None = N
         for name, group in by_scenario.items():
             scenario = design_scenario.SCENARIOS[name]
             db = Path(tmp) / f"{name}.db"
-            with time_machine.travel(scenario.now, tick=False):
+            with time_machine.travel(scenario.now, tick=False), patch.dict(os.environ, scenario.env):
                 design_scenario.seed(db, name)
                 with _Server(db) as base:
                     for width, size in WIDTHS.items():

@@ -10,8 +10,10 @@ from datetime import UTC, date, datetime
 
 import pytest
 from conftest import ACTION, MONDAY, open_page
+from fake_provider import FakeProvider
 from pages import pressable
 
+from tri_planner import oidc
 from tri_planner.store import Activity
 
 WEEK = date.fromisoformat(MONDAY)
@@ -32,6 +34,32 @@ def go(page, locator) -> None:
     """Clicks a link or a form's button and waits for the page it leads to (often the same address)."""
     with page.expect_navigation():
         locator.click()
+
+
+def test_signing_in_with_an_identity_provider(target, fresh, capture):
+    """The button, the provider on another site, and back to the page asked for: the cookies survive the way back in
+    every engine. The app is on localhost here, so that 127.0.0.1, where the provider is, is another site."""
+    provider = FakeProvider()
+    app = fresh.base.replace("127.0.0.1", "localhost")
+    fresh.app.state.auth.sso = oidc.Provider(oidc.from_env(provider.env(PUBLIC_URL=app)))
+    page = open_page(target, app, signed_in=False)
+    try:
+        page.goto(f"{app}/season")
+        capture(page, "sign in")
+        page.get_by_role("button", name="Sign in with Fake ID").click()
+        page.wait_for_url(f"{app}/season")
+        page.context.clear_cookies()
+        provider.claims = {"sub": "someone-else"}
+        page.goto(f"{app}/season")
+        page.get_by_role("button", name="Sign in with Fake ID").click()
+        page.wait_for_selector("[role=alert]")
+        assert "isn't on this instance's list. Its ID is someone-else." in page.inner_text("[role=alert]")
+        capture(page, "refused")
+        page.goto(f"{app}/season")
+        assert "/sign-in" in page.url
+    finally:
+        page.context.close()
+        provider.stop()
 
 
 def test_setup_end_to_end(target, blank, capture):
