@@ -80,6 +80,7 @@ def make_app(tmp_path, fake=None, fetch=None):
         garmin_connect=lambda key: fake or SyntheticGarmin(garmin_activities()),
         watch_connect=lambda key: Calendar(),
         forecast_fetch=fetch or (lambda lat, lon: forecast_json(MONDAY)),
+        now=lambda: NOON,
     )
     app.state.jobs.now = lambda: NOON
     return app

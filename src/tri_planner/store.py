@@ -94,6 +94,16 @@ create index if not exists activity_links_session on activity_links (monday, ses
 create trigger if not exists activity_links_gone after delete on activities begin
     delete from activity_links where source = old.source and source_id = old.source_id;
 end;
+-- The weather of the hours each outdoor activity was done in (`session_weather.py`): kept once, gone with its activity.
+create table if not exists activity_weather (
+    source text not null,
+    source_id text not null,
+    json text not null,
+    primary key (source, source_id)
+);
+create trigger if not exists activity_weather_gone after delete on activities begin
+    delete from activity_weather where source = old.source and source_id = old.source_id;
+end;
 create table if not exists health_days (
     source text not null,
     day text not null,
@@ -909,6 +919,25 @@ class Store:
             )
 
     # Daily health: each endpoint fills its own fields of the day
+
+    def activity_weather(self, source: str, source_id: str) -> list[dict] | None:
+        """The hours an outdoor activity was done in (`session_weather.py`), or None when its weather isn't kept."""
+        row = self.db.execute(
+            "select json from activity_weather where source = ? and source_id = ?", (source, source_id)
+        ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def save_activity_weather(self, source: str, source_id: str, hours: list[dict]) -> None:
+        """Keep an activity's weather. The first kept stays: a later forecast may be for another place."""
+        with self.db:
+            self.db.execute(
+                "insert or ignore into activity_weather (source, source_id, json) values (?, ?, ?)",
+                (source, source_id, json.dumps(hours)),
+            )
+
+    def delete_activity_weather(self, source: str, source_id: str) -> None:
+        with self.db:
+            self.db.execute("delete from activity_weather where source = ? and source_id = ?", (source, source_id))
 
     def save_health(self, day: HealthDay) -> None:
         values = [getattr(day, f) for f in HEALTH_FIELDS]

@@ -68,6 +68,7 @@ TABLES: dict[str, Table] = {
     "fit_summaries": Table(synced=True),
     # sessions linked by hand to a synced activity; they go with it
     "activity_links": Table(synced=True),
+    "activity_weather": Table(synced=True),  # the weather each outdoor activity was done in
     "health_days": Table(synced=True),
     "readiness_days": Table(synced=True),
     "nutrition_days": Table(synced=True),
