@@ -106,6 +106,7 @@
     <div class="small muted estimate-notes">
       {% if estimate.known %}
       <p><strong>From your thresholds</strong>{{ estimate.source }}: {{ estimate.known }}.</p>
+      {% if estimate.time_off %}<p>{{ estimate.time_off }}</p>{% endif %}
       <p>Assumes {{ estimate.assumes }}.{% if not estimate.includes %} Hills, heat and wind will change it.{% endif %}</p>
       {% if estimate.missing %}<p>The {{ estimate.missing }} {{ "is" if estimate.missing_count == 1 else "are" }} at a typical pace until {{ "its threshold is" if estimate.missing_count == 1 else "their thresholds are" }} in <a href="/settings/thresholds">Settings</a>.</p>{% endif %}
       {% else %}

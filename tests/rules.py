@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 
+from tri_planner import breaks
 from tri_planner.daylight import dark
 from tri_planner.plan import BLOCK_WEEKS, Intensity, Phase, Sport, Week, race_type
 from tri_planner.races import BODY_WEIGHT, shortest
@@ -161,6 +162,20 @@ def assert_hard_rules(
             assert p.total_minutes <= cap, f"{name} ({p.total_minutes} min) is over the longest run ({cap} min)"
             next_to = [q for q in schedule.placements if Sport.RUN in _uses(q.session) and abs(q.day - p.day) == 1]
             assert not next_to, f"{name} and a run on the day before or after while running is limited"
+    # Days off ill or injured: nothing in a sport that is off, and only easy sessions, none long, on the easy days of
+    # the return. No other activity counts as a sport that is off.
+    off, gentle = breaks.sports_off(settings, schedule.week_start), breaks.sports_easy(settings, schedule.week_start)
+    for p in schedule.placements:
+        if p.session.id in locked:
+            continue
+        name = f"{p.session.name} on day {p.day}"
+        assert not {s.value for s in _uses(p.session)} & off.get(p.day, frozenset()), f"{name}, a day off"
+        if p.session.endurance and {s.value for s in _uses(p.session)} & gentle.get(p.day, frozenset()):
+            easy = p.session.intensity is Intensity.EASY and not p.session.long
+            assert easy, f"{name}, an easy day of the return"
+    for f in schedule.fixed:
+        if f.kind is FixedKind.ACTIVITY and f.sport:
+            assert f.sport not in off.get(f.day, frozenset()), f"{f.label} on day {f.day}, a day off"
     # No session overlaps anything else that day, and each is at least the changeover away from the next thing.
     for day in range(7):
         sessions = [

@@ -17,6 +17,7 @@ from ..races import (
     GoalCheck,
     LegGoal,
     RaceType,
+    detrained,
     estimate,
     format_goal,
     format_km,
@@ -31,6 +32,7 @@ from ..settings import (
     threshold_records,
 )
 from ..zones import format_pace, run_pace_shown, run_pace_unit, swim_pace_text
+from .break_view import estimate_note
 from .thresholds_form import RECORDED_FIELDS, thresholds_test
 from .units import course_measures
 from .words import join_words
@@ -118,7 +120,8 @@ def race_estimate(
     planned = settings
     if forecast is not None:
         settings = forecast.on(settings)
-    result = estimate(race, settings)
+    # Days off ill or injured: the times are from what they are likely to have cost, and a line says so.
+    result = estimate(race, detrained(settings, today))
     check = goal_check(race, settings, weeks, today)
     goals = {id(g.leg): g for g in check.legs} if check else {}
     rows = []
@@ -175,6 +178,7 @@ def race_estimate(
         "assumes": join_words(assumes),
         "missing": join_words(missing),
         "missing_count": len(missing),
+        "time_off": estimate_note(settings, today),
         **notes,
         **goal,
     }

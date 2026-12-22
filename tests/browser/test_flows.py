@@ -489,3 +489,23 @@ def test_a_course_from_a_gpx_file_reaches_the_race_estimate(target, own_page, fr
     capture(page, "saved")
     page.goto(f"{fresh.base}/season")
     assert "of climbing on the bike" in page.locator(".estimate-notes").inner_text()
+
+
+def test_injured_and_back(target, own_page, fresh, capture):
+    """Ill or injured? on Today: the sports show only for an injury, the card says what is off, and Undo ends it."""
+    page = own_page
+    page.goto(f"{fresh.base}/today")
+    go(page, page.locator("a", has_text="Ill or injured?"))
+    sport = page.locator("label.chip", has_text="Running")
+    assert not sport.is_visible()
+    page.locator("label", has_text="I'm injured").click()
+    sport.click()
+    capture(page, "injured")
+    with slow(page):
+        go(page, page.locator("button", has_text="Take the days off"))
+    assert page.locator("#break-now").is_visible() and "Running is off." in page.locator("#break-now").inner_text()
+    capture(page, "off")
+    with slow(page):
+        go(page, page.locator("#break-now button", has_text="Undo"))
+    assert not page.locator("#break-now").count()
+    assert not page.js_errors, page.js_errors

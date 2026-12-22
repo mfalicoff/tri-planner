@@ -571,8 +571,10 @@ def evening_replan(store, today: date, now: datetime | None = None) -> list[date
     Returns the Mondays of the weeks re-solved.
     """
     from .plan import is_past, week_for
-    from .service import weather_replan
+    from .service import extend_break, weather_replan
 
+    # A break ill or injured still on takes the week after this one off too, whether or not a page is opened.
+    extend_break(store, today, now)
     settings = store.settings()
     forecast = current_forecast(store, settings, now)
     if forecast is None:

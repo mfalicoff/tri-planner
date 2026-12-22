@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from enum import StrEnum
 
-from . import course
+from . import breaks, course
 from .course import bike_watts, flat_speed_mps
 from .plan import Intensity, Phase, Session, Sport, Week, _Builder
 from .settings import RunLimit, Settings
@@ -1165,12 +1165,34 @@ def _emphasis(legs: list[LegGoal]) -> Sport | None:
     return max(behind, key=lambda g: g.gap_share).leg.sport
 
 
+def detrained(settings: Settings, day: date) -> Settings:
+    """The settings with each threshold as it is likely to be on ``day`` after days off ill or injured
+    (`breaks.deficit`); the same settings without any."""
+    if not settings.breaks:
+        return settings
+    lost = {s: breaks.deficit(settings, s.value, day) for s in IMPROVEMENT}
+    update: dict[str, float | int] = {}
+    if settings.ftp_w and lost[Sport.BIKE]:
+        update["ftp_w"] = round(settings.ftp_w * (1 - lost[Sport.BIKE]))
+    if settings.run_threshold_s_per_km and lost[Sport.RUN]:
+        update["run_threshold_s_per_km"] = settings.run_threshold_s_per_km / (1 - lost[Sport.RUN])
+    if settings.swim_css_s_per_100m and lost[Sport.SWIM]:
+        update["swim_css_s_per_100m"] = settings.swim_css_s_per_100m / (1 - lost[Sport.SWIM])
+    return settings.model_copy(update=update) if update else settings
+
+
 def improved(settings: Settings, weeks: list[Week], today: date) -> Settings:
-    """The settings with each threshold improved by `IMPROVEMENT` over the weeks that haven't started by `today`."""
+    """The settings with each threshold improved by `IMPROVEMENT` over the weeks that haven't started by `today`. A
+    week with days off ill or injured in a sport, or easing back into it, improves nothing there, and what the break
+    cost that isn't back by race day comes off."""
+    away = {w.start: {s for b in breaks.touching(settings, w.start) for s in b.sports} for w in weeks if w.paused}
+    settings = detrained(settings, settings.race_date)
     gains = {sport: 1.0 for sport in IMPROVEMENT}
     for week in weeks:
         if week.start > today and not week.race_week:
             for sport, by_phase in IMPROVEMENT.items():
+                if sport.value in away.get(week.start, ()):
+                    continue
                 gains[sport] *= 1 + by_phase[week.phase]
     update: dict[str, float | int] = {}
     if settings.ftp_w:
@@ -1186,7 +1208,7 @@ def goal_check(race: RaceType, settings: Settings, weeks: list[Week], today: dat
     """Each leg's goal against the estimate now and at race day; None without a goal."""
     if not settings.goal_seconds:
         return None
-    now = estimate(race, settings)
+    now = estimate(race, detrained(settings, today))
     reached = improved(settings, weeks, today)
     best = estimate(race, reached)
     legs = [

@@ -44,7 +44,7 @@ from .settings import (
     format_clock,
 )
 from .store import Store
-from .web import activity_routes, season_routes, settings_routes, site, today_routes, week_routes
+from .web import activity_routes, break_routes, season_routes, settings_routes, site, today_routes, week_routes
 from .web.units import leg_shown
 from .web.words import days_name
 
@@ -151,7 +151,8 @@ def create_app(
 
     pages = site.Site(store, runner, templates, today)
     site.install(app)
-    today_routes.install(app, pages)
+    render_today = today_routes.install(app, pages)
+    break_routes.install(app, pages, render_today)
     activity_routes.install(app, pages)
     season_routes.install(app, pages)
     week_routes.install(app, pages)

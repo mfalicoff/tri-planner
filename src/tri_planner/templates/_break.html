@@ -1,0 +1,49 @@
+{# Days off ill or injured on Today and the Week page (docs/design/screens/today.html: ill-start, ill, ill-end,
+   easing-back, injured; week.html: ill). Context: breaking (status, form, message), break_back (what the forms go
+   back to: "today" or the week's Monday), break_page (its address). #}
+{% macro card() -%}
+{% set f = breaking.form %}{% set s = breaking.status %}
+{% if breaking.message %}<p class="notice bad notice-line" role="alert">{{ breaking.message }}</p>{% endif %}
+{% if s %}
+<section class="card break-card" id="break-now" aria-labelledby="break-now-h">
+  <div class="card-head"><h3 id="break-now-h" aria-level="2"><i class="i i-{{ 'rest' if s.off else 'heart' }}" aria-hidden="true"></i>{{ s.title }}</h3><span class="badge badge-outline">{{ s.tag }}</span></div>
+  <p class="small">{{ s.text }}</p>
+  <p class="small muted">{{ s.doctor }}</p>
+  {% if breaking.came_off %}<details class="break-off"><summary class="small">What came off this week</summary><ul>{% for line in breaking.came_off %}<li>{{ line }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if not f %}
+  <div class="break-actions">
+    {% if s.open %}<a class="btn btn-sm btn-primary" href="{{ break_page }}?break=end#break">I'm back…</a>{% endif %}
+    <form method="post" action="/break/undo"><input type="hidden" name="back" value="{{ break_back }}"><button class="btn btn-sm">{{ s.undo }}</button></form>
+    {% if s.can_start %}<a class="btn btn-sm btn-quiet" href="{{ break_page }}?break=start#break">Ill or injured again…</a>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% if f %}
+<section class="card break-card" id="break" aria-labelledby="break-h">
+  <form class="break-form" method="post" action="/break/{{ f.which }}">
+    <input type="hidden" name="back" value="{{ break_back }}">
+    {% if f.which == "start" %}
+    <div><h3 id="break-h" aria-level="2">Ill or injured</h3>
+    <p class="small muted">Training comes off from the day you pick until you say you're back. Then it starts again easy, over about as many days as you were off.</p></div>
+    <fieldset class="seg" aria-label="What is it">
+      <label><input type="radio" name="kind" value="ill"{% if f.kind != "injured" %} checked{% endif %}>I'm ill</label>
+      <label><input type="radio" name="kind" value="injured"{% if f.kind == "injured" %} checked{% endif %}>I'm injured</label>
+    </fieldset>
+    <div class="field"><label for="break-day">First day off</label><input class="input" type="date" id="break-day" name="day" value="{{ f.day }}" min="{{ f.first }}" max="{{ f.last }}" required></div>
+    <div class="field break-sports"><span class="label" id="break-sports-h">What you can't do</span>
+      <div class="chips" role="group" aria-labelledby="break-sports-h">{% for sport, label, on in f.sports %}<label class="chip"><input type="checkbox" class="sr-only" name="sport_{{ sport }}" value="1"{% if on %} checked{% endif %}><i class="i i-{{ sport }}" aria-hidden="true"></i>{{ label }}</label>{% endfor %}</div>
+      <span class="hint">The other sports stay in your plan.</span></div>
+    {% if f.error %}<p class="field" role="alert"><span class="error"><i class="i i-alert" aria-hidden="true"></i>{{ f.error }}</span></p>{% endif %}
+    <div class="break-actions"><button class="btn btn-primary">Take the days off</button><a class="btn" href="{{ break_page }}">Cancel</a></div>
+    {% else %}
+    <div><h3 id="break-h" aria-level="2">I'm back</h3>
+    <p class="small muted">Training starts easy and builds up over about as many days as you were off. What you missed isn't made up.</p></div>
+    <div class="field"><label for="break-day">First day back</label><input class="input" type="date" id="break-day" name="day" value="{{ f.day }}" min="{{ f.first }}" max="{{ f.last }}" required></div>
+    {% if f.error %}<p class="field" role="alert"><span class="error"><i class="i i-alert" aria-hidden="true"></i>{{ f.error }}</span></p>{% endif %}
+    <div class="break-actions"><button class="btn btn-primary">Start again</button><a class="btn" href="{{ break_page }}">Not yet</a></div>
+    {% endif %}
+  </form>
+</section>
+{% endif %}
+{%- endmacro %}

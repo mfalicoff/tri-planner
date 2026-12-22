@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import secrets
 from datetime import date, datetime, time
 from enum import StrEnum
 from uuid import uuid4
@@ -1078,6 +1079,43 @@ class FinishedWeek(BaseModel):
     # Its days in the plan: fewer than 7 in a first week that started after its Monday, whose hours stand for a whole
     # week of `hours * 7 / days` where the plan ramps on from it.
     days: int = Field(default=7, ge=1, le=7)
+    # Its hours without the days off ill or injured, when it had some (`plan.Week.sized`).
+    sized: float | None = None
+
+
+BREAK_SPORTS = ("swim", "bike", "run", "strength")
+
+
+class BreakKind(StrEnum):
+    ILL = "ill"
+    INJURED = "injured"
+
+
+class TrainingBreak(BaseModel):
+    """Days the athlete can't train, ill or injured (`breaks.py`): from ``start`` until the day before ``end``, the
+    first day back (None while it is on). Illness takes every sport off, an injury the ones it names."""
+
+    id: str = Field(default_factory=lambda: secrets.token_hex(6))
+    kind: BreakKind
+    start: date
+    end: date | None = None
+    # The day the athlete said so. What was planned from a first day back already past until then stays off.
+    said: date | None = None
+    # While it is on: the last day the plan takes off so far (`breaks.horizon`), moved on each week.
+    through: date
+    sports: list[str] = Field(default_factory=lambda: list(BREAK_SPORTS))
+
+    @model_validator(mode="after")
+    def _consistent(self) -> TrainingBreak:
+        named = [s for s in BREAK_SPORTS if s in self.sports]
+        self.sports = list(BREAK_SPORTS) if self.kind is BreakKind.ILL else named
+        if not self.sports:
+            raise ValueError("Pick at least one sport the injury keeps you from.")
+        if self.end is not None and self.end <= self.start:
+            raise ValueError("The first day back is after the first day off.")
+        if self.through < self.start:
+            self.through = self.start
+        return self
 
 
 class PostRace(BaseModel):
@@ -1231,6 +1269,8 @@ class Settings(BaseModel):
     sweat_test: SweatTest | None = None
     # Weeks that were over when the plan last changed, kept as they were, oldest first.
     finished_weeks: list[FinishedWeek] = Field(default_factory=list)
+    # Days off ill or injured, oldest first (`breaks.py`).
+    breaks: list[TrainingBreak] = Field(default_factory=list)
     # The race the season before this one ended with, when this season follows it (`service.next_season`): the
     # season's first weeks are recovery after it.
     post_race: PostRace | None = None

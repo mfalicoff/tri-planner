@@ -267,6 +267,13 @@ def _week_menu(page) -> None:
     page.click(".week-more > summary")
 
 
+def _injured_run(page) -> None:
+    """Ill or injured, with an injury that keeps the athlete from running."""
+    page.locator("input[name=kind][value=injured]").check(force=True)
+    page.locator("input[name=sport_run]").check(force=True)
+    page.evaluate("document.activeElement.blur()")
+
+
 W13 = "/week/2027-02-22"
 W14 = "2027-03-01"
 STATES = [
@@ -280,6 +287,13 @@ STATES = [
     State("today", "log-details", "logged", "/today?log=run-3"),
     State("today", "unplanned", "link", "/today"),
     State("today", "linked", "linked", "/today"),
+    # Days off ill or injured: the form, while they are on, coming back, and easing back in.
+    State("today", "ill-start", "base", "/today?break=start"),
+    State("today", "injured-start", "base", "/today?break=start", _injured_run),
+    State("today", "ill", "example-ill", "/today"),
+    State("today", "ill-end", "example-ill", "/today?break=end"),
+    State("today", "easing-back", "example-ill-back", "/today"),
+    State("week-days-off", "ill", "example-ill", W13),
     # The Week states show the example week (design_scenario.py), solved by the scheduler, as week.html draws it.
     State("week", "default", "example", W13),
     State("week", "overfull", "example-overfull", "/week/2027-03-08"),

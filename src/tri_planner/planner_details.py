@@ -112,6 +112,7 @@ HARD_WORDS = {
     "past": "the day or time is already over",
     "race_day": "race day and the days after it take no training",
     "readiness": "low readiness: no hard session",
+    "training_break": "days off ill or injured: nothing, then easy sessions only",
     "recovery": "a made-up hard session stays off recovery days",
     "red_day": "red readiness: nothing new that day",
     "kept": "you kept it where it is: other places are priced as if the keep were lifted",
@@ -1015,6 +1016,8 @@ def _no_option(settings: Settings, req: ScheduleRequest, s: Session, day: int, w
         return "race_day", f"{name} is {closes}"
     if day in req.easy_days and s.endurance and s.hard:
         return "readiness", f"{name} takes no hard session: readiness is low"
+    if reason := sch.break_refusal(req.off, req.gentle, s, day):
+        return "training_break", reason
     if day in req.recover_days and sch._retried_hard(req, s):
         return "recovery", f"{name} is a recovery day after red readiness"
     if day in req.red_days and sch._new_on(req, s, day):
@@ -1619,6 +1622,10 @@ def _inputs(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dic
             notes.append("no hard session (low readiness)")
         if day in req.red_days:
             notes.append("red readiness")
+        if day in req.off:
+            notes.append(f"off ill or injured ({', '.join(sorted(req.off[day]))})")
+        if day in req.gentle:
+            notes.append(f"easing back in: easy only ({', '.join(sorted(req.gentle[day]))})")
         if day in req.recover_days:
             notes.append("recovery day")
         if day in req.away:

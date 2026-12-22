@@ -1,7 +1,7 @@
 """Planner details (`planner_details.py`): the explanation of a solved week agrees with the solver itself."""
 
 from dataclasses import replace
-from datetime import date, time
+from datetime import date, time, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,7 +15,7 @@ from tri_planner.plan import Intensity, Sport, season
 from tri_planner.planner import plan_week
 from tri_planner.planner_details import Explainer, _no_option, rule_words, text, weights
 from tri_planner.scheduler import ScheduleRequest, _options, solve
-from tri_planner.settings import DAY_FULL, Commute, Facility, Penalties, Settings, Window, format_clock
+from tri_planner.settings import DAY_FULL, Commute, Facility, Penalties, Settings, TrainingBreak, Window, format_clock
 from tri_planner.store import Store
 
 
@@ -105,6 +105,23 @@ def test_an_alternative_costs_what_the_solver_says_when_forced(number):
                 assert forced.cost == full.cost, (s.name, ex.options[j], forced.cost, full.cost)
             checked += 1
     assert checked > 20
+
+
+def test_days_off_and_easy_days_are_named_as_the_solver_applies_them():
+    """Ill until Wednesday and easing back in: each place the solver ruled out for it says so, and the cost adds up."""
+    settings = _commuter()
+    week = season(settings)[12]
+    b = TrainingBreak(
+        kind="ill", start=week.start - timedelta(days=8), end=week.start + timedelta(days=2), through=week.start
+    )
+    settings = settings.model_copy(update={"breaks": [b]})
+    week = season(settings)[12]
+    schedule, req = _with_request(settings, week)
+    d = schedule.details
+    assert req.off and req.gentle and schedule.placements and all(p.day >= 2 for p in schedule.placements)
+    assert sum(t["cost"] for t in d["totals"]) == schedule.cost
+    reasons = [str(a["rules"]) for e in d["sessions"] for a in e["alternatives"]]
+    assert any("is a day off" in r for r in reasons), reasons[:5]
 
 
 def test_it_lists_every_session_and_every_commute_leg():
@@ -228,7 +245,7 @@ def client(tmp_path):
 
 def test_the_switch_the_week_menu_and_the_exports(client):
     monday = "2027-01-04"
-    assert "week-more" not in client.get(f"/week/{monday}").text
+    assert f"/week/{monday}/details" not in client.get(f"/week/{monday}").text
     r = client.get(f"/week/{monday}/details", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith(f"/week/{monday}")
     assert client.get(f"/week/{monday}/details.json").status_code == 404

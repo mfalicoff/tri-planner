@@ -499,6 +499,8 @@
   [data-state="tab-order"] .session.unplanned { border-style: dashed; flex-wrap: wrap; }
   [data-state="tab-order"] .session.unplanned .unplanned-actions { flex-basis: 100%; margin-top: 0; padding-left: 52px; }
   [data-state="tab-order"] .session.unplanned .session-body { flex-basis: 0; }
+  .page-head.has-break { position: relative; }
+  .break-link { position: absolute; top: 0; right: 0; }
 </style>
 </head>
 <body>
@@ -1346,11 +1348,12 @@
 </nav>
 <a class="icon-button settings-link" href="settings.html"><i class="i i-settings"></i><span class="label">Settings</span></a>
 <main class="page">
-  <div class="page-head">
+  <div class="page-head has-break">
     <div>
       <h1>Today</h1>
       <p>Tuesday, February 23 · Week 13 of 28, Base</p>
     </div>
+    <a class="btn btn-sm btn-quiet break-link" href="today.html?state=ill-start">Ill or injured?</a>
   </div>
 
   <div class="banner banner-warn" style="margin-bottom: var(--s4)">

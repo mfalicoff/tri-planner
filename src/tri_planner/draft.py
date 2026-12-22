@@ -24,6 +24,7 @@ import hashlib
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 
+from . import breaks
 from .plan import Session, Sport, Week, week_for
 from .planner import (
     AppliedDraft,
@@ -50,6 +51,7 @@ from .scheduler import (
     _grid_starts,
     _uses,
     across_days,
+    break_refusal,
     clock,
     closed,
     dark_cost,
@@ -633,11 +635,16 @@ class Holds:
     easy_days: set[int] = field(default_factory=set)
     # Of those, the ones no swap moves either: done, or made easier on their day.
     done: set[str] = field(default_factory=set)
+    # Days off ill or injured and the easy days after them (`breaks.py`), by weekday.
+    off: dict[int, frozenset[str]] = field(default_factory=dict)
+    gentle: dict[int, frozenset[str]] = field(default_factory=dict)
 
     def conflict(self, schedule: Schedule, session: Session, day: int, first_open: int) -> str | None:
         """The hard rule across days ``session`` breaks on ``day``, next to what stays where it is."""
         if day in self.easy_days and session.endurance and session.hard:
             return f"{DAY_FULL[day]} takes no hard session: readiness is low"
+        if why := break_refusal(self.off, self.gentle, session, day):
+            return why
         stay = [
             p
             for p in schedule.placements
@@ -658,7 +665,14 @@ def holds(store: Store, week: Week, today: date, schedule: Schedule, draft: Draf
     # A test postponed for low readiness moves freely, but its day takes no hard session, as an eased one's doesn't.
     postponed = [c for c in edits.active(ChangeKind.POSTPONE) if c.weekday is not None]
     easy = {c.weekday for c in [*easier, *postponed] if c.weekday >= first_open}
-    return Holds(sessions, easy, done | {c.session for c in easier})
+    settings = store.settings()
+    return Holds(
+        sessions,
+        easy,
+        done | {c.session for c in easier},
+        breaks.sports_off(settings, week.start),
+        breaks.sports_easy(settings, week.start),
+    )
 
 
 def _same_kind(a: Session, b: Session) -> bool:
@@ -718,7 +732,7 @@ def swap_for(
         moved = [replace(x, day=day) if x is p else replace(x, day=p.day) if x is o else x for x in schedule.placements]
         swapped = replace(schedule, placements=moved)
         if held is not None:
-            both = Holds(held.sessions | {s.id, o.session.id}, held.easy_days, held.done)
+            both = replace(held, sessions=held.sessions | {s.id, o.session.id})
             if both.conflict(swapped, s, day, first_open) or both.conflict(swapped, o.session, p.day, first_open):
                 continue
         # What the re-plan has to move off the two days anyway (a second ride on a brick's day), and where the other

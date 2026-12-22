@@ -589,11 +589,30 @@ class ScheduleRequest:
     as_planned: set[str] = field(default_factory=set)
     # Running limited after an injury (`Settings.run_limit`): no runs on days in a row, a rest day between them.
     runs_apart: bool = False
+    # Days off ill or injured (`breaks.py`): the sports off on each day, and the sports that are easy only on it, at the
+    # start of the return.
+    off: dict[int, frozenset[str]] = field(default_factory=dict)
+    gentle: dict[int, frozenset[str]] = field(default_factory=dict)
 
     def the_commute(self, settings: Settings) -> Commute | None:
         if self.no_commute:
             return None
         return self.commute or settings.commute
+
+
+def break_refusal(off: dict, gentle: dict, s: Session, day: int) -> str | None:
+    """Why a session can't go on a day off ill or injured, or on an easy day of the return after it; None when it
+    can."""
+    sports = {"bike", "run"} if s.sport is Sport.BRICK else {s.sport.value}
+    if sports & off.get(day, frozenset()):
+        return f"{DAY_FULL[day]} is a day off: {_SPORT_OFF.get(s.sport, s.sport.value)} is off while you're out"
+    easy = s.intensity.value == "easy" and not s.long
+    if s.endurance and not easy and sports & gentle.get(day, frozenset()):
+        return f"{DAY_FULL[day]} takes only easy, shorter sessions: you're easing back in"
+    return None
+
+
+_SPORT_OFF = {Sport.SWIM: "swimming", Sport.BIKE: "cycling", Sport.RUN: "running", Sport.BRICK: "a brick"}
 
 
 def drop_cost(req: ScheduleRequest, s: Session) -> int:
@@ -1240,6 +1259,8 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     continue
                 if day in req.recover_days and _retried_hard(req, s):
                     continue
+                if break_refusal(req.off, req.gentle, s, day):
+                    continue
                 if day in req.red_days and _new_on(req, s, day):
                     continue
             today = windows[day] if day < len(windows) else []
@@ -1263,7 +1284,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                         settings, req, s, day, w, minutes, cost, shortened=shortened, parts=tuple(parts), at=chosen
                     )
             swap = req.swaps.get(s.id)
-            if swap is not None and day in req.away:
+            if swap is not None and day in req.away and not break_refusal(req.off, req.gentle, swap, day):
                 for w in today:
                     options += _window_options(
                         settings, req, swap, day, w, swap.minutes, SWAP_COST, parts=(("swap_cost", SWAP_COST),)
@@ -2372,6 +2393,8 @@ def _day_reason(
     name = DAY_FULL[day]
     if closes := race_closes(req.fixed, day):
         return closes
+    if reason := break_refusal(req.off, req.gentle, s, day):
+        return reason.split(": ", 1)[-1]
     others = [p for p in schedule.placements if p.session.id != s.id]
     on_day = [p for p in others if p.day == day]
     if reason := day_conflict(settings, s, day, on_day, [f for f in req.fixed if f.day == day]):
@@ -2402,6 +2425,8 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
         return f"{name} is {closes}"
     if day in req.easy_days and session.endurance and session.hard:
         return f"{name} takes no hard session: readiness is low"
+    if reason := break_refusal(req.off, req.gentle, session, day):
+        return reason
     others = [p for p in schedule.placements if p.session.id != session.id]
     on_day = [p for p in others if p.day == day]
     if reason := day_conflict(settings, session, day, on_day, [f for f in req.fixed if f.day == day]):
