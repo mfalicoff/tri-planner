@@ -18,14 +18,15 @@
     {{ note_field(f.note, f.note_length, error) }}
     <div class="log-actions">
       <button class="btn btn-sm btn-primary">Save</button>
-      {% if f.said %}<a class="btn btn-sm btn-quiet" href="{{ f.page }}#feel">Cancel</a><button class="btn btn-sm btn-quiet" name="remove" value="1" formnovalidate>Remove</button>{% endif %}
+      {% if f.said %}<a class="btn btn-sm btn-quiet" href="{{ f.page }}#feel">Cancel</a>{% endif %}{% if f.watch and not f.from_watch %}<button class="btn btn-sm btn-quiet" name="watch" value="1">Use your watch's {{ f.watch }}</button>{% endif %}{% if f.typed %}<button class="btn btn-sm btn-quiet" name="remove" value="1" formnovalidate>Remove</button>{% endif %}
     </div>
   </form>
   {% else %}
   {% if f.effort %}<p class="strong num">Effort {{ f.effort }} of 10 · {{ f.words[f.effort] }}</p>{% endif %}
+  {% if f.from_watch %}<p class="small muted">From your watch</p>{% elif f.watch %}<p class="small muted">You changed it: your watch said {{ f.watch }}</p>{% endif %}
   {% if f.above %}<p class="small feel-above"><span class="status status-partial"><i class="i i-alert" aria-hidden="true"></i>Well above {{ f.above }}.</span> One hard day is normal. If easy or usual training keeps feeling harder than it should, that can be an early sign of fatigue.</p>{% endif %}
   {% if f.note %}<p class="small feel-note">{{ f.note }}</p>{% endif %}
-  {% if f.action %}<div class="cluster" style="margin-top: var(--s3)"><a class="btn btn-sm" href="{{ f.change }}"><i class="i i-edit" aria-hidden="true"></i>Change</a></div>{% endif %}
+  {% if f.action %}<div class="cluster" style="margin-top: var(--s3)"><a class="btn btn-sm" href="{{ f.change }}"><i class="i i-edit" aria-hidden="true"></i>{{ "Change" if f.typed else "Change or add a note" }}</a></div>{% endif %}
   {% endif %}
 </section>
 {%- endmacro %}

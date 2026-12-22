@@ -5,6 +5,9 @@ session, so a later sync or a re-plan can't lose it and it moves with the activi
 session. `feels` reads them for the activities that count, and carries over what was said about the same training
 under another record: a second recording of it, or the log by hand the activity replaced.
 
+An effort given on the watch at the end of the workout is in the activity's FIT file (`load.watch_effort`) and stands
+until the athlete types another in the app; taking theirs back leaves the watch's.
+
 The effort scores an activity only when nothing measured does (`load.activity_stress`). The note is private: shown
 on the session's and the activity's page and in the data export, never logged nor sent anywhere.
 """
@@ -13,7 +16,7 @@ from __future__ import annotations
 
 import unicodedata
 from collections.abc import Iterable, Sequence
-from datetime import date, datetime, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 
 from .macrofactor import IMPORTED, without_duplicates
 from .matching import BRICK_SPORTS, Result, is_multisport, kept_logs, local_day, log_day, same_training
@@ -56,24 +59,39 @@ def feels(
     logs: list[SessionLog] | None = None,
     links: dict[Key, tuple[date, str]] | None = None,
 ) -> dict[Key, Feel]:
-    """How each of ``activities`` (each piece of training once, whole days) felt, for those the athlete said.
-    ``logs`` and ``links`` are the store's, for a caller that has read them."""
+    """How each of ``activities`` (each piece of training once, whole days) felt, for those the athlete said: what
+    they typed first, else the effort they gave on the watch. ``logs`` and ``links`` are the store's, for a caller that
+    has read them."""
+    if not activities:
+        return {}
     logs = store.logs() if logs is None else logs
     links = store.links() if links is None else links
     kept = {_key(a) for a in activities}
     found: dict[Key, Feel] = {}
+    watch: dict[Key, int] = {}
     others = []
-    for activity, feel in store.feels():
-        if _key(activity) in kept:
+    days = [a.start.astimezone(UTC).date() for a in activities]
+    for activity, feel, rated in store.feels(min(days) - timedelta(days=1), max(days) + timedelta(days=1)):
+        if _key(activity) not in kept:
+            others.append((activity, feel, rated))
+            continue
+        if feel is not None:
             found[_key(activity)] = feel
-        else:
-            others.append((activity, feel))
-    for activity, feel in others:
+        if rated is not None:
+            watch[_key(activity)] = rated
+    for activity, feel, rated in others:
         twin = next((a for a in activities if _twins(a, activity, tz)), None)
-        if twin is not None and feel:
+        if twin is None:
+            continue
+        if feel:
             found.setdefault(_key(twin), feel)
+        if rated is not None:
+            watch.setdefault(_key(twin), rated)
     for key, feel in _from_logs(logs, links, activities, tz):
         found.setdefault(key, feel)
+    for key, rated in watch.items():
+        typed = found.get(key, NO_FEEL)
+        found[key] = Feel(rated if typed.effort is None else typed.effort, typed.note, rated)
     return {key: feel for key, feel in found.items() if feel}
 
 
@@ -134,13 +152,24 @@ def session_feel(result: Result, felt: dict[Key, Feel]) -> Feel:
     if result.log is not None:
         return Feel(result.log.effort, result.log.note)
     said = [(a, felt[_key(a)]) for a in result.activities if _key(a) in felt]
-    rated = [(a.duration_s, f.effort) for a, f in said if f.effort is not None]
-    seconds = sum(s for s, _ in rated)
-    effort = None
-    if rated:
-        effort = round(sum(s * e for s, e in rated) / seconds) if seconds else max(e for _, e in rated)
     notes = list(dict.fromkeys(f.note for _, f in said if f.note))
-    return Feel(effort, "\n".join(notes) or None)
+    return Feel(
+        _average([(a.duration_s, f.effort) for a, f in said if f.effort is not None]),
+        "\n".join(notes) or None,
+        _average([(a.duration_s, f.watch) for a, f in said if f.watch is not None]),
+    )
+
+
+def _average(rated: list[tuple[float, int]]) -> int | None:
+    seconds = sum(s for s, _ in rated)
+    if not seconds:
+        return max((e for _, e in rated), default=None)
+    return round(sum(s * e for s, e in rated) / seconds)
+
+
+def typed(feel: Feel, watch: int | None) -> Feel:
+    """What to store of ``feel``: the watch's own effort isn't the athlete's typing, so it stays the watch's."""
+    return Feel(None if feel.effort == watch else feel.effort, feel.note)
 
 
 def save(store: Store, activities: Iterable[Activity], feel: Feel, now: datetime) -> None:

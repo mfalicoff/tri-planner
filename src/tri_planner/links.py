@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, tzinfo
 
-from .feel import feel_of
+from .feel import feel_of, typed
 from .matching import WeekActuals, local_day
 from .plan import Sport
 from .scheduler import Placement, Schedule
@@ -176,7 +176,8 @@ def link(store: Store, schedule: Schedule, session_id: str, activity: Activity, 
     if not in_week(activity, schedule.week_start, store.settings().zone()):
         raise ValueError("That activity was done in another week.")
     # What the athlete said in a log by hand this activity replaced goes with it too.
-    if feel := feel_of(store, activity, store.settings().zone()):
+    feel = feel_of(store, activity, store.settings().zone())
+    if feel := typed(feel, feel.watch):
         store.save_feel(activity.source, activity.source_id, feel, now=now)
     monday = schedule.week_start
     keep = BRICK_LINKS - 1 if placement.session.sport is Sport.BRICK else 0

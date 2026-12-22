@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from .. import (
     garmin_connect,
     links,
+    pace_check_view,
     send_workouts,
 )
 from .. import today as today_page
@@ -40,12 +41,15 @@ def install(app: FastAPI, site: Site) -> None:
         return RedirectResponse("/today", status_code=303)
 
     @app.get("/today", response_class=HTMLResponse)
-    def today_view(request: Request, log: str | None = None, error: str | None = None):
-        """Today. ``log`` opens a session's "Done, but different" form; ``error`` names its field that was refused."""
+    def today_view(request: Request, log: str | None = None, error: str | None = None, pace: str | None = None):
+        """Today. ``log`` opens a session's "Done, but different" form; ``error`` names its field that was refused;
+        ``pace`` is the answer just given to a suggested threshold."""
         if redirect := site.to_setup():
             return redirect
         view = today_page.today_view(site.store, site.today(), site.now(), open_log=log)
-        return site.templates.TemplateResponse(request, "today.html", {**view, "log_error": error})
+        answered = pace_check_view.answered_view(site.store.settings(), pace, site.today())
+        context = {**view, "log_error": error, "pace_answered": answered}
+        return site.templates.TemplateResponse(request, "today.html", context)
 
     @app.post("/today/sources-hint/dismiss")
     def dismiss_sources_hint():
@@ -176,7 +180,7 @@ def install(app: FastAPI, site: Site) -> None:
         except FieldError as e:
             joiner = "&" if "?" in back else "?"
             return RedirectResponse(f"{back}{joiner}feel=1&error={e.field}#feel", status_code=303)
-        save_feel(site, result.activities, feel)
+        save_feel(site, result.activities, feel, view["feel"]["watch"])
         return RedirectResponse(f"{back}#feel", status_code=303)
 
     def linked_activity(value: str, monday: date) -> Activity:

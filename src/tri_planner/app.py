@@ -17,6 +17,7 @@ from . import (
     garmin,
     health,
     health_import,
+    load,
     macrofactor,
     nutrition,
     personal_data,
@@ -44,7 +45,7 @@ from .settings import (
     format_clock,
 )
 from .store import Store
-from .web import activity_routes, season_routes, settings_routes, site, today_routes, week_routes
+from .web import activity_routes, pace_routes, season_routes, settings_routes, site, today_routes, week_routes
 from .web.units import leg_shown
 from .web.words import days_name
 
@@ -112,6 +113,7 @@ def create_app(
             ),
             weather.replan_job(store, today, now_utc),
             send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
+            load.read_fits_job(store),
         ]
     runner = JobRunner(store, jobs, tz=lambda: store.settings().zone(), now=now_utc)
     app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))
@@ -152,6 +154,7 @@ def create_app(
     pages = site.Site(store, runner, templates, today)
     site.install(app)
     today_routes.install(app, pages)
+    pace_routes.install(app, pages)
     activity_routes.install(app, pages)
     season_routes.install(app, pages)
     week_routes.install(app, pages)

@@ -34,6 +34,10 @@ def say(store: Store, a: Activity, said: Feel = HARD) -> None:
     store.save_feel(a.source, a.source_id, said, now=NOW)
 
 
+def said_by(store: Store) -> list[tuple[Activity, Feel | None, int | None]]:
+    return store.feels(MONDAY, MONDAY + timedelta(days=7))
+
+
 def felt(store: Store) -> dict:
     return feel.feels(store, store.activities(), UTC)
 
@@ -67,7 +71,7 @@ def test_it_goes_with_its_activity(store):
     say(store, run)
     with store.db:
         store.db.execute("delete from activities")
-    assert store.feels() == [] and not store.db.execute("select 1 from activity_feels").fetchone()
+    assert said_by(store) == [] and not store.db.execute("select 1 from activity_feels").fetchone()
 
 
 def test_a_strength_import_sent_again_keeps_it_and_the_link(store):
@@ -84,7 +88,7 @@ def test_a_strength_import_sent_again_keeps_it_and_the_link(store):
     other = f"date,exercise,sets,reps,weight (kg)\n{day},Bench Press,3,5,60\n".encode()
     export = macrofactor.read_file(other)
     macrofactor.save(store, replace(export, workouts=[]), UTC, NOW)
-    assert store.activities() == [] and store.feels() == []
+    assert store.activities() == [] and said_by(store) == []
 
 
 def test_a_better_recording_of_the_same_training_takes_it(store):
@@ -232,7 +236,7 @@ def test_a_done_session_takes_an_effort_and_a_note(client, store):
     assert r.status_code == 200 and "Effort 10 of 10 · All out" in r.text
     assert "Legs &lt;script&gt;alert(1)&lt;/script&gt;\nheavy" in r.text and "<script>alert" not in r.text
     assert "Well above what" in r.text and "early sign of fatigue" in r.text
-    assert store.feels()[0][1] == Feel(10, "Legs <script>alert(1)</script>\nheavy")
+    assert said_by(store)[0][1] == Feel(10, "Legs <script>alert(1)</script>\nheavy")
     # The form again, filled in, and what it refuses.
     assert 'value="10" data-word="All out" checked' in client.get(f"{page}?feel=1").text
     r = client.post(f"{page}/feel", data={"effort": "11", "back": f"{page}?from=today"}, follow_redirects=False)
@@ -240,9 +244,9 @@ def test_a_done_session_takes_an_effort_and_a_note(client, store):
     assert "Pick how hard it felt" in client.get(r.headers["location"]).text
     r = client.post(f"{page}/feel", data={"note": "x" * 281, "back": "https://example.com"}, follow_redirects=False)
     assert r.headers["location"] == f"{page}?feel=1&error=note#feel"
-    assert store.feels()[0][1].effort == 10
+    assert said_by(store)[0][1].effort == 10
     client.post(f"{page}/feel", data={"effort": "10", "note": "x", "remove": "1", "back": page})
-    assert not store.feels()[0][1] and "Effort 10" not in client.get(page).text
+    assert not said_by(store)[0][1] and "Effort 10" not in client.get(page).text
 
 
 def test_a_session_not_done_takes_none(client, store):

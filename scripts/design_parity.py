@@ -280,6 +280,9 @@ STATES = [
     State("today", "log-details", "logged", "/today?log=run-3"),
     State("today", "unplanned", "link", "/today"),
     State("today", "linked", "linked", "/today"),
+    State("today", "new-paces", "new-paces", "/today"),
+    State("today", "paces-explained", "paces-explained", "/today"),
+    State("today", "paces-used", "paces-used", "/today?pace=used-swim"),
     # The Week states show the example week (design_scenario.py), solved by the scheduler, as week.html draws it.
     State("week", "default", "example", W13),
     State("week", "overfull", "example-overfull", "/week/2027-03-08"),
@@ -324,6 +327,7 @@ STATES = [
     State("session", "upcoming", "base", "/session/2027-02-22/bike-2?from=week"),
     State("session", "done", "base", "/session/2027-02-22/swim-2?from=today"),
     State("session", "felt", "felt", "/session/2027-02-22/swim-2?from=today"),
+    State("session", "felt-watch", "felt-watch", "/session/2027-02-22/swim-2?from=today"),
     State("session", "long", "base", "/session/2027-02-22/run-1?from=week"),
     State("session", "watch-failed", "base", "/session/2027-02-22/swim-3?from=week"),
     State("session", "commute", "commute", "/session/2027-02-22/run-3?from=week"),

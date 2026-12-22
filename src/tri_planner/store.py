@@ -245,10 +245,16 @@ class SessionLog:
 
 @dataclass(frozen=True)
 class Feel:
-    """How a done session felt: the athlete's effort out of 10 and a short private note, either of them optional."""
+    """How a done session felt: the athlete's effort out of 10 and a short private note, either of them optional.
+    ``watch`` is the effort they gave on the watch, which is ``effort`` too until they type another (`feel.feels`)."""
 
     effort: int | None = None
     note: str | None = None
+    watch: int | None = None
+
+    @property
+    def from_watch(self) -> bool:
+        return self.watch is not None and self.effort == self.watch
 
     def __bool__(self) -> bool:
         return self.effort is not None or bool(self.note)
@@ -851,8 +857,8 @@ class Store:
     # How synced activities felt (`feel.py`)
 
     def save_feel(self, source: str, source_id: str, feel: Feel, *, now: datetime) -> None:
-        """Save how an activity felt, in place of what was saved. An empty one is kept too: the athlete cleared it, so
-        nothing carried over from a log shows in its place (`feel.feels`)."""
+        """Save what the athlete typed about an activity, in place of what was saved. An empty one is kept too: they
+        cleared it, so nothing carried over from a log shows in its place (`feel.feels`)."""
         with self.db:
             self.db.execute(
                 "insert or replace into activity_feels (source, source_id, effort, note, saved_at) "
@@ -860,14 +866,23 @@ class Store:
                 (source, source_id, feel.effort, feel.note, now.isoformat()),
             )
 
-    def feels(self) -> list[tuple[Activity, Feel]]:
-        """Every activity the athlete said how it felt, with what they said, in start order."""
+    def feels(self, first: date, last: date) -> list[tuple[Activity, Feel | None, int | None]]:
+        """The activities from ``first`` to ``last`` (UTC dates, both included) with how they felt, in start order:
+        what the athlete typed (None: nothing) and the effort they gave on the watch, once its file was read
+        (`load.read_fits`)."""
         rows = self.db.execute(
             "select a.source, a.source_id, a.sport, a.type_key, a.name, a.start, a.duration_s, a.distance_m, a.avg_hr, "
-            "a.max_hr, a.avg_power, a.max_power, a.calories, a.utc_offset_min, f.effort, f.note from activity_feels f "
-            "join activities a on a.source = f.source and a.source_id = f.source_id order by a.start"
+            "a.max_hr, a.avg_power, a.max_power, a.calories, a.utc_offset_min, f.saved_at, f.effort, f.note, "
+            "json_extract(s.json, '$.effort') as watch from activities a "
+            "left join activity_feels f on f.source = a.source and f.source_id = a.source_id "
+            "left join fit_summaries s on s.source = a.source and s.source_id = a.source_id "
+            "where a.start >= ? and a.start < ? and (f.saved_at is not null or watch is not null) order by a.start",
+            (first.isoformat(), (last + timedelta(days=1)).isoformat()),
         )
-        return [(Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:14]), Feel(*r[14:])) for r in rows]
+        return [
+            (Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:14]), Feel(*r[15:17]) if r[14] else None, r[17])
+            for r in rows
+        ]
 
     # Activities linked to sessions by hand (`matching.match_week`): an activity is linked to one session at most
 
@@ -936,6 +951,18 @@ class Store:
             "select json from fit_summaries where source = ? and source_id = ?", (source, source_id)
         ).fetchone()
         return json.loads(row[0]) if row else None
+
+    def unread_fits(self, limit: int = 1) -> list[Activity]:
+        """Activities whose FIT file is still to be read for the effort given on the watch, the latest first: no
+        summary kept, or one kept before it was read."""
+        rows = self.db.execute(
+            "select a.source, a.source_id, a.sport, a.type_key, a.name, a.start, a.duration_s, a.distance_m, a.avg_hr, "
+            "a.max_hr, a.avg_power, a.max_power, a.calories, a.utc_offset_min from activities a "
+            "left join fit_summaries s on s.source = a.source and s.source_id = a.source_id "
+            "where a.fit is not null and json_type(s.json, '$.effort') is null order by a.start desc limit ?",
+            (limit,),
+        )
+        return [Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows]
 
     def save_fit_summary(self, source: str, source_id: str, summary: dict) -> None:
         with self.db:

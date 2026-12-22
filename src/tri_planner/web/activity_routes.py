@@ -8,7 +8,7 @@ from urllib.parse import quote
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import links, workout_stats
+from .. import links, load, workout_stats
 from ..feel import feel_of
 from ..matching import activity_time, local_day
 from ..service import season_with, week_schedule
@@ -32,6 +32,7 @@ def install(app: FastAPI, site: Site) -> None:
         if activity is None:
             raise HTTPException(404, "That activity isn't here: it may have been deleted.")
         settings, today = site.store.settings(), site.today()
+        load.read_fits(site.store, [activity])  # the watch's effort, before the job got to this file
         tz = settings.zone()
         day, start = local_day(activity, tz), activity_time(activity, tz)
         monday = day - timedelta(days=day.weekday())
@@ -85,5 +86,7 @@ def install(app: FastAPI, site: Site) -> None:
             feel = read_feel(await request.form())
         except FieldError as e:
             return RedirectResponse(f"{page}?feel=1&error={e.field}#feel", status_code=303)
-        save_feel(site, [activity], feel)
+        load.read_fits(site.store, [activity])
+        watch = feel_of(site.store, activity, site.store.settings().zone()).watch
+        save_feel(site, [activity], feel, watch)
         return RedirectResponse(f"{page}#feel", status_code=303)

@@ -192,8 +192,8 @@ watch**:
 - **intervals.icu** (automatic). In intervals.icu, connect your Garmin account with planned workouts uploaded, then
   copy the API key from Settings, Developer settings. Choose **intervals.icu** in Tri Planner, paste the key and
   press **Save**. The key is encrypted with the server secret like the Garmin key. The app sends the next 7 days
-  every day at 6:00 and after every re-plan, updating workouts the plan moved and removing ones it dropped; past
-  days are never touched. Each session's page shows whether its workout was sent, with **Send now**.
+  every day at 6:00 and after every re-plan or change of thresholds, updating workouts the plan moved and removing
+  ones it dropped; past days are never touched. Each session's page shows whether its workout was sent, with **Send now**.
 - **FIT files only.** Nothing is sent anywhere. Each swim, bike and run session's page has **Download FIT file**,
   a workout file to copy to the watch's `GARMIN/NewFiles` folder over USB. (Garmin Connect's own import only takes
   finished activities, not workouts.)
@@ -328,9 +328,19 @@ workout counts 3 minutes a set.
 ## How a session felt
 
 On a done session's page, or on the page of an activity that wasn't planned, you can add an effort out of 10 and a
-note of up to 280 characters. They are kept with the activity (the `activity_feels` table) or with a session logged by
-hand (`session_logs`), are in the export, and an activity's are deleted with the synced data. Notes are never logged,
-sent to another service or put in the calendar.
+note of up to 280 characters.
+
+If you rate the workout on your Garmin watch when it ends, that rating is used and shown as "From your watch", with
+nothing to type. It is in the activity's FIT file, so activities synced before are read too, in the background after
+the update. The watch asks for it when
+[Self Evaluation](https://www8.garmin.com/manuals/webhelp/fenix6-6ssport/EN-US/GUID-743C403F-B72D-4929-8FB8-D2178FA6FB11.html)
+is on, on most watches in each activity's settings: **Always**, or **Workouts Only**. It may be off. Give the rating
+before you save: users report that one changed later in Garmin Connect isn't in the file. An effort you type in Tri
+Planner wins over the watch's, through syncs too, until you take it back. Only the effort is read, not how you felt.
+
+What you type is kept with the activity (the `activity_feels` table) or with a session logged by hand
+(`session_logs`). It is in the export, and an activity's is deleted with the synced data. Notes are never logged, sent
+to another service or put in the calendar.
 
 ## Weather, and what leaves the server
 

@@ -8,8 +8,8 @@ two in step.
 
 Thresholds (FTP, run threshold pace, swim CSS, threshold heart rate) come from the athlete's test results in
 Settings. Without them endurance activities are scored from heart rate against Garmin's zones, and anything without
-power, pace or heart rate from duration times a perceived effort: the athlete's own out of 10 when they gave one
-(``feel.py``), else an assumed one. Run pace is grade-adjusted when the FIT file has
+power, pace or heart rate from duration times a perceived effort: the athlete's own out of 10 when they gave one,
+in the app or on the watch (``feel.py``), else an assumed one. Run pace is grade-adjusted when the FIT file has
 altitude, so a hilly run scores what it cost.
 
 A session the athlete logged by hand is scored from its minutes and their effort out of 10 (``logged_tss``). Without
@@ -22,10 +22,11 @@ from __future__ import annotations
 import io
 import json
 import math
+import time
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta, tzinfo
+from datetime import date, datetime, timedelta, tzinfo
 from enum import StrEnum
 from statistics import median
 
@@ -33,8 +34,9 @@ import fitdecode
 
 from .course import FLAT_COST, running_cost
 from .feel import NO_FEEL, feels
+from .jobs import Job
 from .macrofactor import without_duplicates
-from .matching import kept_logs, log_day
+from .matching import is_multisport, kept_logs, log_day
 from .plan import Intensity, Week, starting_hours
 from .scheduler import FixedEvent, FixedKind, Schedule
 from .settings import ActivityIntensity, Settings
@@ -288,10 +290,52 @@ class FitSummary:
     graded_distance_m: float | None = None
     # The laps in order, as (timer seconds, metres): a watch following a workout records one per step.
     laps: tuple[tuple[float, float], ...] = ()
+    # The effort the athlete gave on the watch at the end of the workout, 1 to 10 (`watch_effort`).
+    effort: int | None = None
 
 
-def read_fit(data: bytes) -> FitSummary | None:
-    """Normalised power, moving time, distance and laps from a FIT file; None if it can't be read."""
+# What an activity's sport is called in a FIT file's session message.
+FIT_SPORTS = {"swimming": "swim", "cycling": "bike", "running": "run", "training": "strength"}
+# A leg's session starts with its activity, give or take the watch's rounding.
+LEG_STARTS_WITHIN = timedelta(minutes=2)
+
+
+@dataclass(frozen=True)
+class FitSession:
+    """What a FIT file's session message says about the effort: one per file, or one per leg of a multisport one."""
+
+    sport: str
+    start: datetime | None
+    rpe: object  # the CR-10 rating times 10
+
+
+def rpe_effort(rpe: object) -> int | None:
+    """A FIT ``workout_rpe`` (the CR-10 rating times 10) as an effort from 1 to 10; None for none given (0) and
+    anything out of range."""
+    value = _number(rpe)
+    if value is None or not 0 < value <= 100:
+        return None
+    return int(value / 10 + 0.5) or None
+
+
+def watch_effort(sessions: Sequence[FitSession], activity: Activity | None = None) -> int | None:
+    """The effort given on the watch for ``activity``: the file's own when it has one session, else that of the
+    activity's leg, by sport and, with several of its sport, by start. None when the leg can't be told, and for a whole
+    multisport activity."""
+    if len(sessions) == 1:
+        return rpe_effort(sessions[0].rpe)
+    if activity is None or is_multisport(activity):
+        return None
+    legs = [s for s in sessions if FIT_SPORTS.get(s.sport) == activity.sport]
+    if len(legs) > 1:
+        legs = [s for s in legs if s.start and abs(s.start - activity.start) <= LEG_STARTS_WITHIN]
+    return rpe_effort(legs[0].rpe) if len(legs) == 1 else None
+
+
+def read_fit(data: bytes, activity: Activity | None = None) -> FitSummary | None:
+    """Normalised power, moving time, distance, laps and the effort given on the watch from a FIT file; None if it
+    can't be read. ``activity`` tells which leg's effort to take from a multisport file (`watch_effort`)."""
+    sessions: list[FitSession] = []
     power: list[tuple[float, float]] = []
     laps: list[tuple[float, float]] = []
     course: list[tuple[float, float]] = []  # (distance, altitude)
@@ -311,6 +355,14 @@ def read_fit(data: bytes) -> FitSummary | None:
                         laps.append((seconds, _number(frame.get_value("total_distance", fallback=None)) or 0.0))
                     continue
                 if frame.name == "session":
+                    began = frame.get_value("start_time", fallback=None)
+                    sessions.append(
+                        FitSession(
+                            str(frame.get_value("sport", fallback="")),
+                            began if isinstance(began, datetime) else None,
+                            frame.get_value("workout_rpe", fallback=None),
+                        )
+                    )
                     session_np = _positive(frame.get_value("normalized_power", fallback=None))
                     distance = _positive(frame.get_value("total_distance", fallback=None)) or distance
                 if frame.name != "record":
@@ -340,7 +392,8 @@ def read_fit(data: bytes) -> FitSummary | None:
                         course.append((d, altitude))
     except (fitdecode.FitError, ValueError, TypeError, OverflowError):
         return None
-    if start is None and session_np is None:
+    effort = watch_effort(sessions, activity)
+    if start is None and session_np is None and effort is None:
         return None
     return FitSummary(
         normalized_power=normalized_power(power) or session_np,
@@ -348,6 +401,7 @@ def read_fit(data: bytes) -> FitSummary | None:
         distance_m=distance,
         graded_distance_m=_graded_total(course, distance),
         laps=tuple(laps),
+        effort=effort,
     )
 
 
@@ -360,6 +414,10 @@ def _graded_total(course: list[tuple[float, float]], distance: float | None) -> 
     return distance * graded / span
 
 
+# The summary kept for a file that can't be read, so it isn't read again.
+UNREADABLE = {"effort": None}
+
+
 def fit_summary(store: Store, activity: Activity) -> FitSummary | None:
     """The activity's FIT summary, read once and kept."""
     return fit_summaries(store, [activity])[_key(activity)]
@@ -367,7 +425,8 @@ def fit_summary(store: Store, activity: Activity) -> FitSummary | None:
 
 def fit_summaries(store: Store, activities: Iterable[Activity]) -> dict[tuple[str, str], FitSummary | None]:
     """Each activity's FIT summary (`fit_summary`) by ``(source, source_id)``: the kept ones read in one query, the
-    rest read from their FIT files and kept together."""
+    rest read from their FIT files and kept together. One kept before the watch's effort was read is used as it is:
+    reading many files again would hold up a page, so `read_fits` does that in the background."""
     activities = list(activities)
     saved = store.fit_summaries(_key(a) for a in activities)
     found: dict[tuple[str, str], FitSummary | None] = {}
@@ -377,17 +436,52 @@ def fit_summaries(store: Store, activities: Iterable[Activity]) -> dict[tuple[st
         summary = saved.get(key)
         # Summaries saved before grade adjustment (runs) or before laps were kept are read again.
         stale = bool(summary) and ("laps" not in summary or (a.sport == "run" and "graded_distance_m" not in summary))
-        if summary == {}:
+        if summary in ({}, UNREADABLE):
             found[key] = None
         elif summary is not None and not stale:
             found[key] = FitSummary(**{**summary, "laps": tuple(tuple(lap) for lap in summary["laps"])})
         else:
             data = store.activity_fit(*key)
-            found[key] = read_fit(data) if data else None
-            fresh[key] = vars(found[key]) if found[key] else {}
+            found[key] = read_fit(data, a) if data else None
+            fresh[key] = vars(found[key]) if found[key] else UNREADABLE if data else {}
     if fresh:
         store.save_fit_summaries(fresh)
     return found
+
+
+def read_fits(store: Store, activities: Iterable[Activity]) -> None:
+    """Read the FIT files of the ``activities`` whose summary was kept before the watch's effort was read, or that have
+    none (strength and other activities, which the load reads nothing else from)."""
+    activities = list(activities)
+    saved = store.fit_summaries(_key(a) for a in activities)
+    for a in activities:
+        if "effort" in saved.get(_key(a), {}):
+            continue
+        if (data := store.activity_fit(*_key(a))) is None:
+            continue
+        summary = read_fit(data, a)
+        with store.db:  # nothing kept for an activity deleted while its file was read
+            if store.has_activity(*_key(a)):
+                store.save_fit_summary(*_key(a), vars(summary) if summary else UNREADABLE)
+
+
+# A sync reads the files it just brought itself, so the rules that run after it know their effort; the job reads the
+# rest.
+READ_AFTER_SYNC = 20
+READ_FITS_JOB = "watch-efforts"
+
+
+def read_fits_job(store: Store) -> Job:
+    """Reads the stored FIT files not read for the watch's effort yet (all of them, once, after the update that reads
+    it), the latest first, resting as long as it works so the pages stay quick. Nothing to do, it doesn't run."""
+
+    def run() -> None:
+        while waiting := store.unread_fits():
+            began = time.monotonic()
+            read_fits(store, waiting)
+            time.sleep(min(time.monotonic() - began, 5.0))
+
+    return Job(READ_FITS_JOB, run, every=timedelta(hours=1), active=lambda: bool(store.unread_fits()), listed=False)
 
 
 def _key(activity: Activity) -> tuple[str, str]:
