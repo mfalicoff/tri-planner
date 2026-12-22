@@ -304,6 +304,11 @@ def _open_hidden(page) -> None:
     page.evaluate("document.querySelectorAll('.hidden-events').forEach((d) => (d.open = true))")
 
 
+def _made_up_topic(page) -> None:
+    """The topic the page makes up is another one each time: the drawing's."""
+    page.evaluate("document.getElementById('notify-topic').setAttribute('value', '3f9a1c07be52d846a0c9e17f5b2d48')")
+
+
 def _change_calendar(page) -> None:
     page.evaluate("document.querySelector('#cal-personal details.act-edit').open = true")
 
@@ -444,6 +449,9 @@ STATES = [
     State("calendars", "hidden", "example-calendar-hidden", W13, _open_hidden),
     State("calendars", "add", "base", "/settings/connections/calendars"),
     State("calendars", "connected", "example-calendar-hidden", "/settings/connections/calendars", _change_calendar),
+    State("notifications", "off", "base", "/settings/connections/notifications", _made_up_topic),
+    State("notifications", "on", "notify-on", "/settings/connections/notifications"),
+    State("notifications", "failing", "notify-failing", "/settings/connections/notifications"),
     State("navigation", "settings-connections", "base", "/settings/connections"),
     State("navigation", "settings-app", "base", "/settings/app"),
     State("navigation", "tab-order", "base", "/today"),

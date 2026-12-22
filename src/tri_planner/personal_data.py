@@ -64,6 +64,7 @@ TABLES: dict[str, Table] = {
     "calendar_events": Table(),  # each event's time, title and busy or free
     "calendar_hidden": Table(),  # the events the athlete hid
     "past_seasons": Table(),  # finished seasons: the settings each was planned with, its finished weeks included
+    "notices": Table(),  # what notifications told or wait to tell; their topic and token are in secrets
     # Secrets: only that they are set
     "auth": Table(secret=True),
     "secrets": Table(secret=True, name_column="name"),

@@ -21,6 +21,8 @@ from . import (
     health_import,
     load,
     macrofactor,
+    notifications,
+    notify_ntfy,
     nutrition,
     personal_data,
     race_forecast,
@@ -92,6 +94,7 @@ def create_app(
     connect_account: garmin_connect_send.Connector | None = None,
     read_calendar: calendar_sync.Fetch = calendar_fetch.fetch,
     now: Callable[[], datetime] | None = None,
+    open_channel: notifications.Open = notify_ntfy.Ntfy,
 ) -> FastAPI:
     """``run_jobs`` starts the background job schedule; by default it follows ``TRI_PLANNER_JOBS``.
 
@@ -101,7 +104,7 @@ def create_app(
     ``forecast_fetch`` gets the hourly forecast for coordinates (Open-Meteo by default), ``race_forecast_fetch``
     race day's where the race is; ``watch_connect`` turns an intervals.icu key into the calendar workouts are sent
     to; ``connect_account`` signs in to Garmin Connect for the optional Send to Garmin Connect button;
-    ``read_calendar`` gets the file behind a calendar's link.
+    ``read_calendar`` gets the file behind a calendar's link; ``open_channel`` sends notifications (ntfy).
 
     ``today`` is today in the athlete's time zone (``Settings.timezone``) unless a test passes its own; ``now`` is
     the clock (UTC, the jobs' too) unless a test passes its own.
@@ -133,6 +136,7 @@ def create_app(
             load.read_fits_job(store),
             workout_stats.read_laps_job(store),
             aerobic_page.read_job(store),
+            notifications.job(store, secret_box, open_channel, now_utc, lambda: list(runner.jobs.values())),
         ]
     runner = JobRunner(store, jobs, tz=lambda: store.settings().zone(), now=now_utc)
     app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))
@@ -180,7 +184,7 @@ def create_app(
     season_routes.install(app, pages)
     race_routes.install(app, pages)
     week_routes.install(app, pages)
-    settings_routes.install(app, pages, secret_box, geocode, read_calendar)
+    settings_routes.install(app, pages, secret_box, geocode, read_calendar, open_channel)
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

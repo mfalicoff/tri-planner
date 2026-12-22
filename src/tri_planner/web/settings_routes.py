@@ -20,6 +20,8 @@ from .. import (
     garmin,
     health_import,
     macrofactor,
+    notifications,
+    notify_ntfy,
     race_forecast,
     send_workouts,
     settings_view,
@@ -71,7 +73,7 @@ from ..settings import (
 )
 from ..sync_status import job_rows
 from ..zones import zones
-from . import calendar_routes
+from . import calendar_routes, notify_routes
 from .form_fields import Rejected
 from .settings_form import (
     ADAPT_LABELS,
@@ -161,6 +163,7 @@ def install(
     secret_box: Callable[[], SecretBox | None],
     geocode: Geocoder,
     read_calendar: calendar_sync.Fetch = calendar_fetch.fetch,
+    open_channel: notifications.Open = notify_ntfy.Ntfy,
 ) -> None:
     # Health Auto Export tokens just created, for the page each Create token form redirects to.
     health_tokens = health_import.TokenRequests()
@@ -189,6 +192,7 @@ def install(
             # The calendars' job is only there once a calendar is.
             "job_rows": [r for r in rows if r.name != calendar_sync.JOB or not r.stopped],
             "calendars": calendar_routes.view(site, site.store.settings(), request.query_params.get("calendars")),
+            "notify": notify_routes.view(site, request.query_params.get("notify")),
             "health": health_import.status(site.store, now, health_token),
             "health_request": health_import.request_id(),
             "health_url": health_import.endpoint_url(request),
@@ -303,6 +307,23 @@ def install(
 
     calendar_routes.install(app, site, box, read_calendar, calendars_page)
 
+    def notifications_page(request: Request, shown: dict):
+        """Notifications with a refused form as it was posted. It holds the topic typed, so nothing keeps it."""
+        response = site.templates.TemplateResponse(
+            request,
+            "settings/service.html",
+            {
+                **sources_context(request, False, None),
+                "notify": shown,
+                **service_context("notifications"),
+            },
+            status_code=400,
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    notify_routes.install(app, site, box, open_channel, notifications_page)
+
     def service_context(slug: str) -> dict:
         return {
             "nav": settings_view.nav("connections"),
@@ -331,7 +352,8 @@ def install(
                 **service_context(slug),
             },
         )
-        if token or (slug == "calendar" and calendar_feed.is_on(site.store)):  # the page shows a secret
+        # The page shows a secret: a token, the calendar's link, or the topic offered for notifications.
+        if token or slug == "notifications" or (slug == "calendar" and calendar_feed.is_on(site.store)):
             response.headers["Cache-Control"] = "no-store"
         return response
 

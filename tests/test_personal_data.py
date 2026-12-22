@@ -22,6 +22,7 @@ from tri_planner import (
     health_import,
     links,
     macrofactor,
+    notifications,
     personal_data,
     send_workouts,
     weather,
@@ -47,6 +48,7 @@ KCAL = 2468.3
 LAT, LON = 47.1234, -8.7654
 PLACE = Location(name="Synthville", latitude=LAT, longitude=LON)
 INTERVALS_KEY = "synthIntervalsKey7788"
+NOTIFY_TOPIC, NOTIFY_TOKEN = "synthTopicForMessages6621", "tk_synthTokenForMessages8832"
 CALENDAR_LINK = "https://calendar.example/synthPrivateLink4455/k3Vd"
 NOTE = "synthetic heavy legs <b>uphill</b>"
 VALUES = [
@@ -62,6 +64,8 @@ VALUES = [
     "Synthville",
     KEY,
     INTERVALS_KEY,
+    NOTIFY_TOPIC,
+    NOTIFY_TOKEN,
     "synthPrivateLink4455",
     "Synthmatinee",
 ]
@@ -82,6 +86,14 @@ class Calendar:
 
     def delete(self, event_id: str) -> None:
         self.events.pop(event_id, None)
+
+
+class Phone:
+    """Where notifications arrive."""
+
+    def __init__(self, *where) -> None: ...
+
+    def send(self, message) -> None: ...
 
 
 class SyntheticGarmin(FakeGarmin):
@@ -115,6 +127,7 @@ def make_app(tmp_path, fake=None, fetch=None):
         forecast_fetch=fetch or (lambda lat, lon: forecast_json(MONDAY)),
         now=lambda: NOON,
         read_calendar=lambda link: OWN_CALENDAR,
+        open_channel=Phone,
     )
     app.state.jobs.now = lambda: NOON
     return app
@@ -198,6 +211,12 @@ def fill(c: TestClient) -> dict:
     # How a synced activity felt, with the athlete's own words.
     felt = {"effort": "7", "note": NOTE}
     assert c.post(f"/activity/{done.source}/{done.source_id}/feel", data=felt).status_code == 200
+    # Notifications, with a key about to expire told.
+    notify = {"server": "https://ntfy.example", "topic": NOTIFY_TOPIC, "token": NOTIFY_TOKEN, "sync": "on"}
+    assert "Notifications are on." in c.post("/settings/notifications", data=notify).text
+    soon = (TODAY + timedelta(days=5)).isoformat()
+    assert c.post("/settings/garmin/key", data={"key": KEY, "expires_on": soon}).status_code == 200
+    assert c.post(f"/api/jobs/{notifications.JOB}/run").json()["result"] == "ok"
     assert c.get("/season").status_code == 200  # reads the FIT files for training load
     return {"token": token}
 
@@ -276,13 +295,22 @@ def test_the_export_says_which_secrets_are_set_and_never_holds_them(full):
             {"name": f"calendar:{store.calendars()[0].id}", "set": True},
             {"name": garmin.KEY_NAME, "set": True},
             {"name": send_workouts.KEY_NAME, "set": True},
+            {"name": notifications.TOKEN_NAME, "set": True},
+            {"name": notifications.TOPIC_NAME, "set": True},
         ],
     }
     assert not {"auth", "secrets", "import_tokens"} & set(data["tables"])
     token_hash = store.db.execute("select token_hash from import_tokens").fetchone()[0]
     ciphertext = store.secret_ciphertext(garmin.KEY_NAME)
     secrets = (KEY, KEY[-4:], ciphertext, full.extra["token"], token_hash, store.password_hash(), PASSWORD)
-    for secret in (*secrets, INTERVALS_KEY, "synthPrivateLink4455", store.secret_ciphertext(send_workouts.KEY_NAME)):
+    for secret in (
+        *secrets,
+        INTERVALS_KEY,
+        NOTIFY_TOPIC,
+        NOTIFY_TOKEN,
+        "synthPrivateLink4455",
+        store.secret_ciphertext(send_workouts.KEY_NAME),
+    ):
         assert secret not in text
 
 
