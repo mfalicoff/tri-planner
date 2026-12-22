@@ -43,6 +43,33 @@
 .key .tri { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid var(--ink); }
 .hours-note { margin-top: var(--s2); }
 
+/* How easy was your training: easy, moderate and hard as one ramp, light to ink */
+.easy-share { margin-bottom: var(--s4); display: grid; gap: var(--s4); }
+.easy-share > *, .easy-cols > * { min-width: 0; }
+.easy-share .card-head, .easy-share .key { margin: 0; }
+.easy-share h4 { margin-bottom: var(--s2); font-size: var(--text-sm); font-weight: 650; }
+.easy-share ul { list-style: none; margin: 0; padding: 0; }
+.easy-note { border-left: 3px solid var(--warn-dot); padding-left: var(--s3); display: grid; gap: var(--s1); }
+.easy-share .split-bar .easy, .easy-share .sw.easy { background: color-mix(in srgb, var(--ink) 18%, var(--surface)); }
+.easy-share .split-bar .moderate, .easy-share .sw.moderate { background: color-mix(in srgb, var(--ink) 50%, var(--surface)); }
+.easy-share .split-bar .hard, .easy-share .sw.hard { background: var(--ink); }
+.split-bar { display: flex; flex: 1; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; }
+.split-bar.none { background: var(--surface-2); }
+.split-box { position: relative; display: flex; flex: 1; }
+.plan-tick { width: 3px; height: 18px; border-radius: 2px; background: var(--accent); }
+.split-box .plan-tick { position: absolute; top: -3px; margin-left: -2px; box-shadow: 0 0 0 1.5px var(--surface); }
+.easy-cols { display: grid; gap: var(--s5); }
+@media (min-width: 900px) { .easy-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6); } }
+.easy-sports, .easy-weeks { display: grid; gap: var(--s4); }
+.easy-weeks { gap: var(--s3); }
+.easy-sports li, .easy-weeks li { display: grid; gap: var(--s1); }
+.easy-name { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s3); }
+.easy-line { display: flex; align-items: center; gap: var(--s2); }
+.easy-line > .xsmall { width: 34px; }
+.easy-weeks a, .easy-note a { font-size: var(--text-sm); }
+.easy-weeks strong { color: var(--ink); }
+.easy-more summary { padding: var(--s2) 0; cursor: pointer; }
+
 /* Fitness, fatigue and form */
 .load-now { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s3); max-width: 480px; margin-bottom: var(--s3); }
 .load-now .value.fitness { color: var(--chart-fitness); }

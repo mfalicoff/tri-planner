@@ -239,6 +239,10 @@ SCENARIOS: dict[str, Scenario] = {
     # few runs to say, and rides without power (Health, aerobic-few).
     "aerobic": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "aerobic-few": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date with how hard the season's training was (Season, intensity): easy rides lately too hard; and with
+    # little of it recorded (Season, intensity-few).
+    "intensity": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "intensity-few": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The design date with how Tuesday's endurance swim felt: an effort well above an easy swim's, typed over the
     # watch's, and a note (Session details, felt).
     "felt": Scenario(_at(date(2027, 2, 23), 7, 30)),
@@ -1454,6 +1458,55 @@ def _aerobic(store: Store, few: bool) -> None:
         store.save_aerobic_reading(a.source, a.source_id, aerobic.VERSION, vars(reading))
 
 
+def _intensity(store: Store, few: bool) -> None:
+    """What the season's recordings hold for how easy training was, invented: each done session follows its workout's
+    zones, but the easy rides from February 5 on are ridden in zone 3 for much of their time. ``few``: only the runs
+    since February 12 have a recording. A session here and there has nothing to read."""
+    from tri_planner import aerobic, workouts
+    from tri_planner.races import race_type
+
+    s = store.settings()
+    effort = race_type(s).effort
+    # A value inside each zone: watts, cm/s and seconds per 100 m.
+    inside = {"bike": (110, 160, 200, 235, 270), "run": (255, 285, 320, 345, 365), "swim": (138, 124, 117, 111, 108)}
+    planned = {
+        f"{monday.isoformat()}-{p.session.id}": p for monday, week in store.schedules().items() for p in week.placements
+    }
+    for n, a in enumerate(a for a in store.activities() if a.sport in inside):
+        day, p = a.local_start(TZ).date(), planned.get(a.source_id)
+        reading = aerobic.Reading()
+        if p is not None and n % 11 and not (few and (a.sport != "run" or day < date(2027, 2, 12))):
+            values: dict[int, int] = {}
+            w = workouts.for_session(p.session, p.total_minutes, s.swim_css_s_per_100m, s.pool)
+            for step in w.steps:
+                if step.sport.value != a.sport:
+                    continue
+                _, zone = workouts.zones_of(step.sport, step.target, effort)
+                at = inside[a.sport][zone - 1]
+                work = step.repeats * step.seconds
+                drifted = 0
+                if a.sport == "bike" and p.session.intensity is Intensity.EASY and day >= date(2027, 2, 5):
+                    drifted = round(work * (0.72 + 0.06 * (n % 4)))
+                elif zone == 2:
+                    drifted = round(work * 0.05)
+                values[at] = values.get(at, 0) + work - drifted
+                harder = inside[a.sport][zone] if zone < 5 else at
+                values[harder] = values.get(harder, 0) + drifted
+                if step.rest is not None:
+                    values[inside[a.sport][0]] = (
+                        values.get(inside[a.sport][0], 0) + (step.repeats - 1) * step.rest_seconds
+                    )
+            if a.sport == "swim":
+                facts = {"laps": [[seconds, round(seconds / pace * 100, 1)] for pace, seconds in values.items()]}
+            else:
+                low, high = min(values), max(values)
+                key = "power" if a.sport == "bike" else "speed"
+                bins = {"from": low, "s": [values.get(v, 0) for v in range(low, high + 1)]}
+                facts = {"of": sum(values.values()), key: bins}
+            reading = aerobic.Reading(hills=5.0 if a.sport == "run" else None, effort=facts)
+        store.save_aerobic_reading(a.source, a.source_id, aerobic.VERSION, vars(reading))
+
+
 # The threshold swims before the design date, each by its day and the seconds per 100 m past its target's slow edge.
 # paces-explained: slow after February 2's short night and on February 17, with resting heart rate up.
 SLOW_SWIMS = {
@@ -2083,6 +2136,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         _recorded(store)
     if variant in ("aerobic", "aerobic-few"):
         _aerobic(store, few=variant == "aerobic-few")
+    if variant in ("intensity", "intensity-few"):
+        _intensity(store, few=variant == "intensity-few")
     if variant in SLOW_SWIMS:
         _threshold_swims(store, SLOW_SWIMS[variant])
     if variant == "paces-used":

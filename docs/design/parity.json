@@ -155,6 +155,8 @@
   "session/linked": {"verdict": "matches", "difference": {"phone-light": 0.21, "phone-dark": 0.2, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "season/course": {"verdict": "matches", "difference": {"phone-light": 0.03, "phone-dark": 0.03, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "season/no-data": {"verdict": "matches", "difference": {"phone-light": 0.19, "phone-dark": 0.18, "desktop-light": 0.01, "desktop-dark": 0.01}},
+  "season/intensity": {"verdict": "matches", "difference": {"phone-light": 0.09, "phone-dark": 0.09, "desktop-light": 0.01, "desktop-dark": 0.0}},
+  "season/intensity-few": {"verdict": "matches", "difference": {"phone-light": 0.14, "phone-dark": 0.13, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "race-day/default": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "race-day/hot": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "race-day/missing": {"verdict": "matches", "difference": {"phone-light": 0.09, "phone-dark": 0.08, "desktop-light": 0.0, "desktop-dark": 0.0}},
