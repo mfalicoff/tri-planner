@@ -774,7 +774,8 @@ class _Evaluator:
 
     def _tired(self, v: Verdict, chosen, by_day, day: int, label) -> None:
         """Tired legs (`scheduler._tired_legs`): one cost on ``day`` when its long session or bike or run test follows
-        leg strength or a leg-loading activity, earlier the same day or the day before, said the same either way."""
+        leg strength, imported leg sets or a leg-loading activity, earlier the same day or the day before, said the
+        same either way. Imported leg sets are named first: they are what was really done."""
         opts, done, name = self.options, self.done, DAY_FULL[day]
         idx = by_day.get(day, [])
         prev = by_day.get(day - 1, []) if day else []
@@ -787,6 +788,10 @@ class _Evaluator:
         event: FixedEvent | None = None
         for j in [i for i in idx if tired_target(opts[i].session)]:
             sj = opts[j].session
+            for d in (day, day - 1):
+                if (sets := self.req.leg_sets.get(d)) and sj.id not in done:
+                    when = f"earlier on {name}, before" if d == day else f"on {DAY_FULL[d]}, the day before"
+                    found = found or ((sj.id,), f"{sets:g} leg sets done {when} {label(j)}")
             for i in lifts_before:
                 if not {sj.id, opts[i].session.id} <= done:
                     found = found or (
@@ -806,6 +811,11 @@ class _Evaluator:
                 found = found or (
                     (sj.id,),
                     f"{f.label} on {DAY_FULL[day - 1]} loads the legs, the day before {label(j)}",
+                )
+            elif day == 0 and self.before.leg_sets:
+                found = found or (
+                    (sj.id,),
+                    f"{self.before.leg_sets:g} leg sets done last Sunday, the day before {label(j)}",
                 )
             elif day == 0 and self.before.legs:
                 found = found or ((sj.id,), f"last Sunday loaded the legs, the day before {label(j)}")
@@ -1616,6 +1626,8 @@ def _inputs(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dic
             notes.append(f"away from home ({there})")
         if day in req.commute_off:
             notes.append("no commute")
+        if day in req.leg_sets:
+            notes.append(f"{req.leg_sets[day]:g} leg sets done")
         days.append(
             {
                 "day": day,
@@ -1716,7 +1728,8 @@ def _inputs(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dic
                 ("hard", before and before.hard),
                 ("strength", before and before.strength),
                 ("a hard activity", before and before.hard_activity),
-                ("loaded the legs", before and before.legs),
+                ("loaded the legs", before and before.legs and not before.leg_sets),
+                (f"{before.leg_sets:g} leg sets done" if before else "", before and before.leg_sets),
                 ("long", before and before.long),
             )
             if on
