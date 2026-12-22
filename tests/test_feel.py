@@ -42,10 +42,10 @@ def felt(store: Store) -> dict:
     return feel.feels(store, store.activities(), UTC)
 
 
-def log_of(p, minutes=40, effort=6, note="By hand", monday=MONDAY) -> SessionLog:
+def log_of(p, minutes=40, effort=6, note="By hand", monday=MONDAY, picked=True) -> SessionLog:
     start = datetime.combine(monday + timedelta(days=p.day), p.start, tzinfo=UTC)
     s = p.session
-    return SessionLog(monday, s.id, s.sport.value, s.name, start, "done", minutes, effort, start, note)
+    return SessionLog(monday, s.id, s.sport.value, s.name, start, "done", minutes, effort, start, note, picked)
 
 
 # Stored by activity

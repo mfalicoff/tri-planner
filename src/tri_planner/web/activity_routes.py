@@ -87,6 +87,6 @@ def install(app: FastAPI, site: Site) -> None:
         except FieldError as e:
             return RedirectResponse(f"{page}?feel=1&error={e.field}#feel", status_code=303)
         load.read_fits(site.store, [activity])
-        watch = feel_of(site.store, activity, site.store.settings().zone()).watch
-        save_feel(site, [activity], feel, watch)
+        shown = feel_of(site.store, activity, site.store.settings().zone())
+        save_feel(site, [activity], feel, shown)
         return RedirectResponse(f"{page}#feel", status_code=303)

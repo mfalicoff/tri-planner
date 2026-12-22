@@ -166,6 +166,7 @@ MIGRATIONS = [
     ("health_days", "sleep_awake_seconds", "integer"),
     ("activities", "utc_offset_min", "integer"),
     ("session_logs", "note", "text"),
+    ("session_logs", "effort_picked", "integer"),
 ]
 
 HEALTH_FIELDS = (
@@ -237,6 +238,9 @@ class SessionLog:
     effort: int | None
     logged_at: datetime
     note: str | None = None  # the athlete's private words: never logged, nor sent to an outside service
+    # Whether the athlete picked the effort, or it is the plan's own ("Done as planned", a form's effort left as it
+    # was filled in), which gives way to the watch's once an activity replaces the log (`feel.feels`).
+    picked: bool = True
 
     @property
     def done(self) -> bool:
@@ -246,11 +250,13 @@ class SessionLog:
 @dataclass(frozen=True)
 class Feel:
     """How a done session felt: the athlete's effort out of 10 and a short private note, either of them optional.
-    ``watch`` is the effort they gave on the watch, which is ``effort`` too until they type another (`feel.feels`)."""
+    ``watch`` is the effort they gave on the watch, which is ``effort`` too until they type another (`feel.feels`);
+    ``planned``: the effort is the plan's, from a log where they picked none."""
 
     effort: int | None = None
     note: str | None = None
     watch: int | None = None
+    planned: bool = False
 
     @property
     def from_watch(self) -> bool:
@@ -420,6 +426,24 @@ class Store:
         self._migrate_windows()
         self._fill_offsets()
         self._clean_keeps()
+        self._fill_picked()
+
+    def _fill_picked(self) -> None:
+        """Logs saved before they kept whether the athlete picked the effort: one equal to its session's planned effort
+        wasn't picked, as far as can be told. Any other was, and so is one whose session left its week."""
+        from .load import PLANNED_EFFORT  # load reads the store
+
+        rows = self.db.execute(
+            "select l.monday, l.session_id, l.effort, (select json_extract(p.value, '$.session.intensity') "
+            "from schedules s, json_each(s.json, '$.placements') p where s.week_start = l.monday "
+            "and json_extract(p.value, '$.session.id') = l.session_id) from session_logs l "
+            "where l.effort_picked is null"
+        ).fetchall()
+        with self.db:
+            self.db.executemany(
+                "update session_logs set effort_picked = ? where monday = ? and session_id = ?",
+                [(effort != PLANNED_EFFORT.get(intensity, 0), monday, sid) for monday, sid, effort, intensity in rows],
+            )
 
     def _clean_keeps(self) -> None:
         """Keeps saved before #175, when an Undo of a draft kept every session it had moved, come off once: only the
@@ -810,7 +834,7 @@ class Store:
         with self.db:
             self.db.execute(
                 "insert or replace into session_logs (monday, session_id, sport, name, start, status, minutes, effort, "
-                "logged_at, note) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "logged_at, note, effort_picked) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     log.monday.isoformat(),
                     log.session_id,
@@ -822,6 +846,7 @@ class Store:
                     log.effort,
                     log.logged_at.isoformat(),
                     log.note,
+                    log.picked,
                 ),
             )
 
@@ -834,7 +859,8 @@ class Store:
     def logs(self, monday: date | None = None) -> list[SessionLog]:
         """Every logged session, or one week's, in start order."""
         sql = (
-            "select monday, session_id, sport, name, start, status, minutes, effort, logged_at, note from session_logs"
+            "select monday, session_id, sport, name, start, status, minutes, effort, logged_at, note, effort_picked "
+            "from session_logs"
         )
         where, args = (" where monday = ?", (monday.isoformat(),)) if monday else ("", ())
         rows = self.db.execute(sql + where + " order by start", args)
@@ -850,6 +876,7 @@ class Store:
                 r[7],
                 datetime.fromisoformat(r[8]),
                 r[9],
+                bool(r[10]),
             )
             for r in rows
         ]

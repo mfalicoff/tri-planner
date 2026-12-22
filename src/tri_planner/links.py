@@ -175,9 +175,10 @@ def link(store: Store, schedule: Schedule, session_id: str, activity: Activity, 
         raise ValueError("That session is not in the week.")
     if not in_week(activity, schedule.week_start, store.settings().zone()):
         raise ValueError("That activity was done in another week.")
-    # What the athlete said in a log by hand this activity replaced goes with it too.
+    # What the athlete said in a log by hand this activity replaced goes with it too; the plan's effort for that
+    # session, which they didn't pick, doesn't.
     feel = feel_of(store, activity, store.settings().zone())
-    if feel := typed(feel, feel.watch):
+    if feel := typed(feel, feel):
         store.save_feel(activity.source, activity.source_id, feel, now=now)
     monday = schedule.week_start
     keep = BRICK_LINKS - 1 if placement.session.sport is Sport.BRICK else 0

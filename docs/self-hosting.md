@@ -336,7 +336,9 @@ the update. The watch asks for it when
 [Self Evaluation](https://www8.garmin.com/manuals/webhelp/fenix6-6ssport/EN-US/GUID-743C403F-B72D-4929-8FB8-D2178FA6FB11.html)
 is on, on most watches in each activity's settings: **Always**, or **Workouts Only**. It may be off. Give the rating
 before you save: users report that one changed later in Garmin Connect isn't in the file. An effort you type in Tri
-Planner wins over the watch's, through syncs too, until you take it back. Only the effort is read, not how you felt.
+Planner wins over the watch's, through syncs too, until you take it back. So does one you pick when
+logging a session by hand, once the activity syncs; the effort of "Done as planned", or one the form filled in and you
+left as it was, gives way to the watch's. Only the effort is read, not how you felt.
 
 What you type is kept with the activity (the `activity_feels` table) or with a session logged by hand
 (`session_logs`). It is in the export, and an activity's is deleted with the synced data. Notes are never logged, sent

@@ -6,7 +6,8 @@ session. `feels` reads them for the activities that count, and carries over what
 under another record: a second recording of it, or the log by hand the activity replaced.
 
 An effort given on the watch at the end of the workout is in the activity's FIT file (`load.watch_effort`) and stands
-until the athlete types another in the app; taking theirs back leaves the watch's.
+until the athlete types another in the app; taking theirs back leaves the watch's. The plan's own effort in a log
+(`SessionLog.picked`) isn't one they typed: it counts only where the watch gave none.
 
 The effort scores an activity only when nothing measured does (`load.activity_stress`). The note is private: shown
 on the session's and the activity's page and in the data export, never logged nor sent anywhere.
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import unicodedata
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
 from .macrofactor import IMPORTED, without_duplicates
@@ -87,11 +89,18 @@ def feels(
             found.setdefault(_key(twin), feel)
         if rated is not None:
             watch.setdefault(_key(twin), rated)
-    for key, feel in _from_logs(logs, links, activities, tz):
-        found.setdefault(key, feel)
+    for log, mine in _replaced(logs, links, activities, tz):
+        said = Feel(log.effort, log.note)
+        if not log.picked:  # the plan's effort: for a session the watch rated no part of
+            rated = any(key in watch for key in mine)
+            said = Feel(None if rated else log.effort, log.note, planned=not rated)
+        for key in mine:
+            typed = found.setdefault(key, said)
+            if said.planned and typed.effort is None and typed.note is not None:  # they only changed the note
+                found[key] = replace(said, note=typed.note or None)
     for key, rated in watch.items():
         typed = found.get(key, NO_FEEL)
-        found[key] = Feel(rated if typed.effort is None else typed.effort, typed.note, rated)
+        found[key] = replace(typed, effort=rated if typed.effort is None else typed.effort, watch=rated)
     return {key: feel for key, feel in found.items() if feel}
 
 
@@ -113,10 +122,18 @@ def _twins(a: Activity, b: Activity, tz: tzinfo) -> bool:
     return imported and a.sport == b.sport == "strength" and local_day(a, tz) == local_day(b, tz)
 
 
-def _from_logs(
+def picked(effort: int, before: SessionLog | None, planned: int) -> bool:
+    """Whether the athlete picked the ``effort`` posted with the log form. One left as the form was filled in, with the
+    ``planned`` effort or the log's ``before``, is no more theirs than it was: they may only have changed the time."""
+    if before is None or not before.done or before.effort is None:
+        return effort != planned
+    return before.picked or effort != before.effort
+
+
+def _replaced(
     logs: list[SessionLog], links: dict[Key, tuple[date, str]], activities: Sequence[Activity], tz: tzinfo
-) -> Iterable[tuple[Key, Feel]]:
-    """What the athlete said in a log by hand that synced activities replaced, for the activities that did: those
+) -> Iterable[tuple[SessionLog, list[Key]]]:
+    """The logs by hand that say how it felt and that synced activities replaced, with the activities that did: those
     linked to its session, else the one of its sport that day nearest its start (a brick's ride and its run)."""
     logs = [log for log in logs if log.done and Feel(log.effort, log.note)]
     if not logs:
@@ -132,8 +149,7 @@ def _from_logs(
         if session not in links.values():
             free = [a for a in activities if _key(a) not in links and local_day(a, tz) == log_day(log, tz)]
             mine = _replaced_by(log, free)
-        for a in mine:
-            yield _key(a), Feel(log.effort, log.note)
+        yield log, [_key(a) for a in mine]
 
 
 def _replaced_by(log: SessionLog, activities: list[Activity]) -> list[Activity]:
@@ -150,13 +166,15 @@ def session_feel(result: Result, felt: dict[Key, Feel]) -> Feel:
     """How a done session felt: its log's, or its activities'. Several (a brick's ride and run) are saved together;
     where they differ, the effort is their average by time and the notes follow each other."""
     if result.log is not None:
-        return Feel(result.log.effort, result.log.note)
+        return Feel(result.log.effort, result.log.note, planned=not result.log.picked)
     said = [(a, felt[_key(a)]) for a in result.activities if _key(a) in felt]
+    rated = [f for _, f in said if f.effort is not None]
     notes = list(dict.fromkeys(f.note for _, f in said if f.note))
     return Feel(
         _average([(a.duration_s, f.effort) for a, f in said if f.effort is not None]),
         "\n".join(notes) or None,
         _average([(a.duration_s, f.watch) for a, f in said if f.watch is not None]),
+        planned=bool(rated) and all(f.planned for f in rated),
     )
 
 
@@ -167,9 +185,13 @@ def _average(rated: list[tuple[float, int]]) -> int | None:
     return round(sum(s * e for s, e in rated) / seconds)
 
 
-def typed(feel: Feel, watch: int | None) -> Feel:
-    """What to store of ``feel``: the watch's own effort isn't the athlete's typing, so it stays the watch's."""
-    return Feel(None if feel.effort == watch else feel.effort, feel.note)
+def typed(feel: Feel, shown: Feel) -> Feel:
+    """What to store of ``feel``, posted where ``shown`` was: the watch's effort or the plan's isn't the athlete's
+    typing, so it stays the watch's or the plan's. An empty note (not None) then says that the note was cleared and
+    the plan's effort stands (`feels`)."""
+    if shown.planned and feel.effort is not None and feel.effort == shown.effort:
+        return Feel(None, feel.note or "")
+    return Feel(None if feel.effort == shown.watch else feel.effort, feel.note)
 
 
 def save(store: Store, activities: Iterable[Activity], feel: Feel, now: datetime) -> None:

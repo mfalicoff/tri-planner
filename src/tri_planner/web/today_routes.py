@@ -14,7 +14,7 @@ from .. import (
     send_workouts,
 )
 from .. import today as today_page
-from ..feel import read_note
+from ..feel import picked, read_note
 from ..planner import (
     first_minute,
 )
@@ -111,7 +111,7 @@ def install(app: FastAPI, site: Site) -> None:
         ):
             raise HTTPException(409, "That session can't be logged: it isn't over, or it was synced.")
         how = str(form.get("how") or "")
-        minutes, effort = c.minutes, c.planned_effort
+        minutes, effort, chose = c.minutes, c.planned_effort, False
         # Today's log form has no note: one already written stays.
         note = c.result.log.note if c.result.log is not None else None
         if how == "done":
@@ -130,6 +130,7 @@ def install(app: FastAPI, site: Site) -> None:
             if not chosen.isdigit() or not 1 <= int(chosen) <= 10:
                 return refused("effort")
             effort = int(chosen)
+            chose = picked(effort, c.result.log, c.planned_effort)
             if "note" in form:
                 try:
                     note = read_note(str(form["note"]))
@@ -151,6 +152,7 @@ def install(app: FastAPI, site: Site) -> None:
                 None if how == "skipped" else effort,
                 now,
                 None if how == "skipped" else note,
+                chose,
             )
         )
         adapt_after_log(site.store, site.today(), now)
@@ -180,7 +182,7 @@ def install(app: FastAPI, site: Site) -> None:
         except FieldError as e:
             joiner = "&" if "?" in back else "?"
             return RedirectResponse(f"{back}{joiner}feel=1&error={e.field}#feel", status_code=303)
-        save_feel(site, result.activities, feel, view["feel"]["watch"])
+        save_feel(site, result.activities, feel, view["feel"]["shown"])
         return RedirectResponse(f"{back}#feel", status_code=303)
 
     def linked_activity(value: str, monday: date) -> Activity:

@@ -1043,6 +1043,7 @@ def feel_view(feel: Feel, page: str, action: str | None, above: str = "") -> dic
     """The How it felt card (`templates/_feel.html`): the effort and note, what they are well ``above`` ("what an easy
     run should feel like"), and where the form posts (None for a log by hand, changed in its own form)."""
     return {
+        "shown": feel,
         "effort": feel.effort,
         "note": feel.note,
         "said": bool(feel),
