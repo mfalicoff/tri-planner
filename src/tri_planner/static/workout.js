@@ -1,6 +1,7 @@
 // The charts over a finished workout: the time, the distance and each line's value at the point under the mouse, under
 // a finger drawn along the chart, or at the arrow keys. The values come with the page (`workout_stats._readings`), the
-// means the lines are drawn from. Without this script the charts are pictures with their label.
+// means the lines are drawn from. A marker shows the same point on the route (`route.Picture.spots`), when there is one.
+// Without this script the charts and the route are pictures with their labels.
 (() => {
   const SVG = "http://www.w3.org/2000/svg";
   const clamp = (n, low, high) => Math.min(Math.max(n, low), high);
@@ -22,8 +23,23 @@
     return row;
   }
 
+  // Moves the route's marker to a point of the charts, or hides it: off the charts, or without a position there.
+  function marker(box) {
+    if (!box) return () => {};
+    const here = box.querySelector(".here");
+    const spots = JSON.parse(box.dataset.spots);
+    return (at) => {
+      const spot = at === null ? null : spots[at];
+      here.style.display = spot ? "" : "none";
+      if (spot) {
+        here.setAttribute("cx", spot[0]);
+        here.setAttribute("cy", spot[1]);
+      }
+    };
+  }
+
   // One chart: the desktop's or the phone's. It keeps its own point; only one of the two is on screen.
-  function live(box, points) {
+  function live(box, points, mark) {
     const svg = box.querySelector("svg");
     const [width, left, right] = ["width", "left", "right"].map((k) => Number(box.dataset[k]));
     const ys = JSON.parse(box.dataset.ys);
@@ -44,6 +60,7 @@
     function hide() {
       cursor.style.display = "none";
       readout.hidden = true;
+      mark(null);
     }
 
     function show(index) {
@@ -69,6 +86,7 @@
       const beside = x > width / 2 ? lineAt - wide - 12 : lineAt + 12;
       readout.style.left = `${Math.round(clamp(beside, 0, Math.max(0, box.clientWidth - wide)))}px`;
       cursor.style.display = "";
+      mark(at);
       box.setAttribute("aria-valuenow", at);
       box.setAttribute("aria-valuetext", [...head, ...rows].map((pair) => pair.join(" ")).join(", "));
     }
@@ -117,6 +135,11 @@
 
   document.querySelectorAll(".workout-over").forEach((over) => {
     const points = JSON.parse(over.dataset.points);
-    over.querySelectorAll(".chart-box").forEach((box) => live(box, points));
+    const route = document.getElementById(over.dataset.route);
+    // Each size of the charts moves the marker on the route of its own size.
+    over.querySelectorAll(".chart-box").forEach((box) => {
+      const size = box.classList.contains("phone-only") ? "phone-only" : "desktop-only";
+      live(box, points, marker(route?.querySelector(`.route-box.${size}`)));
+    });
   });
 })();

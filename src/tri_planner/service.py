@@ -700,6 +700,7 @@ SHOWN_ONLY = frozenset(
         "body_fat_percent",
         "pool",
         "saved_places",
+        "route_streets",
         "sweat_test",
         "readiness",
         "adaptation",

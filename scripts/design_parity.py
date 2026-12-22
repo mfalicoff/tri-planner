@@ -266,6 +266,23 @@ def _by_heart_rate(page) -> None:
     page.locator(".zones-card").get_by_role("radio", name="Heart rate").check()
 
 
+def _invented_tile(route) -> None:
+    """The invented map service's answer: nothing real is asked."""
+    import design_scenario
+
+    route.fulfill(content_type="image/svg+xml", body=design_scenario.STREET_TILE)
+
+
+def _streets(page) -> None:
+    """The streets behind the route, all loaded: they load once on screen."""
+    page.locator(".route-box:visible").scroll_into_view_if_needed()
+    page.wait_for_function(
+        """() => [...document.querySelectorAll(".route-tiles img")]
+          .every((i) => !i.getClientRects().length || (i.complete && i.naturalWidth))"""
+    )
+    page.evaluate("window.scrollTo(0, 0)")
+
+
 def _open_long_run(page) -> None:
     """Planner details with the long run's explanation open."""
     page.evaluate(
@@ -369,6 +386,7 @@ STATES = [
     State("workout", "swim", "workout", "/session/2027-02-22/swim-2?from=today"),
     State("workout", "ride", "workout", "/activity/garmin/w13-hills"),
     State("workout", "ride-point", "workout", "/activity/garmin/w13-hills", _point_at_chart),
+    State("workout", "ride-streets", "workout-streets", "/activity/garmin/w13-hills", _streets),
     State("workout", "ride-heart", "workout", "/activity/garmin/w13-hills", _by_heart_rate),
     State("workout", "run-heart", "workout", "/activity/garmin/w12-trail", _by_heart_rate),
     State("season", "default", "base", "/season"),
@@ -693,6 +711,7 @@ def capture(states: list[State], out: Path, overflows: dict[str, int] | None = N
                                 locale="en-US",
                                 timezone_id=design_scenario.TZ.key,
                             )
+                            context.route("https://tiles.invalid/**", _invented_tile)
                             page = context.new_page()
                             signed_in = False
                             for s in at_width:

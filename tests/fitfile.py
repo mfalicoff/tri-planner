@@ -18,6 +18,8 @@ RECORD_FIELDS = {
     "power": (7, 2, 0x84, "H", 1),
     "cadence": (4, 1, 0x02, "B", 1),
     "enhanced_altitude": (78, 4, 0x86, "I", 5),  # stored as (m + 500) × 5
+    "position_lat": (0, 4, 0x85, "i", 2**31 / 180),  # degrees, stored as semicircles; None: no position
+    "position_long": (1, 4, 0x85, "i", 2**31 / 180),
 }
 SESSION_FIELDS = {
     "timestamp": (253, 4, 0x86, "I", 1),
@@ -65,6 +67,8 @@ def _data(local: int, fields: dict, values: dict) -> bytes:
             value = (value - FIT_EPOCH).total_seconds()
         if name == "enhanced_altitude":
             value += 500
+        if name.startswith("position_") and value is None:
+            value, scale = 0x7FFFFFFF, 1
         out += struct.pack("<" + fmt, round(value * scale))
     return out
 
@@ -75,10 +79,10 @@ def fit_file(
     laps: list[dict] | None = None,
     timer: list[tuple[datetime, bool]] | None = None,
 ) -> bytes:
-    """``samples``: dicts with timestamp (aware datetime), heart_rate, distance (m), speed (m/s), power (W), cadence
-    and enhanced_altitude (m). ``laps``: dicts with total_timer_time (s) and total_distance (m), and optionally
-    avg_heart_rate, avg_power (W) and intensity (1: rest). ``timer``: when the timer stopped (True) or started again
-    (False). ``session``: the summary, or a multisport file's, one per leg."""
+    """``samples``: dicts with timestamp (aware datetime), heart_rate, distance (m), speed (m/s), power (W), cadence,
+    enhanced_altitude (m), and position_lat and position_long (degrees). ``laps``: dicts with total_timer_time (s) and
+    total_distance (m), and optionally avg_heart_rate, avg_power (W) and intensity (1: rest). ``timer``: when the timer
+    stopped (True) or started again (False). ``session``: the summary, or a multisport file's, one per leg."""
     body = b""
     names = [n for n in RECORD_FIELDS if all(n in s for s in samples)] if samples else ["timestamp"]
     record = {n: RECORD_FIELDS[n] for n in names}
