@@ -20,6 +20,7 @@ from tri_planner.planner import (
     Choice,
     Keep,
     Occurrence,
+    Paused,
     Rule,
     WeekEdits,
     usual_occurrences,
@@ -187,6 +188,7 @@ def test_every_kind_of_edit_ahead_comes_off_and_what_is_over_stays():
         away=[Away(days=[2, 3, 4])],
         unswapped=["over", "ahead"],
         as_planned=["over", "ahead"],
+        paused=[Paused(break_id="b", week={})],
         choices=[
             Choice(session="over", action="keep"),
             Choice(session="ahead", action="keep"),
@@ -206,9 +208,11 @@ def test_every_kind_of_edit_ahead_comes_off_and_what_is_over_stays():
     assert [a.days for a in after.away] == [[2]] and not after.before_away
     assert after.unswapped == after.as_planned == ["over"]
     assert [c.session for c in after.choices] == ["over"] and not after.applied
+    # What days off ill or injured took off stays with the break, for its own Undo.
+    assert [p.break_id for p in after.paused] == ["b"]
     known = {"activities", "blocked", "windows", "replaced_blocked", "window_groups", "changes", "keep", "variants",
              "applied", "commute_off", "commute_skipped", "commute_kept", "away", "before_away", "unswapped",
-             "as_planned", "choices", "lengths", "places"}  # fmt: skip
+             "as_planned", "choices", "lengths", "places", "paused"}  # fmt: skip
     assert set(WeekEdits.model_fields) == known
     assert after.reset(settings, 3, 12 * 60, {"over"}, {"over"}) == after
 

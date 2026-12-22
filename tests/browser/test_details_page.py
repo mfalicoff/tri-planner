@@ -54,8 +54,8 @@ def test_the_week_menu_opens_the_planner_details(target, explained, capture):
     assert not page.js_errors, page.js_errors
 
 
-def test_without_the_switch_the_week_has_no_week_menu(target, page, shared):
+def test_without_the_switch_the_week_menu_has_no_details(target, page, shared):
     page.goto(f"{shared.base}/week/{MONDAY}")
-    assert page.locator(".week-more").count() == 0
+    assert page.locator(f'.week-more a[href="/week/{MONDAY}/details"]').count() == 0
     page.goto(f"{shared.base}/week/{MONDAY}/details")
     assert page.url.endswith(f"/week/{MONDAY}")

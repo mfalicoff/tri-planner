@@ -70,6 +70,7 @@
   </div>
   <div class="small muted race-notes">
     <p>{{ targets.note }}</p>
+    {% for line in time_off %}<p>{{ line }}</p>{% endfor %}
     <p>{% if settings.course or weather.known %}The course and weather you see here are counted. {% endif %}<a href="/season">Season</a> says how the estimate is made. Change the goal and the course in <a href="/settings/race">Settings</a>.</p>
   </div>
 </section>

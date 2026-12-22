@@ -19,6 +19,9 @@ rule doesn't act again for that week.
   (``nutrition.raised_carbs``). Days with
   nothing logged don't count, and intake not logged for ``nutrition.STALE_INTAKE_DAYS`` days doesn't act.
 
+Days off ill or injured, and the return after them (`breaks.py`), have their own plan: in a week they touch no missed
+session is made up and no hours rule acts.
+
 Weight dropping only warns (the Nutrition page). Thresholds are `Settings.adaptation`. Rules never touch a day that
 is over: a missed session only moves into open days, readiness only changes today, and the hours rules change
 next week. The science and evidence for each is in docs/training-science.md (Adapting the plan).
@@ -99,7 +102,10 @@ def _session_change(rule: Rule, kind: ChangeKind, p: Placement, reason: str) -> 
 
 
 def missed_sessions(week: Week, schedule: Schedule, actuals: WeekActuals, edits: WeekEdits) -> list[Action]:
-    """A missed key session goes back into the open days of its week. Other missed sessions stay missed."""
+    """A missed key session goes back into the open days of its week. Other missed sessions stay missed. Nothing is
+    made up in a week with days off ill or injured, or while easing back in."""
+    if week.paused:
+        return []
     actions = []
     for p in schedule.placements:
         if not p.session.key or actuals.session(p).status is not Status.MISSED:
@@ -154,7 +160,7 @@ def carried_tests(
 ) -> list[Action]:
     """A test postponed for low readiness that no later day of its week fits (dropped) goes into next week, in place
     of its sport's hard session, unless next week tests anyway or keeps fresh for the race (`CARRY_PHASES`)."""
-    if next_week is None or next_edits is None or next_week.test or next_week.race_week:
+    if next_week is None or next_edits is None or next_week.test or next_week.race_week or next_week.paused:
         return []
     if next_week.phase.value not in CARRY_PHASES:
         return []
@@ -179,7 +185,13 @@ def carried_tests(
 def _hours_action(
     rule: Rule, next_week: Week | None, next_edits: WeekEdits | None, hours: float, reason: str, carbs: bool = False
 ) -> list[Action]:
-    if next_week is None or next_week.race_week or next_edits is None or next_edits.change(rule.value) is not None:
+    if (
+        next_week is None
+        or next_week.race_week
+        or next_week.paused
+        or next_edits is None
+        or next_edits.change(rule.value) is not None
+    ):
         return []
     planned = adjusted_week(next_week, next_edits).hours
     if hours >= planned and not carbs:
@@ -203,7 +215,7 @@ def fast_ramp(
     this_week: Week, next_week: Week | None, next_edits: WeekEdits | None, signals: Signals, t: AdaptationThresholds
 ) -> list[Action]:
     """Fitness rising too fast: next week holds at this week's hours."""
-    if signals.ramp is None or signals.ramp <= t.ramp_per_week:
+    if signals.ramp is None or signals.ramp <= t.ramp_per_week or this_week.paused:
         return []
     reason = f"Fitness rose {signals.ramp:.1f} in 7 days, more than {t.ramp_per_week:g}."
     return _hours_action(Rule.RAMP, next_week, next_edits, this_week.hours, reason)
@@ -214,7 +226,7 @@ def under_fuelling(
 ) -> list[Action]:
     """Well under expenditure on enough of the days logged in the last 7: next week's hours don't go up, its
     carbohydrate does. The reason names the days, as it stays on next week."""
-    if signals.fuelling is None:
+    if signals.fuelling is None or this_week.paused:
         return []
     reason = f"You ate well under what you burned on {signals.fuelling.dated()}."
     return _hours_action(Rule.FUELLING, next_week, next_edits, this_week.hours, reason, carbs=True)

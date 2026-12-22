@@ -48,6 +48,7 @@ from .settings import (
 from .store import Store
 from .web import (
     activity_routes,
+    break_routes,
     pace_routes,
     race_routes,
     season_routes,
@@ -164,7 +165,8 @@ def create_app(
 
     pages = site.Site(store, runner, templates, today)
     site.install(app)
-    today_routes.install(app, pages)
+    render_today = today_routes.install(app, pages)
+    break_routes.install(app, pages, render_today)
     pace_routes.install(app, pages)
     activity_routes.install(app, pages)
     season_routes.install(app, pages)

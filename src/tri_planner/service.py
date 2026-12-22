@@ -8,14 +8,16 @@ start or race date moved, are left alone and ignored.
 from __future__ import annotations
 
 import itertools
+import json
 import logging
 import threading
 import weakref
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
-from . import adaptation
+from . import adaptation, breaks
 from .decisions import Decision, from_dict, skip_words
 from .macrofactor import leg_sets_done, without_duplicates
 from .matching import (
@@ -30,13 +32,25 @@ from .matching import (
     tracked_by_sport,
     tri_minutes_by_week,
 )
-from .plan import Week, is_past, keep_finished_weeks, monday_of, race_type, recovery_weeks_after, season, week_for
+from .plan import (
+    Phase,
+    Week,
+    is_past,
+    keep_finished_weeks,
+    monday_of,
+    race_type,
+    recovery_weeks_after,
+    season,
+    week_for,
+)
 from .planner import (
     ChangeKind,
     Choice,
     Keep,
+    Paused,
     WeekEdits,
     first_minute,
+    not_easy_while_easing,
     occurrences_for,
     opens_at,
     plan_week,
@@ -44,9 +58,18 @@ from .planner import (
     zone_now,
 )
 from .readiness import Level, stored
-from .scheduler import FixedKind, Pin, Placement, Schedule, version_of
-from .settings import ActivityIntensity, PostRace, Settings, StartingVolume, format_clock, parse_clock
-from .store import KEEPS_CLEANED, Activity, Store
+from .scheduler import FixedEvent, FixedKind, Pin, Placement, Schedule, minute_of, version_of
+from .settings import (
+    ActivityIntensity,
+    BreakKind,
+    PostRace,
+    Settings,
+    StartingVolume,
+    TrainingBreak,
+    format_clock,
+    parse_clock,
+)
+from .store import KEEPS_CLEANED, Activity, Store, _schedule_from_json, _schedule_to_json
 from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
 from .workouts import brick_run
 
@@ -755,18 +778,26 @@ class NotApplied(Exception):
 
 
 def save_and_replan(
-    store: Store, old: Settings, new: Settings, today: date, now: datetime | None = None, later=None
+    store: Store,
+    old: Settings,
+    new: Settings,
+    today: date,
+    now: datetime | None = None,
+    later=None,
+    over: Collection[Week] = (),
 ) -> int:
-    """Store ``new`` and re-plan the weeks it changes (`after_settings_change`), or nothing at all: if a week fails
-    to solve, the settings, every week already re-solved and the background re-plan go back to how they were, and
-    `NotApplied` is raised. A save never leaves settings stored with weeks solved for the old ones. Returns how many
-    weeks it re-solves."""
+    """Store ``new`` and re-plan the weeks it changes (`after_settings_change`), after those of ``over``, or nothing
+    at all: if a week fails to solve, the settings, every week already re-solved and the background re-plan go back to
+    how they were, and `NotApplied` is raised. A save never leaves settings stored with weeks solved for the old ones.
+    Returns how many weeks it re-solves."""
     with _solving:
         schedules = store.schedules()
         state = _replans.setdefault(store, _Replan())
         latest, pending = state.latest, set(state.pending)
         store.save_settings(new)
         try:
+            for week in over:  # days off ill or injured on weeks that are over: they weren't missed
+                solve_week(store, week, today, now=now)
             return after_settings_change(store, today, now, old=old, later=later)
         except Exception as e:
             log.exception("Re-planning after a settings change failed: the change is undone")
@@ -798,6 +829,169 @@ def replan_rest(store: Store, mondays: list[date], today: date, now: datetime | 
             state.pending.discard(monday)
     except Exception:
         log.exception("Re-planning the rest of the season after a settings change failed")
+
+
+# Days off ill or injured (`breaks.py`): started, ended and undone from Today and the Week page
+
+
+def start_break(
+    store: Store,
+    kind: BreakKind,
+    start: date,
+    sports: list[str],
+    today: date,
+    now: datetime | None = None,
+    later=None,
+) -> TrainingBreak:
+    """The athlete is ill or injured from ``start`` (today, or a day in the last weeks): what is planned on the days
+    off comes off through next week (`breaks.horizon`), and the plan after it eases back in. A ValueError says what is
+    wrong with it, in words for the form."""
+    settings = store.settings()
+    latest = max(settings.breaks, key=lambda b: b.start, default=None)
+    if latest is not None and latest.end is None:
+        raise ValueError("You're already marked as ill or injured.")
+    if not today - timedelta(days=breaks.MAX_BACK_DAYS) <= start <= today:
+        raise ValueError("Pick today or a day in the last four weeks.")
+    if start < settings.plan_start:
+        raise ValueError("Your plan hadn't started yet that day.")
+    if start > settings.race_date:
+        raise ValueError("The race is over, so there is no training to take off.")
+    if latest is not None and start < breaks.back(latest):
+        raise ValueError(f"You were already off until {breaks.back(latest):%B} {breaks.back(latest).day}.")
+    b = TrainingBreak(kind=kind, start=start, through=breaks.horizon(today), sports=sports)
+    _change_breaks(store, [*settings.breaks, b], today, now, later, opened=b, since=start)
+    return b
+
+
+def end_break(store: Store, back: date, today: date, now: datetime | None = None, later=None) -> None:
+    """The athlete is back from ``back``: the first day with training again, eased in (`breaks.full_from`)."""
+    settings = store.settings()
+    b = breaks.current(settings, today)
+    if b is None or b.end is not None:
+        raise ValueError("You're not marked as ill or injured any more.")
+    if back <= b.start:
+        raise ValueError(f"Pick a day after {b.start:%B} {b.start.day}, your first day off, or use Undo.")
+    if back > b.through + timedelta(days=1):
+        raise ValueError(f"Pick a day up to {b.through:%B} {b.through.day}.")
+    ended = b.model_copy(update={"end": back, "said": today})
+    _change_breaks(store, [ended if x.id == b.id else x for x in settings.breaks], today, now, later, since=back)
+
+
+def undo_break(store: Store, today: date, now: datetime | None = None, later=None) -> None:
+    """Undo of the latest step: while the break is on, it never happened, and its weeks go back to how they were;
+    once it ended, the end comes off and it is on again."""
+    settings = store.settings()
+    b = breaks.current(settings, today)
+    if b is None:
+        raise ValueError("There is nothing to undo any more.")
+    if b.end is not None:
+        since = b.end
+        again = b.model_copy(update={"end": None, "said": None, "through": breaks.horizon(today)})
+        kept = [again if x.id == b.id else x for x in settings.breaks]
+        _change_breaks(store, kept, today, now, later, opened=again, since=since)
+        return
+    _change_breaks(store, [x for x in settings.breaks if x.id != b.id], today, now, later, undone=b, since=b.start)
+
+
+def extend_break(store: Store, today: date, now: datetime | None = None, later=None) -> bool:
+    """A break still on takes off next week too once a new week starts (`breaks.horizon`). Whether it did."""
+    settings = store.settings()
+    b = breaks.current(settings, today) if store.is_set_up() else None
+    if b is None or b.end is not None or b.through >= breaks.horizon(today):
+        return False
+    longer = b.model_copy(update={"through": breaks.horizon(today)})
+    since = b.through + timedelta(days=1)
+    kept = [longer if x.id == b.id else x for x in settings.breaks]
+    _change_breaks(store, kept, today, now, later, opened=longer, since=since)
+    return True
+
+
+def _change_breaks(
+    store: Store,
+    changed: list[TrainingBreak],
+    today: date,
+    now: datetime | None,
+    later,
+    *,
+    since: date,
+    opened: TrainingBreak | None = None,
+    undone: TrainingBreak | None = None,
+) -> None:
+    """Store the breaks and re-plan every week from the one of ``since``: the weeks ``opened`` covers first keep how
+    they were (`Paused`), and ``undone``'s go back to that. The weeks that are over too, since what was on their days
+    off wasn't missed. All of it or nothing (`save_and_replan`)."""
+    with _solving:
+        old = store.settings()
+        edits_were = {}
+        drafts_were = {}
+        over: list[Week] = []
+        weeks = [w for w in season(old) if w.start >= monday_of(since)]
+        for w in weeks:
+            # A week never opened yet is planned first, as it would have been without the break.
+            if opened is not None and w.start <= opened.through and not is_past(w, today):
+                if store.schedule(w.start) is None:
+                    solve_week(store, w, today, now=now)
+        schedules = {w.start: s for w in weeks if (s := store.schedule(w.start)) is not None}
+        try:
+            for w in weeks:
+                schedule, edits = schedules.get(w.start), store.edits(w.start)
+                if schedule is None:
+                    continue
+                if opened is not None and w.start <= opened.through and edits.paused_for(opened.id) is None:
+                    edits_were[w.start] = edits.model_copy(deep=True)
+                    draft = drafts_were[w.start] = store.draft(w.start)
+                    actuals = actuals_for(store, schedule, today)
+                    done = [p.session.id for p in schedule.placements if actuals.session(p).done]
+                    week = json.loads(_schedule_to_json(schedule))
+                    edits.paused.append(
+                        Paused(break_id=opened.id, week=week, done=done, draft=draft[0] if draft else None)
+                    )
+                    store.save_edits(w.start, edits)
+                    store.delete_draft(w.start)
+                elif undone is not None and (was := edits.paused_for(undone.id)) is not None:
+                    edits_were[w.start] = edits.model_copy(deep=True)
+                    edits.paused = [p for p in edits.paused if p.break_id != undone.id]
+                    store.save_edits(w.start, edits)
+                    # The re-plan starts from the week as it was, with the days since then as they went.
+                    store.save_schedule(_schedule_from_json(json.dumps(was.week)))
+                    if was.draft is not None and not is_past(w, today):
+                        drafts_were[w.start] = store.draft(w.start)
+                        store.save_draft(w.start, was.draft, None, None)
+            new = keep_finished_weeks(old, old, today, store.schedules().keys())
+            finished = [
+                f.model_copy(update={"hours": f.sized, "sized": None}) if f.sized else f
+                for f in new.finished_weeks
+                # Without the break, the weeks it covered after its first are planned as if it never was.
+                if undone is None or f.start <= undone.start
+            ]
+            new = new.model_copy(update={"breaks": changed, "finished_weeks": finished})
+            new = _finished_with_breaks(new)
+            over = [w for w in season(new) if w.start in schedules and is_past(w, today)]
+            save_and_replan(store, old, new, today, now, later, over=over)
+        except Exception:
+            for monday, edits in edits_were.items():
+                store.save_edits(monday, edits)
+                if monday in schedules:
+                    store.save_schedule(schedules[monday])
+            for monday, row in drafts_were.items():
+                if row is None:
+                    store.delete_draft(monday)
+                else:
+                    store.save_draft(monday, *row)
+            raise
+
+
+def _finished_with_breaks(settings: Settings) -> Settings:
+    """The finished weeks' hours with the days off that fall in them now: ``sized`` keeps what they were planned at."""
+    race = race_type(settings)
+    out = []
+    for f in settings.finished_weeks:
+        if breaks.touching(settings, f.start):
+            shares = race.shares(settings, Phase(f.phase))
+            left = sum(x * breaks.share(settings, f.start, s.value) for s, x in shares.items())
+            f = f.model_copy(update={"hours": round(f.hours * left * 2) / 2, "sized": f.hours})
+        out.append(f)
+    return settings.model_copy(update={"finished_weeks": out})
 
 
 # Rules that change the plan (`adaptation.py`)
@@ -878,6 +1072,10 @@ def remeasure_after_sync(store: Store, today: date, now: datetime | None = None)
 def adapt_after_sync(store: Store, today: date, now: datetime | None = None) -> None:
     """After every sync and import: the starting fitness measured again while the plan is new
     (`remeasure_after_sync`), then `adapt`, logging instead of failing the sync or import that ran it."""
+    try:
+        extend_break(store, today, now)
+    except Exception:
+        log.exception("Taking next week off for a break still on failed")
     try:
         remeasure_after_sync(store, today, now)
     except Exception:
@@ -1019,7 +1217,7 @@ def _answer(
             raise ValueError("no such choice")
         o = skips[index]
         if o.activity and settings is not None:
-            _skip_activity(edits, settings, d, o)
+            _skip_activity(edits, settings, d.session, o.activity, o.weekday, o.start, o.name, o.cost)
             return
         if o.session:
             before = edits.kept(o.session)
@@ -1065,15 +1263,14 @@ def _answer(
     raise ValueError("no such choice")
 
 
-def _skip_activity(edits: WeekEdits, settings: Settings, d: Decision, o) -> None:
-    """Skip the other activity that tired the legs, this week only: its time comes off the week's activities."""
+def _skip_activity(
+    edits: WeekEdits, settings: Settings, session: str, activity: str, weekday: int, start: str, name: str, cost: str
+) -> None:
+    """Skip an other activity this week only: its time comes off the week's activities. ``session`` is the one whose
+    legs it tired, if that is why."""
     current = occurrences_for(settings, edits)
     gone = next(
-        (
-            x
-            for x in current
-            if x.activity == o.activity and x.weekday == o.weekday and format_clock(x.start) == o.start
-        ),
+        (x for x in current if x.activity == activity and x.weekday == weekday and format_clock(x.start) == start),
         None,
     )
     if gone is None:
@@ -1081,8 +1278,8 @@ def _skip_activity(edits: WeekEdits, settings: Settings, d: Decision, o) -> None
     usual = edits.activities is None
     edits.activities = [x for x in current if x is not gone]
     edits.choices.append(
-        Choice(session=d.session, action="skip_activity", name=o.name, weekday=gone.weekday, start=gone.start,
-               activity=gone, usual_activities=usual, cost=o.cost)
+        Choice(session=session, action="skip_activity", name=name, weekday=gone.weekday, start=gone.start,
+               activity=gone, usual_activities=usual, cost=cost)
     )  # fmt: skip
 
 
@@ -1157,6 +1354,44 @@ def skip_session(store: Store, week: Week, session: str, today: date, now: datet
     )
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today, now)
+
+
+def skip_while_easing(
+    store: Store, week: Week, activity: str, weekday: int, start: str, today: date, now: datetime | None = None
+) -> Schedule:
+    """Skip an other activity that isn't easy on an easy day of the return from days off (the card on Today and the
+    Week page), this week only. The same answer as Your call's skip of an activity: its row on the Week page has
+    Undo."""
+    edits, settings = store.edits(week.start), store.settings()
+    f = next(
+        (
+            f
+            for f in not_easy_ahead(store, week, today, now)
+            if (f.activity, f.day, format_clock(f.start)) == (activity, weekday, start)
+        ),
+        None,
+    )
+    if f is None:
+        raise ValueError("That activity is over, or isn't in your week any more.")
+    _skip_activity(edits, settings, "", activity, weekday, start, f.label, "")
+    store.save_edits(week.start, edits)
+    return after_week_edit(store, week, today, now)
+
+
+def not_easy_ahead(store: Store, week: Week, today: date, now: datetime | None = None) -> list[FixedEvent]:
+    """A week's `planner.not_easy_while_easing` that haven't started, once the athlete has said when they are back."""
+    settings, edits = store.settings(), store.edits(week.start)
+    b = breaks.current(settings, today)
+    if b is None or b.end is None:
+        return []
+    day = (today - week.start).days
+    local = now.astimezone(athlete_zone(store, now)) if now is not None else None
+    minute = minute_of(local.time()) if local is not None and local.date() == today else -1
+    return [
+        f
+        for f in not_easy_while_easing(settings, week, edits)
+        if f.day > day or (f.day == day and minute_of(f.start) > minute)
+    ]
 
 
 def undo_choice(store: Store, week: Week, index: int, today: date, now: datetime | None = None) -> Schedule:

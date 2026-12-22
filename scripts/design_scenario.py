@@ -267,6 +267,10 @@ SCENARIOS: dict[str, Scenario] = {
     # at 7:05, nothing planned at those times (Week, link); then each linked to its session (Week, linked).
     "example-link": Scenario(_at(date(2027, 2, 23), 9, 10), example=True),
     "example-linked": Scenario(_at(date(2027, 2, 23), 9, 10), example=True),
+    # The example week with days off: ill from Tuesday, after the morning run (Today and Week, ill); ill since Friday
+    # and back on Tuesday, easing back in (Today, easing-back).
+    "example-ill": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
+    "example-ill-back": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
     # Monday, March 8 with the example weeks: week 15 solved with two hockey tournaments and an away weekend.
     "example-overfull": Scenario(_at(date(2027, 3, 8), 7, 30), example=True),
 }
@@ -646,7 +650,20 @@ def example_not_kept(client) -> None:
     draft._save(store, week, current, scenario.today, scenario.now)
 
 
+def example_ill(client) -> None:
+    """Ill from Tuesday, after the morning's run."""
+    client.post("/break/start", data={"kind": "ill", "day": "2027-02-23", "back": "today"}).raise_for_status()
+
+
+def example_ill_back(client) -> None:
+    """Ill from Friday to Monday, back on Tuesday."""
+    client.post("/break/start", data={"kind": "ill", "day": "2027-02-19", "back": "today"}).raise_for_status()
+    client.post("/break/end", data={"day": "2027-02-23", "back": "today"}).raise_for_status()
+
+
 EXAMPLE_CHANGES = {
+    "example-ill": example_ill,
+    "example-ill-back": example_ill_back,
     "example-windows-changed": example_thursday_windows,
     "example-away-week": example_away,
     "example-commute-off": example_skip_commute,

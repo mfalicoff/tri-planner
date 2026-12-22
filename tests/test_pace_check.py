@@ -19,7 +19,7 @@ from tri_planner.pool import Pool, PoolUnit
 from tri_planner.races import TESTS
 from tri_planner.scheduler import Placement, Schedule
 from tri_planner.service import after_week_edit, week_schedule
-from tri_planner.settings import DistanceUnit, Settings, ThresholdRecord
+from tri_planner.settings import DistanceUnit, Settings, ThresholdRecord, TrainingBreak
 from tri_planner.store import Activity, HealthDay, JobRun
 from tri_planner.workouts import for_session
 
@@ -201,6 +201,15 @@ def test_key_sessions_off_target_suggest_a_new_threshold(plan, sport, past, valu
         plan.add(day, sport, past)
     (s,) = plan.review()
     assert isinstance(s, Suggestion) and s.sport is sport and s.value == value and len(s.sessions) == 3
+
+
+def test_nothing_is_suggested_for_a_sport_that_is_off_ill_or_injured(plan):
+    for day in DAYS:
+        plan.add(day, Sport.SWIM, 2)
+    for sports, found in ((["swim"], 0), (["run"], 1)):
+        off = TrainingBreak(kind="injured", start=TODAY, through=TODAY, sports=sports)
+        plan.store.save_settings(plan.store.settings().model_copy(update={"breaks": [off]}))
+        assert len(plan.review()) == found
 
 
 def test_one_bad_session_or_sessions_on_target_suggest_nothing(plan):
