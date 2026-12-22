@@ -237,7 +237,7 @@ def test_a_bricks_two_switches_are_apart(tmp_path):
     macro = Environment(loader=FileSystemLoader(templates)).get_template("_workout_stats.html").module.workout_stats
     page = macro(ride, 1, True) + macro(run, 2, True)
     assert page.count('name="zones-by-1"') == page.count('name="zones-by-2"') == 2
-    assert "Time in zones by power or heart rate · bike" in page and "Time in zones by pace or heart rate · run" in page
+    assert "Time in zones by power or heart rate · Bike" in page and "Time in zones by pace or heart rate · Run" in page
 
 
 def test_one_basis_shows_alone(tmp_path):
