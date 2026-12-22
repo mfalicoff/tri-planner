@@ -72,6 +72,7 @@ TABLES: dict[str, Table] = {
     "activity_feels": Table(synced=True),  # how each activity felt: the athlete's effort and note; they go with it
     "activity_weather": Table(synced=True),  # the weather each outdoor activity was done in
     "activity_laps": Table(synced=True),  # the laps read from each FIT file
+    "aerobic_readings": Table(synced=True),  # what aerobic efficiency reads from each run's and ride's file
     "health_days": Table(synced=True),
     "readiness_days": Table(synced=True),
     "nutrition_days": Table(synced=True),

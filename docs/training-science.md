@@ -110,9 +110,32 @@ A finished workout's stats (`src/tri_planner/workout_stats.py`) describe what wa
 | Stat | How it is worked out | Evidence |
 | --- | --- | --- |
 | Time in zones | Seconds in each of the athlete's own zones ([Zones and tests](#zones-and-tests)): by power or pace when that threshold is set, else by heart rate. A swim is counted by each lap's pace, without the rests | As the zones |
-| Efficiency | Normalised power, or metres a minute, for each heartbeat a minute. Only comparable between similar workouts: heat, hills and tiredness change it | Convention: descriptive |
-| Heart rate drift | How much less power or speed each heartbeat gave in the second half than in the first. Shown only for at least 20 minutes of steady effort (its minutes vary by no more than 10% of their average, as a standard deviation), because intervals and hills make it meaningless | Convention; the 20 minutes and 10% are the app's |
+| Efficiency | Average power, or metres a minute, for each heartbeat a minute. Only comparable between similar workouts: heat, hills and tiredness change it | Convention: descriptive |
+| Heart rate drift | How much less power or speed each heartbeat gave in the second half than in the first, with the first 10 minutes and the last 5 left out. Shown only for at least 20 minutes of steady effort between them (its minutes vary by no more than 10% of their average, as a standard deviation, and its halves by no more than 5%), because intervals and hills make it meaningless | Convention [113]; the minutes, 10% and 5% are the app's |
 | Best efforts | The best average power, or the fastest distance, within this one workout. Not a threshold test | Descriptive |
+
+## Aerobic efficiency and heart rate drift
+
+The Health page answers "Is your easy training working?" (`src/tri_planner/aerobic.py`) without a test: it compares what each heartbeat buys on easy runs and rides now with six weeks ago, and shows how much heart rate drifts in long steady sessions. It informs only: nothing in the plan reads it.
+
+| Rule | How it is worked out | Evidence |
+| --- | --- | --- |
+| Efficiency | Speed (runs) or power (rides) divided by heart rate, over the session's middle. The page shows it as the pace or the watts at the athlete's usual easy heart rate, because metres a heartbeat mean little to most people | Convention: Friel's efficiency factor, which rises over similar steady aerobic workouts as fitness improves [113]. He uses normalised power; the app uses the average, nearly the same at a steady effort |
+| Drift | How much less each heartbeat bought in the second half than in the first, as in [Workout stats](#workout-stats) | Heart rate rises over long steady exercise, with a falling stroke volume from 10–20 minutes in [114]. In 82,303 marathon runners those whose heart rate and speed came apart less, and later, ran faster [115]. The common "5% or less is good" is coaching convention [113]; the page quotes it as that |
+| What is left out of a session | The first 10 minutes, the last 5, pauses, and standing still on a run | Judgment: heart rate is still rising, or already falling |
+| Which sessions count for efficiency | At least 15 minutes between those; minutes that vary by no more than 10% (runs) or 20% (rides, which coast) of their average; easy: under 90% of threshold heart rate, the top of Friel's zone 2 [36], else slower than zone 3's pace or under its power | Comparable workouts are what makes the figure reliable [113]; the figures are judgment |
+| Which count for drift | At least 45 minutes between those, steady as in Workout stats; not only easy ones | Judgment |
+| Heart rate data | A heart rate for at least 90% of the time, and no jump over 15 bpm from one minute to the next. This catches dropouts and a wrist sensor that slips. It can't catch one that is wrong all along: wrist sensors agree less with an ECG than a chest strap does [116] | Judgment |
+| Hills | A run climbing or descending over 10 m per km is marked and not counted; a run without altitude is left out. A ride's power already includes its hills | Judgment |
+| Heat | A session in an hour that felt as hot as the heat limit in Settings is marked and not counted. When its weather isn't on record the session counts and the page says heat isn't ruled out | Weather has to be alike to compare [113] |
+| Straight after another session | Left out when it began within an hour of the end of another one: heart rate starts high | Judgment |
+| Indoors and outdoors | Treadmill runs are left out: the watch only estimates their speed. Rides are compared in one place, the trainer or the road, whichever has more to compare | Judgment: cooling, position and often the power meter differ |
+| The comparison | The last 3 weeks against the 3 weeks six weeks before them, with at least 3 sessions in each and average heart rates within 3 bpm of each other (speed for each heartbeat also rises with effort). Otherwise no verdict | Judgment |
+| When a change is claimed | From 3%, and at least 2.5 times the standard error of the difference between the two groups. Below that the page says there is no clear change | Judgment, on the safe side: at the same work, heart rate varies from day to day by 3 bpm at best, and more at easy efforts [117] |
+
+**Limits.** Tiredness, sleep, caffeine, a new shoe, watch, strap or power meter all move the figure with no change in fitness, and a different power meter can't be told from a fitter athlete. The page says so. The thresholds only decide which sessions are easy, today's for the whole season, so a new threshold doesn't move any figure.
+
+**Rides without a power meter** aren't judged: speed on a bike depends on wind, hills and the road. **Swims** are left out: heart rate is hard to record in water, and turns and rests break the effort up.
 
 ## Intervals against their targets
 
@@ -308,6 +331,19 @@ Nutrition supports the training; it never sets volume or prescribes a diet. Word
 | Today shows one line, linking to the Nutrition page, while any of its warnings is active: the under-fuelling note, the weight warning or low energy availability (the rows around this one). It needs recent data: intake logged in the last 3 days, on at least 3 of the last 7 for energy availability, and a weight from the last week | The same thresholds as the Nutrition page; how recent the data must be is judgment. | Judgment |
 | Low energy availability note under about 30 kcal/kg of fat-free mass | IOC consensus on relative energy deficiency in sport [25, 26]. The figure comes from short studies in women [27]; it is a guide, not a diagnostic cut-off, and is likely lower for men [26]. Never present it as a hard limit. | Concept good; number is a guide |
 
+## The weekly review
+
+A finished week's page starts with a review (`src/tri_planner/week_review.py`): hours, key sessions, what the app changed, fitness, fatigue and form, and one thing to watch next. It informs only. Its figures are the Week, Season and Health pages' own, worked out each time it is shown.
+
+| Rule | How it is worked out | Evidence |
+| --- | --- | --- |
+| On target | A done key session's main set against its targets, as in [Intervals against their targets](#intervals-against-their-targets), once its laps have been read | As there |
+| Sleep stood out | At least 2 nights much shorter than usual, very short or poorly scored, as in [Readiness](#readiness) | The nights as there; 2 is judgment |
+| Readiness stood out | A red day, or at least 3 yellow ones | Judgment |
+| Fuelling stood out | The under-fuelling rule of [Nutrition](#nutrition), over the week's 7 days | As there |
+| The one thing to watch | The first that applies: the race just done, race week next, eating too little, form under the floor in Settings, sleep, readiness, fitness rising faster than the limit in Settings, what the next week is for (tests, taper, recovery, after the race), a missed key session that is on again next week, a key session off its target. Else the review says nothing stood out | Judgment: recovery comes before training, and one session off target says little. The thresholds are those of [Adapting the plan](#adapting-the-plan) |
+| Form and the rise in fitness are judged | Only after 42 days of recorded training, or from hand-logged sessions with the plan, as the rules that change the plan ask: counted from zero they say little before | As in [Training load](#training-load) |
+
 ## Adapting the plan
 
 After each sync and import the app checks these rules (`src/tri_planner/adaptation.py`) and re-plans the rest of the week, or next week, when one fires. Every change shows under "Changes the app made" on the week page with its reason, and the athlete can undo it; an undone change stays undone. Rules never change a day that is over, nor the part of today that is: a re-plan (after a sync, a week edit or the evening weather re-plan) starts nothing before now, and a session that already started today stays where it was. No re-plan adds a session to a red readiness day: what was already there stays (made easy by the low readiness rule), and a session moving for any reason goes to another day, or is dropped with the reason, so the day readiness said to recover doesn't gain training. Only the athlete can put one there. Every threshold is a setting (`Settings.adaptation`, "When the plan adapts" in Settings).
@@ -435,3 +471,8 @@ After each sync and import the app checks these rules (`src/tri_planner/adaptati
 110. Scott BE, Burden R, Dekerle J (2023). Stroke-specific swimming critical speed testing: balancing feasibility and scientific rigour. J Hum Kinet 90:239–51. https://doi.org/10.5114/jhk/170882 (abstract read)
 111. Nuuttila OP, Nummela A, Korhonen E, Häkkinen K, Kyröläinen H (2022). Individualized endurance training based on recovery and training status in recreational runners. Med Sci Sports Exerc 54(10):1690–701. https://doi.org/10.1249/MSS.0000000000002968 (abstract read)
 112. Halson SL (2014). Monitoring training load to understand fatigue in athletes. Sports Med 44(Suppl 2):S139–47. https://doi.org/10.1007/s40279-014-0253-z
+113. Friel J. Efficiency factor and decoupling. TrainingPeaks. https://www.trainingpeaks.com/blog/efficiency-factor-and-decoupling/ (Expert opinion.)
+114. Coyle EF, González-Alonso J (2001). Cardiovascular drift during prolonged exercise: new perspectives. Exerc Sport Sci Rev 29(2):88–92. https://doi.org/10.1097/00003677-200104000-00009 (abstract read)
+115. Smyth B, Maunder E, Meyler S, Hunter B, Muniz-Pumares D (2022). Decoupling of internal and external workload during a marathon: an analysis of durability in 82,303 recreational runners. Sports Med 52(9):2283–95. https://doi.org/10.1007/s40279-022-01680-5 (abstract read)
+116. Gillinov S, Etiwy M, Wang R, et al. (2017). Variable accuracy of wearable heart rate monitors during aerobic exercise. Med Sci Sports Exerc 49(8):1697–703. https://doi.org/10.1249/MSS.0000000000001284 (abstract read)
+117. Lamberts RP, Lambert MI (2009). Day-to-day variation in heart rate at different levels of submaximal exertion: implications for monitoring training. J Strength Cond Res 23(3):1005–10. https://doi.org/10.1519/JSC.0b013e3181a2dcdc (abstract read)

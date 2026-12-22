@@ -149,6 +149,7 @@ main#main:focus { outline: none; }
 
 /* A finished week's review (docs/design/screens/week-review.html): the one thing to watch, then four short columns. */
 .week-review { margin-bottom: var(--s4); }
+@media (max-width: 899px) { .week-review { margin-top: var(--s4); } }
 .week-review h3 { font-size: var(--text-sm); font-weight: 650; }
 .week-review .rv-note { margin-bottom: var(--s3); }
 .rv-watch { display: flex; gap: var(--s3); padding: var(--s3); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-soft) 60%, var(--surface)); }
@@ -163,6 +164,7 @@ main#main:focus { outline: none; }
 .rv-rows dd { margin: 0; white-space: nowrap; }
 .rv-list { list-style: none; margin: var(--s2) 0 0; padding: 0; font-size: var(--text-sm); }
 .rv-list li { padding: var(--s2) 0; overflow-wrap: anywhere; }
+.rv-list li:first-child { padding-top: 0; }
 .rv-list li + li { border-top: 1px solid var(--line); }
 .rv-list li > span { display: block; }
 .rv-list li > .status { display: flex; }
@@ -1049,7 +1051,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 <section class="card week-review" id="review" aria-labelledby="review-h">
   <div class="card-head"><h2 id="review-h">How week 13 went</h2><span class="muted small">Informs only: it changes nothing in the plan</span></div>
   
-  <div class="rv-watch"><i class="i i-key" aria-hidden="true"></i><div><h3>To watch next week</h3><p><strong>Sleep.</strong> It was short or poor on 2 nights this week. Start with the night before Thursday's sweet-spot intervals.</p></div></div>
+  <div class="rv-watch"><i class="i i-key" aria-hidden="true"></i><div><h3>To watch in week 14</h3><p><strong>Sleep.</strong> It was short or poor on 2 nights. Start with the night before Thursday's sweet-spot intervals.</p></div></div>
   <div class="rv-grid">
     <section aria-labelledby="rv-hours">
       <h3 id="rv-hours">Hours</h3>
@@ -1068,7 +1070,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
       <h3 id="rv-keys">Key sessions</h3>
       <ul class="rv-list">
         <li><span class="name"><a href="/session/2027-02-22/bike-2?from=week">Sweet-spot intervals</a> <span class="muted">Wed</span></span>
-          <span class="status status-done"><i class="i i-check" aria-hidden="true"></i>Done</span></li>
+          <span class="status status-done"><i class="i i-check" aria-hidden="true"></i>Done, 1 of 3 reps on target</span></li>
         <li><span class="name"><a href="/session/2027-02-22/swim-3?from=week">Threshold swim (CSS)</a> <span class="muted">Thu</span></span>
           <span class="status status-done"><i class="i i-check" aria-hidden="true"></i>Done, on target</span></li>
         <li><span class="name"><a href="/session/2027-02-22/bike-1?from=week">Long ride</a> <span class="muted">Sat</span></span>
@@ -2402,7 +2404,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 <section class="card week-review" id="review" aria-labelledby="review-h">
   <div class="card-head"><h2 id="review-h">How week 12 went</h2><span class="muted small">Informs only: it changes nothing in the plan</span></div>
   <p class="small rv-note">A recovery and test week: fewer hours, on purpose. Fitness can dip a little while form rises.</p>
-  <div class="rv-watch"><i class="i i-key" aria-hidden="true"></i><div><h3>To watch next week</h3><p><strong>Eating enough.</strong> Eat more around your training: the Nutrition page has each day's targets.</p></div></div>
+  <div class="rv-watch"><i class="i i-key" aria-hidden="true"></i><div><h3>To watch in week 13</h3><p><strong>Eating enough.</strong> Eat more around your training: the Nutrition page has each day's targets.</p></div></div>
   <div class="rv-grid">
     <section aria-labelledby="rv-hours">
       <h3 id="rv-hours">Hours</h3>
@@ -3659,7 +3661,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 <section class="card week-review" id="review" aria-labelledby="review-h">
   <div class="card-head"><h2 id="review-h">How week 13 went</h2><span class="muted small">Informs only: it changes nothing in the plan</span></div>
   
-  <div class="rv-watch"><i class="i i-key" aria-hidden="true"></i><div><h3>To watch next week</h3><p><strong>Nothing in particular.</strong> Nothing stood out this week, so carry on with next week as planned.</p></div></div>
+  <div class="rv-watch"><i class="i i-key" aria-hidden="true"></i><div><h3>To watch in week 14</h3><p><strong>Nothing in particular.</strong> Nothing stood out in what is known of the week. Carry on as planned.</p></div></div>
   <div class="rv-grid">
     <section aria-labelledby="rv-hours">
       <h3 id="rv-hours">Hours</h3>
@@ -3708,7 +3710,7 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
         <div><dt>Form</dt><dd class="num"><span class="muted">+3</span> <span aria-hidden="true">→</span><span class="sr-only">to</span> +3</dd></div>
         
       </dl>
-      <p class="small muted">From the start of the week to its end, from the sessions you logged and the plan for the rest.</p>
+      <p class="small muted">From the start of the week to its end. From the sessions you logged and the plan for the rest.</p>
       
       
     </section>

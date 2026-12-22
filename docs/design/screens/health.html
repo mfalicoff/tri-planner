@@ -90,6 +90,24 @@
   .empty .light { width: 64px; height: 64px; --icon: 30px; background: var(--surface-2); color: var(--muted); margin-bottom: var(--s3); }
   .option { display: flex; gap: var(--s3); align-items: flex-start; text-align: left; }
   .option .sport-icon { --c: var(--accent); --c-ink: var(--accent-ink); }
+/* Is your easy training working (states aerobic and aerobic-few). */
+.aerobic { margin-top: var(--s4); display: grid; gap: var(--s4); }
+.aerobic .card-head { margin-bottom: 0; }
+.aerobic h4 { font-size: var(--text-sm); font-weight: 650; }
+.aerobic-sports { display: grid; gap: var(--s5); }
+@media (min-width: 900px) { .aerobic-sports { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.aerobic-sport { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.aerobic-axis { margin-top: var(--s3); }
+.aerobic .key { margin: 0 0 var(--s1); }
+.chart .avg { fill: none; stroke: var(--c); stroke-width: 2.5; stroke-linejoin: round; }
+.chart .one { fill: color-mix(in srgb, var(--c) 55%, var(--surface)); }
+.chart .one.marked { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.aerobic .key .dt { background: color-mix(in srgb, var(--c) 55%, var(--surface)); }
+.aerobic .key .dt.marked { background: var(--surface); border: 1.5px solid var(--muted); }
+.aerobic .key .ln { border-color: var(--c); }
+.aerobic-drift { border-top: 1px solid var(--line); padding-top: var(--s4); }
+.aerobic-drift .rows a { color: inherit; text-decoration: none; }
+.aerobic-how summary { padding: var(--s3) 0; cursor: pointer; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -595,6 +613,287 @@
 </main>
 </div>
 </section>
+
+<section class="state" data-state="aerobic" data-title="Is your easy training working: easy runs and rides over the season, with the trend in a sentence, and the drift of long steady sessions">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html" aria-current="page"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+<div class="page-head">
+    <div>
+      <h1>Health</h1>
+      <p>Tuesday, February 23 · from last night</p>
+    </div>
+    <span class="muted small">From Garmin · synced 7:00</span>
+  </div>
+  
+  <section class="card ready-card" aria-labelledby="ready-h">
+    <div class="card-head"><h3 id="ready-h">Readiness</h3><a class="small" href="health.html?state=readiness">History</a></div>
+    <div class="ready-grid">
+      <div class="readiness">
+          <span class="light light-yellow"><i class="i i-heart"></i></span>
+          <div>
+            <div class="strong">Yellow: take it a little easier</div>
+            <p class="small muted">Sleep was short. Your other signals are normal.</p>
+          </div>
+        </div>
+      <div>
+        <div class="ready-days" aria-label="Readiness, last 14 days"><span class="day" title="Wed, Feb 10: green"><span class="dot dot-green"></span><span class="num">10</span></span><span class="day" title="Thu, Feb 11: green"><span class="dot dot-green"></span><span class="num">11</span></span><span class="day" title="Fri, Feb 12: green"><span class="dot dot-green"></span><span class="num">12</span></span><span class="day" title="Sat, Feb 13: green"><span class="dot dot-green"></span><span class="num">13</span></span><span class="day" title="Sun, Feb 14: red"><span class="dot dot-red"></span><span class="num">14</span></span><span class="day" title="Mon, Feb 15: green"><span class="dot dot-green"></span><span class="num">15</span></span><span class="day" title="Tue, Feb 16: green"><span class="dot dot-green"></span><span class="num">16</span></span><span class="day" title="Wed, Feb 17: yellow"><span class="dot dot-yellow"></span><span class="num">17</span></span><span class="day" title="Thu, Feb 18: green"><span class="dot dot-green"></span><span class="num">18</span></span><span class="day" title="Fri, Feb 19: green"><span class="dot dot-green"></span><span class="num">19</span></span><span class="day" title="Sat, Feb 20: green"><span class="dot dot-green"></span><span class="num">20</span></span><span class="day" title="Sun, Feb 21: yellow"><span class="dot dot-yellow"></span><span class="num">21</span></span><span class="day" title="Mon, Feb 22: yellow"><span class="dot dot-yellow"></span><span class="num">22</span></span><span class="day" title="Tue, Feb 23: yellow"><span class="dot dot-yellow"></span><span class="num">23</span></span></div>
+        <p class="xsmall muted" style="margin-top: var(--s1)">Last 14 days · Feb 10 – 23</p>
+      </div>
+    </div>
+  </section>
+  <div class="metrics">
+    <a class="card metric " href="health.html?state=metric">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Overnight HRV</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">61 <small>ms</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num">Your <span class="nowrap">range 55–72</span> · 7-day baseline 62</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="HRV, last 28 days"><rect class="band" x="0" y="10.4" width="244" height="24.9" rx="3"/><polyline class="sline" points="4,26.5 12.7,17.7 21.5,17.7 30.2,16.3 39,19.2 47.7,28 56.4,30.9 65.2,16.3 73.9,29.5 82.7,17.7 91.4,22.1 100.1,30.9 108.9,20.7 117.6,25.1 126.4,23.6 135.1,30.9 143.9,20.7 152.6,16.3 161.3,42.7 170.1,14.8 178.8,29.5 187.6,22.1 196.3,22.1 205,17.7 213.8,22.1 222.5,38.3 231.3,26.5 240,26.5"/><circle class="soff" cx="161.3" cy="42.7" r="3"/><circle class="soff" cx="222.5" cy="38.3" r="3"/><circle class="slast" cx="240" cy="26.5" r="3.5"/></svg>
+</a><a class="card metric " href="health.html?state=gap">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Resting heart rate</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">51 <small>bpm</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num">Your <span class="nowrap">range 48–53</span> · baseline 50</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Resting heart rate, last 28 days"><rect class="band" x="0" y="22" width="244" height="20" rx="3"/><polyline class="sline" points="4,34 12.7,34 21.5,34 30.2,34 39,38 47.7,30 56.4,30 65.2,38 73.9,34 82.7,34 91.4,34 100.1,30 108.9,34 117.6,30 126.4,30 135.1,34 143.9,30 152.6,34 161.3,14 170.1,34 178.8,34 187.6,18 196.3,38 205,34 213.8,34 222.5,34 231.3,30 240,30"/><circle class="soff" cx="161.3" cy="14" r="3"/><circle class="soff" cx="187.6" cy="18" r="3"/><circle class="slast" cx="240" cy="30" r="3.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-rest"></i>Sleep</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">6 h 05</span><span class="badge badge-warn">Shorter than usual</span></div>
+  <p class="small muted num">Usual 7 h 30 · sleep score 64</p>
+  <div class="stages" aria-label="Sleep stages">
+    <span class="st st-deep" style="width: 15.9%"></span><span class="st st-light" style="width: 55.9%"></span><span class="st st-rem" style="width: 21.6%"></span><span class="st st-awake" style="width: 6.6%"></span>
+  </div>
+  <div class="stage-key num"><span><span class="sw st-deep"></span>Deep 58 min</span><span><span class="sw st-light"></span>Light 3 h 24</span><span><span class="sw st-rem"></span>REM 1 h 19</span><span><span class="sw st-awake"></span>Awake 24 min</span></div><svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Sleep, last 28 days"><rect class="band" x="0" y="6" width="244" height="25.1" rx="3"/><rect class="sbar" x="1.4" y="17.8" width="5.2" height="32.2" rx="1"/><rect class="sbar" x="10.1" y="22.8" width="5.2" height="27.2" rx="1"/><rect class="sbar" x="18.9" y="14.8" width="5.2" height="35.2" rx="1"/><rect class="sbar" x="27.6" y="20.6" width="5.2" height="29.4" rx="1"/><rect class="sbar" x="36.4" y="21.1" width="5.2" height="28.9" rx="1"/><rect class="sbar" x="45.1" y="20.3" width="5.2" height="29.7" rx="1"/><rect class="sbar" x="53.8" y="38.7" width="5.2" height="11.3" rx="1"/><rect class="sbar" x="62.6" y="23" width="5.2" height="27" rx="1"/><rect class="sbar" x="71.3" y="15.3" width="5.2" height="34.7" rx="1"/><rect class="sbar" x="80.1" y="20.9" width="5.2" height="29.1" rx="1"/><rect class="sbar" x="88.8" y="14.4" width="5.2" height="35.6" rx="1"/><rect class="sbar" x="97.5" y="19.7" width="5.2" height="30.3" rx="1"/><rect class="sbar" x="106.3" y="16.1" width="5.2" height="33.9" rx="1"/><rect class="sbar" x="115" y="14" width="5.2" height="36" rx="1"/><rect class="sbar" x="123.8" y="19.3" width="5.2" height="30.7" rx="1"/><rect class="sbar" x="132.5" y="18.6" width="5.2" height="31.4" rx="1"/><rect class="sbar" x="141.2" y="16.8" width="5.2" height="33.2" rx="1"/><rect class="sbar" x="150" y="22.2" width="5.2" height="27.8" rx="1"/><rect class="sbar" x="158.7" y="23.6" width="5.2" height="26.4" rx="1"/><rect class="sbar" x="167.5" y="16.7" width="5.2" height="33.3" rx="1"/><rect class="sbar" x="176.2" y="23.1" width="5.2" height="26.9" rx="1"/><rect class="sbar" x="184.9" y="18.2" width="5.2" height="31.8" rx="1"/><rect class="sbar" x="193.7" y="15" width="5.2" height="35" rx="1"/><rect class="sbar" x="202.4" y="19.6" width="5.2" height="30.4" rx="1"/><rect class="sbar" x="211.2" y="17.2" width="5.2" height="32.8" rx="1"/><rect class="sbar" x="219.9" y="20.1" width="5.2" height="29.9" rx="1"/><rect class="sbar" x="228.6" y="36.4" width="5.2" height="13.6" rx="1"/><rect class="sbar" x="237.4" y="36.4" width="5.2" height="13.6" rx="1"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-hard"></i>Body battery</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">58 <small>this morning</small></span><span class="badge badge-warn">Below usual</span></div>
+  <p class="small muted num">Usual <span class="nowrap">morning 70–91</span> · lowest yesterday 21</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Body battery, high and low, last 28 days"><rect class="sbar" x="1.9" y="16.6" width="4.2" height="23.3" rx="1.5"/><rect class="sbar" x="10.6" y="11.3" width="4.2" height="25.1" rx="1.5"/><rect class="sbar" x="19.4" y="15.7" width="4.2" height="26" rx="1.5"/><rect class="sbar" x="28.1" y="13.9" width="4.2" height="23.8" rx="1.5"/><rect class="sbar" x="36.9" y="17" width="4.2" height="19.8" rx="1.5"/><rect class="sbar" x="45.6" y="14.8" width="4.2" height="21.1" rx="1.5"/><rect class="sbar" x="54.3" y="16.1" width="4.2" height="25.1" rx="1.5"/><rect class="sbar" x="63.1" y="17" width="4.2" height="20.7" rx="1.5"/><rect class="sbar" x="71.8" y="12.2" width="4.2" height="29.9" rx="1.5"/><rect class="sbar" x="80.6" y="16.1" width="4.2" height="20.7" rx="1.5"/><rect class="sbar" x="89.3" y="18.3" width="4.2" height="18" rx="1.5"/><rect class="sbar" x="98" y="16.1" width="4.2" height="23.8" rx="1.5"/><rect class="sbar" x="106.8" y="34.2" width="4.2" height="5.7" rx="1.5"/><rect class="sbar" x="115.5" y="10.8" width="4.2" height="26.8" rx="1.5"/><rect class="sbar" x="124.3" y="13.9" width="4.2" height="28.2" rx="1.5"/><rect class="sbar" x="133" y="13.9" width="4.2" height="22.9" rx="1.5"/><rect class="sbar" x="141.7" y="17.4" width="4.2" height="23.3" rx="1.5"/><rect class="sbar" x="150.5" y="14.8" width="4.2" height="24.2" rx="1.5"/><rect class="sbar" x="159.2" y="28.9" width="4.2" height="9.2" rx="1.5"/><rect class="sbar" x="168" y="11.7" width="4.2" height="29" rx="1.5"/><rect class="sbar" x="176.7" y="18.3" width="4.2" height="18" rx="1.5"/><rect class="sbar" x="185.4" y="10.8" width="4.2" height="30.8" rx="1.5"/><rect class="sbar" x="194.2" y="14.4" width="4.2" height="21.6" rx="1.5"/><rect class="sbar" x="202.9" y="10.4" width="4.2" height="26" rx="1.5"/><rect class="sbar" x="211.7" y="16.1" width="4.2" height="22" rx="1.5"/><rect class="sbar" x="220.4" y="22.7" width="4.2" height="13.6" rx="1.5"/><rect class="sbar" x="229.2" y="23.6" width="4.2" height="17.2" rx="1.5"/><rect class="sbar" x="237.9" y="24.5" width="4.2" height="0" rx="1.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-today"></i>Stress</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">31 <small>yesterday</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num"><span class="nowrap">Garmin’s 0–100</span> scale · your <span class="nowrap">range 24–34</span></p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Average stress, last 28 days"><rect class="band" x="0" y="25.1" width="244" height="7.3" rx="3"/><polyline class="sline" points="4,28 13.1,32.4 22.2,25.1 31.2,29.5 40.3,27.3 49.4,25.8 58.5,32.4 67.5,28.7 76.6,25.1 85.7,25.8 94.8,25.1 103.8,30.2 112.9,27.3 122,25.8 131.1,30.9 140.2,31.7 149.2,25.8 158.3,32.4 167.4,25.8 176.5,29.5 185.5,30.9 194.6,29.5 203.7,30.2 212.8,27.3 221.8,25.1 230.9,30.9 240,27.3"/><circle class="slast" cx="240" cy="27.3" r="3.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-season"></i>VO2 max</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num"><span class="s-bike sport">Bike</span> 54 <span class="s-run sport">Run</span> 52</span></div>
+  <p class="small muted num">Garmin’s estimate, per sport</p><p class="small muted num">Bike +1, run +1 in 4 weeks</p>
+  
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Pulse ox (SpO2)</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">96 <small>%</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num">Overnight average · your <span class="nowrap">range 95–97</span></p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Overnight SpO2, last 28 days"><rect class="band" x="0" y="18.6" width="244" height="12.6" rx="3"/><polyline class="sline" points="4,18.6 12.7,31.1 21.5,31.1 30.2,18.6 39,18.6 47.7,24.9 56.4,18.6 65.2,31.1 73.9,18.6 82.7,24.9 91.4,24.9 100.1,24.9 108.9,18.6 117.6,18.6 126.4,24.9 135.1,24.9 143.9,24.9 152.6,18.6 161.3,24.9 170.1,18.6 178.8,24.9 187.6,18.6 196.3,18.6 205,18.6 213.8,18.6 222.5,18.6 231.3,24.9 240,31.1"/><circle class="slast" cx="240" cy="31.1" r="3.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-run"></i>Steps</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">9,840</span></div>
+  <p class="small muted num">Yesterday · 7-day average 11,600</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Steps, last 28 days"><rect class="sbar" x="1.3" y="8.8" width="5.4" height="41.2" rx="1"/><rect class="sbar" x="10.4" y="10.3" width="5.4" height="39.7" rx="1"/><rect class="sbar" x="19.4" y="24.2" width="5.4" height="25.8" rx="1"/><rect class="sbar" x="28.5" y="18.8" width="5.4" height="31.2" rx="1"/><rect class="sbar" x="37.6" y="9.6" width="5.4" height="40.4" rx="1"/><rect class="sbar" x="46.7" y="8.6" width="5.4" height="41.4" rx="1"/><rect class="sbar" x="55.8" y="14.9" width="5.4" height="35.1" rx="1"/><rect class="sbar" x="64.8" y="9.4" width="5.4" height="40.6" rx="1"/><rect class="sbar" x="73.9" y="22.5" width="5.4" height="27.5" rx="1"/><rect class="sbar" x="83" y="18.3" width="5.4" height="31.7" rx="1"/><rect class="sbar" x="92.1" y="11.3" width="5.4" height="38.7" rx="1"/><rect class="sbar" x="101.1" y="16.2" width="5.4" height="33.8" rx="1"/><rect class="sbar" x="110.2" y="8.7" width="5.4" height="41.3" rx="1"/><rect class="sbar" x="119.3" y="10.6" width="5.4" height="39.4" rx="1"/><rect class="sbar" x="128.4" y="14.4" width="5.4" height="35.6" rx="1"/><rect class="sbar" x="137.4" y="19.8" width="5.4" height="30.2" rx="1"/><rect class="sbar" x="146.5" y="12.8" width="5.4" height="37.2" rx="1"/><rect class="sbar" x="155.6" y="21.6" width="5.4" height="28.4" rx="1"/><rect class="sbar" x="164.7" y="23.9" width="5.4" height="26.1" rx="1"/><rect class="sbar" x="173.8" y="9.8" width="5.4" height="40.2" rx="1"/><rect class="sbar" x="182.8" y="11.5" width="5.4" height="38.5" rx="1"/><rect class="sbar" x="191.9" y="14.6" width="5.4" height="35.4" rx="1"/><rect class="sbar" x="201" y="15.7" width="5.4" height="34.3" rx="1"/><rect class="sbar" x="210.1" y="10.9" width="5.4" height="39.1" rx="1"/><rect class="sbar" x="219.1" y="9.8" width="5.4" height="40.2" rx="1"/><rect class="sbar" x="228.2" y="12.8" width="5.4" height="37.2" rx="1"/><rect class="sbar" x="237.3" y="19.1" width="5.4" height="30.9" rx="1"/></svg>
+</a>
+  </div>
+  <section class="card aerobic" id="aerobic" aria-labelledby="aerobic-h">
+  <div class="card-head"><h3 id="aerobic-h">Is your easy training working?</h3><span class="muted small">Easy runs and rides since Nov 30</span></div>
+  <div class="aerobic-sports">
+    
+    <div class="aerobic-sport">
+      <span class="sport s-run"><i class="i i-run"></i>Runs</span>
+      <p class="strong">You run 14 s per km faster at the same heart rate than 6 weeks ago</p>
+      <p class="small muted num">5:45 /km against 5:59 /km at 138 bpm, from 6 recent and 8 earlier easy runs.</p>
+      
+      <p class="small strong aerobic-axis">Pace at 138 bpm</p>
+      <div class="desktop-only"><svg class="chart" viewBox="0 0 520 200" role="img" aria-label="Pace at 138 bpm on each easy run since Nov 30, with the average of three weeks"><line class="grid" x1="40" x2="512" y1="39.4" y2="39.4"/><text class="axis" x="34" y="43.4" text-anchor="end">5:45</text><line class="grid" x1="40" x2="512" y1="82.7" y2="82.7"/><text class="axis" x="34" y="86.7" text-anchor="end">6:00</text><line class="grid" x1="40" x2="512" y1="122.6" y2="122.6"/><text class="axis" x="34" y="126.6" text-anchor="end">6:15</text><line class="grid" x1="40" x2="512" y1="159.3" y2="159.3"/><text class="axis" x="34" y="163.3" text-anchor="end">6:30</text><text class="axis" x="51.4" y="192" text-anchor="middle">Dec 1</text><text class="axis" x="219.2" y="192" text-anchor="middle">Jan 1</text><text class="axis" x="386.9" y="192" text-anchor="middle">Feb 1</text><polyline class="avg s-run" points="78.5,105.0 94.7,106.2 105.5,106.4 132.6,103.3 143.4,101.7 170.5,97.1 181.3,94.4 186.7,91.9 208.4,85.6 219.2,80.7 246.2,80.3 262.5,79.4 284.1,76.9 294.9,72.3 300.4,70.9 332.8,70.5 338.2,68.2 359.9,63.5 370.7,61.0 376.1,57.4 397.8,57.3 414.0,53.7 435.6,53.3 446.5,48.7 462.7,45.6 484.4,42.1"/><circle class="one s-run" cx="56.8" cy="113.6" r="3.5"><title>Dec 2: 6:12 /km</title></circle><circle class="one s-run" cx="67.6" cy="112.0" r="3.5"><title>Dec 4: 6:11 /km</title></circle><circle class="one s-run" cx="78.5" cy="89.5" r="3.5"><title>Dec 6: 6:02 /km</title></circle><circle class="one s-run" cx="94.7" cy="109.8" r="3.5"><title>Dec 9: 6:10 /km</title></circle><circle class="one s-run marked" cx="94.7" cy="156.3" r="3.5"><title>Dec 9: 6:29 /km, hilly: not counted</title></circle><circle class="one s-run" cx="105.5" cy="107.1" r="3.5"><title>Dec 11: 6:09 /km</title></circle><circle class="one s-run" cx="132.6" cy="88.1" r="3.5"><title>Dec 16: 6:02 /km</title></circle><circle class="one s-run" cx="143.4" cy="91.7" r="3.5"><title>Dec 18: 6:03 /km</title></circle><circle class="one s-run" cx="170.5" cy="81.5" r="3.5"><title>Dec 23: 6:00 /km</title></circle><circle class="one s-run" cx="181.3" cy="92.9" r="3.5"><title>Dec 25: 6:04 /km</title></circle><circle class="one s-run" cx="186.7" cy="74.2" r="3.5"><title>Dec 26: 5:57 /km</title></circle><circle class="one s-run" cx="208.4" cy="68.6" r="3.5"><title>Dec 30: 5:55 /km</title></circle><circle class="one s-run" cx="208.4" cy="80.7" r="3.5"><title>Dec 30: 5:59 /km</title></circle><circle class="one s-run" cx="219.2" cy="67.8" r="3.5"><title>Jan 1: 5:55 /km</title></circle><circle class="one s-run marked" cx="224.6" cy="143.8" r="3.5"><title>Jan 2: 6:24 /km, hilly: not counted</title></circle><circle class="one s-run" cx="246.2" cy="85.1" r="3.5"><title>Jan 6: 6:01 /km</title></circle><circle class="one s-run marked" cx="257.1" cy="131.9" r="3.5"><title>Jan 8: 6:19 /km, hilly: not counted</title></circle><circle class="one s-run" cx="262.5" cy="84.3" r="3.5"><title>Jan 9: 6:01 /km</title></circle><circle class="one s-run" cx="284.1" cy="61.6" r="3.5"><title>Jan 13: 5:53 /km</title></circle><circle class="one s-run" cx="294.9" cy="56.1" r="3.5"><title>Jan 15: 5:51 /km</title></circle><circle class="one s-run" cx="300.4" cy="62.9" r="3.5"><title>Jan 16: 5:53 /km</title></circle><circle class="one s-run marked" cx="322.0" cy="112.6" r="3.5"><title>Jan 20: 6:11 /km, hilly: not counted</title></circle><circle class="one s-run" cx="332.8" cy="72.8" r="3.5"><title>Jan 22: 5:56 /km</title></circle><circle class="one s-run" cx="338.2" cy="54.8" r="3.5"><title>Jan 23: 5:50 /km</title></circle><circle class="one s-run" cx="359.9" cy="52.0" r="3.5"><title>Jan 27: 5:49 /km</title></circle><circle class="one s-run" cx="370.7" cy="43.2" r="3.5"><title>Jan 29: 5:46 /km</title></circle><circle class="one s-run" cx="376.1" cy="55.7" r="3.5"><title>Jan 30: 5:50 /km</title></circle><circle class="one s-run" cx="397.8" cy="60.5" r="3.5"><title>Feb 3: 5:52 /km</title></circle><circle class="one s-run marked" cx="408.6" cy="115.2" r="3.5"><title>Feb 5: 6:12 /km, hilly: not counted</title></circle><circle class="one s-run" cx="414.0" cy="36.7" r="3.5"><title>Feb 6: 5:44 /km</title></circle><circle class="one s-run" cx="435.6" cy="50.9" r="3.5"><title>Feb 10: 5:49 /km</title></circle><circle class="one s-run marked" cx="441.1" cy="116.5" r="3.5"><title>Feb 11: 6:13 /km, hilly: not counted</title></circle><circle class="one s-run" cx="446.5" cy="35.8" r="3.5"><title>Feb 12: 5:44 /km</title></circle><circle class="one s-run" cx="462.7" cy="29.6" r="3.5"><title>Feb 15: 5:42 /km</title></circle><circle class="one s-run marked" cx="473.5" cy="113.7" r="3.5"><title>Feb 17: 6:12 /km, hilly: not counted</title></circle><circle class="one s-run" cx="484.4" cy="25.7" r="3.5"><title>Feb 19: 5:41 /km</title></circle></svg></div>
+      <div class="phone-only"><svg class="chart" viewBox="0 0 326 190" role="img" aria-label="Pace at 138 bpm on each easy run since Nov 30, with the average of three weeks"><line class="grid" x1="38" x2="320" y1="37.6" y2="37.6"/><text class="axis" x="32" y="41.6" text-anchor="end">5:45</text><line class="grid" x1="38" x2="320" y1="78.2" y2="78.2"/><text class="axis" x="32" y="82.2" text-anchor="end">6:00</text><line class="grid" x1="38" x2="320" y1="115.6" y2="115.6"/><text class="axis" x="32" y="119.6" text-anchor="end">6:15</text><line class="grid" x1="38" x2="320" y1="150.1" y2="150.1"/><text class="axis" x="32" y="154.1" text-anchor="end">6:30</text><text class="axis" x="47.2" y="182" text-anchor="middle">Dec 1</text><text class="axis" x="145.6" y="182" text-anchor="middle">Jan 1</text><text class="axis" x="244.1" y="182" text-anchor="middle">Feb 1</text><polyline class="avg s-run" points="63.1,99.2 72.6,100.3 78.9,100.4 94.8,97.6 101.2,96.0 117.1,91.7 123.4,89.2 126.6,86.8 139.3,80.9 145.6,76.3 161.5,76.0 171.1,75.1 183.8,72.8 190.1,68.5 193.3,67.1 212.4,66.7 215.5,64.6 228.2,60.2 234.6,57.8 237.8,54.5 250.5,54.3 260.0,51.0 272.7,50.7 279.1,46.3 288.6,43.4 301.3,40.1"/><circle class="one s-run" cx="50.4" cy="107.2" r="3.5"><title>Dec 2: 6:12 /km</title></circle><circle class="one s-run" cx="56.7" cy="105.7" r="3.5"><title>Dec 4: 6:11 /km</title></circle><circle class="one s-run" cx="63.1" cy="84.6" r="3.5"><title>Dec 6: 6:02 /km</title></circle><circle class="one s-run" cx="72.6" cy="103.6" r="3.5"><title>Dec 9: 6:10 /km</title></circle><circle class="one s-run marked" cx="72.6" cy="147.3" r="3.5"><title>Dec 9: 6:29 /km, hilly: not counted</title></circle><circle class="one s-run" cx="78.9" cy="101.1" r="3.5"><title>Dec 11: 6:09 /km</title></circle><circle class="one s-run" cx="94.8" cy="83.3" r="3.5"><title>Dec 16: 6:02 /km</title></circle><circle class="one s-run" cx="101.2" cy="86.6" r="3.5"><title>Dec 18: 6:03 /km</title></circle><circle class="one s-run" cx="117.1" cy="77.1" r="3.5"><title>Dec 23: 6:00 /km</title></circle><circle class="one s-run" cx="123.4" cy="87.8" r="3.5"><title>Dec 25: 6:04 /km</title></circle><circle class="one s-run" cx="126.6" cy="70.3" r="3.5"><title>Dec 26: 5:57 /km</title></circle><circle class="one s-run" cx="139.3" cy="65.0" r="3.5"><title>Dec 30: 5:55 /km</title></circle><circle class="one s-run" cx="139.3" cy="76.3" r="3.5"><title>Dec 30: 5:59 /km</title></circle><circle class="one s-run" cx="145.6" cy="64.3" r="3.5"><title>Jan 1: 5:55 /km</title></circle><circle class="one s-run marked" cx="148.8" cy="135.6" r="3.5"><title>Jan 2: 6:24 /km, hilly: not counted</title></circle><circle class="one s-run" cx="161.5" cy="80.5" r="3.5"><title>Jan 6: 6:01 /km</title></circle><circle class="one s-run marked" cx="167.9" cy="124.3" r="3.5"><title>Jan 8: 6:19 /km, hilly: not counted</title></circle><circle class="one s-run" cx="171.1" cy="79.7" r="3.5"><title>Jan 9: 6:01 /km</title></circle><circle class="one s-run" cx="183.8" cy="58.4" r="3.5"><title>Jan 13: 5:53 /km</title></circle><circle class="one s-run" cx="190.1" cy="53.2" r="3.5"><title>Jan 15: 5:51 /km</title></circle><circle class="one s-run" cx="193.3" cy="59.7" r="3.5"><title>Jan 16: 5:53 /km</title></circle><circle class="one s-run marked" cx="206.0" cy="106.3" r="3.5"><title>Jan 20: 6:11 /km, hilly: not counted</title></circle><circle class="one s-run" cx="212.4" cy="68.9" r="3.5"><title>Jan 22: 5:56 /km</title></circle><circle class="one s-run" cx="215.5" cy="52.0" r="3.5"><title>Jan 23: 5:50 /km</title></circle><circle class="one s-run" cx="228.2" cy="49.4" r="3.5"><title>Jan 27: 5:49 /km</title></circle><circle class="one s-run" cx="234.6" cy="41.2" r="3.5"><title>Jan 29: 5:46 /km</title></circle><circle class="one s-run" cx="237.8" cy="52.9" r="3.5"><title>Jan 30: 5:50 /km</title></circle><circle class="one s-run" cx="250.5" cy="57.4" r="3.5"><title>Feb 3: 5:52 /km</title></circle><circle class="one s-run marked" cx="256.8" cy="108.7" r="3.5"><title>Feb 5: 6:12 /km, hilly: not counted</title></circle><circle class="one s-run" cx="260.0" cy="35.1" r="3.5"><title>Feb 6: 5:44 /km</title></circle><circle class="one s-run" cx="272.7" cy="48.4" r="3.5"><title>Feb 10: 5:49 /km</title></circle><circle class="one s-run marked" cx="275.9" cy="109.9" r="3.5"><title>Feb 11: 6:13 /km, hilly: not counted</title></circle><circle class="one s-run" cx="279.1" cy="34.2" r="3.5"><title>Feb 12: 5:44 /km</title></circle><circle class="one s-run" cx="288.6" cy="28.4" r="3.5"><title>Feb 15: 5:42 /km</title></circle><circle class="one s-run marked" cx="294.9" cy="107.3" r="3.5"><title>Feb 17: 6:12 /km, hilly: not counted</title></circle><circle class="one s-run" cx="301.3" cy="24.7" r="3.5"><title>Feb 19: 5:41 /km</title></circle></svg></div>
+      <div class="key"><span><span class="dt s-run"></span>One session</span><span><span class="ln s-run"></span>3-week average</span><span><span class="dt marked"></span>Hilly, not counted</span></div>
+      
+      <p class="xsmall muted">Left out: 10 uneven (intervals, stops), 10 straight after another session, 8 too short.</p>
+      <p class="xsmall muted">No weather on record for these, so heat isn’t ruled out.</p>
+      
+    </div>
+    
+    <div class="aerobic-sport">
+      <span class="sport s-bike"><i class="i i-bike"></i>Rides</span>
+      <p class="strong">No clear change in your power at the same heart rate in 6 weeks</p>
+      <p class="small muted num">159 W against 155 W at 131 bpm, from 3 recent and 6 earlier easy rides. The difference is within what changes from day to day.</p>
+      
+      <p class="small strong aerobic-axis">Power at 131 bpm, indoors</p>
+      <div class="desktop-only"><svg class="chart" viewBox="0 0 520 200" role="img" aria-label="Power at 131 bpm on each easy ride since Nov 30, with the average of three weeks"><line class="grid" x1="40" x2="512" y1="113.7" y2="113.7"/><text class="axis" x="34" y="117.7" text-anchor="end">155 W</text><line class="grid" x1="40" x2="512" y1="48.9" y2="48.9"/><text class="axis" x="34" y="52.9" text-anchor="end">160 W</text><text class="axis" x="51.4" y="192" text-anchor="middle">Dec 1</text><text class="axis" x="219.2" y="192" text-anchor="middle">Jan 1</text><text class="axis" x="386.9" y="192" text-anchor="middle">Feb 1</text><polyline class="avg s-bike" points="100.1,128.3 121.8,134.0 192.1,135.7 197.5,131.0 213.8,135.4 251.6,124.9 267.9,114.3 273.3,112.4 343.6,94.1 365.3,90.3 381.5,86.7 386.9,71.6 424.8,73.1 451.9,66.1 489.8,54.2"/><circle class="one s-bike" cx="46.0" cy="130.8" r="3.5"><title>Nov 30: 154 W</title></circle><circle class="one s-bike" cx="83.9" cy="138.5" r="3.5"><title>Dec 7: 153 W</title></circle><circle class="one s-bike" cx="100.1" cy="115.7" r="3.5"><title>Dec 10: 155 W</title></circle><circle class="one s-bike" cx="121.8" cy="151.1" r="3.5"><title>Dec 14: 152 W</title></circle><circle class="one s-bike" cx="192.1" cy="137.6" r="3.5"><title>Dec 27: 153 W</title></circle><circle class="one s-bike" cx="197.5" cy="119.6" r="3.5"><title>Dec 28: 155 W</title></circle><circle class="one s-bike" cx="213.8" cy="133.4" r="3.5"><title>Dec 31: 153 W</title></circle><circle class="one s-bike" cx="251.6" cy="109.0" r="3.5"><title>Jan 7: 155 W</title></circle><circle class="one s-bike" cx="267.9" cy="71.9" r="3.5"><title>Jan 10: 158 W</title></circle><circle class="one s-bike" cx="273.3" cy="103.1" r="3.5"><title>Jan 11: 156 W</title></circle><circle class="one s-bike" cx="343.6" cy="92.5" r="3.5"><title>Jan 24: 157 W</title></circle><circle class="one s-bike" cx="365.3" cy="93.6" r="3.5"><title>Jan 28: 157 W</title></circle><circle class="one s-bike" cx="381.5" cy="57.6" r="3.5"><title>Jan 31: 159 W</title></circle><circle class="one s-bike" cx="386.9" cy="42.5" r="3.5"><title>Feb 1: 160 W</title></circle><circle class="one s-bike" cx="424.8" cy="79.4" r="3.5"><title>Feb 8: 158 W</title></circle><circle class="one s-bike" cx="451.9" cy="30.9" r="3.5"><title>Feb 13: 161 W</title></circle><circle class="one s-bike" cx="489.8" cy="60.5" r="3.5"><title>Feb 20: 159 W</title></circle></svg></div>
+      <div class="phone-only"><svg class="chart" viewBox="0 0 326 190" role="img" aria-label="Power at 131 bpm on each easy ride since Nov 30, with the average of three weeks"><line class="grid" x1="38" x2="320" y1="107.3" y2="107.3"/><text class="axis" x="32" y="111.3" text-anchor="end">155 W</text><line class="grid" x1="38" x2="320" y1="46.5" y2="46.5"/><text class="axis" x="32" y="50.5" text-anchor="end">160 W</text><text class="axis" x="47.2" y="182" text-anchor="middle">Dec 1</text><text class="axis" x="145.6" y="182" text-anchor="middle">Jan 1</text><text class="axis" x="244.1" y="182" text-anchor="middle">Feb 1</text><polyline class="avg s-bike" points="75.8,121.0 88.5,126.4 129.8,128.0 132.9,123.5 142.5,127.7 164.7,117.8 174.2,107.9 177.4,106.1 218.7,88.9 231.4,85.3 240.9,82.0 244.1,67.8 266.4,69.2 282.2,62.6 304.5,51.5"/><circle class="one s-bike" cx="44.0" cy="123.4" r="3.5"><title>Nov 30: 154 W</title></circle><circle class="one s-bike" cx="66.2" cy="130.6" r="3.5"><title>Dec 7: 153 W</title></circle><circle class="one s-bike" cx="75.8" cy="109.1" r="3.5"><title>Dec 10: 155 W</title></circle><circle class="one s-bike" cx="88.5" cy="142.4" r="3.5"><title>Dec 14: 152 W</title></circle><circle class="one s-bike" cx="129.8" cy="129.7" r="3.5"><title>Dec 27: 153 W</title></circle><circle class="one s-bike" cx="132.9" cy="112.8" r="3.5"><title>Dec 28: 155 W</title></circle><circle class="one s-bike" cx="142.5" cy="125.8" r="3.5"><title>Dec 31: 153 W</title></circle><circle class="one s-bike" cx="164.7" cy="102.9" r="3.5"><title>Jan 7: 155 W</title></circle><circle class="one s-bike" cx="174.2" cy="68.1" r="3.5"><title>Jan 10: 158 W</title></circle><circle class="one s-bike" cx="177.4" cy="97.4" r="3.5"><title>Jan 11: 156 W</title></circle><circle class="one s-bike" cx="218.7" cy="87.4" r="3.5"><title>Jan 24: 157 W</title></circle><circle class="one s-bike" cx="231.4" cy="88.5" r="3.5"><title>Jan 28: 157 W</title></circle><circle class="one s-bike" cx="240.9" cy="54.7" r="3.5"><title>Jan 31: 159 W</title></circle><circle class="one s-bike" cx="244.1" cy="40.5" r="3.5"><title>Feb 1: 160 W</title></circle><circle class="one s-bike" cx="266.4" cy="75.1" r="3.5"><title>Feb 8: 158 W</title></circle><circle class="one s-bike" cx="282.2" cy="29.6" r="3.5"><title>Feb 13: 161 W</title></circle><circle class="one s-bike" cx="304.5" cy="57.4" r="3.5"><title>Feb 20: 159 W</title></circle></svg></div>
+      <div class="key"><span><span class="dt s-bike"></span>One session</span><span><span class="ln s-bike"></span>3-week average</span></div>
+      
+      <p class="xsmall muted">Left out: 11 uneven (intervals, stops), 8 straight after another session.</p>
+      
+    </div>
+    
+  </div>
+  <div class="aerobic-drift">
+    <h4>Heart rate drift on long steady sessions</h4>
+    
+    <ul class="rows">
+      <li><a href="/activity/garmin/2027-02-08-bike-1"><span class="sport s-bike"><i class="i i-bike"></i>Long ride</span><br><span class="small muted">Feb 13 · 1 h 50</span></a><span class="num strong nowrap">2.1%</span></li>
+      <li><a href="/activity/garmin/2027-02-01-run-1"><span class="sport s-run"><i class="i i-run"></i>Long run</span><br><span class="small muted">Feb 6 · 1 h 12</span></a><span class="num strong nowrap">2.3%</span></li>
+      <li><a href="/activity/garmin/2027-02-01-bike-1"><span class="sport s-bike"><i class="i i-bike"></i>Long ride</span><br><span class="small muted">Feb 1 · 2 h 34</span></a><span class="num strong nowrap">3.4%</span></li>
+      <li><a href="/activity/garmin/2027-01-25-bike-3"><span class="sport s-bike"><i class="i i-bike"></i>Endurance ride</span><br><span class="small muted">Jan 31 · 1 h 20</span></a><span class="num strong nowrap">2.5%</span></li>
+      
+    </ul>
+    <p class="small muted">How much less pace or power each heartbeat gave in the second half than in the first. Coaches commonly take 5% or less as good endurance for that length.</p>
+    
+  </div>
+  <details class="aerobic-how">
+    <summary class="small">How it’s measured</summary>
+    <div class="small muted stack about">
+      <p>Speed or power for each heartbeat, shown as the pace or watts at your usual easy heart rate. The first 10 minutes, the last 5 and stops are left out. The last 3 weeks are compared with the 3 weeks six weeks earlier.</p>
+      <p>Only steady, easy sessions with good heart rate data count. Hilly runs and sessions in the heat are marked and don’t count. Swims are left out: heart rate is hard to record in water, and the walls break the effort up.</p>
+      <p>A new watch, heart rate strap or power meter can move the figure without any change in you. This only informs: your plan doesn’t change.</p>
+    </div>
+  </details>
+  
+</section>
+  <p class="xsmall muted foot">Your range is the middle of your own last 60 days; a baseline is the average of the last 7. This page shows what your watch recorded. It isn’t medical advice.</p>
+</main>
+</div>
+</section>
+<!-- end aerobic -->
+
+<section class="state" data-state="aerobic-few" data-title="Too few comparable runs to say, and rides without a power meter">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html" aria-current="page"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+<div class="page-head">
+    <div>
+      <h1>Health</h1>
+      <p>Tuesday, February 23 · from last night</p>
+    </div>
+    <span class="muted small">From Garmin · synced 7:00</span>
+  </div>
+  
+  <section class="card ready-card" aria-labelledby="ready-h">
+    <div class="card-head"><h3 id="ready-h">Readiness</h3><a class="small" href="health.html?state=readiness">History</a></div>
+    <div class="ready-grid">
+      <div class="readiness">
+          <span class="light light-yellow"><i class="i i-heart"></i></span>
+          <div>
+            <div class="strong">Yellow: take it a little easier</div>
+            <p class="small muted">Sleep was short. Your other signals are normal.</p>
+          </div>
+        </div>
+      <div>
+        <div class="ready-days" aria-label="Readiness, last 14 days"><span class="day" title="Wed, Feb 10: green"><span class="dot dot-green"></span><span class="num">10</span></span><span class="day" title="Thu, Feb 11: green"><span class="dot dot-green"></span><span class="num">11</span></span><span class="day" title="Fri, Feb 12: green"><span class="dot dot-green"></span><span class="num">12</span></span><span class="day" title="Sat, Feb 13: green"><span class="dot dot-green"></span><span class="num">13</span></span><span class="day" title="Sun, Feb 14: red"><span class="dot dot-red"></span><span class="num">14</span></span><span class="day" title="Mon, Feb 15: green"><span class="dot dot-green"></span><span class="num">15</span></span><span class="day" title="Tue, Feb 16: green"><span class="dot dot-green"></span><span class="num">16</span></span><span class="day" title="Wed, Feb 17: yellow"><span class="dot dot-yellow"></span><span class="num">17</span></span><span class="day" title="Thu, Feb 18: green"><span class="dot dot-green"></span><span class="num">18</span></span><span class="day" title="Fri, Feb 19: green"><span class="dot dot-green"></span><span class="num">19</span></span><span class="day" title="Sat, Feb 20: green"><span class="dot dot-green"></span><span class="num">20</span></span><span class="day" title="Sun, Feb 21: yellow"><span class="dot dot-yellow"></span><span class="num">21</span></span><span class="day" title="Mon, Feb 22: yellow"><span class="dot dot-yellow"></span><span class="num">22</span></span><span class="day" title="Tue, Feb 23: yellow"><span class="dot dot-yellow"></span><span class="num">23</span></span></div>
+        <p class="xsmall muted" style="margin-top: var(--s1)">Last 14 days · Feb 10 – 23</p>
+      </div>
+    </div>
+  </section>
+  <div class="metrics">
+    <a class="card metric " href="health.html?state=metric">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Overnight HRV</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">61 <small>ms</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num">Your <span class="nowrap">range 55–72</span> · 7-day baseline 62</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="HRV, last 28 days"><rect class="band" x="0" y="10.4" width="244" height="24.9" rx="3"/><polyline class="sline" points="4,26.5 12.7,17.7 21.5,17.7 30.2,16.3 39,19.2 47.7,28 56.4,30.9 65.2,16.3 73.9,29.5 82.7,17.7 91.4,22.1 100.1,30.9 108.9,20.7 117.6,25.1 126.4,23.6 135.1,30.9 143.9,20.7 152.6,16.3 161.3,42.7 170.1,14.8 178.8,29.5 187.6,22.1 196.3,22.1 205,17.7 213.8,22.1 222.5,38.3 231.3,26.5 240,26.5"/><circle class="soff" cx="161.3" cy="42.7" r="3"/><circle class="soff" cx="222.5" cy="38.3" r="3"/><circle class="slast" cx="240" cy="26.5" r="3.5"/></svg>
+</a><a class="card metric " href="health.html?state=gap">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Resting heart rate</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">51 <small>bpm</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num">Your <span class="nowrap">range 48–53</span> · baseline 50</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Resting heart rate, last 28 days"><rect class="band" x="0" y="22" width="244" height="20" rx="3"/><polyline class="sline" points="4,34 12.7,34 21.5,34 30.2,34 39,38 47.7,30 56.4,30 65.2,38 73.9,34 82.7,34 91.4,34 100.1,30 108.9,34 117.6,30 126.4,30 135.1,34 143.9,30 152.6,34 161.3,14 170.1,34 178.8,34 187.6,18 196.3,38 205,34 213.8,34 222.5,34 231.3,30 240,30"/><circle class="soff" cx="161.3" cy="14" r="3"/><circle class="soff" cx="187.6" cy="18" r="3"/><circle class="slast" cx="240" cy="30" r="3.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-rest"></i>Sleep</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">6 h 05</span><span class="badge badge-warn">Shorter than usual</span></div>
+  <p class="small muted num">Usual 7 h 30 · sleep score 64</p>
+  <div class="stages" aria-label="Sleep stages">
+    <span class="st st-deep" style="width: 15.9%"></span><span class="st st-light" style="width: 55.9%"></span><span class="st st-rem" style="width: 21.6%"></span><span class="st st-awake" style="width: 6.6%"></span>
+  </div>
+  <div class="stage-key num"><span><span class="sw st-deep"></span>Deep 58 min</span><span><span class="sw st-light"></span>Light 3 h 24</span><span><span class="sw st-rem"></span>REM 1 h 19</span><span><span class="sw st-awake"></span>Awake 24 min</span></div><svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Sleep, last 28 days"><rect class="band" x="0" y="6" width="244" height="25.1" rx="3"/><rect class="sbar" x="1.4" y="17.8" width="5.2" height="32.2" rx="1"/><rect class="sbar" x="10.1" y="22.8" width="5.2" height="27.2" rx="1"/><rect class="sbar" x="18.9" y="14.8" width="5.2" height="35.2" rx="1"/><rect class="sbar" x="27.6" y="20.6" width="5.2" height="29.4" rx="1"/><rect class="sbar" x="36.4" y="21.1" width="5.2" height="28.9" rx="1"/><rect class="sbar" x="45.1" y="20.3" width="5.2" height="29.7" rx="1"/><rect class="sbar" x="53.8" y="38.7" width="5.2" height="11.3" rx="1"/><rect class="sbar" x="62.6" y="23" width="5.2" height="27" rx="1"/><rect class="sbar" x="71.3" y="15.3" width="5.2" height="34.7" rx="1"/><rect class="sbar" x="80.1" y="20.9" width="5.2" height="29.1" rx="1"/><rect class="sbar" x="88.8" y="14.4" width="5.2" height="35.6" rx="1"/><rect class="sbar" x="97.5" y="19.7" width="5.2" height="30.3" rx="1"/><rect class="sbar" x="106.3" y="16.1" width="5.2" height="33.9" rx="1"/><rect class="sbar" x="115" y="14" width="5.2" height="36" rx="1"/><rect class="sbar" x="123.8" y="19.3" width="5.2" height="30.7" rx="1"/><rect class="sbar" x="132.5" y="18.6" width="5.2" height="31.4" rx="1"/><rect class="sbar" x="141.2" y="16.8" width="5.2" height="33.2" rx="1"/><rect class="sbar" x="150" y="22.2" width="5.2" height="27.8" rx="1"/><rect class="sbar" x="158.7" y="23.6" width="5.2" height="26.4" rx="1"/><rect class="sbar" x="167.5" y="16.7" width="5.2" height="33.3" rx="1"/><rect class="sbar" x="176.2" y="23.1" width="5.2" height="26.9" rx="1"/><rect class="sbar" x="184.9" y="18.2" width="5.2" height="31.8" rx="1"/><rect class="sbar" x="193.7" y="15" width="5.2" height="35" rx="1"/><rect class="sbar" x="202.4" y="19.6" width="5.2" height="30.4" rx="1"/><rect class="sbar" x="211.2" y="17.2" width="5.2" height="32.8" rx="1"/><rect class="sbar" x="219.9" y="20.1" width="5.2" height="29.9" rx="1"/><rect class="sbar" x="228.6" y="36.4" width="5.2" height="13.6" rx="1"/><rect class="sbar" x="237.4" y="36.4" width="5.2" height="13.6" rx="1"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-hard"></i>Body battery</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">58 <small>this morning</small></span><span class="badge badge-warn">Below usual</span></div>
+  <p class="small muted num">Usual <span class="nowrap">morning 70–91</span> · lowest yesterday 21</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Body battery, high and low, last 28 days"><rect class="sbar" x="1.9" y="16.6" width="4.2" height="23.3" rx="1.5"/><rect class="sbar" x="10.6" y="11.3" width="4.2" height="25.1" rx="1.5"/><rect class="sbar" x="19.4" y="15.7" width="4.2" height="26" rx="1.5"/><rect class="sbar" x="28.1" y="13.9" width="4.2" height="23.8" rx="1.5"/><rect class="sbar" x="36.9" y="17" width="4.2" height="19.8" rx="1.5"/><rect class="sbar" x="45.6" y="14.8" width="4.2" height="21.1" rx="1.5"/><rect class="sbar" x="54.3" y="16.1" width="4.2" height="25.1" rx="1.5"/><rect class="sbar" x="63.1" y="17" width="4.2" height="20.7" rx="1.5"/><rect class="sbar" x="71.8" y="12.2" width="4.2" height="29.9" rx="1.5"/><rect class="sbar" x="80.6" y="16.1" width="4.2" height="20.7" rx="1.5"/><rect class="sbar" x="89.3" y="18.3" width="4.2" height="18" rx="1.5"/><rect class="sbar" x="98" y="16.1" width="4.2" height="23.8" rx="1.5"/><rect class="sbar" x="106.8" y="34.2" width="4.2" height="5.7" rx="1.5"/><rect class="sbar" x="115.5" y="10.8" width="4.2" height="26.8" rx="1.5"/><rect class="sbar" x="124.3" y="13.9" width="4.2" height="28.2" rx="1.5"/><rect class="sbar" x="133" y="13.9" width="4.2" height="22.9" rx="1.5"/><rect class="sbar" x="141.7" y="17.4" width="4.2" height="23.3" rx="1.5"/><rect class="sbar" x="150.5" y="14.8" width="4.2" height="24.2" rx="1.5"/><rect class="sbar" x="159.2" y="28.9" width="4.2" height="9.2" rx="1.5"/><rect class="sbar" x="168" y="11.7" width="4.2" height="29" rx="1.5"/><rect class="sbar" x="176.7" y="18.3" width="4.2" height="18" rx="1.5"/><rect class="sbar" x="185.4" y="10.8" width="4.2" height="30.8" rx="1.5"/><rect class="sbar" x="194.2" y="14.4" width="4.2" height="21.6" rx="1.5"/><rect class="sbar" x="202.9" y="10.4" width="4.2" height="26" rx="1.5"/><rect class="sbar" x="211.7" y="16.1" width="4.2" height="22" rx="1.5"/><rect class="sbar" x="220.4" y="22.7" width="4.2" height="13.6" rx="1.5"/><rect class="sbar" x="229.2" y="23.6" width="4.2" height="17.2" rx="1.5"/><rect class="sbar" x="237.9" y="24.5" width="4.2" height="0" rx="1.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-today"></i>Stress</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">31 <small>yesterday</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num"><span class="nowrap">Garmin’s 0–100</span> scale · your <span class="nowrap">range 24–34</span></p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Average stress, last 28 days"><rect class="band" x="0" y="25.1" width="244" height="7.3" rx="3"/><polyline class="sline" points="4,28 13.1,32.4 22.2,25.1 31.2,29.5 40.3,27.3 49.4,25.8 58.5,32.4 67.5,28.7 76.6,25.1 85.7,25.8 94.8,25.1 103.8,30.2 112.9,27.3 122,25.8 131.1,30.9 140.2,31.7 149.2,25.8 158.3,32.4 167.4,25.8 176.5,29.5 185.5,30.9 194.6,29.5 203.7,30.2 212.8,27.3 221.8,25.1 230.9,30.9 240,27.3"/><circle class="slast" cx="240" cy="27.3" r="3.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-season"></i>VO2 max</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num"><span class="s-bike sport">Bike</span> 54 <span class="s-run sport">Run</span> 52</span></div>
+  <p class="small muted num">Garmin’s estimate, per sport</p><p class="small muted num">Bike +1, run +1 in 4 weeks</p>
+  
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-heart"></i>Pulse ox (SpO2)</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">96 <small>%</small></span><span class="badge badge-outline">In your range</span></div>
+  <p class="small muted num">Overnight average · your <span class="nowrap">range 95–97</span></p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Overnight SpO2, last 28 days"><rect class="band" x="0" y="18.6" width="244" height="12.6" rx="3"/><polyline class="sline" points="4,18.6 12.7,31.1 21.5,31.1 30.2,18.6 39,18.6 47.7,24.9 56.4,18.6 65.2,31.1 73.9,18.6 82.7,24.9 91.4,24.9 100.1,24.9 108.9,18.6 117.6,18.6 126.4,24.9 135.1,24.9 143.9,24.9 152.6,18.6 161.3,24.9 170.1,18.6 178.8,24.9 187.6,18.6 196.3,18.6 205,18.6 213.8,18.6 222.5,18.6 231.3,24.9 240,31.1"/><circle class="slast" cx="240" cy="31.1" r="3.5"/></svg>
+</a><a class="card metric " href="#">
+  <div class="metric-head"><span class="metric-name"><i class="i i-run"></i>Steps</span><i class="i i-chevron-right chev"></i></div>
+  <div class="metric-value"><span class="value num">9,840</span></div>
+  <p class="small muted num">Yesterday · 7-day average 11,600</p>
+  <svg class="spark" viewBox="0 0 244 56" role="img" aria-label="Steps, last 28 days"><rect class="sbar" x="1.3" y="8.8" width="5.4" height="41.2" rx="1"/><rect class="sbar" x="10.4" y="10.3" width="5.4" height="39.7" rx="1"/><rect class="sbar" x="19.4" y="24.2" width="5.4" height="25.8" rx="1"/><rect class="sbar" x="28.5" y="18.8" width="5.4" height="31.2" rx="1"/><rect class="sbar" x="37.6" y="9.6" width="5.4" height="40.4" rx="1"/><rect class="sbar" x="46.7" y="8.6" width="5.4" height="41.4" rx="1"/><rect class="sbar" x="55.8" y="14.9" width="5.4" height="35.1" rx="1"/><rect class="sbar" x="64.8" y="9.4" width="5.4" height="40.6" rx="1"/><rect class="sbar" x="73.9" y="22.5" width="5.4" height="27.5" rx="1"/><rect class="sbar" x="83" y="18.3" width="5.4" height="31.7" rx="1"/><rect class="sbar" x="92.1" y="11.3" width="5.4" height="38.7" rx="1"/><rect class="sbar" x="101.1" y="16.2" width="5.4" height="33.8" rx="1"/><rect class="sbar" x="110.2" y="8.7" width="5.4" height="41.3" rx="1"/><rect class="sbar" x="119.3" y="10.6" width="5.4" height="39.4" rx="1"/><rect class="sbar" x="128.4" y="14.4" width="5.4" height="35.6" rx="1"/><rect class="sbar" x="137.4" y="19.8" width="5.4" height="30.2" rx="1"/><rect class="sbar" x="146.5" y="12.8" width="5.4" height="37.2" rx="1"/><rect class="sbar" x="155.6" y="21.6" width="5.4" height="28.4" rx="1"/><rect class="sbar" x="164.7" y="23.9" width="5.4" height="26.1" rx="1"/><rect class="sbar" x="173.8" y="9.8" width="5.4" height="40.2" rx="1"/><rect class="sbar" x="182.8" y="11.5" width="5.4" height="38.5" rx="1"/><rect class="sbar" x="191.9" y="14.6" width="5.4" height="35.4" rx="1"/><rect class="sbar" x="201" y="15.7" width="5.4" height="34.3" rx="1"/><rect class="sbar" x="210.1" y="10.9" width="5.4" height="39.1" rx="1"/><rect class="sbar" x="219.1" y="9.8" width="5.4" height="40.2" rx="1"/><rect class="sbar" x="228.2" y="12.8" width="5.4" height="37.2" rx="1"/><rect class="sbar" x="237.3" y="19.1" width="5.4" height="30.9" rx="1"/></svg>
+</a>
+  </div>
+  <section class="card aerobic" id="aerobic" aria-labelledby="aerobic-h">
+  <div class="card-head"><h3 id="aerobic-h">Is your easy training working?</h3><span class="muted small">Easy runs and rides since Nov 30</span></div>
+  <div class="aerobic-sports">
+    
+    <div class="aerobic-sport">
+      <span class="sport s-run"><i class="i i-run"></i>Runs</span>
+      <p class="strong">Too few comparable runs to say yet</p>
+      <p class="small muted num">3 since Feb 3 and 0 from Dec 23 to Jan 12. It takes 3 in each.</p>
+      
+      <p class="small strong aerobic-axis">Pace at 139 bpm</p>
+      <div class="desktop-only"><svg class="chart" viewBox="0 0 520 200" role="img" aria-label="Pace at 139 bpm on each easy run since Nov 30"><line class="grid" x1="40" x2="512" y1="34.6" y2="34.6"/><text class="axis" x="34" y="38.6" text-anchor="end">5:40</text><line class="grid" x1="40" x2="512" y1="79.0" y2="79.0"/><text class="axis" x="34" y="83.0" text-anchor="end">5:50</text><line class="grid" x1="40" x2="512" y1="120.9" y2="120.9"/><text class="axis" x="34" y="124.9" text-anchor="end">6:00</text><line class="grid" x1="40" x2="512" y1="160.6" y2="160.6"/><text class="axis" x="34" y="164.6" text-anchor="end">6:10</text><text class="axis" x="51.4" y="192" text-anchor="middle">Dec 1</text><text class="axis" x="219.2" y="192" text-anchor="middle">Jan 1</text><text class="axis" x="386.9" y="192" text-anchor="middle">Feb 1</text><circle class="one s-run" cx="446.5" cy="40.6" r="3.5"><title>Feb 12: 5:41 /km</title></circle><circle class="one s-run" cx="462.7" cy="31.5" r="3.5"><title>Feb 15: 5:39 /km</title></circle><circle class="one s-run marked" cx="473.5" cy="156.3" r="3.5"><title>Feb 17: 6:09 /km, hilly: not counted</title></circle><circle class="one s-run" cx="484.4" cy="25.7" r="3.5"><title>Feb 19: 5:38 /km</title></circle></svg></div>
+      <div class="phone-only"><svg class="chart" viewBox="0 0 326 190" role="img" aria-label="Pace at 139 bpm on each easy run since Nov 30"><line class="grid" x1="38" x2="320" y1="33.1" y2="33.1"/><text class="axis" x="32" y="37.1" text-anchor="end">5:40</text><line class="grid" x1="38" x2="320" y1="74.7" y2="74.7"/><text class="axis" x="32" y="78.7" text-anchor="end">5:50</text><line class="grid" x1="38" x2="320" y1="114.1" y2="114.1"/><text class="axis" x="32" y="118.1" text-anchor="end">6:00</text><line class="grid" x1="38" x2="320" y1="151.3" y2="151.3"/><text class="axis" x="32" y="155.3" text-anchor="end">6:10</text><text class="axis" x="47.2" y="182" text-anchor="middle">Dec 1</text><text class="axis" x="145.6" y="182" text-anchor="middle">Jan 1</text><text class="axis" x="244.1" y="182" text-anchor="middle">Feb 1</text><circle class="one s-run" cx="279.1" cy="38.7" r="3.5"><title>Feb 12: 5:41 /km</title></circle><circle class="one s-run" cx="288.6" cy="30.2" r="3.5"><title>Feb 15: 5:39 /km</title></circle><circle class="one s-run marked" cx="294.9" cy="147.3" r="3.5"><title>Feb 17: 6:09 /km, hilly: not counted</title></circle><circle class="one s-run" cx="301.3" cy="24.7" r="3.5"><title>Feb 19: 5:38 /km</title></circle></svg></div>
+      <div class="key"><span><span class="dt s-run"></span>One session</span><span><span class="dt marked"></span>Hilly, not counted</span></div>
+      
+      <p class="xsmall muted">Left out: 2 straight after another session, 1 uneven (intervals, stops).</p>
+      <p class="xsmall muted">No weather on record for these, so heat isn’t ruled out.</p>
+      
+    </div>
+    
+    <div class="aerobic-sport">
+      <span class="sport s-bike"><i class="i i-bike"></i>Rides</span>
+      <p class="strong">Rides can’t be compared without a power meter</p>
+      <p class="small muted num">Speed on a bike depends on the wind, the hills and the road as much as on you.</p>
+      
+      
+    </div>
+    
+  </div>
+  <div class="aerobic-drift">
+    <h4>Heart rate drift on long steady sessions</h4>
+    
+    <p class="small muted">None yet. It takes an hour or more of running or riding at one steady effort, with heart rate, and power on the bike.</p>
+    
+  </div>
+  <details class="aerobic-how">
+    <summary class="small">How it’s measured</summary>
+    <div class="small muted stack about">
+      <p>Speed or power for each heartbeat, shown as the pace or watts at your usual easy heart rate. The first 10 minutes, the last 5 and stops are left out. The last 3 weeks are compared with the 3 weeks six weeks earlier.</p>
+      <p>Only steady, easy sessions with good heart rate data count. Hilly runs and sessions in the heat are marked and don’t count. Swims are left out: heart rate is hard to record in water, and the walls break the effort up.</p>
+      <p>A new watch, heart rate strap or power meter can move the figure without any change in you. This only informs: your plan doesn’t change.</p>
+    </div>
+  </details>
+  
+</section>
+  <p class="xsmall muted foot">Your range is the middle of your own last 60 days; a baseline is the average of the last 7. This page shows what your watch recorded. It isn’t medical advice.</p>
+</main>
+</div>
+</section>
+<!-- end aerobic-few -->
 
 <script>
   // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.

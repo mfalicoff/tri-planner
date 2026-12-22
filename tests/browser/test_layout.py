@@ -9,6 +9,7 @@ captures are asked for (``conftest.py``). The Design parity check compares Chrom
 """
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from conftest import MONDAY, PHONE_WIDTH
 from fitfile import fit_file
 from pages import pressable, too_wide
 
-from tri_planner import settings_view
+from tri_planner import aerobic, settings_view
 from tri_planner.settings import DistanceUnit
 from tri_planner.store import Activity
 
@@ -134,6 +135,41 @@ def finished_ride_and_swim(store) -> list[str]:
     return ["/activity/garmin/ride", "/activity/garmin/swim"]
 
 
+def test_is_your_easy_training_working_fits_the_screen(target, own_page, fresh, capture):
+    """The Health page's section with both sports, every reason a session is left out and the drift rows, in miles."""
+    page, store, monday = own_page, fresh.store, date.fromisoformat(MONDAY)
+    store.save_settings(store.settings().model_copy(update={"threshold_hr": 165, "distance_unit": DistanceUnit.MILES}))
+    for n in range(40):
+        sport, day = ("run", "bike")[n % 2], monday - timedelta(days=n * 2)
+        start = datetime.combine(day, time(8), UTC)
+        ride = "indoor_cycling" if sport == "bike" else "running"
+        store.save_activity(Activity("garmin", f"a{n}", sport, ride, "A long and steady one", start, 5400.0, 15000.0))
+        reading = aerobic.Reading(
+            seconds=600 if n % 9 == 0 else 4500,
+            output=2.8 if sport == "run" else 160.0,
+            hr=140.0,
+            per_beat=1.2 - n / 500,
+            variation=0.4 if n % 7 == 0 else 0.03,
+            drift=0.031,
+            hr_known=0.5 if n % 11 == 0 else 1.0,
+            hills=25.0 if n % 17 == 0 else 3.0,
+        )
+        store.save_aerobic_reading("garmin", f"a{n}", aerobic.VERSION, vars(reading))
+    wide = {}
+    for width in WIDTHS if target.phone else (page.viewport_size["width"],):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(fresh.base + "/health")
+        section = page.locator("#aerobic")
+        assert section.get_by_text("per mile faster at the same heart rate").is_visible()
+        section.get_by_text("How it’s measured").click()
+        assert section.get_by_text("your plan doesn’t change").is_visible()
+        if width == WIDTHS[0] or not target.phone:
+            capture(page, "/health aerobic")
+        if problem := too_wide(page, width):
+            wide[f"/health at {width} px"] = problem
+    assert not wide, wide
+
+
 def test_the_race_day_plan_fits_the_screen_and_keeps_its_ticks(target, own_page, fresh, capture):
     """The race-day plan in race week, with every table and list at its widest; a tick is saved as it is made, and on
     paper only the plan is left."""
@@ -188,6 +224,34 @@ def test_a_finished_workouts_stats_fit_the_screen(target, own_page, fresh, captu
             if problem := too_wide(page, width):
                 wide[f"{path} at {width} px"] = problem
     assert not wide, wide
+
+
+def test_a_finished_weeks_review_fits_the_screen(target, own_page, fresh, capture):
+    """The week before the seeded one, all its rides missed but one long activity that nothing planned; Today links to
+    the review until it is opened."""
+    page, store = own_page, fresh.store
+    monday = date.fromisoformat(MONDAY)
+    last = monday - timedelta(days=7)
+    store.save_settings(store.settings().model_copy(update={"plan_start": last}))
+    store.save_schedule(replace(store.schedule(monday), week_start=last))
+    start = datetime.combine(last + timedelta(days=5), time(14), UTC)
+    name = "An afternoon ride through the hills with an unusually long name"
+    store.save_activity(Activity("garmin", "extra", "bike", "cycling", name, start, 5400.0, 40000.0))
+    page.goto(fresh.base + "/today")
+    page.get_by_role("link", name="Read the review").click()
+    review = page.get_by_role("region", name="How week 1 went")
+    assert review.get_by_role("heading", name="Key sessions").is_visible()
+    wide = {}
+    for width in WIDTHS if target.phone else (page.viewport_size["width"],):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(f"{fresh.base}/week/{last}")
+        if width == WIDTHS[0] or not target.phone:
+            capture(page, "/week finished")
+        if problem := too_wide(page, width):
+            wide[f"{width} px"] = problem
+    assert not wide, wide
+    page.goto(fresh.base + "/today")
+    assert page.get_by_role("link", name="Read the review").count() == 0
 
 
 def test_the_charts_say_the_values_under_the_pointer(target, own_page, fresh):

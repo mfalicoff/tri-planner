@@ -52,9 +52,13 @@ MAX_GAP_S = 10
 SWIM_GAP_S = 90
 MOVING_SPEED = load.MOVING_SPEED
 # Heart rate drift and efficiency need this much training; drift also needs a steady effort: its minutes vary by at
-# most this share of their mean (intervals, a stop-and-go ride and hills don't compare half with half).
+# most this share of their mean (intervals, a stop-and-go ride and hills don't compare half with half), and its halves
+# by at most `SAME_EFFORT`. Drift leaves the warm-up and the end out: heart rate is still rising, or already falling.
 LONG_ENOUGH_S = 20 * 60
 STEADY = 0.10
+SAME_EFFORT = 0.05
+WARM_UP_S = 10 * 60
+COOL_DOWN_S = 5 * 60
 # Elevation gain counts a climb once it is this high, so the sensor's noise adds nothing.
 CLIMB_M = 3.0
 PACE_SMOOTHING_S = 15
@@ -228,10 +232,11 @@ def _output(r: Recording, sport: str) -> tuple[float | None, ...] | None:
 
 def efficiency(r: Recording, sport: str) -> float | None:
     """Metres (a run) or watts (a ride: per beat a minute) for each heartbeat, over the seconds that have both."""
-    return _per_beat(r, sport, 0, r.seconds) if r.seconds >= LONG_ENOUGH_S else None
+    return per_beat_between(r, sport, 0, r.seconds) if r.seconds >= LONG_ENOUGH_S else None
 
 
-def _per_beat(r: Recording, sport: str, start: int, end: int) -> float | None:
+def per_beat_between(r: Recording, sport: str, start: int, end: int) -> float | None:
+    """What each heartbeat bought from ``start`` to ``end`` (`efficiency`); None when less than half of it has both."""
     output = _output(r, sport)
     if output is None or r.hr is None:
         return None
@@ -246,21 +251,48 @@ def _per_beat(r: Recording, sport: str, start: int, end: int) -> float | None:
     return out * (60 if sport == "run" else 1) / beats
 
 
-def drift(r: Recording, sport: str) -> float | None:
-    """How much less each heartbeat bought in the second half than in the first, as a share: positive when heart rate
-    drifted up. None for a short workout or an effort that wasn't steady."""
+def middle(r: Recording) -> tuple[int, int]:
+    """The seconds between the warm-up and the cool-down, from and to; nothing between them in a short workout."""
+    return WARM_UP_S, max(r.seconds - COOL_DOWN_S, WARM_UP_S)
+
+
+def variation(r: Recording, sport: str, start: int, end: int) -> float | None:
+    """How much the effort's minutes vary, as a share of their mean (a standard deviation). A run's standing still is
+    left out."""
     output = _output(r, sport)
-    if r.seconds < LONG_ENOUGH_S or output is None:
+    if output is None:
         return None
-    minutes = [_mean(output[i : i + 60]) for i in range(0, r.seconds - 59, 60)]
-    known = _known(minutes)
-    if len(known) < 2 or statistics.mean(known) <= 0:
+    if sport == "run":
+        output = tuple(v if v is not None and v >= MOVING_SPEED else None for v in output[start:end])
+    else:
+        output = output[start:end]
+    minutes = _known([_mean(output[i : i + 60]) for i in range(0, len(output) - 59, 60)])
+    if len(minutes) < 2 or statistics.mean(minutes) <= 0:
         return None
-    if statistics.pstdev(known) / statistics.mean(known) > STEADY:
+    return statistics.pstdev(minutes) / statistics.mean(minutes)
+
+
+def drift(r: Recording, sport: str) -> float | None:
+    """How much less each heartbeat bought in the second half than in the first, between the warm-up and the cool-down,
+    as a share: positive when heart rate drifted up. None for a short workout or an effort that wasn't steady."""
+    start, end = middle(r)
+    varied = variation(r, sport, start, end)
+    if end - start < LONG_ENOUGH_S or varied is None or varied > STEADY:
         return None
-    half = r.seconds // 2
-    first, second = _per_beat(r, sport, 0, half), _per_beat(r, sport, half, r.seconds)
-    return (first - second) / first if first and second else None
+    half = (start + end) // 2
+    first, second = per_beat_between(r, sport, start, half), per_beat_between(r, sport, half, end)
+    before, after = mean_output(r, sport, start, half), mean_output(r, sport, half, end)
+    if not first or second is None or not before or after is None or abs(after / before - 1) > SAME_EFFORT:
+        return None
+    return (first - second) / first
+
+
+def mean_output(r: Recording, sport: str, start: int, end: int) -> float | None:
+    """The average watts, or the average speed while moving, from ``start`` to ``end``."""
+    output = _output(r, sport)
+    return _mean(
+        [v for v in output[start:end] if v is None or sport == "bike" or v >= MOVING_SPEED] if output else None
+    )
 
 
 def climbed(altitude: Sequence[float | None] | None) -> float | None:
@@ -501,7 +533,7 @@ def _tiles(store: Store, a: Activity, r: Recording | None, fit, settings: Settin
                     "Heart rate drift",
                     f"{drifted * 100:.1f}".replace("-", "−"),
                     "%",
-                    f"{words} {what} per beat in the second half",
+                    f"{words} {what} per beat in the second half, warm-up left out",
                 )
             )
     if whole:

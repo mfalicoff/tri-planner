@@ -128,6 +128,18 @@ create table if not exists activity_laps (
 create trigger if not exists activity_laps_gone after delete on activities begin
     delete from activity_laps where source = old.source and source_id = old.source_id;
 end;
+-- What the aerobic efficiency and heart rate drift read from each run's and ride's FIT file (`aerobic.py`): read again
+-- when the reading's version or the file changes, gone with its activity.
+create table if not exists aerobic_readings (
+    source text not null,
+    source_id text not null,
+    version integer not null,
+    json text not null,
+    primary key (source, source_id)
+);
+create trigger if not exists aerobic_readings_gone after delete on activities begin
+    delete from aerobic_readings where source = old.source and source_id = old.source_id;
+end;
 create table if not exists health_days (
     source text not null,
     day text not null,
@@ -814,8 +826,8 @@ class Store:
                 ),
             )
             if fit is not None:  # a new file: read it again for training load
-                self.db.execute("delete from fit_summaries where source = ? and source_id = ?", (a.source, a.source_id))
-                self.db.execute("delete from activity_laps where source = ? and source_id = ?", (a.source, a.source_id))
+                for table in ("fit_summaries", "activity_laps", "aerobic_readings"):
+                    self.db.execute(f"delete from {table} where source = ? and source_id = ?", (a.source, a.source_id))
 
     def activities(self, source: str | None = None, *, every: bool = False) -> list[Activity]:
         """Synced activities in start order, each piece of training once (`matching.distinct`: an overlapping second
@@ -1075,6 +1087,34 @@ class Store:
                 "insert into fit_summaries (source, source_id, json) values (?, ?, ?) "
                 "on conflict(source, source_id) do update set json = excluded.json",
                 [(source, source_id, json.dumps(s)) for (source, source_id), s in summaries.items()],
+            )
+
+    # What aerobic efficiency and drift read from each run and ride, read once in the background (`aerobic_page.py`)
+
+    def aerobic_unread(self, version: int, limit: int = 1) -> list[Activity]:
+        """Runs and rides whose FIT file ``version`` of the reading hasn't read yet, the latest first."""
+        rows = self.db.execute(
+            "select a.source, a.source_id, a.sport, a.type_key, a.name, a.start, a.duration_s, a.distance_m, a.avg_hr, "
+            "a.max_hr, a.avg_power, a.max_power, a.calories, a.utc_offset_min from activities a "
+            "left join aerobic_readings r on r.source = a.source and r.source_id = a.source_id "
+            "where a.fit is not null and a.sport in ('run', 'bike') and (r.version is null or r.version < ?) "
+            "order by a.start desc limit ?",
+            (version, limit),
+        )
+        return [Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows]
+
+    def aerobic_readings(self, version: int) -> dict[tuple[str, str], dict]:
+        """Every kept reading of ``version`` by ``(source, source_id)``; {} for a file that couldn't be read."""
+        rows = self.db.execute("select source, source_id, json from aerobic_readings where version = ?", (version,))
+        return {(source, source_id): json.loads(text) for source, source_id, text in rows}
+
+    def save_aerobic_reading(self, source: str, source_id: str, version: int, reading: dict) -> None:
+        """Keep a reading; nothing for an activity deleted while its file was read."""
+        with self.db:
+            self.db.execute(
+                "insert or replace into aerobic_readings (source, source_id, version, json) "
+                "select source, source_id, ?, ? from activities where source = ? and source_id = ?",
+                (version, json.dumps(reading), source, source_id),
             )
 
     # Daily health: each endpoint fills its own fields of the day

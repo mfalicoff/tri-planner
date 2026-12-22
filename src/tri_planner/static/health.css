@@ -96,3 +96,22 @@
 .gap-note { margin-top: var(--s2); }
 .about { --gap: var(--s2); }
 .btn.more { margin-top: var(--s3); }
+
+/* Is your easy training working (states aerobic and aerobic-few). */
+.aerobic { margin-top: var(--s4); display: grid; gap: var(--s4); }
+.aerobic .card-head { margin-bottom: 0; }
+.aerobic h4 { font-size: var(--text-sm); font-weight: 650; }
+.aerobic-sports { display: grid; gap: var(--s5); }
+@media (min-width: 900px) { .aerobic-sports { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.aerobic-sport { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.aerobic-axis { margin-top: var(--s3); }
+.aerobic .key { margin: 0 0 var(--s1); }
+.chart .avg { fill: none; stroke: var(--c); stroke-width: 2.5; stroke-linejoin: round; }
+.chart .one { fill: color-mix(in srgb, var(--c) 55%, var(--surface)); }
+.chart .one.marked { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.aerobic .key .dt { background: color-mix(in srgb, var(--c) 55%, var(--surface)); }
+.aerobic .key .dt.marked { background: var(--surface); border: 1.5px solid var(--muted); }
+.aerobic .key .ln { border-color: var(--c); }
+.aerobic-drift { border-top: 1px solid var(--line); padding-top: var(--s4); }
+.aerobic-drift .rows a { color: inherit; text-decoration: none; }
+.aerobic-how summary { padding: var(--s3) 0; cursor: pointer; font-weight: 600; }
