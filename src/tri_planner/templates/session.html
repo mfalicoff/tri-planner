@@ -6,7 +6,7 @@
 {% from "_workout_stats.html" import workout_stats %}
 {% set tab = "week" %}
 {% set c = card %}
-{% block styles %}<link rel="stylesheet" href="/static/today.css">{% if stats %}<link rel="stylesheet" href="/static/workout.css">{% endif %}<script src="/static/log.js" defer></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/static/today.css">{% if stats %}<link rel="stylesheet" href="/static/workout.css"><script src="/static/workout.js" defer></script>{% endif %}<script src="/static/log.js" defer></script>{% endblock %}
 {% block title %}{{ c.name }} · Tri Planner{% endblock %}
 
 {% macro workout_card() -%}
