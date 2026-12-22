@@ -118,3 +118,11 @@ def test_thresholds_note():
     assert thresholds_note(Settings(), weeks) == ""
     assert thresholds_note(Settings(ftp_w=245, thresholds_updated=date(2027, 1, 30)), weeks) == "From week 8's tests"
     assert thresholds_note(Settings(ftp_w=245, thresholds_updated=date(2027, 2, 3)), weeks) == "Set Feb 3"
+    # Each named when they don't come from the same place, or when one has no known date.
+    dates = {"ftp_w": date(2027, 1, 26), "run_threshold_s_per_km": date(2027, 1, 29)}
+    mixed = Settings(**ATHLETE, threshold_dates=dates | {"swim_css_s_per_100m": date(2027, 2, 3)})
+    assert thresholds_note(mixed, weeks) == "FTP and run threshold from week 8's tests; CSS set Feb 3"
+    assert thresholds_note(Settings(**ATHLETE, threshold_dates=dates), weeks) == (
+        "FTP and run threshold from week 8's tests"
+    )
+    assert thresholds_note(Settings(**ATHLETE), weeks) == ""

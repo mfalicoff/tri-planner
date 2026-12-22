@@ -686,6 +686,7 @@ SHOWN_ONLY = frozenset(
         "run_threshold_s_per_km",
         "swim_css_s_per_100m",
         "thresholds_updated",
+        "threshold_dates",
         "threshold_history",
         "course",  # the race estimate; like the thresholds, it can move the split toward a leg
         "body_fat_percent",
