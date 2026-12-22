@@ -2,12 +2,18 @@
 tests' own connector reaches. No test looks up a real name or reaches the internet."""
 
 import socket
+import ssl
 import threading
 import time
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from ipaddress import ip_network
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 from tri_planner.calendar_fetch import CalendarError, allowed_networks, fetch, reachable, target
 
@@ -154,3 +160,90 @@ def test_no_error_holds_the_link():
     for e in errors:
         assert secret not in str(e) and "calendar.example" not in str(e)
         assert e.__cause__ is None and e.__suppress_context__ or e.__context__ is None
+
+
+@pytest.fixture(scope="module")
+def certificate(tmp_path_factory):
+    """A certificate for the made-up server, made here, and the contexts of a server with it and a client that
+    trusts it."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "calendar.example")])
+    now = datetime.now(UTC)
+    made = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(days=3650))
+        .not_valid_after(now + timedelta(days=3650))
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName("calendar.example")]), critical=False)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    file = tmp_path_factory.mktemp("tls") / "made-up.pem"
+    pem = serialization.Encoding.PEM
+    file.write_bytes(
+        key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()) + made.public_bytes(pem)
+    )
+    server_side = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_side.load_cert_chain(file)
+    return server_side, ssl.create_default_context(cafile=str(file))
+
+
+@contextmanager
+def https_server(context, part: str):
+    """Answers one connection over TLS and never ends: ``part`` is what it draws out, a byte at a time (the headers or
+    the body), or the handshake, which it never answers. "none" answers at once."""
+    sock = socket.create_server(("127.0.0.1", 0))
+    done = threading.Event()
+
+    def run():
+        try:
+            conn, _ = sock.accept()
+            with conn:
+                if part == "handshake":
+                    done.wait(20)
+                    return
+                with context.wrap_socket(conn, server_side=True) as tls:
+                    tls.recv(65536)
+                    if part == "none":
+                        tls.sendall(ok(b"hello"))
+                        return
+                    tls.sendall(b"HTTP/1.1 200 OK\r\n" + (b"\r\n" if part == "body" else b"X-Slow: "))
+                    until = time.monotonic() + 20
+                    while time.monotonic() < until and not done.wait(0.05):
+                        tls.sendall(b"x")
+        except OSError:
+            pass
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    try:
+        yield sock.getsockname()[1]
+    finally:
+        done.set()
+        sock.close()
+        thread.join(5)
+
+
+HTTPS_LINK = LINK.replace("http:", "https:")
+
+
+def test_an_https_calendar_is_read(certificate):
+    server_side, trusted = certificate
+    with https_server(server_side, "none") as port:
+        assert get(port, HTTPS_LINK, context=trusted) == b"hello"
+    with https_server(server_side, "none") as port, pytest.raises(CalendarError, match="certificate"):
+        get(port, HTTPS_LINK)  # a certificate nobody vouches for
+
+
+@pytest.mark.parametrize("part", ["handshake", "headers", "body"])
+def test_the_time_limit_holds_over_https(certificate, part):
+    server_side, trusted = certificate
+    began = time.perf_counter()
+    with https_server(server_side, part) as port:
+        with pytest.raises(CalendarError, match="too long"):
+            get(port, HTTPS_LINK, context=trusted, seconds=0.6)
+        took = time.perf_counter() - began
+    assert 0.5 < took < 4

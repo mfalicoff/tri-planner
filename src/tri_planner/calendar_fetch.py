@@ -210,13 +210,20 @@ def _get(to: Target, networks, until, most, resolve, connect, context) -> tuple[
                 if i == len(addresses) - 1:
                     raise
         assert sock is not None
-        raw = sock
+        if to.scheme == "https":
+            # The handshake waits until the time limit below is on. Wrapping takes the connection over from the plain
+            # socket, so the limit has to end the wrapped one.
+            sock = (context or ssl.create_default_context()).wrap_socket(
+                sock, server_hostname=to.host, do_handshake_on_connect=False
+            )
+        open_ = sock
 
         def stop() -> None:
-            # A server that sends a byte at a time never trips the socket's own timeout.
+            # A server that sends a byte at a time never trips the socket's own timeout. The connection itself is shut
+            # down (not `SSLSocket.shutdown`, which also drops the TLS state being read), which wakes a waiting read.
             late.set()
             try:
-                raw.shutdown(socket.SHUT_RDWR)
+                socket.socket.shutdown(open_, socket.SHUT_RDWR)
             except OSError:
                 pass
 
@@ -224,8 +231,8 @@ def _get(to: Target, networks, until, most, resolve, connect, context) -> tuple[
         timer.daemon = True
         timer.start()
         sock.settimeout(max(0.1, until - monotonic()))
-        if to.scheme == "https":
-            sock = (context or ssl.create_default_context()).wrap_socket(sock, server_hostname=to.host)
+        if isinstance(sock, ssl.SSLSocket):
+            sock.do_handshake()
         http_ = _Checked(to, sock, max(0.1, until - monotonic()))
         http_.putrequest("GET", to.path, skip_host=True, skip_accept_encoding=True)
         http_.putheader("Host", to.authority)
