@@ -26,6 +26,15 @@
 .time-rows > li { display: grid; grid-template-columns: 1fr auto; gap: 4px var(--s3); align-items: baseline; }
 .time-bar { grid-column: 1 / -1; height: 8px; border-radius: var(--radius-pill); background: var(--surface-2); overflow: hidden; }
 .time-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--c); }
+/* Time in zones by pace or power, or by heart rate: one view shows, the one its radio button picks. */
+.zones-card .seg { align-self: center; }
+.zones-card .seg > label { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 var(--s3); border-radius: 9px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); cursor: pointer; }
+.zones-card .seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.zones-card .seg > label:has(:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.zones-card .seg > label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.zones-card:has(input[value="heart"]:checked) .zone-view:not(.by-heart), .zones-card:has(input:checked:not([value="heart"])) .zone-view.by-heart { display: none; }
+.zone-basis { margin: 0 0 var(--s3); }
+.zone-note { margin: var(--s3) 0 0; }
 .set-rows > li { grid-template-columns: 1fr; padding-top: var(--s3); border-top: 1px solid var(--line); }
 .set-rows > li:first-child { padding-top: 0; border-top: 0; }
 @media (max-width: 899px) { .laps th, .laps td { padding-left: 6px; padding-right: 6px; } }

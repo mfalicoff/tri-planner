@@ -1,7 +1,8 @@
 """Training zones from the athlete's thresholds, and the formatting of paces.
 
 Five zones per sport, as Settings shows them: bike power zones from FTP (Coggan), or heart rate zones from the
-threshold heart rate when there is no FTP; run pace zones from threshold pace (Friel); swim pace zones from CSS. The
+threshold heart rate when there is no FTP; run pace zones from threshold pace (Friel); swim pace zones from CSS. A
+finished run's time in zones can also go by heart rate, in running's own zones (Friel, `heart_rate_bounds`). The
 backing and evidence level of each model is in docs/training-science.md ("Zones and tests"); keep the two in step.
 """
 
@@ -18,6 +19,10 @@ ZONE_NAMES = ("Recovery", "Endurance", "Tempo", "Threshold", "VO2 max")
 POWER_BOUNDS = (0.55, 0.75, 0.90, 1.05)
 # Bike heart rate as a share of threshold heart rate (Coggan: 68, 83, 94 and 105%).
 HEART_RATE_BOUNDS = (0.68, 0.83, 0.94, 1.05)
+# Run heart rate as a share of threshold heart rate, where zones 2, 3 and 4 start (Friel: 85, 90 and 95%). Zone 5
+# starts at the threshold itself, his 5a to 5c folded into it. Only a finished run's time in zones uses them: planned
+# targets by heart rate still use `HEART_RATE_BOUNDS`.
+RUN_HEART_RATE_BOUNDS = (0.85, 0.90, 0.95)
 # Run pace (time per km) as a share of threshold pace (Friel: 129, 114, 106 and 99%).
 RUN_PACE_BOUNDS = (1.29, 1.14, 1.06, 0.99)
 # Swim pace as seconds per 100 m added to CSS.
@@ -93,6 +98,18 @@ def swim_bounds(settings: Settings) -> list[int]:
     return [round(settings.pool.pace_shown(css + o)) for o in SWIM_OFFSETS_S]
 
 
+def heart_rate_bounds(sport: str, threshold_hr: float) -> list[int]:
+    """The four heart rates between a run's or a ride's zones, easiest first; the last ends zone 4."""
+    threshold_hr = round(threshold_hr)
+    if sport == "run":
+        return [*(round(threshold_hr * b) for b in RUN_HEART_RATE_BOUNDS), threshold_hr - 1]
+    return [round(threshold_hr * b) for b in HEART_RATE_BOUNDS]
+
+
+def heart_rate_ranges(sport: str, threshold_hr: float) -> list[str]:
+    return [f"{r} bpm" for r in _ranges(heart_rate_bounds(sport, threshold_hr), 1, str, "under", "over")]
+
+
 def zones(settings: Settings) -> list[Zone] | None:
     """The five zones for each sport with a threshold; None when no threshold is set."""
     columns: dict[str, list[str]] = {}
@@ -100,8 +117,7 @@ def zones(settings: Settings) -> list[Zone] | None:
         watts = [round(settings.ftp_w * b) for b in POWER_BOUNDS]
         columns["bike"] = [f"{r} W" for r in _ranges(watts, 1, str, "under", "over")]
     elif settings.threshold_hr:
-        bpm = [round(settings.threshold_hr * b) for b in HEART_RATE_BOUNDS]
-        columns["bike"] = [f"{r} bpm" for r in _ranges(bpm, 1, str, "under", "over")]
+        columns["bike"] = heart_rate_ranges("bike", settings.threshold_hr)
     if settings.run_threshold_s_per_km:
         threshold = run_pace_shown(settings, settings.run_threshold_s_per_km)
         paces = [round(threshold * b) for b in RUN_PACE_BOUNDS]
