@@ -156,8 +156,8 @@ create table if not exists activity_laps (
 create trigger if not exists activity_laps_gone after delete on activities begin
     delete from activity_laps where source = old.source and source_id = old.source_id;
 end;
--- What the aerobic efficiency and heart rate drift read from each run's and ride's FIT file (`aerobic.py`): read again
--- when the reading's version or the file changes, gone with its activity.
+-- What aerobic efficiency, heart rate drift and the time at each effort read from each swim's, ride's and run's FIT
+-- file (`aerobic.py`): read again when the reading's version or the file changes, gone with its activity.
 create table if not exists aerobic_readings (
     source text not null,
     source_id text not null,
@@ -1216,15 +1216,16 @@ class Store:
                 [(source, source_id, json.dumps(s)) for (source, source_id), s in summaries.items()],
             )
 
-    # What aerobic efficiency and drift read from each run and ride, read once in the background (`aerobic_page.py`)
+    # What aerobic efficiency, drift and the time at each effort read from each file, once in the background
+    # (`aerobic_page.py`)
 
     def aerobic_unread(self, version: int, limit: int = 1) -> list[Activity]:
-        """Runs and rides whose FIT file ``version`` of the reading hasn't read yet, the latest first."""
+        """Swims, rides and runs whose FIT file ``version`` of the reading hasn't read yet, the latest first."""
         rows = self.db.execute(
             "select a.source, a.source_id, a.sport, a.type_key, a.name, a.start, a.duration_s, a.distance_m, a.avg_hr, "
             "a.max_hr, a.avg_power, a.max_power, a.calories, a.utc_offset_min from activities a "
             "left join aerobic_readings r on r.source = a.source and r.source_id = a.source_id "
-            "where a.fit is not null and a.sport in ('run', 'bike') and (r.version is null or r.version < ?) "
+            "where a.fit is not null and a.sport in ('swim', 'bike', 'run') and (r.version is null or r.version < ?) "
             "order by a.start desc limit ?",
             (version, limit),
         )
