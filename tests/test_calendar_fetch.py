@@ -77,9 +77,11 @@ def test_it_connects_to_the_address_it_checked():
 @pytest.mark.parametrize(
     "address",
     ["127.0.0.1", "10.0.0.5", "192.168.1.4", "172.16.3.3", "169.254.169.254", "100.100.100.200", "0.0.0.0", "::1",
-     "fe80::1", "fd00:ec2::254", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "224.0.0.1", "nonsense"],
+     "fe80::1", "fd00:ec2::254", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::",
+     "fec0::1", "::127.0.0.1", "224.0.0.1", "nonsense"],
 )  # fmt: skip
 def test_private_and_special_addresses_are_refused(address):
+    assert reachable("2606:4700::1111") and reachable("64:ff9b::808:808")
     assert not reachable(address)
     with pytest.raises(CalendarError, match="private network"):
         get(1, addresses=(PUBLIC, address))

@@ -31,6 +31,7 @@ REDIRECTS = 5
 MAX_LINK = 4000
 SCHEMES = {"http": "http", "https": "https", "webcal": "https", "webcals": "https"}
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
+_GLOBAL_V6 = ipaddress.ip_network("2000::/3")  # the public IPv6 addresses; old site-local and others aren't in it
 
 log = logging.getLogger(__name__)
 
@@ -115,7 +116,8 @@ def reachable(address: str, networks: tuple[Network, ...] = ()) -> bool:
     for a in found:
         if a.is_link_local or a.is_multicast or a.is_unspecified:
             return False
-        if not a.is_global and not any(a.version == n.version and a in n for n in networks):
+        public = a.is_global and (a.version == 4 or a in _GLOBAL_V6 or a in _NAT64)
+        if not public and not any(a.version == n.version and a in n for n in networks):
             return False
     return True
 

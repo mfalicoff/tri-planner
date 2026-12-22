@@ -6,7 +6,7 @@
   <label>{{ label }} <select name="{{ prefix }}_what">
     <option value="busy"{% if value == "busy" %} selected{% endif %}>Busy: nothing planned then</option>
     {% for a in s.activities %}<option value="same:{{ a.id }}"{% if value == "same:" ~ a.id %} selected{% endif %}>{{ a.name }}, as in Other activities</option>{% endfor %}
-    <option value="activity"{% if value == "activity" %} selected{% endif %}>An other activity…</option>
+    <option value="activity"{% if value == "activity" %} selected{% endif %}>Another activity…</option>
     <option value="ignored"{% if value == "ignored" %} selected{% endif %}>Ignored</option>
   </select></label>
   <div class="meaning-own">
