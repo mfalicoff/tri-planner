@@ -57,20 +57,30 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ matrix.engine }}
 
-      # An apt mirror or a browser download sometimes fails for a moment (apt's exit 100, a 403): three attempts,
-      # with apt's lists refreshed each time and a longer wait between them. A failure after that says it was the
-      # install, not a test.
+      # An apt mirror or a browser download sometimes fails for a moment (apt's exit 100, a 403), or the runner's apt
+      # mirror crawls: 80 kB/s for 221 MB ran a job out of its 20 minutes. So three attempts of at most 4 minutes for
+      # the system packages (it normally takes under one) and 2 for the browser, with a wait between them; after the
+      # first, Ubuntu's own mirror replaces Azure's. What was downloaded is kept. The packages are installed as root,
+      # so the time limit can stop apt too. A failure after that says it was the install, not a test.
       - name: Install ${{ matrix.engine }}
         env:
           ENGINE: ${{ matrix.engine }}
         run: |
+          install_browser() {
+            sudo dpkg --configure -a &&
+              sudo timeout --kill-after=10 240 .venv/bin/playwright install-deps "$ENGINE" &&
+              timeout --kill-after=10 120 uv run playwright install "$ENGINE"
+          }
           for attempt in 1 2 3; do
-            if sudo apt-get update && uv run playwright install --with-deps "$ENGINE"; then
+            if install_browser; then
               exit 0
             fi
+            if [ -f /etc/apt/apt-mirrors.txt ]; then
+              sudo sed -i 's|//azure\.archive\.ubuntu\.com|//archive.ubuntu.com|' /etc/apt/apt-mirrors.txt
+            fi
             if [ "$attempt" -lt 3 ]; then
-              echo "::warning title=Browser install::Installing $ENGINE failed (attempt $attempt of 3); trying again."
-              sleep $((attempt * 30))
+              echo "::warning title=Browser install::Installing $ENGINE failed or took too long (attempt $attempt of 3); trying again."
+              sleep $((attempt * 15))
             fi
           done
           echo "::error title=Browser install failed::Installing $ENGINE failed 3 times, before any test ran. This is not a test failure: re-run the job."
