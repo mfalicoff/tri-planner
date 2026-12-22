@@ -101,6 +101,38 @@
   </div>
 </section>
 {% endfor %}
+{% if pace_answered %}
+<div class="banner banner-info" role="status" style="margin-bottom: var(--s4)">
+  <i class="i i-info" aria-hidden="true"></i>
+  <div class="banner-body"><strong>{{ pace_answered.title }}</strong><span>{{ pace_answered.text }}{% if pace_answered.settings %} <a href="/settings/thresholds">Change it in Settings</a>{% endif %}</span></div>
+</div>
+{% endif %}
+{% for p in paces %}
+{% if p.kind == "suggestion" %}
+<section class="card today-ask" aria-labelledby="pace-{{ p.sport }}">
+  <span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>{{ p.tag }}</span>
+  <h3 id="pace-{{ p.sport }}" aria-level="2">{{ p.question }}</h3>
+  <p class="small">{{ p.reason }}</p>
+  <p class="small">{{ p.effect }}{% if p.goal %} <strong>{{ p.goal }}</strong>{% endif %}</p>
+  {% if p.notes %}<p class="small muted">{{ p.notes }}</p>{% endif %}
+  <form class="acts" method="post" action="/today/pace/{{ p.sport }}">
+    <input type="hidden" name="value" value="{{ p.value }}">
+    <button class="btn btn-primary btn-sm" name="answer" value="use">{{ p.use }}</button>
+    <button class="btn btn-sm" name="answer" value="keep">{{ p.keep }}</button>
+    {% if p.test %}<button class="btn btn-sm" name="answer" value="test">Test it next week</button>{% endif %}
+  </form>
+</section>
+{% else %}
+<div class="banner banner-info" style="margin-bottom: var(--s4)">
+  <i class="i i-info" aria-hidden="true"></i>
+  <div class="banner-body">
+    <strong>{{ p.title }}</strong>
+    <span>{{ p.text }}</span>
+    <div class="banner-actions"><form method="post" action="/today/pace/{{ p.sport }}"><button class="btn btn-sm" name="answer" value="seen">Got it</button></form></div>
+  </div>
+</div>
+{% endif %}
+{% endfor %}
 {% set red = readiness and readiness.level and readiness.level.value == "red" %}
 <div class="today-layout">
   {% if not week %}

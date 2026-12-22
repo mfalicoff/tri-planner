@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from .. import (
     garmin_connect,
     links,
+    pace_check_view,
     send_workouts,
 )
 from .. import today as today_page
@@ -43,6 +44,7 @@ def install(app: FastAPI, site: Site):
             "today.html",
             {
                 "log_error": None,
+                "pace_answered": None,
                 **view,
                 **more,
                 "breaking": {
@@ -69,15 +71,19 @@ def install(app: FastAPI, site: Site):
         background: BackgroundTasks,
         log: str | None = None,
         error: str | None = None,
+        pace: str | None = None,
         opened: str | None = Query(None, alias="break"),
     ):
         """Today. ``log`` opens a session's "Done, but different" form; ``error`` names its field that was refused;
+        ``pace`` is the answer just given to a suggested threshold;
         ``break`` opens the form that starts days off ill or injured, or ends them (`break_view.form`)."""
         if redirect := site.to_setup():
             return redirect
         extend_break(site.store, site.today(), site.now(), later=background.add_task)
         shown = break_view.form(site.store.settings(), site.today(), opened)
-        return render_today(request, {"form": shown} if shown else None, open_log=log, log_error=error)
+        answered = pace_check_view.answered_view(site.store.settings(), pace, site.today())
+        more = {"open_log": log, "log_error": error, "pace_answered": answered}
+        return render_today(request, {"form": shown} if shown else None, **more)
 
     @app.post("/today/sources-hint/dismiss")
     def dismiss_sources_hint():

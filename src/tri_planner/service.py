@@ -15,7 +15,7 @@ import weakref
 from collections import defaultdict
 from collections.abc import Collection
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 
 from . import adaptation, breaks
 from .decisions import Decision, from_dict, skip_words
@@ -707,6 +707,10 @@ SHOWN_ONLY = frozenset(
 # background (`replan_rest`), so a save takes a few seconds whatever the season's length.
 REPLAN_NOW_WEEKS = 2
 _generation = itertools.count(1)
+# What the workouts' targets are worked out from. Changing them re-solves nothing, so the watch is told apart
+# (`TARGETS_CHANGED`, read by `send_workouts`).
+TARGET_FIELDS = ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m", "pool")
+TARGETS_CHANGED = "targets_changed_at"
 
 
 @dataclass
@@ -752,6 +756,8 @@ def after_settings_change(
     state = _replans.setdefault(store, _Replan())
     state.latest = generation = next(_generation)
     settings = store.settings()
+    if old is not None and any(getattr(old, k) != getattr(settings, k) for k in TARGET_FIELDS):
+        store.set_state(TARGETS_CHANGED, (now or datetime.now(UTC)).isoformat())
     weeks = weeks_to_replan(store, old, settings, today)
     # Weeks an earlier save's background re-plan hadn't reached yet, which this one takes over.
     left = [w for w in season(settings) if w.start in state.pending and not is_past(w, today)]
@@ -1076,6 +1082,12 @@ def adapt_after_sync(store: Store, today: date, now: datetime | None = None) -> 
         adapt(store, today, now)
     except Exception:
         log.exception("The rules that adapt the plan failed")
+    try:
+        from .pace_check import gather
+
+        gather(store, store.settings(), today)  # reads the new recordings now rather than on the next visit to Today
+    except Exception:
+        log.exception("Reading the last key sessions failed")
 
 
 def recent_leg_sets(store: Store, today: date) -> dict[date, float]:

@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 
 from . import auth as signin
-from . import health_import, load, macrofactor, readiness
+from . import health_import, load, macrofactor, pace_check, readiness
 from .logs import quiet_logs
 from .service import after_settings_change
 from .store import LockedConnection, Store
@@ -82,6 +82,7 @@ TABLES: dict[str, Table] = {
 SYNCED_STATE = (
     load.HR_ZONES_STATE,
     readiness.THRESHOLDS_STATE,
+    pace_check.LAPS_STATE,
     macrofactor.STATE_KEY,
     f"{health_import.SOURCE}.last_received",
 )

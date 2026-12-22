@@ -150,6 +150,7 @@ class Rule(StrEnum):
     FATIGUE = "fatigue"
     RAMP = "ramp"
     FUELLING = "fuelling"
+    PACES = "paces"  # a threshold test the athlete asked for when a new threshold was suggested (`pace_check.py`)
 
 
 class ChangeKind(StrEnum):
@@ -157,7 +158,9 @@ class ChangeKind(StrEnum):
     RETRY = "retry"  # a missed session goes back into the open days
     HOURS = "hours"  # the week's hours are capped
     POSTPONE = "postpone"  # a threshold test on a low-readiness day goes to a later day of its week
-    TEST = "test"  # a test postponed past the end of last week takes the place of this week's hard session of its sport
+    # A test postponed past the end of last week, or one the athlete asked for, takes the place of this week's hard
+    # session of its sport.
+    TEST = "test"
 
 
 class Change(BaseModel):

@@ -21,8 +21,12 @@ from . import (
     load,
     macrofactor,
     nutrition,
+    pace_check,
+    pace_check_view,
     places,
+    race_forecast,
     readiness,
+    send_workouts,
     session_weather,
     weather,
     workout_stats,
@@ -527,6 +531,22 @@ def body_weight(store: Store, settings: Settings, day: date) -> float | None:
     return nutrition.current_weight(nutrition.weight_trend(health_import.daily(store)), settings, day)
 
 
+def pace_views(store: Store, settings: Settings, weeks: list[Week], today: date, now: datetime | None) -> list[dict]:
+    """The thresholds the last key sessions suggest changing, or why their misses don't count (`pace_check`)."""
+    out = []
+    for found in pace_check.review(store, settings, today):
+        if isinstance(found, pace_check.Explained):
+            out.append(pace_check_view.explained_view(settings, found))
+            continue
+        fits = pace_check.test_week(store, settings, weeks, found.sport, today) is not None
+        watch = send_workouts.connected(store)
+        # The estimate in race day's forecast once there is one, as the Season page shows it.
+        race_day = race_forecast.current(store, settings, today, now or datetime.now(tz=settings.zone()))
+        shown = race_day.on(settings) if race_day else settings
+        out.append(pace_check_view.suggestion_view(shown, found, today, weeks, fits, watch))
+    return out
+
+
 def today_view(store: Store, today: date, now: datetime | None = None, open_log: str | None = None) -> dict:
     """Everything the Today page shows. ``open_log`` is the session whose "Done, but different" form is open."""
     settings = store.settings()
@@ -568,6 +588,7 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         "unplanned": [],
         "trained_off": False,
         "decisions": [],
+        "paces": [],
     }
     if found is None:
         return view
@@ -577,6 +598,7 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
     from .decisions_view import for_days, open_decisions
 
     view["decisions"] = for_days(open_decisions(schedule, today.weekday()), {today.weekday(), today.weekday() + 1})
+    view["paces"] = pace_views(store, settings, weeks, today, now)
     weight = body_weight(store, settings, today)
     actuals = actuals_for(store, schedule, today)
     weekday = today.weekday()
@@ -880,21 +902,12 @@ def _main_sets(store: Store, settings: Settings, c: Card) -> list[SetResult]:
     for sport in dict.fromkeys(s.sport for s in steps):
         its = [s for s in steps if s.sport is sport]
         acts = [a for a in c.result.activities if a.sport == sport.value and not is_multisport(a)]
-        laps = _recorded_laps(store, acts[0]) if len(acts) == 1 else []
+        laps = workout_stats.recorded_laps(store, acts[0]) if len(acts) == 1 else []
         found = intervals.compare(sport, its, laps, settings, effort)
         if found.reason is not Reason.NO_TARGET and len(acts) != 1:
             found = SetResult(sport, reason=Reason.NOT_ONE)
         out.append(found)
     return [r for r in out if r.reason is not Reason.NO_TARGET]
-
-
-def _recorded_laps(store: Store, activity) -> list[workout_stats.Lap]:
-    """The activity's laps from its recording, or as they were kept for training load without one."""
-    data = store.activity_fit(activity.source, activity.source_id)
-    if data and (r := workout_stats.read(data)) is not None:
-        return workout_stats.averaged(r, r.laps)
-    fit = load.fit_summary(store, activity)
-    return [workout_stats.Lap(seconds, metres, False) for seconds, metres in fit.laps] if fit else []
 
 
 @dataclass(frozen=True)
