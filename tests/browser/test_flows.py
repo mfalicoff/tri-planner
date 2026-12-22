@@ -281,15 +281,15 @@ def test_hold_a_session_in_the_phones_calendar_and_put_it_on_another_day(target,
     chip = page.locator(f'.dk[data-day="{day}"]').bounding_box()
     finger("touchMove", chip["x"] + chip["width"] / 2, chip["y"] + chip["height"] / 2)
     page.locator(f'.hour-day[data-day="{day}"]').wait_for()
-    # Up to the time: near the screen's edge the page scrolls by itself, so to the middle, and on from there.
-    for _ in range(60):
-        to = page.evaluate(POINT, [day, minute, box["height"]])
-        inside = min(max(to["y"], 160), 560)
-        finger("touchMove", x, inside)
-        page.wait_for_timeout(30)
-        if inside == to["y"]:
-            break
-        page.evaluate("(by) => scrollBy({ top: by, behavior: 'instant' })", to["y"] - 360)
+    # The time is brought under the finger, which stays in the middle of the screen: near the top or bottom the page
+    # scrolls by itself, and goes on to another quarter hour.
+    middle = 460
+    finger("touchMove", x, middle)
+    to = page.evaluate(POINT, [day, minute, box["height"]])
+    page.evaluate("(by) => scrollBy({ top: by, behavior: 'instant' })", to["y"] - middle)
+    to = page.evaluate(POINT, [day, minute, box["height"]])
+    finger("touchMove", x, to["y"])
+    page.wait_for_timeout(100)
     assert held_at(page) == [day, minute]
     capture(page, "over another day")
     finger("touchEnd")
