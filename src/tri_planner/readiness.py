@@ -9,6 +9,10 @@ has no readiness at all.
 `assess` is a pure function of the health history. `refresh` stores each day's result after a sync, and `stored` and
 `for_day` read it back for the Week page and the Today card. `normal_range`, `seven_day_baseline` and `usual_sleep`
 are the baselines themselves; the Health page (`health.py`) shows them, so the two always agree.
+
+`sleep_warnings` and `plan_note` are what the Today card says beside the level: a very short night, a very low sleep
+score, a usual night that is itself short, and whether the plan was changed. They only inform: the scoring and the
+rules that change the plan (`adaptation.py`) never read them.
 """
 
 from __future__ import annotations
@@ -297,6 +301,79 @@ def _body_battery(value, t: ReadinessThresholds) -> Signal:
     return Signal(SignalName.BODY_BATTERY, value, judged=True, off=value < t.body_battery_low)
 
 
+# Warnings: information for the athlete, never a change to the level or the plan
+
+
+@dataclass(frozen=True)
+class SleepWarning:
+    title: str
+    text: str
+    # About last night, so it bears on today's sessions; a usual night that is short doesn't.
+    last_night: bool = True
+
+
+def sleep_warnings(r: Readiness, sleep_score: int | None, t: ReadinessThresholds | None = None) -> list[SleepWarning]:
+    """What to say about the day's sleep beyond its level. Nothing without last night's data."""
+    t = t or ReadinessThresholds()
+    sleep = next((s for s in r.signals if s.name is SignalName.SLEEP), Signal(SignalName.SLEEP, None))
+    slept, usual = sleep.value or None, sleep.baseline
+    out = []
+    under = usual - slept if slept and usual else 0
+    if slept and (under >= t.very_short_night_minutes * 60 or slept < t.very_short_night_hours * 3600):
+        text = f"You slept {_sleep(slept, minutes_word=True)}"
+        if usual and under >= 60:
+            text += f", {_sleep(under, minutes_word=True)} under your usual {_sleep(usual)}"
+        out.append(SleepWarning("Very short night", f"{text}."))
+    elif sleep_score and sleep_score < t.sleep_score_low:
+        length = f", over {_sleep(slept, minutes_word=True)} of sleep" if slept else ""
+        out.append(SleepWarning("Poor sleep quality", f"Garmin scored last night {sleep_score} out of 100{length}."))
+    if slept and usual and usual < t.usual_sleep_low_hours * 3600:
+        text = (
+            f"Your usual night is {_sleep(usual, minutes_word=True)}; adults are advised to get 7 hours or more. "
+            "Readiness compares you with your own usual, so it doesn't count this, and the plan doesn't change for it."
+        )
+        out.append(SleepWarning("You usually sleep too little", text, last_night=False))
+    return out
+
+
+@dataclass(frozen=True)
+class HardSession:
+    """A hard session still ahead today, for `plan_note`."""
+
+    name: str
+    test: bool = False
+
+
+def plan_note(level: Level, bad_night: bool, eased: bool, hard: Sequence[HardSession]) -> str | None:
+    """Whether readiness changed today's plan, and what the athlete could do. For a yellow day or a bad night.
+
+    ``eased`` is whether the low readiness rule changed today (and wasn't undone); ``hard`` what is still hard.
+    """
+    if not bad_night and (level is not Level.YELLOW or eased):
+        return None
+    parts = [
+        "Low readiness already changed today's plan." if eased else "Your plan has not been changed.",
+    ]
+    if hard:
+        names = ", ".join(_lower(h.name) for h in hard)
+        parts.append(
+            f"Today's hard session is still on: {names}."
+            if len(hard) == 1
+            else f"Today's hard sessions are still on: {names}."
+        )
+        if bad_night and any(h.test for h in hard):
+            parts.append("A test done tired reads low, so moving it to another day is sensible. It's your call.")
+        elif bad_night:
+            parts.append(
+                "After a night like this, doing it easy or moving it to another day is sensible. It's your call."
+            )
+        else:
+            parts.append("Easing it is your call.")
+    elif bad_night:
+        parts.append("Keep today easy, and stop early if you feel worse than usual.")
+    return " ".join(parts)
+
+
 # Storage
 
 
@@ -332,6 +409,11 @@ def stored(store: Store, first: date, last: date) -> dict[date, Readiness]:
 def for_day(store: Store, day: date) -> Readiness | None:
     """The day's readiness for the Today card: its level, title, reason and signals."""
     return stored(store, day, day).get(day)
+
+
+def sleep_score(store: Store, day: date) -> int | None:
+    """The night's Garmin sleep score (0-100), from the first source that sent one."""
+    return next((h.sleep_score for h in store.health() if h.day == day and h.sleep_score is not None), None)
 
 
 # Wording

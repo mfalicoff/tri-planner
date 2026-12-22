@@ -10,7 +10,7 @@ from tri_planner import garmin, readiness, weather
 from tri_planner.app import create_app
 from tri_planner.plan import Sport, monday_of, week_for
 from tri_planner.scheduler import times_of
-from tri_planner.service import after_settings_change, week_schedule
+from tri_planner.service import adapt, after_settings_change, week_schedule
 from tri_planner.settings import (
     Facility,
     Location,
@@ -464,3 +464,35 @@ def test_todays_fuel_box_says_sodium_only_for_a_session_over_2_hours(tmp_path):
     for day in fuelled:
         html = page(day)
         assert "Fuel during:" in html and "mg of sodium" not in html
+
+
+def test_a_bad_night_warns_and_says_the_plan_is_unchanged(tmp_path):
+    with client_on(tmp_path, date(2027, 1, 6)) as c:
+        store = c.app.state.store
+        day = date(2027, 1, 6)
+        while not any(p.session.endurance and p.session.hard for p in todays(store, day)[1]):
+            day += timedelta(days=1)
+    with client_on(tmp_path, day) as c:
+        store = c.app.state.store
+        for i in range(1, 29):
+            hrv = (58.0, 66.0)[i % 2]
+            store.save_health(HealthDay("garmin", day - timedelta(days=i), hrv, 27000, 80, 50, 80, 20))
+        store.save_health(HealthDay("garmin", day, 62.0, 27000, 80, 50, 80, 20))
+        readiness.refresh(store, day - timedelta(days=7), day)
+        before = [(p.session.name, p.start) for p in todays(store, day)[1]]
+        html = c.get("/today").text
+        assert "ready-warning" not in html and "ready-plan" not in html  # a normal night
+
+        store.save_health(HealthDay("garmin", day, sleep_seconds=3 * 3600, sleep_score=30))
+        readiness.refresh(store, day, day)
+        html = c.get("/today").text
+        assert "<strong>Very short night.</strong> You slept 3 h 00 min, 4 h 30 min under your usual 7 h 30." in html
+        assert "Your plan has not been changed." in html and "is sensible. It&#39;s your call." in html
+        assert [(p.session.name, p.start) for p in todays(store, day)[1]] == before
+
+        # Red, and the rule made the session easy: the card doesn't say the plan is unchanged.
+        store.save_health(HealthDay("garmin", day, resting_hr=65))
+        readiness.refresh(store, day, day)
+        adapt(store, day)
+        html = c.get("/today").text
+        assert "Low readiness already changed today&#39;s plan." in html and "has not been changed" not in html

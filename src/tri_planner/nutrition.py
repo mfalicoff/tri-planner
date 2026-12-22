@@ -682,15 +682,18 @@ def under_fuelled(store: Store, today: date) -> LowIntake | None:
     rows = health_import.daily(store)
     if not rows or stale_since(rows, today) is not None:
         return None
+    low = low_intake(_week_energy(store, settings, rows, weight_trend(rows), today), today - timedelta(days=1))
+    return low if len(low.low) >= settings.adaptation.low_days else None
+
+
+def _week_energy(
+    store: Store, settings: Settings, rows: Iterable[NutritionDay], trend: Mapping[date, float], today: date
+) -> dict[date, EnergyDay]:
+    """Intake and expenditure on the days logged of the 7 up to yesterday."""
     last = today - timedelta(days=1)
     first = last - timedelta(days=6)
-    trend = weight_trend(rows)
-    window = [r for r in rows if first <= r.day <= last]
-    energy = energy_days(
-        window, training_kcal_by_day(store.activities_done(first, today, settings.zone()), settings), trend, settings
-    )
-    low = low_intake(energy, last)
-    return low if len(low.low) >= settings.adaptation.low_days else None
+    training = training_kcal_by_day(store.activities_done(first, today, settings.zone()), settings)
+    return energy_days([r for r in rows if first <= r.day <= last], training, trend, settings)
 
 
 def energy_availability(
@@ -704,6 +707,33 @@ def energy_availability(
         return None
     lean = weight_kg * (1 - settings.body_fat_percent / 100)
     return sum(e.intake - e.training for e in week) / len(week) / lean
+
+
+def fuelling_warning(store: Store, today: date) -> str | None:
+    """Today's one line when the Nutrition page's warnings are active: intake well under what was burned, weight
+    falling fast, low energy availability. None when none is, or when their data is missing or old: intake nobody
+    logged for days (`stale_since`), a weight not measured in the last week, or fewer days logged than the
+    under-fuelling check needs."""
+    settings = store.settings()
+    health_import.ensure_tables(store)
+    rows = health_import.daily(store)
+    if not rows:
+        return None
+    rules, last = settings.adaptation, today - timedelta(days=1)
+    trend = weight_trend(rows)
+    found = []
+    if (low := under_fuelled(store, today)) is not None:
+        found.append(f"You ate well under what you burned on {low.share()}.")
+    if any(last - timedelta(days=TREND_DAYS) < d <= last for d in trend) and fast_loss(
+        trend, last, rules.fast_loss_percent / 100, rules.fast_loss_weeks
+    ):
+        found.append(f"Your weight dropped {_weight_rule(rules)}.")
+    if stale_since(rows, today) is None:
+        energy = _week_energy(store, settings, rows, trend, today)
+        ea = energy_availability(energy, current_weight(trend, settings, today), settings, last)
+        if ea is not None and len(energy) >= rules.low_days and ea < LOW_ENERGY_AVAILABILITY:
+            found.append(f"Energy availability is low, at about {ea:.0f} kcal per kg of fat-free mass a day.")
+    return " ".join(found) or None
 
 
 # --- The page --------------------------------------------------------------------------------------------------

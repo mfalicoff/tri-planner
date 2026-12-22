@@ -25,6 +25,9 @@
 .ready-red { margin-bottom: var(--s4); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
 .signal-off-yellow { color: var(--warn); }
 .signal-off-red { color: var(--bad); }
+.ready-warning { display: flex; gap: var(--s2); align-items: flex-start; margin-top: var(--s3); font-size: var(--text-sm); --icon: 16px; }
+.ready-warning .i { margin-top: 2px; color: var(--warn); }
+.ready-plan { margin-top: var(--s3); }
 
 /* Session details */
 .hero { display: flex; gap: var(--s3); align-items: flex-start; margin-bottom: var(--s4); }

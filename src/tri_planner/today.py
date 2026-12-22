@@ -15,7 +15,7 @@ from . import commute_view, garmin, health_import, links, load, macrofactor, nut
 from .load import placement_tss
 from .matching import LOG_SOURCE, STEP_DONE, Result, Status, is_multisport, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
-from .planner import ChangeKind, fixed_week, week_windows
+from .planner import ChangeKind, Rule, fixed_week, week_windows
 from .races import race_pace
 from .scheduler import (
     COMMUTE,
@@ -522,6 +522,12 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         "rest": False,
         "missed": [],
         "readiness": (ready := readiness.for_day(store, today)),
+        # Information only (`readiness.sleep_warnings`, `plan_note`, `nutrition.fuelling_warning`): no plan changes.
+        "sleep_warnings": (
+            readiness.sleep_warnings(ready, readiness.sleep_score(store, today), settings.readiness) if ready else []
+        ),
+        "plan_note": None,
+        "fuelling_warning": nutrition.fuelling_warning(store, today),
         "fuel": None,
         "fuel_note": "",
         "tomorrow": [],
@@ -588,6 +594,19 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
     if level is readiness.Level.RED:
         for c in (c for s in slots for c in s.cards if c.placement.session.sport is Sport.STRENGTH):
             c.workout = replace(c.workout, summary=RED_DAY_STRENGTH)
+    todays = [c for s in slots for c in s.cards if c.part is None or c.part.n == 1]
+    if ready is not None and any(c.result.status is None for c in todays):
+        eased = any(
+            c.rule is Rule.READINESS and c.kind in (ChangeKind.EASIER, ChangeKind.POSTPONE) and c.weekday == weekday
+            for c in store.edits(week.start).active()
+        )
+        hard = [
+            readiness.HardSession(c.name, bool(c.placement.session.test))
+            for c in todays
+            if c.result.status is None and c.placement.session.endurance and c.placement.session.hard
+        ]
+        bad_night = any(w.last_night for w in view["sleep_warnings"])
+        view["plan_note"] = readiness.plan_note(ready.level, bad_night, eased, hard)
     now_minute = minute_now(settings, today, now, athlete_zone(store, now) if now else None)
     if (ahead := _first_ahead([c for s in slots for c in s.cards], now_minute)) is not None:
         ahead.is_next = True

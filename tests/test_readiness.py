@@ -1,6 +1,7 @@
 """Daily readiness from HRV, sleep, resting heart rate and body battery. All data here is synthetic."""
 
 import re
+from dataclasses import replace
 from datetime import UTC, date, timedelta
 
 import pytest
@@ -199,3 +200,65 @@ def test_the_week_shows_a_readiness_dot_under_past_days_and_today(tmp_path):
 def test_the_week_has_no_dots_without_health_data(tmp_path):
     with week_client(tmp_path, date(2027, 2, 17), []) as c:
         assert "readiness-row" not in c.get("/week/2027-02-15").text
+
+
+# Warnings: they inform, and change neither the level nor the plan
+
+
+def warned(score: int | None = 80, usual: int = SLEEP, t: ReadinessThresholds | None = None, **last_night):
+    rows = [replace(h, sleep_seconds=usual) if h.day < DAY else h for h in month(**last_night)]
+    return readiness.sleep_warnings(assess(DAY, rows), score, t)
+
+
+def test_a_very_short_night_warns_and_leaves_the_level_alone():
+    (w,) = warned(sleep_seconds=3 * 3600 + 600)
+    assert w.last_night and w.title == "Very short night"
+    assert w.text == "You slept 3 h 10 min, 4 h 20 min under your usual 7 h 30."
+    assert assess(DAY, month(sleep_seconds=3 * 3600 + 600)).level is Level.YELLOW
+    assert len(warned(sleep_seconds=SLEEP - 120 * 60)) == 1
+    assert warned(sleep_seconds=SLEEP - 119 * 60) == []
+    assert warned(sleep_seconds=SLEEP - 120 * 60, t=ReadinessThresholds(very_short_night_minutes=180)) == []
+
+
+def test_a_night_under_the_floor_warns_whatever_the_usual():
+    short = warned(usual=5 * 3600, sleep_seconds=3 * 3600 + 1800)
+    assert short[0].text == "You slept 3 h 30 min, 1 h 30 min under your usual 5 h 00."
+    # No usual yet: the length alone.
+    new = readiness.sleep_warnings(assess(DAY, month(days=3, sleep_seconds=3 * 3600)), None)
+    assert [w.text for w in new] == ["You slept 3 h 00 min."]
+
+
+def test_a_very_low_sleep_score_warns_at_a_normal_length():
+    (w,) = warned(score=42)
+    assert w.last_night and w.text == "Garmin scored last night 42 out of 100, over 7 h 30 min of sleep."
+    assert warned(score=50) == []
+    # A very short night says it already.
+    assert [w.title for w in warned(score=20, sleep_seconds=3 * 3600)] == ["Very short night"]
+
+
+def test_a_usual_night_that_is_short_warns():
+    (w,) = warned(usual=5 * 3600, sleep_seconds=5 * 3600)
+    assert not w.last_night and w.text.startswith("Your usual night is 5 h 00 min; adults are advised")
+    assert assess(DAY, month()).level is Level.GREEN
+    assert warned(usual=6 * 3600, sleep_seconds=6 * 3600) == []
+
+
+def test_missing_sleep_never_warns():
+    assert warned(score=None, sleep_seconds=None) == []
+    assert warned(score=None, usual=5 * 3600, sleep_seconds=None) == []
+    assert warned(score=0, sleep_seconds=0) == []
+    assert readiness.sleep_warnings(assess(DAY, []), None) == []
+
+
+def test_the_plan_note_says_whether_the_plan_changed():
+    note, hard = readiness.plan_note, readiness.HardSession("Tempo run")
+    assert note(Level.GREEN, False, False, [hard]) is None
+    assert note(Level.YELLOW, False, True, []) is None  # the session's card says what changed
+    assert note(Level.YELLOW, False, False, []) == "Your plan has not been changed."
+    assert note(Level.YELLOW, False, False, [hard]) == (
+        "Your plan has not been changed. Today's hard session is still on: tempo run. Easing it is your call."
+    )
+    bad = note(Level.YELLOW, True, False, [hard])
+    assert bad.startswith("Your plan has not been changed. ") and "doing it easy or moving it" in bad
+    assert "test done tired" in note(Level.YELLOW, True, False, [readiness.HardSession("Run test", test=True)])
+    assert note(Level.RED, True, True, []).startswith("Low readiness already changed today's plan.")
