@@ -390,7 +390,8 @@ def test_settings_offer_the_synced_test_results_and_use_them(tmp_path):
         r = client.post("/settings/thresholds/tests", follow_redirects=False)
         assert r.status_code == 303
         s = store.settings()
-        assert s.ftp_w == 256 and s.thresholds_updated == today
+        assert s.ftp_w == 256 and s.threshold_dates["ftp_w"] == today
+        assert s.threshold_dates["swim_css_s_per_100m"] == date(2026, 12, 18)
         assert [(r.day, r.ftp_w) for r in s.threshold_history] == [(date(2026, 12, 18), 245), (today, 256)]
         # Used: no longer offered.
         assert "Use these" not in client.get("/settings/thresholds").text

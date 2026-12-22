@@ -12,8 +12,8 @@
   <div class="banner banner-info sub" role="status"><i class="i i-info" aria-hidden="true"></i>
     <div class="banner-body">
       <span><strong>Week {{ test_results.week }}'s tests</strong>, read from your synced activities: {{ test_results.words }}.</span>
-      <span class="small muted">Use them, or type what you'd rather keep above and save.</span>
-      <div class="banner-actions"><button class="btn btn-sm btn-primary" formaction="/settings/thresholds/tests" formnovalidate>Use these</button></div>
+      <span class="small muted">Use them, keep yours, or type others above and save.</span>
+      <div class="banner-actions"><button class="btn btn-sm btn-primary" formaction="/settings/thresholds/tests" formnovalidate>Use these</button><button class="btn btn-sm" formaction="/settings/thresholds/tests/keep" formnovalidate>Keep mine</button></div>
     </div>
   </div>
   {% endif %}

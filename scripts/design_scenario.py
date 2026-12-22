@@ -1368,8 +1368,10 @@ def _threshold_swims(store: Store, swims: dict[date, int]) -> None:
     watch. The thresholds then date from week 8's tests: nothing tested the CSS since."""
     from tri_planner.workouts import Part, for_session
 
-    s = store.settings()
-    store.save_settings(s.model_copy(update={"thresholds_updated": date(2027, 1, 24)}))
+    s, tests = store.settings(), date(2027, 1, 24)
+    store.save_settings(
+        s.model_copy(update={"thresholds_updated": tests, "threshold_dates": {}, "threshold_history": []})
+    )
     slow_edge = s.swim_css_s_per_100m + 3
     for monday in (date(2027, 2, 1), date(2027, 2, 8), date(2027, 2, 15)):
         schedule = store.schedule(monday)
@@ -1832,6 +1834,8 @@ COURSE = RaceCourse(
 
 NO_THRESHOLDS = {
     "thresholds_updated": None,
+    "threshold_dates": {},
+    "threshold_history": [],
     "ftp_w": None,
     "run_threshold_s_per_km": None,
     "swim_css_s_per_100m": None,
