@@ -222,6 +222,11 @@ class FixedEvent:
         )
 
 
+# The working leg sets done in a day (imported, `macrofactor.leg_sets_done`) that count as leg strength
+# (docs/training-science.md): fewer don't tire the legs.
+LEG_SETS = 3
+
+
 @dataclass(frozen=True)
 class DayBefore:
     """The last day of the previous week, for the rules that cross into Monday."""
@@ -235,6 +240,8 @@ class DayBefore:
     hard_activity: bool = False
     # Leg strength or a leg-loading activity: no long session on Monday.
     legs: bool = False
+    # Sunday's imported leg sets when they tired the legs (`LEG_SETS` or more), else 0.
+    leg_sets: float = 0
     # A long session: a threshold test on Monday costs a penalty.
     long: bool = False
     # An activity or blocked time that ran past Sunday midnight: nothing on Monday starts before this minute
@@ -554,6 +561,8 @@ class ScheduleRequest:
     red_days: set[int] = field(default_factory=set)
     # The last day of the previous week, so rules hold across the boundary.
     before: DayBefore | None = None
+    # The working leg sets done on each day (imported) that tired the legs, `LEG_SETS` or more, planned or not.
+    leg_sets: dict[int, float] = field(default_factory=dict)
     # Minutes between two things in a day.
     changeover: int = 10
     # The athlete's commute (`Settings.commute` when not given; set `no_commute` to plan without one).
@@ -2082,7 +2091,9 @@ def _tired_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
     run test. Leg strength earlier the same day or the day before costs the same, once a day; so does a leg-loading
     other activity before a long session (earlier the same day, the day before, or last Sunday), and leg strength
     before an activity that is the long session (a club ride). A leg-loading activity before a test is
-    `test_not_fresh`. Sessions already done don't bind each other; a kept one pays it, and it asks (Your call)."""
+    `test_not_fresh`. Leg sets done and imported (`ScheduleRequest.leg_sets`) count like leg strength, planned or
+    not, on the day of a session still to do or the day before it. Sessions already done don't bind each other; a
+    kept one pays it, and it asks (Your call)."""
     done = set(req.locked)
     before = req.before or DayBefore()
     for day in range(7):
@@ -2095,11 +2106,14 @@ def _tired_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
         lifts_before = [i for i in by_day.get(day - 1, []) if leg_lift(options[i].session)] if day else []
         loads = [f for f in fixed_by_day[day] if f.legs]
         loaded_before = (day > 0 and any(f.legs for f in fixed_by_day[day - 1])) or (day == 0 and before.legs)
+        leg_sets_done = day in req.leg_sets or day - 1 in req.leg_sets
         # Once a day, whatever tired them (the solve leaves it 0 when nothing does).
         tired = model.new_bool_var(f"tiredlegs{day}")
         objective.append(settings.penalties.tired_legs * tired)
         for j in targets:
             oj = options[j]
+            if leg_sets_done and oj.session.id not in done:
+                model.add(tired >= x[j])
             for i in lifts_before:
                 if not (oj.session.id in done and options[i].session.id in done):
                     model.add(tired >= x[i] + x[j] - 1)
@@ -2191,6 +2205,8 @@ def _activity_reason(
         if _loads_legs(f) and f.day == day - 1:
             return f"{f.label} is the day before"
     before = before or DayBefore()
+    if day == 0 and before.leg_sets:
+        return f"{before.leg_sets:g} leg sets last Sunday tired the legs"
     if day == 0 and (before.legs or before.hard_activity or before.long):
         return "last Sunday tired the legs"
     return None
