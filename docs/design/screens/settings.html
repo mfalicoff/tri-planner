@@ -1341,6 +1341,10 @@
       <label class="switch-row"><span>Easy and long runs can be outdoors after dark</span><input class="switch" type="checkbox" role="switch" name="easy_runs_after_dark" checked=""></label>
       <span class="hint">Wear lights. Tempo, intervals, race pace, tests and strides stay in daylight or indoors either way. Sunrise and sunset come from your place.</span></div>
     
+    <div class="field"><span class="label">Routes</span><input type="hidden" name="route_streets_shown" value="1">
+      <label class="switch-row"><span>Streets behind a finished workout's route</span><input class="switch" type="checkbox" role="switch" name="route_streets"></label>
+      <span class="hint">Off: the app draws the route itself and asks no one. On: your browser loads the streets from tile.openstreetmap.org, which then sees roughly where you train, your IP address and this site's address.</span></div>
+    
     <fieldset class="field"><legend class="label">Distance</legend><div class="seg"><label><input type="radio" name="distance_unit" value="km" checked="">km</label><label><input type="radio" name="distance_unit" value="mi">miles</label></div></fieldset>
     
     <fieldset class="field"><legend class="label">Temperature</legend><div class="seg"><label><input type="radio" name="temperature_unit" value="c" checked="">°C</label><label><input type="radio" name="temperature_unit" value="f">°F</label></div></fieldset>

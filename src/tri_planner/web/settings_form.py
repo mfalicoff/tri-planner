@@ -152,6 +152,8 @@ def location_from_form(current: Settings, form, geocode: Geocoder) -> dict:
     update["timezone"] = timezone
     if "easy_runs_after_dark_shown" in form:
         update["easy_runs_after_dark"] = "easy_runs_after_dark" in form
+    if "route_streets_shown" in form:
+        update["route_streets"] = "route_streets" in form
     for name, kind in (
         ("distance_unit", DistanceUnit),
         ("temperature_unit", TemperatureUnit),
@@ -369,6 +371,7 @@ SETTING_SECTIONS = {
         "location",
         "timezone",
         "easy_runs_after_dark",
+        "route_streets",
         "distance_unit",
         "temperature_unit",
         "week_start",
