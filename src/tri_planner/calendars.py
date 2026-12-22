@@ -297,7 +297,8 @@ def instead(
     """Whether an other activity entered by hand is left out because it is in a calendar: the calendar's event at the
     same time, or, for an activity a calendar says when it is, any event of it that week. A hidden event still says
     the calendar has it: hiding a game doesn't bring back the one entered by hand. On a day that is over (before
-    ``over``) only that day's own events count, so what is behind the athlete stays as it was."""
+    ``over``) that already had the activity, only that day's own events count, so what is behind the athlete stays as
+    it was."""
     for i in [*items, *hidden]:
         if not i.activity:
             continue

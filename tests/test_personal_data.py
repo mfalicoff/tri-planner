@@ -15,7 +15,17 @@ from test_garmin import KEY, SERVER_SECRET, FakeGarmin, activity
 from test_health_import import metric, payload, post
 from test_macrofactor import workbook
 
-from tri_planner import garmin, garmin_connect, health_import, links, macrofactor, personal_data, send_workouts, weather
+from tri_planner import (
+    aerobic_page,
+    garmin,
+    garmin_connect,
+    health_import,
+    links,
+    macrofactor,
+    personal_data,
+    send_workouts,
+    weather,
+)
 from tri_planner.app import create_app
 from tri_planner.logs import NoExceptionMessages, PathOnly
 from tri_planner.secret_box import SecretBox
@@ -143,7 +153,7 @@ def fill(c: TestClient) -> dict:
     assert r.status_code == 200 and "Calendar added." in r.text
     event_key = store.edits(MONDAY).calendar[0].key
     assert "1 hidden event" in c.post(f"/week/{MONDAY.isoformat()}/calendar/{event_key}/hide").text
-    for job in (garmin.JOB, weather.FORECAST_JOB, weather.REPLAN_JOB, send_workouts.JOB):
+    for job in (garmin.JOB, weather.FORECAST_JOB, weather.REPLAN_JOB, send_workouts.JOB, aerobic_page.READ_JOB):
         assert c.post(f"/api/jobs/{job}/run").json()["result"] == "ok", job
     r = c.post(f"/week/{MONDAY.isoformat()}/blocked/add", data={"weekday": "1", "start": "17:00", "end": "19:00"})
     assert r.status_code == 200

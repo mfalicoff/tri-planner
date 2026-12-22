@@ -198,3 +198,39 @@ def test_without_a_calendar_the_job_is_off(client):
     jobs = client.get("/api/jobs").json()
     assert "Dinner" not in json.dumps(jobs)
     assert "Your calendars" not in client.get(WEEK).text
+
+
+@pytest.mark.parametrize("where", ["/today", WEEK])
+def test_a_hard_event_while_easing_back_in_is_named_with_hide_and_undo(client, source, where):
+    """Named like any other activity that isn't easy, with Hide in place of Skip; a hidden one never is."""
+    source.events = [
+        event("t", D(2027, 4, 28, 19), D(2027, 4, 28, 21), "HOCKEY v Rovers", "RRULE:FREQ=WEEKLY;COUNT=4"),
+        event("b", D(2027, 4, 28, 12), D(2027, 4, 28, 13), "Dentist"),
+        event("k", D(2027, 4, 29, 19), D(2027, 4, 29, 20), "Hockey skills"),
+    ]
+    add(client, cal_what="activity", cal_intensity="hard")
+    store = client.app.state.store
+    games = lambda: [f.label for f in store.schedule(MONDAY).fixed]  # noqa: E731
+    back = "today" if where == "/today" else MONDAY.isoformat()
+    client.post("/break/start", data={"kind": "ill", "day": "2027-04-26", "back": back})
+    assert "HOCKEY v Rovers" not in games() and "off while you&#39;re out" in client.get(WEEK).text
+    source.now = NOW + timedelta(days=2)
+    client.post("/break/end", data={"day": "2027-04-28", "back": back})
+
+    page = html.unescape(client.get(where).text)
+    assert "HOCKEY v Rovers tonight is hard, and you're still easing back in. Hide it, or play it easy." in page
+    assert "Hide HOCKEY v Rovers on Wednesday" in page and 'action="/break/skip-activity"' not in page
+    forms = re.findall(r'action="/break/hide-event">(.*?)</form>', page, re.S)
+    found = next(f for f in forms if "HOCKEY v Rovers" in f)
+    data = dict(re.findall(r'name="(\w+)" value="([^"]*)"', found))
+    r = client.post("/break/hide-event", data=data)
+    assert r.status_code == 200 and r.url.path == where
+    assert "HOCKEY v Rovers tonight" not in r.text and "Hockey skills tomorrow is hard" in r.text
+    assert "HOCKEY v Rovers" not in games() and "Hockey skills" in games()
+    # That day's only, and once.
+    assert [h.series for h in store.calendar_hides()] == [False]
+    assert client.post("/break/hide-event", data=data).status_code == 400
+    assert client.post("/break/hide-event", data={"back": back}).status_code == 400
+    assert "You hid HOCKEY v Rovers" in client.get(WEEK).text
+    client.post(f"{WEEK}/calendar/{data['event']}/show")
+    assert "HOCKEY v Rovers" in games() and "HOCKEY v Rovers tonight" in client.get(where).text

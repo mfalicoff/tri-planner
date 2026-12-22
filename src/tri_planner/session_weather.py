@@ -83,7 +83,7 @@ def remember(store: Store, forecast: Forecast) -> None:
 # Which activities were outdoors
 
 
-def _type_says(activity: Activity) -> bool | None:
+def type_says(activity: Activity) -> bool | None:
     """Whether the activity's own type says it was outdoors; None when it doesn't say."""
     key = activity.type_key.lower().replace(" ", "_")
     if any(w in key for w in INDOOR_WORDS):
@@ -120,7 +120,7 @@ class _Outdoors:
         self.store = store
         self.settings = settings
         self.today = now.astimezone(settings.zone()).date()
-        self.indoor = [a for a in activities if _type_says(a) is False]
+        self.indoor = [a for a in activities if type_says(a) is False]
         self.weeks: dict = {}
 
     def _week(self, monday) -> tuple[list[Placement], WeekActuals | None]:
@@ -142,7 +142,7 @@ class _Outdoors:
         return None
 
     def __call__(self, activity: Activity) -> bool:
-        said = _type_says(activity)
+        said = type_says(activity)
         if activity.sport not in SPORTS or said is False or self.away(activity):
             return False
         # A second recording of an indoor one (the head unit's of a virtual ride).

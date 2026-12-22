@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date, timedelta
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from pydantic import ValidationError
 
@@ -36,6 +36,7 @@ from ..service import (
     actuals_for,
     after_week_edit,
     choose,
+    extend_break,
     rearrange,
     reset_week,
     skip_session,
@@ -66,11 +67,12 @@ def install(app: FastAPI, site: Site) -> None:
         return to_week(current)
 
     @app.get("/week/{monday}", response_class=HTMLResponse)
-    def week_page(request: Request, monday: date):
+    def week_page(request: Request, monday: date, background: BackgroundTasks):
         if redirect := site.to_setup():
             return redirect
         if monday.weekday() != 0:
             return to_week(monday_of(monday))
+        extend_break(site.store, site.today(), site.now(), later=background.add_task)
         response = render_week(site, request, monday, request.query_params)
         if (view := request.query_params.get("view")) in ("list", "calendar"):
             response.set_cookie(WEEK_VIEW, view, max_age=365 * 24 * 3600, path="/week", samesite="lax", httponly=True)

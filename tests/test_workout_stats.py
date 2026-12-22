@@ -74,14 +74,17 @@ def recording(**columns) -> workout_stats.Recording:
 
 
 def test_drift_is_what_each_heartbeat_lost_in_the_second_half():
-    n = 3600
-    r = recording(speed=[3.0] * n, hr=[140.0] * (n // 2) + [147.0] * (n // 2))
+    # Ten minutes of warm-up and the last five are left out: heart rate still rising, or already falling.
+    r = recording(speed=[3.0] * 3900, hr=[110.0] * 600 + [140.0] * 1500 + [147.0] * 1500 + [120.0] * 300)
     assert workout_stats.drift(r, "run") == pytest.approx(1 - 140 / 147)
-    assert workout_stats.efficiency(r, "run") == pytest.approx(3.0 * 60 / 143.5)
+    even = recording(speed=[3.0] * 3600, hr=[140.0] * 1800 + [147.0] * 1800)
+    assert workout_stats.efficiency(even, "run") == pytest.approx(3.0 * 60 / 143.5)
 
 
 def test_drift_needs_a_long_steady_effort():
-    assert workout_stats.drift(recording(speed=[3.0] * 1100, hr=[140.0] * 1100), "run") is None
+    assert workout_stats.drift(recording(speed=[3.0] * 2000, hr=[140.0] * 2000), "run") is None  # 18 min between
+    faster = [2.9] * 2000 + [3.1] * 1900  # steady minutes, but not the same effort in both halves
+    assert workout_stats.drift(recording(speed=faster, hr=[140.0] * 3900), "run") is None
     intervals = [250.0 if i // 240 % 2 else 120.0 for i in range(3600)]
     assert workout_stats.drift(recording(power=intervals, hr=[140.0] * 3600), "bike") is None
     assert workout_stats.drift(recording(speed=[3.0] * 3600), "run") is None  # no heart rate

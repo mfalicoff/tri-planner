@@ -16,7 +16,7 @@
     {% set short = calendar and tracked and actuals.done_minutes and not draft and not unplanned %}
     <p class="muted wk-sub">{% if short %}<span class="desktop-only">{{ week_dates }}</span><span class="phone-only">{{ week_dates_short }}</span>{% else %}{{ week_dates }}{% endif %}
       {%- if unplanned %} · past, not planned
-      {%- else %}<span class="desktop-only"> · {{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned of {{ "%g"|format(target_hours) }} h</span>
+      {%- else %}<span class="desktop-only"> · {{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned{% if target_hours is not none %} of {{ "%g"|format(target_hours) }} h{% endif %}</span>
       {%- if draft %}<span class="phone-only"> · <span class="badge badge-outline">Draft</span></span>{% elif short %}<span class="phone-only"> · {{ "%.1f"|format(actuals.done_minutes / 60) }} of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done</span>{% elif week.start == this_week %}<span class="phone-only"> · this week</span>{% endif %}{% endif %}
       {%- if trip_clocks %} · {{ trip_clocks }}{% endif %}</p>
   </div>
@@ -24,11 +24,12 @@
     {% if prev %}<a class="btn btn-sm" href="/week/{{ prev.isoformat() }}" aria-label="Week {{ week.number - 1 }}"><i class="i i-chevron-left" aria-hidden="true"></i><span class="desktop-only">Week {{ week.number - 1 }}</span></a>{% endif %}
     <a class="btn btn-sm desktop-only" href="/week"{% if week.start == this_week %} aria-current="page"{% endif %}>This week</a>
     {% if next %}<a class="btn btn-sm" href="/week/{{ next.isoformat() }}" aria-label="Week {{ week.number + 1 }}"><span class="desktop-only">Week {{ week.number + 1 }}</span><i class="i i-chevron-right" aria-hidden="true"></i></a>{% endif %}
-    {% if show_planner_details or can_rearrange or can_reset %}<details class="week-more"><summary class="btn btn-sm" aria-label="Menu for week {{ week.number }}"><i class="i i-more" aria-hidden="true"></i></summary>
+    {% if show_planner_details or can_rearrange or can_reset or breaking.can_start %}<details class="week-more"><summary class="btn btn-sm" aria-label="Menu for week {{ week.number }}"><i class="i i-more" aria-hidden="true"></i></summary>
       <div class="menu" role="menu">
         {%- if show_planner_details %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}/details"><i class="i i-info" aria-hidden="true"></i>Planner details</a>{% endif %}
         {%- if can_rearrange %}<form method="post" action="/week/{{ week.start.isoformat() }}/rearrange"><button role="menuitem"><i class="i i-refresh" aria-hidden="true"></i>Let the planner rearrange this week</button></form>{% endif %}
-        {%- if can_reset %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?confirm=reset#reset"><i class="i i-undo" aria-hidden="true"></i>Reset this week…</a>{% endif -%}
+        {%- if can_reset %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?confirm=reset#reset"><i class="i i-undo" aria-hidden="true"></i>Reset this week…</a>{% endif %}
+        {%- if breaking.can_start %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?break=start#break"><i class="i i-rest" aria-hidden="true"></i>Ill or injured…</a>{% endif -%}
       </div>
     </details><script src="/static/menus.js" defer></script>{% endif %}
   </div>
@@ -36,7 +37,7 @@
 {#- The hours as one bar stacked by sport: done solid, the rest of the plan light (phone). -#}
 {% if not unplanned and not phone_sheet and not draft and not calendar and hours_bar.parts %}
 <div class="hours phone-only" role="group" aria-label="Hours by sport">
-  <div class="figures">{% if tracked and actuals.done_minutes %}<span><strong>{{ "%.1f"|format(actuals.done_minutes / 60) }}</strong> of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done</span>{% else %}<span><strong>{{ "%.1f"|format(schedule.planned_minutes / 60) }}</strong> h planned</span>{% endif %}<span class="muted">plan of {{ "%g"|format(target_hours) }} h</span></div>
+  <div class="figures">{% if tracked and actuals.done_minutes %}<span><strong>{{ "%.1f"|format(actuals.done_minutes / 60) }}</strong> of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done</span>{% else %}<span><strong>{{ "%.1f"|format(schedule.planned_minutes / 60) }}</strong> h planned</span>{% endif %}{% if target_hours is not none %}<span class="muted">plan of {{ "%g"|format(target_hours) }} h</span>{% endif %}</div>
   <div class="hbar" aria-hidden="true">{% for x in hours_bar.parts %}<span class="s-{{ x.sport }}{% if x.done %} done{% endif %}" style="flex: {{ x.flex }}"></span>{% endfor %}</div>
   <div class="hkey">{% for sport, label, minutes in hours_bar.key %}<span class="s-{{ sport }}"><i class="sport-dot" aria-hidden="true"></i>{{ label }} {{ hm(minutes) }}{% if sport == "strength" %}, not counted{% endif %}</span>{% endfor %}</div>
 </div>
@@ -46,6 +47,7 @@
 {% set phone_sheet = acting or moving or reviewing or editor or linking %}
 {% if not_saved %}<p class="notice bad notice-line" role="alert">Not saved: {{ not_saved }}</p>{% endif %}
 {% if notice %}<p class="banner banner-info notice-line" role="status">{{ notice }}</p>{% endif %}
+{% if not phone_sheet %}{% import "_break.html" as break_parts with context %}{{ break_parts.card() }}{% endif %}
 {#- Reset this week, asked first: it clears the athlete's own changes (docs/design/screens/week.html, reset). -#}
 {% if resetting %}
 <section class="card confirm confirm-discard" id="reset" role="alertdialog" aria-labelledby="reset-h" aria-describedby="reset-what">

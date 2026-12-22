@@ -286,6 +286,13 @@ def _change_calendar(page) -> None:
     page.evaluate("document.querySelector('#cal-personal details.act-edit').open = true")
 
 
+def _injured_run(page) -> None:
+    """Ill or injured, with an injury that keeps the athlete from running."""
+    page.locator("input[name=kind][value=injured]").check(force=True)
+    page.locator("input[name=sport_run]").check(force=True)
+    page.evaluate("document.activeElement.blur()")
+
+
 W13 = "/week/2027-02-22"
 W14 = "2027-03-01"
 STATES = [
@@ -299,6 +306,13 @@ STATES = [
     State("today", "log-details", "logged", "/today?log=run-3"),
     State("today", "unplanned", "link", "/today"),
     State("today", "linked", "linked", "/today"),
+    # Days off ill or injured: the form, while they are on, coming back, and easing back in.
+    State("today", "ill-start", "base", "/today?break=start"),
+    State("today", "injured-start", "base", "/today?break=start", _injured_run),
+    State("today", "ill", "example-ill", "/today"),
+    State("today", "ill-end", "example-ill", "/today?break=end"),
+    State("today", "easing-back", "example-ill-back", "/today"),
+    State("week-days-off", "ill", "example-ill", W13),
     State("today", "new-paces", "new-paces", "/today"),
     State("today", "paces-explained", "paces-explained", "/today"),
     State("today", "paces-used", "paces-used", "/today?pace=used-swim"),
@@ -379,6 +393,8 @@ STATES = [
     State("health", "partial", "partial", "/health"),
     State("health", "gap", "partial", "/health/resting-hr?range=3m"),
     State("health", "no-garmin", "no-sources", "/health"),
+    State("health", "aerobic", "aerobic", "/health"),
+    State("health", "aerobic-few", "aerobic-few", "/health"),
     State("settings", "default", "base", "/settings/hours"),
     State("settings", "race", "course", "/settings/race"),
     State("settings", "confirm-delete", "base", "/settings/data/delete"),

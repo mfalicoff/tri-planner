@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import secrets
 import zlib
 from collections.abc import Callable
@@ -13,7 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import calendars, decisions
+from . import breaks, calendars, decisions
 from .plan import (
     LOWER_AND_CORE,
     STRENGTH_PREFIX,
@@ -27,7 +28,16 @@ from .plan import (
     season,
     sessions_for,
 )
-from .races import BODY_WEIGHT, TEST_MINUTES, body_weight, home_versions, shortest, test_name
+from .races import (
+    BODY_WEIGHT,
+    SHORTEST_EASY,
+    SHORTEST_SWIM,
+    TEST_MINUTES,
+    body_weight,
+    home_versions,
+    shortest,
+    test_name,
+)
 from .scheduler import (
     GRID,
     LEG_SETS,
@@ -40,6 +50,7 @@ from .scheduler import (
     Placement,
     Schedule,
     ScheduleRequest,
+    break_refusal,
     closed,
     explain,
     hard_effort,
@@ -53,19 +64,22 @@ from .scheduler import (
     version_of,
 )
 from .settings import (
+    BREAK_SPORTS,
     DAY_NAMES,
     FACILITY_LABELS,
     LEGACY_HOCKEY,
+    ActivityIntensity,
     ActivitySport,
     Settings,
     SlotName,
+    TrainingBreak,
     Window,
     check_windows,
     default_slot_times,
     format_clock,
     window_at,
 )
-from .workouts import variant_count
+from .workouts import brick_run, variant_count
 
 if TYPE_CHECKING:
     from .matching import WeekActuals
@@ -433,6 +447,20 @@ class PreTripDay(BaseModel):
     commute_kept: bool = False
 
 
+class Paused(BaseModel):
+    """A week as it was when days off ill or injured began or grew into it (`Settings.breaks`): where each session
+    was, for what comes off it (`on_break`), and the week and draft that Undo puts back."""
+
+    break_id: str
+    week: dict
+    # The sessions done by then: they stay.
+    done: list[str] = Field(default_factory=list)
+    draft: Draft | None = None
+
+    def days(self) -> dict[str, int]:
+        return {p["session"]["id"]: p["day"] for p in self.week.get("placements", [])}
+
+
 class WeekEdits(BaseModel):
     """Changes to one week. `activities` replaces the usual week's other activities when set.
 
@@ -479,10 +507,12 @@ class WeekEdits(BaseModel):
     calendar_notes: list[calendars.Note] = Field(default_factory=list)
     # This week's events from those calendars, and the hidden ones, as they are now: put here when the edits are
     # read (`Store.edits`), never saved with them. `with_past` sets the days that are over (`calendar_from`: the
-    # first that isn't) back to what the last solve had.
+    # first that isn't) back to what the last solve had, and notes the activities entered by hand it had on them
+    # (`calendar_stood`: weekday and activity).
     calendar: list[calendars.Item] = Field(default_factory=list, exclude=True)
     calendar_hidden: list[calendars.Item] = Field(default_factory=list, exclude=True)
     calendar_from: int = Field(default=0, exclude=True)
+    calendar_stood: set[tuple[int, str]] = Field(default_factory=set, exclude=True)
 
     def with_past(self, last: Schedule | None, first_open: int, opens: int) -> WeekEdits:
         """These edits with the calendar events that are over as the last solve had them: whatever changed in the
@@ -512,7 +542,15 @@ class WeekEdits(BaseModel):
             if f.calendar and over(f.day, minute_of(f.start) + f.minutes)
         ]
         ahead = [i for i in self.calendar if not over(i.weekday, i.end)]
-        return self.model_copy(update={"calendar": past + ahead, "calendar_from": first_open})
+        stood = {(f.day, f.activity) for f in last.fixed if f.activity and not f.calendar and f.day < first_open}
+        update = {"calendar": past + ahead, "calendar_from": first_open, "calendar_stood": stood}
+        return self.model_copy(update=update)
+
+    # The week before each break ill or injured that touched it (`service.start_break`).
+    paused: list[Paused] = Field(default_factory=list)
+
+    def paused_for(self, break_id: str) -> Paused | None:
+        return next((p for p in self.paused if p.break_id == break_id), None)
 
     def skipped(self) -> set[str]:
         """Sessions the athlete skipped this week (Your call): not in the week."""
@@ -705,6 +743,7 @@ class WeekEdits(BaseModel):
             calendar_notes=self.calendar_notes,
             calendar=self.calendar,
             calendar_hidden=self.calendar_hidden,
+            paused=self.paused,
         )
 
     @model_validator(mode="before")
@@ -755,7 +794,7 @@ def entered_by_hand(settings: Settings, edits: WeekEdits | None) -> list[Occurre
             minutes,
             edits.calendar,
             edits.calendar_hidden,
-            edits.calendar_from,
+            edits.calendar_from if (o.weekday, o.activity) in edits.calendar_stood else 0,
         )
 
     return [o for o in out if not doubled(o)]
@@ -836,14 +875,62 @@ def occurrence_key(o: Occurrence) -> str:
     return f"{o.activity}@{o.weekday}@{format_clock(o.start)}"
 
 
-def _counted(settings: Settings, edits: WeekEdits | None) -> list[tuple[str, Sport, int, bool]]:
+def held_occurrences(settings: Settings, edits: WeekEdits | None, monday: date) -> list[Occurrence]:
+    """This week's other activities entered by hand (`entered_by_hand`) without those that come off on days off ill or
+    injured (`_comes_off`)."""
+    off = breaks.sports_off(settings, monday)
+
+    def held(o: Occurrence) -> bool:
+        a = settings.activity(o.activity)
+        return a is None or not _comes_off(off.get(o.weekday, frozenset()), a.sport, a.intensity)
+
+    return [o for o in entered_by_hand(settings, edits) if held(o)]
+
+
+def held_calendar(settings: Settings, edits: WeekEdits | None, monday: date) -> list[calendars.Item]:
+    """This week's events from the athlete's calendars without the activities that come off on days off ill or injured,
+    by the same rule as the other activities. Busy time stays: the athlete is still busy. Nothing is hidden, so they
+    are back when the days off are undone."""
+    off = breaks.sports_off(settings, monday)
+    items = edits.calendar if edits is not None else []
+    return [i for i in items if not (i.activity and _comes_off(off.get(i.weekday, frozenset()), i.sport, i.intensity))]
+
+
+def _comes_off(off: frozenset[str], sport: ActivitySport | None, intensity: ActivityIntensity | None) -> bool:
+    """Whether an activity comes off on a day with these sports off ill or injured: one that counts as a sport that is
+    off, and with every sport off, any that isn't easy (a hockey game, not a family evening)."""
+    if not off:
+        return False
+    if sport is not None:
+        return bool(_sports_of(Sport(sport.value)) & off)
+    return intensity is not ActivityIntensity.EASY and set(BREAK_SPORTS) <= off
+
+
+def not_easy_while_easing(settings: Settings, week: Week, edits: WeekEdits | None) -> list[FixedEvent]:
+    """This week's other activities that aren't easy and fall on the easy days of a return from days off ill or
+    injured, in order: any with every sport easing back in; else one that counts as a sport that is, or that loads the
+    legs while running or cycling is. They stay in the week: the athlete is told, and decides."""
+    easing = breaks.sports_easy(settings, week.start)
+
+    def said(f: FixedEvent) -> bool:
+        sports = easing.get(f.day, frozenset())
+        if f.kind is not FixedKind.ACTIVITY or f.intensity is ActivityIntensity.EASY or not sports:
+            return False
+        if set(BREAK_SPORTS) <= sports or (f.legs and sports & {"run", "bike"}):
+            return True
+        return f.sport is not None and bool(_sports_of(Sport(f.sport)) & sports)
+
+    return [f for f in fixed_events(settings, week, edits) if said(f)] if easing else []
+
+
+def _counted(settings: Settings, edits: WeekEdits | None, week: Week) -> list[tuple[str, Sport, int, bool]]:
     """This week's other activities that count as a sport: key, sport, minutes and whether hard."""
     out = []
-    for o in entered_by_hand(settings, edits):
+    for o in held_occurrences(settings, edits, week.start):
         a = settings.activity(o.activity)
         if a is not None and a.sport is not None:
             out.append((occurrence_key(o), Sport(a.sport.value), o.minutes or a.minutes, a.hard))
-    for i in edits.calendar if edits else []:
+    for i in held_calendar(settings, edits, week.start):
         if i.activity and i.sport is not None:
             out.append((f"{i.key}@{i.weekday}", Sport(i.sport.value), i.minutes, i.hard))
     return out
@@ -855,9 +942,9 @@ def _base_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> l
 
 def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> list[FixedEvent]:
     events: list[FixedEvent] = []
-    counted = _counted(settings, edits)
+    counted = _counted(settings, edits, week)
     took = count_activities(_base_sessions(settings, week, edits), counted)[1] if counted else {}
-    for o in entered_by_hand(settings, edits):
+    for o in held_occurrences(settings, edits, week.start):
         a = settings.activity(o.activity)
         assert a is not None
         replaced = took.get(occurrence_key(o))
@@ -878,7 +965,7 @@ def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> lis
         )
     for b in edits.blocked if edits else []:
         events.append(FixedEvent(b.weekday, b.start, b.minutes, FixedKind.BLOCKED, "Blocked"))
-    for i in edits.calendar if edits else []:
+    for i in held_calendar(settings, edits, week.start):
         replaced = took.get(f"{i.key}@{i.weekday}")
         events.append(
             FixedEvent(
@@ -928,7 +1015,161 @@ def easy_version(session: Session) -> Session:
 def adjusted_week(week: Week, edits: WeekEdits | None) -> Week:
     """The week with its hours capped by the rules' changes."""
     caps = [c.hours for c in edits.active(ChangeKind.HOURS) if c.hours is not None] if edits else []
-    return replace(week, hours=min([week.hours, *caps])) if caps else week
+    if not caps:
+        return week
+    sized = min([week.sized, *caps]) if week.sized is not None else None
+    return replace(week, hours=min([week.hours, *caps]), sized=sized)
+
+
+def _sports_of(sport: Sport) -> frozenset[str]:
+    """The sports a session uses, as days off name them: a brick is a ride and a run."""
+    return frozenset({"bike", "run"}) if sport is Sport.BRICK else frozenset({sport.value})
+
+
+def _without(s: Session, out: frozenset[str] | set[str]) -> Session | None:
+    """A session with some sports off: None when it is one of them, and a brick the ride or the run that is left."""
+    left = _sports_of(s.sport) - set(out)
+    if left == _sports_of(s.sport):
+        return s
+    if not left:
+        return None
+    run = min(s.minutes, brick_run(s.minutes))
+    if "bike" in left:
+        name = "Long ride" if s.long else "Endurance ride"
+        s = replace(s, sport=Sport.BIKE, name=name, minutes=(s.minutes - run) // 5 * 5, intensity=Intensity.EASY)
+    else:
+        s = replace(s, sport=Sport.RUN, name="Easy run", minutes=run, intensity=Intensity.EASY, long=False, key=False)
+    return replace(s, rehearsal=False, variant=0, work=0, trade_off="")
+
+
+# The library's interval sessions have at least this priority (`races.triathlon_sessions`), easy in a recovery week too.
+INTERVALS = 50
+
+
+def _eased(s: Session) -> Session:
+    """A session for the easy days of a return: easy, not long, and a brick only its ride. Strength as it is."""
+    if not s.endurance:
+        return s
+    s = _without(s, {"run"}) if s.sport is Sport.BRICK else s
+    assert s is not None
+    if s.intensity is Intensity.EASY and not (s.long or s.key or s.sport is Sport.RUN or s.priority >= INTERVALS):
+        return s
+    return replace(
+        easy_version(s), long=False, rehearsal=False, eve=False, variant=0, work=0, commute=False, trade_off=""
+    )
+
+
+def _least(s: Session) -> int:
+    """The shortest a session of a return is worth doing."""
+    if s.sport is Sport.SWIM:
+        return min(s.minutes, SHORTEST_SWIM)
+    return min(s.minutes, SHORTEST_EASY.get(s.sport, 30 if s.sport is Sport.BRICK else 20))
+
+
+def _scaled(s: Session, share: float) -> Session:
+    return replace(s, minutes=max(_least(s), int(s.minutes * share // 5) * 5), work=0) if share < 1 else s
+
+
+def on_break(settings: Settings, week: Week, sessions: list[Session], edits: WeekEdits | None) -> list[Session]:
+    """The week's sessions with its days off ill or injured, and the return after them (`breaks.py`,
+    docs/training-science.md, "Days off ill or injured"). Nothing is made up: what was on a day off is gone.
+
+    The week a break started in holds the sessions where they were then (`Paused`): those on the days off come off,
+    and those on the return's days get shorter, and easy on its easy days. A week after it holds its usual sessions
+    for the days and the share of training the return gives it (`_returning`). Sports not off stay as they are."""
+    for b in breaks.touching(settings, week.start):
+        paused = edits.paused_for(b.id) if edits else None
+        if paused is not None and b.start >= week.start:
+            sessions = _started(settings, b, week, sessions, paused)
+        else:
+            # A break said late, with something of this week done already: that stays as it was planned.
+            done = set(paused.done) if paused is not None else set()
+            left = {s.id: s for s in _returning(settings, b, week, [s for s in sessions if s.id not in done])}
+            sessions = [s if s.id in done else left[s.id] for s in sessions if s.id in done or s.id in left]
+    return sessions
+
+
+def _started(
+    settings: Settings, b: TrainingBreak, week: Week, sessions: list[Session], paused: Paused
+) -> list[Session]:
+    days, out = paused.days(), []
+    for s in sessions:
+        if not _sports_of(s.sport) & set(b.sports) or s.id in paused.done:
+            out.append(s)
+            continue
+        if s.id not in days:
+            continue  # it had no place before the break either
+        day = week.start + timedelta(days=days[s.id])
+        if breaks.is_off(b, day):
+            if (left := _without(s, set(b.sports))) is not None:
+                out.append(left)
+            continue
+        if breaks.is_easy(settings, b, day):
+            s = _eased(s)
+        out.append(_scaled(s, breaks.level(settings, b, day)))
+    return out
+
+
+def _returning(settings: Settings, b: TrainingBreak, week: Week, sessions: list[Session]) -> list[Session]:
+    off = set(b.sports)
+    days = [d for d in breaks.week_days(week.start)[week.first_day :] if d < settings.race_date]
+    if not days:
+        return sessions
+    levels = [breaks.level(settings, b, d) for d in days]
+    open_days = [d for d, x in zip(days, levels, strict=True) if x > 0]
+    harder = any(not breaks.is_easy(settings, b, d) for d in open_days)
+    pools: dict[Sport, list[Session]] = {}
+    out: list[Session] = []
+    for s in sessions:
+        if _sports_of(s.sport) & off and not (_sports_of(s.sport) <= off and open_days):
+            # Off all week, or a brick with one of its sports out: it stays the other sport's while running or
+            # riding comes back on its own first.
+            if (left := _without(s, off)) is not None:
+                out.append(left)
+        elif _sports_of(s.sport) & off:
+            if s.sport is Sport.BRICK and any(breaks.is_easy(settings, b, d) for d in open_days):
+                s = _without(s, {"run"}) or s
+            pools.setdefault(Sport.BIKE if s.sport is Sport.BRICK else s.sport, []).append(s)
+        else:
+            out.append(s)
+    back: list[Session] = []
+    for pool in pools.values():
+        back += _fewer(pool, len(open_days) / len(days), sum(levels) / len(days), harder)
+    if not harder:
+        back = [_eased(s) for s in back]
+    elif any(breaks.is_easy(settings, b, d) for d in open_days):
+        # The week its easy days end in holds one hard session, the bike's first: it loads the body least.
+        hard = [s for s in back if s.endurance and s.intensity is not Intensity.EASY and not s.long]
+        one = min(hard, key=lambda s: s.sport is not Sport.BIKE, default=None)
+        back = [_eased(s) if s in hard and s is not one else s for s in back]
+    if len(open_days) <= 3:
+        # Two or three days of training again: about a session a day, not one of everything.
+        order = [Sport.BIKE, Sport.BRICK, Sport.RUN, Sport.SWIM, Sport.STRENGTH]
+        firsts = sorted((s for s in back if s is _first(back, s.sport)), key=lambda s: order.index(s.sport))
+        back = (firsts + [s for s in back if s not in firsts])[: len(open_days)]
+    kept = {s.id: s for s in out + back}
+    return [kept[s.id] for s in sessions if s.id in kept]
+
+
+def _first(sessions: list[Session], sport: Sport) -> Session | None:
+    return next((s for s in sessions if s.sport is sport), None)
+
+
+def _fewer(pool: list[Session], days: float, share: float, harder: bool) -> list[Session]:
+    """One sport's sessions for the ``days`` of the week (a share) that are open, in ``share`` of its minutes. With
+    days past the easy ones (``harder``), its long session and one hard one stay; else the easy ones come first."""
+    budget = sum(s.minutes for s in pool) * share
+    if harder:
+        hard = next((s for s in pool if s.key and not s.long and s.intensity is not Intensity.EASY), None)
+        pool = [s if s.long or s is hard else _eased(s) for s in pool]
+        ranked = sorted(pool, key=lambda s: (not s.long, s.intensity is Intensity.EASY, -s.minutes))
+    else:
+        ranked = sorted(pool, key=lambda s: (s.long or s.key, -s.minutes))
+    chosen = ranked[: max(1, math.ceil(len(pool) * days))]
+    while len(chosen) > 1 and sum(_least(s) for s in chosen) > budget:
+        chosen.pop()
+    factor = min(1.0, budget / sum(s.minutes for s in chosen))
+    return [_scaled(s, factor) for s in chosen]
 
 
 def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> list[Session]:
@@ -936,7 +1177,7 @@ def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> li
     its workout this week. Strength is body weight without a gym, and runs are run-walk while running is limited
     (`races.home_versions`)."""
     sessions = _base_sessions(settings, week, edits)
-    if counted := _counted(settings, edits):
+    if counted := _counted(settings, edits, week):
         # A club ride or a swim squad takes the place of a session of its sport.
         sessions = count_activities(sessions, counted)[0]
     weeks = season(settings)
@@ -955,6 +1196,8 @@ def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> li
     if edits and (skipped := edits.skipped()):
         # Skipped this week by the athlete (Your call).
         sessions = [s for s in sessions if s.id not in skipped]
+    if week.paused:
+        sessions = on_break(settings, week, sessions, edits)
     return sessions
 
 
@@ -1263,6 +1506,15 @@ def plan_week(
     pins = {c.session: c.pin for c in easier if c.pin is not None and c.kind is ChangeKind.EASIER}
     pins.update({k.session: k.pin for k in (edits.keep if edits else [])})
     drags = {sid: pin for sid, pin in (pinned or {}).items() if sid not in locked}
+    off, gentle = breaks.sports_off(settings, week.start), breaks.sports_easy(settings, week.start)
+    if off or gentle:
+        # A session kept on a day that is off or easy only now goes elsewhere.
+        named = {s.id: s for s in sessions}
+        pins = {
+            sid: pin
+            for sid, pin in pins.items()
+            if sid not in named or break_refusal(off, gentle, named[sid], pin.day) is None
+        }
     kept = {sid: pin for sid, pin in pins.items() if sid not in locked and sid not in retried and sid not in drags}
     solved = {p.session.id: (p.day, p.window) for p in last_solve.placements} if last_solve else {}
     # Afresh, only a session already on a red readiness day counts as there: nothing else may be added to that day.
@@ -1312,6 +1564,8 @@ def plan_week(
         else set(),
         away=edits.away_map() if edits else {},
         swaps=away_swaps(sessions, edits) if edits else {},
+        off=off,
+        gentle=gentle,
         switches=strength_versions(settings, [s for s in sessions if s.id not in locked], edits),
         as_planned=set(edits.as_planned) if edits else set(),
         runs_apart=settings.run_limit is not None,

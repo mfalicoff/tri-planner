@@ -3,10 +3,13 @@ events and change rows, and Settings → Connections → Your calendars. Pure.""
 
 from __future__ import annotations
 
+from datetime import date
+
+from . import breaks
 from .calendars import Item, SourceStatus
-from .planner import WeekEdits
+from .planner import WeekEdits, held_calendar
 from .scheduler import FixedEvent, FixedKind, Schedule, minute_of
-from .settings import OtherActivity, format_clock
+from .settings import OtherActivity, Settings, format_clock
 from .sync_status import when
 
 DAY = 24 * 60
@@ -69,13 +72,17 @@ def change_rows(edits: WeekEdits, first_open: int, opens: int) -> list[dict]:
     return rows
 
 
-def event_rows(edits: WeekEdits, can_hide: dict[str, dict]) -> dict[str, list[dict]]:
-    """The calendars' events for Other activities this week: activities, and busy times."""
+def event_rows(settings: Settings, edits: WeekEdits, monday: date, can_hide: dict[str, dict]) -> dict[str, list[dict]]:
+    """The calendars' events for Other activities this week: activities, and busy times. One that days off ill or
+    injured take off says so."""
+    on = held_calendar(settings, edits, monday)
     out: dict[str, list[dict]] = {"activities": [], "busy": []}
     for i in edits.calendar:
         meta = [i.when, f"from {i.source}"]
         if i.activity and i.intensity is not None:
             meta.append(i.intensity.value)
+        if i not in on:
+            meta.append(breaks.OFF)
         row = {"name": i.title, "meta": " · ".join(meta), "hide": can_hide.get(i.key)}
         out["activities" if i.activity else "busy"].append(row)
     return out

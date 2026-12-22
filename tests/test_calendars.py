@@ -8,7 +8,7 @@ import pytest
 from icsfile import event, ics
 from rules import assert_hard_rules
 
-from tri_planner import calendar_feed, calendar_sync, draft, load, personal_data
+from tri_planner import calendar_feed, calendar_sync, draft, load, personal_data, service
 from tri_planner.calendar_fetch import CalendarError
 from tri_planner.calendars import CalendarSource, Meaning, NameRule
 from tri_planner.plan import season, week_for
@@ -16,8 +16,9 @@ from tri_planner.planner import Away, BlockedTime, DraftMove, Keep, fixed_events
 from tri_planner.scheduler import FixedKind, minute_of
 from tri_planner.secret_box import SecretBox
 from tri_planner.service import after_week_edit, reset_week, resettable, solve_week, undo_choice
-from tri_planner.settings import ActivityIntensity, ActivitySport, ActivityTime, OtherActivity, Settings
+from tri_planner.settings import ActivityIntensity, ActivitySport, ActivityTime, BreakKind, OtherActivity, Settings
 from tri_planner.store import Store
+from tri_planner.web import break_view
 
 D = datetime
 MONDAY = date(2027, 4, 26)  # a Build week
@@ -533,3 +534,129 @@ def test_without_a_calendar_nothing_is_different(tmp_path):
     assert store.edits(MONDAY).calendar == [] and calendar_sync.replan(store, TODAY, NOW) == 0
     assert store.schedule(MONDAY) == was
     assert not calendar_sync.job(store, lambda: BOX, lambda: TODAY, lambda: NOW, Calendar()).on()
+
+
+# Days off ill or injured
+
+ALL = ["swim", "bike", "run", "strength"]
+
+
+def morning(day: int) -> datetime:
+    return NOW + timedelta(days=day)
+
+
+def out(store, day: int, today: int | None = None, kind=BreakKind.ILL, sports=ALL):
+    today = day if today is None else today
+    first = MONDAY + timedelta(days=day)
+    service.start_break(store, kind, first, sports, morning(today).date(), morning(today), later=lambda *a: None)
+
+
+def undo_out(store, day: int):
+    service.undo_break(store, morning(day).date(), morning(day), later=lambda *a: None)
+
+
+def names(store, monday=MONDAY):
+    return [f.label for f in store.schedule(monday).fixed]
+
+
+def came_off(store):
+    return break_view.came_off(store.settings(), MONDAY, store.edits(MONDAY), store.schedule(MONDAY))
+
+
+def team(*more: str) -> Calendar:
+    return Calendar(
+        event("g", at(1, 19, 30), at(1, 21), "Game"),
+        event("y", at(2, 19), at(2, 20), "Yoga"),
+        event("w", at(3, 17), at(3, 19), "Work"),
+        event("p", at(4, 19), at(4, 20), "Practice"),
+        *more,
+    )
+
+
+EXCEPTIONS = (
+    NameRule(contains="yoga", what="activity", intensity=ActivityIntensity.EASY),
+    NameRule(contains="work", what="busy"),
+)
+
+
+def test_a_game_comes_off_on_days_off_and_busy_time_stays(tmp_path, monkeypatch):
+    store = plan(tmp_path)
+    calendar = team(event("n", at(8, 19, 30), at(8, 21), "Next game"))
+    add(store, calendar, HARD, *EXCEPTIONS)
+    assert names(store) == ["Game", "Yoga", "Work", "Practice"]
+    out(store, 1)
+    assert names(store) == ["Yoga", "Work"] and names(store, NEXT) == []
+    check(store)
+    # It came off by itself: nothing is hidden, and the card says what came off.
+    assert not store.calendar_hides() and not store.edits(MONDAY).calendar_hidden
+    assert {"Tue: Game", "Fri: Practice"} <= set(came_off(store))
+    # The hourly read doesn't take it for a change in the calendar.
+    notes = store.edits(MONDAY).calendar_notes
+    with monkeypatch.context() as m:
+        m.setattr(calendar_sync, "solve_week", lambda *a, **k: pytest.fail("solved"))
+        for day in (1, 2, 3):
+            assert not calendar_sync.touched(store, week(store), morning(day).date(), morning(day))[0]
+            refresh(store, calendar, morning(day).date(), morning(day))
+    assert store.edits(MONDAY).calendar_notes == notes
+    undo_out(store, 2)
+    assert names(store) == ["Game", "Yoga", "Work", "Practice"] and names(store, NEXT) == ["Next game"]
+    check(store)
+
+
+def test_a_finished_day_keeps_its_events_through_days_off(tmp_path):
+    store = plan(tmp_path)
+    calendar = team()
+    add(store, calendar, HARD, *EXCEPTIONS)
+    out(store, 2)
+    assert names(store) == ["Game", "Yoga", "Work"]
+    # Gone from the calendar since, and a new one on a day off: the finished day stays, the new one stays off.
+    calendar.events = (*calendar.events[1:], event("x", at(5, 10), at(5, 12), "Tournament"))
+    refresh(store, calendar, morning(3).date(), morning(3))
+    assert names(store) == ["Game", "Yoga", "Work"]
+    service.end_break(store, morning(4).date(), morning(4).date(), morning(4), later=lambda *a: None)
+    assert names(store) == ["Game", "Yoga", "Work", "Practice", "Tournament"]
+
+
+def test_an_injury_takes_off_only_what_counts_as_a_sport_that_is_out(tmp_path):
+    store = plan(tmp_path)
+    calendar = team(event("r", at(5, 9), at(5, 10), "Run club"), event("s", at(4, 6), at(4, 7), "Squad"))
+    run = {"what": "activity", "intensity": ActivityIntensity.EASY}
+    add(
+        store, calendar, HARD, *EXCEPTIONS, NameRule(contains="run club", sport=ActivitySport.RUN, **run),
+        NameRule(contains="squad", sport=ActivitySport.SWIM, **run),
+    )  # fmt: skip
+    assert "Run club" in names(store)
+    out(store, 1, kind=BreakKind.INJURED, sports=["run"])
+    assert names(store) == ["Game", "Yoga", "Work", "Squad", "Practice"]
+    check(store)
+    undo_out(store, 1)
+    assert "Run club" in names(store)
+
+
+def test_a_game_off_does_not_bring_back_the_one_entered_by_hand(tmp_path):
+    store = plan(tmp_path, HOCKEY)
+    add(store, Calendar(event("h", at(3, 20), at(3, 21, 30), "League game")), Meaning(what="activity", same="hockey"))
+    assert names(store) == ["League game"]
+    out(store, 1)
+    assert names(store) == []
+    undo_out(store, 2)
+    assert names(store) == ["League game"]
+
+
+def test_a_finished_day_does_not_bring_back_a_game_the_calendar_moved(tmp_path):
+    store = plan(tmp_path, HOCKEY)
+    add(store, Calendar(event("h", at(3, 20), at(3, 21, 30), "League game")), Meaning(what="activity", same="hockey"))
+    after_week_edit(store, week(store), morning(2).date(), morning(2))
+    assert names(store) == ["League game"]
+
+
+def test_a_game_hidden_while_out_stays_hidden_after_undo(tmp_path):
+    store = plan(tmp_path)
+    add(store, team(), HARD, *EXCEPTIONS)
+    out(store, 1)
+    for title in ("Game", "Practice"):
+        calendar_sync.hide(store, week(store), key(store, title), False, morning(1).date(), morning(1))
+    assert not any("Game" in line or "Practice" in line for line in came_off(store))
+    # The game's day is over by then: it still doesn't come back.
+    undo_out(store, 2)
+    assert names(store) == ["Yoga", "Work"]

@@ -387,6 +387,9 @@ touches, moves as little as it can and is listed under Changes the app made. Fin
 calendar. A repeating event is hidden once, or every time. "1 hidden event" under the week lists it, with **Show
 again**. It stays hidden if its title or time changes, and if it moves to another day, where the list says so.
 
+**While you're ill or injured.** Activities from your calendar come off with the training, as your other activities do,
+and busy times stay. They are back if you undo the days off.
+
 **What is kept.** Each event's time, title, whether it is busy or free, and the calendar's own id for it, from this
 week to the season's end. No description, place, guests or anything else. The titles are in your database, your export and
 the Week page, never in the app's own calendar link nor sent anywhere. **Remove** deletes the link and the events;

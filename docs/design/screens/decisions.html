@@ -1418,6 +1418,8 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
     /* End of the app's stylesheets. */
   }
   html.single-state [data-state="settings"] .save-bar { position: static; }
+  .page-head.has-break { position: relative; }
+  .break-link { position: absolute; top: 0; right: 0; }
 </style>
 </head>
 <body>
@@ -6856,11 +6858,12 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 <a class="icon-button settings-link" href="/settings"><i class="i i-settings" aria-hidden="true"></i><span class="label">Settings</span></a>
 <main class="page" id="main" tabindex="-1">
   
-<div class="page-head">
+<div class="page-head has-break">
   <div>
     <h1>Today</h1>
     <p>Tuesday, February 23 · Week 13 of 28, Base</p>
   </div>
+  <a class="btn btn-sm btn-quiet break-link" href="today.html?state=ill-start">Ill or injured?</a>
 </div>
 
   

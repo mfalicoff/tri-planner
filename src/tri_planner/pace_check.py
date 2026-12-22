@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from enum import StrEnum
 from statistics import mean, median
 
-from . import health_import, intervals, load, nutrition, readiness, workout_stats
+from . import breaks, health_import, intervals, load, nutrition, readiness, workout_stats
 from .intervals import SetResult, Verdict
 from .matching import is_multisport
 from .plan import Sport, Week, monday_of, season
@@ -390,14 +390,18 @@ def quiet_until(answered: date) -> date:
 
 
 def review(store: Store, settings: Settings, today: date) -> list[Suggestion | Explained]:
-    """What to tell the athlete today, by sport. Nothing in race week, nor when a test of the sport is days away."""
+    """What to tell the athlete today, by sport. Nothing in race week, when a test of the sport is days away,
+    or while the sport is off ill or injured or coming back."""
     weeks = season(settings)
     week = next((w for w in weeks if w.start == monday_of(today)), None)
     if week is None or week.race_week:
         return []
     answers = _answers(store)
     out = []
+    off = breaks.current(settings, today)
     for sport, sessions in gather(store, settings, today).items():
+        if off is not None and sport.value in off.sports:
+            continue  # ill or injured, or easing back in: not the time for new paces
         given = answers.get(sport.value, {})
         if "answered" in given:
             answered = date.fromisoformat(given["answered"])
