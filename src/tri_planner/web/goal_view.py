@@ -28,7 +28,7 @@ from ..settings import (
     Settings,
     threshold_records,
 )
-from ..zones import format_pace, run_pace_shown, run_pace_unit
+from ..zones import format_pace, run_pace_shown, run_pace_unit, swim_pace_text
 from .thresholds_form import RECORDED_FIELDS, thresholds_test
 from .words import join_words
 
@@ -45,7 +45,7 @@ class _LegPace(Protocol):
 def _leg_pace(settings: Settings, leg: _LegPace) -> str:
     """A leg's pace as the Season page writes it: /100 m, watts and speed (or speed alone), or the run pace."""
     if leg.swim_pace_s_per_100m is not None:
-        return f"{format_pace(leg.swim_pace_s_per_100m)} /100 m"
+        return swim_pace_text(settings, leg.swim_pace_s_per_100m)
     if leg.speed_kmh is not None:
         miles = settings.distance_unit is DistanceUnit.MILES
         speed = f"{leg.speed_kmh / 1.609344:.1f} mph" if miles else f"{leg.speed_kmh:.1f} km/h"
@@ -89,7 +89,7 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week], today: 
     badge = _against_goal(total, settings.goal_seconds) if settings.goal_seconds else None
     known = []
     if settings.swim_css_s_per_100m:
-        known.append(f"swim CSS {format_pace(settings.swim_css_s_per_100m)} /100 m")
+        known.append(f"swim CSS {swim_pace_text(settings, settings.swim_css_s_per_100m)}")
     if settings.ftp_w:
         known.append(f"bike FTP {settings.ftp_w} W")
     if settings.run_threshold_s_per_km:
@@ -98,7 +98,7 @@ def race_estimate(settings: Settings, race: RaceType, weeks: list[Week], today: 
     effort = race.effort
     assumes = []
     if settings.swim_css_s_per_100m:
-        assumes.append(f"the swim at CSS + {effort.swim_css_plus_s:g} s")
+        assumes.append(f"the swim at CSS + {round(settings.pool.pace_shown(effort.swim_css_plus_s), 1):g} s")
     if settings.ftp_w:
         assumes.append(f"the bike at {round(effort.bike_ftp * 100)}% of FTP on a flat course")
     if settings.run_threshold_s_per_km:
@@ -156,9 +156,10 @@ def _out_of_reach(settings: Settings, race: RaceType, g: LegGoal, check: GoalChe
     if g.leg.sport is Sport.SWIM:
         need = g.goal_seconds / (km * 10) - effort.swim_css_plus_s
         now, best = settings.swim_css_s_per_100m or 0, reached.swim_css_s_per_100m or 0
+        shown = settings.pool.pace_shown
         return (
-            f"{start} a CSS of {format_pace(need)} /100 m by race day; "
-            f"{format_pace(now)} can reasonably reach about {format_pace(best)} in the {weeks} left."
+            f"{start} a CSS of {swim_pace_text(settings, need)} by race day; "
+            f"{format_pace(shown(now))} can reasonably reach about {format_pace(shown(best))} in the {weeks} left."
         )
     if g.leg.sport is Sport.BIKE:
         need = bike_watts(km * 1000 / g.goal_seconds, total_kg(settings)) / effort.bike_ftp

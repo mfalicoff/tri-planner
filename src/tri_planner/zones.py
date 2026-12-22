@@ -81,6 +81,18 @@ def run_pace_stored(settings: Settings, shown: int) -> int:
     return round(shown / KM_PER_MILE) if settings.distance_unit is DistanceUnit.MILES else shown
 
 
+def swim_pace_text(settings: Settings, s_per_100m: float) -> str:
+    """A swim pace as the athlete reads it: "1:52 /100 m", or per 100 yd in a yard pool."""
+    pool = settings.pool
+    return f"{format_pace(pool.pace_shown(s_per_100m))} {pool.pace_unit}"
+
+
+def swim_bounds(settings: Settings) -> list[int]:
+    """The four paces between the swim zones, slowest first, per 100 m or yd of the pool. Needs a CSS."""
+    css = settings.swim_css_s_per_100m or 0
+    return [round(settings.pool.pace_shown(css + o)) for o in SWIM_OFFSETS_S]
+
+
 def zones(settings: Settings) -> list[Zone] | None:
     """The five zones for each sport with a threshold; None when no threshold is set."""
     columns: dict[str, list[str]] = {}
@@ -95,8 +107,7 @@ def zones(settings: Settings) -> list[Zone] | None:
         paces = [round(threshold * b) for b in RUN_PACE_BOUNDS]
         columns["run"] = _ranges(paces, -1, format_pace, "slower than", "faster than")
     if settings.swim_css_s_per_100m:
-        paces = [settings.swim_css_s_per_100m + o for o in SWIM_OFFSETS_S]
-        columns["swim"] = _ranges(paces, -1, format_pace, "slower than", "faster than")
+        columns["swim"] = _ranges(swim_bounds(settings), -1, format_pace, "slower than", "faster than")
     if not columns:
         return None
     return [

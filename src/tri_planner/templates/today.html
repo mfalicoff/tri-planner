@@ -143,7 +143,7 @@
           {% if tag == "div" %}<a class="session-title" href="{{ c.href }}">{{ c.name }}</a>{% else %}<div class="session-title">{{ c.name }}</div>{% endif %}
           {% if c.part %}<span class="part"><i class="i i-link" aria-hidden="true"></i>{{ c.part.label }}</span>{% endif %}
           {% if c.whole %}<div class="whole-line">{% if c.placement.minutes %}{{ c.whole }}{% else %}The commute is today's whole {{ "ride" if c.sport == "bike" else "run" }}: {{ c.whole.split(": ", 1)[1]|replace(" · ", ", ") }}.{% endif %}</div>{% endif %}
-          <div class="session-meta">{% if c.is_next %}<span class="status status-next">Next</span>{% endif %}<span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span><span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% if c.asks %}<span>{{ c.duration }}</span>{% endif %}{% if c.metres %}<span>{{ "{:,}".format(c.metres) }} m</span>{% endif %}{% set m = watch_marker(c.day, c.placement) %}{% if m and not c.status %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div>
+          <div class="session-meta">{% if c.is_next %}<span class="status status-next">Next</span>{% endif %}<span class="start"><i class="i i-clock" aria-hidden="true"></i>{{ c.times }}</span><span><i class="i i-{{ c.place_icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% if c.asks %}<span>{{ c.duration }}</span>{% endif %}{% if c.distance %}<span>{{ c.distance }}</span>{% endif %}{% set m = watch_marker(c.day, c.placement) %}{% if m and not c.status %}<span class="watch {{ m.css }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.long }}</span>{% endif %}</div>
           {% if c.result.log and c.result.done %}<div class="logged-by">Logged by you</div>
           {% elif c.result.linked %}<div class="logged-by"><i class="i i-link" aria-hidden="true"></i>Linked by you: {{ c.result.activities|map(attribute="name")|map("default", "activity", true)|join(" and ") }}</div>{% endif %}
           {% set tags = parts.badges(c) %}{% if tags|trim %}<div class="session-tags">{{ tags }}</div>{% endif %}
@@ -174,7 +174,7 @@
         <div class="session-side">
           {{ parts.status(c) }}
           {% if c.logged_line %}<span class="muted num">{{ c.logged_line }}</span>
-          {% elif c.result.done %}<span class="muted num">{{ duration(c.result.minutes) }}{% if c.done_metres %} · {{ "{:,}".format(c.done_metres) }} m{% endif %}</span>{% endif %}
+          {% elif c.result.done %}<span class="muted num">{{ duration(c.result.minutes) }}{% if c.done_distance %} · {{ c.done_distance }}{% endif %}</span>{% endif %}
         </div>
         {% endif %}
       </{{ tag }}>

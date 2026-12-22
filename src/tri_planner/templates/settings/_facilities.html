@@ -21,6 +21,9 @@
     </table>
   </div>
   {% if editing_facility %}<p class="small muted facility-hint">Write hours like 6:00–8:30, 11:30–13:30. Name the days when a place isn't open every day: Mon, Wed, Fri 6:00–7:30. Days not named are closed. Leave a day group empty when the place is closed then.</p>{% endif %}
+  {% if not editing_facility %}<div class="field" style="margin-top: var(--s3)"><span class="label" id="pool-label">Pool length</span>
+    <div class="input-group" role="group" aria-labelledby="pool-label"><input class="input short num" name="pool_length" inputmode="decimal" value="{{ '%g' % s.pool.length }}" aria-label="Pool length"><select class="select" style="width: auto" name="pool_unit" aria-label="Metres or yards"><option value="m"{% if not s.pool.yards %} selected{% endif %}>m</option><option value="yd"{% if s.pool.yards %} selected{% endif %}>yd</option></select></div>
+    <span class="hint">Swims are written in whole lengths of it, and the FIT file and intervals.icu pass it to the watch. In a yard pool, swim distances and paces are in yards.</span></div>{% endif %}
   {% if not s.has_gym %}<p class="small muted no-gym">No gym: strength sessions are body weight at home, in your windows.</p>{% else %}
   <div class="field gym-kit"><input type="hidden" name="gym_kit" value="1"><span class="label" id="gym-kit-label">At the gym <span class="muted">(optional)</span></span>
     <div class="chips" role="group" aria-labelledby="gym-kit-label"><label class="chip toggle"><input type="checkbox" name="gym_bikes"{% if s.gym_bikes %} checked{% endif %}><i class="i i-check" aria-hidden="true"></i>Indoor bikes</label><label class="chip toggle"><input type="checkbox" name="gym_treadmills"{% if s.gym_treadmills %} checked{% endif %}><i class="i i-check" aria-hidden="true"></i>Treadmills</label></div>

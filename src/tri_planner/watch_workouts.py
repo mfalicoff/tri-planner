@@ -16,6 +16,7 @@ from enum import StrEnum
 
 from .nutrition import SessionFuelling
 from .plan import Session, Sport
+from .pool import DEFAULT_POOL
 from .races import RaceEffort
 from .settings import DistanceUnit, Settings
 from .workouts import (
@@ -30,7 +31,7 @@ from .workouts import (
     workout,
     zones_of,
 )
-from .zones import HEART_RATE_BOUNDS, KM_PER_MILE, POWER_BOUNDS, RUN_PACE_BOUNDS, SWIM_OFFSETS_S, format_pace
+from .zones import HEART_RATE_BOUNDS, KM_PER_MILE, POWER_BOUNDS, RUN_PACE_BOUNDS, format_pace, swim_bounds
 
 SENT_SPORTS = (Sport.SWIM, Sport.BIKE, Sport.RUN, Sport.BRICK)
 
@@ -64,8 +65,8 @@ class Goal:
     ``rpe`` is the perceived effort, the only guide when the target is open."""
 
     kind: Kind
-    easier: int = 0
-    harder: int = 0
+    easier: float = 0
+    harder: float = 0
     rpe: str = ""
 
 
@@ -75,7 +76,7 @@ class WatchStep:
     seconds: int
     goal: Goal
     label: str
-    metres: int | None = None  # a swim step in metres; ``seconds`` is then its expected length
+    metres: float | None = None  # a swim step in metres; ``seconds`` is then its expected length
     note: str = ""
 
 
@@ -134,15 +135,20 @@ def goal(sport: Sport, target: Target | None, settings: Settings, effort: RaceEf
         fast = fast if fast is not None else round(threshold * RUN_PACE_OPEN[1])
         return Goal(Kind.PACE, slow, fast, rpe)
     if sport is Sport.SWIM and settings.swim_css_s_per_100m:
-        css = settings.swim_css_s_per_100m
+        css, pool = settings.swim_css_s_per_100m, settings.pool
+
+        # Whole seconds in the pool's unit, as the pages show them, kept per 100 m.
+        def edge(pace: float) -> float:
+            return pool.pace_stored(round(pool.pace_shown(pace)))
+
         if target.race:
-            plus = effort.swim_css_plus_s
-            return Goal(Kind.PACE, round(css + plus + RACE_SWIM_BAND_S), round(css + plus - RACE_SWIM_BAND_S), rpe)
-        slow, fast = _falling([css + o for o in SWIM_OFFSETS_S], low, high)
+            pace = css + effort.swim_css_plus_s
+            return Goal(Kind.PACE, edge(pace + RACE_SWIM_BAND_S), edge(pace - RACE_SWIM_BAND_S), rpe)
+        slow, fast = _falling(swim_bounds(settings), low, high)
         return Goal(
             Kind.PACE,
-            slow if slow is not None else css + SWIM_OPEN_S[0],
-            fast if fast is not None else css + SWIM_OPEN_S[1],
+            pool.pace_stored(slow) if slow is not None else edge(css + SWIM_OPEN_S[0]),
+            pool.pace_stored(fast) if fast is not None else edge(css + SWIM_OPEN_S[1]),
             rpe,
         )
     if sport is not Sport.SWIM and settings.threshold_hr:
@@ -169,7 +175,7 @@ def _falling(values: list[int], low: int, high: int) -> tuple[int | None, int | 
 _KINDS = {Part.WARM_UP: StepKind.WARM_UP, Part.MAIN: StepKind.ACTIVE, Part.COOL_DOWN: StepKind.COOL_DOWN}
 
 
-def _amount(step: Step, seconds: int, target: Target | None, settings: Settings, effort: RaceEffort) -> int | None:
+def _amount(step: Step, seconds: int, target: Target | None, settings: Settings, effort: RaceEffort) -> float | None:
     if step.sport is not Sport.SWIM:
         return None
     return step.distance_m or swim_metres(seconds, target, settings, effort)
@@ -259,6 +265,7 @@ def for_session(
         settings.swim_css_s_per_100m,
         session.variant,
         session.work,
+        settings.pool,
     )
     return from_workout(session.name, w, settings, effort, fuelling)
 
@@ -288,7 +295,9 @@ def target_words(sport: Sport, g: Goal, settings: Settings) -> str:
         return f"{round(g.easier / thr * 100)}-{round(g.harder / thr * 100)}% LTHR"
     if g.kind is Kind.PACE:
         if sport is Sport.SWIM:
-            return f"{_pace(g.harder, '/100m')}-{_pace(g.easier, '/100m')} Pace"
+            pool = settings.pool
+            unit = "/100y" if pool.yards else "/100m"
+            return f"{_pace(pool.pace_shown(g.harder), unit)}-{_pace(pool.pace_shown(g.easier), unit)} Pace"
         miles = settings.distance_unit is DistanceUnit.MILES
         unit, scale = ("/mi", KM_PER_MILE) if miles else ("/km", 1)
         return f"{_pace(g.harder * scale, unit)}-{_pace(g.easier * scale, unit)} Pace"
@@ -296,7 +305,11 @@ def target_words(sport: Sport, g: Goal, settings: Settings) -> str:
 
 
 def _line(sport: Sport, s: WatchStep, settings: Settings) -> str:
-    amount = f"{s.metres}mtr" if s.metres else _duration(s.seconds)
+    if s.metres:
+        # A bare "m" would be minutes: metres are "mtr", yards "y".
+        amount = f"{settings.pool.exact(s.metres):.10g}{'y' if settings.pool.yards else 'mtr'}"
+    else:
+        amount = _duration(s.seconds)
     if s.kind is StepKind.REST and s.label == "rest":
         # A full rest: without this marker "rest" is only a label, and Garmin gets the step as swimming.
         return f"- {amount} intensity=rest"
@@ -309,7 +322,8 @@ def _line(sport: Sport, s: WatchStep, settings: Settings) -> str:
 
 def intervals_text(w: WatchWorkout, settings: Settings) -> str:
     """The workout as intervals.icu's workout builder writes it: notes first, then a block per part, repeats as
-    "3x" over their steps. intervals.icu turns this into the structured workout it sends to Garmin."""
+    "3x" over their steps. intervals.icu turns this into the structured workout it sends to Garmin. A swim ends with
+    the pool's length ("pool length: 25y"), except in a 25 m pool, which intervals.icu takes when there is none."""
     lines: list[str] = []
     if w.notes:
         lines += [w.notes, ""]
@@ -329,4 +343,6 @@ def intervals_text(w: WatchWorkout, settings: Settings) -> str:
             lines.append(_HEADINGS.get(s.kind, ""))
             heading = s.kind
         lines.append(_line(w.sport, s, settings))
+    if w.sport is Sport.SWIM and settings.pool != DEFAULT_POOL:
+        lines += ["", f"pool length: {settings.pool.length:g}{'y' if settings.pool.yards else 'm'}"]
     return "\n".join(lines).strip() + "\n"

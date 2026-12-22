@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from .races import format_goal, race_type
 from .routine import DAY_FULL, facility_rows, routine_summary
 from .settings import AdaptationThresholds, AskRules, Penalties, Settings, WeatherThresholds
-from .zones import format_pace, run_pace_shown, run_pace_unit
+from .zones import format_pace, run_pace_shown, run_pace_unit, swim_pace_text
 
 
 @dataclass(frozen=True)
@@ -240,7 +240,7 @@ def thresholds_value(s: Settings) -> str:
     if s.run_threshold_s_per_km:
         parts.append(f"run {format_pace(run_pace_shown(s, s.run_threshold_s_per_km))} {run_pace_unit(s)}")
     if s.swim_css_s_per_100m:
-        parts.append(f"CSS {format_pace(s.swim_css_s_per_100m)} /100 m")
+        parts.append(f"CSS {swim_pace_text(s, s.swim_css_s_per_100m)}")
     return " · ".join(parts) if parts else "Not set yet: the plan's test weeks measure them"
 
 

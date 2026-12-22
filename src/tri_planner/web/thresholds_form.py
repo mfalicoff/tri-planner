@@ -17,7 +17,7 @@ from ..settings import (
     current_record,
     threshold_records,
 )
-from ..zones import format_pace, parse_pace, run_pace_shown, run_pace_stored, run_pace_unit
+from ..zones import format_pace, parse_pace, run_pace_shown, run_pace_stored, run_pace_unit, swim_pace_text
 from .words import join_words
 
 THRESHOLD_FIELDS = ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m")
@@ -28,19 +28,26 @@ RECORDED_FIELDS = ("ftp_w", "run_threshold_s_per_km", "swim_css_s_per_100m")
 def threshold_fields(settings: Settings) -> dict[str, str]:
     """The Thresholds section's values as shown: watts, beats per minute, and paces as m:ss."""
     run = settings.run_threshold_s_per_km
+    pool = settings.pool
+    far, near = pool.test_distances
     return {
         "ftp": str(settings.ftp_w or ""),
         "threshold_hr": str(settings.threshold_hr or ""),
         "run_pace": format_pace(run_pace_shown(settings, run)) if run else "",
         "run_unit": run_pace_unit(settings),
-        "css": format_pace(settings.swim_css_s_per_100m) if settings.swim_css_s_per_100m else "",
+        "css": format_pace(pool.pace_shown(settings.swim_css_s_per_100m)) if settings.swim_css_s_per_100m else "",
+        "css_unit": pool.pace_unit,
+        # The swim test's two time trials, and what their times' difference is divided by.
+        "swim_far": pool.distance_text(far),
+        "swim_near": pool.distance_text(near),
+        "swim_per": f"{round(pool.exact(far - near) / 100, 2):g}",
     }
 
 
 def thresholds_from_form(current: Settings, form, today: date) -> dict:
     """The Thresholds section. A form without it keeps the current thresholds; a changed threshold dates them today.
 
-    A pace left as it was shown keeps its exact stored value (the run pace may be shown in miles).
+    A pace left as it was shown keeps its exact stored value (the run pace may be shown in miles, the CSS per 100 yd).
     """
     if "thresholds_shown" not in form:
         return {}
@@ -67,34 +74,42 @@ def thresholds_from_form(current: Settings, form, today: date) -> dict:
         run = pace("run_pace")
         run = run_pace_stored(current, run) if run else None
     css_text = str(form.get("css") or "").strip()
+    if css_text == shown["css"]:
+        css = current.swim_css_s_per_100m
+    else:
+        css = pace("css")
+        css = round(current.pool.pace_stored(css)) if css else None
     values = {
         "ftp_w": number("ftp"),
         "threshold_hr": number("threshold_hr"),
         "run_threshold_s_per_km": run,
-        "swim_css_s_per_100m": swim_test_css(form)
-        or (current.swim_css_s_per_100m if css_text == shown["css"] else pace("css")),
+        "swim_css_s_per_100m": swim_test_css(current, form) or css,
     }
     if any(values[k] != getattr(current, k) for k in THRESHOLD_FIELDS):
         values["thresholds_updated"] = today
     return values | history_update(current, values, today)
 
 
-def swim_test_css(form) -> int | None:
-    """The CSS from the swim test's 400 m and 200 m times typed under Swim CSS, or None when neither is."""
+def swim_test_css(current: Settings, form) -> int | None:
+    """The CSS from the swim test's two times typed under Swim CSS (over 400 and 200 m, or the pool's own distances),
+    or None when neither is."""
     texts = {name: str(form.get(name) or "").strip() for name in ("swim_400", "swim_200")}
     if not any(texts.values()):
         return None
+    pool = current.pool
+    distances = pool.test_distances
+    far, near = (pool.distance_text(d) for d in distances)
     times = {}
     for name, text in texts.items():
         if not text:
-            raise FieldError("Type both swim test times, the 400 m and the 200 m.", name)
+            raise FieldError(f"Type both swim test times, the {far} and the {near}.", name)
         try:
             times[name] = parse_pace(text)
         except ValueError:
             raise FieldError("Write the swim test times as m:ss, for example 7:05.", name) from None
-    css = threshold_tests.css_from_times(times["swim_400"], times["swim_200"])
+    css = threshold_tests.css_from_times(times["swim_400"], times["swim_200"], distances)
     if css is None:
-        raise FieldError("The 400 m time should be slower than the 200 m time.", "swim_400")
+        raise FieldError(f"The {far} time should be slower than the {near} time.", "swim_400")
     return css
 
 
@@ -117,7 +132,7 @@ def test_results_view(settings: Settings, results: threshold_tests.ThresholdResu
     if (run := values.get("run_threshold_s_per_km")) is not None:
         words.append(f"run threshold {format_pace(run_pace_shown(settings, run))} {run_pace_unit(settings)}")
     if (css := values.get("swim_css_s_per_100m")) is not None:
-        words.append(f"CSS {format_pace(css)} /100 m")
+        words.append(f"CSS {swim_pace_text(settings, css)}")
     return {"week": results.week.number, "words": join_words(words)} if results and words else None
 
 

@@ -213,6 +213,18 @@ watch.
   send it again, which updates the copy already there. **Sign out** leaves sent workouts on Garmin Connect.
 - With intervals.icu on as well, the watch gets both copies of a workout.
 
+Set your **Pool length** under **Settings → Facilities and equipment** (25 m to start with; metres or yards). Swims are
+then written in whole lengths of it, and the watch is told the length where the format allows it:
+
+- The FIT file holds the pool's length and whether it is in metres or yards.
+- intervals.icu gets a `pool length: 50m` line at the end of the workout, which it passes on to Garmin. Without one it
+  takes 25 m, so a 25 m pool has no line. Its developer documents this line for metres and yards; a length with
+  decimals (33.33 m) isn't documented, so check the first one on your watch. In a yard pool, people have reported Garmin
+  watches showing the intervals converted to metres (500 yd as 457 m) and counting one length short on a long one.
+- **Send to Garmin Connect** doesn't send the pool's length yet, only distances in whole lengths of it.
+
+A new pool length reaches workouts already sent to intervals.icu at the next daily send, or with **Send now**.
+
 Switching from intervals.icu to **FIT files only** removes the workouts the app sent for today on from the
 intervals.icu calendar (and so the watch), since nothing would keep them up to date any more; past days stay. The
 saved notice says how many it removed, or which couldn't be removed and why, so you can delete them in intervals.icu.
