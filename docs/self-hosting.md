@@ -444,9 +444,21 @@ Everything the server sends out:
 | Your identity provider | The client's ID and secret, and the code from your sign-in | When someone signs in with it, only if you set one up |
 | intervals.icu | Your API key and the next 7 days' planned workouts | Daily at 6:00 and after re-plans, with intervals.icu chosen |
 
+One more thing can leave, from **your browser** rather than the server, and only if you turn it on: the streets behind a
+finished workout's route (Settings → Location and units → Routes, off by default). The app always draws the route itself,
+from the positions in the activity's own file, and with the setting off the page asks no other site for anything. With
+it on, opening a workout with a route loads the map pictures behind it from OpenStreetMap
+(`tile.openstreetmap.org`). It then sees which pictures were asked for, so roughly where you train, your IP address, your
+browser's name and this site's address (such as `https://tri.example.com/`, which
+[its policy](https://operations.osmfoundation.org/policies/tiles/) asks for), but not the page, the workout or the route.
+To use another map service, or your own, set `TRI_PLANNER_MAP_TILES` to its tile address, with `{z}`, `{x}` and `{y}`
+in it, and `TRI_PLANNER_MAP_CREDIT` to the credit it asks for, then restart. The address is part of the page, so a key in
+it is visible to anyone signed in. A reverse proxy that sets `Referrer-Policy: no-referrer` doesn't stop the pictures: the
+page asks for this site's address to be sent with them.
+
 Only the coordinates the geocoder returned for the town go to the forecast, never anything more precise, and
 neither the place nor the coordinates are logged. A GPX file of the race's course is read on your server and only its
-slopes are kept. Nothing else is sent: no analytics, no fonts or scripts from
+slopes are kept. A workout's positions are never logged. Nothing else is sent: no analytics, no fonts or scripts from
 other sites. Health Auto Export posts to your server, never the other way.
 
 ## Where data lives
@@ -525,6 +537,8 @@ an older version isn't supported: to go back, restore the backup made before upg
 | `TRI_PLANNER_OIDC_ALLOWED_EMAILS` | none | Who may sign in, by verified email address, separated by commas |
 | `TRI_PLANNER_OIDC_NAME` | the issuer's host name | The provider's name on the sign-in button |
 | `TRI_PLANNER_PASSWORD_SIGN_IN` | `1` | `0` turns password sign-in off, while an identity provider is set up |
+| `TRI_PLANNER_MAP_TILES` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | The map pictures behind routes, for athletes who turn streets on ([what leaves the server](#weather-and-what-leaves-the-server)) |
+| `TRI_PLANNER_MAP_CREDIT` | `© OpenStreetMap contributors` | The credit shown on the map |
 | `TRI_PLANNER_JOBS` | `1` | `0` turns background jobs (syncs, forecast, re-plan, sending) off |
 
 Everything about the athlete (race, hours, routine and commute, facilities, other activities, thresholds, units, location,

@@ -76,6 +76,7 @@
   "session/felt-watch": {"verdict": "matches", "difference": {"phone-light": 0.09, "phone-dark": 0.09, "desktop-light": 0.03, "desktop-dark": 0.03}},
   "workout/swim": {"verdict": "matches", "note": "Drawn from the app (scenario workout).", "difference": {"phone-light": 0.02, "phone-dark": 0.02, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "workout/ride-point": {"verdict": "matches", "note": "Drawn from the app (scenario workout), the pointer over its charts.", "difference": {"phone-light": 0.16, "phone-dark": 0.15, "desktop-light": 0.01, "desktop-dark": 0.0}},
+  "workout/ride-streets": {"verdict": "matches", "note": "Drawn from the app (scenario workout-streets), over an invented map picture."},
   "workout/ride-heart": {"verdict": "matches", "note": "Drawn from the app (scenario workout), time in zones switched to heart rate.", "difference": {"phone-light": 0.03, "phone-dark": 0.03, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "workout/run-heart": {"verdict": "matches", "note": "Drawn from the app (scenario workout), time in zones switched to heart rate.", "difference": {"phone-light": 0.03, "phone-dark": 0.02, "desktop-light": 0.01, "desktop-dark": 0.0}},
   "workout/ride": {"verdict": "matches", "note": "Drawn from the app (scenario workout).", "difference": {"phone-light": 0.16, "phone-dark": 0.15, "desktop-light": 0.01, "desktop-dark": 0.0}},

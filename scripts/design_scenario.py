@@ -230,6 +230,10 @@ SCENARIOS: dict[str, Scenario] = {
     # The same morning with recordings to read (Workout stats): Tuesday's endurance swim as the watch recorded it, and
     # Monday evening's hilly ride, which nothing planned; and Sunday's hilly run, its heart rate missing at the start.
     "workout": Scenario(_at(date(2027, 2, 23), 9, 10)),
+    # The same with streets behind the ride's route, from an invented map service (`STREET_TILE`).
+    "workout-streets": Scenario(
+        _at(date(2027, 2, 23), 9, 10), env={"TRI_PLANNER_MAP_TILES": "https://tiles.invalid/{z}/{x}/{y}.png"}
+    ),
     # The design date after threshold swims off their targets (Today: new-paces); with the slow ones on days that
     # explain them (paces-explained); and once the athlete used the new CSS (paces-used).
     "new-paces": Scenario(_at(date(2027, 2, 23), 7, 30)),
@@ -1326,6 +1330,30 @@ def _swim_laps() -> dict:
     return {"distance_m": 2750.0, "laps": [list(lap) for lap in laps]}
 
 
+# The one map picture of the invented map service, repeated: no street of it is anywhere.
+STREET_TILE = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><path fill="#f2efe9" d="M0 0h256v256H0z"/>'
+    '<path fill="#c8e2b8" d="M20 28h72v56H20z"/>'
+    '<path fill="#aad3df" d="M168 0q-24 64 8 128t-8 128h26q30-64-2-128t2-128z"/>'
+    '<path fill="none" stroke="#d3cbc0" stroke-width="8" d="M0 104h256M116 0v256M0 200h256M48 104v152"/>'
+    '<path fill="none" stroke="#fff" stroke-width="6" d="M0 104h256M116 0v256M0 200h256M48 104v152"/>'
+    '<path fill="none" stroke="#f7c873" stroke-width="7" d="M0 152h256"/></svg>'
+)
+
+
+def _lap_at(share: float, metres: float) -> tuple[float, float]:
+    """Where an invented loop of ``metres`` is ``share`` of the way round, in open sea: latitude and longitude."""
+
+    def offset(t: float) -> tuple[float, float]:
+        angle = 2 * math.pi * t
+        r = 1 + 0.22 * math.sin(3 * angle) + 0.12 * math.cos(5 * angle) + 0.04 * math.sin(11 * angle)
+        return 1.7 * r * math.cos(angle), r * math.sin(angle)
+
+    size = metres / 11.6 / 111_320  # the loop is about 11.6 times its size around
+    east, north = offset(share)
+    return 30 + size * north, -40 + size * east / math.cos(math.radians(30))
+
+
 def _recorded(store: Store) -> None:
     """The recordings of the `workout` scenario, second by second: invented, and the same on every run."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
@@ -1380,9 +1408,13 @@ def _recorded(store: Store) -> None:
     beats = [x["heart_rate"] for x in samples]
     watts = [x["power"] for x in samples]
     course = [x["distance"] for x in samples]
+    for k, x in enumerate(samples):  # no GPS in a tunnel, for a minute and a half
+        place = _lap_at(x["distance"] / metres, metres) if not 3300 <= k < 3390 else (None, None)
+        x["position_lat"], x["position_long"] = place
     laps = [{"total_timer_time": 900, "total_distance": course[i + 899] - course[i]} for i in range(0, 4500, 900)]
     ride = replace(
         ride,
+        type_key="road_biking",
         distance_m=metres,
         avg_hr=sum(beats) / len(beats),
         max_hr=max(beats),
@@ -2079,8 +2111,10 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         if a.source_id == "w13-swim-2" and not scenario.example:
             rated = {"effort": WATCH_EFFORTS[variant]} if variant in WATCH_EFFORTS else {}
             store.save_fit_summary(a.source, a.source_id, {**_swim_laps(), **rated})
-    if variant == "workout":
+    if variant in ("workout", "workout-streets"):
         _recorded(store)
+    if variant == "workout-streets":
+        store.save_settings(store.settings().model_copy(update={"route_streets": True}))
     if variant in ("aerobic", "aerobic-few"):
         _aerobic(store, few=variant == "aerobic-few")
     if variant in SLOW_SWIMS:
