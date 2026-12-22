@@ -261,6 +261,11 @@ def _point_at_chart(page) -> None:
     )
 
 
+def _by_heart_rate(page) -> None:
+    """Time in zones switched to heart rate."""
+    page.locator(".zones-card").get_by_role("radio", name="Heart rate").check()
+
+
 def _open_long_run(page) -> None:
     """Planner details with the long run's explanation open."""
     page.evaluate(
@@ -368,6 +373,8 @@ STATES = [
     State("workout", "swim", "workout", "/session/2027-02-22/swim-2?from=today"),
     State("workout", "ride", "workout", "/activity/garmin/w13-hills"),
     State("workout", "ride-point", "workout", "/activity/garmin/w13-hills", _point_at_chart),
+    State("workout", "ride-heart", "workout", "/activity/garmin/w13-hills", _by_heart_rate),
+    State("workout", "run-heart", "workout", "/activity/garmin/w12-trail", _by_heart_rate),
     State("season", "default", "base", "/season"),
     State("season", "course", "course", "/season"),
     State("season", "no-data", "logged", "/season"),

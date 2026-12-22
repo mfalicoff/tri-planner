@@ -12,6 +12,13 @@
 <div class="stats workout-tiles">{% for t in items %}<div class="stat"><span class="label">{{ t.label }}</span><span class="value num">{{ t.value }}{% if t.unit %} <small>{{ t.unit }}</small>{% endif %}</span>{% if t.note %}<span class="muted small num">{{ t.note }}</span>{% endif %}</div>{% endfor %}</div>
 {%- endmacro %}
 
+{% macro zone_rows(v) -%}
+<ul class="time-rows">{% for z in v.rows %}
+    <li><span><span class="strong">Z{{ z.number }} {{ z.name }}</span> <span class="muted small num">{{ z.range }}</span></span><span class="num"><span class="strong">{{ z.time }}</span> <span class="muted small">{{ z.percent }}%</span></span><span class="time-bar" aria-hidden="true"><span style="width: {{ z.percent }}%"></span></span></li>{% endfor %}
+  </ul>
+  {%- for note in v.notes %}<p class="small muted zone-note num">{{ note }}</p>{% endfor %}
+{%- endmacro %}
+
 {% macro workout_stats(s, n=1, named=false) -%}
 {% set of = " · " ~ s.name if named else "" %}
 {% if s.tiles or s.missing %}
@@ -29,11 +36,18 @@
 </section>
 {% endif %}
 {% if s.zones %}
-<section class="card s-{{ s.sport }}" aria-labelledby="zones-{{ n }}">
-  <div class="card-head"><h3 id="zones-{{ n }}">Time in zones{{ of }}</h3><span class="muted small num">{{ s.zone_basis }}</span></div>
-  <ul class="time-rows">{% for z in s.zones %}
-    <li><span><span class="strong">Z{{ z.number }} {{ z.name }}</span> <span class="muted small num">{{ z.range }}</span></span><span class="num"><span class="strong">{{ z.time }}</span> <span class="muted small">{{ z.percent }}%</span></span><span class="time-bar" aria-hidden="true"><span style="width: {{ z.percent }}%"></span></span></li>{% endfor %}
-  </ul>
+<section class="card zones-card s-{{ s.sport }}" aria-labelledby="zones-{{ n }}">
+  {% if s.zones|length > 1 %}
+  {#- Radio buttons and `:has()` in workout.css: the switch needs no script. #}
+  <div class="card-head"><h3 id="zones-{{ n }}">Time in zones{{ of }}</h3><div class="seg" role="radiogroup" aria-label="Time in zones by {{ s.zones|map(attribute='label')|join(' or ')|lower }}{{ of }}">{% for v in s.zones %}<label><input type="radio" name="zones-by-{{ n }}" value="{{ v.key }}" autocomplete="off"{% if loop.first %} checked{% endif %}>{{ v.label }}</label>{% endfor %}</div></div>
+  {% for v in s.zones %}
+  <div class="zone-view by-{{ v.key }}"><p class="muted small num zone-basis">{{ v.basis }}</p>
+  {{ zone_rows(v) }}</div>
+  {% endfor %}
+  {% else %}{% set v = s.zones[0] %}
+  <div class="card-head"><h3 id="zones-{{ n }}">Time in zones{{ of }}</h3><span class="muted small num">{{ v.basis }}</span></div>
+  {{ zone_rows(v) }}
+  {% endif %}
 </section>
 {% endif %}
 {% if s.bests %}
