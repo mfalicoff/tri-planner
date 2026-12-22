@@ -184,6 +184,8 @@
     .groups { display: grid; gap: var(--s5); }
     @media (min-width: 900px) { .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
     .group-head { margin: 0 0 var(--s2) var(--s1); font-size: var(--text-label); font-weight: 600; color: var(--muted); }
+  .app-version { margin: var(--s5) 0 0; text-align: center; }
+  .app-version a { color: inherit; }
     .set-rows { list-style: none; margin: 0; padding: 0; }
     .set-rows > li + li { border-top: 1px solid var(--line); }
     .set-rows form { margin: 0; }
@@ -769,6 +771,7 @@
   </section>
   
 </div>
+<p class="app-version small muted num"><a href="#">Tri Planner 0.1.0</a></p>
 
   </div>
 </div>
