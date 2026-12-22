@@ -112,13 +112,15 @@
       <p><strong>No thresholds yet</strong>, so every leg is at a typical pace. Enter your test results in <a href="/settings/thresholds">Settings</a>.</p>
       {% endif %}
       <p>Updated after every test week.{% if next_test %} Next: week {{ next_test.number }}.{% endif %}</p>
-      {% if estimate.out_of_reach %}
+      {% if estimate.realistic %}
       <div class="goal-warn">
-        <p><strong>The goal looks out of reach.</strong> {{ estimate.out_of_reach|join(" ") }}</p>
+        <p><strong>The goal looks out of reach.</strong> {{ estimate.short_legs|join(" ") }}</p>
         <p>A realistic goal is about {{ estimate.realistic }}. The plan keeps your {{ "%g"|format(settings.min_hours) }}–{{ "%g"|format(settings.max_hours) }} hours a week; <a href="/settings/race">change the goal</a> in Settings.</p>
       </div>
+      {% elif estimate.made_up %}
+      <p><strong>{{ estimate.made_up }}</strong> {{ estimate.short_legs|join(" ") }}</p>
       {% endif %}
-      {% if estimate.goal_detail and estimate.targets %}<p><strong>Race-pace sessions</strong> aim for {{ estimate.targets }}: your goal, or today's pace where you are ahead of it{% if estimate.out_of_reach %} and what you can reach where it is out of reach{% endif %}.</p>{% endif %}
+      {% if estimate.goal_detail and estimate.targets %}<p><strong>Race-pace sessions</strong> aim for {{ estimate.targets }}: your goal, or today's pace where you are ahead of it{% if estimate.short_legs %} and what you can reach where a leg falls short of it{% endif %}.</p>{% endif %}
       {% if estimate.emphasis %}<p>{{ estimate.emphasis }}</p>{% endif %}
       {% if estimate.goal_detail and estimate.improvement and estimate.known %}<p>{{ estimate.improvement }}</p>{% endif %}
     </div>
