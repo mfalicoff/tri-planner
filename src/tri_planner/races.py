@@ -1316,7 +1316,14 @@ def home_versions(settings: Settings, sessions: list[Session], week_start: date)
     """The week's sessions for what the athlete has at home: body-weight strength without a gym, and running limited
     after an injury (`limit_running`)."""
     if not settings.has_gym:
-        sessions = [body_weight(s) if s.sport is Sport.STRENGTH and s.name != BODY_WEIGHT else s for s in sessions]
+        # The athlete's own length (`Settings.strength_minutes`) is for the strength they do: not two thirds of it.
+        own = settings.strength_minutes is not None
+        sessions = [
+            (replace(body_weight(s), minutes=s.minutes) if own else body_weight(s))
+            if s.sport is Sport.STRENGTH and s.name != BODY_WEIGHT
+            else s
+            for s in sessions
+        ]
     if settings.run_limit is not None:
         sessions = limit_running(sessions, settings.run_limit, week_start)
     return sessions

@@ -97,6 +97,10 @@ def reset_lines(edits: WeekEdits, after: WeekEdits, moves: int) -> list[str]:
         lines.append(f"Skipped commutes: {days(off)}")
     if n := len(set(edits.variants) - set(after.variants)):
         lines.append(f"{count(n, 'workout version', 'workout versions')} you picked")
+    if n := len(set(edits.lengths) - set(after.lengths)):
+        lines.append(f"{count(n, 'strength length', 'strength lengths')} you set")
+    if n := len(set(edits.places) - set(after.places)):
+        lines.append(f"{count(n, 'place', 'places')} you picked")
     if n := sum(a.undone and not b.undone for a, b in zip(edits.changes, after.changes, strict=True)):
         lines.append(f"{count(n, 'change', 'changes')} the app made that you had undone, back in place")
     return lines or ["Your answers and undone changes this week"]

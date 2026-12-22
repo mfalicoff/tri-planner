@@ -316,3 +316,8 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .ask-rule .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .ask-rule .seg label:has(input:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .ask-rule .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Saved places (Facilities and equipment): each with its form behind Edit, as Other activities. */
+#saved-places > p { margin-bottom: var(--s3); }
+#saved-new { margin-top: var(--s3); }
+#saved-places .act-fields > label:not(.check) > input { flex: 0 1 236px; min-width: 0; }

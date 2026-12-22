@@ -11,11 +11,22 @@ import re
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, tzinfo
 
-from . import commute_view, garmin, health_import, links, load, macrofactor, nutrition, readiness, weather
+from . import (
+    commute_view,
+    garmin,
+    health_import,
+    links,
+    load,
+    macrofactor,
+    nutrition,
+    places,
+    readiness,
+    weather,
+)
 from .load import placement_tss
 from .matching import LOG_SOURCE, STEP_DONE, Result, Status, is_multisport, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
-from .planner import ChangeKind, Rule, fixed_week, week_windows
+from .planner import ChangeKind, Rule, first_minute, fixed_week, week_windows
 from .races import race_pace
 from .scheduler import (
     COMMUTE,
@@ -38,6 +49,7 @@ from .settings import DAY_FULL as DAY_NAMES_FULL
 from .settings import (
     DAY_NAMES,
     FACILITY_LABELS,
+    STRENGTH_MINUTES,
     Direction,
     Facility,
     Settings,
@@ -272,7 +284,7 @@ def card(
         name=s.name,
         minutes=minutes,
         duration=duration(minutes),
-        place=label,
+        place=places.named(settings, p, label),
         place_icon=icon,
         window=p.window,
         times=times_of(p),
@@ -1264,9 +1276,24 @@ def session_view(
     css = settings.swim_css_s_per_100m
     count = variant_count(p.session.name, p.session.sport, p.session.intensity, c.minutes, css)
     # "Try another version": an upcoming session whose workout has other versions, in a week that varies.
+    # Change length or place: a session still ahead, at home. One already started stays as long as it was.
+    ahead = c.day > today or (c.day == today and (now_minute is None or first_minute(p) > now_minute))
+    can_change = ahead and not c.result.status and not p.away and bool(p.minutes)
+    edits = store.edits(monday)
+    usual = places.usual_place(settings, p)
+    change_form = {
+        "strength": p.session.sport is Sport.STRENGTH,
+        "minutes": edits.lengths.get(p.session.id, ""),
+        "planned": p.minutes,
+        "range": STRENGTH_MINUTES,
+        "places": settings.saved_places,
+        "place": picked.id if (picked := places.picked_place(settings, p)) else "",
+        "usual": usual.name if usual else None,
+    }
     varies = count > 1 and not fixed_week(week) and not c.result.status and c.day >= today and not loggable
     return {
         "versions": (p.session.variant % count + 1, count) if varies else None,
+        "change_form": change_form if can_change else None,
         "week": week,
         "card": c,
         "purpose": f"{week.phase.value} · {why}" if why else "",

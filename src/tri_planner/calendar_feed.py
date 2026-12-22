@@ -37,7 +37,7 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse, Response
 
-from . import commute_view
+from . import commute_view, places
 from .plan import Session, Sport, is_past, season
 from .races import race_pace
 from .scheduler import Placement
@@ -216,6 +216,7 @@ class Event:
     minutes: int
     title: str
     description: str
+    location: str = ""  # the saved place's name and address (`places.saved_place`), if any
 
     @property
     def end(self) -> datetime:
@@ -227,7 +228,8 @@ def _place(settings: Settings, p: Placement) -> str:
     from .today import place  # today imports most of the app
 
     label = place(settings, p)[0]
-    return f"{label} at home" if label in ("Indoor trainer", "Treadmill") else label
+    label = f"{label} at home" if label in ("Indoor trainer", "Treadmill") else label
+    return places.named(settings, p, label)
 
 
 def _summary(settings: Settings, session: Session, minutes: int, day: date) -> str:
@@ -245,9 +247,11 @@ def placement_events(settings: Settings, monday: date, p: Placement, zone: tzinf
     day = monday + timedelta(days=p.day)
     s = p.session
     uid = f"{monday.isoformat()}-{s.id}"
+    saved = places.saved_place(settings, p)
+    location = saved.text if saved else ""
     if not p.legs:
         lines = [f"{p.minutes} min · {_place(settings, p)}", _summary(settings, s, p.minutes, day)]
-        return [Event(f"{uid}@tri-planner", _at(day, p.start, zone), p.minutes, s.name, _text(lines))]
+        return [Event(f"{uid}@tri-planner", _at(day, p.start, zone), p.minutes, s.name, _text(lines), location)]
     out = []
     word = "Easy ride" if s.sport is Sport.BIKE else "Easy run"
     for v in commute_view.parts(p):
@@ -263,7 +267,8 @@ def placement_events(settings: Settings, monday: date, p: Placement, zone: tzinf
             _summary(settings, session, v.minutes, day),
         ]
         title = f"{s.name} · {v.where}"
-        out.append(Event(f"{uid}-{part}@tri-planner", _at(day, v.start, zone), v.minutes, title, _text(lines)))
+        at = "" if v.leg is not None else location  # a commute leg is on the way, not at a place
+        out.append(Event(f"{uid}-{part}@tri-planner", _at(day, v.start, zone), v.minutes, title, _text(lines), at))
     return out
 
 
@@ -339,6 +344,7 @@ def ics(found: list[Event], now: datetime, name: str = "Training") -> str:
             f"DTEND:{_utc(e.end)}",
             f"SUMMARY:{_escape(e.title)}",
             f"DESCRIPTION:{_escape(e.description)}",
+            *([f"LOCATION:{_escape(e.location)}"] if e.location else []),
             "TRANSP:OPAQUE",
             "END:VEVENT",
         ]

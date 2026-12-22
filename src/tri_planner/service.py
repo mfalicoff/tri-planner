@@ -670,6 +670,7 @@ SHOWN_ONLY = frozenset(
         "thresholds_updated",
         "threshold_history",
         "body_fat_percent",
+        "saved_places",
         "sweat_test",
         "readiness",
         "adaptation",

@@ -198,6 +198,9 @@ class Facility(StrEnum):
 # The longest one-way trip to a place a setting takes, in minutes.
 MOST_TRAVEL = 120
 
+# A strength session's length the athlete sets, in minutes: the usual one in Settings, or one session's this week.
+STRENGTH_MINUTES = (15, 180)
+
 FACILITY_LABELS = {Facility.POOL: "Pool", Facility.GYM: "Gym", Facility.TRACK: "Indoor track"}
 
 
@@ -998,6 +1001,42 @@ def default_activities() -> list[OtherActivity]:
     ]
 
 
+class PlaceUse(StrEnum):
+    """What happens at a saved place unless the athlete picks another for a session (`places.use_of`)."""
+
+    POOL = "pool"
+    GYM = "gym"
+    TRACK = "track"
+    HOME = "home"
+    RIDE = "ride"
+    RUN = "run"
+
+
+PLACE_USE_LABELS = {
+    PlaceUse.POOL: "Pool sessions",
+    PlaceUse.GYM: "Gym sessions",
+    PlaceUse.TRACK: "Indoor track",
+    PlaceUse.HOME: "Training at home",
+    PlaceUse.RIDE: "Outdoor rides",
+    PlaceUse.RUN: "Outdoor runs",
+}
+
+
+class SavedPlace(BaseModel):
+    """A place the athlete trains at ("Work gym"), with the address their calendar shows. Only a label: hours and
+    travel are the facility's."""
+
+    id: str = Field(default_factory=lambda: uuid4().hex[:12], min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=60)
+    address: str = Field(default="", max_length=200)
+    usual_for: list[PlaceUse] = Field(default_factory=list)
+
+    @property
+    def text(self) -> str:
+        """ "Work gym, 12 Example Street": the calendar event's location."""
+        return f"{self.name}, {self.address}" if self.address else self.name
+
+
 class FinishedWeek(BaseModel):
     """A week that was over when the plan last changed, kept as it was planned.
 
@@ -1094,6 +1133,8 @@ class Settings(BaseModel):
     # Strength sessions in a full week; the phases lower it (see `plan._strength`).
     strength_sessions: int = Field(default=3, ge=0, le=6)
     strength_split: StrengthSplit = StrengthSplit.FULL_BODY
+    # The athlete's usual strength session, in minutes; None: by phase (`plan.strength_minutes`).
+    strength_minutes: int | None = Field(default=None, ge=STRENGTH_MINUTES[0], le=STRENGTH_MINUTES[1])
     # A fixed strength program (a coach's, a class): the app never switches a session to other muscles on a
     # threshold test's day; it moves the session or drops it instead (`planner.strength_versions`).
     strength_fixed: bool = False
@@ -1119,6 +1160,8 @@ class Settings(BaseModel):
     # Places in one building (a pool and a gym at one sports centre): going between them takes only the changeover.
     same_building: list[tuple[Facility, Facility]] = Field(default_factory=list)
     # Running limited after an injury, or None (`RunLimit`).
+    # Where the athlete trains, by name, for the pages and the calendar (`places.saved_place`).
+    saved_places: list[SavedPlace] = Field(default_factory=list)
     run_limit: RunLimit | None = None
     # Running or riding to work, or None (`Commute`).
     commute: Commute | None = None

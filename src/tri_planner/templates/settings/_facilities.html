@@ -45,3 +45,32 @@
   </div>
   <div class="field" style="margin-top: var(--s3)"><span class="label" id="outdoor-label">Rides go outdoors</span><div class="input-group" role="group" aria-labelledby="outdoor-label"><select class="select" style="width: auto" name="outdoor_from" aria-label="From">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[0] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select><span class="unit">to</span><select class="select" style="width: auto" name="outdoor_to" aria-label="To">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[1] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></div><span class="hint">Outside these months, rides default to the trainer.</span></div>
 </section>
+{% macro place_fields(p, name="", address="", uses=()) %}
+<label>Name <input name="{{ p }}_name" value="{{ name }}" maxlength="60" placeholder="Work gym"></label>
+<label>Address <input name="{{ p }}_address" value="{{ address }}" maxlength="200" placeholder="Street, city" autocomplete="off"></label>
+<div class="field" role="group" aria-label="Usual place for"><span class="label">Usual place for</span>
+  <div class="chips">{% for value, label in place_uses.items() %}<label class="chip toggle"><input type="checkbox" name="{{ p }}_use" value="{{ value.value }}"{% if value in uses %} checked{% endif %}><i class="i i-check" aria-hidden="true"></i>{{ label }}</label>{% endfor %}</div></div>
+{% endmacro %}
+{# Not while a place's hours are being edited: that form is the page then (docs/design/screens/settings.html). #}
+{% if not editing_facility %}
+<section class="card" id="saved-places" aria-labelledby="saved-h">
+  <input type="hidden" name="saved_shown" value="1">
+  <div class="card-head"><h2 id="saved-h">Saved places</h2></div>
+  <p class="small muted">Your work gym, regular gym, pool or a favourite route. Each session shows its usual place, also as the location in your calendar, and you can pick another on the session's page.</p>
+  {% for x in s.saved_places %}{% set p = "saved_" ~ loop.index0 %}
+  <div class="activity">
+    <input type="hidden" name="{{ p }}_id" value="{{ x.id }}">
+    <details class="act-edit">
+      <summary class="spread"><span class="strong">{{ x.name }}</span><span class="btn btn-sm btn-quiet"><i class="i i-edit" aria-hidden="true"></i>Edit</span></summary>
+      <div class="act-fields">{{ place_fields(p, x.name, x.address, x.usual_for) }}
+        <label class="check"><input type="checkbox" name="{{ p }}_delete"> Delete this place</label></div>
+    </details>
+    <div class="cluster">{% for u in x.usual_for %}<span class="badge">{{ place_uses[u] }}</span>{% endfor %}{% if x.address %}<span class="muted small">{{ x.address }}</span>{% endif %}</div>
+  </div>
+  {% endfor %}
+  <details id="saved-new">
+    <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add a place</summary>
+    <div class="act-fields">{{ place_fields("saved_new") }}</div>
+  </details>
+</section>
+{% endif %}
