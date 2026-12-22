@@ -330,7 +330,7 @@ workout counts 3 minutes a set.
 The weather forecast comes from [Open-Meteo](https://open-meteo.com/), with no key and no account. It moves
 outdoor rides and runs away from rain, storms, strong wind, snow, cold, freezing rain and heat, and at 6 pm re-plans the
 next 3 days if the forecast for a planned outdoor session got worse. With a place for the race in Settings → Race, race
-day's forecast there is used in the race estimate from 7 days before.
+day's forecast there is used in the race estimate and on the race-day plan from 7 days before.
 
 Each synced outdoor swim, ride or run keeps the weather of the hours it was done in (temperature, "feels like", wind,
 rain and snow), shown in the session page's Planned and done. It comes from the same forecasts, so nothing more is

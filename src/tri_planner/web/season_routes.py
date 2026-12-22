@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import race_forecast
+from .. import race_forecast, race_plan
 from ..hours_chart import DESKTOP as HOURS_DESKTOP
 from ..hours_chart import PHONE as HOURS_PHONE
 from ..hours_chart import WeekHours, counted, hours_row
@@ -103,6 +103,8 @@ def install(app: FastAPI, site: Site) -> None:
                 "planned_past": planned_past,
                 "today": site.today(),
                 "race": race_type(settings),
+                # The race-day plan, from the day it opens to race day.
+                "race_plan": settings is current and race_plan.is_open(settings.race_date, now),
                 "days_to_race": (settings.race_date - site.today()).days,
                 "current": next((r["week"] for r in rows if r["current"]), None),
                 "format_goal": format_goal,

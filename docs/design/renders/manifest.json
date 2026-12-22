@@ -367,6 +367,86 @@
   "source": "5ac3b72dd8a4046c50ce99de25b7cefc9eca30aa32dff256c6bdd0a61e02f892",
   "png": "5874ff9472244cb21731caae17a7afa7723ae9a590973abeb5143d1906b4508d"
  },
+ "race-day/default-desktop-dark.png": {
+  "source": "bfb86e29c3f95c352db7336e28f141dfa58e9e07d1205f886813c85f121ae9d9",
+  "png": "433b47d118bb1bc5b394661b964261bf9280ad217c7bf394386009355e9c72fd"
+ },
+ "race-day/default-desktop-light.png": {
+  "source": "5088d95953d45f9a8d639c9437dd8e4e7ed44431a94d3e82eebee062f867e1a1",
+  "png": "46c774dfc19eb1fe3a4b7a03674a8ddf36b32499a8028863bf363013c4fd67a9"
+ },
+ "race-day/default-phone-dark.png": {
+  "source": "c6a5a1c60bfcdb6fa919272cd2c751a36995a0fccf3ccd757f4f699665cd56bd",
+  "png": "593d81e159d70e7c91db043c2417f02c6df62c0418993cfc7db82131135bd2bf"
+ },
+ "race-day/default-phone-light.png": {
+  "source": "a2c9b955845617eb2b4f5051966c84dd25dd55103b45d333949838c7eff002bf",
+  "png": "4f35e8c9fe6b7faf9b13c7e759c89732874ba5550cb8ddfc9460f6d1e2baa99e"
+ },
+ "race-day/edit-desktop-dark.png": {
+  "source": "6a246a31023e95309da252106b84dd300cfdb78a13d27a6cd0c4e4aa29c7b4c7",
+  "png": "42614eba5d390800f2a416e35ba62feacd611f8feb25b8dd74d769b1684ffa28"
+ },
+ "race-day/edit-desktop-light.png": {
+  "source": "bd46408e51c0ee25c7a161c92fe1706cb74477325d45a66dfb317245d6204efd",
+  "png": "15bec44be8ce6981e24e33955f000b7953240fcb3c89df6bf8054b9090a2616c"
+ },
+ "race-day/edit-phone-dark.png": {
+  "source": "e2942b057327c61cbe4854abfd027539cc0c884fc6b97ded9fff3f97fc0a5db1",
+  "png": "a6fb972e9bfc8de35314b5fd3891f04cb7c61847bad06f67e83e95bbfdb48dfa"
+ },
+ "race-day/edit-phone-light.png": {
+  "source": "2ee3d10da4703c748cb255f4cae04bd894ebe90c6e04afb1b0b589a3364a398e",
+  "png": "c2700d1fc6064353ae89bb04af0cae1f6382ecfdc87cd18c316ed74a586299a7"
+ },
+ "race-day/hot-desktop-dark.png": {
+  "source": "fe353afcba81900cbf2f047146cd5f4e3a340bd54487a1967b144872fc14fa98",
+  "png": "043113a19f1e64103230a2b1bfce9a88a305b1d699e61103c3b22bfef2571a1c"
+ },
+ "race-day/hot-desktop-light.png": {
+  "source": "a7254f3ead8e2931664b66db13f4c2d1ba3fd2a8c245e4eb3faba1b0806648f1",
+  "png": "158965bbaa49efa1fe9de7470e1bfbcc7edbe85a79f7865f0e520dee3e3cfd94"
+ },
+ "race-day/hot-phone-dark.png": {
+  "source": "f14be523a70890755b75fa3cec8cb86d8a593e40478b930be41266b6d2f2dfa1",
+  "png": "13c6602d83c219ccdd3041aa67e0e4b0cef92168a7e5bae60fe8d7c8567ac6cd"
+ },
+ "race-day/hot-phone-light.png": {
+  "source": "4107ba84ae51a2cc9918cd3c5783bb4b1d903064c1947eb3333327af31745bbc",
+  "png": "d19755a6e21948008198591ac6c026e52c3864de1e1ae8f4ca376a87cff249b4"
+ },
+ "race-day/missing-desktop-dark.png": {
+  "source": "8d1f22dfb6d3119b9366c13c6f16a865010b20662572d279f9f20cc3676b39b3",
+  "png": "671b33239b1ac337147e0984ce7acae6b457e2063fdd4d425eeb55df80ee4262"
+ },
+ "race-day/missing-desktop-light.png": {
+  "source": "0c87b3bc665124938b9604e1910a861ad9a33147a2c921ec1819098e4c4e1497",
+  "png": "369dce102bd7d22f4d73cc7f742ce5ab337d55842240a2d28aaed17feac5c986"
+ },
+ "race-day/missing-phone-dark.png": {
+  "source": "553fa3b83cfe3af365bd467654457013932c07110edd0b4071a605b852469d7f",
+  "png": "41f731937f438b036bcdbb9bb6deae117f4536acf7de379dcee84329ab288443"
+ },
+ "race-day/missing-phone-light.png": {
+  "source": "43438ea7c8c3d2396bc18c6969bc430ead66299570a7964471a8b068b8278ba2",
+  "png": "93ab7f224900a0519e2e3f0ce485cd9c9ca078539232bbdcd5255e8e4835c773"
+ },
+ "race-day/not-open-desktop-dark.png": {
+  "source": "159938075fbe886f6dcaf19955e484f162b1c891063400cf94e24533b0311dc6",
+  "png": "b13b25da924467f574192335c0ea651a3f0b1bcf2d869892a4be0d0c3f37ac06"
+ },
+ "race-day/not-open-desktop-light.png": {
+  "source": "e082e9158c410d9336908b002061ebe1d0d2f7c145dcbc2526ad7a16f2b6bdfe",
+  "png": "6ea4d507272019dc200b56c6c3744bdc55e15d2f5cd75d8a6b14fc8fc8d51691"
+ },
+ "race-day/not-open-phone-dark.png": {
+  "source": "304204756e12edb24542897d2eba41826c2c77fd9a4c5c309d54cdbedf88e3f7",
+  "png": "dec9919354a914fa832b3ebe6b6a447ea2a901f4a7f378e44468a386e703728e"
+ },
+ "race-day/not-open-phone-light.png": {
+  "source": "279b08c44103ccd3b718fc0c724933d53d299e5f799d9a9a771221c17f0d573f",
+  "png": "5da90481db362077b8929bd24857fb0f99c9d7abca81bc5ee19a8e8954f9ee2d"
+ },
  "season/course-desktop-dark.png": {
   "source": "cb4c3d63640de0e7e8cc38a9374a672783086f9a8ac0a170dc48ea1e3e75d8a1",
   "png": "665e2cea55ffb76f2ca72adad7c0ae0fae23593f94293d3d731dec547534da3c"

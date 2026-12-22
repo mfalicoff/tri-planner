@@ -1,0 +1,75 @@
+/* The race-day plan (docs/design/screens/race-day.html), on tokens.css: the start time, each leg's target, the
+   weather, the fuelling timeline, the transitions and the checklist; one column on a phone and on paper. */
+
+.race-page .btn[hidden], .page-head .btn[hidden] { display: none; }
+.race-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
+.race-grid > * { min-width: 0; }
+@media (min-width: 900px) {
+  .race-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .race-grid > .wide { grid-column: 1 / -1; }
+}
+.race-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); min-width: 0; }
+.race-notes { display: flex; flex-direction: column; gap: var(--s2); }
+.race-notes strong { color: var(--ink); }
+.missing { display: grid; gap: var(--s2); margin-bottom: var(--s4); }
+
+/* The start time */
+.start-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.start-form label { font-weight: 600; }
+.start-form .hint { color: var(--muted); font-size: var(--text-sm); flex: 1 1 14em; }
+.start-form .input { width: 8.5em; }
+.race-error { color: var(--bad); font-size: var(--text-sm); font-weight: 500; margin-bottom: var(--s2); }
+
+/* Targets */
+.targets td:first-child { font-weight: 600; }
+.targets td.num, .targets th.num { white-space: nowrap; }
+.targets .sub { display: block; font-size: var(--text-xs); font-weight: 400; color: var(--muted); }
+.targets tfoot td { font-weight: 700; border-top: 2px solid var(--line-strong); border-bottom: 0; }
+.targets + .race-notes, .table-wrap + .race-notes { margin-top: var(--s3); }
+@media (max-width: 899px) {
+  .targets th, .targets td { padding-left: var(--s1); padding-right: var(--s1); }
+  .targets .dist { display: none; }
+}
+
+/* Weather */
+.race-weather .now { font-size: var(--text-lg); font-weight: 650; }
+.race-weather .hot { color: var(--warn); }
+
+/* The timeline of food and drink */
+.fuel-line { list-style: none; margin: 0; padding: 0; }
+.fuel-line li { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.fuel-line li:first-child { border-top: 0; padding-top: 0; }
+.fuel-line .mark { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); --icon: 18px; }
+.fuel-line [class*="s-"] .mark { background: color-mix(in srgb, var(--c) 16%, var(--surface)); color: var(--c-ink); }
+.fuel-line .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--s3); font-size: var(--text-sm); color: var(--muted); }
+.fuel-line .top strong { color: var(--ink); }
+.fuel-line .amount { font-weight: 650; }
+
+/* Transitions and the checklist */
+.race-list h4 { margin: 0 0 var(--s1); font-size: var(--text-sm); font-weight: 650; color: var(--ink); }
+.race-list ol { margin: 0; padding-left: 1.4em; }
+.race-list ol li { padding: 3px 0; overflow-wrap: anywhere; }
+.race-parts { display: grid; gap: var(--s4) var(--s5); align-items: start; }
+.race-parts > * { min-width: 0; }
+@media (min-width: 900px) { .race-parts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tick { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); cursor: pointer; }
+.tick input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent); }
+.tick span { overflow-wrap: anywhere; min-width: 0; }
+.tick input:checked + span { color: var(--muted); text-decoration: line-through; }
+.list-form { display: grid; gap: var(--s4); }
+.list-form textarea { height: auto; padding: var(--s2) var(--s3); line-height: 1.5; resize: vertical; width: 100%; }
+.list-form .acts { display: flex; flex-wrap: wrap; gap: var(--s2); }
+
+.save-ticks { margin-top: var(--s3); }
+
+/* Paper: the plan and nothing to press */
+@media print {
+  @page { margin: 14mm; }
+  .topbar, .tabs, .settings-link, .skip-link, .back, .banner, .btn, .race-page .no-print { display: none !important; }
+  .page { padding: 0; max-width: none; }
+  .race-grid { display: block; }
+  .race-col { display: block; }
+  .race-page .card { box-shadow: none; margin-bottom: 5mm; padding: 4mm; }
+  .fuel-line li, .tick, .race-list ol li, .targets tr { break-inside: avoid; }
+  .tick { min-height: 0; padding: 2px 0; }
+}

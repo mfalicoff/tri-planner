@@ -1,9 +1,9 @@
 """The forecast for race day where the race is, for the race estimate only.
 
 From `DAYS` before a race whose place is in Settings → Race, the forecast job also asks Open-Meteo for that one day
-there: only the place's coordinates and the date go out. What is kept is the average over the race's hours, and it
-stands in for the typical weather the athlete entered. It moves no session and no race-pace target. Never log the
-place or the coordinates.
+there: only the place's coordinates and the date go out. What is kept is the average over the race's hours (from the
+start time on the race-day plan, `race_plan.py`), and it stands in for the typical weather the athlete entered. It
+moves no session and no race-pace target. Never log the place or the coordinates.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from . import race_plan
 from .jobs import Job
 from .races import race_type
 from .settings import RaceCourse, Settings
@@ -24,9 +25,10 @@ from .weather import FORECAST_URL, MAX_AGE, ForecastError
 STATE_KEY = "race_forecast"
 # Further ahead a forecast says little more than what is typical (docs/training-science.md, "Course and weather").
 DAYS = 7
-# Most triathlons start around now, in the race's own time zone; there is no start time in Settings.
+# Most triathlons start around now, in the race's own time zone: used until the race-day plan has a start time.
 START_HOUR = 7
 HOURLY = ("temperature_2m", "relative_humidity_2m", "wind_speed_10m")
+FEELS = "apparent_temperature"
 
 Fetch = Callable[[float, float, date], dict]
 
@@ -42,11 +44,19 @@ class RaceForecast:
     temperature_c: float
     humidity_percent: float
     wind_kmh: float
-    last_hour: int  # the end of the hours averaged, from START_HOUR
+    last_hour: int  # the end of the hours averaged, from first_hour
+    first_hour: int = START_HOUR
+    # The hottest "feels like" of those hours; None in a forecast kept from before it was asked for.
+    feels_c: float | None = None
 
     @property
     def hours(self) -> str:
-        return f"{START_HOUR}:00–{self.last_hour}:00"
+        return f"{self.first_hour}:00–{self.last_hour}:00"
+
+    def hot(self, settings: Settings) -> bool:
+        """Whether an hour of it feels as hot as the heat limit in Settings (`weather.hot`)."""
+        felt = self.temperature_c if self.feels_c is None else self.feels_c
+        return felt >= settings.weather.heat_feels_c
 
     def on(self, settings: Settings) -> Settings:
         """The settings with this weather in place of the typical one, for the estimate."""
@@ -61,7 +71,7 @@ def open_meteo_fetch(latitude: float, longitude: float, day: date, timeout: floa
         {
             "latitude": f"{latitude:.4f}",
             "longitude": f"{longitude:.4f}",
-            "hourly": ",".join(HOURLY),
+            "hourly": ",".join((*HOURLY, FEELS)),
             "start_date": day.isoformat(),
             "end_date": day.isoformat(),
             "timezone": "auto",
@@ -89,12 +99,15 @@ def refresh(store, fetch: Fetch, today: date, now: datetime | None = None) -> Ra
     place = settings.course.place
     data = fetch(place.latitude, place.longitude, settings.race_date)
     minutes = race_type(settings).race_minutes(settings.goal_seconds)
-    last = min(START_HOUR + max(1, round(minutes / 60)), 24)
+    start = race_plan.load(store, settings.race_date).start
+    first = start.hour if start else START_HOUR
+    last = min(first + max(1, round(minutes / 60)), 24)
     try:
         # 24 hourly values, from the place's midnight.
         temperature, humidity, wind = (
-            [float(v) for v in data["hourly"][name][START_HOUR:last] if v is not None] for name in HOURLY
+            [float(v) for v in data["hourly"][name][first:last] if v is not None] for name in HOURLY
         )
+        felt = [float(v) for v in data["hourly"].get(FEELS, [])[first:last] if v is not None]
         found = RaceForecast(
             day=settings.race_date.isoformat(),
             latitude=place.latitude,
@@ -104,6 +117,8 @@ def refresh(store, fetch: Fetch, today: date, now: datetime | None = None) -> Ra
             humidity_percent=round(sum(humidity) / len(humidity)),
             wind_kmh=round(sum(wind) / len(wind), 1),
             last_hour=last,
+            first_hour=first,
+            feels_c=round(max(felt), 1) if felt else None,
         )
     except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
         raise ForecastError("The forecast service sent no forecast for race day.") from e

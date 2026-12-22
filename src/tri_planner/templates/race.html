@@ -1,0 +1,134 @@
+{# The race-day plan (docs/design/screens/race-day.html): the race in one place, from race week. #}
+{% extends "base.html" %}
+{% set tab = "season" %}
+{% block styles %}<link rel="stylesheet" href="/static/race.css"><script src="/static/race.js" defer></script>{% endblock %}
+{% block title %}Race-day plan · Tri Planner{% endblock %}
+
+{% macro list_form(part, sections) -%}
+<form class="list-form no-print" method="post" action="/race/lists/{{ part }}">
+  {% if error %}<p class="race-error" role="alert">{{ error }}</p>{% endif %}
+  <p class="small muted">One item a line.</p>
+  <div class="race-parts">
+  {% for s in sections %}
+  <div class="field"><label for="list-{{ s.key }}">{{ s.title }}</label><textarea class="input" id="list-{{ s.key }}" name="{{ s.key }}" rows="{{ [s.items|length + 1, 4]|max }}">
+{{ typed.get(s.key, s.items|join("\n")) }}</textarea></div>
+  {% endfor %}
+  </div>
+  <div class="acts"><button class="btn btn-primary">Save</button><a class="btn" href="/race#{{ part }}">Cancel</a><button class="btn btn-quiet" name="suggested" value="1">Use the suggested list</button></div>
+</form>
+{%- endmacro %}
+
+{% block head %}
+<a class="back" href="/season"><i class="i i-chevron-left" aria-hidden="true"></i>Season</a>
+<div class="page-head">
+  <div>
+    <h1>Race-day plan</h1>
+    <p>{{ settings.race_name }} · {% if opens %}{{ race_day }}{% else %}{{ date }} · <span class="nowrap">{{ km }}</span>{% endif %}</p>
+  </div>
+  {% if not opens %}<button class="btn" type="button" data-print hidden><i class="i i-file" aria-hidden="true"></i>Print</button>{% endif %}
+</div>
+{% endblock %}
+{% block content %}
+{% if opens %}
+<section class="card" aria-labelledby="closed-h">
+  <h2 id="closed-h">Opens on {{ opens }}</h2>
+  <p class="muted" style="margin-top: var(--s2)">From race week, this page has your target for each leg, what to eat and drink, the race's forecast, the transitions and a checklist. Until then, <a href="/season">Season</a> has the race estimate.</p>
+</section>
+{% else %}
+<div class="race-page">
+{% if missing %}
+<div class="missing">
+{% for m in missing %}
+<div class="banner banner-info"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><span>{{ m.text }} <a href="{{ m.href }}">{{ m.link }}</a>.</span></div></div>
+{% endfor %}
+</div>
+{% endif %}
+<div class="race-grid">
+<section class="card wide" aria-label="Race start">
+  {% if error and "start" in typed %}<p class="race-error" role="alert" id="start-error">{{ error }}</p>{% endif %}
+  <form class="start-form" method="post" action="/race/start">
+    <label for="race-start">Race start</label>
+    <input class="input{% if error and 'start' in typed %} invalid{% endif %}" id="race-start" type="time" name="start" value="{{ typed.get('start', start) }}"{% if error and 'start' in typed %} aria-describedby="start-error"{% endif %}>
+    <button class="btn">Save</button>
+    <span class="hint">{% if start %}The race's local time. Your wave or start group, if it has one.{% else %}Not set yet. With it, this page has clock times for the meal and each leg.{% endif %}</span>
+  </form>
+</section>
+
+<div class="race-col">
+<section class="card" aria-labelledby="targets-h">
+  <div class="card-head"><h3 id="targets-h" aria-level="2">Targets</h3>{% if targets.badge %}<span class="badge badge-{{ targets.badge[0] }}">{{ targets.badge[1] }}</span>{% endif %}</div>
+  <div class="table-wrap">
+    <table class="table targets">
+      <thead><tr><th>Leg</th><th class="num dist">Distance</th><th class="num">Target</th><th class="num">Time</th></tr></thead>
+      <tbody>
+      {% for r in targets.rows %}
+        <tr><td>{% if r.sport %}<span class="sport s-{{ r.sport }}"><span class="sport-dot"></span>{{ r.name }}</span>{% else %}{{ r.name }}{% endif %}{% if r.clock %}<span class="sub num">{{ r.clock }}</span>{% endif %}</td><td class="num dist">{{ r.distance }}</td><td class="num">{% if r.pace == "Typical" %}<span class="muted">Typical</span>{% else %}{{ r.pace }}{% endif %}</td><td class="num">{{ r.time }}{% if r.goal %}<span class="sub">goal {{ r.goal }}</span>{% endif %}</td></tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><td>Total{% if targets.finish %}<span class="sub num">finish {{ targets.finish }}</span>{% endif %}</td><td class="num dist">{{ km }}</td><td></td><td class="num">{{ targets.total }}{% if targets.goal %}<span class="sub">goal {{ targets.goal }}</span>{% endif %}</td></tr></tfoot>
+    </table>
+  </div>
+  <div class="small muted race-notes">
+    <p>{{ targets.note }}</p>
+    <p>{% if settings.course or weather.known %}The course and weather you see here are counted. {% endif %}<a href="/season">Season</a> says how the estimate is made. Change the goal and the course in <a href="/settings/race">Settings</a>.</p>
+  </div>
+</section>
+
+<section class="card race-weather" aria-labelledby="weather-h">
+  <div class="card-head"><h3 id="weather-h" aria-level="2">Weather</h3><span class="muted small">{{ weather.source }}</span></div>
+  {% if weather.line %}<p class="now num{% if weather.hot %} hot{% endif %}">{{ weather.line }}</p>{% endif %}
+  <div class="small race-notes">
+    <p>{{ weather.drink }}</p>
+    {% if weather.why %}<p class="muted">{{ weather.why }}{% if weather.set_place %} <a href="/settings/race">Settings</a>{% endif %}</p>{% endif %}
+  </div>
+</section>
+
+</div>
+
+<section class="card" aria-labelledby="fuel-h">
+  <div class="card-head"><h3 id="fuel-h" aria-level="2"><i class="i i-fuel" aria-hidden="true"></i>Eating and drinking</h3></div>
+  <ol class="fuel-line">
+  {% for s in steps %}
+    <li><div class="{{ 's-' ~ s.sport if s.sport else 'plain' }}"><span class="mark"><i class="i i-{{ s.icon }}" aria-hidden="true"></i></span></div>
+      <div><div class="top"><strong>{{ s.title }}</strong><span class="num">{{ s.when }}</span></div><div class="amount num">{{ s.headline }}</div>{% if s.detail %}<p class="small muted">{{ s.detail }}</p>{% endif %}</div></li>
+  {% endfor %}
+  </ol>
+  <div class="small muted race-notes" style="margin-top: var(--s3)">
+    {% if mix %}<p>Above 60 g an hour, use a glucose and fructose mix. Take what your long sessions have shown you can hold.</p>{% endif %}
+    <p>{% if sweat_test %}The fluid range is from your sweat test.{% else %}The fluid range is a starting point; a sweat test in <a href="/settings/location#body-more">Settings</a> makes it yours.{% endif %} Don't drink more than you sweat: too much is dangerous too.</p>
+  </div>
+</section>
+
+{% if transitions %}
+<section class="card race-list wide" id="transitions" aria-labelledby="transitions-h">
+  <div class="card-head"><h3 id="transitions-h" aria-level="2">Transitions</h3>{% if edit != "transitions" %}<a class="btn btn-sm" href="/race?edit=transitions#transitions" aria-label="Edit the transition steps">Edit</a>{% endif %}</div>
+  {% if edit == "transitions" %}{{ list_form("transitions", transitions) }}{% else %}
+  <div class="race-parts">
+  {% for s in transitions %}
+  <div><h4 aria-level="3">{{ s.title }}</h4>
+  {% if s.items %}<ol>{% for i in s.items %}<li>{{ i }}</li>{% endfor %}</ol>{% else %}<p class="small muted">Nothing listed.</p>{% endif %}</div>
+  {% endfor %}
+  </div>
+  <p class="small muted" style="margin-top: var(--s3)">Common practice, not your race's rules: check those in the race's guide.</p>
+  {% endif %}
+</section>
+{% endif %}
+<section class="card race-list wide" id="checklist" aria-labelledby="checklist-h">
+  <div class="card-head"><h3 id="checklist-h" aria-level="2">Checklist</h3>{% if edit != "checklist" %}<a class="btn btn-sm" href="/race?edit=checklist#checklist" aria-label="Edit the checklist">Edit</a>{% endif %}</div>
+  {% if edit == "checklist" %}{{ list_form("checklist", checklist) }}{% else %}
+  <form method="post" action="/race/ticks" data-ticks>
+    <div class="race-parts">
+    {% for s in checklist if s.items %}
+      <div role="group" aria-labelledby="gear-{{ s.key }}"><h4 id="gear-{{ s.key }}" aria-level="3">{{ s.title }}</h4>
+      {% for i in s.items %}{% set key = tick_key(s.key, i) %}<label class="tick"><input type="checkbox" name="tick" value="{{ key }}"{% if key in ticked %} checked{% endif %}><span>{{ i }}</span></label>{% endfor %}</div>
+    {% else %}<p class="small muted">Nothing listed.</p>
+    {% endfor %}
+    </div>
+    <button class="btn save-ticks" data-save>Save ticks</button>
+  </form>
+  {% endif %}
+</section>
+</div>
+</div>
+{% endif %}
+{% endblock %}
