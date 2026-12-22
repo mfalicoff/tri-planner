@@ -59,6 +59,8 @@ PAGES = {
     "/setup/{step}": [f"/setup/{n}" for n in range(1, 8)],
     "/setup/summary": ["/setup/summary"],
     "/sign-in": ["/sign-in"],
+    # Without an identity provider it leads back to the sign-in page; tests/test_oidc.py covers it with one.
+    "/sign-in/sso/callback": ["/sign-in/sso/callback"],
 }
 
 

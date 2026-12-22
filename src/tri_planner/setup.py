@@ -3,7 +3,8 @@
 Each step is its own page with Back and Next. Answers are kept as a draft (the ``setup_draft`` state)
 holding only the settings the steps changed, and nothing is saved until the summary's Create my plan.
 So running the setup again from Settings changes only what was submitted. On a new instance the
-summary also sets the password, and until one exists the setup needs no session (``Auth.open_until_password``).
+summary also sets the password, and until one exists the setup needs no session (``Auth.open_until_password``),
+unless the server has an identity provider to sign in with first (``Auth.setup_open``).
 """
 
 from __future__ import annotations
@@ -410,7 +411,7 @@ def install(
             "day_full": DAY_FULL,
             "activity_time": activity_time,
             "format_clock": format_clock,
-            "needs_password": not auth.has_password(),
+            "needs_password": auth.needs_password(),
             "rerun": store.is_set_up(),
             "min_password": MIN_PASSWORD_LENGTH,
             "timezones": timezone_choices(s.timezone),
@@ -497,7 +498,7 @@ def install(
         if str(form.get("go")) == "back":
             return to_step(len(STEPS))
         new_password = None
-        if not auth.has_password():
+        if auth.needs_password():
             new_password = str(form.get("password") or "")
             if len(new_password) < MIN_PASSWORD_LENGTH:
                 return page(request, SUMMARY, error=f"The password needs at least {MIN_PASSWORD_LENGTH} characters.")
