@@ -177,7 +177,13 @@ def _leg_skips(req: ScheduleRequest, schedule: Schedule, terms, sid: str, open_i
                 )
             )
         f = t.event
-        if f is not None and f.activity and (f.day, minute_of(f.start)) >= (req.first_open_day, req.opens):
+        # One from the athlete's calendar isn't in Settings: it is hidden on the Week page instead.
+        if (
+            f is not None
+            and f.activity
+            and not f.calendar
+            and (f.day, minute_of(f.start)) >= (req.first_open_day, req.opens)
+        ):
             out.append(
                 Option(
                     "skip",

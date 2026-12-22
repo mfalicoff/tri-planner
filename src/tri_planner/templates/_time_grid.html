@@ -2,7 +2,7 @@
     `time_grid.build`: `hour_grid` is the desktop's seven days, `hour_days` the phone's Calendar, one day at a time.
     `marks` are a draft's (none on the week itself); `drop` makes the sessions draggable onto the grid (week-drag.js);
     `menus` gives them their "…". Needs the Week page's context. -#}
-{% from "_week_grid.html" import card_menu, card_more, link_href, unlink_href, day_menu with context %}
+{% from "_week_grid.html" import card_menu, card_more, event_menu, link_href, unlink_href, day_menu with context %}
 {% set watch_marker = watch_markers() %}
 
 {% macro icon(name, cls="", title="") -%}
@@ -50,7 +50,7 @@
 {% if b.kind == "window" %}<div class="win" style="{{ style }}"></div>
 {% elif b.kind == "free" %}<div class="none free" style="{{ style }}">Free</div>
 {% elif b.kind == "none" %}<div class="none out{{ ' ' ~ b.icon if b.icon }}" style="{{ style }}"><span>{{ b.text }}{% if b.sub %}<br>{{ b.sub }}{% endif %}</span></div>
-{% elif b.kind == "busy" %}<div class="busy" style="{{ style }}">{{ icon("blocked") }}<span>{{ b.text }}<br><span class="num">{{ b.sub }}</span></span></div>
+{% elif b.kind == "busy" %}{% set hide = hideable.get(b.item.calendar) if menus and marks is none else none %}<div class="busy{% if hide %} has-menu{% endif %}" style="{{ style }}">{{ icon("blocked") }}<span>{{ b.text }}<br><span class="num">{{ b.sub }}</span></span>{% if hide %}{{ card_more("c:" ~ hide.key, hide.name, "more") if phone else event_menu(hide) }}{% endif %}</div>
 {% elif b.kind == "ghost" %}<div class="ghost" style="{{ style }}"><span>{{ b.text }}</span></div>
 {% elif b.kind == "dropped" %}<div class="dropped-here" style="{{ style }}">{{ icon("alert") }}<span><s>{{ b.text }}</s><br>You put it here. {{ b.sub }}</span></div>
 {% elif b.kind == "transit" %}<div class="transit" style="{{ style }}"{% if b.sub %} title="{{ b.sub }}"{% endif %}>{{ icon(b.icon) }}{{ b.text }}{% if b.sub %}<span class="sr-only">: {{ b.sub }}</span>{% endif %}</div>
@@ -84,7 +84,9 @@
     "status": {"kind": "done", "minutes": r.minutes} if r.done else none, "note": ("Counts as " ~ COUNTS_AS[e.sport]) if e.sport else none, "ends": true} %}
 <div class="ev s-{{ 'race' if e.kind.value == 'race' else 'other' }} {{ b.tier }}{% if r.done %} is-done{% endif %}" style="{{ style }}"{% if drop and key in movable %} data-move="{{ key }}"{% endif %} data-at="{{ b.at }}">
 {% if r.done and r.activities %}<a class="open" href="{{ activity_href(r.activities[0]) }}">{{ lines(b, f, phone) }}</a>{% else %}<div class="open">{{ lines(b, f, phone) }}</div>{% endif %}
-{% if menus and key in movable %}{{ card_more(key, e.label, "more") if phone else card_menu(key, none, e.label) }}{% endif %}
+{% set hide = hideable.get(e.calendar) if menus and marks is none else none %}
+{% if hide %}{{ card_more("c:" ~ hide.key, e.label, "more") if phone else event_menu(hide) }}
+{% elif menus and key in movable %}{{ card_more(key, e.label, "more") if phone else card_menu(key, none, e.label) }}{% endif %}
 </div>
 {% elif b.kind == "extra" %}
 {% set u = b.item %}{% set ak = link_key(u.activity) %}{% set name = activity_name(u.activity) %}
@@ -108,7 +110,7 @@
 {%- endmacro %}
 
 {% macro fold_line(band) -%}
-<summary class="tfold"><i class="i i-chevron-down" aria-hidden="true"></i><span>{{ band.text }} · nothing here this week<span class="sr-only">. Show these hours</span></span></summary>
+<summary class="tfold"><i class="i i-chevron-down" aria-hidden="true"></i><span>{{ band.text }} · {% set held = folded_events(band.start, band.end) %}{% if held %}only {{ held[:2]|join(", ") }}{% if held|length > 2 %} and {{ held|length - 2 }} more{% endif %}{% else %}nothing here this week{% endif %}<span class="sr-only">. Show these hours</span></span></summary>
 {%- endmacro %}
 
 {#- Desktop and tablet: an hour axis and seven days. -#}

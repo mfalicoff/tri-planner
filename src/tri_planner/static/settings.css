@@ -334,3 +334,17 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .course-weather { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); }
 .course-weather label { display: grid; gap: var(--s1); font-size: var(--text-sm); font-weight: 400; color: var(--muted); }
 .course-weather .input.short { width: 3.6em; padding-left: var(--s2); padding-right: var(--s2); }
+
+/* Your calendars: a meaning's own fields only for an other activity that isn't in Settings, and the exceptions. */
+.meaning { display: grid; gap: var(--s2); }
+.meaning > label { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s3); max-width: 420px; font-weight: 600; }
+.meaning select, .cal-rule input, .cal-name input { min-width: 0; max-width: 100%; }
+.act-fields:has(.meaning) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.meaning, .meaning > label, .cal-rule { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.meaning:not(:has(option[value="activity"]:checked)) .meaning-own { display: none; }
+.meaning-own { display: grid; gap: var(--s2); padding-left: var(--s3); border-left: 2px solid var(--line); }
+.meaning-own > label:not(.check) { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); max-width: 420px; font-weight: 600; }
+.cal-rule { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); }
+.cal-rule > label, .act-fields > .cal-name { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); max-width: 420px; font-weight: 600; }
+.cal-help > summary { display: flex; align-items: center; min-height: var(--tap); cursor: pointer; font-size: var(--text-sm); font-weight: 600; color: var(--accent-ink); }
+.cal-help ul { display: grid; gap: var(--s2); margin: 0 0 var(--s2); padding-left: var(--s4); }

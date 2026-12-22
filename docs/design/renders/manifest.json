@@ -1,4 +1,84 @@
 {
+ "calendars/add-desktop-dark.png": {
+  "source": "19c74a09ca7ddc84cf3c9612c40e08766d4432bfb1e09017e472a4d18b5c1098",
+  "png": "687166347479f6101b24dd54885ee349212034a2a44941a33f002d1cd5915374"
+ },
+ "calendars/add-desktop-light.png": {
+  "source": "5fee6db92c20a72319102d48fde2cc52c8942b62136007b71c3db40092527e92",
+  "png": "9ec5b9156889f44efa9410702cb75a0225d4ecf05b9df129c10c542e9a9fdef2"
+ },
+ "calendars/add-phone-dark.png": {
+  "source": "2564594cef1244ad8ddac7b0cd1e2e92f4ec566b717775e35411320eadfafa99",
+  "png": "ec9d1aa93cdb6d2c93135167ea0bb20ed61d2c1b966be79cead8022769c19efa"
+ },
+ "calendars/add-phone-light.png": {
+  "source": "b654c161888837342cac5ce053fb231f2293680312a245cd0168850b3401423d",
+  "png": "2773de1aca082483a32c5b48f0a32e693ae49bd17d17851e6c158838c4474892"
+ },
+ "calendars/connected-desktop-dark.png": {
+  "source": "cf128aaf361bf09eb58b167371a329432de0b903cb92aeec01f9f30f0345a22e",
+  "png": "834585b92883965052ede1a078df6d6b425c0fcb096c9b04d1c7baf2e1dfa92e"
+ },
+ "calendars/connected-desktop-light.png": {
+  "source": "721fa4c44c0bb6fcd8caf983cd6d1e79c226434eb995f2e17ffcf6df74e5d4cb",
+  "png": "fcfa9356d317064fef60866bac621740b19f7e86b8b0bc7e0e6acfb3d86fa1ea"
+ },
+ "calendars/connected-phone-dark.png": {
+  "source": "d9af28750b812dda001aad0e68592a67f8ab76615c5203386d1a36443b6bef21",
+  "png": "b7b78a4a7d43296b1d8fda7efd2eb24ffa9b6a1ae5c980de454f468bcf34fbe3"
+ },
+ "calendars/connected-phone-light.png": {
+  "source": "e6e334b001ae44a1e29695586b2523dcc3e231855f1b71a018dec610894d88e3",
+  "png": "d80ea291b75a55b80d6ce719ced9a44897e3e983aa59c8fbdeeb10a088896a6b"
+ },
+ "calendars/hidden-desktop-dark.png": {
+  "source": "a04d6ea54c907600655edffd5550641c7bb01c0420f2bdfb08e41ba83b27ad54",
+  "png": "121fc10fb8cbe090200c759805c79c8f708dfd0ac512234a75fd3a76c288047a"
+ },
+ "calendars/hidden-desktop-light.png": {
+  "source": "37bba0968bea29707109e9f6da783443e793aa3a606b2c43151878c75291129c",
+  "png": "00df64aeb6140af8ef7d6ed528d3ddb768732860fc2d6ba3a04cce7e840773f6"
+ },
+ "calendars/hidden-phone-dark.png": {
+  "source": "2c81011beae7b2f2cb6d3fdfd514c8ca9b5ad2fd0aca4ee818c47cac7e39d422",
+  "png": "485a1a3c96d47659901cb9fcd95938797d3a5a3248fff5a9ceb7f3080438d3c1"
+ },
+ "calendars/hidden-phone-light.png": {
+  "source": "75c721e8c9e12da618b2a5cd546c8c611c5ede99268208ba2cf0e5c7349ae5e7",
+  "png": "42c8d795338042e1360060f12c46a6cdf017dc0b1a4ff383d161ece4310b7853"
+ },
+ "calendars/hide-desktop-dark.png": {
+  "source": "507fe55fbf258bba63f200f1c9c3b918a28cea63d9c9f2bc5779c8c576506506",
+  "png": "cbe0e0ec8d6bd1b3d414808845e8743cdcfbe5b532e2effbce16dbab8d0d28c2"
+ },
+ "calendars/hide-desktop-light.png": {
+  "source": "5ca8ecc1484f6ce5ae6912209a67be8cc4638b0d3cedbd987aaed54ce764c332",
+  "png": "2166a1e23453325fb4d7fb41d0b9310bb472f0a9e0e0d75250252c1b4d1c55ab"
+ },
+ "calendars/hide-phone-dark.png": {
+  "source": "9ad10d3043b8d6f98b2e1d666a44ce5bd97263a0541fd81a296fb947de131e31",
+  "png": "4f90ebd78a08439d35a6fcac913bdf07b081d47d2bf262ee511563f6bbb267e2"
+ },
+ "calendars/hide-phone-light.png": {
+  "source": "69c8b55af92880bae45ad415b8ea71b632ec26fcc20c277190991122c84aeed8",
+  "png": "03f8557a7f66ccab9cab9eb3f1e10b43c768474277ae8f25bb1bcc26e001f4a4"
+ },
+ "calendars/week-desktop-dark.png": {
+  "source": "4b06bcac347e6d2ebb0ddf1005b0f551b5cee02e78d62f76120057978c5aa34f",
+  "png": "a944e92c4429e6f08513667bfc79ccaac0229a5585d1ac58c871d2b99fdf21ec"
+ },
+ "calendars/week-desktop-light.png": {
+  "source": "fe4e0373dda96eb44a033c60419dc5dd835a620d999dcda50a76c9109c4d31b1",
+  "png": "38174074338444add6935b82046fcf671cf20c1e1f6323432834e9590e21e60a"
+ },
+ "calendars/week-phone-dark.png": {
+  "source": "ccd6c0822b55cedcbbf237ba1cbe69f3133f68e9c0bfa69b434b15dcd49a4886",
+  "png": "27c044d58bb210f90c9405e47c3e7bf2ad36ee4ce550c16a9717e8c09a137ffd"
+ },
+ "calendars/week-phone-light.png": {
+  "source": "9c5eda13dfa8e0f53bf497543e7224bc94ccdec58701df8b7e4ea75b7911e114",
+  "png": "832d9c5ff580ddb7463899b7c629294c9bbf7b247466b1a672ce1905462dd495"
+ },
  "decisions/decide-desktop-dark.png": {
   "source": "575295be422bba6acabbb7d3f4716faa7a8c006101d5faff730af48ea2910250",
   "png": "60449789921bc6606120c2915106bfaa5c26588ff319fa6bfad07af2b6c70781"
@@ -224,83 +304,83 @@
   "png": "d51b4538c034e59250ee60b66eda4c250f9f92d775fef4902620894083592fee"
  },
  "navigation/settings-app-desktop-dark.png": {
-  "source": "4a009bd07e6bf6d65bbee70bcb358ae55357f04c22cd13e7e69a3c52b0257c36",
+  "source": "9369afd40c7fae2aced21a72970e9de0fb61a68a1ed322d3aa6fcbe50a8a2474",
   "png": "e891e83f5430cbd5f0c20cd2dda2ec79634a4511d1338ef1bb055ab815498116"
  },
  "navigation/settings-app-desktop-light.png": {
-  "source": "ed7548a5314a3b6f6a93f29c85e46c6b4f5de2ba27665607fc84a3873781fca5",
+  "source": "0c0670dc2125edac84275f5a5c54957d57850a373f92d54f695064f240db0931",
   "png": "812320b4f827f1c7be40f6a2bc6348738401cf93d6078d2b08e6d2ee1e3c7e9f"
  },
  "navigation/settings-app-phone-dark.png": {
-  "source": "39f7795e778d97ea4e9241bfca12acb76dc1c37466c0d03014a1049a30969cc9",
+  "source": "3e9978be3ac208e6ae800c8174bd5c4628d70cde2edeacae73f3d2fd4deb4158",
   "png": "de204cad6ab096e8b7da66f0c9444e8e4eb60a0fe6a90ad1c817802b92b2068a"
  },
  "navigation/settings-app-phone-light.png": {
-  "source": "5e582bac419de2d5105a30ec3f6b2a0382a288854dbe468c837179fc92bb4903",
+  "source": "35f06891e4f6d19ecab8c7f38b84afa426a5ca9fadbad02ea93c049b4dd315e5",
   "png": "00998c52011ee5b315bbebe06ed7a592377acd9a3c3676f54f47763344db941f"
  },
  "navigation/settings-connections-desktop-dark.png": {
-  "source": "9ce9404aa7f2f83090fb9f89e3270b93686e37c097886ca14df2625ba425b7f4",
-  "png": "d8ca4f4baea702838509f7c71ef9fe43d5b56717c421b925510ca95401cedd10"
+  "source": "bdbf20a228eb5d76f3d003158b745c22a510db18202e7c10a3db78ec501e4818",
+  "png": "335f373785ec01153fe493cc02be20e49c587ee49e0a273a44ee7cf1128d8446"
  },
  "navigation/settings-connections-desktop-light.png": {
-  "source": "1802ad177268b3c7610bba704851823ca6f827cabe2e0d6defbe0de797f5480c",
-  "png": "f36623e004ce3c312b451ddebf21235d9b4938fc3ca398d05be67b9c2ee372f7"
+  "source": "070c8ab2763605d0d27e22051312250560bdab87e0e0f985d5e00ec5ffd62d0a",
+  "png": "e44813dcea87b2e2b1fc43798f468b37a7274304417fbf91685b79c73d641cba"
  },
  "navigation/settings-connections-phone-dark.png": {
-  "source": "f675d95ebf9fe410d14032f0b5f48af0c59bbf42d8983e45a3762875e9f78be3",
-  "png": "5cbf6e85dfa1a33a2f83b0bd5ab15f62a15439c9ff6470acc81085723594cec9"
+  "source": "4b6f7aeaef554d50a20d769f2acadf7bab9d7214488ad33b7a5428d3927cfd55",
+  "png": "21706c4cfd7a13e38af35c2dbf7d77b5856f34cb4459bf35f689518ddf61736a"
  },
  "navigation/settings-connections-phone-light.png": {
-  "source": "27e48bbc6adbf78c6cd8d36c47c0280d1bd192d7276f4d5b020fc2d313295a1a",
-  "png": "82f42ae62c93d754f2ca805524cf727773bcc931640f472c01c790ebd04feaea"
+  "source": "7e600c4985ddba48f3cf262e04ed304ea3eb892ea73908dc77a6a5cd824c7d1a",
+  "png": "cd9a62dbb3714c076855f2063f3ccd256fe05ff1d3e80f4292080f0e9499cfe3"
  },
  "navigation/settings-index-desktop-dark.png": {
-  "source": "3ba303df5aa0e1f67725cefa3f07674e797c02c55f8b1442b464c962e4805d72",
+  "source": "fadc5a82bbdb7662bfc8ccb6bb0647a63bdcf1d0b1f64559829d9982bfec8f79",
   "png": "fc9ac52a079ab3e473fa784af42e221875673c2d3b351982d12ffc5273d8cd14"
  },
  "navigation/settings-index-desktop-light.png": {
-  "source": "66e2d7913e33ebb14661b93c3299dac5cff49c3419636a1141c80d237d4e1ca0",
+  "source": "17fef75b14c9f2463ba78eea8d3ad7fe45919ef8ff1b794143b502f4e45c93db",
   "png": "d924048a27fc2e8a4785e1a82cbe25b0bc4cfda660ec03bd29db7a235e3b72e3"
  },
  "navigation/settings-index-phone-dark.png": {
-  "source": "88dc0257bdb6b51ea1c6f74e47c4250320e7941f0b0c84a45b998e97a181ee81",
+  "source": "10584c92483b3229aa015bbe5cf06b6414033e92be5dcf37b6014a3d57603e5d",
   "png": "e266de277b0c3f3d9b097599d17a74c4af4ce162cb042e7ae4bdc36ecb567cb8"
  },
  "navigation/settings-index-phone-light.png": {
-  "source": "30000d9f62eefc1a7ba7065671947fbbb1c19c906171b9fb36964ac87ace8744",
+  "source": "af6e86fa039ee7268c997788b01985942a78d498467d2b9c4634587da5fa5463",
   "png": "c6add4071c8a82c4eafe1b13ce91676738d911ccbb451ee533665380f3c2b0da"
  },
  "navigation/settings-page-desktop-dark.png": {
-  "source": "ef01edd859e71a8861513ada5bf885b326c2ccf5a4a1bd9e369c4471cd46f9b4",
+  "source": "ab18ffb753a50ec08c0d6f542b14ef46d84403dbf2d25a4a2cdb098c62f8287b",
   "png": "c2723487930b23d7ada81c2d076e8b2f969176e908208c56b7e8ba1ab84e100b"
  },
  "navigation/settings-page-desktop-light.png": {
-  "source": "b2463681661f01284ee3f337b44eaf563e5d1662e9d64eb1f263887589923122",
+  "source": "ae5e77c95167f02f1b419d91bd29ae8f6ba64cc9a6d1637d2ac86b5597701ec8",
   "png": "aa27bf4c809d9914a87659719c396fab7abca85627446a32c8c16b2c0cce5785"
  },
  "navigation/settings-page-phone-dark.png": {
-  "source": "b5a9ef2873c672aec84d6c144651bdf21664746d2afb895f7fda49bf14db7096",
+  "source": "094131b54fb6ef2c4ab2cca5981a329d33d97081db59740cac79befea4380731",
   "png": "dfd87ca77b4cf5d69b3233007dcffa3aa28101a2819e368e825acc30a512793f"
  },
  "navigation/settings-page-phone-light.png": {
-  "source": "d302dd518d14bc4b7156a2eb93c7b5e1f97512d33e126a2f80b58a145821e453",
+  "source": "e9a07f62b6105850d5628391871bea80329f34c7a8da4035d03db8a1fe1dfb55",
   "png": "f70d453642f94550081cb7fcf2a1abfa164ba658eb856a2c4f6aa578afe6fead"
  },
  "navigation/tab-order-desktop-dark.png": {
-  "source": "549e161788bcf8d9b6b03fbc8d76b19c2bade562f25ac2b76efbd917c24da43e",
+  "source": "88d3ab5f3283a31c884b5b9a32d8d9acf8e4330936905dab7de5725c39f0564a",
   "png": "dc6eba74244828c0c9dc4b32d697ca6911f639ba19e50b81645838db35808e68"
  },
  "navigation/tab-order-desktop-light.png": {
-  "source": "b9ce526401cdbbcf3c94309086ad41271290bd061cf61de8f0070fd95eafa628",
+  "source": "d4f2ac63da524df6689ede0a2473ccd282dc4c9625100d86a06ba0e548a107e7",
   "png": "20084421f8223818b7cb7c0927e845e223981b7228cfeffebab4cbd2b10cbf4d"
  },
  "navigation/tab-order-phone-dark.png": {
-  "source": "200918cc67f24d85d9c7ea6243a0dc5a818aef466e0025b84a3bb062595d3f92",
+  "source": "8f5cc4e87c6898071188bf5d9576102b0fc1cdaca99e7072ec1bd1291f618ea3",
   "png": "bc9d0813204da8823b1e5621591df3b6e5926785d82dec9bed5ebc1ff018ce15"
  },
  "navigation/tab-order-phone-light.png": {
-  "source": "4a7ee0bf8c965ae48e9887b03aeaa41eda13b9ee10d40fe21eac85ae2a112628",
+  "source": "64bc3473a743e138081daf92972fa625d626d0f0afd3ee47b42d0ced0c1147c9",
   "png": "b5efbbbca8153d7813faeb49a97214ced6a7c94ed5e2063c83fa304b021de621"
  },
  "nutrition/default-desktop-dark.png": {

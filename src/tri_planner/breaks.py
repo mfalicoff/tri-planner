@@ -24,6 +24,8 @@ SHORT_LEVEL = 0.7
 OPEN_WEEKS = 2
 # How far back a break can start.
 MAX_BACK_DAYS = 28
+# What the Week page says of an other activity that the days off take off.
+OFF = "off while you're out"
 # VO2max lost by days without training (Coyle 1984): straight lines between them, and no more after the last.
 LOSS = ((0, 0.0), (21, 0.07), (56, 0.16))
 # Each sport's threshold in Settings.

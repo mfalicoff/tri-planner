@@ -357,6 +357,53 @@ The check sees the address of whatever connects to the app. Behind a reverse pro
 Turn the check off only if you understand the above and want the link reachable from outside: the token (256
 random bits) is then all that protects your plan.
 
+## Your own calendars: plan around work, matches and evenings out
+
+Give the app the private link of a calendar and the week is planned around its events. It only reads: nothing in your
+calendar ever changes, and no sign-in to Google, Apple or Microsoft is involved. It needs the server secret
+(`TRI_PLANNER_SECRET_KEY`), as the link is stored encrypted with it.
+
+1. Get the calendar's link:
+   - **Google Calendar**, on a computer: Settings, pick the calendar on the left, **Integrate calendar**, then copy the
+     **Secret address in iCal format** (not the public address). **Reset** there makes a new link and
+     stops the old one. A work or school administrator may have turned it off.
+   - **iCloud**: in Calendar, share the calendar, turn on **Public Calendar** and copy the link (it starts with
+     `webcal://`). Anyone who has the link can read that calendar.
+   - **Outlook** on the web: Settings, **Calendar**, **Shared calendars**, **Publish a calendar**, pick the calendar and
+     how much it shows (titles need more than "when I'm busy"), then copy the **ICS** link. A work or school account
+     may have it turned off.
+   - Any other calendar that gives an `https://`, `http://` or `webcal://` link to an `.ics` file.
+2. Paste it under **Settings → Connections → Your calendars**, name it and say what its events are: **Busy** (nothing
+   planned then), one of your Other activities, another activity (with its intensity, whether it loads the legs and
+   what it counts as) or **Ignored**. Once added, exceptions by event name can say otherwise ("hockey" in a work
+   calendar). All-day events and events marked free are left out unless you count them.
+
+**How fresh it is.** The app reads each calendar every hour, and at once with **Read now**. The service decides how
+often it updates the copy behind the link, and none of the three says how often in its help pages, so a change you
+just made may not be there yet, even after Read now. A change re-plans only the weeks it
+touches, moves as little as it can and is listed under Changes the app made. Finished days never change.
+
+**An event you're not going to.** **Hide** it on the Week page (its "…"): it no longer counts, and stays in your
+calendar. A repeating event is hidden once, or every time. "1 hidden event" under the week lists it, with **Show
+again**. It stays hidden if its title or time changes, and if it moves to another day, where the list says so.
+
+**While you're ill or injured.** Activities from your calendar come off with the training, as your other activities do,
+and busy times stay. They are back if you undo the days off.
+
+**What is kept.** Each event's time, title, whether it is busy or free, and the calendar's own id for it, from this
+week to the season's end. No description, place, guests or anything else. The titles are in your database, your export and
+the Week page, never in the app's own calendar link nor sent anywhere. **Remove** deletes the link and the events;
+weeks that are over keep what they were planned around. The app's own calendar link, subscribed in the calendar you
+add, is recognised and left out.
+
+**A calendar on your home network.** The app refuses links that lead to a private address (your router, another
+service on the server), checked again on every redirect. If you host your calendar yourself, name its address or
+network on the server: `TRI_PLANNER_CALENDAR_NETWORKS=192.168.1.20/32`. With it, whoever is signed in can make the app
+read web pages at those addresses, so keep it to the calendar's own.
+
+A file over 10 MB or with too many events is refused, and so is one that takes over 25 seconds to arrive. If a calendar
+can't be read, its last events are kept, and Settings → Connections says why.
+
 ## Apple Health, through Health Auto Export
 
 [Health Auto Export](https://help.healthyapps.dev/en/health-auto-export/automations/rest-api) is an iPhone app
@@ -439,6 +486,7 @@ Everything the server sends out:
 | Open-Meteo geocoding | The town or city name you typed | Once, when you save it in the setup or Settings (your place, and the race's if you give one) |
 | Open-Meteo forecast | That place's coordinates (4 decimals), the weather fields wanted and the number of days | Every 3 hours, once a place is set |
 | Open-Meteo forecast, for the race | The race's place's coordinates (4 decimals), the race's date and the weather fields wanted | Every 3 hours in the last 7 days before the race, once the race has a place |
+| Your calendars' servers | A request for the private link you gave, and nothing about you or the plan | Every hour, once you add a calendar |
 | Garmin | Your Personal API key, to read your own data | Every hour, once a key is saved |
 | Garmin Connect (unofficial API) | Your Garmin email, password and verification code; then a session's workout | When you sign in under Settings; when you press Send to Garmin Connect |
 | Your identity provider | The client's ID and secret, and the code from your sign-in | When someone signs in with it, only if you set one up |
@@ -529,6 +577,7 @@ an older version isn't supported: to go back, restore the backup made before upg
 | `TRI_PLANNER_SESSION_KEY_FILE` | `session.key` next to the database | The key that signs session cookies (at least 32 bytes) |
 | `TRI_PLANNER_TRUSTED_USER_HEADER` | none | The header an identity proxy sets to the signed-in user |
 | `TRI_PLANNER_TRUSTED_PROXIES` | none | Reverse proxies (addresses or networks, comma-separated) whose `X-Forwarded-For` the calendar link's private-networks check reads |
+| `TRI_PLANNER_CALENDAR_NETWORKS` | none | Private addresses or networks (comma-separated, for example `192.168.1.20/32`) a calendar link may lead to, for a calendar hosted at home |
 | `TRI_PLANNER_PUBLIC_URL` | none | The app's own `https://` address, for signing in with an identity provider |
 | `TRI_PLANNER_OIDC_ISSUER` | none | The identity provider's issuer address ([OpenID Connect](#signing-in-with-your-identity-provider-openid-connect)) |
 | `TRI_PLANNER_OIDC_CLIENT_ID` | none | The app's client ID at the provider |
@@ -564,6 +613,8 @@ not over yet, so their details appear or go.
 | "Garmin refused the key (401)" | The Garmin key expired, was revoked or replaced, or isn't registered and active in Garmin's developer portal yet | Check the key in the developer portal, or create a new one in Garmin Connect and paste it |
 | "intervals.icu refused the API key. Check it in Settings." | Wrong or revoked intervals.icu key | Copy it again from intervals.icu |
 | "Garmin no longer accepts the saved sign-in. Sign in again in Settings." | The Garmin Connect sign-in ran out, or you changed your Garmin password | Sign in again under Settings, Connections, Workouts on the watch |
+| "The link points into a private network" when adding a calendar | The calendar is on your home network, or behind a DNS name that points there | Name its address in `TRI_PLANNER_CALENDAR_NETWORKS`, then restart |
+| A calendar's link no longer works | It was reset or the calendar is no longer shared | Copy the new link, add it, and remove the old calendar |
 | "Single sign-on is off: …" on the sign-in page | A setting for the identity provider is missing or wrong, or nobody is listed | Set what the message names, then restart |
 | "That … account isn't on this instance's list" | The provider's ID isn't listed, or the email address isn't, or isn't verified there | Add the ID the page shows to `TRI_PLANNER_OIDC_ALLOWED_SUBJECTS` |
 | "… can't be reached right now" when signing in with a provider | It is down, or its answer can't be used | The log has the reason: `SSLError` is a certificate the server doesn't trust; "the provider's own issuer differs" means `TRI_PLANNER_OIDC_ISSUER` isn't exactly what the provider calls itself |

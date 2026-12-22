@@ -8,6 +8,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
+from . import calendar_view
 from .draft import lower_first
 from .scheduler import FixedEvent, FixedKind, Schedule, minute_of
 from .settings import DAY_FULL, DAY_NAMES, Window
@@ -184,6 +185,8 @@ def _overlaps(blocks: list[Block], at: int, end: int) -> bool:
 def _busy(event: FixedEvent, windows: list[Window]) -> Block | None:
     """Blocked time, no further than the day's training windows: a whole blocked day doesn't stretch the grid."""
     at, end = minute_of(event.start), min(DAY, minute_of(event.start) + event.minutes)
+    if event.calendar:  # from the athlete's calendar: at its own times (`build` keeps it from stretching the grid)
+        return Block("busy", at, drawn(at, event.minutes), event, event.label, calendar_view.times(event))
     if windows:
         at = max(at, min(minute_of(w.start) for w in windows))
         end = min(end, max(minute_of(w.end) for w in windows))
@@ -191,6 +194,10 @@ def _busy(event: FixedEvent, windows: list[Window]) -> Block | None:
         return None
     label = "Busy" if event.label == "Blocked" else event.label
     return Block("busy", at, end - at, event, label, f"{clock_text(at)}–{clock_text(end)}")
+
+
+def _from_calendar(b: Block) -> bool:
+    return b.kind == "busy" and bool(b.item.calendar)
 
 
 def _no_window(windows: list[list[Window]], day: int, usual: set[str]) -> list[tuple[Window, str]]:
@@ -264,8 +271,9 @@ def build(
 
     if was is not None:
         _ghosts(days, was, schedule, first_open)
-    # Blocked time is inside the windows; the words below are in the hours there are anyway.
-    solid = [(b.at, b.end) for blocks in days for b in blocks]
+    # Blocked time is inside the windows; the words below are in the hours there are anyway. A calendar's busy time
+    # is drawn whole, and the hours it has outside the windows stay folded.
+    solid = [(b.at, b.end) for blocks in days for b in blocks if not _from_calendar(b)]
     shown = bands([*((minute_of(w.start), minute_of(w.end)) for ws in windows for w in ws), *solid, *also])
     for d, blocks in enumerate(days):
         spans = [Block("window", minute_of(w.start), minute_of(w.end) - minute_of(w.start), w) for w in windows[d]]
