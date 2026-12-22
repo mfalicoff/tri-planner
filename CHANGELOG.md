@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0](https://github.com/mfalicoff/tri-planner/compare/v0.3.0...v0.4.0) (2026-12-22)
+
+
+### Features
+
+* **calendars:** plan around your own calendars, by private link ([#214](https://github.com/mfalicoff/tri-planner/issues/214)) ([f602868](https://github.com/mfalicoff/tri-planner/commit/f60286801702e3c5e5a53f59b64869c7dd090b63))
+* **season:** show how easy training was against the plan ([#222](https://github.com/mfalicoff/tri-planner/issues/222)) ([8454af5](https://github.com/mfalicoff/tri-planner/commit/8454af5addce8b41b9247508f222432b240b52c3))
+* **web:** show the GPS route of an outdoor workout, linked to its charts ([#219](https://github.com/mfalicoff/tri-planner/issues/219)) ([b42a2a7](https://github.com/mfalicoff/tri-planner/commit/b42a2a7de167735702e55d68b413bbb759f967b1))
+* **week:** a review of each finished week, with one thing to watch next ([#217](https://github.com/mfalicoff/tri-planner/issues/217)) ([0327d8c](https://github.com/mfalicoff/tri-planner/commit/0327d8cae2bbb99a4767ed02e535708a3e1b6ac0))
+
 ## [0.3.0](https://github.com/mfalicoff/tri-planner/compare/v0.2.0...v0.3.0) (2026-12-22)
 
 
