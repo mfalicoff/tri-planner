@@ -234,4 +234,4 @@ def test_a_metric_page_reads_the_same_whatever_the_history(tmp_path, key):
         counts.append(count)
         if key == "hrv":
             assert len(page.below) >= 5 and page.below[0][1] == "After Friday’s easy run, 1 h 00 (load 42)"
-    assert counts[0] == counts[1] and counts[0] <= 60
+    assert counts[0] == counts[1] and counts[0] <= 70

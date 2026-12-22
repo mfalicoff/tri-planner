@@ -24,6 +24,7 @@ from urllib.parse import quote
 import fitdecode
 
 from . import load, macrofactor
+from .feel import feel_of
 from .settings import DistanceUnit, Settings
 from .store import Activity, Store
 from .zones import (
@@ -500,7 +501,8 @@ def _tiles(store: Store, a: Activity, r: Recording | None, fit, settings: Settin
     if whole:
         resting = load.recent_resting_hr(store, a.local_start(settings.zone()).date())
         th = load.thresholds_for(a.sport, load.heart_rate_zones(store), resting, settings)
-        stress = load.activity_stress(a, th, fit, load.activity_effort(a, settings))
+        rated = feel_of(store, a, settings.zone()).effort
+        stress = load.activity_stress(a, th, fit, load.activity_effort(a, settings), rated)
         tiles.append(Tile("Load", f"{round(stress.tss)}", "TSS", f"from {stress.method}"))
     if a.calories:
         tiles.append(Tile("Energy", f"{round(a.calories):,}", "kcal"))

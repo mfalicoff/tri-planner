@@ -96,6 +96,11 @@
   .effort .chip:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
   .effort .chip:has(input:focus-visible), .log-form .seg > label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .log-minutes { width: 5em; }
+  /* How it felt: a done session's effort and note. */
+  .note-input { min-height: 88px; padding: var(--s2) var(--s3); line-height: 1.45; resize: vertical; }
+  .feel-above, .feel-note { margin-top: var(--s2); }
+  .feel-above .status { align-items: flex-start; white-space: normal; }
+  .feel-note { white-space: pre-line; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -249,6 +254,187 @@
         <div class="card-head"><h3 id="note-done">How it went</h3></div>
         <p class="small">Close to plan: 2 minutes short, 4 of 4 reps on pace. It counts as done (over 70% of the planned time).</p>
       </section>
+<section class="card feel-card" aria-labelledby="feel-h-done">
+  <div class="card-head"><h3 id="feel-h-done">How it felt</h3><span class="muted small">Optional</span></div>
+  <form class="log-form">
+    <div class="field">
+      <span class="label" id="feel-effort-done">Effort</span>
+      <div class="effort" role="radiogroup" aria-labelledby="feel-effort-done">
+        <label class="chip"><input class="sr-only" type="radio" name="effort" value="1" data-word="Very easy">1</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="2" data-word="Easy">2</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="3" data-word="Moderate">3</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="4" data-word="Somewhat hard">4</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="5" data-word="Hard">5</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="6" data-word="Hard">6</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="7" data-word="Very hard">7</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="8" data-word="Very hard">8</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="9" data-word="Very, very hard">9</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="10" data-word="All out">10</label>
+      </div>
+      <div class="effort-scale"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
+      <span class="hint"><strong class="effort-word"></strong>How hard the whole session felt, warm-up to cool-down.</span>
+    </div>
+    <div class="field">
+    <label for="feel-note-done">Note <span class="muted">(optional)</span></label>
+    <textarea class="input note-input" id="feel-note-done" name="note" rows="3" maxlength="280"></textarea>
+    <span class="hint">Up to 280 characters. Only you see it: it stays in this app and its export.</span>
+  </div>
+    <div class="log-actions"><button class="btn btn-sm btn-primary">Save</button></div>
+  </form>
+</section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="felt" data-title="Done, with how it felt: an effort well above the session's intent, and a note">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <a class="back" href="today.html"><i class="i i-chevron-left"></i>Today</a>
+  <div class="hero s-swim">
+    <span class="sport-icon"><i class="i i-swim"></i></span>
+    <div>
+      <h1>Endurance swim</h1>
+      <div class="session-meta"><span>Tuesday, Feb 23</span><span class="start"><i class="i i-clock"></i>6:00–7:00</span><span><i class="i i-pool"></i>Pool</span></div>
+      <div class="session-tags"><span class="badge badge-good"><i class="i i-check"></i>Done at 6:40</span><span class="badge">From Garmin</span></div>
+    </div>
+  </div>
+  <div class="grid grid-main">
+    <div class="stack">
+      <section class="card" aria-labelledby="cmp-felt">
+        <div class="card-head"><h3 id="cmp-felt">Planned and done</h3></div>
+        <div class="table-wrap">
+          <table class="table compare">
+            <thead><tr><th></th><th class="num">Planned</th><th class="num">Done</th></tr></thead>
+            <tbody>
+              <tr><td>Time</td><td class="num">60 min</td><td class="num">58 min</td></tr>
+              <tr><td>Distance</td><td class="num">2,800 m</td><td class="num">2,750 m</td></tr>
+              <tr><td>Main set pace</td><td class="num">2:00–2:10 /100 m</td><td class="num better">4 of 4 reps on pace</td></tr>
+              <tr><td>Heart rate</td><td class="num">zone 2</td><td class="num">138 bpm avg</td></tr>
+              <tr><td>Load</td><td class="num">55 TSS</td><td class="num">52 TSS</td></tr>
+            </tbody>
+            <tbody>
+            <tr><th colspan="3" scope="rowgroup">Main set, one by one</th></tr>
+            <tr><td>1 · 500 m</td><td class="num">2:00–2:10</td><td class="num better">2:01 /100 m</td></tr>
+            <tr><td>2 · 500 m</td><td class="num">2:00–2:10</td><td class="num better">2:03 /100 m</td></tr>
+            <tr><td>3 · 500 m</td><td class="num">2:00–2:10</td><td class="num better">2:02 /100 m</td></tr>
+            <tr><td>4 · 500 m</td><td class="num">2:00–2:10</td><td class="num better">2:02 /100 m</td></tr>
+          </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card s-swim" aria-labelledby="structure-felt">
+        <div class="card-head"><h3 id="structure-felt">Workout</h3><span class="muted small num">CSS 1:52 /100 m</span></div>
+        <ol class="steps-list">
+          <li><span class="phase">Warm-up</span><div><div class="what">400 m easy, 4 × 50 m drill</div><div class="target num">2:00 /100 m or easier</div></div><i class="i i-check done-mark"></i></li>
+          <li><span class="phase">Main set</span><div><div class="what">4 × 500 m steady, 30 s rest</div><div class="target num">2:00–2:10 /100 m (CSS + 8–18 s)</div></div><i class="i i-check done-mark"></i></li>
+          <li><span class="phase">Cool-down</span><div><div class="what">200 m easy choice</div><div class="target">Relaxed</div></div><span class="status status-partial small">150 m</span></li>
+        </ol>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card watch-card" aria-labelledby="watch-felt">
+        <div class="card-head"><h3 id="watch-felt"><i class="i i-watch"></i>Garmin watch</h3></div>
+        <div class="state-line">
+          <span class="light light-accent"><i class="i i-check"></i></span>
+          <div><div class="strong">Sent to your watch</div><p class="small muted">Sent Sunday 18:00.</p></div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="note-felt">
+        <div class="card-head"><h3 id="note-felt">How it went</h3></div>
+        <p class="small">Close to plan: 2 minutes short, 4 of 4 reps on pace. It counts as done (over 70% of the planned time).</p>
+      </section>
+<section class="card feel-card" aria-labelledby="feel-h-felt">
+  <div class="card-head"><h3 id="feel-h-felt">How it felt</h3></div>
+  <p class="strong num">Effort 5 of 10 · Hard</p>
+  <p class="small muted">You changed it: your watch said 4</p>
+  <p class="small feel-above"><span class="status status-partial"><i class="i i-alert"></i>Well above what an easy swim should feel like.</span> One hard day is normal. If easy or usual training keeps feeling harder than it should, that can be an early sign of fatigue.</p>
+  <p class="small feel-note">Arms heavy from the third repeat. Slept badly.</p>
+  <div class="cluster" style="margin-top: var(--s3)"><a class="btn btn-sm" href="session.html"><i class="i i-edit"></i>Change</a></div>
+</section>
+    </div>
+  </div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="felt-watch" data-title="Done, with the effort given on the watch: shown without asking">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html" aria-current="page"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  <a class="back" href="today.html"><i class="i i-chevron-left"></i>Today</a>
+  <div class="hero s-swim">
+    <span class="sport-icon"><i class="i i-swim"></i></span>
+    <div>
+      <h1>Endurance swim</h1>
+      <div class="session-meta"><span>Tuesday, Feb 23</span><span class="start"><i class="i i-clock"></i>6:00–7:00</span><span><i class="i i-pool"></i>Pool</span></div>
+      <div class="session-tags"><span class="badge badge-good"><i class="i i-check"></i>Done at 6:40</span><span class="badge">From Garmin</span></div>
+    </div>
+  </div>
+  <div class="grid grid-main">
+    <div class="stack">
+      <section class="card" aria-labelledby="cmp-felt-watch">
+        <div class="card-head"><h3 id="cmp-felt-watch">Planned and done</h3></div>
+        <div class="table-wrap">
+          <table class="table compare">
+            <thead><tr><th></th><th class="num">Planned</th><th class="num">Done</th></tr></thead>
+            <tbody>
+              <tr><td>Time</td><td class="num">60 min</td><td class="num">58 min</td></tr>
+              <tr><td>Distance</td><td class="num">2,800 m</td><td class="num">2,750 m</td></tr>
+              <tr><td>Main set pace</td><td class="num">2:00–2:10 /100 m</td><td class="num better">4 of 4 reps on pace</td></tr>
+              <tr><td>Heart rate</td><td class="num">zone 2</td><td class="num">138 bpm avg</td></tr>
+              <tr><td>Load</td><td class="num">55 TSS</td><td class="num">52 TSS</td></tr>
+            </tbody>
+            <tbody>
+            <tr><th colspan="3" scope="rowgroup">Main set, one by one</th></tr>
+            <tr><td>1 · 500 m</td><td class="num">2:00–2:10</td><td class="num better">2:01 /100 m</td></tr>
+            <tr><td>2 · 500 m</td><td class="num">2:00–2:10</td><td class="num better">2:03 /100 m</td></tr>
+            <tr><td>3 · 500 m</td><td class="num">2:00–2:10</td><td class="num better">2:02 /100 m</td></tr>
+            <tr><td>4 · 500 m</td><td class="num">2:00–2:10</td><td class="num better">2:02 /100 m</td></tr>
+          </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card s-swim" aria-labelledby="structure-felt-watch">
+        <div class="card-head"><h3 id="structure-felt-watch">Workout</h3><span class="muted small num">CSS 1:52 /100 m</span></div>
+        <ol class="steps-list">
+          <li><span class="phase">Warm-up</span><div><div class="what">400 m easy, 4 × 50 m drill</div><div class="target num">2:00 /100 m or easier</div></div><i class="i i-check done-mark"></i></li>
+          <li><span class="phase">Main set</span><div><div class="what">4 × 500 m steady, 30 s rest</div><div class="target num">2:00–2:10 /100 m (CSS + 8–18 s)</div></div><i class="i i-check done-mark"></i></li>
+          <li><span class="phase">Cool-down</span><div><div class="what">200 m easy choice</div><div class="target">Relaxed</div></div><span class="status status-partial small">150 m</span></li>
+        </ol>
+      </section>
+    </div>
+    <div class="stack">
+      <section class="card watch-card" aria-labelledby="watch-felt-watch">
+        <div class="card-head"><h3 id="watch-felt-watch"><i class="i i-watch"></i>Garmin watch</h3></div>
+        <div class="state-line">
+          <span class="light light-accent"><i class="i i-check"></i></span>
+          <div><div class="strong">Sent to your watch</div><p class="small muted">Sent Sunday 18:00.</p></div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="note-felt-watch">
+        <div class="card-head"><h3 id="note-felt-watch">How it went</h3></div>
+        <p class="small">Close to plan: 2 minutes short, 4 of 4 reps on pace. It counts as done (over 70% of the planned time).</p>
+      </section>
+<section class="card feel-card" aria-labelledby="feel-h-felt-watch">
+  <div class="card-head"><h3 id="feel-h-felt-watch">How it felt</h3></div>
+  <p class="strong num">Effort 3 of 10 · Moderate</p>
+  <p class="small muted">From your watch</p>
+  <div class="cluster" style="margin-top: var(--s3)"><a class="btn btn-sm" href="session.html"><i class="i i-edit"></i>Change or add a note</a></div>
+</section>
     </div>
   </div>
 </main>
@@ -638,6 +824,11 @@
     <div class="effort-scale"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
     <span class="hint"><strong class="effort-word">3 · Moderate</strong>, as planned for an easy run. How hard the whole session felt, warm-up to cool-down.</span>
   </div>
+  <div class="field log-done">
+    <label for="log-log-note">Note <span class="muted">(optional)</span></label>
+    <textarea class="input note-input" id="log-log-note" name="note" rows="3" maxlength="280"></textarea>
+    <span class="hint">Up to 280 characters. Only you see it: it stays in this app and its export.</span>
+  </div>
   <div class="log-actions">
     <button class="btn btn-sm btn-primary">Save</button>
   </div>
@@ -726,12 +917,18 @@
   <div class="stack">
     <section class="card" aria-labelledby="logged-how-h">
       <div class="card-head"><h3 id="logged-how-h">How it went</h3></div>
-      <p class="small">Logged by you at 8:02: 35 of 40 minutes at effort 6. It counts as done (over 70% of the planned time). Harder than an easy run should feel, so the load uses your effort, not the plan&#39;s.</p>
+      <p class="small">Logged by you at 8:02: 35 of 40 minutes at effort 6. It counts as done (over 70% of the planned time). Harder than planned, so the load uses your effort, not the plan&#39;s.</p>
       <div class="cluster" style="margin-top: var(--s3)">
         <a class="btn btn-sm" href="session.html"><i class="i i-edit"></i>Change</a>
         <form><button class="btn btn-sm btn-quiet"><i class="i i-undo"></i>Remove log</button></form>
       </div>
     </section>
+<section class="card feel-card" aria-labelledby="feel-h-logged">
+  <div class="card-head"><h3 id="feel-h-logged">How it felt</h3></div>
+  <p class="strong num">Effort 6 of 10 · Hard</p>
+  <p class="small feel-above"><span class="status status-partial"><i class="i i-alert"></i>Well above what an easy run should feel like.</span> One hard day is normal. If easy or usual training keeps feeling harder than it should, that can be an early sign of fatigue.</p>
+  <p class="small feel-note">Hot, and my legs were still tired from Sunday.</p>
+</section>
   </div>
 </div>
 </main>
@@ -944,6 +1141,25 @@
           <button class="btn btn-sm btn-quiet"><i class="i i-undo"></i>Unlink</button>
         </div>
       </section>
+<section class="card feel-card" aria-labelledby="feel-h-linked">
+  <div class="card-head"><h3 id="feel-h-linked">How it felt</h3><span class="muted small">Optional</span></div>
+  <form class="log-form">
+    <div class="field">
+      <span class="label" id="feel-effort-linked">Effort</span>
+      <div class="effort" role="radiogroup" aria-labelledby="feel-effort-linked">
+        <label class="chip"><input class="sr-only" type="radio" name="effort" value="1" data-word="Very easy">1</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="2" data-word="Easy">2</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="3" data-word="Moderate">3</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="4" data-word="Somewhat hard">4</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="5" data-word="Hard">5</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="6" data-word="Hard">6</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="7" data-word="Very hard">7</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="8" data-word="Very hard">8</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="9" data-word="Very, very hard">9</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="10" data-word="All out">10</label>
+      </div>
+      <div class="effort-scale"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
+      <span class="hint"><strong class="effort-word"></strong>How hard the whole session felt, warm-up to cool-down.</span>
+    </div>
+    <div class="field">
+    <label for="feel-note-linked">Note <span class="muted">(optional)</span></label>
+    <textarea class="input note-input" id="feel-note-linked" name="note" rows="3" maxlength="280"></textarea>
+    <span class="hint">Up to 280 characters. Only you see it: it stays in this app and its export.</span>
+  </div>
+    <div class="log-actions"><button class="btn btn-sm btn-primary">Save</button></div>
+  </form>
+</section>
     </div>
   </div>
 </main>

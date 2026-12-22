@@ -224,6 +224,7 @@ def test_the_default_app_syncs_garmin_and_the_forecast_replans_in_the_evening_an
         ("forecast", 3 * 3600, None),
         ("replan", None, "18:00"),
         ("send-workouts", None, "06:00"),
+        ("watch-efforts", 3600, None),
     ]
 
 

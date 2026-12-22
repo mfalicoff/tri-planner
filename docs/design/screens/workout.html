@@ -74,6 +74,23 @@
 .set-rows > li { grid-template-columns: 1fr; padding-top: var(--s3); border-top: 1px solid var(--line); }
 .set-rows > li:first-child { padding-top: 0; border-top: 0; }
 @media (max-width: 899px) { .laps th, .laps td { padding-left: 6px; padding-right: 6px; } }
+.card .log-form { display: grid; gap: var(--s4); }
+.card .log-form .log-actions { margin-top: 0; }
+.log-form .seg { justify-self: start; }
+.log-form .seg > label { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 var(--s3); border-radius: 8px; font-size: var(--text-sm); font-weight: 600; color: var(--muted); cursor: pointer; }
+.log-form .seg > label:has(input:checked) { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.effort { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); max-width: 320px; }
+.effort .chip { justify-content: center; padding: 0; font-variant-numeric: tabular-nums; cursor: pointer; }
+.effort .chip:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.effort .chip:has(input:focus-visible), .log-form .seg > label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.log-minutes { width: 5em; }
+/* How it felt: a done session's effort and note. */
+.note-input { min-height: 88px; padding: var(--s2) var(--s3); line-height: 1.45; resize: vertical; }
+.feel-above, .feel-note { margin-top: var(--s2); }
+.feel-above .status { align-items: flex-start; white-space: normal; }
+.feel-note { white-space: pre-line; overflow-wrap: anywhere; }
+.effort-scale { display: flex; justify-content: space-between; max-width: 320px; font-size: var(--text-xs); color: var(--muted); }
+.log-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 </style>
 </head>
 <body>
@@ -182,6 +199,25 @@
       <div class="card-head"><h3 id="how-h-swim">How it went</h3></div>
       <p class="small">Close to plan: 2 minutes short, 4 of 4 reps on pace. It counts as done (over 70% of the planned time).</p>
     </section>
+<section class="card feel-card" aria-labelledby="feel-h-swim">
+  <div class="card-head"><h3 id="feel-h-swim">How it felt</h3><span class="muted small">Optional</span></div>
+  <form class="log-form">
+    <div class="field">
+      <span class="label" id="feel-effort-swim">Effort</span>
+      <div class="effort" role="radiogroup" aria-labelledby="feel-effort-swim">
+        <label class="chip"><input class="sr-only" type="radio" name="effort" value="1" data-word="Very easy">1</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="2" data-word="Easy">2</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="3" data-word="Moderate">3</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="4" data-word="Somewhat hard">4</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="5" data-word="Hard">5</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="6" data-word="Hard">6</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="7" data-word="Very hard">7</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="8" data-word="Very hard">8</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="9" data-word="Very, very hard">9</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="10" data-word="All out">10</label>
+      </div>
+      <div class="effort-scale"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
+      <span class="hint"><strong class="effort-word"></strong>How hard the whole session felt, warm-up to cool-down.</span>
+    </div>
+    <div class="field">
+    <label for="feel-note-swim">Note <span class="muted">(optional)</span></label>
+    <textarea class="input note-input" id="feel-note-swim" name="note" rows="3" maxlength="280"></textarea>
+    <span class="hint">Up to 280 characters. Only you see it: it stays in this app and its export.</span>
+  </div>
+    <div class="log-actions"><button class="btn btn-sm btn-primary">Save</button></div>
+  </form>
+</section>
   </div>
 </div>
 </main>
@@ -249,6 +285,25 @@
     </table>
   </div>
 </section>
+<section class="card feel-card" aria-labelledby="feel-h-ride">
+  <div class="card-head"><h3 id="feel-h-ride">How it felt</h3><span class="muted small">Optional</span></div>
+  <form class="log-form">
+    <div class="field">
+      <span class="label" id="feel-effort-ride">Effort</span>
+      <div class="effort" role="radiogroup" aria-labelledby="feel-effort-ride">
+        <label class="chip"><input class="sr-only" type="radio" name="effort" value="1" data-word="Very easy">1</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="2" data-word="Easy">2</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="3" data-word="Moderate">3</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="4" data-word="Somewhat hard">4</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="5" data-word="Hard">5</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="6" data-word="Hard">6</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="7" data-word="Very hard">7</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="8" data-word="Very hard">8</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="9" data-word="Very, very hard">9</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="10" data-word="All out">10</label>
+      </div>
+      <div class="effort-scale"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
+      <span class="hint"><strong class="effort-word"></strong>How hard the whole session felt, warm-up to cool-down.</span>
+    </div>
+    <div class="field">
+    <label for="feel-note-ride">Note <span class="muted">(optional)</span></label>
+    <textarea class="input note-input" id="feel-note-ride" name="note" rows="3" maxlength="280"></textarea>
+    <span class="hint">Up to 280 characters. Only you see it: it stays in this app and its export.</span>
+  </div>
+    <div class="log-actions"><button class="btn btn-sm btn-primary">Save</button></div>
+  </form>
+</section>
   <div class="cluster"><a class="btn btn-sm" href="week.html"><i class="i i-link" aria-hidden="true"></i>Link to a planned session…</a></div>
 </div>
 </main>
@@ -315,6 +370,25 @@
       </tbody>
     </table>
   </div>
+</section>
+<section class="card feel-card" aria-labelledby="feel-h-ride-point">
+  <div class="card-head"><h3 id="feel-h-ride-point">How it felt</h3><span class="muted small">Optional</span></div>
+  <form class="log-form">
+    <div class="field">
+      <span class="label" id="feel-effort-ride-point">Effort</span>
+      <div class="effort" role="radiogroup" aria-labelledby="feel-effort-ride-point">
+        <label class="chip"><input class="sr-only" type="radio" name="effort" value="1" data-word="Very easy">1</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="2" data-word="Easy">2</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="3" data-word="Moderate">3</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="4" data-word="Somewhat hard">4</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="5" data-word="Hard">5</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="6" data-word="Hard">6</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="7" data-word="Very hard">7</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="8" data-word="Very hard">8</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="9" data-word="Very, very hard">9</label><label class="chip"><input class="sr-only" type="radio" name="effort" value="10" data-word="All out">10</label>
+      </div>
+      <div class="effort-scale"><span>1 very easy</span><span>5 hard</span><span>10 all out</span></div>
+      <span class="hint"><strong class="effort-word"></strong>How hard the whole session felt, warm-up to cool-down.</span>
+    </div>
+    <div class="field">
+    <label for="feel-note-ride-point">Note <span class="muted">(optional)</span></label>
+    <textarea class="input note-input" id="feel-note-ride-point" name="note" rows="3" maxlength="280"></textarea>
+    <span class="hint">Up to 280 characters. Only you see it: it stays in this app and its export.</span>
+  </div>
+    <div class="log-actions"><button class="btn btn-sm btn-primary">Save</button></div>
+  </form>
 </section>
   <div class="cluster"><a class="btn btn-sm" href="week.html"><i class="i i-link" aria-hidden="true"></i>Link to a planned session…</a></div>
 </div>

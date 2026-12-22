@@ -23,6 +23,9 @@ SESSION_FIELDS = {
     "timestamp": (253, 4, 0x86, "I", 1),
     "total_distance": (9, 4, 0x86, "I", 100),
     "normalized_power": (34, 2, 0x84, "H", 1),
+    "start_time": (2, 4, 0x86, "I", 1),
+    "sport": (5, 1, 0x00, "B", 1),  # 1 running, 2 cycling, 3 transition, 5 swimming, 10 training
+    "workout_rpe": (193, 1, 0x02, "B", 1),  # the CR-10 rating times 10; 255 invalid
 }
 LAP_FIELDS = {
     "total_timer_time": (8, 4, 0x86, "I", 1000),
@@ -58,7 +61,7 @@ def _data(local: int, fields: dict, values: dict) -> bytes:
     out = bytes([local])
     for name, (_, _, _, fmt, scale) in fields.items():
         value = values[name]
-        if name == "timestamp":
+        if name in ("timestamp", "start_time"):
             value = (value - FIT_EPOCH).total_seconds()
         if name == "enhanced_altitude":
             value += 500
@@ -68,14 +71,14 @@ def _data(local: int, fields: dict, values: dict) -> bytes:
 
 def fit_file(
     samples: list[dict],
-    session: dict | None = None,
+    session: dict | list[dict] | None = None,
     laps: list[dict] | None = None,
     timer: list[tuple[datetime, bool]] | None = None,
 ) -> bytes:
     """``samples``: dicts with timestamp (aware datetime), heart_rate, distance (m), speed (m/s), power (W), cadence
     and enhanced_altitude (m). ``laps``: dicts with total_timer_time (s) and total_distance (m), and optionally
     avg_heart_rate, avg_power (W) and intensity (1: rest). ``timer``: when the timer stopped (True) or started again
-    (False)."""
+    (False). ``session``: the summary, or a multisport file's, one per leg."""
     body = b""
     names = [n for n in RECORD_FIELDS if all(n in s for s in samples)] if samples else ["timestamp"]
     record = {n: RECORD_FIELDS[n] for n in names}
@@ -91,9 +94,9 @@ def fit_file(
         body += _definition(3, 21, EVENT_FIELDS)
         for stamp, stopped in timer:
             body += _data(3, EVENT_FIELDS, {"timestamp": stamp, "event": 0, "event_type": 4 if stopped else 0})
-    if session:
-        fields = {n: SESSION_FIELDS[n] for n in SESSION_FIELDS if n in session}
-        body += _definition(1, 18, fields) + _data(1, fields, session)
+    for one in session if isinstance(session, list) else [session] if session else []:
+        fields = {n: SESSION_FIELDS[n] for n in SESSION_FIELDS if n in one}
+        body += _definition(1, 18, fields) + _data(1, fields, one)
     header = struct.pack("<BBHI4s", 14, 0x20, 2100, len(body), b".FIT")
     header += struct.pack("<H", crc(header))
     data = header + body

@@ -58,7 +58,7 @@ TABLES: dict[str, Table] = {
     "jobs": Table(),  # what ran and whether it worked
     "watch_workouts": Table(),  # workouts sent to the watch: event ids and when, never the key
     "garmin_connect_workouts": Table(),  # workouts sent with Send to Garmin Connect: their ids there and when
-    "session_logs": Table(),  # sessions logged by hand: done or skipped, the minutes and the effort
+    "session_logs": Table(),  # sessions logged by hand: done or skipped, the minutes, the effort and the note
     "past_seasons": Table(),  # finished seasons: the settings each was planned with, its finished weeks included
     # Secrets: only that they are set
     "auth": Table(secret=True),
@@ -69,6 +69,7 @@ TABLES: dict[str, Table] = {
     "fit_summaries": Table(synced=True),
     # sessions linked by hand to a synced activity; they go with it
     "activity_links": Table(synced=True),
+    "activity_feels": Table(synced=True),  # how each activity felt: the athlete's effort and note; they go with it
     "activity_weather": Table(synced=True),  # the weather each outdoor activity was done in
     "health_days": Table(synced=True),
     "readiness_days": Table(synced=True),
@@ -209,6 +210,13 @@ def counts(store: Store) -> Counts:
     )
 
 
+def has_feels(store: Store) -> bool:
+    """Whether the athlete said how a synced activity felt: words of their own, which go with the activity."""
+    return bool(
+        store.db.execute("select 1 from activity_feels where effort is not null or note is not null").fetchone()
+    )
+
+
 def _plural(n: int, one: str, many: str) -> str:
     return f"{n:,} {one if n == 1 else many}"
 
@@ -272,7 +280,13 @@ def install(app: FastAPI, store: Store, templates: Jinja2Templates, today) -> No
         response = templates.TemplateResponse(
             request,
             "confirm_delete.html",
-            {"kind": kind, **CONFIRM[kind], "counts": counts_text(counts(store)), "error": error},
+            {
+                "kind": kind,
+                **CONFIRM[kind],
+                "counts": counts_text(counts(store)),
+                "feels": has_feels(store),
+                "error": error,
+            },
             status_code=status,
         )
         response.headers["Cache-Control"] = "no-store"
