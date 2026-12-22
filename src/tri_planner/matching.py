@@ -556,50 +556,75 @@ class StepDone:
         return self.done >= self.planned * STEP_DONE
 
 
-def step_completion(steps: tuple[Step, ...], laps: tuple[tuple[float, float], ...]) -> list[StepDone] | None:
-    """Each step of a workout against the laps of the activity that followed it, or None when the laps can't be
-    matched (no laps, auto-laps every kilometre, a workout not followed).
+@dataclass(frozen=True)
+class StepLap:
+    """One lap a watch following the workout records: a repeat of a step (``work``) or the rest after it, ``planned``
+    long in metres or seconds, and the lap that was it, by index (None: the activity stopped before it)."""
+
+    step: int
+    work: bool
+    planned: float
+    metres: bool
+    lap: int | None
+
+
+def match_laps(
+    steps: tuple[Step, ...], laps: tuple[tuple[float, float], ...], rests: tuple[bool, ...] = ()
+) -> list[StepLap] | None:
+    """The laps (seconds, metres) of the activity that followed a workout, matched to its steps, or None when they
+    can't be (no laps, auto-laps every kilometre, a lap too many or too few, a workout not followed).
 
     A watch following the workout records one lap per step, in order, a rest lap after every repeat (the last
     too, as the watch sends it), and may add one lap after the workout ends. Laps are matched by order; each must
-    be close to its step's planned time or distance, except the last, which may stop short.
+    be close to its step's planned time or distance, except the last, which may stop short, and a lap known to be a
+    rest (marked so in ``rests``, or a swim's lap at the wall), which may take any time.
     """
-    expected: list[tuple[int, bool, float, float | None]] = []  # (step, work, seconds, metres)
+    expected: list[tuple[int, bool, float, bool]] = []  # (step, work, planned, in metres)
     carry = 0  # the last rest of a repeat, which the watch takes off the steps after it (`watch_workouts`)
     for i, s in enumerate(steps):
         if s.repeats == 1 and not s.distance_m and carry:
             if s.seconds <= carry:
                 carry -= s.seconds
                 continue
-            expected.append((i, True, s.seconds - carry, None))
+            expected.append((i, True, s.seconds - carry, False))
             carry = 0
             continue
         carry = 0
         for _ in range(s.repeats):
-            expected.append((i, True, s.seconds, s.distance_m))
+            expected.append((i, True, s.distance_m or s.seconds, bool(s.distance_m)))
             if s.repeats > 1 and s.rest_seconds:
-                expected.append((i, False, s.rest_seconds, None))
+                expected.append((i, False, s.rest_seconds, False))
         if s.repeats > 1 and s.rest_seconds:
             carry = s.rest_seconds
     if not laps or len(laps) > len(expected) + 1:
         return None
-    matched = list(zip(expected, laps, strict=False))
-    for n, ((_, work, seconds, metres), (lap_s, lap_m)) in enumerate(matched):
-        ratio = lap_m / metres if metres else lap_s / seconds
+    for n, ((i, work, planned, metres), (lap_s, lap_m)) in enumerate(zip(expected, laps, strict=False)):
+        if not work and ((rests and rests[n]) or (steps[i].sport is Sport.SWIM and not lap_m)):
+            continue
+        ratio = (lap_m if metres else lap_s) / planned
         low, high = LAP_FIT if work else REST_FIT
-        last = n == len(matched) - 1 and len(laps) < len(expected)
+        last = n == len(laps) - 1 and len(laps) < len(expected)
         if ratio > high or (ratio < low and not last):
             return None
+    return [StepLap(*e, lap=n if n < len(laps) else None) for n, e in enumerate(expected)]
+
+
+def step_completion(steps: tuple[Step, ...], laps: tuple[tuple[float, float], ...]) -> list[StepDone] | None:
+    """Each step of a workout against the laps of the activity that followed it, or None when the laps can't be
+    matched (`match_laps`)."""
+    matched = match_laps(steps, laps)
+    if matched is None:
+        return None
     planned = [0.0] * len(steps)
-    for i, work, seconds, metres in expected:
-        if work:
-            planned[i] += metres or seconds
     done = [0.0] * len(steps)
     reached = [False] * len(steps)
-    for (i, work, _, metres), (lap_s, lap_m) in matched:
-        reached[i] = True
-        if work:
-            done[i] += lap_m if metres else lap_s
+    for m in matched:
+        if m.work:
+            planned[m.step] += m.planned
+        if m.lap is not None:
+            reached[m.step] = True
+            if m.work:
+                done[m.step] += laps[m.lap][1 if m.metres else 0]
     # A step the watch folded away entirely (shorter than the rest before it) is reached with the step before it.
     for i in range(1, len(steps)):
         if not planned[i] and reached[i - 1]:

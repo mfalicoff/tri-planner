@@ -28,6 +28,7 @@ LAP_FIELDS = {
     "total_timer_time": (8, 4, 0x86, "I", 1000),
     "total_distance": (9, 4, 0x86, "I", 100),
     "avg_heart_rate": (15, 1, 0x02, "B", 1),
+    "avg_power": (19, 2, 0x84, "H", 1),
     "intensity": (23, 1, 0x00, "B", 1),  # 0 active, 1 rest
 }
 EVENT_FIELDS = {
@@ -73,7 +74,8 @@ def fit_file(
 ) -> bytes:
     """``samples``: dicts with timestamp (aware datetime), heart_rate, distance (m), speed (m/s), power (W), cadence
     and enhanced_altitude (m). ``laps``: dicts with total_timer_time (s) and total_distance (m), and optionally
-    avg_heart_rate and intensity (1: rest). ``timer``: when the timer stopped (True) or started again (False)."""
+    avg_heart_rate, avg_power (W) and intensity (1: rest). ``timer``: when the timer stopped (True) or started again
+    (False)."""
     body = b""
     names = [n for n in RECORD_FIELDS if all(n in s for s in samples)] if samples else ["timestamp"]
     record = {n: RECORD_FIELDS[n] for n in names}

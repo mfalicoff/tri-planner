@@ -113,6 +113,18 @@ A finished workout's stats (`src/tri_planner/workout_stats.py`) describe what wa
 | Heart rate drift | How much less power or speed each heartbeat gave in the second half than in the first. Shown only for at least 20 minutes of steady effort (its minutes vary by no more than 10% of their average, as a standard deviation), because intervals and hills make it meaningless | Convention; the 20 minutes and 10% are the app's |
 | Best efforts | The best average power, or the fastest distance, within this one workout. Not a threshold test | Descriptive |
 
+## Intervals against their targets
+
+A done swim, ride or run is compared with its workout one work interval at a time (`src/tri_planner/intervals.py`), never by the session's average: rests, the warm-up and the cool-down would make a session done exactly on pace look slow. It informs only, and the plan never reads it.
+
+| Rule | How it is worked out | Evidence |
+| --- | --- | --- |
+| What counts | Each repeat of the main set that has numbers to meet: swim and run pace, bike power (the lap's average). Not what is done by feel (strides, run-walk), nor an easy stretch between harder blocks | Judgment |
+| On target | The interval's pace or power, in the whole seconds or watts the page shows, is inside its target, edges included. No tolerance is added: the target is already a range (a zone, 88–93% of FTP, or 2% or 2 s /100 m either side of race pace). Too fast is off target too | Judgment |
+| Cut short | An interval under 90% of its planned time or distance isn't on target, whatever its pace; one never started counts as not done | Judgment |
+| The main set | On target when at least three quarters of its intervals are (5 of 6, 3 of 4, not 2 of 3), so one repeat that got away doesn't fail the session. The page always gives the count | Judgment |
+| Matching laps to steps | In order, one lap for each step and each rest, as a watch following the workout records them. A lap must be within 25% of its step's time or distance (the last one may stop short); a rest marked as one, or a swim's lap at the wall, may take any time. With a lap too many or too few there is no verdict, because a wrong match would judge a rest as an interval | Judgment |
+
 ## Zones and tests
 
 Zones (`src/tri_planner/zones.py`) and the tests that set them. Five zones per sport, shown in Settings.
