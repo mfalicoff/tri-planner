@@ -515,7 +515,9 @@ def sync_job(
         if result.connected:
             log.info("Garmin sync: %s new activities, %s to %s", result.new_activities, result.start, result.end)
             from .service import adapt_after_sync
+            from .session_weather import keep_after
 
+            keep_after(store, now() if now else None)
             # The rules that change the plan read what the sync brought (`adaptation.py`).
             adapt_after_sync(store, today(), now() if now else None)
 
