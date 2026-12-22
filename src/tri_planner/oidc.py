@@ -44,6 +44,8 @@ PUBLIC_URL_ENV = "TRI_PLANNER_PUBLIC_URL"
 PASSWORD_ENV = "TRI_PLANNER_PASSWORD_SIGN_IN"
 START = "/sign-in/sso"
 CALLBACK = "/sign-in/sso/callback"
+# Google's ID tokens may leave https:// off its issuer (its OpenID Connect documentation). Nobody else's may.
+GOOGLE = "https://accounts.google.com"
 LOOPBACK = ("localhost", "127.0.0.1", "::1")
 
 # Signatures made with a private key only the provider has. Never "none", nor HS256 and the like, whose key is shared.
@@ -82,6 +84,11 @@ class Config:
     @property
     def redirect_uri(self) -> str:
         return self.public_url + CALLBACK
+
+    @property
+    def token_issuers(self) -> list[str]:
+        """What an ID token may name as its issuer: the configured one, to the letter."""
+        return [GOOGLE, "accounts.google.com"] if self.issuer == GOOGLE else [self.issuer]
 
     @property
     def https(self) -> bool:
@@ -280,7 +287,7 @@ class Provider:
             checked.claims,
             checked.header,
             options={
-                "iss": {"essential": True, "value": self.config.issuer},
+                "iss": {"essential": True, "values": self.config.token_issuers},
                 "aud": {"essential": True, "value": self.config.client_id},
                 "sub": {"essential": True},
                 "exp": {"essential": True},

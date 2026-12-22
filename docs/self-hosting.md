@@ -170,12 +170,12 @@ away, and the sign-in page and the log say why.
 
 - `TRI_PLANNER_OIDC_ALLOWED_SUBJECTS`: the provider's IDs for people (the `sub` claim), separated by commas. The better
   choice: an ID never changes and is never given to someone else. When someone who isn't listed signs in, the page that
-  refuses them shows their ID, to copy here.
+  refuses them shows them their own ID (never anyone else's), to copy here.
 - `TRI_PLANNER_OIDC_ALLOWED_EMAILS`: email addresses, separated by commas. One counts only when the provider puts it in
   the ID token and says there that it is verified (`email_verified`). Some, such as Authelia, leave it out by default:
   list the ID instead.
 
-**Pocket ID**, as an example of one you run: add a client under its OIDC clients, with the callback URL above, and
+**Pocket ID**, as an example of one you run: choose **Add client**, enter the address above under **Callback URLs**, and
 create a client secret. The issuer is Pocket ID's own address, such as `https://id.example.com`.
 
 **Google**: in the Google Cloud Console, create an OAuth client of type "Web application" with the redirect address above

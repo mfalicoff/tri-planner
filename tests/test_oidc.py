@@ -208,6 +208,19 @@ def test_a_token_with_a_wrong_claim_is_refused(start, provider, claims):
     refused(client, sign_in(client, provider), "couldn&#39;t be checked")
 
 
+def test_only_google_may_leave_https_off_its_issuer(start, provider, monkeypatch):
+    client = start(provider.env())
+    provider.claims = {"iss": provider.issuer.removeprefix("http://")}
+    refused(client, sign_in(client, provider), "couldn&#39;t be checked")
+    provider.claims = {"iss": "accounts.google.com"}
+    refused(client, sign_in(client, provider), "couldn&#39;t be checked")
+    monkeypatch.setattr(oidc, "GOOGLE", provider.issuer)  # the fake provider as Google
+    assert sign_in(client, provider).status_code == 303
+    client.cookies.clear()
+    provider.claims = {"iss": "accounts.google.com.evil.example"}
+    refused(client, sign_in(client, provider), "couldn&#39;t be checked")
+
+
 def test_the_clocks_may_differ_a_little(start, provider):
     client = start(provider.env())
     provider.claims = {"exp": int(time.time()) - 30}
