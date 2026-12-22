@@ -14,7 +14,7 @@ from test_garmin import KEY, SERVER_SECRET, FakeGarmin, activity
 from test_health_import import metric, payload, post
 from test_macrofactor import workbook
 
-from tri_planner import garmin, health_import, links, macrofactor, personal_data, send_workouts, weather
+from tri_planner import garmin, garmin_connect, health_import, links, macrofactor, personal_data, send_workouts, weather
 from tri_planner.app import create_app
 from tri_planner.logs import NoExceptionMessages, PathOnly
 from tri_planner.secret_box import SecretBox
@@ -160,7 +160,8 @@ def full(tmp_path, one_worker):
     with TestClient(make_app(tmp_path)) as c:
         sign_in(c)
         c.extra = fill(c)
-        yield c
+        garmin_connect._save(c.app.state.store, garmin_connect.Sent("2027-05-10/swim-1", "1001", date(2027, 5, 10)))
+    yield c
 
 
 def table_counts(store) -> dict[str, int]:

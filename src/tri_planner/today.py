@@ -23,6 +23,7 @@ from . import (
     readiness,
     session_weather,
     weather,
+    workout_stats,
 )
 from .load import placement_tss
 from .matching import LOG_SOURCE, STEP_DONE, Result, Status, is_multisport, step_completion
@@ -649,6 +650,7 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
             "icon": u.activity.sport if u.activity.sport in ("swim", "bike", "run", "strength") else "other",
             "word": links.sport_word(u.activity),
             "minutes": u.minutes,
+            "href": workout_stats.activity_href(u.activity),
             "link": f"/week/{week.start.isoformat()}?link={links.activity_key(u.activity)}&from=today#link",
         }
         for u in actuals.unplanned
@@ -1206,6 +1208,16 @@ def _step_marks(store: Store, settings: Settings, c: Card) -> list[StepMark | No
     return marks
 
 
+def _stats(store: Store, settings: Settings, c: Card) -> list[workout_stats.Stats]:
+    """The stats of each activity a done session was done with (docs/design/screens/workout.html), one that has a
+    recording or imported sets: without either, Planned and done has said it all."""
+    if not c.result.done or c.result.log is not None:
+        return []
+    several = len(c.result.activities) > 1
+    found = [workout_stats.stats(store, a, settings, whole=several) for a in c.result.activities]
+    return [s for s in found if s.recorded]
+
+
 def session_view(
     store: Store,
     today: date,
@@ -1313,6 +1325,7 @@ def session_view(
         "link_rows": link_rows,
         "linked": [linked_line(settings, a) for a in c.result.activities] if c.result.linked else [],
         "compare": compare,
+        "stats": _stats(store, settings, c),
         "how": _how_it_went(c, pace, settings.zone()) if c.result.status else None,
         # Log this session (docs/design/screens/session.html, log and logged): the form, shown while nothing is
         # logged or synced or when Change opens it, filled with the log or the plan.

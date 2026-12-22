@@ -443,10 +443,12 @@ def _trip_form(usual: list[Window]) -> dict:
     return form
 
 
-def test_a_trip_day_has_no_commute_and_a_skipped_commute_goes_into_a_window(commute_client):
+def test_a_trip_day_has_no_commute_and_a_skipped_commute_goes_into_a_window(commute_client, one_worker):
     """The persona QA case: a work trip changes two commute days' windows (no usual window left, only a hotel
     window), then the athlete skips another day's commute. The trip days have no commute, the skipped session goes
     whole into a window (not onto a trip day's commute home), and the change names it and where it went."""
+    # Other equally good weeks drop the skipped session for another; this one keeps it.
+    one_worker(1)
     monday = date(2027, 5, 3)
     store = commute_client.app.state.store
     settings = store.settings()

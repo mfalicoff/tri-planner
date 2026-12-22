@@ -842,6 +842,29 @@ def settings_view(store: Store, now: datetime) -> SettingsView:
 # Routes: the Settings connection, Send now and the FIT download
 
 
+def find_placement(store: Store, monday: date, session_id: str, today: date) -> tuple[Week, Placement]:
+    """A planned swim, ride or run by its week and id, or a 404."""
+    from .service import week_schedule
+
+    week = week_for(store.settings(), monday)
+    if week is not None:
+        schedule = week_schedule(store, week, today)
+        p = next((p for p in schedule.placements if p.session.id == session_id), None)
+        if p is not None and is_sent(p.session):
+            return week, p
+    raise HTTPException(404, "That session is not in the plan, or isn't a swim, ride or run.")
+
+
+def session_workouts(store: Store, week: Week, p: Placement, today: date, now: datetime) -> list[WatchWorkout]:
+    """One planned session's watch workouts, with the athlete's weight and the forecast."""
+    from .today import body_weight
+
+    settings = store.settings()
+    day = week.start + timedelta(days=p.day)
+    hot = is_hot(settings, weather.current_forecast(store, settings, now), p, day, today)
+    return workouts_for(settings, p, day, body_weight(store, settings, today), hot)
+
+
 def install(
     app: FastAPI,
     store: Store,
@@ -859,15 +882,7 @@ def install(
             return None
 
     def placement(monday: date, session_id: str) -> tuple[Week, Placement]:
-        from .service import week_schedule
-
-        week = week_for(store.settings(), monday)
-        if week is not None:
-            schedule = week_schedule(store, week, today())
-            p = next((p for p in schedule.placements if p.session.id == session_id), None)
-            if p is not None and is_sent(p.session):
-                return week, p
-        raise HTTPException(404, "That session is not in the plan, or isn't a swim, ride or run.")
+        return find_placement(store, monday, session_id, today())
 
     async def take_back() -> Withdrawn:
         """Remove what was sent, unless a send is running (it would add back what it is sending): then try anyway
@@ -921,15 +936,12 @@ def install(
 
     @app.get("/session/{monday}/{session_id}/workout.fit")
     def download(monday: date, session_id: str) -> Response:
-        from .today import body_weight
-
         week, p = placement(monday, session_id)
         settings = store.settings()
         day = week.start + timedelta(days=p.day)
-        hot = is_hot(settings, weather.current_forecast(store, settings, runner.now()), p, day, today())
         files = [
             (file_name(w, day.isoformat()), fit_file(w, settings, runner.now()))
-            for w in workouts_for(settings, p, day, body_weight(store, settings, today()), hot)
+            for w in session_workouts(store, week, p, today(), runner.now())
         ]
         if len(files) == 1:
             name, data = files[0]

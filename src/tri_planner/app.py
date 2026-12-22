@@ -22,7 +22,9 @@ from . import (
     personal_data,
     send_workouts,
     weather,
+    workout_stats,
 )
+from . import garmin_connect as garmin_connect_send
 from . import setup as first_run
 from . import today as today_page
 from .geocoding import Geocoder, open_meteo_geocode
@@ -41,7 +43,7 @@ from .settings import (
     format_clock,
 )
 from .store import Store
-from .web import season_routes, settings_routes, site, today_routes, week_routes
+from .web import activity_routes, season_routes, settings_routes, site, today_routes, week_routes
 from .web.units import leg_shown
 from .web.words import days_name
 
@@ -70,6 +72,7 @@ def create_app(
     garmin_connect: garmin.Connect | None = None,
     forecast_fetch: weather.Fetch = weather.open_meteo_fetch,
     watch_connect: send_workouts.Connect | None = None,
+    connect_account: garmin_connect_send.Connector | None = None,
     now: Callable[[], datetime] | None = None,
 ) -> FastAPI:
     """``run_jobs`` starts the background job schedule; by default it follows ``TRI_PLANNER_JOBS``.
@@ -78,7 +81,8 @@ def create_app(
     by default it follows ``TRI_PLANNER_TRUSTED_USER_HEADER``. ``secret_box`` encrypts secrets entered in
     Settings (from ``TRI_PLANNER_SECRET_KEY``); ``garmin_connect`` turns a Garmin key into a client;
     ``forecast_fetch`` gets the hourly forecast for coordinates (Open-Meteo by default); ``watch_connect`` turns an
-    intervals.icu key into the calendar workouts are sent to.
+    intervals.icu key into the calendar workouts are sent to; ``connect_account`` signs in to Garmin Connect for the
+    optional Send to Garmin Connect button.
 
     ``today`` is today in the athlete's time zone (``Settings.timezone``) unless a test passes its own; ``now`` is
     the clock (UTC, the jobs' too) unless a test passes its own.
@@ -117,6 +121,7 @@ def create_app(
     # The key-expiring banner, on every page with the main navigation.
     templates.env.globals["garmin_expiry"] = lambda: garmin.show_expiry_banner(store, today())
     templates.env.globals["main_tabs"] = main_tabs
+    templates.env.globals["activity_href"] = workout_stats.activity_href
     templates.env.globals["duration"] = today_page.duration
     # Same windows on (the day editor): "Wed to Fri", and the banner's "Thursday's and Friday's".
     templates.env.globals["days_name"] = days_name
@@ -133,6 +138,9 @@ def create_app(
     personal_data.install(app, store, templates, today)
     first_run.install(app, store, auth, templates, today, geocode)
     send_workouts.install(app, store, runner, today, secret_box, watch_connect)
+    garmin_connect_send.install(
+        app, store, runner, today, secret_box, connect_account or garmin_connect_send.GarminConnect()
+    )
     calendar_feed.install(app, store, today, runner.now, secret_box)
     # The on-watch marker on Today's and the Week's session cards.
     templates.env.globals["watch_markers"] = lambda: send_workouts.markers(store, today())
@@ -140,6 +148,7 @@ def create_app(
     pages = site.Site(store, runner, templates, today)
     site.install(app)
     today_routes.install(app, pages)
+    activity_routes.install(app, pages)
     season_routes.install(app, pages)
     week_routes.install(app, pages)
     settings_routes.install(app, pages, secret_box, geocode)

@@ -297,6 +297,9 @@ def target_words(sport: Sport, g: Goal, settings: Settings) -> str:
 
 def _line(sport: Sport, s: WatchStep, settings: Settings) -> str:
     amount = f"{s.metres}mtr" if s.metres else _duration(s.seconds)
+    if s.kind is StepKind.REST and s.label == "rest":
+        # A full rest: without this marker "rest" is only a label, and Garmin gets the step as swimming.
+        return f"- {amount} intensity=rest"
     target = target_words(sport, s.goal, settings)
     cue = s.label if target or not s.goal.rpe else f"{s.label}, {s.goal.rpe}"
     if s.note:
