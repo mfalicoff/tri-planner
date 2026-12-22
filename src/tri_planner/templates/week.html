@@ -1,4 +1,5 @@
-{% from "_week_grid.html" import week_table, week_days with context %}
+{% from "_week_grid.html" import week_days with context %}
+{% from "_time_grid.html" import hour_grid, hour_days with context %}
 {% from "_week_panels.html" import changes_panel, trade_panel, other_panel, ask_panel with context %}
 {% extends "base.html" %}
 {% set tab = "week" %}
@@ -11,26 +12,29 @@
 <section class="week-head{% if phone_sheet %} sheet-open{% endif %}{% if acting %} acting{% endif %}">
   <div>
     <h1>Week {{ week.number }} · {{ week.phase.value }}{% if week.recovery %}, recovery{% endif %}{% if week.race_week %}, race week{% endif %}</h1>
-    <p class="muted wk-sub">{{ week_dates }}
+    {#- The calendar's line has the hours too: its month is short, so both fit on a phone beside the arrows. -#}
+    {% set short = calendar and tracked and actuals.done_minutes and not draft and not unplanned %}
+    <p class="muted wk-sub">{% if short %}<span class="desktop-only">{{ week_dates }}</span><span class="phone-only">{{ week_dates_short }}</span>{% else %}{{ week_dates }}{% endif %}
       {%- if unplanned %} · past, not planned
       {%- else %}<span class="desktop-only"> · {{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned of {{ "%g"|format(target_hours) }} h</span>
-      {%- if draft %}<span class="phone-only"> · <span class="badge badge-outline">Draft</span></span>{% elif week.start == this_week %}<span class="phone-only"> · this week</span>{% endif %}{% endif %}
+      {%- if draft %}<span class="phone-only"> · <span class="badge badge-outline">Draft</span></span>{% elif short %}<span class="phone-only"> · {{ "%.1f"|format(actuals.done_minutes / 60) }} of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done</span>{% elif week.start == this_week %}<span class="phone-only"> · this week</span>{% endif %}{% endif %}
       {%- if trip_clocks %} · {{ trip_clocks }}{% endif %}</p>
   </div>
   <div class="pager">
     {% if prev %}<a class="btn btn-sm" href="/week/{{ prev.isoformat() }}" aria-label="Week {{ week.number - 1 }}"><i class="i i-chevron-left" aria-hidden="true"></i><span class="desktop-only">Week {{ week.number - 1 }}</span></a>{% endif %}
     <a class="btn btn-sm desktop-only" href="/week"{% if week.start == this_week %} aria-current="page"{% endif %}>This week</a>
     {% if next %}<a class="btn btn-sm" href="/week/{{ next.isoformat() }}" aria-label="Week {{ week.number + 1 }}"><span class="desktop-only">Week {{ week.number + 1 }}</span><i class="i i-chevron-right" aria-hidden="true"></i></a>{% endif %}
-    {% if show_planner_details or can_rearrange %}<details class="week-more"><summary class="btn btn-sm" aria-label="Menu for week {{ week.number }}"><i class="i i-more" aria-hidden="true"></i></summary>
+    {% if show_planner_details or can_rearrange or can_reset %}<details class="week-more"><summary class="btn btn-sm" aria-label="Menu for week {{ week.number }}"><i class="i i-more" aria-hidden="true"></i></summary>
       <div class="menu" role="menu">
         {%- if show_planner_details %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}/details"><i class="i i-info" aria-hidden="true"></i>Planner details</a>{% endif %}
-        {%- if can_rearrange %}<form method="post" action="/week/{{ week.start.isoformat() }}/rearrange"><button role="menuitem"><i class="i i-refresh" aria-hidden="true"></i>Let the planner rearrange this week</button></form>{% endif -%}
+        {%- if can_rearrange %}<form method="post" action="/week/{{ week.start.isoformat() }}/rearrange"><button role="menuitem"><i class="i i-refresh" aria-hidden="true"></i>Let the planner rearrange this week</button></form>{% endif %}
+        {%- if can_reset %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?confirm=reset#reset"><i class="i i-undo" aria-hidden="true"></i>Reset this week…</a>{% endif -%}
       </div>
     </details><script src="/static/menus.js" defer></script>{% endif %}
   </div>
 </section>
 {#- The hours as one bar stacked by sport: done solid, the rest of the plan light (phone). -#}
-{% if not unplanned and not phone_sheet and not draft and hours_bar.parts %}
+{% if not unplanned and not phone_sheet and not draft and not calendar and hours_bar.parts %}
 <div class="hours phone-only" role="group" aria-label="Hours by sport">
   <div class="figures">{% if tracked and actuals.done_minutes %}<span><strong>{{ "%.1f"|format(actuals.done_minutes / 60) }}</strong> of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done</span>{% else %}<span><strong>{{ "%.1f"|format(schedule.planned_minutes / 60) }}</strong> h planned</span>{% endif %}<span class="muted">plan of {{ "%g"|format(target_hours) }} h</span></div>
   <div class="hbar" aria-hidden="true">{% for x in hours_bar.parts %}<span class="s-{{ x.sport }}{% if x.done %} done{% endif %}" style="flex: {{ x.flex }}"></span>{% endfor %}</div>
@@ -42,6 +46,18 @@
 {% set phone_sheet = acting or moving or reviewing or editor or linking %}
 {% if not_saved %}<p class="notice bad notice-line" role="alert">Not saved: {{ not_saved }}</p>{% endif %}
 {% if notice %}<p class="banner banner-info notice-line" role="status">{{ notice }}</p>{% endif %}
+{#- Reset this week, asked first: it clears the athlete's own changes (docs/design/screens/week.html, reset). -#}
+{% if resetting %}
+<section class="card confirm confirm-discard" id="reset" role="alertdialog" aria-labelledby="reset-h" aria-describedby="reset-what">
+  <h3 id="reset-h" aria-level="2">Reset week {{ week.number }}?</h3>
+  <div id="reset-what">
+    <p class="small">The app plans the week again on its own. What you changed comes off:</p>
+    <ul>{% for line in resetting %}<li>{{ line }}</li>{% endfor %}</ul>
+    <p class="small muted">{% if first_open > 0 %}{{ day_full[0] if first_open == 1 else "Past days" }} and the{% else %}The{% endif %} sessions you have done stay as they are, and so do the changes the app made. You can undo the reset until you change the week again.</p>
+  </div>
+  <div class="panel-actions"><form method="post" action="/week/{{ week.start.isoformat() }}/reset"><button class="btn btn-danger"><i class="i i-undo" aria-hidden="true"></i>Reset this week</button></form><a class="btn" href="/week/{{ week.start.isoformat() }}">Keep my changes</a></div>
+</section>
+{% endif %}
 {% if decisions and not draft and not phone_sheet and not editor %}
 <a class="ask-row" href="#your-call"><i class="i i-ask" aria-hidden="true"></i><span class="body"><strong>{{ decisions|length }} decision{{ "s are" if decisions|length != 1 else " is" }} yours</strong>Keep, move or skip {{ "each" if decisions|length != 1 else "it" }}{% if decisions|length != 1 %}, or accept all as planned{% endif %}.</span><span class="btn btn-sm">Review</span></a>
 {% endif %}
@@ -75,28 +91,34 @@
 <div class="phone-only">{% with editor_px = "sheet-" %}{% include "_window_editor.html" %}{% endwith %}</div>
 {% endif %}
 {% if drag and not unplanned %}
-<div class="banner banner-info drag-hint" hidden><i class="i i-move" aria-hidden="true"></i><div class="banner-body"><strong>Moving <span class="drag-name"></span></strong><span>Drop it at a time, in 15-minute steps: the guide in each window says when it would be, or why not then. The app re-plans the rest of the week around it in a draft under this week; this week stays as it is. Esc cancels.</span></div></div>
 <form id="drop-form" method="post" action="/week/{{ week.start.isoformat() }}/draft/move" hidden><input type="hidden" name="key"><input type="hidden" name="day"><input type="hidden" name="window"><input type="hidden" name="position"><input type="hidden" name="start"></form>
-<script type="application/json" id="drag-data">{{ drag|tojson }}</script>
+<script type="application/json" id="drag-data">{{ {"things": drag, "light": light}|tojson }}</script>
 <script src="/static/week-drag.js" defer></script>
 <script src="/static/menus.js" defer></script>
 {% endif %}
-{#- The phone's day strip, sticky under the header: the draft's days while one is open. -#}
+{#- On a phone the week is a list or a calendar (one day by the hour); the choice is kept in a cookie. -#}
 {% if not phone_sheet and not unplanned %}
+{% set base = "/week/" ~ week.start.isoformat() %}{% set n_trade = (draft.schedule if draft else schedule).tradeoffs|length %}
+<div class="viewrow phone-only"><nav class="seg" aria-label="Show the week as"><a href="{{ base }}?view=list"{% if not calendar %} aria-current="true"{% endif %}>List</a><a href="{{ base }}?view=calendar"{% if calendar %} aria-current="true"{% endif %}>Calendar</a></nav>
+  {%- if calendar and n_trade %}<a class="notes" href="{{ base ~ '?review=1' if draft else '#notes' }}"{% if draft %} data-sheet{% endif %}>{{ n_trade }} trade-off{{ "s" if n_trade != 1 }}<i class="i i-chevron-right" aria-hidden="true"></i></a>{% endif %}</div>
+{#- The phone's day strip, sticky under the header: the draft's days while one is open. In the calendar it picks the
+    day shown. -#}
 <nav class="strip phone-only" aria-label="Days">
-  {%- for x in (draft_strip if draft else strip) %}
-  {% if x.href %}<a class="{% if x.past %}past{% endif %}{% if x.today %} today{% endif %}" href="{{ x.href }}" aria-label="{{ x.label }}"{% if x.current %} aria-current="true"{% endif %}>{% else %}<span class="off{% if x.past %} past{% endif %}{% if x.today %} today{% endif %}" aria-label="{{ x.label }}, no change in the draft">{% endif %}<span class="dn" aria-hidden="true">{{ x.dn }}</span><span class="dd" aria-hidden="true">{{ x.dd }}</span><span class="dots" aria-hidden="true">{% for dot in x.dots %}<i class="s-{{ dot.sport }}{% if dot.missed %} hollow{% endif %}"></i>{% endfor %}</span>{% if x.href %}</a>{% else %}</span>{% endif %}
+  {%- for x in ((draft_calendar_strip if draft else strip) if calendar else draft_strip if draft else strip) %}
+  {% if x.href %}<a class="{% if x.past %}past{% endif %}{% if x.today %} today{% endif %}" href="{{ base ~ '?view=calendar&amp;on=' ~ x.day if calendar else x.href }}"{% if calendar %} data-show-day="{{ x.day }}"{% endif %} aria-label="{{ x.label }}"{% if (x.day == on_day if calendar else x.current) %} aria-current="true"{% endif %}>{% else %}<span class="off{% if x.past %} past{% endif %}{% if x.today %} today{% endif %}" aria-label="{{ x.label }}, no change in the draft">{% endif %}<span class="dn" aria-hidden="true">{{ x.dn }}</span><span class="dd" aria-hidden="true">{{ x.dd }}</span><span class="dots" aria-hidden="true">{% for dot in x.dots %}<i class="s-{{ dot.sport }}{% if dot.missed %} hollow{% endif %}"></i>{% endfor %}</span>{% if x.href %}</a>{% else %}</span>{% endif %}
   {%- endfor %}
 </nav>
-{% if not draft %}{% set n_changes = changes|length + window_changes|length + applied_rows|length %}{% set n_trade = schedule.tradeoffs|length %}
+{% if not draft and not calendar %}{% set n_changes = changes|length + window_changes|length + applied_rows|length %}
 <a class="notes-row phone-only" href="#notes"><span>{% if n_changes %}<strong>{{ n_changes }} change{{ "s" if n_changes != 1 }}</strong> by the app{% else %}No changes by the app{% endif %} · {% if n_trade %}<strong>{{ n_trade }} trade-off{{ "s" if n_trade != 1 }}</strong>{% else %}no trade-offs{% endif %} · other activities</span><i class="i i-chevron-down" aria-hidden="true"></i></a>
 {% endif %}
 {% endif %}
 {% if acting %}<div class="phone-only sheet-behind">{{ week_days(grid, schedule, days=[acting.day], prefix="act-") if not draft else week_days(draft.grid, draft.schedule, marks=draft.marks, days=[acting.day], prefix="act-") }}</div>{% endif %}
+{#- An open draft takes the week's place, so a session dropped on the grid is where it was dropped; this week as it
+    is is one switch away in it. -#}
+{% if draft %}{% include "_draft.html" %}{% endif %}
 <div class="this-week{% if not draft and not editor %} week-body{% endif %}{% if draft or phone_sheet %} phone-hidden{% endif %}">
 <div class="week-main">
-{% if draft %}<h2 class="grid-title">This week</h2>{% endif %}
-<div class="desktop-only">{{ week_table(grid, schedule, drop=not draft, menus=not draft) }}</div>
+{% if not draft %}<div class="desktop-only">{{ hour_grid(hours_grid, drop=not editor, menus=true) }}</div>{% endif %}
 {% if editor %}
 {% elif (changed_days or away_days) and not draft %}
 <div class="legend desktop-only" aria-hidden="true">
@@ -105,17 +127,17 @@
   {% if changed_days %}<span><i class="i i-edit"></i> windows changed for this week only</span>{% endif %}
 </div>
 {% elif not draft %}<div class="legend desktop-only" aria-hidden="true">
-  <span><span class="badge badge-hard"><i class="i i-hard"></i>Hard</span></span>
-  <span><span class="badge badge-moderate">Moderate</span></span>
-  <span><span class="badge badge-key"><i class="i i-key"></i>Key</span> matters most</span>
-  <span class="watch sent"><i class="i i-watch"></i></span><span>on the watch</span>
-  <span><i class="i i-pool"></i> pool</span><span><i class="i i-indoor"></i> indoors</span><span><i class="i i-outdoor"></i> outdoors</span>
-  {% if commute %}<span><i class="i i-commute"></i> commute leg</span><span><i class="i i-link"></i> part of one session</span>{% endif %}
+  <span><i class="i i-hard"></i>hard</span><span class="k"><i class="i i-key"></i>key, matters most</span>{% if decisions %}<span class="a"><i class="i i-ask"></i>your call</span>{% endif %}<span class="k"><i class="i i-watch"></i>on the watch</span>
+  <span><i class="i i-pool"></i>pool</span><span><i class="i i-indoor"></i>indoors</span><span><i class="i i-outdoor"></i>outdoors</span>
   {% if tracked %}<span class="status status-done"><i class="i i-check"></i>done</span><span class="status status-partial"><i class="i i-partial"></i>partly done</span><span class="status status-missed"><i class="i i-x"></i>missed</span>{% endif %}
+  <span><span class="swatch window"></span>your training windows</span>{% if hours_grid.sun %}<span><i class="i i-sun"></i>sunrise and sunset</span>{% endif %}
+  {% if commute %}<span><i class="i i-commute"></i>to work</span><span><i class="i i-home"></i>home</span><span><b>1/2</b>part of one session</span>{% endif %}
 </div>{% endif %}
-<div class="phone-only">{{ week_days(grid, schedule, menus=not draft, folds=true) }}</div>
-{% if unplanned_list %}
-<section class="card unplanned-list" aria-labelledby="unplanned-h">
+{% if calendar %}<div class="phone-only">{% if not draft %}{{ hour_days(hours_grid, drop=not unplanned, menus=true) }}
+<p class="hint hold-hint"><i class="i i-clock" aria-hidden="true"></i>Hold a session to move it. A tap opens it; its <i class="i i-more" aria-hidden="true"></i><span class="sr-only">Actions button</span> has Move…, too.</p>{% endif %}</div>
+{% else %}<div class="phone-only">{{ week_days(grid, schedule, menus=not draft, folds=true) }}</div>{% endif %}
+{% if unplanned_list and not calendar %}
+<section class="card unplanned-list phone-only" aria-labelledby="unplanned-h">
   <div class="card-head"><h3 id="unplanned-h" aria-level="2">Done but not planned</h3></div>
   {% for u in unplanned_list %}
     <div class="activity-row">
@@ -137,7 +159,6 @@
 </section>
 {% endif %}
 </div>
-{% if draft %}{% include "_draft.html" %}{% endif %}
 {% if acting %}{% include "_sheet_actions.html" %}{% endif %}
 {% if moving %}{% include "_sheet_move.html" %}{% endif %}
 {% if reviewing and draft %}{% include "_sheet_review.html" %}{% endif %}

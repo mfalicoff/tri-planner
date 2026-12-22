@@ -193,24 +193,26 @@ def test_the_week_sheets_are_on_screen_with_their_buttons(target, page, shared, 
     assert not problems, problems
 
 
-# Every desktop width from a small laptop to a big monitor (the wide layout starts at 1600 px).
-DESKTOP_WIDTHS = (1024, 1280, 1440, 1920)
+# Every desktop width from a tablet's to a big monitor (the wide layout starts at 1600 px).
+DESKTOP_WIDTHS = (900, 1024, 1280, 1440, 1920)
 
-# What of the Week grid doesn't show at a width: a row label clipped by the box that scrolls the grid, the grid
-# scrolling sideways, and a day's "…" outside its own day head.
+# What of the Week grid doesn't show at a width: an hour cut off by the page's edge, a column too narrow to use, and a
+# block that sticks out of its day.
 GRID_PROBLEMS_JS = """() => {
   const problems = [];
-  const wrap = document.querySelector(".grid-wrap");
-  if (!wrap || !wrap.getClientRects().length) return ["no grid"];
-  const box = wrap.getBoundingClientRect();
-  if (wrap.scrollWidth > wrap.clientWidth + 1)
-    problems.push(`the grid scrolls sideways (${wrap.scrollWidth} > ${wrap.clientWidth})`);
-  for (const th of wrap.querySelectorAll("th.slot")) {
-    const range = document.createRange();
-    range.selectNodeContents(th);
-    for (const r of range.getClientRects()) {
-      if (r.width && (r.left < box.left - 0.5 || r.right > box.right + 0.5))
-        problems.push(`"${th.textContent.trim()}" is cut off (${Math.round(r.left)} < ${Math.round(box.left)})`);
+  const grid = document.querySelector(".tg");
+  if (!grid || !grid.getClientRects().length) return ["no grid"];
+  const width = document.documentElement.clientWidth;
+  for (const h of grid.querySelectorAll(".axis .h, .axis .sun")) {
+    const r = h.getBoundingClientRect();
+    if (r.width && (r.left < 0 || r.right > width)) problems.push(`"${h.textContent.trim() || h.title}" is cut off`);
+  }
+  for (const col of grid.querySelectorAll(".col")) {
+    const c = col.getBoundingClientRect();
+    if (c.width && c.width < 90) problems.push(`a day is ${Math.round(c.width)} px wide`);
+    for (const e of col.querySelectorAll(".ev")) {
+      const r = e.getBoundingClientRect();
+      if (r.width && (r.left < c.left - 0.5 || r.right > c.right + 0.5)) problems.push(`${e.innerText} sticks out`);
     }
   }
   return problems;
@@ -219,18 +221,18 @@ GRID_PROBLEMS_JS = """() => {
 
 @pytest.mark.devices("desktop")
 @pytest.mark.parametrize("width", DESKTOP_WIDTHS)
-def test_the_week_grid_fits_a_desktop_with_its_row_labels(target, page, shared, width):
-    """No sideways scrolling on the Week page, its row labels (Morning, Evening) whole, and each day's "…" on its
-    own day's head when it shows."""
+def test_the_week_grid_fits_a_desktop_with_its_hours(target, page, shared, width):
+    """No sideways scrolling on the Week page, its hours whole, and each day's "…" on its own day's head when it
+    shows."""
     page.set_viewport_size({"width": width, "height": 900})
     page.goto(f"{shared.base}/week/{MONDAY}")
     assert too_wide(page, width) is None, too_wide(page, width)
     assert page.evaluate(GRID_PROBLEMS_JS) == []
     for day in ("Monday", "Thursday", "Sunday"):
-        summary = page.locator(f'.week-grid summary[aria-label="Menu for {day}"]')
+        summary = page.locator(f'.tg summary[aria-label="Menu for {day}"]')
         if not summary.count():
             continue  # a day that is over has no menu
-        head = summary.locator("xpath=ancestor::th[1]")
+        head = summary.locator("xpath=ancestor::*[contains(@class, 'dh')][1]")
         head.hover()
         page.wait_for_timeout(50)
         s, h = summary.bounding_box(), head.bounding_box()

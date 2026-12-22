@@ -1539,7 +1539,13 @@ def view(
                     f"it goes to {DAY_FULL[p.day]} at {format_clock(p.start)} "
                     f"(it was on {DAY_FULL[m.from_weekday]} at {format_clock(m.from_start)})"
                 )
-            marks[m.session] = {"kind": "not-kept", "label": "Not kept", "from": "stays here"}
+            stays_there = p is None or (p.day, p.start) == (m.from_weekday, m.from_start)
+            before = format_clock(m.from_start) if stays_there or p.day == m.from_weekday else None
+            marks[m.session] = {
+                "kind": "not-kept",
+                "label": "Not kept",
+                "from": "stays here" if stays_there else f"was {before or where(m.from_weekday, m.from_start)}",
+            }
             rows.append(
                 {
                     "kind": "not-kept",
@@ -1551,6 +1557,7 @@ def view(
                     "reason": reason,
                     "outcome": outcome,
                     "move": m,
+                    "at": p,
                 }
             )
         else:
@@ -1616,11 +1623,15 @@ def view(
     ghosts = []
     for r in rows:
         if r["kind"] == "not-kept":
-            m = r["move"]
+            m, p = r["move"], r["at"]
+            w = was.get(m.session)
             ghosts.append(
                 {
                     "day": m.weekday,
                     "window": m.window,
+                    "start": m.start,
+                    "minutes": p.minutes if p is not None else w.minutes if w is not None else 30,
+                    "went": f"It went to {where(p.day, p.start)}" if p is not None else "It has no place in the draft",
                     "name": r["name"],
                     "text": f"You dropped it here at {format_clock(m.start)}: {r['reason']}",
                 }
@@ -1679,6 +1690,8 @@ def view(
             {
                 "title": f"{r['name']} couldn't stay on {DAY_FULL[m.weekday]}",
                 "text": f"{r['reason'][:1].upper() + r['reason'][1:]}, so {r['outcome']}.",
+                "day": m.weekday,
+                "went_day": r["at"].day if r["at"] is not None else None,
                 "undo": r["undo"],
                 "key": r["key"],
                 "other": other,

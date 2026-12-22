@@ -1,7 +1,6 @@
-"""The Week grid's cells: which window an activity goes in, and every card visible in a crowded window (synthetic
-data only)."""
+"""The Week page's windows and cards: which window an activity goes in, and every card visible on a crowded evening
+(synthetic data only)."""
 
-import re
 import sys
 from datetime import date, time
 from pathlib import Path
@@ -47,18 +46,7 @@ def test_an_unplanned_activity_goes_in_the_window_of_its_time_or_its_row():
     assert left == [off]
 
 
-def test_a_window_grows_to_hold_every_card():
-    """Firefox drew a full window's cards over the next row's when the cell's height was fixed to its row's: the
-    cell's height only has a minimum, so the row grows with what is in it."""
-    css = (ROOT / "src/tri_planner/static/week.css").read_text()
-    rules = re.findall(r"(?m)^\s*\.cell \{([^}]*)\}", css)
-    assert rules
-    for rule in rules:
-        assert not re.search(r"(?<![-\w])height\s*:", rule), rule
-        assert "min-height: max(" in rule
-
-
-def test_every_card_is_in_its_window_and_none_overlaps_in_a_crowded_week():
+def test_every_card_is_in_its_day_and_none_overlaps_in_a_crowded_week():
     """The design scenario's crowded week (scripts/design_scenario.py), as the Design parity check sees it."""
     sys.path.insert(0, str(ROOT / "scripts"))
     sys.path.insert(0, str(ROOT / "docs" / "design"))

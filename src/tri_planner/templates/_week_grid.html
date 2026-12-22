@@ -1,6 +1,6 @@
-{#- The Week grid: days across, the athlete's training windows down. Used for this week and for a draft week.
-    `marks` (a draft's) replace the week's own change marks; `drop` makes its windows drop targets and its cards
-    draggable (the grid moves start from: the draft's when one is open). Needs the Week page's context. -#}
+{#- The phone's list of the week, day by day, for this week and for a draft (`marks`, a draft's, replace the week's own
+    change marks), and the menus it shares with the week by the hour (_time_grid.html). Needs the Week page's
+    context. -#}
 {% macro status(r) -%}
 {% if r.status and r.status.value == "done" %}<span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span>Done ·</span><span>{{ r.minutes }} min</span></span>
 {%- elif r.status and r.status.value == "partial" %}<span class="status status-partial"><i class="i i-partial" aria-hidden="true"></i><span>Partly ·</span><span>{{ r.minutes }} min</span></span>
@@ -34,26 +34,6 @@
 {% if part %}<span class="part"><i class="i i-link" aria-hidden="true"></i>{{ part.label }}</span>{% if part.n == 1 %}<{{ 'div' if whole_cls == 'whole-line' else 'span' }} class="{{ whole_cls }}">{{ cv.whole_line(item) }}{% if whole_cls == 'whole-line' and cv.whole_commute(item) %}. The commute is the whole {{ cv.sport_word(item.session) }}.{% endif %}</{{ 'div' if whole_cls == 'whole-line' else 'span' }}>{% endif %}{% endif %}
 {%- endmacro %}
 
-{#- A commute row's cell on the desktop grid: the session on the leg, or why there is none. -#}
-{% macro leg_cell(cell, row, d, marks) -%}
-{% if cell.placement %}{% set item = cell.placement %}{% set s = item.session %}{% set r = actuals.session(item) %}{% set part = cell.part %}
-<td class="linked s-{{ s.sport.value }}"><div class="cell leg{% if cell.past %} past{% endif %}">
-  {% set changed = (item.weather_change or item.mark or s.id in made_easier) if marks is none else false %}
-  <a class="mini s-{{ s.sport.value }}{% if r.status and r.status.value == "done" %} is-done{% elif r.status and r.status.value == "missed" %} is-missed{% endif %}{% if changed %} is-changed{% endif %}" href="/session/{{ week.start.isoformat() }}/{{ s.id }}">
-    <span class="when">{{ format_clock(part.start) }}</span>
-    <span class="t">{{ s.name }}</span>
-    {{ part_lines(item, part) }}
-    <span class="m"><span class="leg-tag"><i class="i i-{{ part.icon }}" aria-hidden="true"></i>{{ part.where }}</span><span>{{ part.minutes }} min</span>{% set m = watch_markers()(dates[d], item) %}{% if m and not r.status %}<span class="watch {{ m.css }}" title="{{ m.long }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.short }}{% if not m.short %}<span class="sr-only">{{ m.long }}</span>{% endif %}</span>{% endif %}</span>
-    {{ status(r) }}{% if not r.status and marks is none and s.id == next_session and part.n == 1 %}<span class="status status-next">Next</span>{% endif %}
-  </a>
-</div></td>
-{%- elif cell.transit %}
-<td><div class="cell leg{% if cell.past %} past{% endif %}"><span class="transit">{% if cell.weather %}<i class="i i-rain" aria-hidden="true"></i> {{ cell.transit }}{% elif cell.skipped %}Skipped<br>by you{% else %}{{ cell.transit }}{% if cell.why %}<span class="why">{{ cell.why }}</span>{% endif %}{% endif %}</span></div></td>
-{%- else %}
-{% if cell.away %}<td class="away"><div class="cell leg none away"><i class="i i-away" aria-hidden="true"></i>Away</div></td>{% else %}<td class="none"><div class="cell leg none">{{ cell.off }}</div></td>{% endif %}
-{%- endif %}
-{%- endmacro %}
-
 {#- A card's menu: Open session, Move… (what can move), linking it to what was done (`links`), and Skip this week
     (a session that can still move, in the week rather than a draft: `service.skip_session`). -#}
 {% macro card_menu(key, href, label, move=True, link=none, unlink=none, link_label="Link an activity…", skip=none) -%}
@@ -67,105 +47,16 @@
 {% macro link_href(item, d) -%}{% if tracked and dates[d] <= today %}/session/{{ week.start.isoformat() }}/{{ item.session.id }}?link=1&from=week#link{% endif %}{%- endmacro %}
 {% macro unlink_href(item, r) -%}{% if r.linked %}/session/{{ week.start.isoformat() }}/{{ item.session.id }}/unlink{% endif %}{%- endmacro %}
 
-{% macro week_table(grid, schedule, marks=None, drop=False, menus=False) %}
-{% set watch_marker = watch_markers() %}
-<div class="grid-wrap">
-<table class="week-grid{% if marks is not none %} draft-grid{% endif %}">
-  <thead>
-    <tr><th></th>
-    {% for d in dates %}{% set f = forecasts[loop.index0] %}<th data-day="{{ loop.index0 }}" class="{% if d == today %}today{% endif %}{% if editor and editor.day == loop.index0 and marks is none %} editing-day{% elif loop.index0 in away_days and marks is none %} away-day{% elif editor and loop.index0 in editor.also and marks is none %} also-day{% endif %}">{{ DAY_NAMES[loop.index0] }}{% if d == today %} · Today{% endif %}<span>{{ d.strftime("%b %-d") }}</span>
-      {#- Readiness under past days and today, the forecast under the days ahead (as in the design). #}
-      {%- set r = readiness.get(d) %}{% if r %}<span class="readiness-row" title="{{ r.title }}. {{ r.reason }}"><span class="dot dot-{{ r.level.value }}" aria-hidden="true"></span>{{ r.level.value|capitalize }}</span>
-      {%- elif f %}<span class="wx"><i class="i i-{{ f.icon }}{% if f.bad %} bad{% endif %}" aria-hidden="true"></i>{{ f.text }}</span>{% endif %}
-      {%- if loop.index0 in changed_days and marks is none %}<span class="changed-tag"><i class="i i-edit" aria-hidden="true"></i>Windows this week</span>{% endif %}
-      {%- if editor and not editor.away and editor.day != loop.index0 and marks is none %}<span class="also-tag"><i class="i i-edit" aria-hidden="true"></i>Same as {{ DAY_NAMES[editor.day] }}</span>{% endif %}
-      {%- if loop.index0 in away_days %}<span class="away-tag"><i class="i i-away" aria-hidden="true"></i>Away</span>
-      {%- elif editor and editor.away and marks is none %}<span class="away-tag preview-tag"><i class="i i-away" aria-hidden="true"></i>Away</span>{% endif %}
-      {%- if loop.index0 >= first_open and marks is none %}{% set base = "/week/" ~ week.start.isoformat() %}
-      <details class="day-more"><summary class="more" aria-label="Menu for {{ day_full[loop.index0] }}"><i class="i i-more" aria-hidden="true"></i></summary>
-        <div class="menu" role="menu"><a role="menuitem" href="{{ base }}?edit={{ loop.index0 }}#editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="{{ base }}?edit={{ loop.index0 }}&amp;block=1#editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="{{ base }}?edit={{ loop.index0 }}&amp;away=1#editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
-      </details>{% endif %}</th>{% endfor %}
-    </tr>
-  </thead>
-  <tbody>
-  {% for row in grid %}
-    {% if row.leg %}
-    <tr class="leg-tr">
-      <th class="slot leg"><span><i class="i i-{{ row.icon }}" aria-hidden="true"></i>{{ row.name }}</span><span>{{ row.times }}</span></th>
-      {% for cell in row.cells %}{% set d = loop.index0 %}{% if not (editor and editor.day == d and marks is none) %}{{ leg_cell(cell, row, d, marks) }}{% endif %}{% endfor %}
-    </tr>
-    {% else %}
-    <tr>
-      <th class="slot">{{ row.name }}{% if row.this_week %}<span class="sub">this week</span>{% endif %}</th>
-      {% set row_index = loop.index0 %}
-      {% for cell in row.cells %}{% set d = loop.index0 %}
-        {% if editor and editor.day == d and marks is none %}{% if row_index == 0 %}<td class="editing" rowspan="{{ grid|length }}">{% include "_window_editor.html" %}</td>{% endif %}{% else %}
-        <td data-day="{{ d }}"{% if cell.blank %} class="none blank"{% elif cell.away %} class="away"{% elif cell.none %} class="none"{% elif cell.linked %} class="linked s-{{ cell.linked }}"{% endif %}{% if drop and cell.window %} data-drop="{{ d }}|{{ row.name }}"{% endif %}><div class="cell{% if cell.past %} past{% endif %}{% if cell.none %} none{% endif %}{% if cell.away %} away{% endif %}{% if cell.blank %} blank{% endif %}">
-        {% if cell.away %}<i class="i i-away" aria-hidden="true"></i>Away{% elif cell.none %}{{ none_text(cell, row, d) }}{% endif %}
-        {% if cell.window %}<span class="win-time">{{ cell.window }}{% if d in changed_days or d in away_days %} · this week{% endif %}</span>{% endif %}
-        {% for entry in cell["items"] %}{% set item = entry.item %}
-        {% if entry.kind == "blocked" %}
-          <div class="blocked{% if not entry.whole %} part{% endif %}"><i class="i i-blocked" aria-hidden="true"></i>{{ entry.text }}</div>
-        {% elif entry.kind == "ghost" %}
-          <div class="mini dropped-here"><span class="t">{{ entry.name }}</span><span>{{ entry.text }}</span></div>
-        {% elif is_placement(item) %}
-          {% set s = item.session %}{% set r = actuals.session(item) %}{% set key = "s:" ~ s.id %}
-          {% set mk = marks.get(s.id) if marks is not none else none %}
-          {% set changed = (item.weather_change or item.mark or s.id in made_easier) if marks is none else false %}
-          {% set href = "/session/" ~ week.start.isoformat() ~ "/" ~ s.id %}
-          {% set lk = link_href(item, d)|trim %}{% set ul = unlink_href(item, r)|trim %}
-          {% set menu = menus and (key in movable or lk or ul) %}
-          {% if menu %}<div class="card-slot">{% endif %}
-          {% set c = card_info(item) %}
-          <a class="mini s-{{ s.sport.value }}{% if c.hard %} is-hard{% endif %}{% if r.status and r.status.value == "done" %} is-done{% elif r.status and r.status.value == "missed" %} is-missed{% endif %}{% if changed %} is-changed{% endif %}{% if mk %} is-{{ mk.kind }}{% elif marks is none and s.id in asking %} is-ask{% elif marks is none and s.id in chose %} is-placed{% endif %}" href="{{ href }}" data-needs="{{ c.needs }}"{% if drop and key in movable %} draggable="false" data-move="{{ key }}" data-at="{{ item.start.hour * 60 + item.start.minute }}"{% endif %}>
-            <span class="when">{{ format_clock(item.start) }}</span>
-            <span class="t">{{ s.name }}</span>
-            {{ part_lines(item, cv.part_at(item, none)) }}
-            <span class="m"><span>{{ c.duration }}</span><span><i class="i i-{{ c.icon }}" aria-hidden="true"></i>{{ c.place }}</span>{% set m = watch_marker(dates[d], item) %}{% if m and not r.status %}<span class="watch {{ m.css }}" title="{{ m.long }}"><i class="i i-watch" aria-hidden="true"></i>{{ m.short }}{% if not m.short %}<span class="sr-only">{{ m.long }}</span>{% endif %}</span>{% endif %}{% if r.linked %}<span class="linked-tag"><i class="i i-link" aria-hidden="true"></i>Linked</span>{% endif %}</span>
-            {% if mk %}<span class="mark {{ mk.kind }}"><i class="i i-{{ 'grip' if mk.kind == 'placed' else 'alert' if mk.kind == 'not-kept' else 'move' }}" aria-hidden="true"></i>{{ mk.label }} <span class="from">· {{ mk.from }}</span></span>
-            {% elif item.mark and marks is none %}<span class="mark moved"><i class="i i-{{ 'refresh' if item.mark in ('Swapped', 'Switched') else 'move' }}" aria-hidden="true"></i>{{ item.mark }} <span class="from">· {{ item.mark_from }}</span></span>{% endif %}
-            {% if marks is none and s.id in asking %}<span class="icons"><span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>Your call</span></span>{% elif marks is none and s.id in chose %}<span class="chose-tag"><i class="i i-user" aria-hidden="true"></i>{{ chose[s.id] }}</span>{% endif %}
-            {% set wpart = cv.part_at(item, none) %}{{ status(r) }}{% if not r.status and marks is none and s.id == next_session and not (wpart and wpart.n > 1) %}<span class="status status-next">Next</span>{% endif %}
-            {{ badges(c, s, item) }}
-          </a>
-          {% if menu %}{{ card_menu(key, href, s.name, key in movable, lk, ul, skip=('/week/' ~ week.start.isoformat() ~ '/sessions/' ~ s.id ~ '/skip') if marks is none and key in movable else none) }}</div>{% endif %}
-        {% elif is_fixed(item) %}
-          {% set r = actuals.event(item) %}{% set key = activity_keys.get((item.day, item.start, item.label)) if activity_keys else none %}
-          {% if menus and key in movable %}<div class="card-slot">{% endif %}
-          <div class="mini fixed fixed-{{ item.kind.value }}{% if item.kind.value == "activity" %} event{% elif item.kind.value == "race" %} s-race{% endif %}{% if item.kind.value == "activity" and item.hard %} is-hard{% endif %}{% if r.done %} is-done{% endif %}"{% if drop and key in movable %} draggable="false" data-move="{{ key }}" data-at="{{ item.start.hour * 60 + item.start.minute }}"{% endif %}>
-            <span class="when">{{ format_clock(item.start) }}{% if item.minutes %}–{{ format_clock(item.real_end) }}{% endif %}</span>
-            <span class="t">{{ item.label }}</span>
-            {% if item.sport %}<span class="m">Counts as {{ COUNTS_AS[item.sport] }}</span>{% endif %}
-            {{ status(r) }}
-            {% if item.kind.value == "activity" and item.intensity and item.intensity.value != "easy" %}<span class="icons">{{ intensity_badge(item.intensity.value) }}</span>{% endif %}
-          </div>
-          {% if menus and key in movable %}{{ card_menu(key, none, item.label) }}</div>{% endif %}
-        {% else %}
-          {% set ak = link_key(item.activity) %}
-          {% if menus %}<div class="card-slot">{% endif %}
-          <div class="mini unplanned is-done s-{{ item.activity.sport }}">
-            <span class="when">{{ format_clock(item.start) }}</span>
-            <span class="t">{{ activity_name(item.activity) }}</span>
-            <span class="m">Not planned</span>
-            <span class="status status-done"><i class="i i-check" aria-hidden="true"></i><span>Done ·</span><span>{{ item.minutes }} min</span></span>
-          </div>
-          {% if menus %}{{ card_menu("a:" ~ ak, none, activity_name(item.activity), false, "/week/" ~ week.start.isoformat() ~ "?link=" ~ ak|urlencode ~ "#link", none, "Link to a planned session…") }}</div>{% endif %}
-        {% endif %}
-        {% endfor %}
-        {% if cell.window and not cell["items"] %}<span class="free">Free</span>{% endif %}
-        </div></td>{% endif %}
-      {% endfor %}
-    </tr>
-    {% endif %}
-  {% endfor %}
-  </tbody>
-</table>
-</div>
-{% endmacro %}
+{#- A day's "…": its windows, blocked time and days away for this week; `at` is the editor's place on the page. -#}
+{% macro day_menu(d, at) -%}
+{% set base = "/week/" ~ week.start.isoformat() %}<details class="day-more"><summary class="more" aria-label="Menu for {{ day_full[d] }}"><i class="i i-more" aria-hidden="true"></i></summary>
+        <div class="menu" role="menu"><a role="menuitem" href="{{ base }}?edit={{ d }}{{ at }}"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="{{ base }}?edit={{ d }}&amp;block=1{{ at }}"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="{{ base }}?edit={{ d }}&amp;away=1{{ at }}"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
+      </details>
+{%- endmacro %}
 
 {#- A session's "…" on the phone list: its actions in a sheet (a page of its own without JavaScript). -#}
-{% macro card_more(key, label) -%}
-<a class="card-more" href="/week/{{ week.start.isoformat() }}?act={{ key|urlencode }}" data-sheet data-key="{{ key }}" aria-label="Actions for {{ label }}"><i class="i i-more" aria-hidden="true"></i></a>
+{% macro card_more(key, label, cls="card-more") -%}
+<a class="{{ cls }}" href="/week/{{ week.start.isoformat() }}?act={{ key|urlencode }}" data-sheet data-key="{{ key }}" aria-label="Actions for {{ label }}"><i class="i i-more" aria-hidden="true"></i></a>
 {%- endmacro %}
 
 {#- A session's state at the card's corner on the phone list: done, partly done or missed. -#}
@@ -188,10 +79,8 @@
       <span class="day-side">
       {%- if r %}<span class="readiness" title="{{ r.title }}. {{ r.reason }}"><span class="dot dot-{{ r.level.value }}" aria-hidden="true"></span>{{ r.level.value|capitalize }}</span>
       {%- elif f %}<span class="forecast"><i class="i i-{{ f.icon }}" aria-hidden="true"></i>{{ f.phone }}</span>{% endif %}
-      {%- if d >= first_open and marks is none and menus %}{% set base = "/week/" ~ week.start.isoformat() %}
-      <details class="day-more"><summary class="more" aria-label="Menu for {{ day_full[d] }}"><i class="i i-more" aria-hidden="true"></i></summary>
-        <div class="menu" role="menu"><a role="menuitem" href="{{ base }}?edit={{ d }}#sheet-editor"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="{{ base }}?edit={{ d }}&amp;block=1#sheet-editor"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="{{ base }}?edit={{ d }}&amp;away=1#sheet-editor"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
-      </details>{% endif %}</span>
+      {%- if d >= first_open and marks is none and menus %}
+      {{ day_menu(d, "#sheet-editor") }}{% endif %}</span>
     </div>
     {% set folded = folds and d < first_open %}
     {% if folded %}{% set line = fold(d) %}<details class="fold"><summary class="folded"><span class="what">{% for x in line %}{% if x.status %}<span class="status status-{{ x.status }}"><i class="i i-{{ 'x' if x.status == 'missed' else 'partial' if x.status == 'partial' else 'check' }}" aria-hidden="true"></i>{{ x.text }}</span>{% else %}<span>{{ x.text }}</span>{% endif %}{% else %}<span>Nothing planned</span>{% endfor %}</span><i class="i i-chevron-down" aria-hidden="true"></i></summary>{% endif %}

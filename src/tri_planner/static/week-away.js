@@ -52,17 +52,16 @@ for (const form of document.querySelectorAll("form.win-editor")) {
       const which = a === b ? "this day of this week changes" : "these days of this week change";
       line.textContent = `Only ${which}. Your usual weekly routine and facilities stay in Settings.`;
     }
-    for (const cell of document.querySelectorAll(".week-grid [data-day]")) {
+    for (const cell of document.querySelectorAll(".tg .dh, .tg .col")) {
       const d = Number(cell.dataset.day);
-      const own = cell.classList.contains("editing-day") || cell.classList.contains("none");
-      const away = on.checked && d >= a && d <= b && !own;
-      cell.classList.toggle("away-preview", away);
+      const own = cell.classList.contains("editing-day");
+      cell.classList.toggle("away-preview", on.checked && d >= a && d <= b && !own);
       cell.querySelector(".away-label")?.remove();
-      const needs = [...cell.querySelectorAll(".mini[data-needs]")].map((m) => m.dataset.needs).filter(Boolean);
-      if (!away || cell.tagName !== "TD" || !needs.length) continue;
+      const needs = [...cell.querySelectorAll(".ev[data-needs]")].map((m) => m.dataset.needs).filter(Boolean);
+      if (!cell.matches(".col.away-preview") || !needs.length) continue;
       const missing = needs.find((n) => !there.has(n));
       const text = missing ? `Away: no ${NEED_WORDS[missing]}` : `Away: ${NEED_WORDS[needs[0]]} there`;
-      cell.querySelector(".cell")?.insertAdjacentHTML(
+      cell.insertAdjacentHTML(
         "beforeend",
         `<span class="away-label"><i class="i i-away" aria-hidden="true"></i>${text}</span>`,
       );
@@ -165,7 +164,7 @@ for (const form of document.querySelectorAll("form.win-editor")) {
       strong.textContent = `Changing ${banner.dataset.name}'s windows for this week${also.length ? `, and ${join(also)}` : ""}`;
       strong.nextElementSibling.textContent = `${picked.length ? "Only these days of this week change." : banner.dataset.one} Your usual weekly routine stays in Settings.`;
     }
-    for (const th of document.querySelectorAll(".week-grid thead th[data-day]")) {
+    for (const th of document.querySelectorAll(".tg .dh[data-day]")) {
       th.classList.toggle("also-day", picked.includes(Number(th.dataset.day)));
     }
   };

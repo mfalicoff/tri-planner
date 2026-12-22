@@ -1,6 +1,7 @@
 """The key flows, in every engine on a desktop and a phone: the setup end to end, Today, the Week page (drag and drop
-on a desktop, Move… on a phone, a draft applied and undone), a session page with a session logged by hand, Settings
-saves with an error next to its field, and days away. Each flow that changes something has an instance of its own."""
+on a desktop and in a phone's calendar, Move… on a phone, a draft applied and undone), a session page with a session
+logged by hand, Settings saves with an error next to its field, and days away. Each flow that changes something has an
+instance of its own."""
 
 import json
 import re
@@ -11,6 +12,7 @@ import pytest
 from conftest import ACTION, MONDAY, open_page
 from pages import pressable
 
+WEEK = date.fromisoformat(MONDAY)
 SOLVE = 120_000  # a save that re-plans, or the setup's Create my plan, solves weeks: slower than a page
 
 
@@ -66,9 +68,75 @@ def test_today(target, page, shared, capture):
     assert page.locator("h1").is_visible()
 
 
-def where(page, key: str) -> str:
-    """The window a session is in on the desktop grid: its day and window ("3|Evening")."""
-    return page.locator(f'[data-move="{key}"]').first.locator("xpath=ancestor::td[1]").get_attribute("data-drop")
+def things(page) -> dict:
+    """What can be dragged and where it can go, as the page tells its script."""
+    return json.loads(page.locator("#drag-data").text_content())["things"]
+
+
+def where(page, key: str) -> list[int]:
+    """Where a session is on the hours showing: its day and the minute it starts."""
+    card = page.locator(f'.hg [data-move="{key}"]').filter(visible=True).first
+    return card.evaluate("(e) => [+e.closest('.col').dataset.day, +e.dataset.at]")
+
+
+def days_to_go(page, key: str, day: int) -> int:
+    """How far a day is from the session's own, by the page's grid (or the phone's, whose other days are hidden)."""
+    own = page.locator(f'.hg [data-move="{key}"]').first
+    return abs(day - own.evaluate("(e) => +e.closest('.col').dataset.day"))
+
+
+def places(page, ok: bool = True) -> tuple[str, int, int]:
+    """Sessions with a quarter hour on another day that can (or can't) take them: (key, day, minute), the nearest
+    day first. No swap."""
+    found = []
+    for key, thing in things(page).items():
+        for name, t in thing["targets"].items():
+            day = int(name.split("|")[0])
+            if not key.startswith("s:") or not (far := days_to_go(page, key, day)) or t.get("swap") or not t["ok"]:
+                continue
+            for first, last, can, _ in t["times"]:
+                if can == ok:
+                    found.append((far, key, day, last if ok else first))
+    assert found, f"no {'open' if ok else 'refused'} quarter hour in the week"
+    return min(found)[1:]
+
+
+# The middle of a block of a height at a minute of a day, on the screen.
+POINT = """([day, minute, height]) => {
+  const cols = [...document.querySelectorAll(`.hg .col[data-day="${day}"]`)].filter((c) => c.getClientRects().length);
+  const col = cols.find((c) => {
+    const b = c.closest(".band").dataset;
+    return minute >= +b.from && minute < +b.to;
+  });
+  const [b, r] = [col.closest(".band").dataset, col.getBoundingClientRect()];
+  return { x: r.left + r.width / 2, y: r.top + ((minute - b.from) / (b.to - b.from)) * r.height + height / 2 + 1 };
+}"""
+
+
+def pick_up(page, key: str) -> dict:
+    """The mouse pressed on a session and moved enough to pick it up. The whole grid is on the screen, so nothing
+    scrolls under the pointer."""
+    page.set_viewport_size({"width": 1280, "height": 2400})
+    card = page.locator(f'.hg [data-move="{key}"]').filter(visible=True).first
+    card.hover()
+    box = card.bounding_box()
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 2 + 8, box["y"] + box["height"] / 2 + 8, steps=2)
+    page.locator(".is-lifted").wait_for()
+    return box
+
+
+def drag_over(page, box: dict, day: int, minute: int) -> None:
+    to = page.evaluate(POINT, [day, minute, box["height"]])
+    page.mouse.move(to["x"], to["y"], steps=6)
+    page.mouse.move(to["x"] + 2, to["y"], steps=2)
+
+
+def held_at(page) -> list[int]:
+    """Where the block in the hand is: its day and minute."""
+    return page.locator(".is-lifted").evaluate(
+        "(e) => [+e.closest('.col').dataset.day, Math.round(+e.style.getPropertyValue('--at'))]"
+    )
 
 
 def open_menu(page, name: str):
@@ -77,24 +145,6 @@ def open_menu(page, name: str):
     summary.locator("xpath=ancestor::*[self::th or self::div][1]").hover()
     summary.click()
     return summary
-
-
-def drag(page, source, to) -> None:
-    """A drag with the mouse, through a few places on the way as a hand moves (the page picks the slot as it goes).
-    The target is found once the drag has started and the page has shown it (the hint above the grid moves it down),
-    and the pointer still moves a little over it, and lets go only once the window shows where it would drop."""
-    source.hover()
-    page.mouse.down()
-    start = source.bounding_box()
-    page.mouse.move(start["x"] + start["width"] / 2 + 8, start["y"] + start["height"] / 2 + 8, steps=2)
-    page.locator(".is-source").wait_for()
-    to.scroll_into_view_if_needed()
-    box = to.bounding_box()
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-    page.mouse.move(x, y, steps=5)
-    page.mouse.move(x + 2, y + 2, steps=2)
-    to.locator(".drop-zone").wait_for()
-    page.mouse.up()
 
 
 def apply_then_undo(page, capture) -> None:
@@ -116,73 +166,166 @@ def apply_then_undo(page, capture) -> None:
 
 
 @pytest.mark.devices("desktop")
-def test_drag_a_session_into_another_window_then_apply_and_undo(target, own_page, fresh, capture):
+def test_drag_a_session_to_another_day_then_apply_and_undo(target, own_page, fresh, capture):
     page = own_page
     page.goto(f"{fresh.base}/week/{MONDAY}")
-    data = json.loads(page.locator("#drag-data").text_content())
-    # The shortest drag there is: a window's first session to the nearest window it can go to, the same day first.
-    # Which session that is depends on the solved week; WebKit's automated drag of a window's second session down
-    # the page doesn't drop (a follow-up checks Safari itself).
-    rows = ["Morning", "Midday", "Evening"]
-
-    def first_in_cell(k: str) -> bool:
-        return page.locator(f'td[data-drop="{where(page, k)}"] [data-move]').first.get_attribute("data-move") == k
-
-    def distance(move: tuple[str, str]) -> tuple[int, int]:
-        (a_day, a_row), (b_day, b_row) = (x.split("|") for x in (where(page, move[0]), move[1]))
-        return abs(int(a_day) - int(b_day)), abs(rows.index(a_row) - rows.index(b_row)) if b_row in rows else 9
-
-    moves = [
-        (k, d)
-        for k, v in data.items()
-        if k.startswith("s:") and first_in_cell(k)
-        for d, t in v["targets"].items()
-        # A window it can go to with a start that works there: a drop where no start works leaves the week as it was.
-        if t["ok"] and any(ok for *_, ok, _ in t["times"]) and not t.get("swap") and d != where(page, k)
-    ]
-    key, drop = min(moves, key=distance)
+    key, day, minute = places(page)
     before = where(page, key)
-    with page.expect_navigation():
-        drag(page, page.locator(f'[data-move="{key}"]').first, page.locator(f'td[data-drop="{drop}"] .cell'))
+    page.evaluate("window.samePage = true")
+    box = pick_up(page, key)
+    drag_over(page, box, day, minute)
+    page.mouse.up()
     page.locator("#draft").wait_for()
+    assert page.evaluate("window.samePage"), "the drop re-plans without leaving the page"
+    assert page.locator(".drag-note a", has_text=re.compile("Review and apply|See why")).is_visible()
     capture(page, "draft")
-    assert where(page, key) == drop, f"{key} was in {before}, dropped on {drop}"
+    assert where(page, key) == [day, minute]
+    # The switch shows this week as it is, and back.
+    page.locator("label", has=page.locator("#show-week")).click()
+    assert page.locator(".of-week").is_visible() and not page.locator(".of-draft").is_visible()
+    assert page.locator(f'.of-week .col[data-day="{before[0]}"] .ev[data-at="{before[1]}"]').is_visible()
+    page.locator("label", has=page.locator("#show-draft")).click()
     apply_then_undo(page, capture)
     assert where(page, key) == before
 
 
 @pytest.mark.devices("desktop")
-def test_the_drag_guide_snaps_to_the_quarter_hour_and_esc_cancels(target, page, shared, capture):
-    """While a session is dragged over a window it can go into, the guide there says the quarter hour it would start
-    at ("Thu 17:15–18:00"), or why not then and where it drops instead; Esc puts everything back."""
+def test_a_drag_snaps_to_the_quarter_hour_keeps_the_grid_still_and_esc_cancels(target, page, shared, capture):
+    """As in a calendar: the block itself is at the quarter hour nearest the pointer with its times on it and its
+    start on the axis, nothing else moves, and Esc puts everything back."""
     page.goto(f"{shared.base}/week/{MONDAY}")
-    data = json.loads(page.locator("#drag-data").text_content())
-    key, drop = next(
-        (k, d)
-        for k, v in data.items()
-        if k.startswith("s:")
-        for d, t in v["targets"].items()
-        if t["ok"] and any(ok for *_, ok, _ in t["times"]) and d != where(page, k)
-    )
+    key, day, minute = places(page)
     address = page.url
-    card = page.locator(f'[data-move="{key}"]').first
-    card.hover()
-    page.mouse.down()
-    start = card.bounding_box()
-    page.mouse.move(start["x"] + start["width"] / 2 + 8, start["y"] + start["height"] / 2 + 8, steps=2)
-    cell = page.locator(f'td[data-drop="{drop}"] .cell')
-    cell.scroll_into_view_if_needed()
-    box = cell.bounding_box()
-    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=5)
-    zone = cell.locator(".drop-zone")
-    zone.wait_for()
-    text = zone.inner_text()
-    assert re.match(r"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+:(00|15|30|45)–\d+:\d\d|Not at \d+:(00|15|30|45): ", text), text
-    capture(page, "drag guide")
+    boxes = """() => [...document.querySelectorAll(".hg .col")].map((c) => {
+      const r = c.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height].map(Math.round) })"""
+    box = pick_up(page, key)
+    still = page.evaluate(boxes)
+    drag_over(page, box, day, minute)
+    assert held_at(page) == [day, minute]
+    # A few pixels on are still that quarter hour; half a quarter hour and more, the next.
+    step = page.evaluate(POINT, [day, minute + 15, 0])["y"] - page.evaluate(POINT, [day, minute, 0])["y"]
+    at = page.evaluate(POINT, [day, minute, box["height"]])
+    page.mouse.move(at["x"], at["y"] + step * 0.3)
+    assert held_at(page) == [day, minute]
+    page.mouse.move(at["x"], at["y"] + step * 0.7)
+    assert held_at(page) == [day, minute + 15]
+    page.mouse.move(at["x"], at["y"])
+    clock = f"{minute // 60}:{minute % 60:02d}"
+    assert clock in page.locator(".is-lifted .time").inner_text()
+    assert page.locator(".axis .flag").filter(visible=True).inner_text() == clock
+    assert page.evaluate(boxes) == still
+    capture(page, "dragging")
     page.keyboard.press("Escape")
-    assert page.locator(".drop-zone").count() == 0 and page.locator(".is-source").count() == 0
+    for left in (".is-lifted", ".is-source", ".is-dragging", ".axis .flag"):
+        page.locator(left).filter(visible=True).wait_for(state="detached")
     page.mouse.up()
     assert page.url == address and page.locator("#draft").count() == 0
+
+
+@pytest.mark.devices("desktop")
+def test_a_drop_at_a_time_that_cant_work_goes_back_and_says_why(target, page, shared, capture):
+    page.goto(f"{shared.base}/week/{MONDAY}")
+    key, day, minute = places(page, ok=False)
+    before = where(page, key)
+    posted = []
+    page.on("request", lambda r: posted.append(r.url) if r.method == "POST" else None)
+    box = pick_up(page, key)
+    drag_over(page, box, day, minute)
+    assert held_at(page) == [day, minute]
+    says = page.locator(".says.no")
+    assert says.inner_text().startswith(f"Not at {minute // 60}:{minute % 60:02d}")
+    capture(page, "refused")
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    assert where(page, key) == before
+    assert not posted and page.locator("#draft").count() == 0
+
+
+@pytest.mark.devices("phone")
+def test_hold_a_session_in_the_phones_calendar_and_put_it_on_another_day(target, own_page, fresh, capture):
+    """A swipe over a session scrolls; holding it still picks it up, the days take the tabs' place, and held over one
+    it opens there. The drop re-plans on that day, and the calendar stays the view."""
+    if target.engine != "chromium":
+        pytest.skip("only Chromium's touches can be scripted")
+    page = own_page
+    page.goto(f"{fresh.base}/week/{MONDAY}")
+    assert page.locator(".hour-days").count() == 0, "the list is the default"
+    go(page, page.locator(".viewrow a", has_text="Calendar"))
+    key, day, minute = places(page)
+    source = page.locator(f'.hg [data-move="{key}"]').first.evaluate("(e) => +e.closest('.col').dataset.day")
+    page.locator(f'nav.strip [data-show-day="{source}"]').click()
+    card = page.locator(f'.hg [data-move="{key}"]').filter(visible=True).first
+    card.evaluate("(e) => scrollTo(0, e.getBoundingClientRect().top + scrollY - 300)")
+    client = page.context.new_cdp_session(page)
+
+    def finger(kind: str, *at: float) -> None:
+        points = [{"x": at[0], "y": at[1]}] if at else []
+        client.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+
+    box = card.bounding_box()
+    x, y = box["x"] + 60, box["y"] + box["height"] / 2
+    scrolled = page.evaluate("scrollY")
+    finger("touchStart", x, y)
+    for i in range(1, 9):
+        finger("touchMove", x, y + 12 * i)
+    finger("touchEnd")
+    page.wait_for_timeout(400)
+    assert page.locator(".is-lifted").count() == 0 and page.evaluate("scrollY") < scrolled
+
+    page.evaluate("window.samePage = true")
+    box = card.bounding_box()
+    x, y = box["x"] + 60, box["y"] + box["height"] / 2
+    finger("touchStart", x, y)
+    page.locator(".dockwrap").wait_for()
+    capture(page, "lifted", whole=False)
+    chip = page.locator(f'.dk[data-day="{day}"]').bounding_box()
+    finger("touchMove", chip["x"] + chip["width"] / 2, chip["y"] + chip["height"] / 2)
+    page.locator(f'.hour-day[data-day="{day}"]').wait_for()
+    # The time is brought under the finger, which stays in the middle of the screen: near the top or bottom the page
+    # scrolls by itself, and goes on to another quarter hour.
+    middle = 460
+    finger("touchMove", x, middle)
+    to = page.evaluate(POINT, [day, minute, box["height"]])
+    page.evaluate("(by) => scrollBy({ top: by, behavior: 'instant' })", to["y"] - middle)
+    to = page.evaluate(POINT, [day, minute, box["height"]])
+    finger("touchMove", x, to["y"])
+    page.wait_for_timeout(100)
+    assert held_at(page) == [day, minute]
+    capture(page, "over another day", whole=False)
+    finger("touchEnd")
+    page.locator(".draft-bar").wait_for()
+    assert page.evaluate("window.samePage")
+    assert where(page, key) == [day, minute]
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    capture(page, "draft")
+    # Opened again, the week is still the calendar.
+    page.goto(f"{fresh.base}/week/{MONDAY}")
+    assert page.locator(".hour-days").is_visible()
+    go(page, page.locator(".viewrow a", has_text="List"))
+    page.goto(f"{fresh.base}/week/{MONDAY}")
+    assert page.locator(".hour-days").count() == 0
+
+
+def test_reset_this_week_asks_first_and_can_be_undone(target, own_page, fresh, capture):
+    page = own_page
+    p = next(p for p in fresh.store.schedule(WEEK).placements if p.day == 5)
+    posted = page.request.post(
+        f"{fresh.base}/week/{MONDAY}/sessions/{p.session.id}/skip", headers={"Origin": fresh.base}
+    )
+    assert posted.ok, posted.status
+    page.goto(f"{fresh.base}/week/{MONDAY}")
+    page.locator(".week-more > summary").click()
+    go(page, page.locator('.week-more [role="menuitem"]', has_text="Reset this week…"))
+    ask = page.locator("#reset")
+    assert p.session.name in ask.inner_text()
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    capture(page, "reset")
+    go(page, ask.locator("button", has_text="Reset this week"))
+    assert not fresh.store.edits(WEEK).skipped()
+    assert any(x.session.id == p.session.id for x in fresh.store.schedule(WEEK).placements)
+    row = page.locator(".change-item", has_text="You reset the week")
+    go(page, row.locator("button", has_text="Undo"))
+    assert fresh.store.edits(WEEK).skipped() == {p.session.id}
 
 
 @pytest.mark.devices("phone")

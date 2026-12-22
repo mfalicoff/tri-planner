@@ -1,5 +1,6 @@
 """Commutes as training: easy runs and rides split into commute legs and the rest in a window (synthetic data only)."""
 
+import re
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
@@ -321,9 +322,15 @@ def test_the_week_has_commute_rows_and_a_session_in_parts(commute_client):
     assert any(p.legs for p in schedule.placements)
     r = commute_client.get(f"/week/{monday}")
     assert r.status_code == 200
-    assert "To work" in r.text and "Home" in r.text and "8:30–8:45" in r.text
-    assert "Part 1 of" in r.text and "commute leg" in r.text
-    assert "No commute on Fridays" in r.text
+    assert 'title="To work, ' in r.text and 'title="Home, ' in r.text and '<span class="time">8:30</span>' in r.text
+    assert "Part 1 of" in r.text
+    # The commute is off on Fridays: the column has no leg and no transit.
+    grid = r.text[r.text.index('class="hg tg') :]
+    columns = re.findall(
+        r'<div class="col[^>]*data-day="(\d)">(.*?)(?=<div class="col|<summary|</details>|$)', grid, re.S
+    )
+    on_commute = {int(d) for d, html in columns if 'class="transit"' in html or " leg" in html}
+    assert on_commute and 4 not in on_commute
 
 
 def test_skipping_the_commute_and_undo(commute_client):
@@ -447,7 +454,6 @@ def test_a_trip_day_has_no_commute_and_a_skipped_commute_goes_into_a_window(comm
         r = commute_client.post(f"/week/{monday}/windows/{day}", data=_trip_form(settings.windows(day)))
         assert r.status_code == 200
     assert "Wednesday: no commute" in r.text and "Thursday: no commute" in r.text
-    assert "No commute this week" in r.text
     schedule = store.schedule(monday)
     assert not [p for p in schedule.placements if p.legs and p.day in (2, 3)]
     edits = store.edits(monday)

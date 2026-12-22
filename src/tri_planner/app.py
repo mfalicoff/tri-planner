@@ -38,6 +38,7 @@ from . import (
     send_workouts,
     settings_view,
     threshold_tests,
+    time_grid,
     weather,
     week_phone,
 )
@@ -137,6 +138,7 @@ from .scheduler import (
     Schedule,
     blocking_event,
     clock,
+    day_light,
     minute_of,
     race_eve_events,
 )
@@ -154,6 +156,9 @@ from .service import (
     next_season,
     planned_by_sport,
     rearrange,
+    reset_edits,
+    reset_week,
+    resettable,
     save_and_replan,
     season_with,
     skip_session,
@@ -618,7 +623,10 @@ def create_app(
             return redirect
         if monday.weekday() != 0:
             return to_week(monday_of(monday))
-        return render_week(request, monday, request.query_params)
+        response = render_week(request, monday, request.query_params)
+        if (view := request.query_params.get("view")) in ("list", "calendar"):
+            response.set_cookie(WEEK_VIEW, view, max_age=365 * 24 * 3600, path="/week", samesite="lax", httponly=True)
+        return response
 
     def details_of(monday: date) -> tuple[Week, Schedule, dict | None]:
         """A week's stored planner details with the week's place in the season (`planner_details.week_words`)."""
@@ -687,6 +695,29 @@ def create_app(
         name = f"planner-details-week-{week.number}.json"
         return JSONResponse(details, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
+    def hour_grid(settings, edits, windows, schedule, actuals, first_open: int, **more) -> time_grid.Grid:
+        """The week (or a draft of it) by the hour, for the desktop's days and the phone's Calendar."""
+        away = {d: away_there(a) for d in edits.away_days() if (a := edits.away_on(d)) is not None}
+        now = None
+        if schedule.week_start == monday_of(today()):
+            now = today_page.minute_now(settings, today(), runner.now(), athlete_zone(store, runner.now()))
+        return time_grid.build(
+            windows,
+            schedule,
+            unplanned=actuals.unplanned,
+            legs=commute_view.commute_rows(
+                settings, schedule, set(edits.commute_off), first_open, set(away), edits.windows_off_commute(settings)
+            ),
+            leg_minutes=commute_view.leg_minutes(settings),
+            usual=usual_window_names(settings),
+            first_open=first_open,
+            changed=set(edits.windows) - set(away),
+            away=away,
+            light=[day_light(settings, schedule.week_start, d) for d in range(7)],
+            now=now,
+            **more,
+        )
+
     def render_week(request: Request, monday: date, params, rejected: WeekRejected | None = None, posted=None):
         """The Week page, with `params` as its query (which editor or Move… is open). With `rejected` (an edit that
         was refused, nothing saved), the forms it names show what was `posted`, with the error next to its field, or
@@ -705,6 +736,7 @@ def create_app(
         grid, unplanned_list = week_grid(
             windows, schedule, actuals.unplanned, today() - monday, legs, away_days, usual_window_names(settings)
         )
+        by_hour = hour_grid(settings, edits, windows, schedule, actuals, first_open)
         editing = params.get("edit")
         editor = None
         if editing is not None and editing.isdigit() and first_open <= int(editing) <= 6:
@@ -722,6 +754,13 @@ def create_app(
         planned = not (is_past(week, today()) and store.schedule(monday) is None)
 
         draft_context = draft_page(settings, week, schedule, edits, windows, actuals, params) if planned else {}
+        if draft_context.get("draft"):
+            # Draft and This week are one grid with a switch: both show the same hours.
+            shown = [(b.start, b.end) for b in draft_context["draft"]["hours_grid"].bands if not b.folded]
+            by_hour = hour_grid(settings, edits, windows, schedule, actuals, first_open, also=shown)
+        # On a phone the week is a list, or a calendar of one day at a time: the choice is kept (`week_page`).
+        calendar = (params.get("view") or request.cookies.get(WEEK_VIEW)) == "calendar"
+        on = params.get("on", "")
         linking = link_panel(settings, schedule, actuals, params) if planned else None
         response = templates.TemplateResponse(
             request,
@@ -731,6 +770,10 @@ def create_app(
                 "schedule": schedule,
                 "unplanned": is_past(week, today()) and store.schedule(monday) is None,
                 "grid": grid,
+                "hours_grid": by_hour,
+                "clock_text": time_grid.clock_text,
+                "calendar": calendar,
+                "on_day": int(on) if on in ("0", "1", "2", "3", "4", "5", "6") else first_open % 7,
                 "dates": dates,
                 # A dot under each past day and today; future days have no readiness.
                 "readiness": readiness.stored(store, monday, min(monday + timedelta(days=6), today())),
@@ -751,6 +794,9 @@ def create_app(
                 "show_planner_details": settings.show_planner_details,
                 # Week ⋯ → Let the planner rearrange this week: only with a keep on a day still open (MAZ-474).
                 "can_rearrange": not is_past(week, today()) and edits.can_rearrange(first_open),
+                # Week ⋯ → Reset this week…, and its confirmation (?confirm=reset): what it clears.
+                "can_reset": (can_reset := resettable(store, week, today(), runner.now())),
+                "resetting": reset_confirmation(week) if can_reset and params.get("confirm") == "reset" else None,
                 "window_changes": window_changes(settings, monday, edits, schedule),
                 "editor": editor,
                 "changed_days": set(edits.windows) - away_days,
@@ -804,6 +850,7 @@ def create_app(
                 ),
                 "day_title": today_page.day_label,
                 "week_dates": week_dates(dates[0], dates[6], today().year),
+                "week_dates_short": week_dates(dates[0], dates[6], today().year, "%b"),
                 "this_week": monday_of(today()),
                 "hm": hours_minutes,
                 "activity_name": activity_name,
@@ -811,9 +858,10 @@ def create_app(
                 "applied_rows": drafts.applied_rows(settings, edits, schedule),
                 # Your call (docs/design/screens/decisions.html): the decisions waiting, the sessions they are about,
                 # the athlete's answers with Undo, and the one open in its sheet (?decide=).
-                **decision_context(schedule, edits, first_open, params, is_past(week, today())),
+                **decision_context(schedule, edits, first_open, params, is_past(week, today()), can_reset),
                 "draft": None,
                 "drag": None,
+                "light": None,
                 "moving": None,
                 "linking": linking,
                 "movable": set(),
@@ -822,6 +870,7 @@ def create_app(
                 "acting": None,
                 "reviewing": False,
                 "draft_days": None,
+                "draft_calendar_strip": None,
                 # The phone's head and day strip (docs/design/screens/week-phone.html).
                 "strip": week_phone.strip(schedule, actuals, dates, today(), first_open),
                 "hours_bar": week_phone.hours_bar(schedule, actuals, sport_minutes(schedule)),
@@ -922,6 +971,18 @@ def create_app(
                     cell["items"].append({"kind": "ghost", **g})
                     cell.pop("none", None)
             view["grid"] = grid
+            week_hours = hour_grid(settings, edits, windows, schedule, actuals, first_open).bands
+            view["hours_grid"] = hour_grid(
+                settings,
+                active_edits,
+                windows,
+                draft_schedule,
+                actuals,
+                first_open,
+                was=schedule,
+                dropped=view["ghosts"],
+                also=[(b.start, b.end) for b in week_hours if not b.folded],
+            )
             out["draft"] = view
             confirm = params.get("confirm")
             out["confirm"] = confirm if confirm in ("apply", "discard") else None
@@ -938,6 +999,7 @@ def create_app(
             out["draft_strip"] = week_phone.strip(
                 draft_schedule, actuals, dates, now, first_open, out["draft_days"], prefix="draft-"
             )
+            out["draft_calendar_strip"] = week_phone.strip(draft_schedule, actuals, dates, now, first_open)
         done = drafts.done_sessions(store, active, now)
         things = drafts.movables(settings, active, active_edits, found[0] if found else None, first_open, done)
         gap = settings.changeover_minutes
@@ -947,9 +1009,14 @@ def create_app(
             found_targets = drafts.targets(
                 settings, active, windows, thing, first_open, gap, opens, edits.away_map(), held
             )
+            p = thing.placement
             drag[key] = {
                 "name": thing.name,
                 "minutes": thing.minutes,
+                "from": drafts.where(thing.day, thing.start),
+                "days": time_grid.verdicts(found_targets, first_open),
+                # Outdoors: while it is dragged, the dark hours are shaded.
+                "outdoors": p is not None and not p.indoor and p.session.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK),
                 "targets": {
                     f"{t.day}|{t.window.name}": {
                         "ok": t.ok,
@@ -957,6 +1024,10 @@ def create_app(
                         "from": minute_of(t.window.start),
                         "to": minute_of(t.window.end),
                         "times": time_runs(t.times),
+                        "open": time_grid.open_ranges(
+                            t.times, minute_of(t.window.start), minute_of(t.window.end), thing.minutes
+                        ),
+                        "short": time_grid.short_reason(t.reason),
                         "slots": [
                             {"p": sl.position, "label": sl.label, "times": sl.times, "light": sl.light}
                             for sl in t.slots
@@ -968,6 +1039,7 @@ def create_app(
                 },
             }
         out["drag"] = drag
+        out["light"] = [day_light(settings, week.start, d) for d in range(7)]
         out["movable"] = set(things)
         out["activity_keys"] = {
             (t.event.day, t.event.start, t.event.label): k for k, t in things.items() if t.event is not None
@@ -1033,14 +1105,20 @@ def create_app(
         after_week_edit(store, week, today(), runner.now())
         return to_week(monday)
 
-    def decision_context(schedule, edits, first_open: int, params, finished: bool) -> dict:
+    def reset_confirmation(week: Week) -> list[str]:
+        """What Reset this week clears, a line each."""
+        edits, after = reset_edits(store, week, today(), runner.now())
+        row = store.draft(week.start)
+        return decisions_view.reset_lines(edits, after, len(row[0].moves) if row else 0)
+
+    def decision_context(schedule, edits, first_open: int, params, finished: bool, can_reset: bool) -> dict:
         waiting = [] if finished else decisions_view.open_decisions(schedule, first_open)
         sid = params.get("decide")
         return {
             "decisions": waiting,
             "asking": {d.session for d in waiting if not d.dropped},
             "chose": decisions_view.chosen(edits),
-            "choice_rows": decisions_view.choice_rows(edits),
+            "choice_rows": decisions_view.choice_rows(edits, changed_since_reset=can_reset),
             "deciding": next((d for d in waiting if d.session == sid), None),
         }
 
@@ -1083,6 +1161,18 @@ def create_app(
         except ValueError as e:
             if str(e) == "nothing kept":
                 return to_week(monday, "rearranged")
+            return refused(request, monday, e)
+        return to_week(monday)
+
+    @app.post("/week/{monday}/reset")
+    async def reset_whole_week(request: Request, monday: date):
+        """Reset this week: everything the athlete changed comes off, with Undo (`service.reset_week`)."""
+        week = open_week_of(monday)
+        try:
+            reset_week(store, week, today(), runner.now())
+        except ValueError as e:
+            if str(e) == "nothing to reset":
+                return to_week(monday, "reset")
             return refused(request, monday, e)
         return to_week(monday)
 
@@ -2009,16 +2099,17 @@ def next_session(schedule, actuals, day: int, now: int | None = None) -> str | N
     )
 
 
-def week_dates(first: date, last: date, this_year: int | None = None) -> str:
+def week_dates(first: date, last: date, this_year: int | None = None, month: str = "%B") -> str:
     """The Week heading's dates: "February 22–28", "March 29 – April 4", with the year when it isn't `this_year`
     ("December 14–20, 2026"), and each end's year when the week crosses New Year ("December 28, 2026 – January 3,
-    2027")."""
+    2027"). ``month`` is how months are written ("%b" for "Feb 22–28")."""
+    a, b = first.strftime(month), last.strftime(month)
     if first.year != last.year:
-        return f"{first:%B} {first.day}, {first.year} – {last:%B} {last.day}, {last.year}"
+        return f"{a} {first.day}, {first.year} – {b} {last.day}, {last.year}"
     year = f", {first.year}" if this_year is not None and first.year != this_year else ""
     if first.month == last.month:
-        return f"{first:%B} {first.day}–{last.day}{year}"
-    return f"{first:%B} {first.day} – {last:%B} {last.day}{year}"
+        return f"{a} {first.day}–{last.day}{year}"
+    return f"{a} {first.day} – {b} {last.day}{year}"
 
 
 # The day editor's form, on desktop and in the phone's sheet.
@@ -2729,6 +2820,8 @@ def week_grid(
                             "times": f"{format_clock(i.start)}–{format_clock(i.end)}",
                             "label": "Busy" if i.label == "Blocked" else i.label,
                             "whole": window is not None and _covers(i, window),
+                            "at": minute_of(i.start),
+                            "to": minute_of(i.start) + i.minutes,
                         }
                     )
                 else:
@@ -2786,6 +2879,9 @@ def time_runs(choices: list) -> list[list]:
     return runs
 
 
+# The cookie that keeps a phone's choice of List or Calendar.
+WEEK_VIEW = "week_view"
+
 # What the Week page says after a form that came too late (`to_week`): from a page left open in another tab or
 # window, or on a week that is over.
 WEEK_NOTICES = {
@@ -2798,6 +2894,7 @@ WEEK_NOTICES = {
     "gone": "That draft is gone: it was applied or discarded in another tab or window.",
     "undone": "That was already undone, in another tab or window.",
     "decided": "That was already decided, or the week changed since: the week below is up to date.",
+    "reset": "Nothing of yours is left to reset this week: it is already the app's own plan.",
     "rearranged": "Nothing is kept in place this week any more: the planner already arranges all of it.",
 }
 

@@ -31,7 +31,18 @@ from .matching import (
     tri_minutes_by_week,
 )
 from .plan import Week, is_past, keep_finished_weeks, monday_of, race_type, recovery_weeks_after, season, week_for
-from .planner import ChangeKind, Choice, Keep, WeekEdits, occurrences_for, plan_week, week_sessions, zone_now
+from .planner import (
+    ChangeKind,
+    Choice,
+    Keep,
+    WeekEdits,
+    first_minute,
+    occurrences_for,
+    opens_at,
+    plan_week,
+    week_sessions,
+    zone_now,
+)
 from .readiness import Level, stored
 from .scheduler import FixedKind, Pin, Placement, Schedule
 from .settings import ActivityIntensity, PostRace, Settings, StartingVolume, format_clock, parse_clock
@@ -322,12 +333,13 @@ def solve_week(
     open_through: int | None = None,
     now: datetime | None = None,
     previous: dict[str, tuple[int, str]] | None = None,
+    afresh: bool = False,
 ) -> Schedule:
     """Solve the week with the latest forecast and store it. With ``open_through``, only sessions up to that day
     may move. With ``now``, nothing new goes in the part of today that is over (`planner.plan_week`). ``previous``
-    overrides where the week is kept stable around (`planner.plan_week`)."""
+    overrides where the week is kept stable around, and ``afresh`` keeps it around nothing (`planner.plan_week`)."""
     with _solving:
-        schedule = plan(store, week, today, open_through=open_through, now=now, previous=previous)
+        schedule = plan(store, week, today, open_through=open_through, now=now, previous=previous, afresh=afresh)
         store.save_schedule(schedule)
     return schedule
 
@@ -351,6 +363,7 @@ def plan(
     movable: set[str] | None = None,
     stay: bool = False,
     previous: dict[str, tuple[int, str]] | None = None,
+    afresh: bool = False,
 ) -> Schedule:
     """The week solved from its stored state, without storing it. A draft week passes its own ``edits`` and the
     sessions the athlete put somewhere (``pinned``). ``now`` closes the part of today that is over. ``movable`` and
@@ -377,6 +390,7 @@ def plan(
         stay=stay,
         no_hard_days=recover,
         previous=previous,
+        afresh=afresh,
     )
 
 
@@ -553,21 +567,88 @@ def rearrange(store: Store, week: Week, today: date, now: datetime | None = None
     return after_week_edit(store, week, today, now)
 
 
+def reset_edits(store: Store, week: Week, today: date, now: datetime | None) -> tuple[WeekEdits, WeekEdits]:
+    """The week's edits, and what Reset this week would leave of them (`WeekEdits.reset`)."""
+    settings, edits, schedule = store.settings(), store.edits(week.start), store.schedule(week.start)
+    first_open = max(week.first_day, min(7, (today - week.start).days))
+    opens = opens_at(week, today, now.astimezone(athlete_zone(store, now)) if now is not None and now.tzinfo else now)
+    if first_open != (today - week.start).days:
+        opens = 0
+    done, over = set(), set()
+    if schedule is not None:
+        actuals = actuals_for(store, schedule, today)
+        done = {p.session.id for p in schedule.placements if actuals.session(p).done}
+        over = done | {p.session.id for p in schedule.placements if (p.day, first_minute(p)) < (first_open, opens)}
+    return edits, edits.reset(settings, first_open, opens, over, done)
+
+
+def resettable(store: Store, week: Week, today: date, now: datetime | None = None) -> bool:
+    """Whether Reset this week has anything to clear: a draft, or anything the athlete changed that is still ahead."""
+    if is_past(week, today) or store.schedule(week.start) is None:
+        return False
+    if store.draft(week.start) is not None:
+        return True
+    edits, after = reset_edits(store, week, today, now)
+    edits.choices = [c for c in edits.choices if c.action != "reset"]
+    return edits != after
+
+
+def reset_week(store: Store, week: Week, today: date, now: datetime | None = None) -> Schedule:
+    """Week ⋯ → Reset this week: everything the athlete changed this week that is still ahead comes off, an open draft
+    too, and the week is planned afresh, as the app would on its own. What the rules changed stays, with the days that
+    are over and the sessions done. One row under Changes the app made, with Undo (`undo_choice`)."""
+    if not resettable(store, week, today, now):
+        raise ValueError("nothing to reset")
+    before, after = reset_edits(store, week, today, now)
+    row, schedule = store.draft(week.start), store.schedule(week.start)
+    # An earlier reset's row goes: this one's Undo brings it back with the rest.
+    after.choices.append(
+        Choice(
+            session="",
+            action="reset",
+            before=before.model_dump(mode="json"),
+            draft=row[0] if row else None,
+            placed_before=[Keep.of(p) for p in schedule.placements] if schedule else [],
+        )
+    )
+    store.save_edits(week.start, after)
+    store.delete_draft(week.start)
+    return after_week_edit(store, week, today, now, afresh=True)
+
+
+def _undo_reset(store: Store, week: Week, c: Choice, today: date, now: datetime | None) -> Schedule:
+    """Undo of Reset this week: the athlete's changes and draft as they were, with what the rules changed since."""
+    if resettable(store, week, today, now):
+        raise ValueError("The week has changed since the reset, so it can't be undone.")
+    edits = WeekEdits.model_validate(c.before or {})
+    since = [x for x in store.edits(week.start).changes if edits.change(x.key) is None]
+    edits.changes.extend(since)
+    store.save_edits(week.start, edits)
+    first_open = max(0, (today - week.start).days)
+    places = {k.session: (k.weekday, k.window) for k in c.placed_before if k.weekday >= first_open}
+    schedule = after_week_edit(store, week, today, now, previous=places)
+    if c.draft is not None:
+        store.save_draft(week.start, c.draft, None, None)
+    return schedule
+
+
 def after_week_edit(
     store: Store,
     week: Week,
     today: date,
     now: datetime | None = None,
     previous: dict[str, tuple[int, str]] | None = None,
+    afresh: bool = False,
 ) -> Schedule:
     """Re-solve the edited week, then the next one, whose Monday depends on this Sunday. ``previous`` overrides
-    where the week is kept stable around (Undo of days away: where sessions were before the trip).
+    where the week is kept stable around (Undo of days away: where sessions were before the trip); ``afresh`` keeps
+    it around nothing (Reset this week).
 
     A past week that was never planned keeps its edits but is not solved.
     """
     if is_past(week, today) and store.schedule(week.start) is None:
         return unplanned(week)
-    schedule = solve_week(store, week, today, now=now, previous=previous)
+    schedule = solve_week(store, week, today, now=now, previous=previous, afresh=afresh)
     following = week_for(store.settings(), week.start + timedelta(days=7))
     if following is not None and store.schedule(following.start) is not None:
         solve_week(store, following, today, now=now)
@@ -1042,6 +1123,8 @@ def undo_choice(store: Store, week: Week, index: int, today: date, now: datetime
     edits = store.edits(week.start)
     if not 0 <= index < len(edits.choices):
         raise ValueError("no such change")
+    if edits.choices[index].action == "reset":
+        return _undo_reset(store, week, edits.choices[index], today, now)
     c = edits.choices.pop(index)
     if c.action in ("keep", "move", "skip"):
         edits.keep = [k for k in edits.keep if k.session != c.session]

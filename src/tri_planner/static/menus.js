@@ -7,7 +7,7 @@
   function setup(details) {
     const summary = details.querySelector(":scope > summary");
     const menu = details.querySelector(':scope > [role="menu"]');
-    if (!summary || !menu) return;
+    if (!summary || !menu || summary.hasAttribute("aria-haspopup")) return; // set up already
     summary.setAttribute("aria-haspopup", "menu");
     const sync = () => summary.setAttribute("aria-expanded", details.open ? "true" : "false");
     sync();
@@ -49,7 +49,11 @@
     });
   }
 
-  document.querySelectorAll("details").forEach((d) => {
-    if (d.querySelector(':scope > [role="menu"]')) setup(d);
-  });
+  const setupAll = () =>
+    document.querySelectorAll("details").forEach((d) => {
+      if (d.querySelector(':scope > [role="menu"]')) setup(d);
+    });
+  setupAll();
+  // A drop put a new week on the page (week-drag.js): its menus are new too.
+  document.addEventListener("week:shown", setupAll);
 })();
