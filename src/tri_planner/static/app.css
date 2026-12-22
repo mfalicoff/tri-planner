@@ -126,6 +126,8 @@ main#main:focus { outline: none; }
 .break-card .card-head { margin-bottom: 0; }
 .break-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
 .break-actions form { margin: 0; }
+.break-activity { display: grid; gap: var(--s2); justify-items: start; padding: var(--s3); border-radius: var(--radius); background: var(--warn-soft); }
+.break-activity p, .break-activity form { margin: 0; }
 .break-off summary { cursor: pointer; color: var(--accent-ink); }
 .break-off ul { margin: var(--s2) 0 0; padding-left: 1.1em; font-size: var(--text-sm); }
 .break-form { display: grid; gap: var(--s4); margin: 0; }

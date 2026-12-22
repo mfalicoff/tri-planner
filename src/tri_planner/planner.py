@@ -820,6 +820,23 @@ def held_occurrences(settings: Settings, edits: WeekEdits | None, monday: date) 
     return [o for o in occurrences_for(settings, edits) if held(o)]
 
 
+def not_easy_while_easing(settings: Settings, week: Week, edits: WeekEdits | None) -> list[FixedEvent]:
+    """This week's other activities that aren't easy and fall on the easy days of a return from days off ill or
+    injured, in order: any with every sport easing back in; else one that counts as a sport that is, or that loads the
+    legs while running or cycling is. They stay in the week: the athlete is told, and decides."""
+    easing = breaks.sports_easy(settings, week.start)
+
+    def said(f: FixedEvent) -> bool:
+        sports = easing.get(f.day, frozenset())
+        if f.kind is not FixedKind.ACTIVITY or f.intensity is ActivityIntensity.EASY or not sports:
+            return False
+        if set(BREAK_SPORTS) <= sports or (f.legs and sports & {"run", "bike"}):
+            return True
+        return f.sport is not None and bool(_sports_of(Sport(f.sport)) & sports)
+
+    return [f for f in fixed_events(settings, week, edits) if said(f)] if easing else []
+
+
 def _counted(settings: Settings, edits: WeekEdits | None, week: Week) -> list[tuple[str, Sport, int, bool]]:
     """This week's other activities that count as a sport: key, sport, minutes and whether hard."""
     out = []

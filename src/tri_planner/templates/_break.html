@@ -9,6 +9,12 @@
   <div class="card-head"><h3 id="break-now-h" aria-level="2"><i class="i i-{{ 'rest' if s.off else 'heart' }}" aria-hidden="true"></i>{{ s.title }}</h3><span class="badge badge-outline">{{ s.tag }}</span></div>
   <p class="small">{{ s.text }}</p>
   <p class="small muted">{{ s.doctor }}</p>
+  {% for a in breaking.activities if not f %}
+  <div class="break-activity">
+    <p class="small">{{ a.text }}</p>
+    <form method="post" action="/break/skip-activity"><input type="hidden" name="back" value="{{ break_back }}"><input type="hidden" name="week" value="{{ a.week }}"><input type="hidden" name="activity" value="{{ a.activity }}"><input type="hidden" name="weekday" value="{{ a.weekday }}"><input type="hidden" name="start" value="{{ a.start }}"><button class="btn btn-sm">{{ a.label }}</button></form>
+  </div>
+  {% endfor %}
   {% if breaking.came_off %}<details class="break-off"><summary class="small">What came off this week</summary><ul>{% for line in breaking.came_off %}<li>{{ line }}</li>{% endfor %}</ul></details>{% endif %}
   {% if not f %}
   <div class="break-actions">

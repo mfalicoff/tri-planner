@@ -179,7 +179,10 @@ def test_kept_sessions_and_an_open_draft_come_off_and_undo_brings_them_back(tmp_
     undo(store, MONDAY + timedelta(days=1))
     assert not store.settings().breaks and not store.edits(MONDAY).paused
     assert store.draft(MONDAY)[0].id == draft.id
-    assert places(store.schedule(MONDAY)) == places(before)
+    # The days and the kept session's place: a re-solve may swap two sessions of one window at the same cost.
+    days = [{(q.session.id, q.day) for q in s.placements} for s in (store.schedule(MONDAY), before)]
+    assert days[0] == days[1]
+    assert [q for q in store.schedule(MONDAY).placements if q.session.id == p.session.id][0].start == p.start
 
 
 def test_a_start_that_makes_no_sense_is_refused(tmp_path):
@@ -391,7 +394,10 @@ def test_the_estimate_and_the_goal_count_the_lost_training():
     assert now.reached.ftp_w < was.reached.ftp_w
     assert all(n.now_seconds > w.now_seconds for n, w in zip(now.legs, was.legs, strict=True) if w.leg.km)
     # Thresholds tested after it stand for themselves.
-    # A new result replaces the guess in its own sport only.
+    # A new result replaces the guess in its own sport only: a new CSS leaves the run's in place.
+    swum = ill.model_copy(update={"threshold_dates": {"swim_css_s_per_100m": back}})
+    assert detrained(swum, back).swim_css_s_per_100m == 100
+    assert detrained(swum, back).run_threshold_s_per_km == detrained(ill, back).run_threshold_s_per_km > 270
     tested = ill.model_copy(update={"threshold_dates": {"ftp_w": back}})
     assert detrained(tested, back).ftp_w == 250
     assert detrained(tested, back).run_threshold_s_per_km == detrained(ill, back).run_threshold_s_per_km > 270

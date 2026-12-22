@@ -50,6 +50,7 @@ from .planner import (
     Paused,
     WeekEdits,
     first_minute,
+    not_easy_while_easing,
     occurrences_for,
     opens_at,
     plan_week,
@@ -57,7 +58,7 @@ from .planner import (
     zone_now,
 )
 from .readiness import Level, stored
-from .scheduler import FixedKind, Pin, Placement, Schedule, version_of
+from .scheduler import FixedEvent, FixedKind, Pin, Placement, Schedule, minute_of, version_of
 from .settings import (
     ActivityIntensity,
     BreakKind,
@@ -1216,7 +1217,7 @@ def _answer(
             raise ValueError("no such choice")
         o = skips[index]
         if o.activity and settings is not None:
-            _skip_activity(edits, settings, d, o)
+            _skip_activity(edits, settings, d.session, o.activity, o.weekday, o.start, o.name, o.cost)
             return
         if o.session:
             before = edits.kept(o.session)
@@ -1262,15 +1263,14 @@ def _answer(
     raise ValueError("no such choice")
 
 
-def _skip_activity(edits: WeekEdits, settings: Settings, d: Decision, o) -> None:
-    """Skip the other activity that tired the legs, this week only: its time comes off the week's activities."""
+def _skip_activity(
+    edits: WeekEdits, settings: Settings, session: str, activity: str, weekday: int, start: str, name: str, cost: str
+) -> None:
+    """Skip an other activity this week only: its time comes off the week's activities. ``session`` is the one whose
+    legs it tired, if that is why."""
     current = occurrences_for(settings, edits)
     gone = next(
-        (
-            x
-            for x in current
-            if x.activity == o.activity and x.weekday == o.weekday and format_clock(x.start) == o.start
-        ),
+        (x for x in current if x.activity == activity and x.weekday == weekday and format_clock(x.start) == start),
         None,
     )
     if gone is None:
@@ -1278,8 +1278,8 @@ def _skip_activity(edits: WeekEdits, settings: Settings, d: Decision, o) -> None
     usual = edits.activities is None
     edits.activities = [x for x in current if x is not gone]
     edits.choices.append(
-        Choice(session=d.session, action="skip_activity", name=o.name, weekday=gone.weekday, start=gone.start,
-               activity=gone, usual_activities=usual, cost=o.cost)
+        Choice(session=session, action="skip_activity", name=name, weekday=gone.weekday, start=gone.start,
+               activity=gone, usual_activities=usual, cost=cost)
     )  # fmt: skip
 
 
@@ -1354,6 +1354,44 @@ def skip_session(store: Store, week: Week, session: str, today: date, now: datet
     )
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today, now)
+
+
+def skip_while_easing(
+    store: Store, week: Week, activity: str, weekday: int, start: str, today: date, now: datetime | None = None
+) -> Schedule:
+    """Skip an other activity that isn't easy on an easy day of the return from days off (the card on Today and the
+    Week page), this week only. The same answer as Your call's skip of an activity: its row on the Week page has
+    Undo."""
+    edits, settings = store.edits(week.start), store.settings()
+    f = next(
+        (
+            f
+            for f in not_easy_ahead(store, week, today, now)
+            if (f.activity, f.day, format_clock(f.start)) == (activity, weekday, start)
+        ),
+        None,
+    )
+    if f is None:
+        raise ValueError("That activity is over, or isn't in your week any more.")
+    _skip_activity(edits, settings, "", activity, weekday, start, f.label, "")
+    store.save_edits(week.start, edits)
+    return after_week_edit(store, week, today, now)
+
+
+def not_easy_ahead(store: Store, week: Week, today: date, now: datetime | None = None) -> list[FixedEvent]:
+    """A week's `planner.not_easy_while_easing` that haven't started, once the athlete has said when they are back."""
+    settings, edits = store.settings(), store.edits(week.start)
+    b = breaks.current(settings, today)
+    if b is None or b.end is None:
+        return []
+    day = (today - week.start).days
+    local = now.astimezone(athlete_zone(store, now)) if now is not None else None
+    minute = minute_of(local.time()) if local is not None and local.date() == today else -1
+    return [
+        f
+        for f in not_easy_while_easing(settings, week, edits)
+        if f.day > day or (f.day == day and minute_of(f.start) > minute)
+    ]
 
 
 def undo_choice(store: Store, week: Week, index: int, today: date, now: datetime | None = None) -> Schedule:

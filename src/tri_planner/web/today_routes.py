@@ -53,6 +53,7 @@ def install(app: FastAPI, site: Site):
                     "status": break_view.status(settings, site.today(), view["trained_off"]),
                     "can_start": break_view.can_start(settings, site.today()),
                     "form": None,
+                    "activities": break_view.activities(site.store, site.today(), site.now()),
                     **(breaking or {}),
                 },
                 "break_back": "today",

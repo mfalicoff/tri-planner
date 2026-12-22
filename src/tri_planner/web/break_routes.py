@@ -1,4 +1,5 @@
-"""Ill or injured: started, ended and undone from Today and the Week page (`service.start_break`)."""
+"""Ill or injured: started, ended and undone from Today and the Week page (`service.start_break`), and an other
+activity that isn't easy skipped while easing back in (`service.skip_while_easing`)."""
 
 from __future__ import annotations
 
@@ -8,6 +9,7 @@ from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import RedirectResponse
 
 from .. import service
+from ..plan import week_for
 from ..settings import BREAK_SPORTS, BreakKind
 from .break_view import form as break_form
 from .site import Site, to_week
@@ -69,6 +71,24 @@ def install(app: FastAPI, site: Site, render_today) -> None:
             service.end_break(site.store, day_of(form), site.today(), site.now(), later=later)
 
         return await change(request, background, "end", act)
+
+    @app.post("/break/skip-activity")
+    async def skip_activity(request: Request, background: BackgroundTasks):
+        """Skip an other activity that isn't easy while easing back in (`service.skip_while_easing`)."""
+
+        def act(form, later):
+            gone = ValueError("That activity is over, or isn't in your week any more.")
+            try:
+                week = week_for(site.store.settings(), date.fromisoformat(str(form.get("week") or "")))
+                weekday = int(str(form.get("weekday") or ""))
+            except ValueError:
+                raise gone from None
+            if week is None:
+                raise gone
+            activity, start = str(form.get("activity") or ""), str(form.get("start") or "")
+            service.skip_while_easing(site.store, week, activity, weekday, start, site.today(), site.now())
+
+        return await change(request, background, "", act)
 
     @app.post("/break/undo")
     async def undo(request: Request, background: BackgroundTasks):

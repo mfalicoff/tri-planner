@@ -13,6 +13,7 @@ from tri_planner import calendar_feed, service
 from tri_planner import send_workouts as sw
 from tri_planner.app import create_app
 from tri_planner.plan import week_for
+from tri_planner.settings import OtherActivity
 from tri_planner.store import Activity
 
 TUESDAY = date(2027, 1, 5)
@@ -239,3 +240,108 @@ def test_the_race_day_page_agrees_with_season_after_time_off(client, clock, goal
     for _ in range(1 + ended):
         client.post("/break/undo", data={"back": "today"})
     assert totals()[:2] == (season_before, race_before)
+
+
+# Other activities that aren't easy, while easing back in: said, never taken off
+
+
+def activity(name: str, weekday: int, intensity: str = "hard", start: str = "19:30", **more) -> OtherActivity:
+    times = [{"weekday": weekday, "start": start}]
+    return OtherActivity(id=name.lower().replace(" ", "-"), name=name, intensity=intensity, times=times, **more)
+
+
+def easing_back(client, clock, others: list[OtherActivity], data: dict | None = None, today=date(2027, 1, 12)) -> str:
+    """Off from Tuesday, January 5 and back a week later, easy until Friday the 15th: Today, with ``others`` in the
+    usual week."""
+    store = store_of(client)
+    store.save_settings(store.settings().model_copy(update={"activities": others}))
+    form = {"kind": "ill", "day": "2027-01-05", "back": "today", **(data or {})}
+    assert client.post("/break/start", data=form).status_code == 200
+    clock["today"] = today
+    r = client.post("/break/end", data={"day": "2027-01-12", "back": "today"})
+    assert "Easy sessions until Friday, January 15" in r.text
+    return html.unescape(r.text)
+
+
+def skip_first(client, page: str):
+    """Press the card's first Skip."""
+    form = re.search(r'action="/break/skip-activity">(.*?)</form>', page, re.S).group(1)
+    data = dict(re.findall(r'name="(\w+)" value="([^"]*)"', form))
+    return client.post("/break/skip-activity", data=data), data
+
+
+@pytest.mark.parametrize("where", ["/today", "/week/2027-01-11"])
+def test_a_hard_activity_while_easing_back_in_is_named_with_skip_and_undo(client, clock, where):
+    others = [
+        activity("Hockey game", 1, legs=True),
+        activity("Hockey practice", 3, "moderate"),
+        activity("Yoga", 2, "easy"),
+        activity("Late game", 5),  # Saturday: harder training is back
+    ]
+    easing_back(client, clock, others)
+    week = date(2027, 1, 11)
+    games = lambda: [f.label for f in store_of(client).schedule(week).fixed]  # noqa: E731
+    page = html.unescape(client.get(where).text)
+    assert "Hockey game tonight is hard, and you're still easing back in. Skip it, or play it easy." in page
+    assert "Hockey practice on Thursday, January 14 isn't easy, and you'll still be easing back in." in page
+    assert page.count('action="/break/skip-activity"') == 2 and "Skip the hockey game on Tuesday" in page
+    # Never taken off without being asked.
+    assert "Hockey game" in games()
+
+    r, data = skip_first(client, page)
+    assert r.url.path == where and "Hockey game tonight" not in r.text and "Hockey practice on" in r.text
+    assert "Hockey game" not in games() and "Hockey practice" in games()
+    # This week only, and once: a second press from another tab changes nothing.
+    assert store_of(client).settings().activities[0].times
+    assert client.post("/break/skip-activity", data=data).status_code == 400
+    shown = client.get("/week/2027-01-11").text
+    assert "Tuesday: you skipped Hockey game this week" in shown
+    client.post("/week/2027-01-11/choices/0/undo")
+    assert "Hockey game" in games() and "Hockey game tonight is hard" in client.get(where).text
+    assert store_of(client).edits(week).activities is None
+
+
+def test_nothing_is_said_of_an_activity_that_is_over_or_after_the_easy_days(client, clock):
+    others = [activity("Hockey game", 1), activity("Hockey practice", 3)]
+    page = easing_back(client, clock, others, today=date(2027, 1, 13))
+    assert "Hockey game tonight" not in page and "Hockey practice tomorrow is hard" in page
+    old = {"back": "today", "week": "2027-01-11", "activity": "hockey-game", "weekday": "1", "start": "19:30"}
+    assert client.post("/break/skip-activity", data=old).status_code == 400
+    assert client.post("/break/skip-activity", data={"back": "today"}).status_code == 400
+    clock["today"] = date(2027, 1, 16)
+    assert "/break/skip-activity" not in client.get("/today").text
+
+
+def test_an_activity_already_started_today_is_not_named(tmp_path):
+    now = {"now": datetime(2027, 1, 5, 12, tzinfo=UTC)}
+    app = create_app(tmp_path / "t.db", today=lambda: now["now"].date(), now=lambda: now["now"])
+    with TestClient(app) as c:
+        sign_in(c)
+        store = store_of(c)
+        store.save_settings(
+            store.settings().model_copy(update={"activities": [activity("Hockey game", 1)], "timezone": "UTC"})
+        )
+        c.post("/break/start", data={"kind": "ill", "day": "2027-01-05", "back": "today"})
+        now["now"] = datetime(2027, 1, 12, 19, 0, tzinfo=UTC)
+        assert "Hockey game tonight" in c.post("/break/end", data={"day": "2027-01-12", "back": "today"}).text
+        now["now"] = datetime(2027, 1, 12, 19, 45, tzinfo=UTC)
+        assert "Hockey game tonight" not in c.get("/today").text
+
+
+@pytest.mark.parametrize(
+    "out, other, said",
+    [
+        ("run", {"sport": "run"}, True),
+        ("run", {"sport": "swim"}, False),
+        ("swim", {"sport": "swim"}, True),
+        ("run", {"legs": True}, True),
+        ("bike", {"legs": True}, True),
+        ("swim", {"legs": True}, False),
+        ("run", {}, False),
+        ("run", {"legs": True, "intensity": "easy"}, False),
+    ],
+)
+def test_after_an_injury_only_what_loads_it_is_named(client, clock, out, other, said):
+    data = {"kind": "injured", f"sport_{out}": "1"}
+    page = easing_back(client, clock, [activity("Club night", 3, **other)], data)
+    assert ("Club night on Thursday" in page) is said

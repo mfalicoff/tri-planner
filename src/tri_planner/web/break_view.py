@@ -3,14 +3,26 @@ its forms to start and end them, and what came off the week. The rules are in `b
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from .. import breaks
+from ..plan import monday_of, week_for
 from ..planner import WeekEdits
 from ..races import detrained
 from ..scheduler import FixedKind, Schedule
-from ..settings import BREAK_SPORTS, DAY_NAMES, BreakKind, Settings, TrainingBreak
-from .words import join_words
+from ..service import not_easy_ahead
+from ..settings import (
+    BREAK_SPORTS,
+    DAY_FULL,
+    DAY_NAMES,
+    ActivityIntensity,
+    BreakKind,
+    Settings,
+    TrainingBreak,
+    format_clock,
+)
+from ..store import Store
+from .words import join_words, lower_first
 
 # Information, not medical advice: the signs a consensus statement on infections in athletes says to stop and see a
 # doctor for (docs/training-science.md, "Days off ill or injured").
@@ -97,6 +109,45 @@ def status(settings: Settings, today: date, trained: bool = False) -> dict | Non
     }
 
 
+def activities(store: Store, today: date, now: datetime, week: date | None = None) -> list[dict]:
+    """The card's lines on other activities that aren't easy on the return's easy days, each with what skips it: a
+    week's own on the Week page (``week``), every one ahead on Today. They stay in the plan until the athlete skips
+    them."""
+    settings = store.settings()
+    b = breaks.current(settings, today)
+    if b is None:
+        return []
+    last = breaks.easy_until(settings, b) - timedelta(days=1)
+    mondays = [week] if week is not None else []
+    if week is None:
+        monday = monday_of(today)
+        while monday <= last:
+            mondays.append(monday)
+            monday += timedelta(days=7)
+    rows = []
+    for monday in mondays:
+        planned = week_for(settings, monday)
+        for f in not_easy_ahead(store, planned, today, now) if planned is not None else []:
+            day = monday + timedelta(days=f.day)
+            if day == today:
+                when, still = "tonight" if f.start.hour >= 17 else "today", "you're still"
+            else:
+                when = "tomorrow" if (day - today).days == 1 else f"on {_day(day)}"
+                still = "you'll still be"
+            how = "is hard" if f.intensity is ActivityIntensity.HARD else "isn't easy"
+            rows.append(
+                {
+                    "text": f"{f.label} {when} {how}, and {still} easing back in. Skip it, or play it easy.",
+                    "label": f"Skip the {lower_first(f.label)} on {DAY_FULL[f.day]}",
+                    "week": monday.isoformat(),
+                    "activity": f.activity,
+                    "weekday": f.day,
+                    "start": format_clock(f.start),
+                }
+            )
+    return rows
+
+
 def form(
     settings: Settings, today: date, which: str | None, posted: dict | None = None, error: str = ""
 ) -> dict | None:
@@ -132,6 +183,8 @@ def came_off(settings: Settings, monday: date, edits: WeekEdits, schedule: Sched
     """The sessions and other activities days off took from the week as it was, by day ("Tue: Tempo or hills")."""
     stay = {p.session.id for p in schedule.placements}
     on = {(f.day, f.label) for f in schedule.fixed}
+    # Skipped by the athlete, with its own row and Undo.
+    skipped = {(c.weekday, c.name) for c in edits.choices if c.action == "skip_activity"}
     rows: dict[str, tuple[int, str]] = {}
     for paused in edits.paused:
         if not any(b.id == paused.break_id for b in settings.breaks):
@@ -140,6 +193,8 @@ def came_off(settings: Settings, monday: date, edits: WeekEdits, schedule: Sched
             if p["session"]["id"] not in stay:
                 rows.setdefault(p["session"]["id"], (p["day"], p["session"]["name"]))
         for f in paused.week.get("fixed", []):
+            if (f["day"], f["label"]) in skipped:
+                continue
             if f.get("kind") == FixedKind.ACTIVITY.value and (f["day"], f["label"]) not in on:
                 rows.setdefault(f"{f['day']} {f['label']}", (f["day"], f["label"]))
     return [f"{DAY_NAMES[day]}: {name}" for day, name in sorted(rows.values())]

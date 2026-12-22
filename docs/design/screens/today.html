@@ -65,6 +65,8 @@
   .break-card .card-head { margin-bottom: 0; }
   .break-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
   .break-actions form { margin: 0; }
+  .break-activity { display: grid; gap: var(--s2); justify-items: start; padding: var(--s3); border-radius: var(--radius); background: var(--warn-soft); }
+  .break-activity p, .break-activity form { margin: 0; }
   .break-off summary { cursor: pointer; color: var(--accent-ink); }
   .break-off ul { margin: var(--s2) 0 0; padding-left: 1.1em; font-size: var(--text-sm); }
   .break-form { display: grid; gap: var(--s4); margin: 0; }
@@ -1998,6 +2000,10 @@
   <div class="card-head"><h3 id="easing-back-break-now-h" aria-level="2"><i class="i i-heart" aria-hidden="true"></i>Easing back in until February 26</h3><span class="badge badge-outline">Day 1 back</span></div>
   <p class="small">Easy sessions until Wednesday, February 24, about 70% of your usual training. The full plan is on again from Saturday, February 27. Nothing from the days off is made up.</p>
   <p class="small muted">Stop if symptoms come back during a session or in the day after it, and see a doctor.</p>
+  <div class="break-activity">
+    <p class="small">Hockey game tonight is hard, and you&#39;re still easing back in. Skip it, or play it easy.</p>
+    <form method="post" action="today.html"><input type="hidden" name="back" value="today"><input type="hidden" name="week" value="2027-02-22"><input type="hidden" name="activity" value="hockey-game"><input type="hidden" name="weekday" value="1"><input type="hidden" name="start" value="19:30"><button class="btn btn-sm">Skip the hockey game on Tuesday</button></form>
+  </div>
   <div class="break-actions">
     <form method="post" action="today.html"><input type="hidden" name="back" value="today"><button class="btn btn-sm">Undo: I&#39;m still off</button></form>
     <a class="btn btn-sm btn-quiet" href="today.html">Ill or injured again…</a>

@@ -315,6 +315,7 @@ def break_card(site: Site, settings, week: Week, edits, schedule: Schedule, actu
         "status": status,
         "can_start": now and break_view.can_start(settings, today),
         "form": break_view.form(settings, today, params.get("break")) if near else None,
+        "activities": break_view.activities(site.store, today, site.now(), week.start) if status else [],
         "came_off": break_view.came_off(settings, week.start, edits, schedule) if status else [],
         **(refused or {}),
     }
