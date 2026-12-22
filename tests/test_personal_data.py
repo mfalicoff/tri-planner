@@ -24,6 +24,7 @@ from tri_planner import (
     personal_data,
     send_workouts,
     weather,
+    workout_stats,
 )
 from tri_planner.app import create_app
 from tri_planner.logs import NoExceptionMessages, PathOnly
@@ -140,7 +141,14 @@ def fill(c: TestClient) -> dict:
     r = c.post("/settings/macrofactor/import", files={"file": ("export.xlsx", book, "application/octet-stream")})
     assert r.status_code == 200 and "Imported" in r.text
     assert c.post("/settings/watch", data={"how": "intervals", "key": INTERVALS_KEY}).status_code == 200
-    for job in (garmin.JOB, weather.FORECAST_JOB, weather.REPLAN_JOB, send_workouts.JOB, aerobic_page.READ_JOB):
+    for job in (
+        garmin.JOB,
+        weather.FORECAST_JOB,
+        weather.REPLAN_JOB,
+        send_workouts.JOB,
+        workout_stats.READ_LAPS_JOB,
+        aerobic_page.READ_JOB,
+    ):
         assert c.post(f"/api/jobs/{job}/run").json()["result"] == "ok", job
     r = c.post(f"/week/{MONDAY.isoformat()}/blocked/add", data={"weekday": "1", "start": "17:00", "end": "19:00"})
     assert r.status_code == 200

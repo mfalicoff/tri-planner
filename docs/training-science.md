@@ -351,6 +351,19 @@ Nutrition supports the training; it never sets volume or prescribes a diet. Word
 | Today shows one line, linking to the Nutrition page, while any of its warnings is active: the under-fuelling note, the weight warning or low energy availability (the rows around this one). It needs recent data: intake logged in the last 3 days, on at least 3 of the last 7 for energy availability, and a weight from the last week | The same thresholds as the Nutrition page; how recent the data must be is judgment. | Judgment |
 | Low energy availability note under about 30 kcal/kg of fat-free mass | IOC consensus on relative energy deficiency in sport [25, 26]. The figure comes from short studies in women [27]; it is a guide, not a diagnostic cut-off, and is likely lower for men [26]. Never present it as a hard limit. | Concept good; number is a guide |
 
+## The weekly review
+
+A finished week's page starts with a review (`src/tri_planner/week_review.py`): hours, key sessions, what the app changed, fitness, fatigue and form, and one thing to watch next. It informs only. Its figures are the Week, Season and Health pages' own, worked out each time it is shown.
+
+| Rule | How it is worked out | Evidence |
+| --- | --- | --- |
+| On target | A done key session's main set against its targets, as in [Intervals against their targets](#intervals-against-their-targets), once its laps have been read | As there |
+| Sleep stood out | At least 2 nights much shorter than usual, very short or poorly scored, as in [Readiness](#readiness) | The nights as there; 2 is judgment |
+| Readiness stood out | A red day, or at least 3 yellow ones | Judgment |
+| Fuelling stood out | The under-fuelling rule of [Nutrition](#nutrition), over the week's 7 days | As there |
+| The one thing to watch | The first that applies: the race just done, days off ill or injured that go on or the return after them, race week next, eating too little, form under the floor in Settings, sleep, readiness, fitness rising faster than the limit in Settings, what the next week is for (tests, taper, recovery, after the race), a missed key session that is on again next week, a key session off its target. Else the review says nothing stood out | Judgment: recovery comes before training, and one session off target says little. The thresholds are those of [Adapting the plan](#adapting-the-plan) |
+| Form and the rise in fitness are judged | Only after 42 days of recorded training, or from hand-logged sessions with the plan, as the rules that change the plan ask: counted from zero they say little before | As in [Training load](#training-load) |
+
 ## Adapting the plan
 
 After each sync and import the app checks these rules (`src/tri_planner/adaptation.py`) and re-plans the rest of the week, or next week, when one fires. Every change shows under "Changes the app made" on the week page with its reason, and the athlete can undo it; an undone change stays undone. Rules never change a day that is over, nor the part of today that is: a re-plan (after a sync, a week edit or the evening weather re-plan) starts nothing before now, and a session that already started today stays where it was. No re-plan adds a session to a red readiness day: what was already there stays (made easy by the low readiness rule), and a session moving for any reason goes to another day, or is dropped with the reason, so the day readiness said to recover doesn't gain training. Only the athlete can put one there. Every threshold is a setting (`Settings.adaptation`, "When the plan adapts" in Settings).

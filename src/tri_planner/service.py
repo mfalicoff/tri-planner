@@ -28,6 +28,7 @@ from .matching import (
     kept_logs,
     local_day,
     log_activity,
+    log_day,
     match_week,
     tracked_by_sport,
     tri_minutes_by_week,
@@ -143,6 +144,15 @@ def planned_by_sport(schedule: Schedule) -> dict[str, float]:
             for sport, m in _split(f.sport, f.minutes).items():
                 out[sport] += m
     return dict(out)
+
+
+def done_known_from(store: Store) -> date | None:
+    """The first day what was done is known: the first synced activity, or, without a data source, the week of the
+    first session logged by hand. None before either."""
+    if (first := store.tracked_from()) is not None:
+        return first
+    tz = store.settings().zone()
+    return min((monday_of(log_day(log, tz)) for log in store.logs()), default=None)
 
 
 def done_by_sport_by_week(store: Store, leave_out: Collection[date] = ()) -> dict[date, dict[str, float]]:

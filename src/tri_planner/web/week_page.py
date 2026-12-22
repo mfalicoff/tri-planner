@@ -57,6 +57,7 @@ from ..settings import (
 )
 from . import break_view
 from .away_form import AWAY_ICONS, away_editor, away_line, away_there, no_window_days, trip_clocks
+from .review_view import review, seen
 from .site import Site
 from .week_changes import activity_rows, window_changes
 from .week_view import (
@@ -163,6 +164,17 @@ def render_week(
     calendar = (params.get("view") or request.cookies.get(WEEK_VIEW)) == "calendar"
     on = params.get("on", "")
     linking = link_panel(site, settings, schedule, actuals, params) if planned else None
+    changes = adaptation.rows(
+        week,
+        schedule,
+        edits,
+        weather.reason_icon,
+        settings.strength_fixed,
+        adaptation.postponed_later(week, schedule, edits, weeks, site.store.edits(monday + timedelta(days=7))),
+    )
+    reviewed = review(site.store, week, schedule, actuals, edits, changes, site.today())
+    if reviewed is not None:
+        seen(site.store, monday, site.today())
     response = site.templates.TemplateResponse(
         request,
         "week.html",
@@ -182,14 +194,9 @@ def render_week(
                 weather.day_forecast(settings, forecast, d, windows[i]) if d >= site.today() else None
                 for i, d in enumerate(dates)
             ],
-            "changes": adaptation.rows(
-                week,
-                schedule,
-                edits,
-                weather.reason_icon,
-                settings.strength_fixed,
-                adaptation.postponed_later(week, schedule, edits, weeks, site.store.edits(monday + timedelta(days=7))),
-            ),
+            "changes": changes,
+            # A finished week's review (docs/design/screens/week-review.html).
+            "review": reviewed,
             # The week's target after the hours rules' changes, for the header.
             "target_hours": None if week.paused else adjusted_week(week, edits).hours,
             "show_planner_details": settings.show_planner_details,
