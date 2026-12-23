@@ -12,6 +12,7 @@ from .. import (
     breaks,
     calendar_view,
     commute_view,
+    conditions,
     decisions_view,
     form_refill,
     links,
@@ -167,7 +168,7 @@ def render_week(
         week,
         schedule,
         edits,
-        weather.reason_icon,
+        conditions.reason_icon,
         settings.strength_fixed,
         adaptation.postponed_later(week, schedule, edits, weeks, site.store.edits(monday + timedelta(days=7))),
     )
@@ -190,7 +191,7 @@ def render_week(
             # A dot under each past day and today; future days have no readiness.
             "readiness": readiness.stored(site.store, monday, min(monday + timedelta(days=6), site.today())),
             "forecasts": [
-                weather.day_forecast(settings, forecast, d, windows[i]) if d >= site.today() else None
+                conditions.day_forecast(settings, forecast, d, windows[i]) if d >= site.today() else None
                 for i, d in enumerate(dates)
             ],
             "changes": changes,

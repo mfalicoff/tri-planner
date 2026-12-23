@@ -17,10 +17,11 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from . import race_plan
+from .conditions import MAX_AGE
 from .jobs import Job
 from .races import race_type
 from .settings import RaceCourse, Settings
-from .weather import FORECAST_URL, MAX_AGE, ForecastError
+from .weather import FORECAST_URL, ForecastError
 
 STATE_KEY = "race_forecast"
 # Further ahead a forecast says little more than what is typical (docs/training-science.md, "Course and weather").
@@ -54,7 +55,7 @@ class RaceForecast:
         return f"{self.first_hour}:00–{self.last_hour}:00"
 
     def hot(self, settings: Settings) -> bool:
-        """Whether an hour of it feels as hot as the heat limit in Settings (`weather.hot`)."""
+        """Whether an hour of it feels as hot as the heat limit in Settings (`conditions.hot`)."""
         felt = self.temperature_c if self.feels_c is None else self.feels_c
         return felt >= settings.weather.heat_feels_c
 

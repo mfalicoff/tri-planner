@@ -15,6 +15,8 @@ from datetime import date, datetime, timedelta, tzinfo
 from . import (
     breaks,
     commute_view,
+    conditions,
+    forecast_replan,
     garmin,
     health_import,
     intervals,
@@ -34,6 +36,7 @@ from . import (
     weather,
     workout_stats,
 )
+from .conditions import Forecast, SessionForecast, session_forecast
 from .feel import NO_FEEL, NOTE_LENGTH, feels, session_feel
 from .intervals import Interval, Reason, SetResult, Verdict
 from .load import placement_tss
@@ -73,7 +76,6 @@ from .settings import (
     window_at,
 )
 from .store import Activity, Feel, Store
-from .weather import Forecast, SessionForecast, session_forecast
 from .workouts import (
     RED_DAY_STRENGTH,
     Described,
@@ -1359,7 +1361,8 @@ def _indoors(settings: Settings, p: Placement) -> str:
 def _weather_promise(store: Store, settings: Settings, monday: date, p: Placement) -> str:
     """What the evening re-plan does with an outdoor session if its forecast crosses a limit, as the Forecast card
     says it: what `service.weather_replan` does for it."""
-    check = f"checks again each evening at {format_clock(weather.REPLAN_AT)} in the last {weather.SURE_DAYS} days"
+    at = format_clock(forecast_replan.REPLAN_AT)
+    check = f"checks again each evening at {at} in the last {conditions.SURE_DAYS} days"
     if p.in_open_water:
         return (
             "The app takes it out of open water, to the pool when that is open, if the forecast has a thunderstorm or "
@@ -1571,8 +1574,8 @@ def session_view(
         "needs_source": no_sources(store),
         "efforts": EFFORT_WORDS,
         "why": _why(settings, schedule, p),
-        "replan_at": format_clock(weather.REPLAN_AT),
-        "sure_days": weather.SURE_DAYS,
+        "replan_at": format_clock(forecast_replan.REPLAN_AT),
+        "sure_days": conditions.SURE_DAYS,
         "planned_tss": planned_tss,
         "day_targets": day_targets,
         "commute": commute_details(settings, schedule, p, c, today, forecast) if p.legs else None,

@@ -14,7 +14,7 @@ from forecasts import HEAVY_SNOW, forecast_json
 from icsfile import event, ics
 from signin import sign_in
 
-from tri_planner import calendar_sync, garmin, notifications, weather
+from tri_planner import calendar_sync, forecast_replan, garmin, notifications, weather
 from tri_planner.app import create_app
 from tri_planner.calendars import CalendarSource
 from tri_planner.jobs import Job
@@ -270,7 +270,7 @@ def test_the_evening_re_plan_tells_what_the_forecast_moved(store, phone):
     bad = {MONDAY + timedelta(days=d): HEAVY_SNOW for d in (5, 6)}
     weather.refresh(store, lambda lat, lon: forecast_json(MONDAY, bad=bad), now=evening)
     before = {p.session.id: notifications._place(MONDAY, p) for p in store.schedule(MONDAY).placements}
-    weather.replan_job(store, lambda: thursday, lambda: evening).run()
+    forecast_replan.replan_job(store, lambda: thursday, lambda: evening).run()
     after = {p.session.id: notifications._place(MONDAY, p) for p in store.schedule(MONDAY).placements}
     moved = {k for k in {*before, *after} if before.get(k) != after.get(k)}
     if not moved:

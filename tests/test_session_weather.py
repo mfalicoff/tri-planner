@@ -12,7 +12,7 @@ from signin import sign_in
 from test_garmin import FakeGarmin, box, store_with_key
 from test_garmin import activity as garmin_row
 
-from tri_planner import garmin, personal_data, session_weather, weather
+from tri_planner import conditions, garmin, personal_data, session_weather, weather
 from tri_planner.app import create_app
 from tri_planner.plan import week_for
 from tri_planner.planner import Away
@@ -55,11 +55,11 @@ def fetch(store: Store, now: datetime, bad: dict | None = None, start: date | No
     weather.refresh(store, lambda lat, lon: forecast_json(start or now.date(), bad=bad), now)
 
 
-def kept(store: Store, activity: Activity) -> list[weather.Hour]:
+def kept(store: Store, activity: Activity) -> list[conditions.Hour]:
     return hours_of(store, activity)
 
 
-def after(store: Store, activity: Activity, now: datetime | None = None) -> list[weather.Hour]:
+def after(store: Store, activity: Activity, now: datetime | None = None) -> list[conditions.Hour]:
     store.save_activity(activity)
     keep(store, now or at(TUESDAY, 12))
     return kept(store, activity)
@@ -247,7 +247,7 @@ def test_hours_the_forecast_lacks_or_is_too_old_for_keep_none(store):
 def test_recent_hours_are_kept_a_week(store):
     for day in range(12):
         fetch(store, at(TUESDAY + timedelta(days=day), 6))
-    hours = session_weather.recent(store).hours
+    hours = weather.recent(store).hours
     last = at(TUESDAY + timedelta(days=11), 6)
     assert hours[0].at == last - timedelta(days=7) and hours[-1].at == last + timedelta(hours=23)
 

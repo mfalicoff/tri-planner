@@ -18,6 +18,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
 from . import adaptation, breaks
+from .conditions import describe_move, hour_weather, penalties, reasons, span_weather
 from .decisions import Decision, from_dict, skip_words
 from .macrofactor import leg_sets_done, without_duplicates
 from .matching import (
@@ -67,7 +68,7 @@ from .settings import (
 )
 from .store import KEEPS_CLEANED, Activity, Store, _schedule_from_json, _schedule_to_json
 from .tune_ups import light_days
-from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
+from .weather import current_forecast
 from .workouts import brick_run
 
 log = logging.getLogger(__name__)
@@ -483,7 +484,7 @@ def water_shut(p: Placement, shut: dict) -> bool:
 
 
 def _bad_weather(weather: dict, p: Placement):
-    """The forecast of the first of a placement's outdoor hours over a limit (`weather.SpanWeather`), or None."""
+    """The forecast of the first of a placement's outdoor hours over a limit (`conditions.SpanWeather`), or None."""
     for start, end in p.outdoor_spans:
         found = span_weather(weather, p.day, start, end)
         if found is not None and found.penalty > 0:
@@ -492,7 +493,7 @@ def _bad_weather(weather: dict, p: Placement):
 
 
 def weather_replan(store: Store, week: Week, today: date, first_day: int, last_day: int, now: datetime | None) -> bool:
-    """The evening re-plan of one week (`weather.evening_replan`): only what the forecast forces changes.
+    """The evening re-plan of one week (`forecast_replan.evening_replan`): only what the forecast forces changes.
 
     The sessions from ``first_day`` to ``last_day`` that are outdoors in hours over a weather limit move; nothing
     else does. Each first stays on its day (indoors, or at a better time); only one its day can't take moves to

@@ -17,6 +17,7 @@ from test_macrofactor import workbook
 
 from tri_planner import (
     aerobic_page,
+    forecast_replan,
     garmin,
     garmin_connect,
     health_import,
@@ -170,7 +171,7 @@ def fill(c: TestClient) -> dict:
     for job in (
         garmin.JOB,
         weather.FORECAST_JOB,
-        weather.REPLAN_JOB,
+        forecast_replan.REPLAN_JOB,
         send_workouts.JOB,
         workout_stats.READ_LAPS_JOB,
         aerobic_page.READ_JOB,

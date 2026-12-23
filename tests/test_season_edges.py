@@ -11,7 +11,7 @@ from rules import assert_hard_rules, assert_phase_rules, assert_retry_rules, ass
 from signin import sign_in
 from test_app import _settings_form
 
-from tri_planner import adaptation, plan, weather
+from tri_planner import adaptation, conditions, plan
 from tri_planner.adaptation import Signals, carried_tests, evaluate, postponed_later
 from tri_planner.app import create_app
 from tri_planner.matching import match_week
@@ -172,7 +172,7 @@ def test_a_test_on_a_red_day_is_postponed_to_a_later_day_not_made_easy():
     moved = next(p for p in second.placements if p.session.id == test.session.id)
     assert moved.session.test and moved.session.hard
     assert moved.day > test.day + 1, "not on the red day, nor the day after it"
-    row = next(r for r in adaptation.rows(week, second, edits, weather.reason_icon) if "postponed" in r.what)
+    row = next(r for r in adaptation.rows(week, second, edits, conditions.reason_icon) if "postponed" in r.what)
     assert row.what.startswith(f"{today:%A}: ") and f"postponed to {weekday(week, moved.day)}" in row.what
     assert row.why == "Readiness is red." and row.undo == f"readiness-{test.session.id}-{test.day}"
 
@@ -211,10 +211,10 @@ def test_a_test_no_later_day_fits_goes_into_next_week():
     later = postponed_later(week, second, edits, weeks, next_edits)
     assert later == {last.session.id: "to next week"}
     row = next(
-        r for r in adaptation.rows(week, second, edits, weather.reason_icon, later=later) if "postponed" in r.what
+        r for r in adaptation.rows(week, second, edits, conditions.reason_icon, later=later) if "postponed" in r.what
     )
     assert row.what.endswith("postponed to next week") and row.undo is None
-    next_rows = adaptation.rows(following, solved, next_edits, weather.reason_icon)
+    next_rows = adaptation.rows(following, solved, next_edits, conditions.reason_icon)
     assert any("postponed from last week" in r.what for r in next_rows)
     # Undo gives the week its own hard session back.
     next_edits.changes[-1].undone = True

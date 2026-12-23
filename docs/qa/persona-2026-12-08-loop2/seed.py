@@ -31,6 +31,8 @@ import sys
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from tri_planner import forecast_replan
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 
@@ -218,7 +220,7 @@ def forecast() -> None:
             cold[(day, int(parts[2])) if len(parts) > 2 else day] = kinds[parts[1]]
     data = forecast_json(date.today(), tz="America/Toronto", bad=cold)
     weather.refresh(s, lambda lat, lon: data)
-    print("re-planned:", weather.evening_replan(s, date.today()))
+    print("re-planned:", forecast_replan.evening_replan(s, date.today()))
 
 
 def macrofactor(path: str) -> None:

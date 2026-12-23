@@ -8,9 +8,10 @@ from forecasts import forecast_json
 from rules import assert_hard_rules
 from signin import sign_in
 
+from tri_planner import conditions, forecast_replan, weather
 from tri_planner import nutrition as n
-from tri_planner import weather
 from tri_planner.app import create_app
+from tri_planner.conditions import Condition, Forecast, Hour, hour_condition, hour_weather
 from tri_planner.plan import season, sessions_for, week_for
 from tri_planner.planner import plan_week
 from tri_planner.scheduler import TEST_WEATHER, FixedKind, ScheduleRequest, _options
@@ -18,7 +19,7 @@ from tri_planner.service import solve_week
 from tri_planner.sessions import Intensity, Sport
 from tri_planner.settings import Location, Settings, TemperatureUnit, TimeRange
 from tri_planner.store import Store
-from tri_planner.weather import Condition, Forecast, Hour, hour_condition, hour_weather, parse_open_meteo
+from tri_planner.weather import parse_open_meteo
 
 MAY = date(2027, 5, 10)  # a Monday
 FETCHED = datetime(2027, 5, 10, 4, tzinfo=UTC)
@@ -52,7 +53,7 @@ def test_heat_is_a_limit_by_the_feels_like_temperature():
     assert hour_condition(settings, hour(32.0)) is Condition.HEAT
     assert hour_condition(settings, hour(31.9, 33.0)) is None  # the air is hot, but it feels under the limit
     assert hour_condition(settings, hour(None, 33.0)) is Condition.HEAT  # no "feels like": the air's
-    assert weather.condition_penalty(settings, Condition.HEAT) == 5
+    assert conditions.condition_penalty(settings, Condition.HEAT) == 5
     settings.weather.heat_feels_c = 40.0
     settings.weather.heat_penalty = 7
     assert hour_condition(settings, hour(39.0)) is None
@@ -63,14 +64,14 @@ def test_heat_is_a_limit_by_the_feels_like_temperature():
 def test_a_hot_session_says_so_with_its_hottest_hour():
     settings = located(temperature_unit=TemperatureUnit.FAHRENHEIT)
     f = forecast({(MAY, 14): HOT, (MAY, 15): HOT | {"apparent_temperature": 46.0}})
-    s = weather.session_forecast(settings, f, MAY, TimeRange(start=time(13), end=time(16)), MAY)
+    s = conditions.session_forecast(settings, f, MAY, TimeRange(start=time(13), end=time(16)), MAY)
     assert s.hot and s.condition == "Heat"
     assert s.warning == "Heat forecast 14:00–16:00, 106 °F"  # the hottest hour, not the coolest
     assert ("Temperature", "106 °F, feels like 115 °F") in s.rows
     assert s.icon == "sun"
-    cool = weather.session_forecast(settings, f, MAY, TimeRange(start=time(6), end=time(8)), MAY)
+    cool = conditions.session_forecast(settings, f, MAY, TimeRange(start=time(6), end=time(8)), MAY)
     assert not cool.hot and cool.condition is None
-    day = weather.day_forecast(settings, f, MAY)
+    day = conditions.day_forecast(settings, f, MAY)
     assert day.bad and day.text == "106° heat" and day.phone == "Heat"
 
 
@@ -79,10 +80,10 @@ def test_outdoor_sessions_go_to_the_cool_hours_or_indoors():
     week = week_for(settings, MAY)
     first = plan_week(settings, week)
     w = hour_weather(settings, forecast(hot_afternoons()), MAY, MAY)
-    hot_before = [p for p in first.placements if not p.indoor and weather.span_weather(w, p.day, *_span(p))]
+    hot_before = [p for p in first.placements if not p.indoor and conditions.span_weather(w, p.day, *_span(p))]
     assert hot_before, "the week needs outdoor sessions in the heat to start with"
     second = plan_week(
-        settings, week, last_solve=first, weather=weather.penalties(w), weather_reasons=weather.reasons(w)
+        settings, week, last_solve=first, weather=conditions.penalties(w), weather_reasons=conditions.reasons(w)
     )
     assert_hard_rules(settings, second)
     outdoors_hot = [p for p in second.placements if not p.indoor and p.weather_penalty > 0]
@@ -100,7 +101,7 @@ def test_a_threshold_test_weighs_the_weather_double():
     settings = located()
     week = next(w for w in season(settings) if any(s.test and s.sport is Sport.RUN for s in sessions_for(settings, w)))
     w = hour_weather(settings, forecast(hot_afternoons(week.start), week.start), week.start, week.start)
-    req = ScheduleRequest(week_start=week.start, sessions=sessions_for(settings, week), weather=weather.penalties(w))
+    req = ScheduleRequest(week_start=week.start, sessions=sessions_for(settings, week), weather=conditions.penalties(w))
     options = _options(settings, req)
     test = [o for o in options if o.session.test and not o.indoor and o.weather and not o.legs]
     outdoors = [o for o in options if not o.indoor and o.weather and not o.legs]
@@ -127,7 +128,7 @@ def test_the_evening_replan_moves_sessions_out_of_the_heat(tmp_path):
         for h in range(_span(p)[0] // 60, (_span(p)[1] - 1) // 60 + 1)
     }
     weather.refresh(store, lambda lat, lon: forecast_json(MAY, bad=hot), FETCHED)
-    assert weather.evening_replan(store, MAY, NOW) == [MAY]
+    assert forecast_replan.evening_replan(store, MAY, NOW) == [MAY]
     after = store.schedule(MAY)
     assert_hard_rules(settings, after)
     moved = {p.session.id: p for p in after.placements}

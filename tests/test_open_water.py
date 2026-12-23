@@ -11,7 +11,7 @@ from rules import assert_hard_rules, assert_open_water_rules, assert_travel_rule
 from signin import sign_in
 from test_settings_rejected import page_form
 
-from tri_planner import adaptation, load, notifications, open_water, weather
+from tri_planner import adaptation, conditions, forecast_replan, load, notifications, open_water, weather
 from tri_planner import draft as drafts
 from tri_planner.app import create_app
 from tri_planner.draft import movables, targets
@@ -244,7 +244,7 @@ def test_the_evening_replan_takes_it_to_the_pool_and_says_so(tmp_path):
     (was,) = wet(first)
     today, now = evening_before(week, was.day)
     storm_on(store, settings, week, was.day, now)
-    assert weather.evening_replan(store, today, now) == [week.start]
+    assert forecast_replan.evening_replan(store, today, now) == [week.start]
     after = store.schedule(week.start)
     p = next(p for p in after.placements if p.session.id == was.session.id)
     assert p.indoor and p.session.name == "Endurance swim" and p.day == was.day
@@ -255,7 +255,9 @@ def test_the_evening_replan_takes_it_to_the_pool_and_says_so(tmp_path):
     rest = {q.session.id: (q.day, q.start) for q in first.placements if q.day != was.day}
     assert {q.session.id: (q.day, q.start) for q in after.placements if q.session.id in rest} == rest
     # The row has no Undo: the water stays shut.
-    (row,) = [r for r in adaptation.rows(week, after, store.edits(week.start), weather.reason_icon) if "pool" in r.what]
+    (row,) = [
+        r for r in adaptation.rows(week, after, store.edits(week.start), conditions.reason_icon) if "pool" in r.what
+    ]
     assert row.undo is None
     with pytest.raises(ValueError, match="no such change"):
         undo(store, week, f"weather-{p.session.id}", today, now)
@@ -270,7 +272,7 @@ def test_the_notification_says_it_went_to_the_pool_and_offers_no_undo(tmp_path):
     today, now = evening_before(week, was.day)
     before = notifications._weeks(store, today)[week.start]
     storm_on(store, settings, week, was.day, now)
-    weather.evening_replan(store, today, now)
+    forecast_replan.evening_replan(store, today, now)
     after = notifications._weeks(store, today)[week.start]
     changes = {sid: rest for sid, *rest in notifications._changes(before, after, "weather")}
     old, new, why, undo_offered = changes[was.session.id]
@@ -291,7 +293,7 @@ def test_with_the_pool_closed_it_follows_the_rules_of_a_rained_off_session(tmp_p
     (was,) = wet(first)
     today, now = evening_before(week, was.day)
     storm_on(store, settings, week, was.day, now)
-    weather.evening_replan(store, today, now)
+    forecast_replan.evening_replan(store, today, now)
     after = store.schedule(week.start)
     shut = open_water.shut_hours(settings, weather.current_forecast(store, settings, now), week.start, today)
     assert_open_water_rules(settings, week, after, shut)
@@ -314,7 +316,7 @@ def test_one_the_athlete_kept_leaves_the_water_too(tmp_path):
     assert (still.day, still.start) == (was.day, was.start)
     today, now = evening_before(week, was.day)
     storm_on(store, settings, week, was.day, now)
-    weather.evening_replan(store, today, now)
+    forecast_replan.evening_replan(store, today, now)
     after = store.schedule(week.start)
     p = next(p for p in after.placements if p.session.id == was.session.id)
     assert not (p.in_open_water and p.day == was.day)
@@ -357,7 +359,7 @@ def test_other_weather_rows_keep_their_undo():
     ride = replace(ride, weather_change="Tuesday: Endurance ride moved indoors", weather_reason="Snow forecast 7:00")
     schedule = Schedule(date(2027, 7, 5), [ride], [], [], [], 0, True)
     week = week_for(athlete(), schedule.week_start)
-    (row,) = adaptation.rows(week, schedule, WeekEdits(), weather.reason_icon)
+    (row,) = adaptation.rows(week, schedule, WeekEdits(), conditions.reason_icon)
     assert row.undo == "weather-bike-1"
 
 

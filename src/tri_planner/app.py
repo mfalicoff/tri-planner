@@ -16,6 +16,7 @@ from . import (
     calendar_feed,
     calendar_fetch,
     calendar_sync,
+    forecast_replan,
     garmin,
     health,
     health_import,
@@ -28,6 +29,7 @@ from . import (
     race_forecast,
     route,
     send_workouts,
+    session_weather,
     weather,
     workout_stats,
 )
@@ -128,10 +130,13 @@ def create_app(
         jobs = [
             garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today, now_utc),
             race_forecast.with_race_day(
-                weather.forecast_job(store, forecast_fetch, now_utc), store, race_forecast_fetch, today
+                weather.forecast_job(store, forecast_fetch, now_utc, then=session_weather.keep_after),
+                store,
+                race_forecast_fetch,
+                today,
             ),
             calendar_sync.job(store, secret_box, today, now_utc, read_calendar),
-            weather.replan_job(store, today, now_utc),
+            forecast_replan.replan_job(store, today, now_utc),
             send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
             load.read_fits_job(store),
             workout_stats.read_laps_job(store),

@@ -8,8 +8,9 @@ from forecasts import FREEZING_RAIN, RAIN, forecast_json
 from rules import assert_hard_rules, assert_weather_replan_rules
 from signin import sign_in
 
-from tri_planner import nutrition, weather
+from tri_planner import conditions, forecast_replan, nutrition, weather
 from tri_planner.app import create_app
+from tri_planner.conditions import describe_move
 from tri_planner.matching import Result
 from tri_planner.plan import season, sessions_for, week_for
 from tri_planner.planner import Keep, plan_week
@@ -19,7 +20,6 @@ from tri_planner.sessions import Sport
 from tri_planner.settings import Facility, FacilityHours, Location, Settings, TimeRange
 from tri_planner.store import Store
 from tri_planner.today import card
-from tri_planner.weather import describe_move
 from tri_planner.workouts import brick_run
 
 PLACE = Location(name="Testville", latitude=40.0, longitude=20.0)
@@ -44,7 +44,7 @@ def rehearsal_week(settings: Settings):
     return next(w for w in season(settings) if any(s.rehearsal for s in sessions_for(settings, w)))
 
 
-def forecast(start: date, bad: dict, fetched: datetime | None = None) -> weather.Forecast:
+def forecast(start: date, bad: dict, fetched: datetime | None = None) -> conditions.Forecast:
     fetched = fetched or datetime.combine(start, time(0), tzinfo=UTC)
     return weather.parse_open_meteo(forecast_json(start, bad=bad), fetched, 40.0, 20.0)
 
@@ -92,9 +92,9 @@ def test_heat_on_the_ride_takes_it_indoors_and_the_row_says_the_run_stays_out():
     run_from = start + was.minutes - brick_run(was.minutes)
     # Hot over the ride, cool again by the run off the bike.
     bad = hot(week.start, start // 60, run_from // 60, days=range(was.day, was.day + 1))
-    w = weather.hour_weather(settings, forecast(week.start, bad), week.start, week.start)
+    w = conditions.hour_weather(settings, forecast(week.start, bad), week.start, week.start)
     second = plan_week(
-        settings, week, last_solve=first, weather=weather.penalties(w), weather_reasons=weather.reasons(w)
+        settings, week, last_solve=first, weather=conditions.penalties(w), weather_reasons=conditions.reasons(w)
     )
     assert_hard_rules(settings, second)
     now = brick_of(second)
@@ -110,9 +110,9 @@ def test_heat_all_day_names_the_brick_run_outdoors_in_tradeoffs():
     settings = trainer_only()
     week = rehearsal_week(settings)
     first = plan_week(settings, week)
-    w = weather.hour_weather(settings, forecast(week.start, hot(week.start, 0, 24)), week.start, week.start)
+    w = conditions.hour_weather(settings, forecast(week.start, hot(week.start, 0, 24)), week.start, week.start)
     second = plan_week(
-        settings, week, last_solve=first, weather=weather.penalties(w), weather_reasons=weather.reasons(w)
+        settings, week, last_solve=first, weather=conditions.penalties(w), weather_reasons=conditions.reasons(w)
     )
     assert_hard_rules(settings, second)
     p = brick_of(second)
@@ -186,7 +186,7 @@ def test_a_session_that_only_moved_earlier_in_the_rain_says_so_and_why():
     was = Placement(s, 6, "Morning", time(8, 15), s.minutes, False, False)
     now = Placement(s, 6, "Morning", time(7), s.minutes, False, False, weather_penalty=3)
     rain = {MONDAY + timedelta(days=6): RAIN}
-    w = weather.hour_weather(settings, forecast(MONDAY, rain), MONDAY, THURSDAY)
+    w = conditions.hour_weather(settings, forecast(MONDAY, rain), MONDAY, THURSDAY)
     last = Schedule(MONDAY, [was], [], [], [], 0, True)
     said = _said(week, now, last, w)
     assert said.weather_change == f"Sunday: {s.name} moved to 7:00"
@@ -221,11 +221,11 @@ def test_a_ride_the_athlete_placed_goes_indoors_at_its_time_and_undo_keeps_it_ou
     # One week of the equally good ones: in some, every weekend ride is indoors and there is none to place outdoors.
     one_worker(0)
     store, settings, week, first, was = placed_setup(tmp_path, Sport.BIKE)
-    hours = weather.hour_weather(settings, weather.current_forecast(store, settings, EVENING), MONDAY, THURSDAY)
+    hours = conditions.hour_weather(settings, weather.current_forecast(store, settings, EVENING), MONDAY, THURSDAY)
     forced = forced_by_weather(first, hours, 3, 6, set())
     assert was.session.id in forced
 
-    assert weather.evening_replan(store, THURSDAY, EVENING) == [MONDAY]
+    assert forecast_replan.evening_replan(store, THURSDAY, EVENING) == [MONDAY]
     after = store.schedule(MONDAY)
     assert_hard_rules(settings, after)
     assert_weather_replan_rules(after, first, forced, recover_days(store, week, THURSDAY))
@@ -246,7 +246,7 @@ def test_a_ride_the_athlete_placed_goes_indoors_at_its_time_and_undo_keeps_it_ou
     assert (p.day, p.start, p.indoor) == (was.day, was.start, False)
     assert store.edits(MONDAY).kept(was.session.id).weather_ok
     # Put back: the next evening leaves it, and Trade-offs says it's outdoors where the athlete put it.
-    weather.evening_replan(store, THURSDAY, EVENING)
+    forecast_replan.evening_replan(store, THURSDAY, EVENING)
     p = next(p for p in store.schedule(MONDAY).placements if p.session.id == was.session.id)
     assert (p.start, p.indoor) == (was.start, False)
     short = ("Sat", "Sun")[was.day - 5]
@@ -257,7 +257,7 @@ def test_a_ride_the_athlete_placed_goes_indoors_at_its_time_and_undo_keeps_it_ou
 
 def test_a_run_the_athlete_placed_with_nowhere_indoors_stays_and_says_so(tmp_path):
     store, settings, week, first, was = placed_setup(tmp_path, Sport.RUN, home_treadmill=False, facilities={})
-    weather.evening_replan(store, THURSDAY, EVENING)
+    forecast_replan.evening_replan(store, THURSDAY, EVENING)
     after = store.schedule(MONDAY)
     assert_hard_rules(settings, after)
     p = next(p for p in after.placements if p.session.id == was.session.id)

@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import breaks, calendars, decisions, open_water, tune_up_week, tune_ups
+from .conditions import describe_commute_off, describe_move
 from .easier import _eased, _least, _sports_of, _without, easy_version
 from .plan import season, sessions_for
 from .races import (
@@ -1903,8 +1904,6 @@ def _where(was: Placement, now: Placement) -> str:
 def _off_commute(week: Week, p: Placement, last: Placement, weather: dict, reasons, place: str) -> Placement:
     """The placement, saying so when bad weather on the commute legs took the session off them ("Thursday: commute
     run moved to the treadmill at 7:10"), with where it was for Undo."""
-    from .weather import describe_commute_off
-
     before = leg_penalty(weather, last.day, last.legs)
     if before <= 0 or leg_penalty(weather, p.day, p.legs) >= before:
         return p
@@ -2023,8 +2022,6 @@ def _weather_move(
     ``weather`` is the outdoor penalty per (day, hour); ``reasons(day, start, end)`` says what the forecast is
     for those hours of a day ("Freezing rain forecast 6:00–9:00."), or a dict of them by (day, hour).
     """
-    from .weather import describe_move
-
     if last is None:
         return p
     if last.legs and (last.legs != p.legs or last.day != p.day):

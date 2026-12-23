@@ -40,6 +40,8 @@ from tri_planner import (
     calendar_feed,
     calendar_sync,
     calendars,
+    conditions,
+    forecast_replan,
     garmin,
     health_import,
     macrofactor,
@@ -2060,7 +2062,7 @@ def _nutrition(today: date, store: Store) -> list[NutritionDay]:
     return out
 
 
-def _forecast(today: date, now: datetime) -> weather.Forecast:
+def _forecast(today: date, now: datetime) -> conditions.Forecast:
     """Week 13's forecast: snow on Tuesday midday, cloud, sun, freezing rain on Friday morning, snow, sun."""
     by_day = {
         1: (-4, -9, 30, 0.0, 0.2, 15, 71),
@@ -2080,9 +2082,9 @@ def _forecast(today: date, now: datetime) -> weather.Forecast:
         temp, feels, pop, rain, snow, wind, code = by_day.get(day, (-1, -5, 10, 0.0, 0.0, 12, 2))
         if day == 4 and not 6 <= local.hour < 9:
             pop, rain, code = 30, 0.0, 3
-        hours.append(weather.Hour(at, temp, feels, pop, rain, snow, wind, code))
+        hours.append(conditions.Hour(at, temp, feels, pop, rain, snow, wind, code))
     loc = settings().location
-    return weather.Forecast(now.astimezone(UTC) - timedelta(hours=1, minutes=30), loc.latitude, loc.longitude, hours)
+    return conditions.Forecast(now.astimezone(UTC) - timedelta(hours=1, minutes=30), loc.latitude, loc.longitude, hours)
 
 
 def _watch(store: Store, today: date, example: bool = False) -> None:
@@ -2451,7 +2453,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         _job(store, garmin.JOB, now.replace(minute=0))
     _watch(store, today, scenario.example)
     _job(store, weather.FORECAST_JOB, _at(today, 9 if variant == "sync-failing" else 6))
-    _job(store, weather.REPLAN_JOB, _at(today - timedelta(days=1), 18))
+    _job(store, forecast_replan.REPLAN_JOB, _at(today - timedelta(days=1), 18))
     store.set_state(weather.STATE_KEY, _forecast(today, now).to_json())
 
     if variant not in ("no-nutrition", "patterns-few"):

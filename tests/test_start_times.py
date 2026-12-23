@@ -9,7 +9,7 @@ from forecasts import forecast_json
 from icsfile import event, ics
 from rules import assert_hard_rules
 
-from tri_planner import calendar_sync, notifications, weather
+from tri_planner import calendar_sync, forecast_replan, notifications, weather
 from tri_planner.calendars import CalendarSource, Meaning, NameRule
 from tri_planner.notifications import Prefs
 from tri_planner.plan import season, week_for
@@ -238,5 +238,5 @@ def test_a_sync_the_evening_and_the_calendar_say_nothing_when_nothing_changed(tm
             calendar_sync.replan(store, MONDAY, morning)
         adapt_after_sync(store, MONDAY, morning)
         assert exact(store.schedule(MONDAY)) == first
-    weather.replan_job(store, lambda: tuesday, lambda: evening).run()
+    forecast_replan.replan_job(store, lambda: tuesday, lambda: evening).run()
     assert notifications.notices(store) == [] and exact(store.schedule(MONDAY)) == first

@@ -33,7 +33,7 @@ import requests
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
-from . import commute_view, nutrition, weather
+from . import commute_view, conditions, nutrition, weather
 from .fit_workout import file_name, fit_file
 from .jobs import AlreadyRunning, Job, JobRunner
 from .plan import race_pace, week_for
@@ -245,12 +245,12 @@ def workouts_for(
     return for_session(p.session, p.minutes, settings, race_pace(settings, day), fuel)
 
 
-def is_hot(settings: Settings, forecast: weather.Forecast | None, p: Placement, day: date, today: date) -> bool:
+def is_hot(settings: Settings, forecast: conditions.Forecast | None, p: Placement, day: date, today: date) -> bool:
     """Whether an outdoor ride or run still ahead has an hour as hot as the heat limit, as the session page says. A
     workout already sent is updated when the forecast turns hot or cools."""
     if p.indoor or p.session.sport not in (Sport.BIKE, Sport.RUN, Sport.BRICK) or day < today:
         return False
-    f = weather.session_forecast(settings, forecast, day, p.span, today)
+    f = conditions.session_forecast(settings, forecast, day, p.span, today)
     return f is not None and f.hot
 
 

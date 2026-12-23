@@ -15,15 +15,12 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
 
+from .conditions import STORM_CODES, Condition, Forecast, HourWeather, feels, span_weather
 from .races import race_type
 from .scheduler import day_light, minute_of
 from .sessions import OPEN_WATER_SWIM, Phase, Session, Sport, Week
 from .settings import Facility, Settings, in_months
-
-if TYPE_CHECKING:
-    from .weather import Forecast
 
 PHASES = (Phase.BUILD, Phase.PEAK)
 # The pool session that can go to open water: easy and steady, the closest to the race's swim.
@@ -40,8 +37,6 @@ def races_a_swim(settings: Settings) -> bool:
 def shut_hours(settings: Settings, forecast: Forecast | None, week_start: date, today: date) -> dict:
     """``{(day, hour): HourWeather}`` for the week's hours the forecast shuts open water: a thunderstorm and the hour
     after it, and the wind and cold limits in Settings. Empty without a forecast or open water."""
-    from .weather import STORM_CODES, Condition, HourWeather, feels  # weather's jobs read the store, and it the planner
-
     out: dict[tuple[int, int], HourWeather] = {}
     if forecast is None or not settings.has_open_water:
         return out
@@ -131,8 +126,6 @@ def version(s: Session, water: tuple[tuple[int, int, int], ...], variant: int) -
 
 def shut_reason(shut: dict, day: int, start: int, end: int) -> str | None:
     """ "Thunderstorms forecast 9:00–11:00." when the forecast shuts open water in those minutes of a day."""
-    from .weather import span_weather
-
     found = span_weather(shut, day, start, end)
     return found.reason if found is not None else None
 
