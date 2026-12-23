@@ -31,6 +31,7 @@ from . import (
     places,
     race_forecast,
     race_plan,
+    race_plan_saved,
     readiness,
     send_workouts,
     session_weather,
@@ -40,10 +41,14 @@ from . import (
 from .activity import LOG_SOURCE, PLANNED_EFFORT, Activity, is_multisport, is_open_water
 from .actuals import Result, Status
 from .conditions import Forecast, SessionForecast, session_forecast
+from .decisions import open_decisions
+from .decisions_view import for_days
 from .feel import NO_FEEL, NOTE_LENGTH, feels, session_feel
 from .intervals import Interval, Reason, SetResult, Verdict
 from .load import placement_tss
 from .matching import STEP_DONE, actuals_for, step_completion, week_activities
+from .nutrition import body_weight
+from .places import place, run_in_the_dark
 from .plan import is_past, race_pace, season, week_for
 from .planner import ChangeKind, Rule, first_minute, fixed_week, week_windows
 from .pool import DEFAULT_POOL, Pool
@@ -68,13 +73,13 @@ from .sessions import Intensity, Sport, Week, monday_of
 from .settings import DAY_FULL as DAY_NAMES_FULL
 from .settings import (
     DAY_NAMES,
-    FACILITY_LABELS,
     STRENGTH_MINUTES,
     Direction,
     Facility,
     Settings,
     TimeRange,
     Window,
+    duration,
     format_clock,
     window_at,
 )
@@ -82,7 +87,6 @@ from .store import Feel, Store
 from .workouts import (
     RED_DAY_STRENGTH,
     Described,
-    brick_run,
     describe,
     duration_text,
     fast_running,
@@ -109,59 +113,6 @@ SOURCE_LABELS = {
     LOG_SOURCE: "Logged by you",
 }
 LINKED = "Linked by you"
-
-
-def duration(minutes: int) -> str:
-    """As the cards show it: 40 min, 3 h, 2 h 15."""
-    if minutes < 120:
-        return f"{minutes} min"
-    h, m = divmod(minutes, 60)
-    return f"{h} h {m:02d}" if m else f"{h} h"
-
-
-def place(settings: Settings, p: Placement, monday: date | None = None) -> tuple[str, str]:
-    """Where a session happens, and its icon. With the week's ``monday``, a run outdoors in the dark says so:
-    "Outdoors, after sunset: wear lights"."""
-    sport = p.session.sport
-    if sport is Sport.SWIM:
-        return ("Open water", "swim") if p.in_open_water else ("Pool", "pool")
-    if sport is Sport.STRENGTH:
-        return ("Your room" if p.session.swapped_from else "Gym"), "indoor"
-    if not p.indoor:
-        dark = run_in_the_dark(settings, p, monday) if monday is not None else None
-        return (f"Outdoors, {dark}: wear lights" if dark else "Outdoors"), "outdoor"
-    if p.away:  # what is there on a day away from home
-        return ("Treadmill" if sport is Sport.RUN else "Indoor bike"), "indoor"
-    if (there := indoor_place(settings, p)) is not None:  # outside the home training hours, or no home equipment
-        return FACILITY_LABELS[there], "indoor"
-    if sport is Sport.RUN:
-        return ("Treadmill" if settings.home_treadmill else "Indoors"), "indoor"
-    ride = "Indoor trainer" if settings.home_trainer else "Indoors"  # a gym's bikes only when ticked: `indoor_place`
-    if p.run_outdoors:  # a brick: the ride indoors, the run off the bike outdoors
-        return f"{ride}, then run outdoors", "indoor"
-    return ride, "indoor"
-
-
-def run_in_the_dark(settings: Settings, p: Placement, monday: date) -> str | None:
-    """ "after sunset", "before sunrise" or "in the dark" when a run, or a brick's run off the bike, is outdoors in
-    the dark at home (`scheduler.day_light`); None otherwise, and on a day away, whose daylight isn't home's."""
-    if p.away or not p.minutes or p.session.sport not in (Sport.RUN, Sport.BRICK):
-        return None
-    if p.indoor and not p.run_outdoors:
-        return None
-    light = day_light(settings, monday, p.day)
-    if light is None:
-        return None
-    end = minute_of(p.start) + p.minutes
-    start = end - brick_run(p.minutes) if p.session.sport is Sport.BRICK else minute_of(p.start)
-    rise, set_ = light
-    if rise == set_:
-        return "in the dark"
-    if start < rise:
-        return "before sunrise"
-    if end > set_:
-        return "after sunset"
-    return None
 
 
 def day_label(day: date) -> str:
@@ -551,11 +502,6 @@ def no_sources(store: Store) -> bool:
     )
 
 
-def body_weight(store: Store, settings: Settings, day: date) -> float | None:
-    """The athlete's weight for fuelling: the 7-day trend, else the weight in Settings."""
-    return nutrition.current_weight(nutrition.weight_trend(health_import.daily(store)), settings, day)
-
-
 def pace_views(store: Store, settings: Settings, weeks: list[Week], today: date, now: datetime | None) -> list[dict]:
     """The thresholds the last key sessions suggest changing, or why their misses don't count (`pace_check`)."""
     out = []
@@ -621,14 +567,13 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
     week, schedule = found
     view["week"] = week
     # Your call about today's or tomorrow's sessions (docs/design/screens/decisions.html, today).
-    from .decisions_view import for_days, open_decisions
 
     view["decisions"] = for_days(open_decisions(schedule, today.weekday()), {today.weekday(), today.weekday() + 1})
     view["paces"] = pace_views(store, settings, weeks, today, now)
     weight = body_weight(store, settings, today)
     actuals = actuals_for(store, schedule, today)
     weekday = today.weekday()
-    race_start = race_plan.load(store, settings.race_date).start
+    race_start = race_plan_saved.load(store, settings.race_date).start
     slots = []
     # A session wholly on the commute has no part in a window: its legs are slots of their own.
     items: list = [p for p in schedule.placements if p.day == weekday and p.minutes]

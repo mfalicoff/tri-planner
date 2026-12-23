@@ -9,6 +9,7 @@ from signin import sign_in
 from tri_planner import conditions, garmin, readiness, weather
 from tri_planner.activity import Activity
 from tri_planner.app import create_app
+from tri_planner.places import place
 from tri_planner.plan import week_for
 from tri_planner.scheduler import times_of
 from tri_planner.service import adapt, after_settings_change, week_schedule
@@ -20,11 +21,12 @@ from tri_planner.settings import (
     Settings,
     TimeRange,
     Window,
+    duration,
     format_clock,
     parse_clock,
 )
 from tri_planner.store import HealthDay
-from tri_planner.today import duration, place, today_view
+from tri_planner.today import today_view
 from tri_planner.workouts import describe, for_session
 
 PLACE = Location(name="Testville", latitude=10.0, longitude=20.0)

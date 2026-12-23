@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from fitfile import fit_file
 from signin import sign_in
 
-from tri_planner import health_import, pace_check, personal_data, send_workouts, today
+from tri_planner import health_import, pace_answers, pace_check, personal_data, send_workouts, today
 from tri_planner.activity import Activity
 from tri_planner.app import create_app
 from tri_planner.health_import import NutritionDay
@@ -427,7 +427,7 @@ def test_using_it_changes_the_threshold_its_history_and_the_watch(plan):
     plan.store.save_job_run(JobRun(send_workouts.JOB, later, later, True, None, later, None, 0))
     assert not job.due()
     s = pace_check.suggestion(plan.store, Sport.SWIM, TODAY)
-    pace_check.use(plan.store, s, TODAY, plan.now())
+    pace_answers.use(plan.store, s, TODAY, plan.now())
     settings = plan.store.settings()
     assert settings.swim_css_s_per_100m == 114
     assert (
@@ -471,7 +471,7 @@ def test_a_declined_suggestion_comes_back_only_later_and_on_new_sessions(plan):
 
 def test_after_the_wait_one_new_miss_isnt_enough(plan):
     missed_swims(plan)
-    pace_check.keep(plan.store, Sport.SWIM, TODAY)
+    pace_answers.keep(plan.store, Sport.SWIM, TODAY)
     plan.add(date(2027, 2, 2), Sport.SWIM, 2)
     plan.day = date(2027, 2, 13)
     assert plan.review() == []

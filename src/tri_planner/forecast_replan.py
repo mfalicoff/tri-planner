@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from .conditions import REPLAN_DAYS, hour_weather, span_weather
 from .jobs import Job
+from .notices import watching
 from .open_water import shut_hours
 from .plan import is_past, week_for
 from .service import extend_break, water_shut, weather_replan
@@ -76,8 +77,6 @@ def evening_replan(store, today: date, now: datetime | None = None) -> list[date
 
 def replan_job(store, today: Callable[[], date], now: Callable[[], datetime] | None = None) -> Job:
     def run() -> None:
-        from .notices import watching
-
         moment = now() if now else datetime.now(UTC)
         with watching(store, today(), moment, "weather"):
             evening_replan(store, today(), moment)

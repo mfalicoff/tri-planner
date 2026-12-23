@@ -92,6 +92,7 @@ def _free(event) -> bool:
 def parse(data: bytes, first: date, last: date) -> CalendarFile:
     """The events from ``first`` to ``last`` (both included). Raises `CalendarFileError` when it isn't a whole
     calendar file."""
+    # Only the reading process needs them (`read`); the app never does.
     import icalendar
     import recurring_ical_events
 

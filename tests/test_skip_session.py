@@ -1,5 +1,5 @@
 """Skip this week: any session that can still move taken out of its week from its "…", with Undo under "Changes the
-app made" (`service.skip_session`). Synthetic data on the default season."""
+app made" (`draft.skip_session`). Synthetic data on the default season."""
 
 from datetime import date
 

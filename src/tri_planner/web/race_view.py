@@ -11,11 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
-from .. import nutrition, race_forecast, race_plan
+from .. import nutrition, race_forecast, race_plan, race_plan_saved
 from ..breaks import estimate_day
 from ..course import conditions
+from ..nutrition import body_weight
 from ..race_forecast import RaceForecast
-from ..race_plan import Saved
+from ..race_plan_saved import Saved
 from ..races import (
     RIDER_KG,
     LegEstimate,
@@ -31,7 +32,7 @@ from ..races import (
 from ..sessions import Intensity, Sport, Week, monday_of
 from ..settings import Settings
 from ..store import Store
-from ..today import body_weight, long_date
+from ..today import long_date
 from .break_view import race_notes
 from .goal_view import _against_goal as against_goal
 from .goal_view import _leg_pace as leg_pace
@@ -158,7 +159,7 @@ def _weather(store: Store, settings: Settings, today: date, now: datetime, forec
     link = False
     if forecast:
         source = f"Forecast, averaged over {forecast.hours}"
-        start = race_plan.load(store, settings.race_date).start
+        start = race_plan_saved.load(store, settings.race_date).start
         why = ""
         if start and start.hour != forecast.first_hour:
             why = "The next forecast, within 3 hours, follows your start time."
@@ -286,7 +287,7 @@ def _missing(settings: Settings, thresholds: list[str], weight: float | None) ->
 def page(store: Store, race: RaceType, weeks: list[Week], today: date, now: datetime) -> dict:
     """Everything the page shows, but the lists being edited."""
     planned = store.settings()
-    saved: Saved = race_plan.load(store, planned.race_date)
+    saved: Saved = race_plan_saved.load(store, planned.race_date)
     forecast = race_forecast.current(store, planned, today, now)
     settings = forecast.on(planned) if forecast else planned
     weight = body_weight(store, planned, today)

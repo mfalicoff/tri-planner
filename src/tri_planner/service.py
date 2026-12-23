@@ -20,10 +20,11 @@ from datetime import UTC, date, datetime, timedelta, tzinfo
 from . import adaptation, breaks
 from .activity import Activity, counts_as_training, is_multisport, local_day, log_activity, log_day
 from .conditions import describe_move, hour_weather, penalties, reasons, span_weather
-from .decisions import Decision, from_dict, skip_words
+from .decisions import Decision, from_dict, open_decisions
 from .macrofactor import leg_sets_done, without_duplicates
 from .matching import actuals_for, kept_logs, tri_minutes_by_week
 from .open_water import shut_hours, shut_reason
+from .pace_check import gather
 from .plan import is_past, keep_finished_weeks, recovery_weeks_after, season, week_for
 from .planner import (
     ChangeKind,
@@ -1150,8 +1151,6 @@ def adapt_after_sync(store: Store, today: date, now: datetime | None = None) -> 
     except Exception:
         log.exception("The rules that adapt the plan failed")
     try:
-        from .pace_check import gather
-
         gather(store, store.settings(), today)  # reads the new recordings now rather than on the next visit to Today
     except Exception:
         log.exception("Reading the last key sessions failed")
@@ -1370,8 +1369,6 @@ def choose(
     index: int | None = None,
 ) -> Schedule:
     """The athlete's answer to a decision (Your call), then the week re-planned around it."""
-    from .decisions_view import open_decisions
-
     schedule = store.schedule(week.start)
     # As the page offered them: the moves numbered without those to days now over.
     first_open = max(0, (today - week.start).days)
@@ -1393,30 +1390,6 @@ def accept_all(store: Store, week: Week, today: date, now: datetime | None = Non
     edits = store.edits(week.start)
     for raw in schedule.decisions:
         _answer(edits, schedule, from_dict(raw), "keep")
-    store.save_edits(week.start, edits)
-    return after_week_edit(store, week, today, now)
-
-
-def skip_session(store: Store, week: Week, session: str, today: date, now: datetime | None = None) -> Schedule:
-    """Skip a session this week: the athlete takes it out of the week, whatever the planner thought of its place
-    (Week, its "…" → Skip this week). The same answer as Your call's skip (`Choice` skip): its row under "Changes the
-    app made" has Undo. Only a session that can still move (not done or under way, on a day not over, no draft open:
-    `draft.movables`)."""
-    from .draft import current, movable_now  # draft.py reads this module
-
-    if current(store, week, today, now) is not None:
-        raise ValueError("Apply or discard the draft first.")
-    schedule, things = movable_now(store, week, today, now)
-    thing = things.get(f"s:{session}")
-    if thing is None or thing.placement is None:
-        raise ValueError("That session can't be skipped: it's done, under way or over.")
-    edits = store.edits(week.start)
-    before = edits.kept(session)
-    edits.keep = [k for k in edits.keep if k.session != session]
-    p = thing.placement
-    edits.choices.append(
-        Choice(session=session, action="skip", name=p.session.name, keep_before=before, cost=skip_words(p.session))
-    )
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today, now)
 

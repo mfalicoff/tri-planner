@@ -269,7 +269,7 @@ SHEETS = ("quick export", "workout log", "muscle groups - sets", "muscle groups 
 
 def _sheets(data: bytes) -> dict[str, list[tuple]]:
     """The rows of the sheets read here (the food log, the largest, is never read)."""
-    from openpyxl import load_workbook
+    from openpyxl import load_workbook  # only an upload needs it
 
     try:
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)

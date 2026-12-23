@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from urllib.parse import quote
 
 from .. import (
     form_refill,
@@ -119,8 +120,6 @@ def error_message(e: Exception) -> str:
 
 
 def short_error(e: Exception) -> str:
-    from urllib.parse import quote
-
     return quote(error_message(e)[:200])
 
 

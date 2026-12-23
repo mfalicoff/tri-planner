@@ -408,3 +408,16 @@ def kept_words(choice_rules: list[str]) -> str:
 
 def short_day(day: int, start: time | None) -> str:
     return f"{DAY_NAMES[day]} {format_clock(start)}" if start is not None else DAY_NAMES[day]
+
+
+def open_decisions(schedule: Schedule | None, first_open: int) -> list[Decision]:
+    """The decisions still to make: about a session on a day that isn't over, or one with no place this week, each
+    without the moves to days now over."""
+    out = []
+    for raw in schedule.decisions if schedule is not None else []:
+        d = from_dict(raw)
+        if d.dropped or (d.weekday is not None and d.weekday >= first_open):
+            # A move to a day that is over since the week was planned isn't offered.
+            d.options = [o for o in d.options if o.kind != "move" or (o.weekday or 0) >= first_open]
+            out.append(d)
+    return out

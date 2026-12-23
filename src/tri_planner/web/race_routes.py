@@ -6,7 +6,7 @@ from __future__ import annotations
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import race_plan
+from .. import race_plan, race_plan_saved
 from ..plan import season
 from ..races import race_type
 from ..service import ensure_solved
@@ -49,8 +49,8 @@ def install(app: FastAPI, site: Site) -> None:
             start = parse_clock(text) if text else None
         except ValueError as e:
             return show(request, error=str(e), typed={"start": text}, status=400)
-        saved = race_plan.load(site.store, site.store.settings().race_date)
-        race_plan.save(site.store, saved.model_copy(update={"start": start}))
+        saved = race_plan_saved.load(site.store, site.store.settings().race_date)
+        race_plan_saved.save(site.store, saved.model_copy(update={"start": start}))
         return RedirectResponse("/race", status_code=303)
 
     @app.post("/race/lists/{part}")
@@ -60,7 +60,7 @@ def install(app: FastAPI, site: Site) -> None:
             raise HTTPException(404, "The race-day plan has no such list.")
         form = await request.form()
         settings = site.store.settings()
-        saved = race_plan.load(site.store, settings.race_date)
+        saved = race_plan_saved.load(site.store, settings.race_date)
         shown = race_plan.sections(part, race_type(settings), saved)
         if form.get("suggested"):
             typed = {s.key: list(s.suggested) for s in shown}
@@ -70,7 +70,7 @@ def install(app: FastAPI, site: Site) -> None:
                 typed = {key: race_plan.items_of(value) for key, value in text.items()}
             except race_plan.ListError as e:
                 return show(request, part, str(e), text, 400)
-        race_plan.save(site.store, race_plan.with_lists(saved, shown, typed))
+        race_plan_saved.save(site.store, race_plan.with_lists(saved, shown, typed))
         return RedirectResponse(f"/race#{part}", status_code=303)
 
     @app.post("/race/ticks")
@@ -78,12 +78,12 @@ def install(app: FastAPI, site: Site) -> None:
         """What is ticked on the checklist, all of it. ``static/race.js`` posts it at each tick and stays there."""
         form = await request.form()
         settings = site.store.settings()
-        saved = race_plan.load(site.store, settings.race_date)
+        saved = race_plan_saved.load(site.store, settings.race_date)
         listed = [
             race_plan.tick_key(s.key, item) for s in race_plan.checklist(race_type(settings), saved) for item in s.items
         ]
         ticked = set(form.getlist("tick"))
-        race_plan.save(site.store, saved.model_copy(update={"ticked": [k for k in listed if k in ticked]}))
+        race_plan_saved.save(site.store, saved.model_copy(update={"ticked": [k for k in listed if k in ticked]}))
         if form.get("quiet"):
             return Response(status_code=204)
         return RedirectResponse("/race#checklist", status_code=303)

@@ -4,6 +4,7 @@ secrets and synced data (activities, daily health and what training load reads f
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 from collections.abc import Iterable, Iterator
@@ -1352,3 +1353,7 @@ def _schedule_from_json(text: str) -> Schedule:
         decisions=d.get("decisions") or [],
         raced=d.get("raced"),
     )
+
+
+def default_db_path() -> str:
+    return os.environ.get("TRI_PLANNER_DB", "data/tri-planner.db")

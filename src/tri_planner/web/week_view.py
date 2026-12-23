@@ -7,6 +7,7 @@ from datetime import time, timedelta
 from .. import (
     calendar_view,
     nutrition,
+    places,
     week_phone,
 )
 from .. import today as today_page
@@ -36,7 +37,7 @@ def week_card(settings: Settings, p: Placement) -> dict:
     """What a Week card shows of a session besides its name: its length, where it happens (with its icon), and the
     carbohydrate an hour for a long endurance session (the Fuel pill)."""
     s = p.session
-    place, icon = today_page.place(settings, p)
+    place, icon = places.place(settings, p)
     fuel = None
     if s.endurance:
         f = nutrition.session_fuelling(p.minutes, None, settings)

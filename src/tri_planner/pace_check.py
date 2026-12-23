@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from enum import StrEnum
 from statistics import mean, median
 
@@ -25,10 +25,9 @@ from .activity import Activity, is_multisport, is_open_water
 from .intervals import SetResult, Verdict
 from .matching import actuals_for
 from .plan import race_pace, season
-from .planner import Change, ChangeKind, Rule, carried_test, week_sessions
+from .planner import carried_test, week_sessions
 from .races import RaceEffort, race_type
 from .scheduler import Placement
-from .service import save_and_replan, solve_week
 from .session_weather import felt_hot, hours_of
 from .sessions import Sport, Week, monday_of
 from .settings import Settings, threshold_update
@@ -347,12 +346,6 @@ def _answers(store: Store) -> dict[str, dict]:
         return {}
 
 
-def _save_answer(store: Store, sport: Sport, **values: str) -> None:
-    answers = _answers(store)
-    answers[sport.value] = {**answers.get(sport.value, {}), **values}
-    store.set_state(ANSWERS_STATE, json.dumps(answers))
-
-
 def quiet_until(answered: date) -> date:
     return answered + timedelta(days=QUIET_DAYS)
 
@@ -406,22 +399,6 @@ def with_value(settings: Settings, s: Suggestion, today: date) -> Settings:
     return settings.model_copy(update=values | threshold_update(settings, values, today))
 
 
-def use(store: Store, s: Suggestion, today: date, now: datetime | None = None, later=None) -> None:
-    """Use the suggested threshold from today on. Raises `service.NotApplied` when the plan can't be made with it."""
-    settings = store.settings()
-    save_and_replan(store, settings, with_value(settings, s, today), today, now, later=later)
-    _save_answer(store, s.sport, answered=today.isoformat())
-
-
-def keep(store: Store, sport: Sport, today: date) -> None:
-    _save_answer(store, sport, answered=today.isoformat())
-
-
-def seen(store: Store, sport: Sport, today: date) -> None:
-    """The athlete has read an `Explained`: it is shown again only for another session left out."""
-    _save_answer(store, sport, seen=today.isoformat())
-
-
 def test_week(store: Store, settings: Settings, weeks: Sequence[Week], sport: Sport, today: date) -> Week | None:
     """Next week, when a test of the sport can take the place of its hard session there."""
     monday = monday_of(today) + timedelta(days=7)
@@ -430,30 +407,3 @@ def test_week(store: Store, settings: Settings, weeks: Sequence[Week], sport: Sp
         return None
     sessions = carried_test(settings, week_sessions(settings, week, store.edits(monday)), sport)
     return week if any(s.test and s.sport is sport for s in sessions) else None
-
-
-def ask_for_test(store: Store, sport: Sport, today: date, now: datetime | None = None) -> bool:
-    """Put the sport's test into next week, as a change with Undo there. False when no test fits it."""
-    settings = store.settings()
-    week = test_week(store, settings, season(settings), sport, today)
-    if week is None:
-        return False
-    before = store.edits(week.start)
-    change = Change(
-        rule=Rule.PACES,
-        kind=ChangeKind.TEST,
-        reason="Your key sessions kept missing or beating their targets.",
-        sport=sport.value,
-    )
-    edits = before.model_copy(deep=True)
-    edits.changes = [*(c for c in edits.changes if c.key != change.key), change]
-    planned = store.schedule(week.start)
-    store.save_edits(week.start, edits)
-    if planned is not None:
-        schedule = solve_week(store, week, today, now=now)
-        if not any(p.session.test and p.session.sport is sport for p in schedule.placements):
-            store.save_edits(week.start, before)
-            store.save_schedule(planned)
-            return False
-    _save_answer(store, sport, answered=today.isoformat())
-    return True

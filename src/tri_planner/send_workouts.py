@@ -36,9 +36,11 @@ from fastapi.responses import RedirectResponse, Response
 from . import commute_view, conditions, nutrition, weather
 from .fit_workout import file_name, fit_file
 from .jobs import AlreadyRunning, Job, JobRunner
+from .nutrition import body_weight
 from .plan import race_pace, week_for
 from .scheduler import Placement, Schedule
 from .secret_box import SecretBox, SecretError, last4
+from .service import TARGETS_CHANGED, week_schedule
 from .sessions import Sport, Week, monday_of
 from .settings import Settings
 from .store import Store
@@ -404,9 +406,6 @@ class SendResult:
 
 def _plan(store: Store, today: date, mondays: set[date], now: datetime | None = None) -> dict[str, Planned]:
     """Every watch workout from today on in the weeks starting on ``mondays``, by key."""
-    from .service import week_schedule  # service imports the rules that import this module's neighbours
-    from .today import body_weight
-
     settings = store.settings()
     weight = body_weight(store, settings, today)
     forecast = weather.current_forecast(store, settings, now)
@@ -651,7 +650,6 @@ def send_job(
     def due() -> bool:
         if not connected(store):
             return False
-        from .service import TARGETS_CHANGED
 
         solved = store.last_solved_at()
         last = store.job_run(JOB)
@@ -850,8 +848,6 @@ def settings_view(store: Store, now: datetime) -> SettingsView:
 
 def find_placement(store: Store, monday: date, session_id: str, today: date) -> tuple[Week, Placement]:
     """A planned swim, ride or run by its week and id, or a 404."""
-    from .service import week_schedule
-
     week = week_for(store.settings(), monday)
     if week is not None:
         schedule = week_schedule(store, week, today)
@@ -863,8 +859,6 @@ def find_placement(store: Store, monday: date, session_id: str, today: date) -> 
 
 def session_workouts(store: Store, week: Week, p: Placement, today: date, now: datetime) -> list[WatchWorkout]:
     """One planned session's watch workouts, with the athlete's weight and the forecast."""
-    from .today import body_weight
-
     settings = store.settings()
     day = week.start + timedelta(days=p.day)
     hot = is_hot(settings, weather.current_forecast(store, settings, now), p, day, today)

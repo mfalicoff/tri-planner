@@ -15,6 +15,7 @@ from .. import (
     planner_details,
 )
 from .. import draft as drafts
+from ..draft import skip_session
 from ..matching import actuals_for
 from ..plan import is_past, season
 from ..planner import (
@@ -35,7 +36,6 @@ from ..service import (
     places_of,
     rearrange,
     reset_week,
-    skip_session,
     undo,
     undo_choice,
     week_schedule,
@@ -220,7 +220,7 @@ def install(app: FastAPI, site: Site) -> None:
 
     @app.post("/week/{monday}/sessions/{session_id}/skip")
     async def skip_week_session(request: Request, monday: date, session_id: str):
-        """Skip a session this week from its "…" (`service.skip_session`); Undo is its row under Changes."""
+        """Skip a session this week from its "…" (`draft.skip_session`); Undo is its row under Changes."""
         week = site.open_week_of(monday)
         try:
             skip_session(site.store, week, session_id, site.today(), site.now())

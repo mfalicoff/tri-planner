@@ -13,6 +13,7 @@ from .. import (
     calendar_view,
     commute_view,
     conditions,
+    decisions,
     decisions_view,
     form_refill,
     links,
@@ -492,7 +493,7 @@ def draft_page(site: Site, settings, week, schedule, edits, windows, actuals, pa
             "href": f"/session/{week.start.isoformat()}/{p.session.id}" if p is not None else None,
         }
         if p is not None and found is None:
-            # Not this week (`service.skip_session`): in the week, not a draft.
+            # Not this week (`draft.skip_session`): in the week, not a draft.
             out["acting"]["skip"] = f"/week/{week.start.isoformat()}/sessions/{p.session.id}/skip"
             out["acting"]["skip_words"] = skip_words(p.session)
         if p is not None and site.store.tracked_from() is not None and week.start + timedelta(days=p.day) <= now:
@@ -539,7 +540,7 @@ def reset_confirmation(site: Site, week: Week) -> list[str]:
 
 
 def decision_context(schedule, edits, first_open: int, params, finished: bool, can_reset: bool) -> dict:
-    waiting = [] if finished else decisions_view.open_decisions(schedule, first_open)
+    waiting = [] if finished else decisions.open_decisions(schedule, first_open)
     sid = params.get("decide")
     return {
         "decisions": waiting,

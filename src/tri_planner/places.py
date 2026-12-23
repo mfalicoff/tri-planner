@@ -4,9 +4,12 @@ scheduler plans with the facilities' hours and travel. Pure."""
 
 from __future__ import annotations
 
-from .scheduler import Placement, placement_place
+from datetime import date
+
+from .scheduler import Placement, day_light, indoor_place, minute_of, placement_place
 from .sessions import Sport
-from .settings import PlaceUse, SavedPlace, Settings
+from .settings import FACILITY_LABELS, PlaceUse, SavedPlace, Settings
+from .workouts import brick_run
 
 
 def use_of(settings: Settings, p: Placement) -> PlaceUse:
@@ -52,3 +55,48 @@ def named(settings: Settings, p: Placement, label: str) -> str:
         return label.replace("Outdoors", f"Outdoors, {found.name}", 1)
     _, then, rest = label.partition(", then ")  # a brick: "Indoor trainer, then run outdoors"
     return f"{found.name}{then}{rest}"
+
+
+def place(settings: Settings, p: Placement, monday: date | None = None) -> tuple[str, str]:
+    """Where a session happens, and its icon. With the week's ``monday``, a run outdoors in the dark says so:
+    "Outdoors, after sunset: wear lights"."""
+    sport = p.session.sport
+    if sport is Sport.SWIM:
+        return ("Open water", "swim") if p.in_open_water else ("Pool", "pool")
+    if sport is Sport.STRENGTH:
+        return ("Your room" if p.session.swapped_from else "Gym"), "indoor"
+    if not p.indoor:
+        dark = run_in_the_dark(settings, p, monday) if monday is not None else None
+        return (f"Outdoors, {dark}: wear lights" if dark else "Outdoors"), "outdoor"
+    if p.away:  # what is there on a day away from home
+        return ("Treadmill" if sport is Sport.RUN else "Indoor bike"), "indoor"
+    if (there := indoor_place(settings, p)) is not None:  # outside the home training hours, or no home equipment
+        return FACILITY_LABELS[there], "indoor"
+    if sport is Sport.RUN:
+        return ("Treadmill" if settings.home_treadmill else "Indoors"), "indoor"
+    ride = "Indoor trainer" if settings.home_trainer else "Indoors"  # a gym's bikes only when ticked: `indoor_place`
+    if p.run_outdoors:  # a brick: the ride indoors, the run off the bike outdoors
+        return f"{ride}, then run outdoors", "indoor"
+    return ride, "indoor"
+
+
+def run_in_the_dark(settings: Settings, p: Placement, monday: date) -> str | None:
+    """ "after sunset", "before sunrise" or "in the dark" when a run, or a brick's run off the bike, is outdoors in
+    the dark at home (`scheduler.day_light`); None otherwise, and on a day away, whose daylight isn't home's."""
+    if p.away or not p.minutes or p.session.sport not in (Sport.RUN, Sport.BRICK):
+        return None
+    if p.indoor and not p.run_outdoors:
+        return None
+    light = day_light(settings, monday, p.day)
+    if light is None:
+        return None
+    end = minute_of(p.start) + p.minutes
+    start = end - brick_run(p.minutes) if p.session.sport is Sport.BRICK else minute_of(p.start)
+    rise, set_ = light
+    if rise == set_:
+        return "in the dark"
+    if start < rise:
+        return "before sunrise"
+    if end > set_:
+        return "after sunset"
+    return None

@@ -22,6 +22,8 @@ import re
 from calendar import month_name
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
+from datetime import time
+from time import perf_counter
 
 from . import scheduler as sch
 from .races import BODY_WEIGHT
@@ -1315,8 +1317,6 @@ def build(
     solved: Solved,
 ) -> dict:
     """The planner details of a solved week, as JSON-ready data (stored with the week, `Store.save_schedule`)."""
-    from time import perf_counter
-
     began = perf_counter()
     ex = Explainer(settings, req, options, chosen)
     base = ex.base
@@ -1787,8 +1787,6 @@ def _yes(v) -> str:
 
 def _t(text: str):
     h, m = text.split(":")
-    from datetime import time
-
     return time(int(h), int(m))
 
 

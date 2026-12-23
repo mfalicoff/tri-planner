@@ -49,7 +49,7 @@ from tri_planner import (
     notifications,
     nutrition,
     race_forecast,
-    race_plan,
+    race_plan_saved,
     readiness,
     scheduler,
     send_workouts,
@@ -2253,7 +2253,7 @@ def _race_day(store: Store, s: Settings, variant: str, now: datetime) -> None:
     if variant == "race-day-empty":
         return
     ticked = ["swim:Wetsuit, if the race allows it", "bike:Helmet", "day:Photo ID and race entry"]
-    race_plan.save(store, race_plan.Saved(race=s.race_date, start=time(7, 30), ticked=ticked))
+    race_plan_saved.save(store, race_plan_saved.Saved(race=s.race_date, start=time(7, 30), ticked=ticked))
     temperature, feels, humidity = (30.0, 34.0, 65) if variant == "race-day-hot" else (21.0, 22.0, 60)
     hours = dict(zip(race_forecast.HOURLY, ([temperature] * 24, [humidity] * 24, [12.0] * 24), strict=True))
     answer = {"hourly": {**hours, race_forecast.FEELS: [feels] * 24}}

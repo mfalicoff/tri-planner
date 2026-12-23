@@ -36,7 +36,7 @@ from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from . import oidc
-from .store import Store
+from .store import Store, default_db_path
 
 log = logging.getLogger(__name__)
 
@@ -335,8 +335,6 @@ def session_key(db_path: str | Path) -> bytes:
 
 def set_password_command(argv: list[str]) -> int:
     """``tri-planner set-password [--stdin]``: set or change the password. Signs every browser out."""
-    from .app import default_db_path
-
     store = Store(default_db_path())
     auth = Auth(store, b"unused")
     if "--stdin" in argv:

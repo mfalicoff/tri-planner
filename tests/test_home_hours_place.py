@@ -4,7 +4,7 @@ every other line (synthetic data only)."""
 
 from datetime import date, time
 
-from tri_planner import today as today_page
+from tri_planner import places
 from tri_planner.plan import sessions_for
 from tri_planner.scheduler import Placement, Schedule, explain, indoor_place
 from tri_planner.sessions import Intensity, Phase, Session, Sport, Week
@@ -39,7 +39,7 @@ def test_a_ride_before_home_training_starts_is_at_the_gym():
     s = apartment()
     early = ride(time(6, 0))
     assert indoor_place(s, early) is Facility.GYM
-    assert today_page.place(s, early) == ("Gym", "indoor")
+    assert places.place(s, early) == ("Gym", "indoor")
     note = "Sweet-spot intervals on Mon is at the gym: home training hours are 7:00–21:00."
     assert note in explain(s, week(early))
 
@@ -48,14 +48,14 @@ def test_a_ride_inside_home_training_hours_is_on_the_trainer():
     s = apartment()
     later = ride(time(7, 0))
     assert indoor_place(s, later) is None
-    assert today_page.place(s, later)[0] == "Indoor trainer"
+    assert places.place(s, later)[0] == "Indoor trainer"
     assert not any("at the gym" in n for n in explain(s, week(later)))
 
 
 def test_without_home_hours_nothing_changes():
     s = Settings(home_trainer=True)
     assert indoor_place(s, ride(time(5, 30))) is None
-    assert today_page.place(s, ride(time(5, 30)))[0] == "Indoor trainer"
+    assert places.place(s, ride(time(5, 30)))[0] == "Indoor trainer"
 
 
 def test_a_run_before_home_training_starts_is_on_the_gym_treadmill():
@@ -64,7 +64,7 @@ def test_a_run_before_home_training_starts_is_on_the_gym_treadmill():
         Session("run-1", Sport.RUN, "Easy run", 30, Intensity.EASY), 0, "Morning", time(6, 0), 30, True, False
     )
     assert indoor_place(s, run) is Facility.GYM
-    assert today_page.place(s, run)[0] == "Gym"
+    assert places.place(s, run)[0] == "Gym"
 
 
 def test_the_long_runs_line_gives_the_weeks_running():
@@ -91,5 +91,5 @@ def test_without_the_gyms_bikes_a_ride_before_home_training_starts_has_no_place(
     gym."""
     s = apartment().model_copy(update={"gym_bikes": False, "gym_treadmills": False})
     early = ride(time(6, 0))
-    assert indoor_place(s, early) is None and today_page.place(s, early)[0] == "Indoor trainer"
+    assert indoor_place(s, early) is None and places.place(s, early)[0] == "Indoor trainer"
     assert not any("at the gym" in n for n in explain(s, week(early)))

@@ -59,6 +59,14 @@ def format_clock(t: time) -> str:
     return f"{t.hour}:{t.minute:02d}"
 
 
+def duration(minutes: int) -> str:
+    """As the cards show it: 40 min, 3 h, 2 h 15."""
+    if minutes < 120:
+        return f"{minutes} min"
+    h, m = divmod(minutes, 60)
+    return f"{h} h {m:02d}" if m else f"{h} h"
+
+
 def format_ranges(ranges: list[TimeRange]) -> str:
     """ "6:00–8:30, 11:30–13:30", or "Closed" for none."""
     return ", ".join(str(r) for r in ranges) or "Closed"

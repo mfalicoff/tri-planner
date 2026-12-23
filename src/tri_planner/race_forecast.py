@@ -16,7 +16,7 @@ from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from . import race_plan
+from . import race_plan_saved
 from .conditions import MAX_AGE
 from .jobs import Job
 from .races import race_type
@@ -100,7 +100,7 @@ def refresh(store, fetch: Fetch, today: date, now: datetime | None = None) -> Ra
     place = settings.course.place
     data = fetch(place.latitude, place.longitude, settings.race_date)
     minutes = race_type(settings).race_minutes(settings.goal_seconds)
-    start = race_plan.load(store, settings.race_date).start
+    start = race_plan_saved.load(store, settings.race_date).start
     first = start.hour if start else START_HOUR
     last = min(first + max(1, round(minutes / 60)), 24)
     try:

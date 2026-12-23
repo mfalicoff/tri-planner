@@ -35,7 +35,6 @@ from . import (
 from . import auth as signin
 from . import garmin_connect as garmin_connect_send
 from . import setup as first_run
-from . import today as today_page
 from .geocoding import Geocoder, open_meteo_geocode
 from .jobs import Job, JobRunner
 from .jobs import add_routes as add_job_routes
@@ -49,9 +48,10 @@ from .settings import (
     COUNTS_AS_HINT,
     DAY_FULL,
     DAY_NAMES,
+    duration,
     format_clock,
 )
-from .store import Store
+from .store import Store, default_db_path
 from .web import (
     activity_routes,
     break_routes,
@@ -157,7 +157,7 @@ def create_app(
     templates.env.globals["main_tabs"] = main_tabs
     templates.env.globals["activity_href"] = workout_stats.activity_href
     templates.env.globals["map_host"] = tiles.host if (tiles := route.tiles_from_env()) else None
-    templates.env.globals["duration"] = today_page.duration
+    templates.env.globals["duration"] = duration
     # Same windows on (the day editor): "Wed to Fri", and the banner's "Thursday's and Friday's".
     templates.env.globals["days_name"] = days_name
     templates.env.globals["possessive_days"] = [f"{d}'s" for d in DAY_FULL]
@@ -214,11 +214,8 @@ def main_tabs() -> list[tuple[str, str, str, str]]:
     return list(MAIN_TABS)
 
 
-def default_db_path() -> str:
-    return os.environ.get("TRI_PLANNER_DB", "data/tri-planner.db")
-
-
 def main() -> None:
+    # What starts the app from the command line needs these, and the app itself doesn't.
     import sys
 
     from dotenv import load_dotenv
