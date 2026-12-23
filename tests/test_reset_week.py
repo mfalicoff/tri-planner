@@ -214,7 +214,9 @@ def test_every_kind_of_edit_ahead_comes_off_and_what_is_over_stays():
              "applied", "commute_off", "commute_skipped", "commute_kept", "away", "before_away", "unswapped",
              "as_planned", "choices", "lengths", "places", "paused",
              # What the athlete's calendars have, theirs and not the week's: a reset leaves it.
-             "calendar", "calendar_hidden", "calendar_from", "calendar_stood", "calendar_notes"}  # fmt: skip
+             "calendar", "calendar_hidden", "calendar_from", "calendar_stood", "calendar_notes",
+             # What stood when the week's races on the way last changed, from the solved week: it still stood.
+             "raced"}  # fmt: skip
     assert set(WeekEdits.model_fields) == known
     assert after.reset(settings, 3, 12 * 60, {"over"}, {"over"}) == after
 

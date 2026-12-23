@@ -178,6 +178,8 @@ class FixedEvent:
     # sports. The main race is `FixedKind.RACE`.
     race: str = ""
     parts: tuple[tuple[str, int], ...] = ()
+    # The sports of a C race that no planned session was left for it to take the place of.
+    alone: tuple[str, ...] = ()
 
     @property
     def race_words(self) -> str:
@@ -245,6 +247,7 @@ class FixedEvent:
                 "start": _time(d["start"]),
                 "minutes": int(d.get("minutes", 0)),
                 "parts": tuple((sport, m) for sport, m in d.get("parts", ())),
+                "alone": tuple(d.get("alone", ())),
             },
             kind=FixedKind(kind),
             intensity=ActivityIntensity(intensity) if intensity else None,
@@ -501,6 +504,9 @@ class Schedule:
     # The trade-offs the athlete decides this week (Your call, `decisions.find`), JSON-ready: made by the re-plan
     # (`planner.plan`), which knows the athlete's earlier answers.
     decisions: list[dict] = field(default_factory=list)
+    # What was done or over when the week's races on the way last changed (`planner.Raced`), JSON-ready; None for a week
+    # they never reached.
+    raced: dict | None = None
     # The request and the options this week was solved from (`solve`), for explaining it without making the options
     # again (`planner_details.Explainer.for_schedule`). Never stored.
     solved: tuple | None = field(default=None, repr=False, compare=False)
@@ -637,6 +643,8 @@ class ScheduleRequest:
     gentle: dict[int, frozenset[str]] = field(default_factory=dict)
     # The lighter days around a B race on the way, and its own day (`tune_ups.light_days`).
     light: dict[int, tune_ups.LightDay] = field(default_factory=dict)
+    # What stood when the week's races last changed, for the week it makes (`Schedule.raced`).
+    raced: dict | None = None
 
     def the_commute(self, settings: Settings) -> Commute | None:
         if self.no_commute:
@@ -1899,6 +1907,7 @@ def solve(
         cost=solver.value(total) + hold_cost * len(held),
         optimal=status == cp_model.OPTIMAL,
         before=req.before,
+        raced=req.raced,
     )
     schedule.solved = (req, options)
     schedule.test_drops = _test_drops(req, options, schedule)
@@ -2868,7 +2877,10 @@ def race_note(f: FixedEvent) -> str:
         )
     *others, last = [name[:1].lower() + name[1:] for name in f.counts_as.split(" and ")]
     what = f"{', '.join(others)} and {last}" if others else last
-    return f"{f.label} on {day} is a C race, trained through: it takes the place of the week's {what}."
+    alone = " or ".join(SPORT_NOUNS[s] for s in f.alone)
+    return f"{f.label} on {day} is a C race, trained through: it takes the place of the week's {what}." + (
+        f" No planned session was left for its {alone}." if alone else ""
+    )
 
 
 def explain(
@@ -2897,7 +2909,7 @@ def explain(
     for s in [p.session for p in schedule.placements] + schedule.dropped:
         if s.trade_off:  # the plan folded a session too short to be worth doing into this one (`races.fit_sport`)
             notes.append(s.trade_off)
-    notes += tune_ups.week_notes(settings, schedule.week_start)
+    notes += tune_ups.week_notes(settings, schedule.week_start, (schedule.raced or {}).get("first_open", 0))
     for f in schedule.fixed:
         if f.race:
             notes.append(race_note(f))

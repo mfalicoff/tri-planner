@@ -1,6 +1,7 @@
 """Races on the way to the main one (docs/training-science.md, "Races on the way"; synthetic data only): a B race's
 lighter days, a C race trained through, the warnings, and everything that counts a race's own time."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from html import unescape
 
@@ -18,7 +19,7 @@ from tri_planner.matching import Status, match_week
 from tri_planner.plan import Intensity, Phase, Sport, monday_of, season
 from tri_planner.planner import WeekEdits, day_before, plan_week, stand_ins, week_sessions
 from tri_planner.scheduler import FixedKind
-from tri_planner.service import next_season, weeks_to_replan
+from tri_planner.service import actuals_for, next_season, solve_week, weeks_to_replan
 from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity, Settings, TrainingBreak, TuneUpRace
 from tri_planner.store import Activity, Store
 
@@ -280,6 +281,101 @@ def test_a_postponed_test_does_not_go_into_a_b_races_week():
 
 
 # Changing a race
+
+
+def midweek_week(which: str):
+    """A plain Build week, or a Build test week."""
+    if which == "plain":
+        return build_week()
+    return next(w for w in WEEKS if w.phase is Phase.BUILD and w.test)
+
+
+def do(store: Store, schedule, days) -> None:
+    """Record the week's swims, rides and runs on ``days`` as done as planned."""
+    for p in schedule.placements:
+        if p.day in days and p.session.sport in (Sport.SWIM, Sport.BIKE, Sport.RUN):
+            day = schedule.week_start + timedelta(days=p.day)
+            start = datetime.combine(day, p.start, UTC).replace(tzinfo=None)
+            done = recorded(day, p.session.sport.value, p.start.hour, p.minutes)
+            local = start.replace(tzinfo=BASE.zone()).astimezone(UTC)
+            store.save_activity(replace(done, start=local))
+
+
+def done_in(store: Store, schedule, today: date) -> dict[str, tuple]:
+    actuals = actuals_for(store, schedule, today)
+    return {p.session.id: (p.session.name, p.day, p.start) for p in schedule.placements if actuals.session(p).done}
+
+
+@pytest.mark.parametrize("change", ["added", "moved", "removed"])
+@pytest.mark.parametrize("which", ["plain", "test"])
+@pytest.mark.parametrize("priority", ["B", "C"])
+def test_a_race_changed_midweek_keeps_what_is_done(tmp_path, priority, which, change):
+    monday = midweek_week(which).start
+    saturday, sunday = monday + timedelta(days=5), monday + timedelta(days=6)
+    first = with_races() if change == "added" else with_races(race(saturday, priority))
+    moved = race(sunday, priority).model_copy(update={"id": f"race-{saturday}"})
+    then = {"added": with_races(race(saturday, priority)), "moved": with_races(moved), "removed": with_races()}[change]
+    store = Store(tmp_path / "db.sqlite")
+    store.save_settings(first)
+    before = solve_week(store, week_of(first, monday), monday)
+    do(store, before, range(3))
+    thursday = monday + timedelta(days=3)
+    was = done_in(store, before, thursday)
+    assert len(was) >= 2
+
+    store.save_settings(then)
+    week = week_of(then, monday)
+
+    def again(day: date, hour: int):
+        s = solve_week(store, week, day, now=datetime.combine(day, time(hour), UTC))
+        over = {p.session.id for p in s.placements if p.day < (day - monday).days}
+        assert_hard_rules(then, s, day_before(None, then.changeover_minutes), locked=over)
+        # The done ones are where they were, and nothing recorded turns up as unplanned.
+        assert was.items() <= done_in(store, s, day).items()
+        assert not actuals_for(store, s, day).unplanned
+        # What the pages read is the week as it was solved.
+        assert store.schedule(monday).fixed == s.fixed
+        edits = store.edits(monday)
+        solved = [*(p.session for p in s.placements), *s.dropped]
+        # (A test day can switch a strength session's muscles as it is solved.)
+        assert {(x.id, x.name) for x in week_sessions(then, week, edits) if x.endurance} == {
+            (x.id, x.name) for x in solved if x.endurance
+        }
+        assert {x.id for x in week_sessions(then, week, edits)} == {x.id for x in solved}
+        for f in s.fixed:
+            if f.race == "C" and f.counts_as:
+                assert all(x.name in f.counts_as for x, _ in stand_ins(then, week, edits, f))
+        return s
+
+    s = again(thursday, 5)
+    assert bool([f for f in s.fixed if f.race]) == (change != "removed")
+    chosen = sorted((p.session.id, p.session.name, p.minutes) for p in s.placements)
+    stands = [(f.counts_as, f.alone) for f in s.fixed if f.race]
+    # The evening re-plan, and one after another session is done: the same choice.
+    evening = again(thursday, 20)
+    do(store, evening, [3])
+    for later in (evening, again(thursday + timedelta(days=1), 5)):
+        assert sorted((p.session.id, p.session.name, p.minutes) for p in later.placements) == chosen
+        assert [(f.counts_as, f.alone) for f in later.fixed if f.race] == stands
+
+
+def test_a_c_race_with_nothing_left_to_replace_says_so(tmp_path):
+    """Added on Saturday when every planned run is over: it takes the place of none."""
+    monday = build_week().start
+    store = Store(tmp_path / "db.sqlite")
+    store.save_settings(BASE)
+    before = solve_week(store, week_of(BASE, monday), monday)
+    runs = [p for p in before.placements if p.session.sport is Sport.RUN]
+    sunday = monday + timedelta(days=6)
+    if any(p.day == 6 for p in runs):
+        pytest.skip("this week runs on Sunday")
+    settings = with_races(race(sunday, "C", TEN_K))
+    store.save_settings(settings)
+    s = solve_week(store, week_of(settings, monday), sunday, now=datetime.combine(sunday, time(5), UTC))
+    assert {p.session.id for p in runs} <= {p.session.id for p in s.placements}
+    event = next(f for f in s.fixed if f.race)
+    assert event.alone == ("run",) and not event.counts_as
+    assert any("no planned session was left" in n.lower() for n in s.tradeoffs), s.tradeoffs
 
 
 def test_only_the_weeks_a_race_reaches_are_planned_again(tmp_path):
