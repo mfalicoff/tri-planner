@@ -13,6 +13,10 @@ The evaluator (`_Evaluator`) mirrors `solver.solve`'s constraints and penalties;
 `tests/planning/test_planner_details.py` checks it against the solver itself (the final week's cost equals the
 objective, and forcing an alternative in a solve gives the same verdict and cost). The weights table reads
 `settings.Penalties` and the scheduler's constants, so a new weight shows up without a change here.
+
+`solver.solve` builds it when `Settings.show_planner_details` is on, and it is stored with the week
+(`Store.planner_details`). The Week page's week menu shows it, copies it as text or downloads it as JSON. The
+`Explainer` is also what prices the moves of `decisions.py`.
 """
 
 from __future__ import annotations

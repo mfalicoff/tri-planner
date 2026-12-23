@@ -2,7 +2,12 @@
 days before and after a B race, the sessions a C race takes the place of, and what the athlete is told (one too close to
 the main race's taper). None moves the main race's phases or its test weeks: a B race takes hours off the weeks its days
 are in only, and a C race none. The rules and their sources are in docs/training-science.md ("Races on the way").
-Pure."""
+Pure.
+
+In a week, each of these races is a hard other activity with `FixedEvent.race`, never `FixedKind.RACE`, which is the
+main race alone. `light_days` are the scheduler's `ScheduleRequest.light`; `left_out` says why one isn't planned and
+`warnings` what is wrong with its date. The week's sessions around them are `tune_up_week.py`'s.
+"""
 
 from __future__ import annotations
 

@@ -32,6 +32,9 @@ automatic matching. A link to a session no longer in the week counts for nothing
 A session the athlete logged by hand (`activity.SessionLog`) counts like a synced one: done with its minutes (partly
 done under 70%), or missed when skipped, whether or not its sport is tracked. A synced activity of the session's
 sport on the same day replaces the log (`kept_logs`).
+
+`_match_counted` is the club ride's or squad's turn; `match_laps` and `step_completion` match a done session's FIT
+laps to its workout's steps; `apply_logs` counts the logs.
 """
 
 from __future__ import annotations

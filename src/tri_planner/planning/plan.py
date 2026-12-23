@@ -6,6 +6,20 @@ Prep, Base, Build, Peak and Taper, three loading weeks then a recovery week, and
 
 Everything that depends on the race (its sports, phase and taper lengths, caps on long
 sessions, and the sessions each phase holds) comes from its race type in `races.py`.
+
+**Weekly hours.** A late start ramps up from the athlete's recent training, measured by `service.recent_volume` with
+other cardio at a weight, or from their own figure in Settings. Running ramps from their own measured running, more
+slowly than the week, whatever their hours. A first week that starts after its Monday is sized to its days
+(`Week.days`).
+
+**Phases after a race change** (`_phases`, with the finished weeks' phases): Prep never comes back once Base started,
+Build stays within the race's longest, and a fresh Base block goes in when there is room; `phase_notes` says so on the
+Season page. A season that follows a race starts with recovery weeks (`post_race_weeks`).
+
+**Strength**: the sessions a week (`strength_count`, with the Trade-offs line `strength_note`) and the muscles each
+works (`sessions.strength_muscles`), an upper/lower split when full body doesn't fit on days apart (`week_split`).
+
+**Taper**: its long sessions are never longer than the ones before it (`_taper_caps`).
 """
 
 from __future__ import annotations

@@ -1,4 +1,16 @@
-"""Builds a week's solver request from settings, the week's own edits and the week before."""
+"""Builds a week's solver request from settings, the week's own edits and the week before.
+
+- **Today** (`opens_at`): a session already started stays and nothing new starts before now, unless the athlete moved
+  it, not done, to a place still ahead (`_pin_ahead`).
+- **Days away from home**, for one week (`Away`): what is there, the place's time zone, and the other activities it
+  takes off unless kept; the clock the athlete lives on now (`zone_now`: a trip's while there); and the versions of
+  sessions for them (`away_swaps`).
+- **Versions**: each session's workout version for the week (`variant_of`), and strength's for a threshold test, upper
+  body and core or lower body and core (`strength_versions`).
+- **Other activities that count as a sport** (a club ride, a swim squad) take the place of the planned session of that
+  sport they are closest to (`count_activities`). What was done or over when a week's races or those activities last
+  changed stays as it was (`Raced`, kept in `Schedule.raced`, chosen again only when `race_key` changes).
+"""
 
 from __future__ import annotations
 

@@ -4,6 +4,9 @@ The page is rendered from what is stored, then `refill` puts back what was poste
 choices, the boxes (``<details>``) holding a change opened, and the error next to its field (or at the top of its
 section when no field is known). Nothing about the page's sections is listed here, so a field added to the page is
 refilled too.
+
+It is used for a Settings save and for the Week page's edits: a day's windows, Away from home, other activities and
+blocked time. `FieldError` names the field.
 """
 
 from __future__ import annotations

@@ -3,6 +3,22 @@
 Weeks that are over and were never planned (a start date in the past, to join a plan midway)
 stay unsolved: they show as past. Stored weeks for Mondays no longer in the plan, after the
 start or race date moved, are left alone and ignored.
+
+- **A settings save** re-plans only the weeks it can change, the next two at once and the rest in the background
+  (`after_settings_change`, `SHOWN_ONLY`), and is undone whole if a week fails to solve (`save_and_replan`).
+- **The evening re-plan** moves only what the forecast forces (`weather_replan`, `forced_by_weather`): a session the
+  athlete placed goes indoors at its day and time, and one put back with Undo stays (`Keep.weather_ok`). Its rows say
+  what happened (`conditions.describe_move`).
+- **The rules that change the plan** run after each sync (`adapt`), and their changes are undone here (`undo`).
+- **Your call**: the answers (`choose`, `accept_all`, `undo_choice`) and letting the planner rearrange a week
+  (`rearrange`).
+- **Days off ill or injured** (`start_break`, `end_break`, `undo_break`, `extend_break`; the rules are `breaks.py`'s).
+- **A race after the one that is over** starts a new season and keeps the finished one (`next_season`, `season_with`).
+- **Reset this week** (`reset_week`, over `WeekEdits.reset`): everything the athlete changed that is still ahead comes
+  off and the week is planned `afresh`, with Undo.
+- **An import that changes the leg sets done** re-plans the weeks it matters to (`replan_leg_sets`).
+- **What the Season page counts**: the hours by sport, planned and done (`planned_by_sport`, `done_by_sport_by_week`),
+  and the athlete's recent training a plan starts from (`recent_volume`).
 """
 
 from __future__ import annotations

@@ -8,6 +8,10 @@ re-plans (`store.Store.link`); unlinked, automatic matching takes over again.
 
 A session takes one activity, a brick two (its ride and its run). Links stay within the session's week: the pickers
 list only activities done in it. Pure, apart from `link`, which writes to the store.
+
+The links are in the ``activity_links`` table, until Unlink or the activity is deleted. A link replaces a log by hand
+(`matching.kept_logs`' `linked`) and counts another sport as the session's training. `activity_choices` lists a
+session's activities, its own sport first, and `session_choices` an activity's sessions, not done first.
 """
 
 from __future__ import annotations

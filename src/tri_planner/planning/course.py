@@ -5,6 +5,9 @@ against and half with the rider and the air's density at the day's temperature. 
 changes with the cost of running on each slope. Heat takes a share off what either can hold. Pure.
 
 A flat course with no weather gives exactly the flat, windless figures (`flat_speed_mps`, a run factor of 1).
+
+Everything about the course is optional (`Settings.course`). The rest of the app uses this through
+`races.leg_conditions`; the inverses, from a time back to the power or pace it takes, are for the goal.
 """
 
 from __future__ import annotations

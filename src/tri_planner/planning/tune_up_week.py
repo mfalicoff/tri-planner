@@ -1,6 +1,8 @@
 """A week's sessions with its races on the way (`tune_ups.py`): the sessions a C race takes the place of, the week
 shaped to a B race's lighter days (`fit`), and the sessions done or over when a race changes midweek, which stay as they
 were (`stand`). The rules and their sources are in docs/training-science.md ("Races on the way"). Pure.
+
+What stays as it was when a race or a counted activity changes midweek is kept with the week (`planner.Raced`).
 """
 
 from __future__ import annotations

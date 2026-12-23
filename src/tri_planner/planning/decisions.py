@@ -10,6 +10,12 @@ a `planner.Choice` week edit, applied by `service.choose`; a re-plan keeps it, a
 that week for what was accepted.
 
 Pure, apart from the one extra solve that checks whether freeing kept sessions makes room (`_freeing`).
+
+A kept session's moves are priced without its keep. A cost between two sessions also offers up to `OTHER_MOVES` of the
+other one. Skipping what tired the legs is `_leg_skips` (from `planner_details.Term.event`); Undo puts it back, and
+Planner details says "skipped by you" (`mark_skipped`). Answers are given and taken back by `service.choose`,
+`accept_all` and `undo_choice`. Let the planner rearrange this week, in the Week page's menu, frees every keep, with
+Undo (`service.rearrange`, `WeekEdits.rearrange`).
 """
 
 from __future__ import annotations

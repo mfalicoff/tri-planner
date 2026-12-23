@@ -1,6 +1,10 @@
 """Saved places (Settings → Facilities and equipment): where a session happens by name, for the pages and the calendar's
 location. The athlete's pick for the session this week, else the place that is usual for what it is. Only a label: the
-scheduler plans with the facilities' hours and travel. Pure."""
+scheduler plans with the facilities' hours and travel. Pure.
+
+The places are `Settings.saved_places` (a name, an address and what each is usual for); the pick for a session this
+week is in `WeekEdits.places` and `Session.place`. Days away from home have none.
+"""
 
 from __future__ import annotations
 

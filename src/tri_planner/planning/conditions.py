@@ -7,6 +7,9 @@ theirs, and the scheduler weighs that penalty against another start time, moving
 threshold test weighs it double).
 
 `weather.py` fetches and keeps the forecast. Pure.
+
+A long or a hard session weighs the penalty double too (`scheduler.weather_weight`). The week's forecast per day and
+what a re-plan for the weather says it did (`describe_move`) are here as well.
 """
 
 from __future__ import annotations

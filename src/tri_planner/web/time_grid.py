@@ -1,6 +1,12 @@
 """The Week page by the hour (docs/design/screens/week-time-grid.html and week-phone-time-grid.html): the hours it
 shows, the stretches no day uses, and each day's windows, sessions and other things as blocks at their time, as tall
-as they are long. Pure: it reads the solved week (or a draft) and says nothing the planner doesn't."""
+as they are long. Pure: it reads the solved week (or a draft) and says nothing the planner doesn't.
+
+Things at the same time are side by side: windows, sessions, activities, blocked time, commute legs and a draft's
+outlines. For dragging it has what each day says and the quarter hours open to a session, from `draft.py`'s targets.
+`templates/_time_grid.html` draws it (seven days on a desktop, one at a time in a phone's Calendar), and
+`static/week-drag.js` drags on it in 15-minute steps.
+"""
 
 from __future__ import annotations
 

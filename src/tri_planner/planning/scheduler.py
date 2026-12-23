@@ -13,6 +13,48 @@ Start times are on a 5-minute grid. Each way a session can happen (day, window, 
 outdoor sessions a stretch of start times with the same forecast) is one option with its own start variable,
 limited to the starts where the session fits the window and, at a pool, gym or track, the opening hours. The
 solver picks options and orders them; the start times are then packed as early as each window allows.
+
+The rules, by what they protect (names of functions and constants here unless said otherwise):
+
+- **Start times**: on the quarter hour, unless only the end of something fixed or an opening off it leaves room
+  (`GRID`, `_grid_starts`). A re-plan leaves every session as the last solve had it, start included, wherever that
+  costs the same (`ScheduleRequest.stood`, `solver._nothing_moves`: a second small solve, on purpose no cost, so
+  Planner details has none).
+- **Fresh legs**: tests and key intervals, a bike or run test before any other run, ride or strength that day
+  (`solver._fresh_legs`, `not_fresh`, `test_after`). No strength that loads a test's muscles on its day: it is
+  switched to other muscles or dropped (`solver._test_day_strength`, `loads_test`, `test_drops`). Tired legs is one
+  soft rule the athlete decides: leg strength or a leg-loading activity earlier the same day or the day before a long
+  session or a bike or run test, the leg sets an import says were done included, planned or not (`solver._tired_legs`,
+  `Penalties.tired_legs`, `LEG_SETS`).
+- **Long sessions**: in the morning and before upper-body strength (`solver._long_first`); the long run is the week's
+  longest run (`solver._long_run_longest`); nothing hard or long the day before the race rehearsal brick; why a hard
+  session shares a long day (`hard_with_long_note`).
+- **Strength**: on two days running only when it works different muscles; at home without a gym.
+- **Hard days**: no hard session or race rehearsal on a hard other activity's day unless no other day has room
+  (`hard_effort`, `Penalties.hard_on_activity_day`, `hard_on_activity_note`). A missed hard session made up
+  (`retried`) is never on the long-session day or after red readiness (`recover_days`), and nothing is added to a red
+  readiness day (`red_days`). An activity past midnight keeps the next morning (`night_after`, `NIGHT_REST`). Runs
+  have a rest day between them while running is limited (`runs_apart`).
+- **Race week**: race-pace sessions early and openers the day before (`race_week_cost`), and no training on race day
+  or after it that week (`race_closes`).
+- **Outdoors**: in daylight (`day_light`); fast running in daylight or indoors whatever the setting, and easy runs in
+  the dark when the athlete allows it (`dark_cost`, `run_in_dark`). A brick is indoors only when its run off the bike
+  is too, else that run meets the forecast (`brick_run_outdoors`, `Placement.outdoor_spans`).
+- **Places**: the home trainer and treadmill only in the home training hours (`place_ranges`, `home_hours_words`),
+  preferred there over the gym, whose bikes and treadmills count only when ticked (`indoor_places`, `AWAY_FROM_HOME`);
+  the trips to the pool, gym or track around a session there and between places (`session_place`, `travel_between`,
+  `travel_notes`). On days away from home only what is there counts (`away`, `place_ranges`), and a session's version
+  for them goes instead (`swaps`, `SWAP_COST`).
+- **Commutes**: easy runs and rides on the commute, preferred, in any month: `Leg`s at fixed times and lengths, up to
+  double the session, the rest in a window that day (`_commute_options`, `COMMUTE_OVER`).
+- **What the athlete moved**: a draft's soft pins (`pinned`, `DRAG_PIN`) and why one wasn't kept (`solver.not_kept`);
+  a kept session pays its soft costs at its kept place (`_NOT_KEPT_COSTS`).
+- **Today**: nothing new before now (`opens`). A session already started that no longer fits the week stays as it was,
+  and the rest is solved around it (`ScheduleRequest.locked`).
+- **Other activities**: one that counts as a sport is that day's session of it; one that left no day for a long
+  session (`blocked_by`) or is hard the day before the race (`race_eve_events`) is named, with how to skip it this
+  week.
+- **Dropped sessions**: why each fit no day (`drop_reasons`).
 """
 
 from __future__ import annotations

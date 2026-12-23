@@ -1,6 +1,8 @@
 """The race-day plan's own data: the start time, the transition steps and the equipment checklist the athlete edits,
 and what is ticked off (the page itself is `web/race_view.py`). What the athlete saved is in `race_plan_saved.py`. The
 lists suggested here are common practice, not a race's rules: the page says to check those.
+
+The page is ``/race``, open from race week (`opens_on`). `static/race.js` prints it and saves ticks.
 """
 
 from __future__ import annotations

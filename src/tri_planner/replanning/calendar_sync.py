@@ -5,6 +5,9 @@ A week is touched when the events the plan would hold now differ from those its 
 solver looks at changed (a new title, work outside every training window) only gets its events updated. The rest are
 solved again, moving as little as possible, and say what changed under "Changes the app made". Finished days keep the
 events they had (`WeekEdits.with_past`), so they never change.
+
+A re-plan here (`replan`) holds every place harder (`service.STEADY`), and its reason is a `Note`. When a link fails,
+the last events read are kept. `hide` and `show` go by the event's UID and original start, or the whole series.
 """
 
 from __future__ import annotations

@@ -15,6 +15,10 @@ altitude, so a hilly run scores what it cost.
 A session the athlete logged by hand is scored from its minutes and their effort out of 10 (``logged_tss``). Without
 any synced activity the athlete's past is what they logged, and the plan for what they didn't (``no_source_days``),
 and fitness and fatigue start from the training they did before the plan instead of from zero.
+
+The load of a few days reads only their activities (`actual_by_day` with a date range), and the FIT summaries in one
+query (`fit_summaries`). Days ahead are projected from the solved weeks (`seed_load` is where they start without a
+data source).
 """
 
 from __future__ import annotations

@@ -8,6 +8,9 @@ A week that has started draws an outlined bar for everything planned and, inside
 the planned strength is striped at the top of the outline. A week ahead draws its plan stacked by sport in lighter
 colours. A week not solved yet is a dashed outline at its target. A triangle marks each test week, a dashed line marks
 this week, and every column links to its week, its title naming each sport's hours.
+
+`hours_row` is a week in the chart's table view. The hours by sport are `service.planned_by_sport` and
+`service.done_by_sport_by_week`: synced, logged by hand and linked, an other activity only when linked.
 """
 
 from __future__ import annotations

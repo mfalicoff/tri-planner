@@ -1,7 +1,12 @@
 """The Week page on a phone (docs/design/screens/week-phone.html): the day strip, the hours by sport, a finished
 day's one line, a session's actions, the days a draft changes, and Move…'s days, each with what is on it and whether
 the session can go there. Pure: it reads the solved week, its actuals and draft.py's targets (`draft.targets`), and
-says nothing draft.py doesn't."""
+says nothing draft.py doesn't.
+
+`fold` is a finished day's line, `changed_days` the days a draft changes and `move_days` Move…'s days. The sheets are
+pages of their own (``?act=``, ``?move=``, ``?review=1``) that `static/week-phone.js` opens in place, keeping focus
+inside, closing with Escape and giving focus back to the "…" button.
+"""
 
 from __future__ import annotations
 

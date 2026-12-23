@@ -23,6 +23,8 @@ merges them into one row per day, so a day two sources sent is read once.
 
 Each request replaces, for every day it contains, the values of the metrics it contains: posting the same day
 again replaces that day's values, and a request with only weight leaves that day's food alone.
+
+The route itself is in `web/import_routes.py`.
 """
 
 from __future__ import annotations

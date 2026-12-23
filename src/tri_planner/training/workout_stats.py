@@ -9,6 +9,11 @@ What a recording lacks is left out rather than guessed: an activity without a FI
 The timeline is one value per second of training: pauses (the timer stopped, or a long gap between records) and what
 the watch recorded after the end are left out. Swims count the time swum, not the rests at the wall. The measures are
 described in docs/training-science.md ("Workout stats"); they inform only, and the plan never reads them.
+
+`time_in_zones` (pure, for any workout) is the time by pace or power and by heart rate. The page also has best
+efforts, the laps with their rests or a run's splits, imported strength sets, and the charts as SVG with the values at
+each point that `static/workout.js` shows under the pointer (`_readings`). `templates/_workout_stats.html` draws it,
+on a done session's details and on the activity's own page (`web/activity_routes.py`).
 """
 
 from __future__ import annotations

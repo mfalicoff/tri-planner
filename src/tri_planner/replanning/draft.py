@@ -16,6 +16,24 @@ A day whose session of the same kind (a ride or run, the long session, the hard 
 take it as a swap: that session goes where the dragged one was (`Swap`), when both fit there and the rules across
 days hold, and the draft pins both. A drop where the session already is changes nothing, and a draft ends with its
 week.
+
+**Times**: `times` has each quarter hour a session or activity can start at in a window, and why not at the others;
+one chosen is an exact pin (`DraftMove.at_time`, `scheduler.Pin.exact`).
+
+**Refusals**: a test before leg strength or a long session that stays where it is that day, while dragging and in a
+swap's other half (`order_refusal`); a window with no room for the trips between places (`_trip_refusal`).
+`why_not_on` says why the re-plan moved or dropped a session, by the rule it would break, and `knock_on` what a Move…
+place would cost. A form from a tab left open, for a draft applied or discarded since, says so (`Stale`).
+
+**Undo of Apply** (`undo_apply`) takes back only that draft's own moves. Each session goes back to the day and time it
+had when that is still free and allowed (`solver.solve`'s `hold`, for that solve only, which Undo of a reset or of
+days away uses too), never in a part of today that is over, but for a session whose time today was already over when
+the draft was applied: it goes back the same day as it stood (`AppliedDraft.over`). It refuses, naming the later
+draft, when a draft applied after it needs those moves or it would drop a session.
+
+`static/week-drag.js` is its client on the Week grid: the drag, and the drop re-planned without leaving the page.
+`skip_session` is Skip this week from a session's "…": any session that can still move, no draft open, the same answer
+as Your call's skip, with its Undo.
 """
 
 from __future__ import annotations

@@ -9,6 +9,10 @@ only: nothing in the plan reads it. Pure.
 What a week is by design (a recovery week, a short first week) is said in `week_notes`, the one place that explains why
 a week holds less than others. `watch` picks the one thing for next week, the first that applies of its list; the order
 and the figures are in docs/training-science.md ("The weekly review").
+
+A key session a club ride took the place of counts too, and so does a re-plan the athlete's calendars asked for. The
+laps it needs are read in the background (`workout_stats.kept_laps`, `read_laps_job`), and Today links to it from
+Monday to Wednesday until it is opened (`review_view.to_read`).
 """
 
 from __future__ import annotations

@@ -12,6 +12,8 @@ identity proxy in front of their services. Or the athlete signs in with their ow
 The password is stored as an Argon2 hash in the database. The key that signs session cookies is a
 secret, so it lives in a file: ``TRI_PLANNER_SESSION_KEY_FILE``, or ``session.key`` next to the
 database, created on first start.
+
+``tri-planner set-password`` sets the password from the command line. The routes and sessions of `oidc.py` are here.
 """
 
 from __future__ import annotations

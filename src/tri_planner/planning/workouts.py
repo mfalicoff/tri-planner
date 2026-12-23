@@ -9,6 +9,11 @@ structures can later be sent to a watch.
 CSS, heart rate from threshold heart rate, and perceived effort (RPE) when there is no threshold at all. The zone
 boundaries are the ones in `zones.py`; the reasoning behind the structures is in docs/training-science.md
 ("Workouts").
+
+Swims are in metres from the CSS, in whole lengths of the pool (`pool.py`). `describe` gives each swim repeat's time
+and Today's one-line `summary` of the main set. A key session's extra folded minutes are a longer warm-up and
+cool-down (`work`). `run_walk` is run-walk, `fast_running` whether a run holds any running above zone 2, `purpose`
+what a session is for, and `variants` its other versions at the same load.
 """
 
 from __future__ import annotations

@@ -5,6 +5,9 @@ either every ``every`` or daily at ``at`` in the athlete's time zone; a job with
 there is work (checked each time the runner wakes, at least once a minute). A job never runs twice at once; a failure is
 logged, recorded and retried at the job's next time. Job bodies are plain functions run in a worker thread, so
 solver work doesn't block pages.
+
+The jobs' status is JSON at ``/api/jobs``. A job doesn't run on its schedule while its source is disconnected
+(`active`).
 """
 
 from __future__ import annotations

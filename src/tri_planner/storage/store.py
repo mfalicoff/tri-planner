@@ -1,5 +1,14 @@
 """SQLite storage: settings, per-week edits, solved weeks, background job runs, the password hash, encrypted
-secrets and synced data (activities, daily health and what training load reads from FIT files)."""
+secrets and synced data (activities, daily health and what training load reads from FIT files).
+
+It also holds the sessions logged by hand (`activity.SessionLog`), finished seasons (`past_seasons`) and each
+activity's own clock (`Activity.utc_offset_min`, `Activity.local_start`), so a change of Settings' time zone moves no
+finished activity.
+
+Older databases are brought up to date once, when opened: settings, week edits and solved weeks saved with slots move
+to training windows, and of the keeps saved before #175 only the athlete's own stay (`_clean_keeps`,
+`WeekEdits.placed_by_athlete`; `service.replan_cleaned` re-plans the weeks that changed).
+"""
 
 from __future__ import annotations
 

@@ -15,6 +15,8 @@ and tired legs.
 
 Nothing here changes the thresholds: Settings shows the results and the athlete uses, corrects or declines them
 (`decline`). Each is offered until its own threshold changes on or after its test's day, whatever the others do.
+
+The dates each threshold last changed are `Settings.threshold_dates`.
 """
 
 from __future__ import annotations

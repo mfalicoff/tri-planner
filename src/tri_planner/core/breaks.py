@@ -2,7 +2,15 @@
 much of the usual training a day of the return holds, which days take easy sessions only, and how much fitness the
 break costs in the race estimate. Pure day maths: `planner.on_break` shapes a week's sessions by it, `plan.season` its
 hours, `races.detrained` the thresholds. The rules and their sources are in docs/training-science.md ("Days off ill or
-injured")."""
+injured").
+
+A break is a `TrainingBreak`: the kind, the sports out, the first day off and the first day back. The solver gets the
+days as `off` and `gentle` (`scheduler.break_refusal`, a hard rule). The week a break starts in is planned from how it
+was (`WeekEdits.paused`), and its hours, the ramp and moved tests are `plan.season`'s (`Week.paused`, `sized`). It is
+started, ended, undone and moved on each week in `service.py` (`start_break`, `end_break`, `undo_break`,
+`extend_break`). An other activity that isn't easy on the return's easy days is named on the card, with Skip and its
+Undo, never taken off (`planner.not_easy_while_easing`, `service.skip_while_easing`).
+"""
 
 from __future__ import annotations
 

@@ -9,6 +9,10 @@ when the pool is closed.
 
 The app doesn't know the water: no source it reads has the temperature, currents or quality of a lake or a beach
 (docs/training-science.md, "Open-water swims"). The workout says so (`workouts.OPEN_WATER_NOTE`).
+
+`candidate` is the swim that can go there, `open_spans` when the water is open. The scheduler's preference is
+`OPEN_WATER_BONUS`, `Session.water` holds the minutes, `planner.water_move` says when the weather sends the swim to
+the pool, and `activity.is_open_water` keeps a synced one's pace out of targets, zones, CSS and load. Pure.
 """
 
 from __future__ import annotations

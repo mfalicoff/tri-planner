@@ -89,7 +89,7 @@ The weights are judgment (Plan and scheduler). Which costs are the athlete's to 
 
 Thresholds (FTP, threshold heart rate, run threshold pace, swim CSS) are the athlete's own, entered in Settings after each test week. Without them, heart rate comes from Garmin's zones.
 
-Training load (`src/tri_planner/load.py`) puts every session on one scale, the training stress score (TSS): hours × IF² × 100, where the intensity factor IF is the session's fraction of threshold, so an hour at threshold is 100 [28]. Each activity is scored with the best data it has, in this order.
+Training load (`src/tri_planner/training/load.py`) puts every session on one scale, the training stress score (TSS): hours × IF² × 100, where the intensity factor IF is the session's fraction of threshold, so an hour at threshold is 100 [28]. Each activity is scored with the best data it has, in this order.
 
 | Part of the load model | Backing | Evidence |
 | --- | --- | --- |
@@ -105,7 +105,7 @@ Training load (`src/tri_planner/load.py`) puts every session on one scale, the t
 
 ## Workout stats
 
-A finished workout's stats (`src/tri_planner/workout_stats.py`) describe what was done. They change nothing in the plan. They come from the FIT file with pauses left out.
+A finished workout's stats (`src/tri_planner/training/workout_stats.py`) describe what was done. They change nothing in the plan. They come from the FIT file with pauses left out.
 
 | Stat | How it is worked out | Evidence |
 | --- | --- | --- |
@@ -116,7 +116,7 @@ A finished workout's stats (`src/tri_planner/workout_stats.py`) describe what wa
 
 ## Aerobic efficiency and heart rate drift
 
-The Health page answers "Is your easy training working?" (`src/tri_planner/aerobic.py`) without a test: it compares what each heartbeat buys on easy runs and rides now with six weeks ago, and shows how much heart rate drifts in long steady sessions. It informs only: nothing in the plan reads it.
+The Health page answers "Is your easy training working?" (`src/tri_planner/training/aerobic.py`) without a test: it compares what each heartbeat buys on easy runs and rides now with six weeks ago, and shows how much heart rate drifts in long steady sessions. It informs only: nothing in the plan reads it.
 
 | Rule | How it is worked out | Evidence |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ The Health page answers "Is your easy training working?" (`src/tri_planner/aerob
 
 ## Easy, moderate and hard
 
-The Season page's "How easy was your training?" (`src/tri_planner/intensity.py`) puts the time done easy, moderate and hard beside the plan's own split, by week and by sport. It informs only: nothing in the plan reads it.
+The Season page's "How easy was your training?" (`src/tri_planner/training/intensity.py`) puts the time done easy, moderate and hard beside the plan's own split, by week and by sport. It informs only: nothing in the plan reads it.
 
 | Rule | How it is worked out | Evidence |
 | --- | --- | --- |
@@ -157,7 +157,7 @@ The Season page's "How easy was your training?" (`src/tri_planner/intensity.py`)
 
 ## Intervals against their targets
 
-A done swim, ride or run is compared with its workout one work interval at a time (`src/tri_planner/intervals.py`), never by the session's average: rests, the warm-up and the cool-down would make a session done exactly on pace look slow. The plan never changes from it on its own: it informs, and several key sessions off target the same way make the app suggest a new threshold ([below](#when-key-sessions-keep-missing-or-beating-their-targets)).
+A done swim, ride or run is compared with its workout one work interval at a time (`src/tri_planner/training/intervals.py`), never by the session's average: rests, the warm-up and the cool-down would make a session done exactly on pace look slow. The plan never changes from it on its own: it informs, and several key sessions off target the same way make the app suggest a new threshold ([below](#when-key-sessions-keep-missing-or-beating-their-targets)).
 
 | Rule | How it is worked out | Evidence |
 | --- | --- | --- |
@@ -169,7 +169,7 @@ A done swim, ride or run is compared with its workout one work interval at a tim
 
 ## When key sessions keep missing or beating their targets
 
-Every target comes from the thresholds, so a threshold that no longer fits shows as the same miss again and again. When it does, Today suggests a new CSS, FTP or run threshold with the reason (`src/tri_planner/pace_check.py`). The athlete uses it, keeps the current one or puts a test into next week; nothing changes without an answer. Using it changes the targets from today on, the workouts on the watch and the race estimate.
+Every target comes from the thresholds, so a threshold that no longer fits shows as the same miss again and again. When it does, Today suggests a new CSS, FTP or run threshold with the reason (`src/tri_planner/training/pace_check.py`). The athlete uses it, keeps the current one or puts a test into next week; nothing changes without an answer. Using it changes the targets from today on, the workouts on the watch and the race estimate.
 
 | Rule | How it is worked out | Evidence |
 | --- | --- | --- |
@@ -188,7 +188,7 @@ Adjusting training to how the athlete responds has some support: recreational ru
 
 ## Zones and tests
 
-Zones (`src/tri_planner/zones.py`) and the tests that set them. Five zones per sport, shown in Settings.
+Zones (`src/tri_planner/core/zones.py`) and the tests that set them. Five zones per sport, shown in Settings.
 
 | Part | Backing | Evidence |
 | --- | --- | --- |
@@ -205,7 +205,7 @@ Zones (`src/tri_planner/zones.py`) and the tests that set them. Five zones per s
 
 ## Workouts
 
-Each session's structure (`src/tri_planner/workouts.py`): a warm-up, a main set and a cool-down, scaled to the session's placed minutes, with targets as the zones above. Today and the session details show them in the athlete's watts and paces; with no threshold, heart rate from the threshold heart rate (not for swims), else perceived effort (RPE 1–10, two points per zone). Session details, Today's one-line summary of the main set, the watch's FIT file and intervals.icu all come from the same steps.
+Each session's structure (`src/tri_planner/planning/workouts.py`): a warm-up, a main set and a cool-down, scaled to the session's placed minutes, with targets as the zones above. Today and the session details show them in the athlete's watts and paces; with no threshold, heart rate from the threshold heart rate (not for swims), else perceived effort (RPE 1–10, two points per zone). Session details, Today's one-line summary of the main set, the watch's FIT file and intervals.icu all come from the same steps.
 
 | Part | Backing | Evidence |
 | --- | --- | --- |
@@ -251,7 +251,7 @@ A done session marks each step from the laps in its FIT file: a watch following 
 
 ## Open-water swims
 
-Off until the athlete gives open water hours in Settings → Facilities and equipment. Then one easy endurance swim a week in Build and Peak goes there while it can be swum in (`src/tri_planner/open_water.py`). Without hours, for a race without a swim, or without the athlete's town (daylight isn't known then), every swim stays in the pool.
+Off until the athlete gives open water hours in Settings → Facilities and equipment. Then one easy endurance swim a week in Build and Peak goes there while it can be swum in (`src/tri_planner/planning/open_water.py`). Without hours, for a race without a swim, or without the athlete's town (daylight isn't known then), every swim stays in the pool.
 
 | Rule | Why | Evidence |
 | --- | --- | --- |
@@ -325,7 +325,7 @@ A goal time (optional) sets the race-pace targets and moves the sport split; the
 
 ## Races on the way
 
-Other races in a season (`Settings.tune_ups`, `src/tri_planner/tune_ups.py`), each a B or a C race. No study compares ways to fit a lesser race into a build-up, so the shape is coaching convention and the numbers are judgment. A race's length is the athlete's own expected time, or the race estimate from their thresholds on a flat course.
+Other races in a season (`Settings.tune_ups`, `src/tri_planner/planning/tune_ups.py`), each a B or a C race. No study compares ways to fit a lesser race into a build-up, so the shape is coaching convention and the numbers are judgment. A race's length is the athlete's own expected time, or the race estimate from their thresholds on a flat course.
 
 | Rule | Backing | Evidence |
 | --- | --- | --- |
@@ -341,7 +341,7 @@ Other races in a season (`Settings.tune_ups`, `src/tri_planner/tune_ups.py`), ea
 
 ## Patterns in key sessions
 
-The Health page's "Patterns in your key sessions" (`src/tri_planner/patterns.py`, `patterns_page.py`) compares how the last 12 months' hard key sessions went after low days and after the others, for one athlete. It informs only: neither the plan nor readiness reads it.
+The Health page's "Patterns in your key sessions" (`src/tri_planner/training/patterns.py`, `patterns_page.py`) compares how the last 12 months' hard key sessions went after low days and after the others, for one athlete. It informs only: neither the plan nor readiness reads it.
 
 | Rule | How it is worked out | Evidence |
 | --- | --- | --- |
@@ -366,13 +366,13 @@ The Health page's "Patterns in your key sessions" (`src/tri_planner/patterns.py`
 | Short nights and poor results both rise in the same months | 1.5% | 6% |
 | Half the poor sessions after a short night are skipped | 3.4% | 7% |
 
-With a limit of 1 in 20, about 25% would be told of a pattern at some point. The price is that real effects are missed: when short nights cost 50 points of the sessions that reach their targets, it is found by the year's end 83% of the time; when they cost 30 points, 29%. So silence, or "no clear difference", doesn't show there is none. `tests/test_patterns.py` runs a smaller version.
+With a limit of 1 in 20, about 25% would be told of a pattern at some point. The price is that real effects are missed: when short nights cost 50 points of the sessions that reach their targets, it is found by the year's end 83% of the time; when they cost 30 points, 29%. So silence, or "no clear difference", doesn't show there is none. `tests/training/test_patterns.py` runs a smaller version.
 
 **What it can't tell.** A pattern in one athlete's days is not a cause: a busy week can shorten the night and spoil the session. Readiness is itself scored from sleep and HRV, so patterns in both may be one. On red days the plan eases hard sessions, so the readiness comparison is mostly of yellow days. A day not fully logged reads as low in carbohydrate. A session taken out of the week ahead of time (Skip this week) leaves no day to count it on, which can hide a pattern or, as in the last row above, make one the other way. That lost sleep lowers performance on average, with wide variation, is well supported [95, 100]; whether it does for this athlete is what the page asks.
 
 ## Readiness
 
-Garmin's Training Readiness isn't in its Personal API, so the app scores readiness itself (`src/tri_planner/readiness.py`) from the daily data the Garmin sync stores. Each signal is compared with the athlete's own baseline over the 28 nights before the day, and is either normal or clearly off. Two signals clearly off make the day red, one makes it yellow, none green. Missing data never counts as off; a signal without at least 14 nights of history isn't judged; a day with nothing to judge has no readiness. Every threshold below is a setting (`Settings.readiness`).
+Garmin's Training Readiness isn't in its Personal API, so the app scores readiness itself (`src/tri_planner/training/readiness.py`) from the daily data the Garmin sync stores. Each signal is compared with the athlete's own baseline over the 28 nights before the day, and is either normal or clearly off. Two signals clearly off make the day red, one makes it yellow, none green. Missing data never counts as off; a signal without at least 14 nights of history isn't judged; a day with nothing to judge has no readiness. Every threshold below is a setting (`Settings.readiness`).
 
 | Signal | Clearly off when | Backing | Evidence |
 | --- | --- | --- | --- |
@@ -416,7 +416,7 @@ Nutrition supports the training; it never sets volume or prescribes a diet. Word
 
 ## The weekly review
 
-A finished week's page starts with a review (`src/tri_planner/week_review.py`): hours, key sessions, what the app changed, fitness, fatigue and form, and one thing to watch next. It informs only. Its figures are the Week, Season and Health pages' own, worked out each time it is shown.
+A finished week's page starts with a review (`src/tri_planner/web/week_review.py`): hours, key sessions, what the app changed, fitness, fatigue and form, and one thing to watch next. It informs only. Its figures are the Week, Season and Health pages' own, worked out each time it is shown.
 
 | Rule | How it is worked out | Evidence |
 | --- | --- | --- |
@@ -429,7 +429,7 @@ A finished week's page starts with a review (`src/tri_planner/week_review.py`): 
 
 ## Adapting the plan
 
-After each sync and import the app checks these rules (`src/tri_planner/adaptation.py`) and re-plans the rest of the week, or next week, when one fires. Every change shows under "Changes the app made" on the week page with its reason, and the athlete can undo it; an undone change stays undone. Rules never change a day that is over, nor the part of today that is: a re-plan (after a sync, a week edit or the evening weather re-plan) starts nothing before now, and a session that already started today stays where it was. No re-plan adds a session to a red readiness day: what was already there stays (made easy by the low readiness rule), and a session moving for any reason goes to another day, or is dropped with the reason, so the day readiness said to recover doesn't gain training. Only the athlete can put one there. Every threshold is a setting (`Settings.adaptation`, "When the plan adapts" in Settings).
+After each sync and import the app checks these rules (`src/tri_planner/replanning/adaptation.py`) and re-plans the rest of the week, or next week, when one fires. Every change shows under "Changes the app made" on the week page with its reason, and the athlete can undo it; an undone change stays undone. Rules never change a day that is over, nor the part of today that is: a re-plan (after a sync, a week edit or the evening weather re-plan) starts nothing before now, and a session that already started today stays where it was. No re-plan adds a session to a red readiness day: what was already there stays (made easy by the low readiness rule), and a session moving for any reason goes to another day, or is dropped with the reason, so the day readiness said to recover doesn't gain training. Only the athlete can put one there. Every threshold is a setting (`Settings.adaptation`, "When the plan adapts" in Settings).
 
 | Rule | When | What the plan does | Backing | Evidence |
 | --- | --- | --- | --- | --- |
@@ -442,7 +442,7 @@ After each sync and import the app checks these rules (`src/tri_planner/adaptati
 
 ## Days off ill or injured
 
-The athlete says they are ill or injured, from which day and, for an injury, which sports are out (Today, or the Week page's ⋯ menu; `src/tri_planner/breaks.py`). It is information for the plan, not medical advice: the app diagnoses nothing, and the card says when to see a doctor. The evidence supports a graded return that follows how the athlete feels; it gives no day-by-day schedule for endurance athletes. The IOC consensus on respiratory infections says so itself: little research supports a scientific approach to return to sport [118]. So every number below is a cautious default, and the athlete can start later, stop again or undo.
+The athlete says they are ill or injured, from which day and, for an injury, which sports are out (Today, or the Week page's ⋯ menu; `src/tri_planner/core/breaks.py`). It is information for the plan, not medical advice: the app diagnoses nothing, and the card says when to see a doctor. The evidence supports a graded return that follows how the athlete feels; it gives no day-by-day schedule for endurance athletes. The IOC consensus on respiratory infections says so itself: little research supports a scientific approach to return to sport [118]. So every number below is a cautious default, and the athlete can start later, stop again or undo.
 
 | Rule | Backing | Evidence |
 | --- | --- | --- |

@@ -9,6 +9,9 @@ explain, so nothing changes) or nothing, per sport. Nothing changes until the at
 
 The rule, its figures and their evidence are in docs/training-science.md ("When key sessions keep missing or beating
 their targets").
+
+`outcome_of` is one session's outcome and `Why` what explains it; `trend` and `assess` are the rule. Only sessions
+since the threshold last changed or was tested count. A test next week is a `Rule.PACES` change.
 """
 
 from __future__ import annotations

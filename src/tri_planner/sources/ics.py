@@ -6,6 +6,8 @@ processor use: a broken or hostile file fails that process, never the app. The r
 RECURRENCE-ID) and the time zones are the `recurring-ical-events` and `icalendar` libraries' work. Only what the plan
 needs comes out: the times, the title, whether the event marks the athlete free, and which event it is; never its
 description, place or guests.
+
+The app's own feed (`calendar_feed.py`) is left out, so the plan is never read back into itself.
 """
 
 from __future__ import annotations

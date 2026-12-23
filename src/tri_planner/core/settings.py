@@ -1,4 +1,11 @@
-"""User settings. Everything the planner and the solver use lives here and is edited in the app."""
+"""User settings. Everything the planner and the solver use lives here and is edited in the app.
+
+Among them: the training windows (`Routine`), the commute (`Commute`), facility hours by day group or for named days
+(`parse_hours`), the home training hours (`home_on`), the travel from home to each place and the places in one
+building (`travel_to`, `building`), running limited after an injury (`RunLimit`), easy runs outdoors after dark
+(`easy_runs_after_dark`), the outdoor riding months by hemisphere (`outdoor_months_for`) and body weight in pounds
+with miles (`weight_shown`). Settings saved with three fixed slots a day are read into training windows.
+"""
 
 from __future__ import annotations
 

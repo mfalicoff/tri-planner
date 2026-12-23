@@ -11,6 +11,11 @@ until the athlete types another in the app; taking theirs back leaves the watch'
 
 The effort scores an activity only when nothing measured does (`load.activity_stress`). The note is private: shown
 on the session's and the activity's page and in the data export, never logged nor sent anywhere.
+
+Synced activities' answers are in the ``activity_feels`` table (`store.Feel`); a brick's two activities share one
+(`session_feel`). The watch's effort is read from the files stored before by a background job (`load.read_fits_job`),
+and `load.effort_felt` says whether an effort was normal for the session, above it or unknown. `templates/_feel.html`
+is the card and `web/feel_form.py` its form.
 """
 
 from __future__ import annotations

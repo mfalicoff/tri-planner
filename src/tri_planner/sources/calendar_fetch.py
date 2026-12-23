@@ -7,6 +7,8 @@ owner listed their network in `TRI_PLANNER_CALENDAR_NETWORKS` (a calendar served
 servers keep their credentials, always are. The answer has a size limit and the whole fetch a time limit.
 
 The link is a secret: no error here holds any part of it, and none keeps the exception that did.
+
+`ics.py` reads the file it gets.
 """
 
 from __future__ import annotations

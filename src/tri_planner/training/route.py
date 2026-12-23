@@ -5,6 +5,10 @@ maps use, so shapes aren't stretched and streets fit under it.
 The page gets the line in the picture's own pixels, thinned, never the coordinates. Streets behind it are a setting,
 off by default (`Settings.route_streets`): only then does the page name map pictures (tiles) for the browser to load
 from a map service (`Tiles`). Nothing here asks anyone for anything, and nothing here is logged. Pure.
+
+`cleaned` leaves out wild positions, `thinned` thins the line, with gaps for pauses and lost GPS, and `Picture.spots`
+is where each point of the charts was, so `static/workout.js` can move the marker. The map service is
+``TRI_PLANNER_MAP_TILES``, OpenStreetMap's by default.
 """
 
 from __future__ import annotations

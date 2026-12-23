@@ -8,6 +8,15 @@ new kind of race (a running race, say) is a new `RaceType`, not a change to the 
 
 Only the triathlon distances are defined now: Sprint, Olympic, 70.3, Ironman, and Custom, whose
 caps, taper and hours are interpolated from its leg distances between the standard ones.
+
+A race type also has the minimum long run and the shortest useful length of each session. One too short is folded into
+the rest of its sport (`fit_sport`), its minutes easy in a key session (`Session.work`), and a test or recovery week
+is kept within its hours by dropping whole sessions (`to_target`). `home_versions` gives the week's versions for what
+the athlete has: body-weight strength without a gym, easy run-walk while running is limited. Race week is sized from
+the race, the athlete's hours and the days before the race (`race_week_sessions`).
+
+The race estimate comes from the thresholds. The goal time has its split per leg, the race-pace effort, the leg
+furthest behind and the realism check.
 """
 
 from __future__ import annotations

@@ -3,6 +3,11 @@ one-page anchors go now, and the current value each index row shows. Pure, apart
 
 The index answers most questions without opening anything: each row's value is a short line of what is set, and a
 badge marks what needs attention ("New from tests", "Expires in 14 days", "Failing").
+
+`PAGES` has the pages and their groups, each with the save section of the form it holds: a page posts only its own
+section (`settings_form.settings_from_form`'s `sections`). `SERVICES` are the connections' own pages, `ANCHORS` where
+the old one-page anchors go (``/settings`` redirects the old query links), `nav` the desktop side menu, `index_groups`
+the index's rows and `connection_rows` the Connections rows. The templates are in `templates/settings/`.
 """
 
 from __future__ import annotations

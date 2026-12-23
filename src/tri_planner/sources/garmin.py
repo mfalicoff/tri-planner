@@ -11,6 +11,8 @@ for two weeks at a time. Field names follow Garmin Connect's JSON; a field that 
 
 Resting heart rate comes with the daily summaries. A day they have none for is read from its daily heart rate, one
 call a day, and the days synced before without one are filled in once (`_fill_resting_hr`).
+
+Disconnect forgets the key (`disconnect`). What follows a sync is `after_sync.py`'s.
 """
 
 from __future__ import annotations

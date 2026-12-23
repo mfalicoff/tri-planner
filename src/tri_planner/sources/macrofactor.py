@@ -28,6 +28,9 @@ duration, a workout counts 3 minutes a set, rest included.
 
 When another source (a watch) also recorded a strength activity on a day, ``without_duplicates`` drops as many
 imported workouts on that day, so a workout is matched and counted once.
+
+An import that changes the leg sets re-plans (`service.replan_leg_sets`). The upload itself is in
+`web/import_routes.py`.
 """
 
 from __future__ import annotations

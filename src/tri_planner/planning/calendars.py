@@ -6,6 +6,10 @@ A calendar has a meaning, and rules by event name for the exceptions: busy (noth
 solver's existing fixed events (`planner.fixed_events`), blocked time or an other activity, so every rule applies to
 them as it does to those entered by hand. A hidden event (`Hide`) has no effect at all until it is shown again.
 Reading the link is `calendar_fetch.py` and `ics.py`; keeping the week's plan in step is `calendar_sync.py`. Pure.
+
+`week_items` makes the week's events; an activity in the calendar takes the place of the same one entered by hand
+(`instead`). On days off ill or injured, activities are off by the same rule as the others, busy time isn't
+(`planner.held_calendar`); on the return's easy days they are named on the card, with Hide in place of Skip.
 """
 
 from __future__ import annotations

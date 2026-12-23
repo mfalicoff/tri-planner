@@ -10,6 +10,8 @@ forecast is for home), not for hours before the place in Settings changed, nor w
 activity has none: told by its type, or, when the type doesn't say, by the planned session it was done for.
 
 `felt_hot` answers "was this activity done in heat?" from the stored hours (`hours_of`).
+
+The session page shows it as the Weather row in Planned and done.
 """
 
 from __future__ import annotations
