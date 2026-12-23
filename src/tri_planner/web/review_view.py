@@ -7,9 +7,9 @@ from datetime import date, timedelta
 
 from .. import breaks, load, nutrition, readiness, workout_stats
 from .. import today as today_page
+from ..actuals import WeekActuals
 from ..adaptation import Row
 from ..intervals import SetResult, Verdict
-from ..matching import WeekActuals
 from ..plan import is_past
 from ..planner import WeekEdits, _base_sessions, week_sessions
 from ..scheduler import Schedule

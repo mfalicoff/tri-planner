@@ -36,11 +36,13 @@ from . import (
     weather,
     workout_stats,
 )
+from .activity import LOG_SOURCE, PLANNED_EFFORT, Activity, is_multisport, is_open_water
+from .actuals import Result, Status
 from .conditions import Forecast, SessionForecast, session_forecast
 from .feel import NO_FEEL, NOTE_LENGTH, feels, session_feel
 from .intervals import Interval, Reason, SetResult, Verdict
 from .load import placement_tss
-from .matching import LOG_SOURCE, STEP_DONE, Result, Status, is_multisport, is_open_water, step_completion
+from .matching import STEP_DONE, actuals_for, step_completion, week_activities
 from .plan import is_past, race_pace, season, week_for
 from .planner import ChangeKind, Rule, first_minute, fixed_week, week_windows
 from .pool import DEFAULT_POOL, Pool
@@ -60,7 +62,7 @@ from .scheduler import (
     session_ranges,
     times_of,
 )
-from .service import actuals_for, athlete_zone, season_with, week_activities, week_schedule
+from .service import athlete_zone, season_with, week_schedule
 from .sessions import Intensity, Sport, Week, monday_of
 from .settings import DAY_FULL as DAY_NAMES_FULL
 from .settings import (
@@ -75,7 +77,7 @@ from .settings import (
     format_clock,
     window_at,
 )
-from .store import Activity, Feel, Store
+from .store import Feel, Store
 from .workouts import (
     RED_DAY_STRENGTH,
     Described,
@@ -326,7 +328,7 @@ def card(
         whole=commute_view.whole_line(p) if part is not None and part.n == 1 else None,
         log_url=f"/session/{monday.isoformat()}/{s.id}/log",
         link_url=f"/session/{monday.isoformat()}/{s.id}/link",
-        planned_effort=load.PLANNED_EFFORT[s.intensity.value],
+        planned_effort=PLANNED_EFFORT[s.intensity.value],
     )
 
 

@@ -13,17 +13,18 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from . import aerobic, intensity, load, session_weather, workouts
+from .activity import Activity, is_open_water, local_day
 from .intensity import SPORTS, EasySession, Split, TooHard, together
 from .macrofactor import without_duplicates
-from .matching import is_open_water, local_day
+from .matching import actuals_for
 from .plan import is_past, race_pace
 from .planner import stand_ins
 from .races import RaceEffort
 from .scheduler import Schedule
-from .service import actuals_for, done_by_sport_by_week
+from .service import done_by_sport_by_week
 from .sessions import Intensity, Phase, Session, Week, monday_of
 from .settings import RacePriority, Settings
-from .store import Activity, Store
+from .store import Store
 from .tune_ups import planned
 from .workout_stats import Basis
 

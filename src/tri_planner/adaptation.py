@@ -32,8 +32,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, time, timedelta
 
+from .actuals import Status, WeekActuals
 from .load import FITNESS_DAYS, load_series, past_load
-from .matching import Status, WeekActuals
 from .nutrition import LowIntake, under_fuelled
 from .planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week
 from .readiness import Level, stored

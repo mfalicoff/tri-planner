@@ -11,12 +11,13 @@ from signin import sign_in
 from test_links import MONDAY, activity, key, placed, session, week
 
 from tri_planner import calendar_feed, feel, links, load, macrofactor
+from tri_planner.activity import PLANNED_EFFORT, Activity, SessionLog
+from tri_planner.actuals import Result, Status
 from tri_planner.app import create_app
 from tri_planner.load import EffortFelt, effort_felt
-from tri_planner.matching import Result, Status
 from tri_planner.sessions import Sport
 from tri_planner.settings import Settings
-from tri_planner.store import Activity, Feel, SessionLog, Store
+from tri_planner.store import Feel, Store
 
 NOW = datetime(2027, 1, 13, 20, tzinfo=UTC)
 TODAY = NOW.date()
@@ -184,7 +185,7 @@ def test_the_effort_scores_an_activity_nothing_measured(store):
 
 
 def test_effort_against_the_sessions_intent():
-    for intensity, planned in load.PLANNED_EFFORT.items():
+    for intensity, planned in PLANNED_EFFORT.items():
         assert effort_felt(planned + 1, intensity) is EffortFelt.NORMAL
         assert effort_felt(planned + 2, intensity) is EffortFelt.ABOVE
         assert effort_felt(1, intensity) is EffortFelt.NORMAL

@@ -12,17 +12,19 @@ from signin import sign_in
 from test_settings_rejected import page_form
 
 from tri_planner import load, nutrition, threshold_tests, tune_ups, week_phone
+from tri_planner.activity import Activity
+from tri_planner.actuals import Status
 from tri_planner.adaptation import carried_tests
 from tri_planner.app import create_app
 from tri_planner.load import race_tss
-from tri_planner.matching import Status, match_week
+from tri_planner.matching import actuals_for, match_week
 from tri_planner.plan import season
 from tri_planner.planner import WeekEdits, day_before, plan_week, stand_ins, week_sessions
 from tri_planner.scheduler import FixedKind
-from tri_planner.service import actuals_for, next_season, solve_week, weeks_to_replan
+from tri_planner.service import next_season, solve_week, weeks_to_replan
 from tri_planner.sessions import Intensity, Phase, Sport, monday_of
 from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity, Settings, TrainingBreak, TuneUpRace
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 BASE = Settings()
 WEEKS = season(BASE)

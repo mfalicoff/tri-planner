@@ -48,7 +48,7 @@ def store():
 
 
 def activity(n: int, sport: str, start: datetime, minutes: float, intensity: str = "easy", name: str | None = None):
-    from tri_planner.store import Activity
+    from tri_planner.activity import Activity
 
     hr = {"easy": 132, "moderate": 148, "hard": 162}[intensity] + R.randint(-4, 4)
     distance = None

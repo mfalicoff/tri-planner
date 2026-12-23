@@ -43,12 +43,13 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
 from . import health_import
+from .activity import Activity
 from .health_import import NutritionDay
 from .planner import ChangeKind, Rule
 from .scheduler import FixedKind, Schedule
 from .sessions import Intensity, Sport, monday_of
 from .settings import AdaptationThresholds, FieldError, Settings, SweatTest
-from .store import Activity, Store
+from .store import Store
 
 # --- The table: every figure in one place (docs/training-science.md, Nutrition) -------------------------------
 

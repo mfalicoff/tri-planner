@@ -17,10 +17,11 @@ from datetime import date, timedelta
 from markupsafe import Markup, escape
 
 from . import aerobic, load, session_weather, workout_stats
+from .activity import Activity
 from .aerobic import MARKED, Reading, Session, Trend, Why
 from .jobs import Job
 from .settings import Settings
-from .store import Activity, Store
+from .store import Store
 from .zones import format_pace
 
 log = logging.getLogger(__name__)

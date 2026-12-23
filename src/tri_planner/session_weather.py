@@ -18,12 +18,14 @@ import logging
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 
+from .activity import Activity, offset_minutes
+from .actuals import WeekActuals
 from .conditions import Forecast, Hour, _signed, _temperature, _wind, feels, hot
-from .matching import WeekActuals
+from .matching import actuals_for
 from .scheduler import Placement, minute_of
 from .sessions import Sport, monday_of
 from .settings import Settings, TemperatureUnit
-from .store import Activity, Store, offset_minutes
+from .store import Store
 from .weather import RECENT_DAYS, recent
 
 log = logging.getLogger(__name__)
@@ -82,8 +84,6 @@ class _Outdoors:
 
     def _week(self, monday) -> tuple[list[Placement], WeekActuals | None]:
         if monday not in self.weeks:
-            from .service import actuals_for
-
             schedule = self.store.schedule(monday)
             actuals = actuals_for(self.store, schedule, self.today) if schedule is not None else None
             self.weeks[monday] = (schedule.placements if schedule is not None else [], actuals)

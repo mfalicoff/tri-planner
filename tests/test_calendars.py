@@ -9,7 +9,8 @@ import pytest
 from icsfile import event, ics
 from rules import assert_hard_rules
 
-from tri_planner import calendar_feed, calendar_sync, draft, intensity_page, load, personal_data, service
+from tri_planner import calendar_feed, calendar_sync, draft, intensity_page, load, matching, personal_data, service
+from tri_planner.activity import Activity
 from tri_planner.calendar_fetch import CalendarError
 from tri_planner.calendars import CalendarSource, Meaning, NameRule
 from tri_planner.plan import race_pace, season, week_for
@@ -18,7 +19,7 @@ from tri_planner.scheduler import GRID, FixedKind, Placement, Schedule, Schedule
 from tri_planner.secret_box import SecretBox
 from tri_planner.service import after_week_edit, reset_week, resettable, solve_week, undo_choice
 from tri_planner.settings import ActivityIntensity, ActivitySport, ActivityTime, BreakKind, OtherActivity, Settings
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 from tri_planner.web import break_view, review_view
 
 D = datetime
@@ -581,7 +582,7 @@ def reviewed(tmp_path):
     start = at(5, 8).replace(tzinfo=UTC)
     store.save_activity(Activity("garmin", "a1", "bike", "cycling", "Club ride", start, 3600))
     schedule, edits = store.schedule(MONDAY), store.edits(MONDAY)
-    actuals = service.actuals_for(store, schedule, NEXT)
+    actuals = matching.actuals_for(store, schedule, NEXT)
     return store, review_view.review(store, week(store), schedule, actuals, edits, [], NEXT)
 
 

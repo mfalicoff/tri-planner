@@ -32,16 +32,17 @@ from statistics import median
 
 import fitdecode
 
+from .activity import PLANNED_EFFORT, Activity, SessionLog, is_multisport, log_day
 from .course import FLAT_COST, running_cost
 from .feel import NO_FEEL, feels
 from .jobs import Job
 from .macrofactor import without_duplicates
-from .matching import is_multisport, kept_logs, log_day
+from .matching import kept_logs
 from .plan import starting_hours
 from .scheduler import FixedEvent, FixedKind, Schedule
 from .sessions import Intensity, Week
 from .settings import ActivityIntensity, Settings
-from .store import Activity, SessionLog, Store
+from .store import Store
 
 FITNESS_DAYS = 42
 FATIGUE_DAYS = 7
@@ -51,9 +52,6 @@ FORM_FLOOR = -30  # the red line on the chart: form below it is a sign of too mu
 # scored without data. TSS per hour is IF² × 100: easy 42, moderate 64, hard 81.
 INTENSITY_FACTOR = {"easy": 0.65, "moderate": 0.8, "hard": 0.9}
 
-# A session logged by hand: its effort out of 10 (session RPE) as an intensity factor, 0.5 + 0.05 × effort, so 3, 6
-# and 8 give the easy, moderate and hard factors above. "Done as planned" logs the plan's effort for the session.
-PLANNED_EFFORT = {"easy": 3, "moderate": 6, "hard": 8}
 # An effort this many points over the plan's is well above what the session is for (docs/training-science.md).
 EFFORT_ABOVE = 2
 

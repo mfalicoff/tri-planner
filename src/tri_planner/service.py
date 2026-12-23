@@ -18,22 +18,11 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
 from . import adaptation, breaks
+from .activity import Activity, counts_as_training, is_multisport, local_day, log_activity, log_day
 from .conditions import describe_move, hour_weather, penalties, reasons, span_weather
 from .decisions import Decision, from_dict, skip_words
 from .macrofactor import leg_sets_done, without_duplicates
-from .matching import (
-    WeekActuals,
-    apply_logs,
-    counts_as_training,
-    is_multisport,
-    kept_logs,
-    local_day,
-    log_activity,
-    log_day,
-    match_week,
-    tracked_by_sport,
-    tri_minutes_by_week,
-)
+from .matching import actuals_for, kept_logs, tri_minutes_by_week
 from .open_water import shut_hours, shut_reason
 from .plan import is_past, keep_finished_weeks, recovery_weeks_after, season, week_for
 from .planner import (
@@ -66,7 +55,7 @@ from .settings import (
     format_clock,
     parse_clock,
 )
-from .store import KEEPS_CLEANED, Activity, Store, _schedule_from_json, _schedule_to_json
+from .store import KEEPS_CLEANED, Store, _schedule_from_json, _schedule_to_json
 from .tune_ups import light_days
 from .weather import current_forecast
 from .workouts import brick_run
@@ -77,23 +66,6 @@ log = logging.getLogger(__name__)
 def athlete_zone(store: Store, now: datetime) -> tzinfo:
     """The clock the athlete lives on now: a trip's on its days there, else Settings' (`planner.zone_now`)."""
     return zone_now(store.settings().zone(), store.edits, now)
-
-
-def week_activities(store: Store, monday: date) -> list[Activity]:
-    """Every activity done in the week, on the clock where it was done, each piece of training once."""
-    tz = store.settings().zone()
-    return without_duplicates(store.activities_done(monday, monday + timedelta(days=6), tz), tz)
-
-
-def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
-    """The week's sessions against the activities synced for it."""
-    start = schedule.week_start
-    tz = store.settings().zone()
-    synced = week_activities(store, start)
-    links = {key: session_id for key, (_, session_id) in store.links(start).items()}
-    actuals = match_week(schedule, synced, tz, today, tracked_by_sport(store.first_days()), links)
-    apply_logs(actuals, schedule, kept_logs(store.logs(start), synced, tz, linked=store.linked_sessions()))
-    return actuals
 
 
 def done_logs(store: Store, tz) -> list[Activity]:

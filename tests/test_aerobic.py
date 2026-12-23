@@ -9,10 +9,11 @@ from fitfile import fit_file
 from signin import sign_in
 
 from tri_planner import aerobic, aerobic_page, macrofactor, workout_stats
+from tri_planner.activity import Activity
 from tri_planner.aerobic import Reading, Session, Verdict, Why
 from tri_planner.app import create_app
 from tri_planner.settings import DistanceUnit, Settings
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 TODAY = date(2027, 2, 23)
 START = datetime(2027, 2, 20, 9, tzinfo=UTC)

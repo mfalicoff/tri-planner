@@ -13,6 +13,7 @@ from test_garmin import FakeGarmin, box, store_with_key
 from test_garmin import activity as garmin_row
 
 from tri_planner import conditions, garmin, personal_data, session_weather, weather
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
 from tri_planner.plan import week_for
 from tri_planner.planner import Away
@@ -21,7 +22,7 @@ from tri_planner.service import week_schedule
 from tri_planner.session_weather import felt_hot, hours_of, keep
 from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import DistanceUnit, Location, Settings, TemperatureUnit
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 MONDAY = date(2027, 5, 10)
 TUESDAY = MONDAY + timedelta(days=1)

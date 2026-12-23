@@ -12,6 +12,7 @@ from test_open_water import main_weeks
 from test_pace_check import SETTINGS, Season, hot
 
 from tri_planner import health_import, open_water, patterns_page, readiness
+from tri_planner.activity import Activity, SessionLog
 from tri_planner.health_import import NutritionDay
 from tri_planner.intervals import Interval, SetResult, Verdict
 from tri_planner.patterns import Factor, KeySession, Said, by_chance, compare, reached
@@ -20,7 +21,7 @@ from tri_planner.planner import Change, ChangeKind, Rule
 from tri_planner.scheduler import Placement, Schedule
 from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import ThresholdRecord, TrainingBreak
-from tri_planner.store import Activity, HealthDay, SessionLog
+from tri_planner.store import HealthDay
 
 START = date(2026, 1, 5)
 SLEEP = Factor.SLEEP

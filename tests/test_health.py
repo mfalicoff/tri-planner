@@ -197,7 +197,7 @@ def _years_of_activities(store: Store, years: int) -> None:
     store.db.execute("pragma synchronous = off")  # a test database: no need to wait for the disk on each save
     from datetime import UTC, datetime
 
-    from tri_planner.store import Activity
+    from tri_planner.activity import Activity
 
     for i in range(1, years * 365 + 1):
         day = TODAY - timedelta(days=i)

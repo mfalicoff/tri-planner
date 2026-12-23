@@ -7,7 +7,9 @@ import pytest
 from pydantic import ValidationError
 from rules import assert_hard_rules
 
-from tri_planner.matching import Status, match_week
+from tri_planner.activity import Activity
+from tri_planner.actuals import Status
+from tri_planner.matching import match_week
 from tri_planner.plan import season, sessions_for
 from tri_planner.planner import Keep, WeekEdits, day_before, plan_week, week_windows
 from tri_planner.scheduler import (
@@ -26,7 +28,7 @@ from tri_planner.scheduler import (
 from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Commute, CommuteLegs, Direction, Routine, Settings, Window, format_clock, parse_clock
 from tri_planner.solver import solve
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 MONDAY = date(2027, 2, 15)  # February: rides stay indoors
 

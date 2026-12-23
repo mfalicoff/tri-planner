@@ -10,12 +10,13 @@ from collections.abc import Callable, Collection
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
-from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import breaks, calendars, decisions, open_water, tune_up_week, tune_ups
+from .activity import local_day
+from .actuals import WeekActuals
 from .conditions import describe_commute_off, describe_move
 from .easier import _eased, _least, _sports_of, _without, easy_version
 from .plan import season, sessions_for
@@ -81,9 +82,6 @@ from .settings import (
 )
 from .solver import solve
 from .workouts import variant_count
-
-if TYPE_CHECKING:
-    from .matching import WeekActuals
 
 
 def _from_slot(data, *, window: str | None = "window", end: str | None = None):
@@ -406,7 +404,7 @@ class Away(BaseModel):
     dropped: list[Occurrence] = Field(default_factory=list)
     # The place's time zone (an IANA name such as "America/New_York"); None: the same clock as home. The windows and
     # every planned time on these days are in it, and "now" and "today" follow it while the athlete is there
-    # (`zone_now`). Done activities keep the clock they were done in (`store.Activity.local_start`).
+    # (`zone_now`). Done activities keep the clock they were done in (`activity.Activity.local_start`).
     timezone: str | None = None
 
     @field_validator("timezone")
@@ -1426,7 +1424,6 @@ def _as_lifted(
     """The week's sessions with leg strength that is over counted as what was lifted, by the imported ``leg_sets`` of
     each day: one done with few leg sets, or on another day (its sets count there), isn't leg strength. A day without
     an import keeps its session as planned."""
-    from .matching import local_day  # matching reads this package's types
 
     def tired(s: Session) -> bool:
         p = placements.get(s.id)

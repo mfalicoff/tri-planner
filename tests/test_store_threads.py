@@ -3,7 +3,8 @@
 import threading
 from datetime import datetime, timedelta
 
-from tri_planner.store import Activity, Store
+from tri_planner.activity import Activity
+from tri_planner.store import Store
 
 THREADS = 4
 ROUNDS = 150

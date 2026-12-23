@@ -35,9 +35,10 @@ from garmin_personal_api import (
 )
 
 from . import load, readiness
+from .activity import Activity
 from .jobs import Job
 from .secret_box import SecretBox, SecretError, last4
-from .store import Activity, HealthDay, Store
+from .store import HealthDay, Store
 
 log = logging.getLogger(__name__)
 

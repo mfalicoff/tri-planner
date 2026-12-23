@@ -15,6 +15,7 @@ from .. import (
     planner_details,
 )
 from .. import draft as drafts
+from ..matching import actuals_for
 from ..plan import is_past, season
 from ..planner import (
     BlockedTime,
@@ -28,7 +29,6 @@ from ..scheduler import (
 )
 from ..service import (
     accept_all,
-    actuals_for,
     after_week_edit,
     choose,
     extend_break,

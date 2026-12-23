@@ -7,13 +7,14 @@ from fastapi.testclient import TestClient
 from rules import assert_hard_rules
 from signin import sign_in
 
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
 from tri_planner.plan import RAMP_MIN_STEP, RAMP_PER_WEEK, season
 from tri_planner.planner import day_before, plan_week
 from tri_planner.service import recent_volume, with_starting_volume
 from tri_planner.sessions import Phase
 from tri_planner.settings import FinishedWeek, Settings, StartingVolume
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 START = date(2027, 4, 26)  # 8 weeks before a race on June 20, 2027
 RACE = date(2027, 6, 20)

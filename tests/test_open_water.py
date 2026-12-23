@@ -13,9 +13,11 @@ from test_settings_rejected import page_form
 
 from tri_planner import adaptation, conditions, forecast_replan, load, notifications, open_water, weather
 from tri_planner import draft as drafts
+from tri_planner.activity import Activity
+from tri_planner.actuals import Result, Status
 from tri_planner.app import create_app
 from tri_planner.draft import movables, targets
-from tri_planner.matching import Result, Status, match_week
+from tri_planner.matching import match_week
 from tri_planner.plan import season, week_for
 from tri_planner.planner import BlockedTime, Keep, WeekEdits, plan_week
 from tri_planner.races import race_type
@@ -32,7 +34,7 @@ from tri_planner.settings import (
     TemperatureUnit,
 )
 from tri_planner.solver import solve
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 from tri_planner.today import card, main_sets
 from tri_planner.watch_workouts import for_session as watch_workouts
 from tri_planner.workouts import describe, variant_count, workout

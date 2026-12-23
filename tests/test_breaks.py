@@ -5,16 +5,17 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from rules import assert_hard_rules, assert_phase_rules
 
-from tri_planner import breaks, service
+from tri_planner import breaks, matching, service
+from tri_planner.activity import Activity
+from tri_planner.actuals import Status
 from tri_planner.adaptation import Signals, evaluate
-from tri_planner.matching import Status
 from tri_planner.plan import season, week_for
 from tri_planner.planner import Draft, Keep
 from tri_planner.races import detrained, goal_check, race_type
 from tri_planner.scheduler import FixedKind
 from tri_planner.sessions import Intensity, Phase, Sport
 from tri_planner.settings import BreakKind, Settings, TrainingBreak
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 from tri_planner.workouts import brick_run
 
 MONDAY = date(2027, 2, 1)
@@ -57,7 +58,7 @@ def solved(store: Store, monday: date, today: date):
 def check(store: Store, monday: date, today: date):
     """The week solved again, every hard rule holding on it."""
     week, schedule = solved(store, monday, today)
-    actuals = service.actuals_for(store, schedule, today)
+    actuals = matching.actuals_for(store, schedule, today)
     first = max(0, (today - monday).days)
     locked = {p.session.id for p in schedule.placements if p.day < first or actuals.session(p).done}
     assert_hard_rules(store.settings(), schedule, locked=locked)
@@ -118,7 +119,7 @@ def test_being_ill_takes_everything_off_through_next_week_and_nothing_is_made_up
     assert not following.placements and not following.dropped
     assert not [f for f in following.fixed if f.kind is FixedKind.ACTIVITY and f.hard]
     # The rules make nothing up, though Monday's and Tuesday's sessions were missed.
-    actuals = service.actuals_for(store, schedule, wednesday)
+    actuals = matching.actuals_for(store, schedule, wednesday)
     nxt = week_for(store.settings(), MONDAY + timedelta(days=7))
     signals = Signals(wednesday, {}, ramp=99, form=-99)
     assert (
@@ -135,12 +136,12 @@ def test_days_already_missed_stop_counting_as_missed(tmp_path):
     missed = {
         p.day
         for p in schedule.placements
-        if service.actuals_for(store, schedule, today).session(p).status is Status.MISSED
+        if matching.actuals_for(store, schedule, today).session(p).status is Status.MISSED
     }
     assert max(missed) >= 3
     start(store, MONDAY + timedelta(days=3), today)
     schedule = store.schedule(MONDAY)
-    actuals = service.actuals_for(store, schedule, today)
+    actuals = matching.actuals_for(store, schedule, today)
     assert {p.day for p in schedule.placements if actuals.session(p).status is Status.MISSED} <= {0, 1, 2}
 
 
@@ -160,7 +161,7 @@ def test_training_synced_during_the_break_is_kept_as_not_planned(tmp_path):
     today = MONDAY + timedelta(days=3)
     store.save_activity(activity("1", MONDAY + timedelta(days=2)))
     service.adapt_after_sync(store, today, at(today))
-    actuals = service.actuals_for(store, store.schedule(MONDAY), today)
+    actuals = matching.actuals_for(store, store.schedule(MONDAY), today)
     assert [u.day for u in actuals.unplanned] == [2] and actuals.done_minutes == 45
     assert not store.schedule(MONDAY).placements
 

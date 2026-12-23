@@ -17,11 +17,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
+from .activity import counts_as_training
+from .actuals import Status, WeekActuals
 from .adaptation import SKIPPED_WHY, Row, hours_rows
 from .hours_chart import WeekHours, hm, hours_row
 from .load import LoadDay
 from .load_chart import signed
-from .matching import Status, WeekActuals, counts_as_training
 from .nutrition import LowIntake
 from .planner import ChangeKind, Rule, WeekEdits
 from .readiness import Level

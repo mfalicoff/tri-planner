@@ -10,6 +10,7 @@ from fitfile import fit_file
 from signin import sign_in
 
 from tri_planner import load
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
 from tri_planner.load import (
     FitSummary,
@@ -36,7 +37,7 @@ from tri_planner.plan import season
 from tri_planner.scheduler import FixedEvent, FixedKind
 from tri_planner.sessions import Intensity
 from tri_planner.settings import ActivityIntensity, OtherActivity, Settings
-from tri_planner.store import Activity, HealthDay, Store
+from tri_planner.store import HealthDay, Store
 
 T0 = datetime(2027, 1, 5, 7, 0, tzinfo=UTC)
 
@@ -462,8 +463,8 @@ def test_thresholds_from_settings_come_first():
 
 
 def test_actual_by_day_for_a_range_is_the_whole_history_cut_to_it(tmp_path):
+    from tri_planner.activity import SessionLog
     from tri_planner.service import ensure_solved
-    from tri_planner.store import SessionLog
 
     today = date(2027, 1, 20)
     store, settings = synthetic_store(tmp_path, today)

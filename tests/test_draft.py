@@ -14,6 +14,7 @@ from signin import sign_in
 
 from tri_planner import draft as drafts
 from tri_planner import send_workouts, service
+from tri_planner.activity import Activity, SessionLog
 from tri_planner.app import create_app
 from tri_planner.daylight import dark
 from tri_planner.plan import season
@@ -22,7 +23,7 @@ from tri_planner.scheduler import Pin, day_light, minute_of
 from tri_planner.service import week_schedule
 from tri_planner.sessions import Sport
 from tri_planner.settings import DAY_FULL, Location, Settings, Window, format_clock
-from tri_planner.store import Activity, SessionLog, Store
+from tri_planner.store import Store
 from tri_planner.web.week_view import move_panel
 
 TODAY = date(2027, 1, 6)  # a Wednesday: Monday and Tuesday are over

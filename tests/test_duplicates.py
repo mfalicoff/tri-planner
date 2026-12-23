@@ -4,11 +4,12 @@ legs (synthetic activities only)."""
 from datetime import UTC, date, datetime, time, timedelta
 
 from tri_planner import load, service
-from tri_planner.matching import distinct, match_week
+from tri_planner.activity import Activity, SessionLog, distinct
+from tri_planner.matching import match_week
 from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Settings
-from tri_planner.store import Activity, SessionLog, Store
+from tri_planner.store import Store
 
 MONDAY = date(2027, 1, 11)
 AFTER_WEEK = MONDAY + timedelta(days=7)

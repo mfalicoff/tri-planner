@@ -10,6 +10,7 @@ from jinja2 import Environment, FileSystemLoader
 from signin import sign_in
 
 from tri_planner import load, macrofactor, workout_stats, workouts, zones
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
 from tri_planner.plan import season
 from tri_planner.pool import Pool, PoolUnit
@@ -17,7 +18,7 @@ from tri_planner.races import RaceEffort
 from tri_planner.service import ensure_solved
 from tri_planner.sessions import Sport
 from tri_planner.settings import Settings
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 NO_HEART_RATE = 255  # what a FIT file holds when the watch had none
 START = datetime(2027, 1, 11, 7, tzinfo=UTC)

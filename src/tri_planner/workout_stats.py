@@ -28,12 +28,12 @@ from urllib.parse import quote
 import fitdecode
 
 from . import load, macrofactor, route
+from .activity import Activity, is_open_water
 from .feel import feel_of
 from .jobs import Job
-from .matching import is_open_water
 from .session_weather import INDOOR_WORDS
 from .settings import DistanceUnit, Settings
-from .store import Activity, Store
+from .store import Store
 from .zones import (
     KM_PER_MILE,
     POWER_BOUNDS,

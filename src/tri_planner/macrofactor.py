@@ -46,9 +46,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from starlette.datastructures import UploadFile
 
+from .activity import Activity
 from .health_import import ALL_FIELDS, plausible
 from .health_import import ensure_tables as ensure_nutrition_tables
-from .store import Activity, Store
+from .store import Store
 
 SOURCE = "macrofactor"
 CSV_SOURCE = "workouts-csv"

@@ -9,12 +9,13 @@ import pytest
 from fastapi.testclient import TestClient
 from signin import sign_in
 
+from tri_planner.activity import Activity, SessionLog
 from tri_planner.app import create_app
 from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.service import done_by_sport_by_week, done_minutes_by_week, planned_by_sport
 from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Settings
-from tri_planner.store import Activity, SessionLog, Store
+from tri_planner.store import Store
 from tri_planner.workouts import brick_run
 
 START = date(2027, 1, 4)  # a Monday, the plan's first day

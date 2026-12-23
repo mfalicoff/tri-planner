@@ -11,10 +11,11 @@ from fitfile import fit_file
 from signin import sign_in
 
 from tri_planner import macrofactor, route, workout_stats
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
 from tri_planner.service import weeks_to_replan
 from tri_planner.settings import DistanceUnit, Settings
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 from tri_planner.web.settings_form import location_from_form
 
 START = datetime(2027, 1, 11, 7, tzinfo=UTC)

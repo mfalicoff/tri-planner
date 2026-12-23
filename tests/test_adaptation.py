@@ -11,9 +11,11 @@ from test_nutrition import add_days, four_weeks
 
 from tri_planner import adaptation, conditions, weather
 from tri_planner import nutrition as n
+from tri_planner.activity import Activity
+from tri_planner.actuals import Status
 from tri_planner.adaptation import Signals, evaluate
 from tri_planner.app import create_app
-from tri_planner.matching import Status, match_week, tracked_by_sport
+from tri_planner.matching import match_week, tracked_by_sport
 from tri_planner.plan import season, week_for
 from tri_planner.planner import BlockedTime, ChangeKind, Keep, Rule, WeekEdits, day_before, plan_week
 from tri_planner.readiness import Level, Readiness, Signal, SignalName
@@ -21,7 +23,7 @@ from tri_planner.scheduler import Pin
 from tri_planner.service import adapt, ensure_solved, solve_week, undo
 from tri_planner.sessions import Sport
 from tri_planner.settings import AdaptationThresholds, Location, Settings
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 
 def a_week(settings: Settings, index: int = 6):

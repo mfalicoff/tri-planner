@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from .actuals import WeekActuals
 from .draft import Movable, Target
-from .matching import WeekActuals
 from .scheduler import FixedEvent, FixedKind, Placement, Schedule
 from .settings import DAY_FULL, DAY_NAMES, format_clock
 

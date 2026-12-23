@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from fitfile import fit_file
 from signin import sign_in
 
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
 from tri_planner.plan import race_pace, season
 from tri_planner.races import (
@@ -33,7 +34,7 @@ from tri_planner.races import (
 from tri_planner.service import ensure_solved
 from tri_planner.sessions import Sport
 from tri_planner.settings import Settings, ThresholdRecord
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 from tri_planner.threshold_tests import (
     best_average,
     best_distance,

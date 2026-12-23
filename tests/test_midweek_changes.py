@@ -13,9 +13,10 @@ from test_tune_ups import BASE, SPRINT, do, midweek_week, race, recorded, week_o
 
 from tri_planner import calendar_sync
 from tri_planner.calendars import Meaning
+from tri_planner.matching import actuals_for
 from tri_planner.planner import Occurrence, WeekEdits, day_before, stand_ins, week_sessions
 from tri_planner.scheduler import FixedKind
-from tri_planner.service import actuals_for, after_week_edit, save_and_replan, solve_week
+from tri_planner.service import after_week_edit, save_and_replan, solve_week
 from tri_planner.sessions import Sport
 from tri_planner.settings import ActivityIntensity, ActivitySport, ActivityTime, OtherActivity, Settings
 from tri_planner.store import Store

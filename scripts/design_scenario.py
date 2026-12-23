@@ -57,10 +57,10 @@ from tri_planner import (
     weather,
 )
 from tri_planner import setup as first_run
+from tri_planner.activity import PLANNED_EFFORT, Activity, SessionLog
 from tri_planner.decisions import Decision, Option, from_dict
 from tri_planner.easier import easy_version
 from tri_planner.health_import import NutritionDay
-from tri_planner.load import PLANNED_EFFORT
 from tri_planner.plan import season
 from tri_planner.planner import (
     BODY_WEIGHT,
@@ -104,7 +104,7 @@ from tri_planner.settings import (
     parse_clock,
     parse_ranges,
 )
-from tri_planner.store import Activity, Feel, HealthDay, JobRun, SessionLog, Store
+from tri_planner.store import Feel, HealthDay, JobRun, Store
 from tri_planner.web import review_view
 
 TZ = ZoneInfo("America/Toronto")
@@ -1603,7 +1603,7 @@ KEY_BEFORE = (
 def _key_sessions(store: Store, few: bool) -> None:
     """How a year of key sessions went, invented: most on target, fewer after a short night, and as many after a day
     low in carbohydrate as after others. ``few``: only the plan's own weeks."""
-    from tri_planner.service import actuals_for
+    from tri_planner.matching import actuals_for
 
     s = store.settings().model_copy(update={"thresholds_updated": date(2026, 1, 5), "threshold_history": []})
     store.save_settings(s)

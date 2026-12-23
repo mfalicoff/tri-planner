@@ -10,6 +10,7 @@ from fitfile import fit_file
 from signin import sign_in
 
 from tri_planner import health_import, pace_check, personal_data, send_workouts, today
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
 from tri_planner.health_import import NutritionDay
 from tri_planner.pace_check import Evidence, Explained, Outcome, Suggestion, Why, assess, trend
@@ -21,7 +22,7 @@ from tri_planner.scheduler import Placement, Schedule
 from tri_planner.service import after_week_edit, week_schedule
 from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import DistanceUnit, Settings, ThresholdRecord, TrainingBreak
-from tri_planner.store import Activity, HealthDay, JobRun
+from tri_planner.store import HealthDay, JobRun
 from tri_planner.workouts import for_session
 
 MONDAY = date(2027, 1, 4)

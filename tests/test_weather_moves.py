@@ -9,9 +9,9 @@ from rules import assert_hard_rules, assert_weather_replan_rules
 from signin import sign_in
 
 from tri_planner import conditions, forecast_replan, nutrition, weather
+from tri_planner.actuals import Result
 from tri_planner.app import create_app
 from tri_planner.conditions import describe_move
-from tri_planner.matching import Result
 from tri_planner.plan import season, sessions_for, week_for
 from tri_planner.planner import Keep, plan_week
 from tri_planner.scheduler import Placement, Schedule, brick_run_outdoors
