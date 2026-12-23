@@ -386,6 +386,27 @@ def test_upload_shows_why_a_file_was_refused(client):
     assert "Not imported: Choose a file to upload." in r.text
 
 
+def test_a_file_over_the_limit_is_refused_and_nothing_kept(client, monkeypatch):
+    refused = (
+        "/settings/connections/macrofactor?macrofactor_error=The%20file%20is%20too%20large%20%28over%2050%20MB%29."
+    )
+    # By what the request says it is (64 kB more allowed for the form around the file), then by the file as read.
+    for limit in (100, len(export()) - 1):
+        monkeypatch.setattr(mf, "MAX_UPLOAD_BYTES", limit)
+        file = export() if limit > 100 else export() + b"0" * 70_000
+        r = client.post("/settings/macrofactor/import", files={"file": ("export.xlsx", file)}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == refused
+    assert client.app.state.store.activities("macrofactor") == []
+
+
+def test_the_upload_needs_a_session(client):
+    client.cookies.clear()
+    files = {"file": ("export.xlsx", export(), "application/octet-stream")}
+    r = client.post("/settings/macrofactor/import", files=files, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/sign-in")
+    assert client.app.state.store.activities("macrofactor") == []
+
+
 def test_settings_without_an_import(client):
     page = client.get("/settings/connections/macrofactor").text
     assert 'id="macrofactor"' in page and "Last import" not in page and "Not imported" not in page
