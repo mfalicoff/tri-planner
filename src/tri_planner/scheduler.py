@@ -24,6 +24,7 @@ from time import perf_counter
 
 from ortools.sat.python import cp_model
 
+from . import tune_ups
 from .daylight import dark, sun_times
 from .plan import ALL_MUSCLES, Session, Sport
 from .races import BODY_WEIGHT, shortest
@@ -37,6 +38,7 @@ from .settings import (
     Commute,
     Direction,
     Facility,
+    RacePriority,
     Settings,
     SlotName,
     TimeRange,
@@ -172,6 +174,24 @@ class FixedEvent:
     activity: str = ""
     # An event from the athlete's own calendar (`calendars.Item.key`), for hiding it; empty for anything else.
     calendar: str = ""
+    # A race on the way to the main one (`Settings.tune_ups`): its priority, "B" or "C", and the minutes of each of its
+    # sports. The main race is `FixedKind.RACE`.
+    race: str = ""
+    parts: tuple[tuple[str, int], ...] = ()
+    # The sports of a C race that no planned session was left for it to take the place of.
+    alone: tuple[str, ...] = ()
+
+    @property
+    def race_words(self) -> str:
+        """ "Race" for the main one, "B race" or "C race" on the way to it; empty for anything else."""
+        return f"{self.race} race" if self.race else "Race" if self.kind is FixedKind.RACE else ""
+
+    @property
+    def by_sport(self) -> dict[str, int]:
+        """The minutes of training it counts as, by sport: an activity that counts as one, or a race's sports."""
+        if self.kind is not FixedKind.ACTIVITY:
+            return {}
+        return dict(self.parts) if self.parts else {self.sport: self.minutes} if self.sport else {}
 
     @property
     def end(self) -> time:
@@ -222,7 +242,13 @@ class FixedEvent:
             if kind == FixedKind.BLOCKED or not d.get("minutes"):
                 d["minutes"] = hours.minutes
         return cls(
-            **{**d, "start": _time(d["start"]), "minutes": int(d.get("minutes", 0))},
+            **{
+                **d,
+                "start": _time(d["start"]),
+                "minutes": int(d.get("minutes", 0)),
+                "parts": tuple((sport, m) for sport, m in d.get("parts", ())),
+                "alone": tuple(d.get("alone", ())),
+            },
             kind=FixedKind(kind),
             intensity=ActivityIntensity(intensity) if intensity else None,
         )
@@ -478,6 +504,9 @@ class Schedule:
     # The trade-offs the athlete decides this week (Your call, `decisions.find`), JSON-ready: made by the re-plan
     # (`planner.plan`), which knows the athlete's earlier answers.
     decisions: list[dict] = field(default_factory=list)
+    # What was done or over when the week's races on the way last changed (`planner.Raced`), JSON-ready; None for a week
+    # they never reached.
+    raced: dict | None = None
     # The request and the options this week was solved from (`solve`), for explaining it without making the options
     # again (`planner_details.Explainer.for_schedule`). Never stored.
     solved: tuple | None = field(default=None, repr=False, compare=False)
@@ -503,7 +532,7 @@ class Schedule:
     def planned_minutes(self) -> int:
         """Swim, bike and run minutes planned: the sessions placed, and the other activities that count as one of
         those sports (a club ride), as done hours count them."""
-        counted = sum(f.minutes for f in self.fixed if f.kind is FixedKind.ACTIVITY and f.sport)
+        counted = sum(sum(f.by_sport.values()) for f in self.fixed)
         return sum(p.total_minutes for p in self.placements if p.session.endurance) + counted
 
 
@@ -612,6 +641,10 @@ class ScheduleRequest:
     # start of the return.
     off: dict[int, frozenset[str]] = field(default_factory=dict)
     gentle: dict[int, frozenset[str]] = field(default_factory=dict)
+    # The lighter days around a B race on the way, and its own day (`tune_ups.light_days`).
+    light: dict[int, tune_ups.LightDay] = field(default_factory=dict)
+    # What stood when the week's races last changed, for the week it makes (`Schedule.raced`).
+    raced: dict | None = None
 
     def the_commute(self, settings: Settings) -> Commute | None:
         if self.no_commute:
@@ -619,16 +652,16 @@ class ScheduleRequest:
         return self.commute or settings.commute
 
 
-def break_refusal(off: dict, gentle: dict, s: Session, day: int) -> str | None:
-    """Why a session can't go on a day off ill or injured, or on an easy day of the return after it; None when it
-    can."""
+def break_refusal(off: dict, gentle: dict, s: Session, day: int, light: dict | None = None) -> str | None:
+    """Why a session can't go on a day off ill or injured, on an easy day of the return after it, or on a lighter day
+    around a B race (`tune_ups.refusal`); None when it can."""
     sports = {"bike", "run"} if s.sport is Sport.BRICK else {s.sport.value}
     if sports & off.get(day, frozenset()):
         return f"{DAY_FULL[day]} is a day off: {_SPORT_OFF.get(s.sport, s.sport.value)} is off while you're out"
     easy = s.intensity.value == "easy" and not s.long
     if s.endurance and not easy and sports & gentle.get(day, frozenset()):
         return f"{DAY_FULL[day]} takes only easy, shorter sessions: you're easing back in"
-    return None
+    return tune_ups.refusal(light, s, day) if light else None
 
 
 _SPORT_OFF = {Sport.SWIM: "swimming", Sport.BIKE: "cycling", Sport.RUN: "running", Sport.BRICK: "a brick"}
@@ -1288,7 +1321,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     continue
                 if day in req.recover_days and _retried_hard(req, s):
                     continue
-                if break_refusal(req.off, req.gentle, s, day):
+                if break_refusal(req.off, req.gentle, s, day, req.light):
                     continue
                 if day in req.red_days and _new_on(req, s, day):
                     continue
@@ -1331,7 +1364,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                             if not o.indoor
                         ]
             swap = req.swaps.get(s.id)
-            if swap is not None and day in req.away and not break_refusal(req.off, req.gentle, swap, day):
+            if swap is not None and day in req.away and not break_refusal(req.off, req.gentle, swap, day, req.light):
                 for w in today:
                     options += _window_options(
                         settings, req, swap, day, w, swap.minutes, SWAP_COST, parts=(("swap_cost", SWAP_COST),)
@@ -1668,7 +1701,7 @@ def solve(
     for day in range(7):
         # One session per sport per day; a brick counts as a ride and a run, and an other activity that counts as a
         # sport (a club ride) as a session of it (sessions already done stay).
-        counted = {f.sport for f in fixed_by_day[day] if f.kind is FixedKind.ACTIVITY and f.sport}
+        counted = {sport for f in fixed_by_day[day] for sport in f.by_sport}
         for sport in (Sport.SWIM, Sport.BIKE, Sport.RUN, Sport.STRENGTH):
             at_most_one((day,), lambda o, sp=sport: sp in _uses(o.session))
             if sport.value in counted:
@@ -1874,6 +1907,7 @@ def solve(
         cost=solver.value(total) + hold_cost * len(held),
         optimal=status == cp_model.OPTIMAL,
         before=req.before,
+        raced=req.raced,
     )
     schedule.solved = (req, options)
     schedule.test_drops = _test_drops(req, options, schedule)
@@ -2456,8 +2490,8 @@ def day_conflict(
             )
     for f in fixed:
         # An other activity that counts as a sport (a club ride, a swim squad) is the day's session of it.
-        if f.kind is FixedKind.ACTIVITY and f.sport and Sport(f.sport) in _uses(session):
-            return f"{f.label} on {name} counts as {COUNTS_AS[f.sport]}"
+        if same := next((s for s in f.by_sport if Sport(s) in _uses(session)), None):
+            return f"{f.label} on {name} counts as {COUNTS_AS[same]}"
         if f.long and session.long and long:
             return f"{f.label} on {name} is the week's long session"
     if session.endurance and session.hard:
@@ -2566,7 +2600,7 @@ def _day_reason(
     name = DAY_FULL[day]
     if closes := race_closes(req.fixed, day):
         return closes
-    if reason := break_refusal(req.off, req.gentle, s, day):
+    if reason := break_refusal(req.off, req.gentle, s, day, req.light):
         return reason.split(": ", 1)[-1]
     others = [p for p in schedule.placements if p.session.id != s.id]
     on_day = [p for p in others if p.day == day]
@@ -2598,7 +2632,7 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
         return f"{name} is {closes}"
     if day in req.easy_days and session.endurance and session.hard:
         return f"{name} takes no hard session: readiness is low"
-    if reason := break_refusal(req.off, req.gentle, session, day):
+    if reason := break_refusal(req.off, req.gentle, session, day, req.light):
         return reason
     others = [p for p in schedule.placements if p.session.id != session.id]
     on_day = [p for p in others if p.day == day]
@@ -2801,6 +2835,8 @@ def blocking_event(schedule: Schedule, session_id: str) -> FixedEvent | None:
 def comes_back(f: FixedEvent, what: str) -> str:
     """How to take an other activity out of this week, and ``what`` that does: one from the athlete's calendar is
     hidden, any other is removed under Other activities this week."""
+    if f.race:
+        return f"Change {f.label} under Other races in Settings {what}"
     if f.calendar:
         return f"Hide {f.label} (from your calendar) {what}"
     return f"Remove the {f.label} for this week under Other activities this week {what}"
@@ -2818,12 +2854,33 @@ def blocked_words(f: FixedEvent) -> str:
 
 
 def race_eve_events(settings: Settings, schedule: Schedule) -> list[FixedEvent]:
-    """Other activities the day before the race that are hard or tire the legs (MAZ-433): the week says so and
-    offers to skip them, so the race starts on fresh legs (docs/training-science.md, "Taper")."""
-    eve = (settings.race_date - timedelta(days=1) - schedule.week_start).days
-    if not 0 <= eve < 7:
-        return []
-    return [f for f in schedule.fixed if f.kind is FixedKind.ACTIVITY and f.day == eve and (f.hard or f.legs)]
+    """Other activities the day before the race, or a B race on the way to it, that are hard or tire the legs
+    (MAZ-433): the week says so and offers to skip them, so the race starts on fresh legs (docs/training-science.md,
+    "Taper")."""
+    races = [settings.race_date, *(r.day for r in tune_ups.planned(settings) if r.priority is RacePriority.B)]
+    eves = {(day - timedelta(days=1) - schedule.week_start).days for day in races}
+    return [
+        f
+        for f in schedule.fixed
+        if f.kind is FixedKind.ACTIVITY and f.day in eves and (f.hard or f.legs) and not f.race
+    ]
+
+
+def race_note(f: FixedEvent) -> str:
+    """The Trade-offs line of a race on the way to the main one."""
+    day = DAY_NAMES[f.day]
+    if f.race == "B":
+        return f"{f.label} on {day} is a B race: nothing else goes on its day."
+    if not f.counts_as:
+        return (
+            f"{f.label} on {day} is a C race, trained through: no planned session was left for it to take the place of."
+        )
+    *others, last = [name[:1].lower() + name[1:] for name in f.counts_as.split(" and ")]
+    what = f"{', '.join(others)} and {last}" if others else last
+    alone = " or ".join(SPORT_NOUNS[s] for s in f.alone)
+    return f"{f.label} on {day} is a C race, trained through: it takes the place of the week's {what}." + (
+        f" No planned session was left for its {alone}." if alone else ""
+    )
 
 
 def explain(
@@ -2852,8 +2909,11 @@ def explain(
     for s in [p.session for p in schedule.placements] + schedule.dropped:
         if s.trade_off:  # the plan folded a session too short to be worth doing into this one (`races.fit_sport`)
             notes.append(s.trade_off)
+    notes += tune_ups.week_notes(settings, schedule.week_start, (schedule.raced or {}).get("first_open", 0))
     for f in schedule.fixed:
-        if f.kind is FixedKind.ACTIVITY and f.sport:
+        if f.race:
+            notes.append(race_note(f))
+        elif f.kind is FixedKind.ACTIVITY and f.sport:
             noun = SPORT_NOUNS[f.sport]
             if f.counts_as:
                 what = "the week's long session" if f.long else f.counts_as[:1].lower() + f.counts_as[1:]
@@ -2865,8 +2925,9 @@ def explain(
                 )
     for f in race_eve_events(settings, schedule):
         why = "hard and tires the legs" if f.hard and f.legs else "hard" if f.hard else "tires the legs"
+        race = tune_ups.name_on(settings, schedule.week_start + timedelta(days=f.day + 1)) or "the race"
         notes.append(
-            f"{f.label} on {DAY_NAMES[f.day]} is the day before the race, and {why}. "
+            f"{f.label} on {DAY_NAMES[f.day]} is the day before {race}, and {why}. "
             f"{comes_back(f, 'to race on fresh legs')}."
         )
     tests = {p.day: p for p in schedule.placements if p.session.test}

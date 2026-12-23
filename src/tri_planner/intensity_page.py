@@ -17,12 +17,13 @@ from .intensity import SPORTS, EasySession, Split, TooHard, together
 from .macrofactor import without_duplicates
 from .matching import is_open_water, local_day
 from .plan import Intensity, Phase, Session, Week, is_past, monday_of
-from .planner import stands_in_for
+from .planner import stand_ins
 from .races import RaceEffort
 from .scheduler import Schedule
 from .service import actuals_for, done_by_sport_by_week
-from .settings import Settings
+from .settings import RacePriority, Settings
 from .store import Activity, Store
+from .tune_ups import planned
 from .workout_stats import Basis
 
 # The figures and their backing are in docs/training-science.md; keep the two in step.
@@ -102,7 +103,7 @@ def _planned_week(
     parts = [(p.session, p.total_minutes) for p in schedule.placements]
     if counted := [f for f in schedule.fixed if f.counts_as]:
         edits = store.edits(week.start)
-        parts += [(s, f.minutes) for f in counted if (s := stands_in_for(settings, week, edits, f)) is not None]
+        parts += [part for f in counted for part in stand_ins(settings, week, edits, f)]
     out: dict[str, Split] = {}
     for session, minutes in parts:
         for sport, split in _planned(session, minutes, settings, effort).items():
@@ -113,14 +114,16 @@ def _planned_week(
 def week_splits(
     store: Store, settings: Settings, weeks: Sequence[Week], today: date, measure: _Measure, effort: RaceEffort
 ) -> list[WeekSplit]:
-    """Every week that has started, in order. The race itself isn't training, so its day is left out."""
+    """Every week that has started, in order. The race itself isn't training, so its day is left out, and so is a B
+    race's, which holds nothing else."""
+    raced = {settings.race_date, *(r.day for r in planned(settings) if r.priority is RacePriority.B)}
     tz = settings.zone()
-    minutes = done_by_sport_by_week(store, leave_out=(settings.race_date,))
+    minutes = done_by_sport_by_week(store, leave_out=raced)
     done: dict[date, dict[str, Split]] = defaultdict(dict)
     measured: dict[date, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for a in without_duplicates(store.activities(), tz):
         day = local_day(a, tz)
-        if day == settings.race_date or (found := measure(a)) is None:
+        if day in raced or (found := measure(a)) is None:
             continue
         monday = monday_of(day)
         done[monday][a.sport] = done[monday].get(a.sport, Split()) + found[1]

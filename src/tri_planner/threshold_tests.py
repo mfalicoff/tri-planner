@@ -9,6 +9,10 @@ the athlete would otherwise type in:
   400 and 200 yd in a yard pool (`pool.Pool.test_distances`). The athlete presses lap after each time trial; without
   such laps there is no CSS.
 
+A race on the way to the main one can give one too (`latest_race`): a running race that took about an hour, or a bike
+race with power, and only a better threshold than the athlete's, since a race also reads low for its course, its heat
+and tired legs.
+
 Nothing here changes the thresholds: Settings shows the results and the athlete uses, corrects or declines them
 (`decline`). Each is offered until its own threshold changes on or after its test's day, whatever the others do.
 """
@@ -30,6 +34,7 @@ from .races import is_test_name
 from .service import actuals_for
 from .settings import Settings
 from .store import Activity, Store
+from .tune_ups import planned
 
 FTP_SHARE = 0.95
 BIKE_TEST_S = 20 * 60
@@ -38,6 +43,12 @@ RUN_TEST_S = 30 * 60
 STANDARD_M = (400, 200)
 # How far a lap may be from a time trial's distance and still count as that time trial.
 LAP_TOLERANCE_M = 10
+# A running race gives a threshold when it took this long (minutes). Its pace is taken to the pace the athlete could
+# hold for an hour by Riegel's formula (docs/training-science.md, "Races on the way").
+RACE_RUN_MINUTES = (30, 90)
+RIEGEL = 1.06
+# How long after a race its result is offered.
+RACE_OFFERED_DAYS = 28
 # The day of the last test the athlete declined, by threshold.
 DECLINED_STATE = "declined_tests"
 
@@ -170,6 +181,7 @@ class ThresholdResults:
     """The thresholds a test week's synced tests give, None where a test wasn't done or can't be read."""
 
     week: Week
+    race: str = ""  # the race that gave them, instead of the week's tests
     ftp_w: int | None = None
     run_threshold_s_per_km: int | None = None
     swim_css_s_per_100m: int | None = None
@@ -222,6 +234,52 @@ def latest(store: Store, weeks: list[Week], today: date) -> ThresholdResults | N
             declined = frozenset(k for k, day in days.items() if k in before and before[k] >= day.isoformat())
             return ThresholdResults(week, days=days, declined=declined, **values)
     return None
+
+
+def race_threshold(seconds: float, metres: float) -> int | None:
+    """The run threshold (seconds per km) a running race gives: the pace over an hour that its time over its distance
+    predicts (Riegel). None when it was too short or too long to say."""
+    if metres <= 0 or not RACE_RUN_MINUTES[0] * 60 <= seconds <= RACE_RUN_MINUTES[1] * 60:
+        return None
+    hour_m = metres * (3600 / seconds) ** (1 / RIEGEL)
+    return round(3600 / (hour_m / 1000))
+
+
+def latest_race(store: Store, weeks: list[Week], today: date) -> ThresholdResults | None:
+    """What the last race on the way of the last `RACE_OFFERED_DAYS` days gives, when it is better than the athlete's
+    own: a race of one sport, a run by its pace or a ride by its best 20 minutes of power, as in the bike test. Never a
+    triathlon's legs (each is held back for the next, and a sprint's ride is too short), nor a swim in open water."""
+    settings = store.settings()
+    recent = [r for r in planned(settings) if 0 <= (today - r.day).days <= RACE_OFFERED_DAYS]
+    for race in reversed(recent):
+        week = next((w for w in weeks if w.start <= race.day < w.start + timedelta(days=7)), None)
+        schedule = store.schedule(week.start) if week is not None else None
+        event = next((f for f in schedule.fixed if f.race and f.activity == race.id), None) if schedule else None
+        if event is None or event.sport not in (Sport.BIKE.value, Sport.RUN.value):
+            continue
+        done = actuals_for(store, schedule, today).event(event).activities
+        activity = max((a for a in done if a.sport == event.sport), key=lambda a: a.duration_s, default=None)
+        if activity is None:
+            continue
+        if event.sport == Sport.RUN.value:
+            name, value = "run_threshold_s_per_km", race_threshold(activity.duration_s, activity.distance_m or 0)
+        else:
+            name, value = "ftp_w", _read(store, activity, ftp_from, settings.pool)
+        now = getattr(settings, name)
+        if value is None or (now is not None and (value >= now if name.startswith("run") else value <= now)):
+            continue
+        before = _declined(store)
+        declined = frozenset({name} if before.get(name, "") >= race.day.isoformat() else ())
+        return ThresholdResults(week, race=race.name, days={name: race.day}, declined=declined, **{name: value})
+    return None
+
+
+def offered(store: Store, weeks: list[Week], today: date) -> ThresholdResults | None:
+    """The results Settings offers now: the newest test week's or the last race's, whichever is later and still has
+    something new."""
+    settings = store.settings()
+    found = [r for r in (latest(store, weeks, today), latest_race(store, weeks, today)) if r and r.new_for(settings)]
+    return max(found, key=lambda r: max(r.days.values()), default=None)
 
 
 def _declined(store: Store) -> dict[str, str]:

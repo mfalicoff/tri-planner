@@ -361,3 +361,12 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .notify-times { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); padding-left: calc(20px + var(--s3)); font-size: var(--text-sm); }
 .notify-times label { display: inline-flex; align-items: center; gap: var(--s2); }
 .notify-times .input { width: auto; min-width: 0; }
+
+/* Settings → Race, Other races: each kind asks for the distances it needs. */
+.act-fields > label.tune-km { display: none; }
+.act-fields:has(option[value="custom"]:checked) > label.tune-km,
+.act-fields:has(option[value="swim"]:checked) > label.tune-km.swim,
+.act-fields:has(option[value="bike"]:checked) > label.tune-km.bike,
+.act-fields:has(option[value="run"]:checked) > label.tune-km.run { display: flex; }
+#other-races > p { margin-bottom: var(--s3); }
+#other-races .activity + #tune-new { margin-top: var(--s3); }

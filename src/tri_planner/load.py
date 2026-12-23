@@ -582,7 +582,7 @@ def placement_tss(minutes: int, intensity: Intensity | str) -> float:
 
 
 def fixed_tss(event: FixedEvent) -> float:
-    if event.kind is FixedKind.RACE:
+    if event.kind is FixedKind.RACE or event.race:
         return race_tss(event.minutes)
     if event.kind is FixedKind.ACTIVITY and event.minutes:
         return effort_tss(event.minutes * 60, (event.intensity or ActivityIntensity.MODERATE).value)

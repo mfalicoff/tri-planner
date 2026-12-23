@@ -29,6 +29,7 @@
   <div class="timeline-weeks desktop-only" aria-hidden="true">
     {% for at, now in tests %}<span class="tick test{% if now %} today{% endif %}" style="left: {{ at }}%">Test{% if now %} · Today{% endif %}</span>{% endfor %}
     {% if today_at is not none and not today_tested %}<span class="tick today" style="left: {{ today_at }}%">Today</span>{% endif %}
+    {% for r in tune_ups if r.at is not none %}<span class="tick" style="left: {{ r.at }}%">{{ r.priority }}</span>{% endfor %}
     <span class="tick" style="left: {{ race_at }}%">Race</span>
   </div>
   <ul class="rows phone-only phase-list">
@@ -36,6 +37,11 @@
     <li{% if p.current %} class="current"{% endif %}><span><strong>{{ p.phase.value }}</strong> <span class="muted">· {{ p.count }} {{ "week" if p.count == 1 else "weeks" }}{% if p.current %} · now{% endif %}</span></span><span class="muted small">{{ p.span }}</span></li>
   {% endfor %}
   </ul>
+  {% if tune_ups %}
+  <ul class="rows tune-ups" aria-label="Races on the way">
+  {% for r in tune_ups %}<li><span><span class="badge">{{ r.priority }} race</span> <strong>{{ r.name }}</strong> <span class="muted small">{{ r.date }} · {{ r.what }}</span>{% for w in r.warnings %}<span class="small tune-warning"><i class="i i-alert" aria-hidden="true"></i>{{ w }}</span>{% endfor %}</span></li>{% endfor %}
+  </ul>
+  {% endif %}
   {% for note in phase_notes %}<p class="small muted start-note">{{ note }}</p>{% endfor %}
   {% if start_note %}<p class="small muted start-note">{{ start_note }}</p>{% endif %}
   {% if next_test %}<p class="small muted phone-only next-test">Next test week: week {{ next_test.number }} ({{ next_test.start.strftime("%B") }} {{ next_test.start.day }}): swim CSS, 20-minute bike, 30-minute run.</p>{% endif %}

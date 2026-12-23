@@ -79,10 +79,10 @@
 </div>
 {% elif b.kind == "event" %}
 {% set e = b.item %}{% set r = actuals.event(e) %}{% set key = activity_keys.get((e.day, e.start, e.label)) if activity_keys else none %}
-{% set f = {"name": e.label, "icon": "race" if e.kind.value == "race" else "other", "start": format_clock(e.start), "times": format_clock(e.start) ~ "–" ~ format_clock(e.real_end) if e.minutes else format_clock(e.start),
+{% set f = {"name": e.label, "icon": "race" if e.race_words else "other", "start": format_clock(e.start), "times": format_clock(e.start) ~ "–" ~ format_clock(e.real_end) if e.minutes else format_clock(e.start),
     "duration": duration(e.minutes) if e.minutes else "", "hard": e.intensity and e.intensity.value == "hard", "moderate": e.intensity and e.intensity.value == "moderate",
-    "status": {"kind": "done", "minutes": r.minutes} if r.done else none, "note": ("Counts as " ~ COUNTS_AS[e.sport]) if e.sport else none, "ends": true} %}
-<div class="ev s-{{ 'race' if e.kind.value == 'race' else 'other' }} {{ b.tier }}{% if r.done %} is-done{% endif %}" style="{{ style }}"{% if drop and key in movable %} data-move="{{ key }}"{% endif %} data-at="{{ b.at }}">
+    "status": {"kind": "done", "minutes": r.minutes} if r.done else none, "note": e.race_words if e.race else ("Counts as " ~ COUNTS_AS[e.sport]) if e.sport else none, "ends": true} %}
+<div class="ev s-{{ 'race' if e.race_words else 'other' }} {{ b.tier }}{% if r.done %} is-done{% endif %}" style="{{ style }}"{% if drop and key in movable %} data-move="{{ key }}"{% endif %} data-at="{{ b.at }}">
 {% if r.done and r.activities %}<a class="open" href="{{ activity_href(r.activities[0]) }}">{{ lines(b, f, phone) }}</a>{% else %}<div class="open">{{ lines(b, f, phone) }}</div>{% endif %}
 {% set hide = hideable.get(e.calendar) if menus and marks is none else none %}
 {% if hide %}{{ card_more("c:" ~ hide.key, e.label, "more") if phone else event_menu(hide) }}

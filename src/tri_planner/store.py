@@ -15,7 +15,7 @@ from . import calendars
 from .calendars import CalendarSource, Hide, SourceStatus
 from .ics import Occurrence as CalendarEvent
 from .plan import Intensity, Session, Sport
-from .planner import Draft, WeekEdits
+from .planner import Draft, Raced, WeekEdits
 from .scheduler import LEGACY_WINDOW_NAMES, DayBefore, FixedEvent, Placement, Schedule
 from .settings import Settings, SlotName, TimeRange, legacy_slot_times
 
@@ -626,9 +626,17 @@ class Store:
     # Week edits
 
     def edits(self, week_start: date) -> WeekEdits:
-        """The week's edits, with its events from the athlete's calendars (`WeekEdits.calendar`)."""
-        row = self.db.execute("select json from week_edits where week_start = ?", (week_start.isoformat(),)).fetchone()
-        return self._with_calendar(week_start, WeekEdits.model_validate_json(row[0]) if row else WeekEdits())
+        """The week's edits, with its events from the athlete's calendars (`WeekEdits.calendar`) and what stood when its
+        races last changed (`WeekEdits.raced`)."""
+        monday = week_start.isoformat()
+        row = self.db.execute("select json from week_edits where week_start = ?", (monday,)).fetchone()
+        edits = WeekEdits.model_validate_json(row[0]) if row else WeekEdits()
+        solved = self.db.execute(
+            "select json_extract(json, '$.raced') from schedules where week_start = ?", (monday,)
+        ).fetchone()
+        if solved and solved[0]:
+            edits.raced = Raced.model_validate_json(solved[0])
+        return self._with_calendar(week_start, edits)
 
     def _with_calendar(self, week_start: date, edits: WeekEdits) -> WeekEdits:
         events = self.calendar_events(week_start - timedelta(days=2), week_start + timedelta(days=9))
@@ -1403,6 +1411,7 @@ def _schedule_from_json(text: str) -> Schedule:
         blocked_by=d.get("blocked_by") or {},
         drop_reasons=d.get("drop_reasons") or {},
         decisions=d.get("decisions") or [],
+        raced=d.get("raced"),
     )
 
 

@@ -2,7 +2,7 @@
 
 What the plan, the scheduler's rules and the nutrition targets rest on, and how strong that backing is. The overall shape follows well-supported research. The exact numbers inside it (penalty weights, session caps, readiness thresholds) are judgment calls, so they are settings, not constants. Change a rule here and in the code together.
 
-Sources were checked against PubMed or the publisher on 2026-12-06; sources 52–62 on 2026-12-07; sources 69–71 on 2026-12-08; sources 74–75 (Europe PMC) on 2026-12-08; sources 79–82 (PubMed) on 2026-12-09; sources 83–88 and the figures cited from 63 and 83 (Europe PMC, with the full text of 63 and 83) on 2026-12-09; sources 89–93 (PubMed) on 2026-12-09; sources 97–99 (Crossref) on 2026-12-14; source 132 (full text, Europe PMC) on 2026-12-22.
+Sources were checked against PubMed or the publisher on 2026-12-06; sources 52–62 on 2026-12-07; sources 69–71 on 2026-12-08; sources 74–75 (Europe PMC) on 2026-12-08; sources 79–82 (PubMed) on 2026-12-09; sources 83–88 and the figures cited from 63 and 83 (Europe PMC, with the full text of 63 and 83) on 2026-12-09; sources 89–93 (PubMed) on 2026-12-09; sources 97–99 (Crossref) on 2026-12-14; sources 132 (full text, Europe PMC) and 133–135 (the page itself, and the abstracts on PubMed) on 2026-12-22.
 
 ## Plan and scheduler
 
@@ -323,6 +323,22 @@ A goal time (optional) sets the race-pace targets and moves the sport split; the
 | Moving the split toward the leg furthest behind | The same rule as weaker sports: more time where the gap is. | Weak: judgment |
 | Never adding hours to chase a goal | The hours range is the athlete's; more volume is the athlete's choice, not the app's. | Design rule |
 
+## Races on the way
+
+Other races in a season (`Settings.tune_ups`, `src/tri_planner/tune_ups.py`), each a B or a C race. No study compares ways to fit a lesser race into a build-up, so the shape is coaching convention and the numbers are judgment. A race's length is the athlete's own expected time, or the race estimate from their thresholds on a flat course.
+
+| Rule | Backing | Evidence |
+| --- | --- | --- |
+| The main race's phases, test weeks and longest sessions never move for another race. A B race lowers the hours of the weeks its lighter days are in; a C race lowers none | The A, B and C scheme peaks for one or two races, freshens briefly for a B race and trains through a C race; tapering for every race leaves little training between them [133] | Convention |
+| B race: lighter days before and after it, by its length: 2 and 2 up to 90 minutes, 3 and 3 up to 3 h 30, 4 and 7 beyond. A lighter day takes only easy sessions of up to 60 minutes and no leg strength; the race's own day holds nothing else. Hard rules, for the athlete's own moves too | Two or three days of less volume before a B race is the convention [133]. After a half-iron race, jump height was down by about a quarter at the finish, more so with more muscle damage [134]; after a marathon, muscle enzymes took 6–8 days to return to normal [90]. No study gives the days for a shorter race | Weak: convention before the race, extrapolation after it. The day counts and the hour are judgment |
+| The hours of a B race's week: a lighter day counts half of a usual day's training, at most 1 hour, its own day none, and the race comes on top. The days left take the long sessions a free weekend day can hold, the ride first, and one hard session or test for every two of the others; the rest is easy. Strength sessions come down in proportion | Volume comes down, some intensity stays, as in a taper [1, 74] | Judgment |
+| A B race in a test week takes the tests that no longer fit with it, and the week says when the next test week is; test weeks don't move. In a recovery week the hours are the lower of the two. A test postponed for low readiness isn't carried into a B race's week | A test while fatigued understates the threshold [92, 93] | Judgment |
+| C race: each of its sports takes the place of that sport's long session when the race is at least 90% as long (a ride and a run together, or a ride alone, of the long brick), else of its hard session or test, else of an easy one. Minutes over that come off the sport's easy sessions. The race rehearsal is never replaced. The week's hours stay, so a long race in a small week can take it over them | A C race is a hard day in the normal week, with no easing off [133]. The 90% is the club sessions' rule | Convention; the matching is judgment |
+| A race added, moved or removed midweek changes only what is still ahead. Sessions done, partly done, logged or linked, and those whose time is over, stay as they were: a C race takes the place of none of them (of nothing, when its sport has none left, and the week says so), and a B race's week counts their hours and lightens the rest. What stood when the races last changed is kept with the week, so later re-plans choose the same | Training done can't be taken back; the hours it took are part of the week's load | Follows from the plan |
+| A warning, never a refusal, when the days after a race reach the main race's taper, or a race comes before the last one's days (and its own days before, for a B race) are over | The taper works by shedding fatigue while intensity stays [1, 74]; a race inside it adds some | Judgment |
+| Load, carbohydrate and fuelling: a race counts as the main one does, by its own length. Carbohydrate loading only before a race of more than 90 minutes ([Nutrition](#nutrition)) | As for the main race | As there |
+| A result offered as a threshold, never used by itself, and only when it is better than the athlete's own: a running race of 30 to 90 minutes, its pace taken to the pace of an hour with Riegel's formula (time grows with distance to the power 1.06), and a bike race's best 20 minutes of power, 95% of it as in the bike test. Never a triathlon's legs (each is held back for the next, and a sprint's ride isn't a 20-minute test), nor a swim in open water | Riegel's formula was well calibrated up to the half marathon in 2,303 recreational runners, and too fast for the marathon [135]. A slower race says little: course, heat and tired legs all slow one | Moderate for the formula; the 30 to 90 minutes, offering only a better one, and 28 days to answer are judgment |
+
 ## Patterns in key sessions
 
 The Health page's "Patterns in your key sessions" (`src/tri_planner/patterns.py`, `patterns_page.py`) compares how the last 12 months' hard key sessions went after low days and after the others, for one athlete. It informs only: neither the plan nor readiness reads it.
@@ -578,3 +594,6 @@ The athlete says they are ill or injured, from which day and, for an injury, whi
 130. Open-Meteo. Weather forecast API. https://open-meteo.com/en/docs
 131. Open-Meteo. Marine weather API. https://open-meteo.com/en/docs/marine-weather-api
 132. Ludbrook J (2003). Interim analyses of data as they accumulate in laboratory experimentation. BMC Med Res Methodol 3:15. https://doi.org/10.1186/1471-2288-3-15
+133. Walsh A (2026). How to plan around A, B and C races in cycling. Roadman Cycling. https://roadmancycling.com/answers/planning-a-b-c-races (a coaching page; it credits the scheme to Friel)
+134. Del Coso J, González-Millán C, Salinero JJ, et al. (2012). Muscle damage and its relationship with muscle fatigue during a half-iron triathlon. PLoS One 7(8):e43280. https://doi.org/10.1371/journal.pone.0043280 (abstract read)
+135. Vickers AJ, Vertosick EA (2016). An empirical study of race times in recreational endurance runners. BMC Sports Sci Med Rehabil 8:26. https://doi.org/10.1186/s13102-016-0052-y (abstract read)

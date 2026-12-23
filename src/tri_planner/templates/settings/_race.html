@@ -43,3 +43,37 @@
       </div></div>
   </div>
 </section>
+{% macro tune_fields(p, r=none) %}
+{% set kind = r.race.type if r else "sprint" %}
+<label>Name <input name="{{ p }}_name" value="{{ r.name if r else "" }}" maxlength="60" placeholder="Spring sprint"></label>
+<label>Date <input type="date" name="{{ p }}_date" value="{{ r.race.day.isoformat() if r else "" }}"></label>
+<label>Start <input type="time" name="{{ p }}_start" value="{{ r.race.start.strftime("%H:%M") if r else "08:00" }}"></label>
+<label>Kind <select name="{{ p }}_type">{% for key, label in tune_up_types.items() %}<option value="{{ key }}"{% if key == kind %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+{% for sport, label in [("swim", "Swim distance"), ("bike", "Bike distance"), ("run", "Run distance")] %}
+<label class="tune-km {{ sport }}">{{ label }} <span class="input-group"><input class="num" name="{{ p }}_{{ sport }}_km" inputmode="decimal" value="{{ r.km[sport] if r else "" }}"><span class="unit">{{ s.distance_unit_word() }}</span></span></label>
+{% endfor %}
+<label>Priority <select name="{{ p }}_priority">{% for key, label in tune_up_priorities.items() %}<option value="{{ key }}"{% if key == (r.priority if r else "C") %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Expected time (optional) <input class="num" name="{{ p }}_time" placeholder="h:mm" value="{{ r.time if r else "" }}"></label>
+{% endmacro %}
+<section class="card" id="other-races" aria-labelledby="tunes-h">
+  <input type="hidden" name="tunes_shown" value="1">
+  <div class="card-head"><h2 id="tunes-h">Other races <span class="muted">(optional)</span></h2></div>
+  <p class="small muted">Races on the way to {{ s.race_name }}. A B race gets a few lighter days before it and recovery after it. A C race takes the place of that week's hard or long session. Neither moves your plan's phases.</p>
+  {% for r in tune_ups %}{% set p = "tune_" ~ loop.index0 %}
+  <div class="activity">
+    <input type="hidden" name="{{ p }}_id" value="{{ r.id }}">
+    <details class="act-edit">
+      <summary class="spread"><span class="strong">{{ r.name }}</span><span class="btn btn-sm btn-quiet"><i class="i i-edit" aria-hidden="true"></i>Edit</span></summary>
+      <div class="act-fields">{{ tune_fields(p, r) }}
+        <label class="check"><input type="checkbox" name="{{ p }}_delete"> Delete this race</label></div>
+    </details>
+    <div class="cluster"><span class="badge">{{ r.priority }} race</span><span class="muted small">{{ r.date }} · {{ r.what }}</span></div>
+    {% if r.plan %}<p class="small muted">{{ r.plan }}</p>{% endif %}
+    {% for w in r.warnings %}<p class="small tune-warning"><i class="i i-alert" aria-hidden="true"></i><span>{{ w }}</span></p>{% endfor %}
+  </div>
+  {% endfor %}
+  <details id="tune-new">
+    <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add a race</summary>
+    <div class="act-fields">{{ tune_fields("tune_new") }}</div>
+  </details>
+</section>

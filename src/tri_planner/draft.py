@@ -24,7 +24,7 @@ import hashlib
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 
-from . import breaks
+from . import breaks, tune_ups
 from .plan import Session, Sport, Week, week_for
 from .planner import (
     AppliedDraft,
@@ -125,9 +125,9 @@ def session_key(p: Placement) -> str:
 
 
 def occurrence_of(settings: Settings, edits: WeekEdits, event: FixedEvent) -> Occurrence | None:
-    """The week's other activity a fixed event comes from (None for blocked time, the race, and an event from the
+    """The week's other activity a fixed event comes from (None for blocked time, a race, and an event from the
     athlete's calendar, which moves only there)."""
-    if event.kind is not FixedKind.ACTIVITY or event.calendar:
+    if event.kind is not FixedKind.ACTIVITY or event.calendar or event.race:
         return None
     for o in occurrences_for(settings, edits):
         a = settings.activity(o.activity)
@@ -641,12 +641,14 @@ class Holds:
     # Days off ill or injured and the easy days after them (`breaks.py`), by weekday.
     off: dict[int, frozenset[str]] = field(default_factory=dict)
     gentle: dict[int, frozenset[str]] = field(default_factory=dict)
+    # The lighter days around a B race, and its own day (`tune_ups.light_days`).
+    light: dict[int, tune_ups.LightDay] = field(default_factory=dict)
 
     def conflict(self, schedule: Schedule, session: Session, day: int, first_open: int) -> str | None:
         """The hard rule across days ``session`` breaks on ``day``, next to what stays where it is."""
         if day in self.easy_days and session.endurance and session.hard:
             return f"{DAY_FULL[day]} takes no hard session: readiness is low"
-        if why := break_refusal(self.off, self.gentle, session, day):
+        if why := break_refusal(self.off, self.gentle, session, day, self.light):
             return why
         stay = [
             p
@@ -675,6 +677,7 @@ def holds(store: Store, week: Week, today: date, schedule: Schedule, draft: Draf
         done | {c.session for c in easier},
         breaks.sports_off(settings, week.start),
         breaks.sports_easy(settings, week.start),
+        tune_ups.light_days(settings, week.start),
     )
 
 

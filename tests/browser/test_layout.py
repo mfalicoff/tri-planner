@@ -212,6 +212,37 @@ def test_patterns_in_key_sessions_fit_the_screen(target, own_page, fresh, captur
     assert not wide, wide
 
 
+def test_a_race_on_the_way_is_added_and_fits_the_screen(target, own_page, fresh):
+    """Settings, Race: the form asks for the distance its kind needs, and the race shows there, on Season and in its
+    week, none wider than the screen."""
+    page, store = own_page, fresh.store
+    race_day = store.settings().race_date - timedelta(days=40)
+    race_day -= timedelta(days=(race_day.weekday() - 5) % 7)  # a Saturday
+    page.goto(fresh.base + "/settings/race")
+    page.click("#tune-new > summary")
+    form = page.locator("#tune-new")
+    assert not form.get_by_label("Run distance").is_visible()
+    form.get_by_label("Kind").select_option("run")
+    assert form.get_by_label("Run distance").is_visible() and not form.get_by_label("Bike distance").is_visible()
+    form.get_by_label("Name").fill("A rather long name for the harbour ten kilometres")
+    form.get_by_label("Date").fill(race_day.isoformat())
+    form.get_by_label("Run distance").fill("10")
+    form.get_by_label("Priority").select_option("B")
+    page.get_by_role("button", name="Save").click()
+    page.wait_for_url("**/settings/race?saved=true*")
+    assert [r.day for r in store.settings().tune_ups] == [race_day]
+    week = f"/week/{(race_day - timedelta(days=5)).isoformat()}"
+    wide = {}
+    for width in WIDTHS if target.phone else (page.viewport_size["width"],):
+        page.set_viewport_size({"width": width, "height": 844})
+        for path in ("/settings/race", "/season", week):
+            page.goto(fresh.base + path)
+            assert page.locator("text=A rather long name for the harbour >> visible=true").count(), path
+            if problem := too_wide(page, width):
+                wide[f"{path} at {width} px"] = problem
+    assert not wide, wide
+
+
 def test_how_easy_training_was_fits_the_screen(target, own_page, fresh, capture):
     """The Season page's section with every sport, partly measured weeks, a too-hard note and its tables open."""
     page, store, monday = own_page, fresh.store, date.fromisoformat(MONDAY)

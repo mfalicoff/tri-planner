@@ -157,6 +157,9 @@ class Week:
     # (`planner.on_break`).
     paused: bool = False
     sized: float | None = None
+    # A B race on the way makes some of this week's days lighter (`tune_ups.py`): the share of ``sized`` its training
+    # keeps. ``hours`` are that training and the race.
+    lighter: float | None = None
 
     @property
     def number(self) -> int:
@@ -306,6 +309,8 @@ def season(settings: Settings) -> list[Week]:
     total = check_length(settings)
     first = monday_of(settings.plan_start)
     race_monday = monday_of(settings.race_date)
+    from . import tune_ups  # it reads this module
+
     race = race_type(settings)
     kept = {f.start: f for f in settings.finished_weeks if first <= f.start < race_monday}
     # Week 1 starts on the plan's start date: a start after Monday leaves it fewer days, and fewer hours.
@@ -484,6 +489,15 @@ def season(settings: Settings) -> list[Week]:
             if load is not None and (lost := breaks.lost_load(settings, off, mondays[i])):
                 # A long break: the weeks after the return build again from a little less.
                 load = previous = max(_floor_half(load * (1 - lost)), 3.0)
+        lighter = None
+        if not race_week and (light := tune_ups.light_days(settings, mondays[i])):
+            # Only this week's own hours: the weeks after it ramp up from the week without the race. A recovery week
+            # is light already, so it gives up only what goes under the loading week's lighter days.
+            sized = hours if sized is None else sized
+            loading = load if recovery and load and not off else hours
+            training = min(hours, tune_ups.lighter_hours(loading, light, 7 - days))
+            lighter = training / sized
+            hours = _round_half(training + tune_ups.raced_minutes(settings, mondays[i]) / 60)
         weeks.append(
             Week(
                 index=i,
@@ -499,6 +513,7 @@ def season(settings: Settings) -> list[Week]:
                 after_race=after_race,
                 paused=bool(off),
                 sized=sized,
+                lighter=lighter,
             )
         )
     tests = _tests_after_breaks(settings, weeks, tested_weeks(weeks))
@@ -537,6 +552,8 @@ def _taper_caps(settings: Settings, race: RaceType, weeks: list[Week]) -> list[W
     sessions before it (docs/training-science.md, "Taper")."""
     before = [w for w in weeks if w.phase is not Phase.TAPER and not w.race_week]
     before = [w for w in before if not w.paused] or before
+    # A week with a B race counts as it would be without it: the race doesn't change the taper.
+    before = [replace(w, hours=w.sized) if w.sized and not w.paused else w for w in before]
     if not before or not any(w.phase is Phase.TAPER and not w.race_week for w in weeks):
         return weeks
     ride, run = _longest_before(settings, race, before)
@@ -544,7 +561,8 @@ def _taper_caps(settings: Settings, race: RaceType, weeks: list[Week]) -> list[W
     out = []
     for w in weeks:
         if w.phase is Phase.TAPER and not w.race_week:
-            share = min(w.hours / top, 1.0)
+            full = w.sized if w.sized and not w.paused else w.hours
+            share = min(full / top, 1.0)
             w = replace(w, longest_ride=_floor_five(ride * share) or None, longest_run=_floor_five(run * share) or None)
         out.append(w)
     return out

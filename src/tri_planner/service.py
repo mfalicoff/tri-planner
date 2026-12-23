@@ -52,6 +52,7 @@ from .planner import (
     Paused,
     WeekEdits,
     first_minute,
+    fixed_events,
     not_easy_while_easing,
     occurrences_for,
     opens_at,
@@ -61,7 +62,7 @@ from .planner import (
     zone_now,
 )
 from .readiness import Level, stored
-from .scheduler import FixedEvent, FixedKind, Pin, Placement, Schedule, minute_of, version_of
+from .scheduler import FixedEvent, Pin, Placement, Schedule, minute_of, version_of
 from .settings import (
     ActivityIntensity,
     BreakKind,
@@ -73,6 +74,7 @@ from .settings import (
     parse_clock,
 )
 from .store import KEEPS_CLEANED, Activity, Store, _schedule_from_json, _schedule_to_json
+from .tune_ups import light_days
 from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
 from .workouts import brick_run
 
@@ -142,9 +144,8 @@ def planned_by_sport(schedule: Schedule) -> dict[str, float]:
         for sport, m in _split(p.session.sport.value, p.total_minutes).items():
             out[sport] += m
     for f in schedule.fixed:
-        if f.kind is FixedKind.ACTIVITY and f.sport:
-            for sport, m in _split(f.sport, f.minutes).items():
-                out[sport] += m
+        for sport, m in f.by_sport.items():
+            out[sport] += m
     return dict(out)
 
 
@@ -341,6 +342,8 @@ def next_season(store: Store, old: Settings, new: Settings, today: date) -> tupl
     update: dict = {"plan_start": start, "finished_weeks": [], "post_race": after}
     if new.starting_hours_override == old.starting_hours_override:
         update["starting_hours_override"] = None  # a figure for the season before; the new one measures again
+    if new.tune_ups:
+        update["tune_ups"] = [r for r in new.tune_ups if r.day >= start]  # the finished season keeps its own
     if new.course == old.course:
         update["course"] = None  # the last race's hills and weather
     return new.model_copy(update=update), finished
@@ -793,7 +796,17 @@ _replans: weakref.WeakKeyDictionary[Store, _Replan] = weakref.WeakKeyDictionary(
 
 def weeks_to_replan(store: Store, old: Settings | None, new: Settings, today: date) -> list[Week]:
     """The weeks not over yet that a settings change from ``old`` to ``new`` can change, in order: every one, unless
-    only `SHOWN_ONLY` settings changed and no week's sessions did."""
+    only `SHOWN_ONLY` settings changed and no week's sessions did. The races on the way to the main one change only
+    the weeks they reach (`_raced_weeks`)."""
+    if old is not None and old.tune_ups != new.tune_ups:
+        raced = _raced_weeks(store, old, new, today)
+        same = old.model_copy(update={"tune_ups": new.tune_ups})
+        kept = same.model_copy(update={"finished_weeks": new.finished_weeks})
+        # A week that finished since the last save is kept as it was: that alone changes no week ahead.
+        ahead = [w for w in season(new) if not is_past(w, today)]
+        same = kept if [w for w in season(same) if not is_past(w, today)] == ahead else same
+        rest = weeks_to_replan(store, same, new, today)
+        return sorted({w.start: w for w in [*raced, *rest]}.values(), key=lambda w: w.start)
     weeks = [w for w in season(new) if not is_past(w, today)]
     if old is None or old.model_dump(exclude=SHOWN_ONLY) != new.model_dump(exclude=SHOWN_ONLY):
         return weeks
@@ -808,6 +821,25 @@ def weeks_to_replan(store: Store, old: Settings | None, new: Settings, today: da
         if old.race_name != new.race_name
         else []
     )
+
+
+def _raced_weeks(store: Store, old: Settings, new: Settings, today: date) -> list[Week]:
+    """The weeks not over yet that a change to the races on the way changes: those whose hours, sessions, events or
+    lighter days it does, and the week after each, whose Monday follows on from its Sunday."""
+    old = new.model_copy(update={"tune_ups": old.tune_ups})
+    before, weeks = {w.start: w for w in season(old)}, [w for w in season(new) if not is_past(w, today)]
+
+    def held(settings: Settings, week: Week):
+        edits = store.edits(week.start)
+        return (
+            week,
+            week_sessions(settings, week, edits),
+            fixed_events(settings, week, edits),
+            light_days(settings, week.start),
+        )
+
+    changed = [i for i, w in enumerate(weeks) if held(old, before[w.start]) != held(new, w)]
+    return [w for i, w in enumerate(weeks) if i in changed or i - 1 in changed]
 
 
 def after_settings_change(

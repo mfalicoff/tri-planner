@@ -302,12 +302,13 @@ def match_week(
         left = list(by_day.get(day, []))
         placements = [p for p in schedule.placements if p.day == day and p.session.id not in linked]
         events = [f for f in schedule.fixed if f.day == day]
+        _match_races([f for f in events if f.race], left, fixed, tz)
         # A club ride or a swim squad (an activity that counts as a sport) takes the ride or swim at its time first.
-        _match_counted([f for f in events if f.kind is FixedKind.ACTIVITY and f.sport], left, fixed, tz)
+        _match_counted([f for f in events if f.kind is FixedKind.ACTIVITY and f.sport and not f.race], left, fixed, tz)
         _match_bricks([p for p in placements if p.session.sport is Sport.BRICK], left, matched)
         for sport in (Sport.SWIM, Sport.BIKE, Sport.RUN, Sport.STRENGTH):
             _match_sport([p for p in placements if p.session.sport is sport], sport.value, left, matched, tz)
-        _match_events([f for f in events if f.kind is FixedKind.ACTIVITY], left, fixed, tz)
+        _match_events([f for f in events if f.kind is FixedKind.ACTIVITY and not f.race], left, fixed, tz)
         race = next((f for f in events if f.kind is FixedKind.RACE), None)
         if race is not None and left:
             fixed[_key(race)].extend(left)
@@ -330,7 +331,10 @@ def match_week(
             actuals.sessions[p.session.id] = replace(actuals.sessions[p.session.id], linked=True)
     for key, acts in fixed.items():
         event = next(f for f in schedule.fixed if _key(f) == key)
-        actuals.fixed[key] = _result(event.minutes, acts, None, today, _tracked(tracked_from, OTHER))
+        # A race is done however fast it went.
+        actuals.fixed[key] = _result(
+            0 if event.race else event.minutes, acts, None, today, _tracked(tracked_from, OTHER)
+        )
     return actuals
 
 
@@ -492,6 +496,26 @@ def _match_events(
             if cost(e, a) < FAR:
                 fixed[_key(e)].append(a)
                 left.remove(a)
+
+
+def _match_races(
+    races: list[FixedEvent], left: list[Activity], fixed: dict[tuple[int, time, str], list[Activity]], tz: tzinfo
+) -> None:
+    """A race on the way takes what was recorded of its sports (each leg on its own, or one multisport activity) from
+    `EVENT_REACH_MINUTES` before its start until as long after its planned end, or named like it at any time of day; a
+    B race, with nothing else on its day, all of its sports' recordings when none is near its time."""
+    for race in races:
+        mine = [a for a in left if a.sport in race.by_sport or (is_multisport(a) and len(race.by_sport) > 1)]
+        start = race.start.hour * 60 + race.start.minute
+
+        def near(a: Activity, race: FixedEvent = race, start: int = start) -> bool:
+            at = activity_time(a, tz)
+            since = at.hour * 60 + at.minute - start
+            return -EVENT_REACH_MINUTES <= since <= race.minutes + EVENT_REACH_MINUTES or _name_matches(race, a)
+
+        for a in [a for a in mine if near(a)] or (mine if race.race == "B" else []):
+            fixed[_key(race)].append(a)
+            left.remove(a)
 
 
 def _match_counted(
