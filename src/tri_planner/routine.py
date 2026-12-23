@@ -37,6 +37,8 @@ from .settings import (
 DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 GROUPS = (("wd", "Weekdays", "Monday to Friday", range(5)), ("we", "Weekends", "Saturday and Sunday", range(5, 7)))
 FACILITY_ICONS = {Facility.POOL: "i-pool", Facility.GYM: "i-indoor", Facility.TRACK: "i-run"}
+# The places of the Places table and the setup. Open water is optional and has a card of its own in Settings.
+PLACES = tuple(FACILITY_ICONS)
 MODE_LABELS = {
     WindowMode.EVERY_DAY: "Every day",
     WindowMode.GROUPS: "Weekdays and weekends",
@@ -291,7 +293,7 @@ def facility_rows(settings: Settings) -> list[dict]:
     """The Facilities table: each place with its opening hours on weekdays and at weekends, as typed ("6:00–8:30",
     "Mon, Wed, Fri 6:00–7:30" or "Closed")."""
     rows = []
-    for place in Facility:
+    for place in PLACES:
         hours = settings.facilities.get(place, FacilityHours())
         rows.append(
             {
@@ -383,7 +385,7 @@ def facilities_from_form(current: Settings, form) -> dict[Facility, FacilityHour
     for place in Facility:
         name = FACILITY_LABELS[place]
         p = f"fac_{place.value}"
-        if "fac_switches" in form and f"{p}_on" not in form:
+        if "fac_switches" in form and place in PLACES and f"{p}_on" not in form:
             facilities[place] = FacilityHours()
             continue
         if f"{p}_all" in form:
@@ -396,6 +398,21 @@ def facilities_from_form(current: Settings, form) -> dict[Facility, FacilityHour
             raise FieldError(f"Give the {name.lower()}'s hours, or switch it off.", first)
         facilities[place] = hours
     return facilities
+
+
+def open_water_view(settings: Settings, why_none: str | None = None) -> dict:
+    """The Open water card: its hours as typed (empty for none), the trip, the season, and why no swim goes there
+    (`open_water.why_none`)."""
+    hours = settings.facilities.get(Facility.OPEN_WATER, FacilityHours())
+    texts = [hours.text(group) for group in (WEEKDAYS, WEEKENDS)]
+    return {
+        "used": hours.used,
+        "weekdays": "" if texts[0] == "Closed" else texts[0],
+        "weekends": "" if texts[1] == "Closed" else texts[1],
+        "travel": settings.travel_minutes.get(Facility.OPEN_WATER, 0),
+        "months": settings.open_water_months,
+        "why_none": why_none,
+    }
 
 
 def home_hours_from_form(current: Settings, form) -> FacilityHours:

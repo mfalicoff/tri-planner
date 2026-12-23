@@ -7,17 +7,19 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
+from test_open_water import athlete as open_water_athlete
+from test_open_water import main_weeks
 from test_pace_check import SETTINGS, Season, hot
 
-from tri_planner import health_import, patterns_page, readiness
+from tri_planner import health_import, open_water, patterns_page, readiness
 from tri_planner.health_import import NutritionDay
 from tri_planner.intervals import Interval, SetResult, Verdict
 from tri_planner.patterns import Factor, KeySession, Said, by_chance, compare, reached
-from tri_planner.plan import Intensity, Session, Sport
+from tri_planner.plan import Intensity, Session, Sport, sessions_for
 from tri_planner.planner import Change, ChangeKind, Rule
-from tri_planner.scheduler import Placement
+from tri_planner.scheduler import Placement, Schedule
 from tri_planner.settings import ThresholdRecord, TrainingBreak
-from tri_planner.store import HealthDay, SessionLog
+from tri_planner.store import Activity, HealthDay, SessionLog
 
 START = date(2026, 1, 5)
 SLEEP = Factor.SLEEP
@@ -301,6 +303,27 @@ def test_missed_logged_and_moved_sessions_have_no_result(plan):
         (0, True), (1, None), (2, None), (3, None), (4, None),
     ]  # fmt: skip
     assert found.eased == 1
+
+
+def test_an_endurance_swim_in_open_water_isnt_a_hard_key_session(plan):
+    """Done in open water, done in the pool after all, or missed: easy, so never counted, not even as missing."""
+    settings = open_water_athlete()
+    swims = [open_water.candidate(settings, w, sessions_for(settings, w)) for w in main_weeks(settings)]
+    assert swims and all(swims)
+    monday = DAY - timedelta(days=1)
+    schedule = Schedule(monday, [], [], [], [], 0, True)
+    for i, (s, kind) in enumerate(zip(swims, ("open_water_swimming", "lap_swimming", None), strict=False)):
+        swim = replace(open_water.version(s, (), variant=i), id=f"open-{i}")
+        assert swim.open_water
+        schedule.placements.append(Placement(swim, i, "Morning", time(7), swim.minutes, False, False))
+        if kind:
+            start = datetime.combine(monday + timedelta(days=i), time(7), SETTINGS.zone()).astimezone(UTC)
+            plan.store.save_activity(Activity("garmin", swim.id, "swim", kind, None, start, 3000.0, 2500.0, 130.0))
+    hard = Session("hard", Sport.SWIM, "Threshold swim", 60, Intensity.HARD, key=True)
+    schedule.placements.append(Placement(hard, 4, "Morning", time(7), 60, True, False))
+    plan.store.save_schedule(schedule)
+    # The week is read, for its hard swim; its open-water swims aren't in it.
+    assert [(s.day, s.reached) for s in gather(plan).sessions] == [(monday + timedelta(days=4), None)]
 
 
 # The page

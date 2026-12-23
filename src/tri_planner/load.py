@@ -551,7 +551,8 @@ def activity_stress(
         if graded:
             speed = graded / moving
         return Stress(run_pace_tss(seconds, speed, th.run_pace_s_per_km), "pace")
-    if activity.sport == "swim" and th.swim_css_s_per_100m and speed:
+    # Not in open water: waves, currents and no walls put its pace apart from a pool's CSS.
+    if activity.sport == "swim" and th.swim_css_s_per_100m and speed and "open_water" not in activity.type_key:
         return Stress(swim_tss(seconds, speed, th.swim_css_s_per_100m), "pace")
     if activity.avg_hr and th.threshold_hr and th.resting_hr and th.threshold_hr > th.resting_hr:
         return Stress(heart_rate_tss(seconds, activity.avg_hr, th.threshold_hr, th.resting_hr), "heart rate")

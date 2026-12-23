@@ -22,6 +22,7 @@ from . import (
     load,
     macrofactor,
     nutrition,
+    open_water,
     pace_check,
     pace_check_view,
     places,
@@ -36,7 +37,7 @@ from . import (
 from .feel import NO_FEEL, NOTE_LENGTH, feels, session_feel
 from .intervals import Interval, Reason, SetResult, Verdict
 from .load import placement_tss
-from .matching import LOG_SOURCE, STEP_DONE, Result, Status, is_multisport, step_completion
+from .matching import LOG_SOURCE, STEP_DONE, Result, Status, is_multisport, is_open_water, step_completion
 from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
 from .planner import ChangeKind, Rule, first_minute, fixed_week, week_windows
 from .pool import DEFAULT_POOL, Pool
@@ -118,7 +119,7 @@ def place(settings: Settings, p: Placement, monday: date | None = None) -> tuple
     "Outdoors, after sunset: wear lights"."""
     sport = p.session.sport
     if sport is Sport.SWIM:
-        return "Pool", "pool"
+        return ("Open water", "swim") if p.in_open_water else ("Pool", "pool")
     if sport is Sport.STRENGTH:
         return ("Your room" if p.session.swapped_from else "Gym"), "indoor"
     if not p.indoor:
@@ -308,7 +309,7 @@ def card(
         shortened=p.shortened,
         result=result,
         workout=describe(workout, sport_of_targets, settings, effort),
-        distance=_swim_distance(workout, settings, effort) if s.sport is Sport.SWIM else None,
+        distance=_swim_distance(workout, settings, effort) if s.sport is Sport.SWIM and not s.open_water else None,
         pool=settings.pool,
         forecast=(f := _forecast(settings, forecast, p, monday + timedelta(days=p.day), today)),
         fuel=nutrition.session_fuelling(
@@ -468,6 +469,8 @@ def minute_now(settings: Settings, today: date, now: datetime | None, zone: tzin
 def _forecast(settings: Settings, forecast: Forecast | None, p: Placement, day: date, today: date | None):
     """The forecast for an outdoor run or ride still ahead, for its own hours: an indoor brick's for its run off the
     bike when that is outdoors (`Placement.run_outdoors`)."""
+    if p.in_open_water and today is not None and day >= today:
+        return _water_forecast(settings, forecast, p, day, today)
     if p.session.sport not in OUTDOOR_SPORTS or today is None or day < today:
         return None
     if p.run_outdoors:
@@ -476,6 +479,20 @@ def _forecast(settings: Settings, forecast: Forecast | None, p: Placement, day: 
     if p.indoor:
         return None
     return session_forecast(settings, forecast, day, p.span, today)
+
+
+def _water_forecast(settings: Settings, forecast: Forecast | None, p: Placement, day: date, today: date):
+    """The forecast for an open-water swim, judged by the open-water limits instead of the outdoor ones."""
+    f = session_forecast(settings, forecast, day, p.span, today)
+    if f is None:
+        return None
+    shut = open_water.warning(settings, forecast, day, minute_of(p.start), minute_of(p.end))
+    line = f.line
+    if shut and f.condition is None:
+        line = f"{shut.removesuffix('.')} · {line}"
+    return replace(
+        f, line=line, condition=shut, warning=shut.removesuffix(".") if shut else None, replan_on=None, hot=False
+    )
 
 
 def _hot_at_home(settings: Settings, forecast: Forecast | None, p: Placement, monday: date, today: date | None) -> bool:
@@ -887,7 +904,7 @@ def _why(settings: Settings, schedule: Schedule, p: Placement) -> list[str]:
 
 def _planned_metres(c: Card, settings: Settings) -> float | None:
     """A swim's planned distance: every step's metres at its target pace (rest at the wall swims none)."""
-    if c.placement.session.sport is not Sport.SWIM or not settings.swim_css_s_per_100m:
+    if c.placement.session.sport is not Sport.SWIM or not settings.swim_css_s_per_100m or c.placement.in_open_water:
         return None
     effort = race_pace(settings, c.day)
     total = 0
@@ -916,6 +933,8 @@ def main_sets(
     """`_main_sets` for a session of any page, its laps from ``laps_of`` (None: not read yet, so no verdict)."""
     if not result.done or result.log is not None:
         return []
+    if p.session.open_water or any(is_open_water(a) for a in result.activities):
+        return []  # open water isn't judged against pool paces
     steps = for_session(p.session, p.minutes or p.total_minutes, settings.swim_css_s_per_100m, settings.pool).steps
     effort = race_pace(settings, day)
     out = []
@@ -1028,9 +1047,10 @@ def _whole_pace(c: Card, settings: Settings) -> tuple[str, str, str, str] | None
     if sport not in (Sport.SWIM, Sport.RUN) or not metres or not c.result.minutes:
         return None
     seconds = c.result.minutes * 60
+    rests = "" if any(is_open_water(a) for a in c.result.activities) else " with rests"
     if sport is Sport.SWIM:
         pool = settings.pool
-        return ("Pace", "", f"{format_pace(pool.pace_shown(seconds / metres * 100))} {pool.pace_unit} with rests", "")
+        return ("Pace", "", f"{format_pace(pool.pace_shown(seconds / metres * 100))} {pool.pace_unit}{rests}", "")
     return (
         "Pace",
         "",
@@ -1304,7 +1324,7 @@ def _window_line(settings: Settings, windows: list[Window], schedule: Schedule, 
         return p.window
     line = f"{window.name}, {window}"
     place = {Sport.SWIM: Facility.POOL, Sport.STRENGTH: Facility.GYM}.get(p.session.sport)
-    open_ = settings.open_ranges(p.day, window.span, place) if place else []
+    open_ = settings.open_ranges(p.day, window.span, place) if place and not p.in_open_water else []
     inside = next((r for r in open_ if r.start <= p.start and p.end <= r.end), None)
     if inside is not None and (inside.start, inside.end) != (window.start, window.end):
         line += f", {place.value} open {inside}"
@@ -1334,6 +1354,11 @@ def _weather_promise(store: Store, settings: Settings, monday: date, p: Placemen
     """What the evening re-plan does with an outdoor session if its forecast crosses a limit, as the Forecast card
     says it: what `service.weather_replan` does for it."""
     check = f"checks again each evening at {format_clock(weather.REPLAN_AT)} in the last {weather.SURE_DAYS} days"
+    if p.in_open_water:
+        return (
+            "The app takes it out of open water, to the pool when that is open, if the forecast has a thunderstorm or "
+            f"crosses your wind or cold limit, and {check}."
+        )
     edits = store.edits(monday)
     keep = edits.kept(p.session.id)
     if keep is not None and keep.weather_ok:
@@ -1375,6 +1400,8 @@ def _step_marks(store: Store, settings: Settings, c: Card) -> list[StepMark | No
     s = c.placement.session
     if not c.result.done or len(c.result.activities) != 1 or s.sport in (Sport.BRICK, Sport.STRENGTH):
         return None
+    if s.open_water or is_open_water(c.result.activities[0]):
+        return None  # swum by feel, or without a pool's laps
     fit = load.fit_summary(store, c.result.activities[0])
     if fit is None or not fit.laps:
         return None

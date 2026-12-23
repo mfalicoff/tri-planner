@@ -120,6 +120,15 @@ def course_measures(settings: Settings) -> dict[str, Measure]:
     }
 
 
+def open_water_measures(settings: Settings) -> dict[str, Measure]:
+    """The open-water limits (`settings.OpenWater`) in the athlete's units."""
+    fahrenheit = settings.temperature_unit is TemperatureUnit.FAHRENHEIT
+    return {
+        "wind_kmh": Measure("mph", 5, 60, 1 / KM_PER_MILE) if settings.miles else Measure("km/h", 5, 60),
+        "feels_c": Measure("°F", -10, 30, 9 / 5, 32) if fahrenheit else Measure("°C", -10, 30),
+    }
+
+
 def leg_shown(settings: Settings, leg: str) -> float:
     """A custom leg's distance in the athlete's unit, as the race form shows it (3 decimals in miles)."""
     km = settings.custom_legs_km[leg]

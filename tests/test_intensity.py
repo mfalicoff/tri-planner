@@ -282,6 +282,16 @@ def monday(weeks_ago: int) -> date:
     return date(2027, 2, 22) - timedelta(weeks=weeks_ago)
 
 
+def test_a_swim_in_open_water_isnt_judged_by_its_pace(store):
+    plan_week(store, monday(1))
+    laps = {"laps": [[1200.0, 1000.0]]}
+    do(store, "pool", "swim", monday(1), laps, minutes=20, type_key="lap_swimming")
+    do(store, "lake", "swim", monday(1) + timedelta(days=1), laps, minutes=20, type_key="open_water_swimming")
+    week = splits(store)[-2]
+    assert week.minutes["swim"] == 40 and week.measured["swim"] == 20
+    assert "Strength, the race, swims in open water and other activities" in page(store)
+
+
 def test_a_mixed_week_by_sport_with_a_session_left_out(store):
     plan_week(store, monday(1))
     do(store, "a", "bike", monday(1), RIDE)

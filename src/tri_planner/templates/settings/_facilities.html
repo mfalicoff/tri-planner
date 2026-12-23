@@ -48,6 +48,26 @@
   </div>
   <div class="field" style="margin-top: var(--s3)"><span class="label" id="outdoor-label">Rides go outdoors</span><div class="input-group" role="group" aria-labelledby="outdoor-label"><select class="select" style="width: auto" name="outdoor_from" aria-label="From">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[0] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select><span class="unit">to</span><select class="select" style="width: auto" name="outdoor_to" aria-label="To">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == s.outdoor_ride_months[1] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></div><span class="hint">Outside these months, rides default to the trainer.</span></div>
 </section>
+{# Open water to swim in: optional, and off without hours (docs/design/screens/settings.html, open-water). #}
+{% if not editing_facility %}
+<section class="card" id="open-water" aria-labelledby="ow-h">
+  <input type="hidden" name="ow_shown" value="1">
+  <div class="card-head"><h2 id="ow-h">Open water <span class="muted small">(optional)</span></h2></div>
+  <p class="small muted">With hours here, one easy swim a week in Build and Peak goes to open water, in daylight. Leave them empty to swim only in the pool, for example if your race swims in one.</p>
+  {% if open_water.used and not s.location %}<div class="banner banner-info" style="margin-top: var(--s3)"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><span>No swims go there yet: the app needs your town to know when it is light. Set it in <a href="/settings/location">Location and units</a>.</span></div></div>{% endif %}
+  {% if open_water.why_none %}<div class="banner banner-info" style="margin-top: var(--s3)"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><span>{{ open_water.why_none }}</span></div></div>{% endif %}
+  <div class="field" style="margin-top: var(--s3)"><span class="label" id="ow-hours-label">When you can swim there</span>
+    <div class="cluster" role="group" aria-labelledby="ow-hours-label"><label class="input-group"><span class="unit">Weekdays</span><input class="input hours" name="fac_open_water_weekdays" value="{{ open_water.weekdays }}" placeholder="None" aria-label="Open water, weekday hours"></label><label class="input-group"><span class="unit">Weekends</span><input class="input hours" name="fac_open_water_weekends" value="{{ open_water.weekends }}" placeholder="None" aria-label="Open water, weekend hours"></label></div>
+    <span class="hint">Like 6:00–20:00, or with days: Sat 8:00–11:00.</span>
+  </div>
+  <div class="field" style="margin-top: var(--s3)"><label for="ow-travel">From home</label><div class="input-group"><input class="input short num" id="ow-travel" name="travel_open_water" inputmode="numeric" value="{{ open_water.travel or '' }}" placeholder="0"><span class="unit">min</span></div></div>
+  <div class="field" style="margin-top: var(--s3)"><span class="label" id="ow-season-label">Season</span><div class="input-group" role="group" aria-labelledby="ow-season-label"><select class="select" style="width: auto" name="ow_from" aria-label="Open water from">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == open_water.months[0] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select><span class="unit">to</span><select class="select" style="width: auto" name="ow_to" aria-label="Open water to">{% for m in months %}<option value="{{ loop.index }}"{% if loop.index == open_water.months[1] %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></div></div>
+  <div class="field" style="margin-top: var(--s3)"><span class="label" id="ow-limits-label">Swim in the pool instead</span>
+    <div class="cluster" role="group" aria-labelledby="ow-limits-label"><label class="input-group"><span class="unit">Wind from</span><input class="input short num" name="ow_wind_kmh" inputmode="decimal" value="{{ ow_limits.wind_kmh[0] }}" aria-label="Wind from"><span class="unit">{{ ow_limits.wind_kmh[1] }}</span></label><label class="input-group"><span class="unit">Feels under</span><input class="input short num" name="ow_feels_c" inputmode="decimal" value="{{ ow_limits.feels_c[0] }}" aria-label="Air feels colder than"><span class="unit">{{ ow_limits.feels_c[1] }}</span></label></div>
+    <span class="hint">Also whenever a thunderstorm is forecast. This is the air: the app doesn't know the water's temperature, currents or quality, so check them yourself, and never swim alone.</span>
+  </div>
+</section>
+{% endif %}
 {% macro place_fields(p, name="", address="", uses=()) %}
 <label>Name <input name="{{ p }}_name" value="{{ name }}" maxlength="60" placeholder="Work gym"></label>
 <label>Address <input name="{{ p }}_address" value="{{ address }}" maxlength="200" placeholder="Street, city" autocomplete="off"></label>

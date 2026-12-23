@@ -13,7 +13,7 @@ from datetime import date, time, timedelta
 
 from . import breaks, health_import, nutrition, readiness, session_weather, workout_stats
 from . import today as today_page
-from .matching import Result, Status, activity_time, local_day
+from .matching import Result, Status, activity_time, is_open_water, local_day
 from .patterns import MIN_SIDE, PLENTY, WINDOW_DAYS, Comparison, Factor, KeySession, Said, compare, reached
 from .plan import Session, Sport, monday_of
 from .planner import ChangeKind, Rule
@@ -137,7 +137,7 @@ def _laps(store: Store, activity: Activity) -> list[workout_stats.Lap] | None:
 
 def _verdict(store: Store, settings: Settings, p: Placement, day: date, result: Result) -> bool | None:
     # A pool set is swum against the wall; open water has currents, waves and a wetsuit.
-    if result.status not in (Status.DONE, Status.PARTIAL) or any("open_water" in a.type_key for a in result.activities):
+    if result.status not in (Status.DONE, Status.PARTIAL) or any(is_open_water(a) for a in result.activities):
         return None
     sets = today_page.main_sets(settings, p, day, result, lambda a: _laps(store, a))
     return reached(sets[0]) if len(sets) == 1 else None

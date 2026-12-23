@@ -72,6 +72,9 @@ TOP_PRIORITY = 100
 # Placing a session's version for a day away (a ride as a run, gym strength as body weight) instead of the session:
 # above moving a session home, below dropping it.
 SWAP_COST = 4
+# Taken off for a swim in open water when it is open (`ScheduleRequest.water`): above a move and a third thing in a
+# day, so it goes there over the pool, and below the rules that protect hard and long sessions.
+OPEN_WATER_BONUS = 3
 # A long session starting at this minute of the day or later is late (`Penalties.long_late`).
 LATE = 12 * 60
 # Race week: a key session (the race-pace ride and run) in the last two days before the race, or the openers and the
@@ -372,6 +375,11 @@ class Placement:
         return sorted(out)
 
     @property
+    def in_open_water(self) -> bool:
+        """A swim in open water, not in a pool."""
+        return self.session.open_water and not self.indoor
+
+    @property
     def total_minutes(self) -> int:
         """The session's time: its commute legs and the rest in a window."""
         return self.minutes + sum(leg.minutes for leg in self.legs)
@@ -581,6 +589,9 @@ class ScheduleRequest:
     # A version of a session for the days away (`Session.swapped_from`), by session id: placed there instead of
     # the session itself, at `SWAP_COST`.
     swaps: dict[str, Session] = field(default_factory=dict)
+    # The open-water version of a swim (`open_water.version`), by session id: at `OPEN_WATER_BONUS` off, in the hours
+    # it carries (`Session.water`), instead of the swim in the pool.
+    water: dict[str, Session] = field(default_factory=dict)
     # Days away in another time zone (`planner.WeekEdits.elsewhere`): home's sunrise and sunset aren't theirs, so the
     # daylight rule leaves them alone.
     elsewhere: set[int] = field(default_factory=set)
@@ -634,8 +645,8 @@ def drop_cost(req: ScheduleRequest, s: Session) -> int:
 
 
 def version_of(s: Session) -> str:
-    """The name of a session's version for a day away or a test's day; empty for the session as planned."""
-    return s.name if s.switched_from or s.swapped_from else ""
+    """The name of a session's version for a day away, a test's day or open water; empty for the session as planned."""
+    return s.name if s.switched_from or s.swapped_from or s.open_water else ""
 
 
 def held_in_place(req: ScheduleRequest, options: list[_Option]) -> set[str]:
@@ -744,13 +755,14 @@ def session_place(
     minutes: int,
     indoor: bool,
 ) -> Facility | None:
-    """Where a session happens, for the travel to it: the pool for a swim, the gym for strength (body weight is at
-    home), the indoor track or gym for an indoor run or ride that isn't on the home treadmill or trainer
-    (`indoor_place`); None at home, outdoors from the door, and on a day away, which keeps its own places."""
+    """Where a session happens, for the travel to it: the pool or open water for a swim, the gym for strength
+    (body weight is at home), the indoor track or gym for an indoor run or ride that isn't on the home
+    treadmill or trainer (`indoor_place`); None at home, outdoors from the door, and on a day
+    away, which keeps its own places."""
     if (away and day in away) or not minutes:
         return None
     if s.sport is Sport.SWIM:
-        return Facility.POOL
+        return Facility.OPEN_WATER if s.open_water and not indoor else Facility.POOL
     if s.sport is Sport.STRENGTH:
         body_weight = bool(s.swapped_from) or s.name == BODY_WEIGHT
         return Facility.GYM if settings.has_gym and not body_weight else None
@@ -808,7 +820,12 @@ def _away_can(there: frozenset[str], sport: Sport, indoor: bool, body_weight: bo
 def session_ranges(
     settings: Settings, away: dict[int, frozenset[str]] | None, s: Session, day: int, span: TimeRange, indoor: bool
 ) -> list[TimeRange]:
-    """`place_ranges` for a session on a day of a week with days ``away`` (`ScheduleRequest.away`)."""
+    """`place_ranges` for a session on a day of a week with days ``away`` (`ScheduleRequest.away`). A swim outdoors is
+    in open water, in the hours its version carries (`Session.water`), never on a day away."""
+    if s.sport is Sport.SWIM and not indoor:
+        lo, hi = minute_of(span.start), minute_of(span.end)
+        here = [(max(a, lo), min(b, hi)) for d, a, b in s.water if d == day and not (away and day in away)]
+        return [TimeRange(start=clock(a), end=clock(b)) for a, b in here if a < b]
     body_weight = bool(s.swapped_from) or s.name == BODY_WEIGHT
     return place_ranges(settings, day, span, s.sport, indoor, (away or {}).get(day), body_weight)
 
@@ -911,6 +928,8 @@ def ways(
 ) -> list[tuple[bool, int]]:
     """(indoor, extra cost) for each way a session can happen in a window, in a week with days ``away``."""
     p = settings.penalties
+    if s.open_water:
+        return [(False, 0), (True, 0)]
     if s.sport in (Sport.SWIM, Sport.STRENGTH):
         return [(True, 0)]
     if s.sport is Sport.RUN:
@@ -1286,6 +1305,24 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     options += _window_options(
                         settings, req, s, day, w, minutes, cost, shortened=shortened, parts=tuple(parts), at=chosen
                     )
+                    if (wet := req.water.get(s.id)) is not None and not shortened:
+                        # The same swim in open water, where its version's hours allow it.
+                        less = ("open_water_bonus", -OPEN_WATER_BONUS)
+                        options += [
+                            o
+                            for o in _window_options(
+                                settings,
+                                req,
+                                wet,
+                                day,
+                                w,
+                                wet.minutes,
+                                cost - OPEN_WATER_BONUS,
+                                parts=(*parts, less),
+                                at=chosen,
+                            )
+                            if not o.indoor
+                        ]
             swap = req.swaps.get(s.id)
             if swap is not None and day in req.away and not break_refusal(req.off, req.gentle, swap, day):
                 for w in today:
@@ -1339,7 +1376,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                 and (at in o.starts or (kept.legs and not o.minutes))
             ]
             # The version kept there; as planned when the week has no such version any more (home again, no test).
-            versions = [v for v in (req.swaps.get(s.id), *req.switches.get(s.id, [])) if v is not None]
+            versions = [v for v in (req.swaps.get(s.id), req.water.get(s.id), *req.switches.get(s.id, [])) if v]
             chose = next((v for v in versions if version_of(v) == kept.version), s)
             if not over and not any(version_of(o.session) == version_of(chose) for o in there):
                 chose = s
@@ -1764,6 +1801,10 @@ def solve(
         and (o.day, o.window, o.legs) == (pin.day, pin.window, tuple(pin.legs))
         and minute_of(pin.start) in o.starts
     ]
+    # As the version it was there (a swim in the pool or in open water), when the week still has that one there.
+    same = {i for i, _, _ in at_hold if version_of(options[i].session) == hold[options[i].session.id].version}
+    kept_as = {options[i].session.id for i in same}
+    at_hold = [h for h in at_hold if h[0] in same or options[h[0]].session.id not in kept_as]
     # Above what soft rules cost a place, and all of them together below dropping a session.
     hold_cost = min(DRAG_PIN, DROP // (len(at_hold) + 1))
     for i, at, here in at_hold:
@@ -2295,7 +2336,12 @@ SPORT_WORDS = {
 }
 # What a session needs that a day away may not have, in "no pool where you are".
 AWAY_NEEDS = {Sport.SWIM: "pool", Sport.STRENGTH: "gym", Sport.RUN: "treadmill or running", Sport.BIKE: "bike"}
-FACILITY_NAMES = {Facility.POOL: "pool", Facility.GYM: "gym", Facility.TRACK: "track"}
+FACILITY_NAMES = {
+    Facility.POOL: "pool",
+    Facility.GYM: "gym",
+    Facility.TRACK: "track",
+    Facility.OPEN_WATER: "open water",
+}
 
 
 def the(session: Session) -> str:

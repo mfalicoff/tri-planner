@@ -196,6 +196,8 @@ class Facility(StrEnum):
     POOL = "pool"
     GYM = "gym"
     TRACK = "track"
+    # A lake, the sea or a river, for the swims of `open_water.py`. No hours: no open water, the default.
+    OPEN_WATER = "open_water"
 
 
 # The longest one-way trip to a place a setting takes, in minutes.
@@ -204,7 +206,12 @@ MOST_TRAVEL = 120
 # A strength session's length the athlete sets, in minutes: the usual one in Settings, or one session's this week.
 STRENGTH_MINUTES = (15, 180)
 
-FACILITY_LABELS = {Facility.POOL: "Pool", Facility.GYM: "Gym", Facility.TRACK: "Indoor track"}
+FACILITY_LABELS = {
+    Facility.POOL: "Pool",
+    Facility.GYM: "Gym",
+    Facility.TRACK: "Indoor track",
+    Facility.OPEN_WATER: "Open water",
+}
 
 
 class FacilityHours(BaseModel):
@@ -983,6 +990,37 @@ def outdoor_months_for(location: Location | None) -> tuple[int, int]:
     return SOUTH_RIDE_MONTHS if location is not None and location.latitude < 0 else NORTH_RIDE_MONTHS
 
 
+# When open water is swum by default: June to September north of the equator, December to March south of it, the
+# months lakes and seas are usually warmest (docs/training-science.md, "Open-water swims"; the athlete sets their own).
+NORTH_SWIM_MONTHS = (6, 9)
+SOUTH_SWIM_MONTHS = (12, 3)
+
+
+def in_months(months: tuple[int, int], month: int) -> bool:
+    """Whether a month is in a season, which may wrap around the new year (October to April)."""
+    first, last = months
+    return first <= month <= last if first <= last else month >= first or month <= last
+
+
+class OpenWater(BaseModel):
+    """The season and the weather limits of open-water swims (`open_water.py`). The hours and the trip are the
+    facility's (`Facility.OPEN_WATER`); without hours there is no open water in the plan."""
+
+    # First and last month (1 = January); None: by hemisphere (`Settings.open_water_months`).
+    months: tuple[int, int] | None = None
+    # A forecast hour with this wind or more, or that feels colder than this, sends the swim to the pool. Judgment,
+    # not a safety line: the athlete's own water decides (docs/training-science.md).
+    wind_kmh: float = Field(default=25, ge=5, le=60)
+    feels_c: float = Field(default=10, ge=-10, le=30)
+
+    @field_validator("months")
+    @classmethod
+    def _real_months(cls, value: tuple[int, int] | None) -> tuple[int, int] | None:
+        if value is not None and not all(1 <= m <= 12 for m in value):
+            raise ValueError("A month is 1 (January) to 12 (December).")
+        return value
+
+
 def default_activities() -> list[OtherActivity]:
     return [
         OtherActivity(
@@ -1013,6 +1051,7 @@ class PlaceUse(StrEnum):
     HOME = "home"
     RIDE = "ride"
     RUN = "run"
+    OPEN_WATER = "open_water"
 
 
 PLACE_USE_LABELS = {
@@ -1022,6 +1061,7 @@ PLACE_USE_LABELS = {
     PlaceUse.HOME: "Training at home",
     PlaceUse.RIDE: "Outdoor rides",
     PlaceUse.RUN: "Outdoor runs",
+    PlaceUse.OPEN_WATER: "Open-water swims",
 }
 
 
@@ -1226,6 +1266,8 @@ class Settings(BaseModel):
     travel_minutes: dict[Facility, int] = Field(default_factory=dict)
     # Places in one building (a pool and a gym at one sports centre): going between them takes only the changeover.
     same_building: list[tuple[Facility, Facility]] = Field(default_factory=list)
+    # Open water to swim in (`Facility.OPEN_WATER` has its hours): its season and weather limits.
+    open_water: OpenWater = Field(default_factory=OpenWater)
     # The pool's length, in metres or yards: swims are written in whole lengths of it, and shown in its unit. The CSS
     # stays per 100 m (`pool.Pool`).
     pool: Pool = Field(default_factory=Pool)
@@ -1533,10 +1575,21 @@ class Settings(BaseModel):
         return "mi" if self.miles else "km"
 
     def ride_outdoors(self, month: int) -> bool:
-        first, last = self.outdoor_ride_months
-        if first <= last:
-            return first <= month <= last
-        return month >= first or month <= last
+        return in_months(self.outdoor_ride_months, month)
+
+    @property
+    def has_open_water(self) -> bool:
+        """Whether the athlete gave open water any hours."""
+        hours = self.facilities.get(Facility.OPEN_WATER)
+        return hours is not None and hours.used
+
+    @property
+    def open_water_months(self) -> tuple[int, int]:
+        """The first and last month open water is swum: the athlete's, else by hemisphere."""
+        if self.open_water.months is not None:
+            return self.open_water.months
+        south = self.location is not None and self.location.latitude < 0
+        return SOUTH_SWIM_MONTHS if south else NORTH_SWIM_MONTHS
 
 
 # The thresholds: the swim, bike and run ones, kept in `Settings.threshold_history`, and threshold heart rate.

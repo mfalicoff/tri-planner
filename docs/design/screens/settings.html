@@ -347,6 +347,9 @@
   @media (max-width: 899px) { #other > .card-head { min-height: var(--tap); } }
   /* The section's Add button opens the new-activity fields under the list. */
   #act-new { margin-top: var(--s3); }
+  #saved-places > p { margin-bottom: var(--s3); }
+  #saved-new { margin-top: var(--s3); }
+  #saved-places .act-fields > label:not(.check) > input { flex: 0 1 236px; min-width: 0; }
   #act-new:not([open]) { display: contents; }
   #act-new > summary { position: absolute; top: var(--s4); right: var(--s4); list-style: none; }
   #act-new > summary::-webkit-details-marker { display: none; }
@@ -1239,6 +1242,182 @@
     <span class="hint">When the trainer and treadmill can be used, for quiet hours in an apartment. Sessions on them start and end inside these hours. Empty: any time in your windows.</span>
   </div>
   <div class="field" style="margin-top: var(--s3)"><span class="label" id="outdoor-label">Rides go outdoors</span><div class="input-group" role="group" aria-labelledby="outdoor-label"><select class="select" style="width: auto" name="outdoor_from" aria-label="From"><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4" selected="">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select><span class="unit">to</span><select class="select" style="width: auto" name="outdoor_to" aria-label="To"><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10" selected="">October</option><option value="11">November</option><option value="12">December</option></select></div><span class="hint">Outside these months, rides default to the trainer.</span></div>
+</section>
+    </div>
+    
+    <div class="save-bar">
+      <p>Saving re-plans the weeks not done yet.</p>
+      <button class="btn btn-primary" name="section" value="facilities" aria-label="Save Facilities and equipment">Save</button>
+    </div>
+    
+  </form>
+  
+</section>
+
+  </div>
+</div>
+</main>
+</div>
+</section>
+
+<section class="state" data-state="open-water" data-title="Facilities and equipment: open water to swim in, with its hours, season and limits">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-current="page" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+  
+  
+
+
+  
+<div class="settings-layout">
+  <nav class="side-nav" aria-label="Settings">
+    <ul>
+    
+      <li><a href="#"><i class="i i-menu" aria-hidden="true"></i>Overview</a></li>
+    
+      <li class="group">Your plan</li>
+      
+    
+      <li><a href="#"><i class="i i-race" aria-hidden="true"></i>Race</a></li>
+    
+      <li><a href="#"><i class="i i-clock" aria-hidden="true"></i>Hours and sports</a></li>
+    
+      <li><a href="#"><i class="i i-hard" aria-hidden="true"></i>Thresholds and zones</a></li>
+    
+      <li><a href="#"><i class="i i-strength" aria-hidden="true"></i>Strength</a></li>
+    
+      <li class="group">Your week</li>
+      
+    
+      <li><a href="#"><i class="i i-week" aria-hidden="true"></i>Weekly routine</a></li>
+    
+      <li><a href="#" aria-current="page"><i class="i i-pool" aria-hidden="true"></i>Facilities and equipment</a></li>
+    
+      <li><a href="#"><i class="i i-other" aria-hidden="true"></i>Other activities</a></li>
+    
+      <li class="group">Connections</li>
+      
+    
+      <li><a href="#"><i class="i i-link" aria-hidden="true"></i>Connections</a></li>
+    
+      <li class="group">You and the app</li>
+      
+    
+      <li><a href="#"><i class="i i-pin" aria-hidden="true"></i>Location and units</a></li>
+    
+      <li><a href="#"><i class="i i-file" aria-hidden="true"></i>Rules, export, setup</a></li>
+    
+    </ul>
+  </nav>
+  <div class="settings-main">
+  
+<a class="back" href="#"><i class="i i-chevron-left" aria-hidden="true"></i>Settings</a>
+
+<section class="set" id="facilities" aria-labelledby="page-h">
+  <div class="sub-head">
+    <h1 id="page-h">Facilities and equipment</h1>
+    <p>Where you train and when it's open, and what you have at home.</p>
+  </div>
+  
+  
+  <form method="post" action="#" class="settings" id="settings-form">
+    <input type="hidden" name="page" value="facilities">
+    <div class="stack">
+      <div class="banner banner-info"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><p>This is your usual week. To change one week only, use a day's … menu on the <a href="#">Week page</a>.</p></div></div>
+      
+<section class="card" aria-labelledby="places-h">
+  <div class="card-head"><h2 id="places-h">Places</h2></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Place</th><th>Weekdays</th><th>Weekends</th><th>From home</th><th></th></tr></thead>
+      <tbody>
+      
+        
+        <tr><td class="strong"><i class="i i-pool" aria-hidden="true"></i> Pool</td><td class="num" data-label="Weekdays">Mon, Wed, Fri 6:00–7:30</td><td class="num" data-label="Weekends">Sat 8:00–10:00</td><td class="num" data-label="From home">10 min</td><td class="num"><a class="btn btn-sm btn-quiet" href="#" aria-label="Edit Pool">Edit</a></td></tr>
+        
+      
+        
+        <tr><td class="strong"><i class="i i-indoor" aria-hidden="true"></i> Gym</td><td class="num" data-label="Weekdays">Closed</td><td class="num" data-label="Weekends">Closed</td><td class="num" data-label="From home">—</td><td class="num"><a class="btn btn-sm btn-quiet" href="#" aria-label="Edit Gym">Edit</a></td></tr>
+        
+      
+        
+        <tr><td class="strong"><i class="i i-run" aria-hidden="true"></i> Indoor track</td><td class="num" data-label="Weekdays">Tue, Thu 17:00–21:00</td><td class="num" data-label="Weekends">Closed</td><td class="num" data-label="From home">10 min</td><td class="num"><a class="btn btn-sm btn-quiet" href="#" aria-label="Edit Indoor track">Edit</a></td></tr>
+        
+      
+      </tbody>
+    </table>
+  </div>
+  
+  <div class="field" style="margin-top: var(--s3)"><span class="label" id="pool-label">Pool length</span>
+    <div class="input-group" role="group" aria-labelledby="pool-label"><input class="input short num" name="pool_length" inputmode="decimal" value="25" aria-label="Pool length"><select class="select" style="width: auto" name="pool_unit" aria-label="Metres or yards"><option value="m" selected>m</option><option value="yd">yd</option></select></div>
+    <span class="hint">Swims are written in whole lengths of it, and the FIT file and intervals.icu pass it to the watch. In a yard pool, swim distances and paces are in yards.</span></div>
+  <p class="small muted no-gym">No gym: strength sessions are body weight at home, in your windows.</p>
+  
+  
+  <fieldset class="field same-building"><input type="hidden" name="same_shown" value="1"><legend class="label">In the same building <span class="muted">(optional)</span></legend>
+    <div class="chips"><label class="chip toggle"><input type="checkbox" name="same" value="pool-track"><i class="i i-check" aria-hidden="true"></i>Pool and indoor track</label></div>
+    <span class="hint">"From home" is one way, in minutes. Between two sessions in different places the plan leaves that time plus the changeover; in one building, only the changeover. Empty: no travel time.</span>
+  </fieldset>
+  
+</section>
+<section class="card" aria-labelledby="home-h">
+  <div class="card-head"><h2 id="home-h">At home</h2></div>
+  <input type="hidden" name="equipment" value="1">
+  <label class="switch-row"><span>Indoor bike trainer</span><input class="switch" type="checkbox" role="switch" name="home_trainer" checked></label>
+  <label class="switch-row"><span>Treadmill</span><input class="switch" type="checkbox" role="switch" name="home_treadmill" checked></label>
+  <div class="field home-hours" style="margin-top: var(--s3)"><span class="label" id="home-hours-label">Home training hours <span class="muted">(optional)</span></span>
+    <div class="cluster" role="group" aria-labelledby="home-hours-label"><label class="input-group"><span class="unit">Weekdays</span><input class="input hours" name="home_weekdays" value="7:00–21:00" aria-label="Home training hours, weekdays"></label><label class="input-group"><span class="unit">Weekends</span><input class="input hours" name="home_weekends" value="8:00–21:00" aria-label="Home training hours, weekends"></label></div>
+    <span class="hint">When the trainer and treadmill can be used, for quiet hours in an apartment. Sessions on them start and end inside these hours. Empty: any time in your windows.</span>
+  </div>
+  <div class="field" style="margin-top: var(--s3)"><span class="label" id="outdoor-label">Rides go outdoors</span><div class="input-group" role="group" aria-labelledby="outdoor-label"><select class="select" style="width: auto" name="outdoor_from" aria-label="From"><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4" selected>April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select><span class="unit">to</span><select class="select" style="width: auto" name="outdoor_to" aria-label="To"><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10" selected>October</option><option value="11">November</option><option value="12">December</option></select></div><span class="hint">Outside these months, rides default to the trainer.</span></div>
+</section>
+
+
+<section class="card" id="open-water" aria-labelledby="ow-h">
+  <input type="hidden" name="ow_shown" value="1">
+  <div class="card-head"><h2 id="ow-h">Open water <span class="muted small">(optional)</span></h2></div>
+  <p class="small muted">With hours here, one easy swim a week in Build and Peak goes to open water, in daylight. Leave them empty to swim only in the pool, for example if your race swims in one.</p>
+  
+  <div class="banner banner-info" style="margin-top: var(--s3)"><i class="i i-info" aria-hidden="true"></i><div class="banner-body"><span>No swims go there: your Build and Peak weeks are in March to May, with no day in this season and these hours.</span></div></div>
+  <div class="field" style="margin-top: var(--s3)"><span class="label" id="ow-hours-label">When you can swim there</span>
+    <div class="cluster" role="group" aria-labelledby="ow-hours-label"><label class="input-group"><span class="unit">Weekdays</span><input class="input hours" name="fac_open_water_weekdays" value="Wed 17:30–20:00" placeholder="None" aria-label="Open water, weekday hours"></label><label class="input-group"><span class="unit">Weekends</span><input class="input hours" name="fac_open_water_weekends" value="8:00–11:00" placeholder="None" aria-label="Open water, weekend hours"></label></div>
+    <span class="hint">Like 6:00–20:00, or with days: Sat 8:00–11:00.</span>
+  </div>
+  <div class="field" style="margin-top: var(--s3)"><label for="ow-travel">From home</label><div class="input-group"><input class="input short num" id="ow-travel" name="travel_open_water" inputmode="numeric" value="25" placeholder="0"><span class="unit">min</span></div></div>
+  <div class="field" style="margin-top: var(--s3)"><span class="label" id="ow-season-label">Season</span><div class="input-group" role="group" aria-labelledby="ow-season-label"><select class="select" style="width: auto" name="ow_from" aria-label="Open water from"><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6" selected>June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select><span class="unit">to</span><select class="select" style="width: auto" name="ow_to" aria-label="Open water to"><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9" selected>September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></div></div>
+  <div class="field" style="margin-top: var(--s3)"><span class="label" id="ow-limits-label">Swim in the pool instead</span>
+    <div class="cluster" role="group" aria-labelledby="ow-limits-label"><label class="input-group"><span class="unit">Wind from</span><input class="input short num" name="ow_wind_kmh" inputmode="decimal" value="25" aria-label="Wind from"><span class="unit">km/h</span></label><label class="input-group"><span class="unit">Feels under</span><input class="input short num" name="ow_feels_c" inputmode="decimal" value="10" aria-label="Air feels colder than"><span class="unit">°C</span></label></div>
+    <span class="hint">Also whenever a thunderstorm is forecast. This is the air: the app doesn't know the water's temperature, currents or quality, so check them yourself, and never swim alone.</span>
+  </div>
+</section>
+
+
+
+
+<section class="card" id="saved-places" aria-labelledby="saved-h">
+  <input type="hidden" name="saved_shown" value="1">
+  <div class="card-head"><h2 id="saved-h">Saved places</h2></div>
+  <p class="small muted">Your work gym, regular gym, pool or a favourite route. Each session shows its usual place, also as the location in your calendar, and you can pick another on the session's page.</p>
+  
+  <details id="saved-new">
+    <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add a place</summary>
+    <div class="act-fields">
+<label>Name <input name="saved_new_name" value="" maxlength="60" placeholder="Work gym"></label>
+<label>Address <input name="saved_new_address" value="" maxlength="200" placeholder="Street, city" autocomplete="off"></label>
+<div class="field" role="group" aria-label="Usual place for"><span class="label">Usual place for</span>
+  <div class="chips"><label class="chip toggle"><input type="checkbox" name="saved_new_use" value="pool"><i class="i i-check" aria-hidden="true"></i>Pool sessions</label><label class="chip toggle"><input type="checkbox" name="saved_new_use" value="gym"><i class="i i-check" aria-hidden="true"></i>Gym sessions</label><label class="chip toggle"><input type="checkbox" name="saved_new_use" value="track"><i class="i i-check" aria-hidden="true"></i>Indoor track</label><label class="chip toggle"><input type="checkbox" name="saved_new_use" value="home"><i class="i i-check" aria-hidden="true"></i>Training at home</label><label class="chip toggle"><input type="checkbox" name="saved_new_use" value="ride"><i class="i i-check" aria-hidden="true"></i>Outdoor rides</label><label class="chip toggle"><input type="checkbox" name="saved_new_use" value="run"><i class="i i-check" aria-hidden="true"></i>Outdoor runs</label><label class="chip toggle"><input type="checkbox" name="saved_new_use" value="open_water"><i class="i i-check" aria-hidden="true"></i>Open-water swims</label></div></div>
+</div>
+  </details>
 </section>
     </div>
     

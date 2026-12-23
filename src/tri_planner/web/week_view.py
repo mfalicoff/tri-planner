@@ -372,7 +372,7 @@ def move_panel(
     if thing.placement is not None:
         p = thing.placement
         place = (
-            "Outdoors"
+            ("Open water" if p.in_open_water else "Outdoors")
             if not p.indoor
             else (
                 "Pool" if p.session.sport is Sport.SWIM else "Gym" if p.session.sport is Sport.STRENGTH else "Indoors"
