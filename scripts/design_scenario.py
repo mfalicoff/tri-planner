@@ -43,6 +43,7 @@ from tri_planner import (
     garmin,
     health_import,
     macrofactor,
+    notifications,
     nutrition,
     race_forecast,
     race_plan,
@@ -285,6 +286,9 @@ SCENARIOS: dict[str, Scenario] = {
     "example-swim-moved": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
     # The example week at 9:10: Monday's technique swim rowed instead at 12:15 and the long run ridden on the trainer
     # at 7:05, nothing planned at those times (Week, link); then each linked to its session (Week, linked).
+    # Notifications on, the last one sent yesterday evening; and refused by the server (Notifications, on and failing).
+    "notify-on": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "notify-failing": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The example week with two of the athlete's calendars added this morning: a busy Thursday evening and Saturday
     # morning, Tuesday's hockey from the team's calendar and dinner on Friday (Your calendars, week and hide). Then
     # Friday's dinner hidden, and the team's calendar failing since (hidden, connected).
@@ -2350,6 +2354,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_settings(store.settings().model_copy(update={"run_limit": RUN_LIMIT}))
     if variant == "calendar":
         _calendar(store, today)
+    if variant in ("notify-on", "notify-failing"):
+        _notifications(store, now, variant)
     if variant == "after-dark":
         store.save_settings(store.settings().model_copy(update={"easy_runs_after_dark": True}))
     if variant == "other-sport":
@@ -2407,6 +2413,18 @@ def _ics(*events: tuple[str, date, str, str, str, bool]) -> bytes:
         lines += [f"DTEND:{b:%Y%m%dT%H%M%SZ}", f"SUMMARY:{title}", *(["RRULE:FREQ=WEEKLY"] if weekly else [])]
         lines.append("END:VEVENT")
     return "\r\n".join([*lines, "END:VCALENDAR", ""]).encode()
+
+
+def _notifications(store: Store, now: datetime, variant: str) -> None:
+    """Notifications through a made-up server at home, or refused by one. Nothing is sent."""
+    notifications.ensure_tables(store)
+    failing = variant == "notify-failing"
+    chosen = notifications.Prefs(server="https://ntfy.example.com" if failing else "http://192.168.1.20:8080")
+    token = "" if failing else "tk_madeupfordesigns0000h2vq"
+    notifications.save(store, secret_box_from_env(), chosen, "madeupfordesigns00000000k7rt", token)
+    at = now - timedelta(hours=13, minutes=28)
+    error = "The server refused it: check the topic, and whether it needs an access token." if failing else None
+    notifications._remember(store, at, error)
 
 
 def _own_calendars(store: Store, today: date, now: datetime, variant: str) -> None:

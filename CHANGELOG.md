@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0](https://github.com/mfalicoff/tri-planner/compare/v0.4.0...v0.5.0) (2026-12-23)
+
+
+### Features
+
+* **settings:** notifications for moved sessions, low readiness and failing syncs ([#226](https://github.com/mfalicoff/tri-planner/issues/226)) ([94191dc](https://github.com/mfalicoff/tri-planner/commit/94191dc0dfa2065bc1a797371b359e61659d0a14))
+
+
+### Bug Fixes
+
+* **draft:** put a session back where it stood when its time today was already over ([#225](https://github.com/mfalicoff/tri-planner/issues/225)) ([1b57e31](https://github.com/mfalicoff/tri-planner/commit/1b57e3154fa7e51b073886823f095fb0170cd722))
+* **season:** count a club ride in the plan's easy share as the session it replaced ([#224](https://github.com/mfalicoff/tri-planner/issues/224)) ([067d5c3](https://github.com/mfalicoff/tri-planner/commit/067d5c3e472b98a92695fc96abfe76895d65e755))
+
 ## [0.4.0](https://github.com/mfalicoff/tri-planner/compare/v0.3.0...v0.4.0) (2026-12-22)
 
 

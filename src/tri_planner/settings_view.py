@@ -157,6 +157,7 @@ SERVICES = {
         Service("weather", "Weather", "i-cloud", "in"),
         Service("watch", "Workouts on the watch", "i-send", "out"),
         Service("calendar", "Calendar", "i-week", "out"),
+        Service("notifications", "Notifications", "i-bell", "out"),
     )
 }
 
@@ -182,6 +183,7 @@ ANCHORS = {
     "macrofactor": "/settings/connections/macrofactor",
     "weather": "/settings/connections/weather",
     "calendar": "/settings/connections/calendar",
+    "notifications": "/settings/connections/notifications",
     "sync": "/settings/connections#sync",
     "rules": "/settings/app#rules",
     "data": "/settings/app#data",
@@ -372,11 +374,21 @@ def connection_rows(src: dict) -> dict[str, list[dict]]:
             f"A private link for Apple Calendar · {'on' if cal.on else 'off'}",
             Badge("On", "good", "i-check") if cal.on else Badge("Off", "outline"),
         ),
+        "notifications": notifications_row(src["notify"]),
     }
     for slug, service in SERVICES.items():
         value, badge = values[slug]
         rows[service.direction].append({"service": service, "value": value, "badge": badge})
     return rows
+
+
+def notifications_row(n: dict) -> tuple[str, Badge]:
+    """ "Through ntfy · moved sessions and low readiness", or what they are."""
+    if not n["on"]:
+        return "A message when the app moves a session, readiness is low or a sync fails", Badge("Off", "outline")
+    kinds = [k["short"] for k in n["kinds"] if k["checked"]]
+    value = f"Through ntfy · {_list(kinds) if kinds else 'nothing picked'}"
+    return value, Badge("Failing", "bad", "i-alert") if n["error"] else Badge("On", "good", "i-check")
 
 
 def calendars_value(cs: dict) -> str:

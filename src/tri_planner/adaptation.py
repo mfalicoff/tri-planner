@@ -117,6 +117,17 @@ def missed_sessions(week: Week, schedule: Schedule, actuals: WeekActuals, edits:
     return actions
 
 
+def low_reason(readiness: dict[date, Level], today: date, t: AdaptationThresholds) -> str | None:
+    """Why today counts as low readiness: red, or yellow or worse ``yellow_days`` days running. None when it doesn't."""
+    if readiness.get(today) is Level.RED:
+        return "Readiness is red."
+    if all(readiness.get(today - timedelta(days=i)) in (Level.YELLOW, Level.RED) for i in range(t.yellow_days)):
+        if t.yellow_days == 1:
+            return "Readiness is yellow."
+        return f"Readiness was yellow {COUNT_WORDS.get(t.yellow_days, t.yellow_days)} days running."
+    return None
+
+
 def low_readiness(
     week: Week, schedule: Schedule, actuals: WeekActuals, edits: WeekEdits, signals: Signals, t: AdaptationThresholds
 ) -> list[Action]:
@@ -124,19 +135,8 @@ def low_readiness(
     day = (signals.today - week.start).days
     if not 0 <= day <= 6:
         return []
-    today = signals.readiness.get(signals.today)
-    if today is Level.RED:
-        reason = "Readiness is red."
-    elif all(
-        signals.readiness.get(signals.today - timedelta(days=i)) in (Level.YELLOW, Level.RED)
-        for i in range(t.yellow_days)
-    ):
-        reason = (
-            "Readiness is yellow."
-            if t.yellow_days == 1
-            else f"Readiness was yellow {COUNT_WORDS.get(t.yellow_days, t.yellow_days)} days running."
-        )
-    else:
+    reason = low_reason(signals.readiness, signals.today, t)
+    if reason is None:
         return []
     actions = []
     for p in schedule.placements:

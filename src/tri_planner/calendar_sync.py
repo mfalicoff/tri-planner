@@ -29,6 +29,7 @@ from .calendars import (
     wall,
 )
 from .jobs import Job
+from .notifications import watching
 from .plan import Week, is_past, season, week_for
 from .planner import WeekEdits, day_before, fixed_events, open_from, week_windows
 from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, minute_of
@@ -158,7 +159,8 @@ def refresh(store: Store, box: SecretBox | None, today: date, now: datetime, fet
         _follow_hides(store, source, found.events)
         if store.save_calendar_events(source.id, found.events):
             store.save_calendar_status(source.id, SourceStatus(read_at=now, own=found.own, unread=found.unread))
-    replan(store, today, now)
+    with watching(store, today, now, "calendar"):
+        replan(store, today, now)
     if failed:
         which = "Your calendar" if len(sources) == 1 else f"{len(failed)} of your {len(sources)} calendars"
         raise CalendarError(f"{which} couldn't be read. {failed[0]} The last events are kept.")

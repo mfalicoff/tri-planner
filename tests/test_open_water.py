@@ -11,7 +11,7 @@ from rules import assert_hard_rules, assert_open_water_rules, assert_travel_rule
 from signin import sign_in
 from test_settings_rejected import page_form
 
-from tri_planner import adaptation, load, open_water, weather
+from tri_planner import adaptation, load, notifications, open_water, weather
 from tri_planner import draft as drafts
 from tri_planner.app import create_app
 from tri_planner.draft import movables, targets
@@ -256,6 +256,25 @@ def test_the_evening_replan_takes_it_to_the_pool_and_says_so(tmp_path):
     assert row.undo is None
     with pytest.raises(ValueError, match="no such change"):
         undo(store, week, f"weather-{p.session.id}", today, now)
+
+
+def test_the_notification_says_it_went_to_the_pool_and_offers_no_undo(tmp_path):
+    settings = athlete()
+    pool = FacilityHours.from_text("6:00–21:00", "6:00–21:00")
+    settings = settings.model_copy(update={"facilities": {**settings.facilities, Facility.POOL: pool}})
+    store, week, first = stored(tmp_path, settings)
+    (was,) = wet(first)
+    today, now = evening_before(week, was.day)
+    before = notifications._weeks(store, today)[week.start]
+    storm_on(store, settings, week, was.day, now)
+    weather.evening_replan(store, today, now)
+    after = notifications._weeks(store, today)[week.start]
+    changes = {sid: rest for sid, *rest in notifications._changes(before, after, "weather")}
+    old, new, why, undo_offered = changes[was.session.id]
+    title, text = notifications._said(old, new, today)
+    assert title == "Open-water swim moved to the pool"
+    assert text.startswith("Open-water swim moved to the pool, to") and why.startswith("Thunderstorms forecast")
+    assert not undo_offered
 
 
 def was_day(p: Placement) -> str:
