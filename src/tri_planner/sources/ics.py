@@ -167,8 +167,15 @@ def read(data: bytes, first: date, last: date, seconds: float = SECONDS) -> Cale
     holds none of its secrets."""
     if len(data) > MAX_BYTES:
         raise CalendarFileError("The calendar is too large to read.")
-    reader = [sys.executable, "-I", "-m", "tri_planner.sources.ics"]
-    command = [*reader, first.isoformat(), last.isoformat(), str(int(seconds))]
+    command = [
+        sys.executable,
+        "-I",
+        "-m",
+        "tri_planner.sources.ics",
+        first.isoformat(),
+        last.isoformat(),
+        str(int(seconds)),
+    ]
     try:
         done = subprocess.run(command, input=data, capture_output=True, timeout=seconds, env={}, check=False)
     except subprocess.TimeoutExpired:
