@@ -13,14 +13,14 @@ from fastapi.templating import Jinja2Templates
 
 from . import (
     aerobic_page,
+    after_sync,
     calendar_feed,
     calendar_fetch,
     calendar_sync,
+    forecast_replan,
     garmin,
     health,
-    health_import,
     load,
-    macrofactor,
     notifications,
     notify_ntfy,
     nutrition,
@@ -28,13 +28,13 @@ from . import (
     race_forecast,
     route,
     send_workouts,
+    session_weather,
     weather,
     workout_stats,
 )
 from . import auth as signin
 from . import garmin_connect as garmin_connect_send
 from . import setup as first_run
-from . import today as today_page
 from .geocoding import Geocoder, open_meteo_geocode
 from .jobs import Job, JobRunner
 from .jobs import add_routes as add_job_routes
@@ -42,18 +42,12 @@ from .secret_box import SecretBox, secret_box_from_env
 from .service import (
     athlete_zone,
 )
-from .settings import (
-    ACTIVITY_SPORTS,
-    COUNTS_AS,
-    COUNTS_AS_HINT,
-    DAY_FULL,
-    DAY_NAMES,
-    format_clock,
-)
-from .store import Store
+from .settings import ACTIVITY_SPORTS, COUNTS_AS, COUNTS_AS_HINT, DAY_FULL, DAY_NAMES
+from .store import Store, default_db_path
 from .web import (
     activity_routes,
     break_routes,
+    import_routes,
     pace_routes,
     race_routes,
     season_routes,
@@ -64,6 +58,7 @@ from .web import (
 )
 from .web.units import leg_shown
 from .web.words import days_name
+from .wording import duration, format_clock
 
 HERE = Path(__file__).parent
 
@@ -126,12 +121,15 @@ def create_app(
     watch_connect = watch_connect or send_workouts.connector()
     if jobs is None:
         jobs = [
-            garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today, now_utc),
+            after_sync.garmin_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today, now_utc),
             race_forecast.with_race_day(
-                weather.forecast_job(store, forecast_fetch, now_utc), store, race_forecast_fetch, today
+                weather.forecast_job(store, forecast_fetch, now_utc, then=session_weather.keep_after),
+                store,
+                race_forecast_fetch,
+                today,
             ),
             calendar_sync.job(store, secret_box, today, now_utc, read_calendar),
-            weather.replan_job(store, today, now_utc),
+            forecast_replan.replan_job(store, today, now_utc),
             send_workouts.send_job(store, secret_box, watch_connect, today, now_utc),
             load.read_fits_job(store),
             workout_stats.read_laps_job(store),
@@ -152,7 +150,7 @@ def create_app(
     templates.env.globals["main_tabs"] = main_tabs
     templates.env.globals["activity_href"] = workout_stats.activity_href
     templates.env.globals["map_host"] = tiles.host if (tiles := route.tiles_from_env()) else None
-    templates.env.globals["duration"] = today_page.duration
+    templates.env.globals["duration"] = duration
     # Same windows on (the day editor): "Wed to Fri", and the banner's "Thursday's and Friday's".
     templates.env.globals["days_name"] = days_name
     templates.env.globals["possessive_days"] = [f"{d}'s" for d in DAY_FULL]
@@ -161,8 +159,8 @@ def create_app(
         trusted_user_header = os.environ.get("TRI_PLANNER_TRUSTED_USER_HEADER")
     auth = signin.Auth(store, signin.session_key(db_path), trusted_user_header, *signin.sso_from_env())
     signin.install(app, auth, templates)
-    health_import.install(app, store, today)
-    macrofactor.install(app, store, today)
+    import_routes.install_health(app, store, today)
+    import_routes.install_macrofactor(app, store, today)
     nutrition.install(app, store, templates, today)
     health.install(app, store, templates, today)
     personal_data.install(app, store, templates, today)
@@ -209,11 +207,8 @@ def main_tabs() -> list[tuple[str, str, str, str]]:
     return list(MAIN_TABS)
 
 
-def default_db_path() -> str:
-    return os.environ.get("TRI_PLANNER_DB", "data/tri-planner.db")
-
-
 def main() -> None:
+    # What starts the app from the command line needs these, and the app itself doesn't.
     import sys
 
     from dotenv import load_dotenv

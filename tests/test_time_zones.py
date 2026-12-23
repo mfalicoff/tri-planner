@@ -10,13 +10,14 @@ from pydantic import ValidationError
 from rules import assert_hard_rules
 
 from tri_planner import garmin
-from tri_planner.matching import activity_time, local_day, match_week
+from tri_planner.activity import Activity, activity_time, local_day
+from tri_planner.matching import actuals_for, match_week
 from tri_planner.plan import season
 from tri_planner.planner import Away, AwayThing, ChangeKind, WeekEdits, day_before, plan_week, zone_now
 from tri_planner.scheduler import NIGHT_REST, FixedEvent, FixedKind, minute_of, times_of
-from tri_planner.service import actuals_for, adapt, athlete_zone, ensure_solved
+from tri_planner.service import adapt, athlete_zone, ensure_solved
 from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity, Settings, Window
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 LONDON = ZoneInfo("Europe/London")
 NEW_YORK = ZoneInfo("America/New_York")

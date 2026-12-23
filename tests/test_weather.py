@@ -9,15 +9,17 @@ from forecasts import EXTREME_COLD, FREEZING_RAIN, HEAVY_SNOW, RAIN, STORM, WIND
 from rules import assert_hard_rules
 from signin import sign_in
 
-from tri_planner import weather
+from tri_planner import conditions, forecast_replan, weather
 from tri_planner.app import create_app
-from tri_planner.plan import Sport, season, sessions_for, week_for
+from tri_planner.conditions import Condition, Forecast, format_span, hour_weather, span_weather
+from tri_planner.plan import season, sessions_for, week_for
 from tri_planner.planner import plan_week
 from tri_planner.scheduler import ScheduleRequest, _options
 from tri_planner.service import solve_week
+from tri_planner.sessions import Sport
 from tri_planner.settings import Facility, FacilityHours, Location, Settings, TimeRange, parse_ranges
 from tri_planner.store import Store
-from tri_planner.weather import Condition, Forecast, format_span, hour_weather, parse_open_meteo, span_weather
+from tri_planner.weather import parse_open_meteo
 
 MAY = date(2027, 5, 10)  # a Monday, in the months rides go outdoors
 PLACE = Location(name="Testville", latitude=10.0, longitude=20.0)
@@ -222,8 +224,8 @@ def test_bad_weather_moves_a_session_and_says_why(tmp_path):
         settings,
         week,
         last_solve=first,
-        weather=weather.penalties(w),
-        weather_reasons=weather.reasons(w),
+        weather=conditions.penalties(w),
+        weather_reasons=conditions.reasons(w),
     )
     assert_hard_rules(settings, second)
     moved = next(p for p in second.placements if p.session.id == target.session.id)
@@ -236,7 +238,7 @@ def test_bad_weather_moves_a_session_and_says_why(tmp_path):
     assert all(p.weather_change is None for p in second.placements if days_before.get(p.session.id) != target.day)
 
     # A re-solve that leaves it there keeps saying why it moved.
-    third = plan_week(settings, week, last_solve=second, weather=weather.penalties(w))
+    third = plan_week(settings, week, last_solve=second, weather=conditions.penalties(w))
     again = next(p for p in third.placements if p.session.id == target.session.id)
     assert (again.day, again.window, again.start, again.indoor) == (moved.day, moved.window, moved.start, moved.indoor)
     assert again.weather_change == moved.weather_change
@@ -253,11 +255,11 @@ def test_the_evening_replan_moves_outdoor_sessions_in_the_next_3_days_only_when_
 
     # A calm forecast changes nothing.
     weather.refresh(store, lambda lat, lon: forecast_json(MAY))
-    assert weather.evening_replan(store, MAY) == []
+    assert forecast_replan.evening_replan(store, MAY) == []
 
     bad = {MAY + timedelta(days=d): FREEZING_RAIN for d in range(4)}
     weather.refresh(store, lambda lat, lon: forecast_json(MAY, bad=bad))
-    assert weather.evening_replan(store, MAY) == [MAY]
+    assert forecast_replan.evening_replan(store, MAY) == [MAY]
     after = store.schedule(MAY)
     assert_hard_rules(settings, after)
     assert all(p.weather_penalty > 0 for p in outdoor_early(after)), "outdoors in freezing rain only as a trade-off"
@@ -265,14 +267,14 @@ def test_the_evening_replan_moves_outdoor_sessions_in_the_next_3_days_only_when_
     # Days after the next 3 keep their sessions.
     assert later <= {(p.session.id, p.day, p.window, p.start, p.indoor) for p in after.placements}
     # Nothing crossed since that solve: no second re-plan.
-    assert weather.evening_replan(store, MAY) == []
+    assert forecast_replan.evening_replan(store, MAY) == []
 
 
 def test_the_evening_replan_does_nothing_without_a_forecast(tmp_path):
     store = Store(tmp_path / "db")
     store.save_settings(located())
     solve_week(store, may_week(store.settings()), MAY)
-    assert weather.evening_replan(store, MAY) == []
+    assert forecast_replan.evening_replan(store, MAY) == []
 
 
 # In the app

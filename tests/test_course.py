@@ -16,9 +16,10 @@ from tri_planner.app import create_app
 from tri_planner.geocoding import GeocodingError, Place
 from tri_planner.gpx import GpxRejected, leg_from_gpx
 from tri_planner.personal_data import reset
-from tri_planner.plan import Sport, season
+from tri_planner.plan import season
 from tri_planner.races import FULL, HALF, estimate, flat_speed_mps, goal_check, goal_legs, leg_targets, race_pace_effort
 from tri_planner.service import next_season, weeks_to_replan
+from tri_planner.sessions import Sport
 from tri_planner.settings import DistanceUnit, LegCourse, Location, RaceCourse, Settings, TemperatureUnit
 from tri_planner.store import Store
 from tri_planner.weather import ForecastError

@@ -4,7 +4,8 @@ import pytest
 from rules import assert_hard_rules
 
 from tri_planner import races
-from tri_planner.plan import Phase, Session, Sport, Week, season, sessions_for
+from tri_planner import settings as settings_module
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import day_before, plan_week
 from tri_planner.races import (
     FULL,
@@ -20,6 +21,7 @@ from tri_planner.races import (
     parse_goal,
     race_type,
 )
+from tri_planner.sessions import Phase, Session, Sport, Week
 from tri_planner.settings import Settings
 
 
@@ -175,8 +177,13 @@ TEN_K = RaceType(
 )
 
 
+def test_settings_know_every_race_distance():
+    assert settings_module.RACE_TYPES == tuple(races.REGISTRY)
+
+
 def test_a_single_sport_race_type_plans_a_season(monkeypatch):
     monkeypatch.setitem(races.REGISTRY, TEN_K.key, TEN_K)
+    monkeypatch.setattr(settings_module, "RACE_TYPES", (*settings_module.RACE_TYPES, TEN_K.key))
     settings = Settings(race_type=TEN_K.key, min_hours=4, max_hours=6)
     assert race_type(settings).sports == (Sport.RUN,)
     weeks = season(settings)

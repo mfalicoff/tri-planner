@@ -8,9 +8,10 @@ from rules import assert_hard_rules
 from test_fresh_legs import persona
 
 from tri_planner.daylight import dark, sun_times
-from tri_planner.plan import Session, Sport, season
+from tri_planner.plan import season
 from tri_planner.planner import day_before, plan_week
 from tri_planner.scheduler import LATE, NO_TOWN, Placement, Schedule, day_light, explain, minute_of
+from tri_planner.sessions import Session, Sport
 from tri_planner.settings import Location, Settings
 
 # Invented coordinates in a northern winter (no one's address): sunset before 17:00 in December.

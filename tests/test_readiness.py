@@ -165,7 +165,7 @@ def test_the_garmin_sync_scores_readiness(tmp_path):
     from test_garmin import TODAY, FakeGarmin, box, store_with_key
 
     store = store_with_key(tmp_path)
-    garmin.sync(store, box(), lambda key: FakeGarmin(), TODAY, UTC)
+    garmin.sync(store, box(), lambda key: FakeGarmin(), TODAY, UTC, readiness.refresh)
     # The fake sends the same numbers every night: green once there are 14 nights of history.
     r = readiness.for_day(store, TODAY)
     assert r is not None and r.level is Level.GREEN

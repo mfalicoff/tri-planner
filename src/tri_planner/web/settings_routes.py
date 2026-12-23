@@ -73,10 +73,10 @@ from ..settings import (
     PlaceUse,
     RaceCourse,
     Settings,
-    format_clock,
     threshold_update,
 )
 from ..sync_status import job_rows
+from ..wording import format_clock
 from ..zones import zones
 from . import calendar_routes, notify_routes
 from .form_fields import Rejected

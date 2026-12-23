@@ -11,11 +11,12 @@ import pytest
 from fastapi.testclient import TestClient
 from signin import sign_in
 
-from tri_planner import nutrition, race_forecast, race_plan
+from tri_planner import nutrition, race_forecast, race_plan, race_plan_saved
 from tri_planner.app import create_app
 from tri_planner.personal_data import delete_synced, reset
-from tri_planner.plan import Sport, season
+from tri_planner.plan import season
 from tri_planner.races import HALF, REGISTRY, Leg, RaceType, estimate, format_goal, race_type, triathlon_sessions
+from tri_planner.sessions import Sport
 from tri_planner.settings import DistanceUnit, Location, RaceCourse, Settings, SweatTest, TemperatureUnit
 from tri_planner.store import Store
 from tri_planner.web.race_view import leg_targets, page
@@ -48,7 +49,7 @@ def view(s: Settings, forecast: dict | None = None, start: time | None = None, t
 
     health_import.ensure_tables(store)
     if start:
-        race_plan.save(store, race_plan.Saved(race=s.race_date, start=start))
+        race_plan_saved.save(store, race_plan_saved.Saved(race=s.race_date, start=start))
     if forecast:
         race_forecast.refresh(store, lambda *_: forecast, today, NOW)
     return page(store, race_type(s), season(s), today, NOW)
@@ -230,16 +231,16 @@ def test_start_time_saved_cleared_and_refused(client):
     assert "3:30 to 6:30" in page_text and "finish" in page_text
     refused = client.post("/race/start", data={"start": "soon"})
     assert refused.status_code == 400 and "soon is not a time of day" in text_of(refused.text)
-    assert race_plan.load(client.store, RACE).start == time(7, 30)
+    assert race_plan_saved.load(client.store, RACE).start == time(7, 30)
     client.post("/race/start", data={"start": ""})
-    assert race_plan.load(client.store, RACE).start is None
+    assert race_plan_saved.load(client.store, RACE).start is None
 
 
 # Transitions and the checklist
 
 
 def test_transitions_follow_the_races_legs():
-    saved = race_plan.Saved()
+    saved = race_plan_saved.Saved()
     assert [s.title for s in race_plan.transitions(HALF, saved)] == ["T1: swim to bike", "T2: bike to run"]
     swim = RaceType("swim", "Swim", (Leg("Swim", Sport.SWIM, 3),), (3, 5), triathlon_sessions)
     assert race_plan.transitions(swim, saved) == []
@@ -266,7 +267,7 @@ def test_the_checklist_is_edited_ticked_and_put_back(client):
     assert ticked() == 1  # the helmet's; the cap's went with it
     assert "Running shoes and socks" in html  # a section not sent stays
     client.post("/race/lists/checklist", data={"suggested": "1", "swim": "Goggles"})
-    assert race_plan.load(client.store, RACE).lists == {} and "Swim cap" in client.get("/race").text
+    assert race_plan_saved.load(client.store, RACE).lists == {} and "Swim cap" in client.get("/race").text
 
 
 def test_the_transition_steps_are_edited(client):
@@ -279,34 +280,34 @@ def test_a_list_too_long_is_refused_and_kept_as_typed(client):
     typed = "\n".join(f"thing {i}" for i in range(race_plan.MOST_ITEMS + 1))
     refused = client.post("/race/lists/checklist", data={"swim": typed})
     assert refused.status_code == 400 and "Keep each list to 40 lines." in refused.text and "thing 40" in refused.text
-    assert race_plan.load(client.store, RACE).lists == {}
+    assert race_plan_saved.load(client.store, RACE).lists == {}
     assert client.post("/race/lists/checklist", data={"swim": "x" * 121}).status_code == 400
     assert client.post("/race/lists/other", data={}).status_code == 404
 
 
 def test_a_tick_saved_by_the_script_answers_without_a_page(client):
     answer = client.post("/race/ticks", data={"tick": "bike:Helmet", "quiet": "1"}, follow_redirects=False)
-    assert answer.status_code == 204 and race_plan.load(client.store, RACE).ticked == ["bike:Helmet"]
+    assert answer.status_code == 204 and race_plan_saved.load(client.store, RACE).ticked == ["bike:Helmet"]
 
 
 def test_the_next_race_keeps_the_lists_but_not_the_start_or_ticks(tmp_path):
     store = Store(tmp_path / "t.db")
-    mine = race_plan.Saved(race=RACE, start=time(7), lists={"swim": ["Goggles"]}, ticked=["swim:Goggles"])
-    race_plan.save(store, mine)
-    later = race_plan.load(store, RACE + timedelta(days=200))
+    mine = race_plan_saved.Saved(race=RACE, start=time(7), lists={"swim": ["Goggles"]}, ticked=["swim:Goggles"])
+    race_plan_saved.save(store, mine)
+    later = race_plan_saved.load(store, RACE + timedelta(days=200))
     assert (later.start, later.ticked, later.lists) == (None, [], {"swim": ["Goggles"]})
-    store.set_state(race_plan.STATE_KEY, "not json")
-    assert race_plan.load(store, RACE).lists == {}
+    store.set_state(race_plan_saved.STATE_KEY, "not json")
+    assert race_plan_saved.load(store, RACE).lists == {}
 
 
 def test_the_plan_is_exported_kept_with_synced_data_deleted_and_reset(client):
     client.post("/race/lists/checklist", data={"swim": "My own goggles"})
     state = {r["name"]: r["value"] for r in client.get("/settings/data/export").json()["tables"]["state"]}
-    assert "My own goggles" in state[race_plan.STATE_KEY]
+    assert "My own goggles" in state[race_plan_saved.STATE_KEY]
     delete_synced(client.store)
-    assert client.store.state(race_plan.STATE_KEY)
+    assert client.store.state(race_plan_saved.STATE_KEY)
     reset(client.store)
-    assert client.store.state(race_plan.STATE_KEY) is None
+    assert client.store.state(race_plan_saved.STATE_KEY) is None
 
 
 # When it opens, and the links

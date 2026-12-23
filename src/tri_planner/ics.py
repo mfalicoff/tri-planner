@@ -17,6 +17,8 @@ import sys
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
+from .calendar_event import Occurrence
+
 # The largest file read, the most events in it and the most occurrences kept: far above a busy person's calendar of
 # many years, and a bound on what one file can cost.
 MAX_BYTES = 10 * 1024 * 1024
@@ -37,23 +39,6 @@ _SPLIT = re.compile(r"_R\d{8}(T\d{6}Z?)?(?=@|$)")
 
 class CalendarFileError(Exception):
     """The file isn't a calendar the app can read. Its message is for the athlete, without anything from the file."""
-
-
-@dataclass(frozen=True)
-class Occurrence:
-    """One event, or one occurrence of a repeating one. ``occurrence`` is its original start (RECURRENCE-ID: UTC with
-    a time zone, else as written; empty for an event that doesn't repeat), which stays the same when it is moved.
-    ``start`` and ``end`` are ISO: UTC, a wall-clock time without a zone (the same clock wherever the athlete is), or
-    for an all-day event dates, the end not included."""
-
-    uid: str
-    occurrence: str
-    start: str
-    end: str
-    title: str
-    all_day: bool = False
-    free: bool = False
-    repeats: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,6 +92,7 @@ def _free(event) -> bool:
 def parse(data: bytes, first: date, last: date) -> CalendarFile:
     """The events from ``first`` to ``last`` (both included). Raises `CalendarFileError` when it isn't a whole
     calendar file."""
+    # Only the reading process needs them (`read`); the app never does.
     import icalendar
     import recurring_ical_events
 

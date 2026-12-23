@@ -10,8 +10,9 @@ import pytest
 from conftest import MONDAY, _make_app, copy_db, open_page, serve
 from test_flows import go
 
-from tri_planner.settings import DAY_NAMES, format_clock
+from tri_planner.settings import DAY_NAMES
 from tri_planner.store import Store
+from tri_planner.wording import format_clock
 
 WEEK = date.fromisoformat(MONDAY)
 WEDNESDAY = 2  # the seeded instance's today

@@ -8,10 +8,11 @@ from datetime import date, time, timedelta
 import pytest
 from rules import assert_hard_rules
 
-from tri_planner.plan import Intensity, Sport, season
+from tri_planner.plan import season
 from tri_planner.planner import Away, AwayThing, WeekEdits, day_before, plan_week, week_sessions
 from tri_planner.races import BODY_WEIGHT, RUN_WALK_PREFIX
 from tri_planner.scheduler import explain, home_hours_words, minute_of, place_ranges
+from tri_planner.sessions import Intensity, Sport
 from tri_planner.settings import (
     WEEKDAYS,
     WEEKENDS,

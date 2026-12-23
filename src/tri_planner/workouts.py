@@ -20,9 +20,9 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from functools import lru_cache
 
-from .plan import OPEN_WATER_SWIM, Intensity, Session, Sport
 from .pool import DEFAULT_POOL, Pool
 from .races import RaceEffort
+from .sessions import OPEN_WATER_SWIM, Intensity, Session, Sport
 from .settings import Settings
 from .zones import (
     HEART_RATE_BOUNDS,
@@ -847,7 +847,7 @@ ENDURANCE_SWIMS = (
 STRIDES = (lambda m: strides(m, "hill strides"), lambda m: strides(m, "progression"))
 
 # Session name → its structure. Names are the ones `races.py` gives sessions, and the easy versions the rules swap
-# in (`planner.EASY_NAMES`); tests check every name has an entry.
+# in (`easier.EASY_NAMES`); tests check every name has an entry.
 LIBRARY: dict[str, Entry] = {
     # Swim
     OPEN_WATER_SWIM: Entry(

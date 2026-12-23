@@ -12,6 +12,11 @@ import re
 from dataclasses import dataclass, field
 from html import escape
 from html.parser import HTMLParser
+from typing import get_args
+
+from pydantic import BaseModel, ValidationError
+
+from . import settings as models
 
 # Elements without an end tag.
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
@@ -400,8 +405,6 @@ class Limits:
 def in_words(e: Exception) -> str:
     """One line for the athlete about a value the app refused, naming the field and what it takes, as in
     "Strength sessions: a whole number from 0 to 6." A message the app wrote itself (a ValueError) is kept."""
-    from pydantic import ValidationError
-
     if not isinstance(e, ValidationError) or not e.errors():
         return str(e).splitlines()[0] if str(e) else "That can't be saved."
     error = e.errors()[0]
@@ -472,8 +475,6 @@ def _figure(value: float | None) -> str | None:
 def setting_of(model_name: str, loc: tuple) -> tuple[str | None, Limits]:
     """The setting a Pydantic error's location names ("OtherActivity.minutes", for ``activities, 0, minutes`` in
     Settings) and its limits, read from the model's own field constraints."""
-    from . import settings as models
-
     model = getattr(models, model_name, None)
     key, info = None, None
     for part in loc:
@@ -486,10 +487,6 @@ def setting_of(model_name: str, loc: tuple) -> tuple[str | None, Limits]:
 
 def _model_in(annotation) -> type | None:
     """The model a field holds: itself, or inside a list, a dict or an optional."""
-    from typing import get_args
-
-    from pydantic import BaseModel
-
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
         return annotation
     for arg in get_args(annotation):
@@ -501,8 +498,6 @@ def _model_in(annotation) -> type | None:
 def _limits(info) -> Limits:
     if info is None:
         return Limits()
-    from typing import get_args
-
     found: dict = {}
     for m in info.metadata:
         for attr, (name, open_) in {

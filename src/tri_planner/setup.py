@@ -24,16 +24,7 @@ from pydantic import ValidationError
 from . import form_refill
 from .auth import MIN_PASSWORD_LENGTH, Auth
 from .geocoding import Geocoder, GeocodingError
-from .plan import (
-    MAX_WEEKS,
-    MIN_WEEKS,
-    check_length,
-    keep_finished_weeks,
-    monday_of,
-    next_monday,
-    season,
-    sessions_for,
-)
+from .plan import MAX_WEEKS, MIN_WEEKS, check_length, keep_finished_weeks, next_monday, season, sessions_for
 from .races import (
     CUSTOM,
     SPLIT_LABELS,
@@ -63,14 +54,15 @@ from .routine import (
     travel_from_form,
 )
 from .service import after_settings_change, with_starting_volume
+from .sessions import monday_of
 from .settings import (
     ActivityIntensity,
     ActivityTime,
     FieldError,
     OtherActivity,
+    RunLimit,
     Settings,
     StrengthSplit,
-    format_clock,
     parse_clock,
 )
 from .store import Store
@@ -84,6 +76,8 @@ from .web.settings_form import (
     weaker_from_form,
 )
 from .web.words import error_message, phase_rows
+from .wording import format_clock
+from .workouts import Part, run_walk
 
 DRAFT = "setup_draft"
 STEPS = {
@@ -167,9 +161,6 @@ def run_limit_hints(s: Settings, today: date) -> dict[str, str]:
     """The Running fields' hints in Settings: how the longest run grows ("Grows about 10% a week from here: 29 min
     by week 17.") and the run-walk each run repeats ("Repeated through each run: 4 × (4 min run, 1 min walk) in 20
     minutes."). Without a limit, those of a limit set today with the usual values."""
-    from .settings import RunLimit
-    from .workouts import Part, run_walk
-
     limit = s.run_limit or RunLimit(since=today)
     try:
         weeks = season(s)

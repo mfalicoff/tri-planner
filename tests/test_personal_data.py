@@ -17,11 +17,13 @@ from test_macrofactor import workbook
 
 from tri_planner import (
     aerobic_page,
+    forecast_replan,
     garmin,
     garmin_connect,
     health_import,
     links,
     macrofactor,
+    notices,
     notifications,
     personal_data,
     send_workouts,
@@ -30,8 +32,9 @@ from tri_planner import (
 )
 from tri_planner.app import create_app
 from tri_planner.logs import NoExceptionMessages, PathOnly
+from tri_planner.matching import actuals_for
 from tri_planner.secret_box import SecretBox
-from tri_planner.service import actuals_for, ensure_solved
+from tri_planner.service import ensure_solved
 from tri_planner.settings import Location, Settings
 from tri_planner.today import is_over
 
@@ -170,7 +173,7 @@ def fill(c: TestClient) -> dict:
     for job in (
         garmin.JOB,
         weather.FORECAST_JOB,
-        weather.REPLAN_JOB,
+        forecast_replan.REPLAN_JOB,
         send_workouts.JOB,
         workout_stats.READ_LAPS_JOB,
         aerobic_page.READ_JOB,
@@ -296,7 +299,7 @@ def test_the_export_says_which_secrets_are_set_and_never_holds_them(full):
             {"name": garmin.KEY_NAME, "set": True},
             {"name": send_workouts.KEY_NAME, "set": True},
             {"name": notifications.TOKEN_NAME, "set": True},
-            {"name": notifications.TOPIC_NAME, "set": True},
+            {"name": notices.TOPIC_NAME, "set": True},
         ],
     }
     assert not {"auth", "secrets", "import_tokens"} & set(data["tables"])

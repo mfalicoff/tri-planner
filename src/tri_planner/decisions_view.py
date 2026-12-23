@@ -4,23 +4,10 @@ decision on Today. Pure."""
 
 from __future__ import annotations
 
-from .decisions import Decision, from_dict
+from .decisions import Decision
 from .planner import WeekEdits
-from .scheduler import Schedule
-from .settings import DAY_FULL, format_clock
-
-
-def open_decisions(schedule: Schedule | None, first_open: int) -> list[Decision]:
-    """The decisions still to make: about a session on a day that isn't over, or one with no place this week, each
-    without the moves to days now over."""
-    out = []
-    for raw in schedule.decisions if schedule is not None else []:
-        d = from_dict(raw)
-        if d.dropped or (d.weekday is not None and d.weekday >= first_open):
-            # A move to a day that is over since the week was planned isn't offered.
-            d.options = [o for o in d.options if o.kind != "move" or (o.weekday or 0) >= first_open]
-            out.append(d)
-    return out
+from .settings import DAY_FULL
+from .wording import format_clock
 
 
 def chosen(edits: WeekEdits) -> dict[str, str]:

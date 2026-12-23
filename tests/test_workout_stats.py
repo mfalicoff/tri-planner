@@ -9,14 +9,16 @@ from fitfile import fit_file
 from jinja2 import Environment, FileSystemLoader
 from signin import sign_in
 
-from tri_planner import load, macrofactor, workout_stats, workouts, zones
+from tri_planner import hr_zones, macrofactor, workout_stats, workouts, zones
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
-from tri_planner.plan import Sport, season
+from tri_planner.plan import season
 from tri_planner.pool import Pool, PoolUnit
 from tri_planner.races import RaceEffort
 from tri_planner.service import ensure_solved
+from tri_planner.sessions import Sport
 from tri_planner.settings import Settings
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 NO_HEART_RATE = 255  # what a FIT file holds when the watch had none
 START = datetime(2027, 1, 11, 7, tzinfo=UTC)
@@ -270,8 +272,8 @@ def test_heart_rate_missing_for_part_of_a_workout_is_said_not_stretched(tmp_path
 
 def test_garmins_threshold_heart_rate_counts_for_its_sport_and_is_named(tmp_path):
     store = Store(tmp_path / "t.db")
-    zones = {"run": load.HeartRateZones(threshold_hr=172.0), "default": load.HeartRateZones(max_hr=190.0)}
-    load.save_heart_rate_zones(store, zones)
+    zones = {"run": hr_zones.HeartRateZones(threshold_hr=172.0), "default": hr_zones.HeartRateZones(max_hr=190.0)}
+    hr_zones.save_heart_rate_zones(store, zones)
     fit = fit_file(samples(1500, heart_rate=140, speed=3.0))
     (run,) = stats_of(tmp_path, activity("run", 25, 4500), fit, Settings()).zones
     assert run.basis == "By heart rate, threshold 172 bpm from Garmin"

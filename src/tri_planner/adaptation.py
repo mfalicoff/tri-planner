@@ -32,15 +32,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, time, timedelta
 
+from .actuals import Status, WeekActuals
 from .load import FITNESS_DAYS, load_series, past_load
-from .matching import Status, WeekActuals
 from .nutrition import LowIntake, under_fuelled
-from .plan import Sport, Week
 from .planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week
 from .readiness import Level, stored
 from .scheduler import MUSCLE_WORDS, Placement, Schedule, leg_test, swim_test
-from .settings import AdaptationThresholds, Settings, format_clock
+from .sessions import Sport, Week
+from .settings import AdaptationThresholds, Settings
 from .store import Store
+from .wording import format_clock
 
 # Why a missed session stays missed.
 DROPPED = "It was missed and no other window fits."

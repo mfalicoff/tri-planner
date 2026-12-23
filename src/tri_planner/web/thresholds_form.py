@@ -7,10 +7,8 @@ from datetime import date, timedelta
 from .. import (
     threshold_tests,
 )
-from ..plan import (
-    Week,
-    last_test_week,
-)
+from ..plan import last_test_week
+from ..sessions import Week
 from ..settings import (
     RECORDED_THRESHOLDS,
     THRESHOLDS,

@@ -40,24 +40,29 @@ from tri_planner import (
     calendar_feed,
     calendar_sync,
     calendars,
+    conditions,
+    forecast_replan,
     garmin,
     health_import,
     macrofactor,
+    notices,
     notifications,
     nutrition,
     race_forecast,
-    race_plan,
+    race_plan_saved,
     readiness,
     scheduler,
     send_workouts,
     service,
+    solver,
     weather,
 )
 from tri_planner import setup as first_run
+from tri_planner.activity import PLANNED_EFFORT, Activity, SessionLog
 from tri_planner.decisions import Decision, Option, from_dict
+from tri_planner.easier import easy_version
 from tri_planner.health_import import NutritionDay
-from tri_planner.load import PLANNED_EFFORT
-from tri_planner.plan import Intensity, Session, Sport, Week, monday_of, season
+from tri_planner.plan import season
 from tri_planner.planner import (
     BODY_WEIGHT,
     Away,
@@ -69,12 +74,12 @@ from tri_planner.planner import (
     Occurrence,
     Rule,
     WeekEdits,
-    easy_version,
     plan_week,
     week_windows,
 )
 from tri_planner.scheduler import FixedEvent, FixedKind, Leg, Placement, Schedule
 from tri_planner.secret_box import secret_box_from_env
+from tri_planner.sessions import Intensity, Session, Sport, Week, monday_of
 from tri_planner.settings import (
     DAY_FULL,
     ActivityIntensity,
@@ -96,12 +101,12 @@ from tri_planner.settings import (
     SlotName,
     TuneUpRace,
     Window,
-    format_clock,
     parse_clock,
     parse_ranges,
 )
-from tri_planner.store import Activity, Feel, HealthDay, JobRun, SessionLog, Store
+from tri_planner.store import Feel, HealthDay, JobRun, Store
 from tri_planner.web import review_view
+from tri_planner.wording import format_clock
 
 TZ = ZoneInfo("America/Toronto")
 PASSWORD = "design-parity-only"  # signs the capture browser in; the instance is thrown away
@@ -1073,12 +1078,12 @@ class _OneWorker(cp_model.CpSolver):
 def _one_worker(seed: int = 0):
     """The scheduler solves with `_OneWorker` inside: one worker and a fixed seed, so a week with equally good
     placements gets the same one every run, whatever the machine's load. The seed picks which of them."""
-    original = scheduler.cp_model.CpSolver
-    scheduler.cp_model.CpSolver = type("_Seeded", (_OneWorker,), {"seed": seed})
+    original = solver.cp_model.CpSolver
+    solver.cp_model.CpSolver = type("_Seeded", (_OneWorker,), {"seed": seed})
     try:
         yield
     finally:
-        scheduler.cp_model.CpSolver = original
+        solver.cp_model.CpSolver = original
 
 
 _SOLVED: dict[tuple, list[Schedule]] = {}
@@ -1599,7 +1604,7 @@ KEY_BEFORE = (
 def _key_sessions(store: Store, few: bool) -> None:
     """How a year of key sessions went, invented: most on target, fewer after a short night, and as many after a day
     low in carbohydrate as after others. ``few``: only the plan's own weeks."""
-    from tri_planner.service import actuals_for
+    from tri_planner.matching import actuals_for
 
     s = store.settings().model_copy(update={"thresholds_updated": date(2026, 1, 5), "threshold_history": []})
     store.save_settings(s)
@@ -1658,7 +1663,7 @@ def _key_sessions(store: Store, few: bool) -> None:
 def _followed(p: Placement, s: Settings, missed: bool) -> list[list]:
     """The laps of a session that followed its workout, its main set on target or, ``missed``, slower than asked."""
     from tri_planner import intervals
-    from tri_planner.races import race_pace
+    from tri_planner.plan import race_pace
     from tri_planner.workouts import for_session
 
     steps = for_session(p.session, p.minutes, s.swim_css_s_per_100m, s.pool).steps
@@ -2058,7 +2063,7 @@ def _nutrition(today: date, store: Store) -> list[NutritionDay]:
     return out
 
 
-def _forecast(today: date, now: datetime) -> weather.Forecast:
+def _forecast(today: date, now: datetime) -> conditions.Forecast:
     """Week 13's forecast: snow on Tuesday midday, cloud, sun, freezing rain on Friday morning, snow, sun."""
     by_day = {
         1: (-4, -9, 30, 0.0, 0.2, 15, 71),
@@ -2078,9 +2083,9 @@ def _forecast(today: date, now: datetime) -> weather.Forecast:
         temp, feels, pop, rain, snow, wind, code = by_day.get(day, (-1, -5, 10, 0.0, 0.0, 12, 2))
         if day == 4 and not 6 <= local.hour < 9:
             pop, rain, code = 30, 0.0, 3
-        hours.append(weather.Hour(at, temp, feels, pop, rain, snow, wind, code))
+        hours.append(conditions.Hour(at, temp, feels, pop, rain, snow, wind, code))
     loc = settings().location
-    return weather.Forecast(now.astimezone(UTC) - timedelta(hours=1, minutes=30), loc.latitude, loc.longitude, hours)
+    return conditions.Forecast(now.astimezone(UTC) - timedelta(hours=1, minutes=30), loc.latitude, loc.longitude, hours)
 
 
 def _watch(store: Store, today: date, example: bool = False) -> None:
@@ -2248,7 +2253,7 @@ def _race_day(store: Store, s: Settings, variant: str, now: datetime) -> None:
     if variant == "race-day-empty":
         return
     ticked = ["swim:Wetsuit, if the race allows it", "bike:Helmet", "day:Photo ID and race entry"]
-    race_plan.save(store, race_plan.Saved(race=s.race_date, start=time(7, 30), ticked=ticked))
+    race_plan_saved.save(store, race_plan_saved.Saved(race=s.race_date, start=time(7, 30), ticked=ticked))
     temperature, feels, humidity = (30.0, 34.0, 65) if variant == "race-day-hot" else (21.0, 22.0, 60)
     hours = dict(zip(race_forecast.HOURLY, ([temperature] * 24, [humidity] * 24, [12.0] * 24), strict=True))
     answer = {"hourly": {**hours, race_forecast.FEELS: [feels] * 24}}
@@ -2449,7 +2454,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         _job(store, garmin.JOB, now.replace(minute=0))
     _watch(store, today, scenario.example)
     _job(store, weather.FORECAST_JOB, _at(today, 9 if variant == "sync-failing" else 6))
-    _job(store, weather.REPLAN_JOB, _at(today - timedelta(days=1), 18))
+    _job(store, forecast_replan.REPLAN_JOB, _at(today - timedelta(days=1), 18))
     store.set_state(weather.STATE_KEY, _forecast(today, now).to_json())
 
     if variant not in ("no-nutrition", "patterns-few"):
@@ -2586,9 +2591,9 @@ def _ics(*events: tuple[str, date, str, str, str, bool]) -> bytes:
 
 def _notifications(store: Store, now: datetime, variant: str) -> None:
     """Notifications through a made-up server at home, or refused by one. Nothing is sent."""
-    notifications.ensure_tables(store)
+    notices.ensure_tables(store)
     failing = variant == "notify-failing"
-    chosen = notifications.Prefs(server="https://ntfy.example.com" if failing else "http://192.168.1.20:8080")
+    chosen = notices.Prefs(server="https://ntfy.example.com" if failing else "http://192.168.1.20:8080")
     token = "" if failing else "tk_madeupfordesigns0000h2vq"
     notifications.save(store, secret_box_from_env(), chosen, "madeupfordesigns00000000k7rt", token)
     at = now - timedelta(hours=13, minutes=28)

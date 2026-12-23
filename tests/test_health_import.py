@@ -213,6 +213,14 @@ def test_endpoint_rejects_bad_json_and_huge_bodies(client, monkeypatch):
     assert post(client, FULL_DAY, token).status_code == 413
 
 
+def test_a_huge_body_that_does_not_say_its_size_is_refused_too(client, monkeypatch):
+    token = hi.new_token(client.app.state.store)
+    monkeypatch.setattr(hi, "MAX_BODY_BYTES", 100)
+    parts = iter([b" " * 60, b" " * 60])
+    r = client.post("/api/health", content=parts, headers={"Authorization": f"Bearer {token}"})
+    assert "content-length" not in r.request.headers and r.status_code == 413
+
+
 def test_other_api_paths_still_need_a_session(client):
     assert client.get("/api/jobs").status_code == 401
     assert client.get("/api/healthz").status_code == 401

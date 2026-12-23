@@ -15,11 +15,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, tzinfo
 
+from .activity import Activity, local_day
+from .actuals import WeekActuals
 from .feel import feel_of, typed
-from .matching import WeekActuals, local_day
-from .plan import Sport
 from .scheduler import Placement, Schedule
-from .store import Activity, Store
+from .sessions import Sport
+from .store import Store
 
 # The activities "Link an activity…" lists: done this many days either side of the session, in its week.
 AROUND_DAYS = 3

@@ -6,10 +6,11 @@ from datetime import date, time, timedelta
 import pytest
 from rules import assert_hard_rules
 
-from tri_planner.plan import Intensity, Phase, Session, Sport, Week, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import WeekEdits, _window_marks, plan_week, week_windows
 from tri_planner.races import OVER_LEEWAY, to_target
-from tri_planner.scheduler import Pin, Placement, Schedule, ScheduleRequest, solve
+from tri_planner.scheduler import Pin, Placement, Schedule, ScheduleRequest
+from tri_planner.sessions import Intensity, Phase, Session, Sport, Week
 from tri_planner.settings import (
     Facility,
     FacilityHours,
@@ -20,6 +21,7 @@ from tri_planner.settings import (
     parse_clock,
     parse_ranges,
 )
+from tri_planner.solver import solve
 from tri_planner.workouts import Part, for_session, workout
 
 MONDAY = date(2027, 1, 4)

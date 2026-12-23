@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from tri_planner.hours_chart import DESKTOP, PHONE, STACK, WeekHours, chart, hours_row
-from tri_planner.plan import Phase, Week
+from tri_planner.sessions import Phase, Week
 
 START = date(2026, 11, 30)
 TODAY = date(2027, 2, 16)  # week 12

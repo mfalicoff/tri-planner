@@ -29,8 +29,9 @@ from fastapi import FastAPI, Form, Query
 from fastapi.responses import RedirectResponse
 
 from .jobs import JobRunner
-from .plan import Sport
 from .secret_box import SecretBox, SecretError
+from .send_workouts import find_placement, key_of, session_workouts, when
+from .sessions import Sport
 from .settings import Settings
 from .store import Store
 from .watch_workouts import Goal, Kind, Repeat, StepKind, WatchStep, WatchWorkout, target_words
@@ -97,7 +98,7 @@ class Connector(Protocol):
 
 def _call(what: Callable[[], Any], signing_in: bool = False) -> Any:
     """Run a library call, with its failures worded for the athlete and nothing of the library's text in them."""
-    from garminconnect import (
+    from garminconnect import (  # slow to load, and only a sign-in or a send needs it
         GarminConnectAuthenticationError,
         GarminConnectConnectionError,
         GarminConnectTooManyRequestsError,
@@ -445,8 +446,6 @@ class SessionButton:
 
 def session_button(store: Store, session_key: str, day: date, now: datetime) -> SessionButton | None:
     """None until the athlete has signed in: the page is then as it was without this."""
-    from .send_workouts import when
-
     if not signed_in(store):
         return None
     rows = sent(store, session_key)
@@ -497,8 +496,6 @@ def install(
     secret_box: Callable[[], SecretBox | None],
     connector: Connector,
 ) -> None:
-    from .send_workouts import find_placement, key_of, session_workouts
-
     ensure_tables(store)
     waiting = _Waiting()
 

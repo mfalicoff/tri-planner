@@ -6,9 +6,10 @@ from datetime import date
 from rules import assert_hard_rules
 from test_race_change import swimmer
 
-from tri_planner.plan import Phase, Sport, Week, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import day_before, plan_week
 from tri_planner.races import RUN_TEST, TEST_MINUTES
+from tri_planner.sessions import Phase, Sport, Week
 from tri_planner.settings import Settings
 
 

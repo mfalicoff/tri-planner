@@ -20,7 +20,6 @@ and fitness and fatigue start from the training they did before the plan instead
 from __future__ import annotations
 
 import io
-import json
 import math
 import time
 from collections import defaultdict
@@ -32,15 +31,18 @@ from statistics import median
 
 import fitdecode
 
+from .activity import PLANNED_EFFORT, Activity, SessionLog, is_multisport, log_day
 from .course import FLAT_COST, running_cost
 from .feel import NO_FEEL, feels
+from .hr_zones import HeartRateZones, _number, _positive, heart_rate_zones
 from .jobs import Job
 from .macrofactor import without_duplicates
-from .matching import is_multisport, kept_logs, log_day
-from .plan import Intensity, Week, starting_hours
+from .matching import kept_logs
+from .plan import starting_hours
 from .scheduler import FixedEvent, FixedKind, Schedule
+from .sessions import Intensity, Week
 from .settings import ActivityIntensity, Settings
-from .store import Activity, SessionLog, Store
+from .store import Store
 
 FITNESS_DAYS = 42
 FATIGUE_DAYS = 7
@@ -50,9 +52,6 @@ FORM_FLOOR = -30  # the red line on the chart: form below it is a sign of too mu
 # scored without data. TSS per hour is IF² × 100: easy 42, moderate 64, hard 81.
 INTENSITY_FACTOR = {"easy": 0.65, "moderate": 0.8, "hard": 0.9}
 
-# A session logged by hand: its effort out of 10 (session RPE) as an intensity factor, 0.5 + 0.05 × effort, so 3, 6
-# and 8 give the easy, moderate and hard factors above. "Done as planned" logs the plan's effort for the session.
-PLANNED_EFFORT = {"easy": 3, "moderate": 6, "hard": 8}
 # An effort this many points over the plan's is well above what the session is for (docs/training-science.md).
 EFFORT_ABOVE = 2
 
@@ -64,7 +63,6 @@ NP_WINDOW_S = 30
 # A gap between FIT records longer than this is a pause, not riding or running.
 MAX_GAP_S = 10
 MOVING_SPEED = 0.5  # m/s; slower counts as stopped
-HR_THRESHOLD_OF_MAX = 0.9  # threshold heart rate when only the maximum is known
 # Grade adjustment: the grade is measured over at least this much distance, to ride out altitude noise.
 GRADE_SEGMENT_M = 20.0
 
@@ -81,63 +79,6 @@ class Thresholds:
     swim_css_s_per_100m: float | None = None  # critical swim speed, as a pace
     threshold_hr: float | None = None
     resting_hr: float | None = None
-
-
-@dataclass(frozen=True)
-class HeartRateZones:
-    """Garmin's heart rate settings for one sport (or the default), as the sync saves them."""
-
-    threshold_hr: float | None = None
-    max_hr: float | None = None
-    resting_hr: float | None = None
-    zone5_floor: float | None = None
-
-    def threshold(self) -> float | None:
-        """The lactate threshold heart rate, else the floor of zone 5, else 90% of the maximum."""
-        if self.threshold_hr:
-            return self.threshold_hr
-        if self.zone5_floor:
-            return self.zone5_floor
-        return self.max_hr * HR_THRESHOLD_OF_MAX if self.max_hr else None
-
-
-HR_ZONES_STATE = "garmin_heart_rate_zones"
-ZONE_SPORTS = {"DEFAULT": "default", "RUNNING": "run", "CYCLING": "bike", "SWIMMING": "swim"}
-
-
-def parse_heart_rate_zones(payload: object) -> dict[str, HeartRateZones]:
-    """Garmin's ``get_heart_rate_zones`` answer, by sport (default, run, bike, swim). Unknown fields stay None."""
-    rows = payload if isinstance(payload, list) else [payload] if isinstance(payload, dict) else []
-    zones: dict[str, HeartRateZones] = {}
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        sport = ZONE_SPORTS.get(str(row.get("sport") or "DEFAULT").upper())
-        if sport is None:
-            continue
-        found = HeartRateZones(
-            threshold_hr=_positive(row.get("lactateThresholdHeartRateUsed")),
-            max_hr=_positive(row.get("maxHeartRateUsed")),
-            resting_hr=_positive(row.get("restingHeartRateUsed")),
-            zone5_floor=_positive(row.get("zone5Floor")),
-        )
-        if found != HeartRateZones():
-            zones[sport] = found
-    return zones
-
-
-def save_heart_rate_zones(store: Store, zones: dict[str, HeartRateZones]) -> None:
-    store.set_state(HR_ZONES_STATE, json.dumps({k: vars(v) for k, v in zones.items()}))
-
-
-def heart_rate_zones(store: Store) -> dict[str, HeartRateZones]:
-    text = store.state(HR_ZONES_STATE)
-    if not text:
-        return {}
-    try:
-        return {k: HeartRateZones(**v) for k, v in json.loads(text).items()}
-    except (ValueError, TypeError):
-        return {}
 
 
 def thresholds_for(
@@ -744,14 +685,3 @@ def season_load(store: Store, settings: Settings, weeks: list[Week], today: date
     from_logs = store.tracked_from() is None
     hours = starting_hours(settings) if from_logs else 0.0
     return SeasonLoad(shown, now, race, bool(actual), methods, from_logs, hours)
-
-
-def _number(value: object) -> float | None:
-    if isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value):
-        return float(value)
-    return None
-
-
-def _positive(value: object) -> float | None:
-    number = _number(value)
-    return number if number is not None and number > 0 else None

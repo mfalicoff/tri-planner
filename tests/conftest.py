@@ -5,7 +5,7 @@ import pytest
 import time_machine
 from ortools.sat.python import cp_model
 
-from tri_planner import scheduler
+from tri_planner import solver
 from tri_planner.settings import Settings
 
 # Background jobs are off in tests; a test that needs them passes run_jobs=True to create_app.
@@ -50,7 +50,7 @@ class _SharedCpus(cp_model.CpSolver):
 def pytest_configure(config):
     _travel.start()
     # Every solve in the run, the app's included, takes its share of the CPUs; `one_worker` pins it to one thread.
-    scheduler.cp_model.CpSolver = _SharedCpus
+    solver.cp_model.CpSolver = _SharedCpus
 
 
 def pytest_unconfigure(config):
@@ -77,6 +77,6 @@ def one_worker(monkeypatch):
                 self.parameters.max_time_in_seconds = 120
                 return super().solve(model, *args, **kwargs)
 
-        monkeypatch.setattr(scheduler.cp_model, "CpSolver", OneWorker)
+        monkeypatch.setattr(solver.cp_model, "CpSolver", OneWorker)
 
     return pin

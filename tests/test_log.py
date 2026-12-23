@@ -7,14 +7,17 @@ from datetime import UTC, date, datetime, time, timedelta
 from fastapi.testclient import TestClient
 from signin import sign_in
 
-from tri_planner import load
+from tri_planner import activity, load
+from tri_planner.activity import Activity, SessionLog, log_activity
+from tri_planner.actuals import Status, WeekActuals
 from tri_planner.adaptation import signals
-from tri_planner.matching import PARTLY_DONE, Status, WeekActuals, apply_logs, kept_logs, log_activity
-from tri_planner.plan import monday_of, season, week_for
+from tri_planner.matching import PARTLY_DONE, actuals_for, apply_logs, kept_logs
+from tri_planner.plan import season, week_for
 from tri_planner.scheduler import Schedule, minute_of
-from tri_planner.service import actuals_for, done_minutes_by_week, ensure_solved, week_schedule
+from tri_planner.service import done_minutes_by_week, ensure_solved, week_schedule
+from tri_planner.sessions import monday_of
 from tri_planner.settings import Settings
-from tri_planner.store import Activity, SessionLog, Store
+from tri_planner.store import Store
 from tri_planner.today import last_minute
 
 START = date(2027, 1, 4)  # a Monday
@@ -124,7 +127,7 @@ def test_load_from_effort_matches_the_plans_intensities():
             )
         )
 
-    for intensity, effort in load.PLANNED_EFFORT.items():
+    for intensity, effort in activity.PLANNED_EFFORT.items():
         assert round(logged(effort), 6) == round(load.effort_tss(3600, intensity), 6)
     assert logged(10) == 100  # an hour all out is an hour at threshold
     assert logged(1) < logged(3) < logged(6) < logged(8)

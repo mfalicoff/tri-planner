@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from .nutrition import SessionFuelling
-from .plan import Session, Sport
 from .pool import DEFAULT_POOL
 from .races import RaceEffort
+from .sessions import Session, Sport
 from .settings import DistanceUnit, Settings
 from .workouts import (
     RACE_BAND,

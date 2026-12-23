@@ -6,23 +6,18 @@ from fastapi.testclient import TestClient
 from forecasts import FREEZING_RAIN, forecast_json
 from signin import sign_in
 
-from tri_planner import garmin, readiness, weather
+from tri_planner import conditions, garmin, readiness, weather
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
-from tri_planner.plan import Sport, monday_of, week_for
+from tri_planner.places import place
+from tri_planner.plan import week_for
 from tri_planner.scheduler import times_of
 from tri_planner.service import adapt, after_settings_change, week_schedule
-from tri_planner.settings import (
-    Facility,
-    Location,
-    Routine,
-    Settings,
-    TimeRange,
-    Window,
-    format_clock,
-    parse_clock,
-)
-from tri_planner.store import Activity, HealthDay
-from tri_planner.today import duration, place, today_view
+from tri_planner.sessions import Sport, monday_of
+from tri_planner.settings import Facility, Location, Routine, Settings, TimeRange, Window, parse_clock
+from tri_planner.store import HealthDay
+from tri_planner.today import today_view
+from tri_planner.wording import duration, format_clock
 from tri_planner.workouts import describe, for_session
 
 PLACE = Location(name="Testville", latitude=10.0, longitude=20.0)
@@ -289,7 +284,7 @@ def test_session_forecast_names_a_bad_condition():
     data = forecast_json(may, bad={(may, 6): FREEZING_RAIN})
     f = weather.parse_open_meteo(data, datetime.now(UTC), 10.0, 20.0)
     span = TimeRange(start=time(6, 15), end=time(7, 30))
-    s = weather.session_forecast(settings, f, may, span, may)
+    s = conditions.session_forecast(settings, f, may, span, may)
     assert s.condition == "Freezing rain" and s.hours == "6:15–7:30" and s.days_out == 0
     # Named with its hours, as the week's day header does.
     assert s.warning == "Freezing rain forecast 6:00–7:00, 0 °C"
@@ -298,10 +293,10 @@ def test_session_forecast_names_a_bad_condition():
     assert s.icy and s.replan_note is None  # today: the evening re-plan has looked at it
     assert s.at(time(6, 15)) == "0 °C at 6:15, freezing rain forecast 6:00–7:00"
     # Only the session's own hours count: from 7:00 the freezing rain is over.
-    later = weather.session_forecast(settings, f, may, TimeRange(start=time(7), end=time(8)), may)
+    later = conditions.session_forecast(settings, f, may, TimeRange(start=time(7), end=time(8)), may)
     assert later.condition is None and later.warning is None and later.line.startswith("12 °C")
     assert not later.icy and later.at(time(7)) == "12 °C at 7:00, dry"
-    assert weather.session_forecast(settings, None, may, span, may) is None
+    assert conditions.session_forecast(settings, None, may, span, may) is None
 
 
 def test_a_bad_forecast_the_evening_replan_has_not_reached_says_when_it_will():
@@ -311,14 +306,14 @@ def test_a_bad_forecast_the_evening_replan_has_not_reached_says_when_it_will():
     data = forecast_json(monday, bad={(friday, 7): FREEZING_RAIN, (friday, 8): FREEZING_RAIN})
     f = weather.parse_open_meteo(data, datetime.now(UTC), 10.0, 20.0)
     span = TimeRange(start=time(8, 10), end=time(8, 50))
-    s = weather.session_forecast(settings, f, friday, span, monday)
+    s = conditions.session_forecast(settings, f, friday, span, monday)
     assert s.warning == "Freezing rain forecast 8:00–9:00, 0 °C"
     # Friday is 4 days out: the evening re-plan first looks at it 3 days before, on Tuesday.
     assert s.replan_note == "Re-planned Tuesday evening if it holds."
     # Once the re-plan reaches the day, no note.
-    assert weather.session_forecast(settings, f, friday, span, friday - timedelta(days=3)).replan_note is None
+    assert conditions.session_forecast(settings, f, friday, span, friday - timedelta(days=3)).replan_note is None
     # A fine day far out has nothing to re-plan.
-    calm = weather.session_forecast(settings, f, friday, TimeRange(start=time(17), end=time(18)), monday)
+    calm = conditions.session_forecast(settings, f, friday, TimeRange(start=time(17), end=time(18)), monday)
     assert calm.replan_note is None and calm.warning is None
 
 
@@ -339,7 +334,7 @@ def test_snow_and_cold_rain_are_icy_but_cold_dry_air_and_rain_are_not():
     f = weather.parse_open_meteo(data, datetime.now(UTC), 10.0, 20.0)
 
     def at(hour: int):
-        return weather.session_forecast(settings, f, may, TimeRange(start=time(hour), end=time(hour, 30)), may)
+        return conditions.session_forecast(settings, f, may, TimeRange(start=time(hour), end=time(hour, 30)), may)
 
     assert at(6).icy and at(7).icy
     assert not at(8).icy and not at(9).icy

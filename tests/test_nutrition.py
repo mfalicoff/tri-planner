@@ -12,13 +12,15 @@ from test_app import _settings_form
 from tri_planner import adaptation
 from tri_planner import health_import as hi
 from tri_planner import nutrition as n
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, season
+from tri_planner.plan import season
 from tri_planner.planner import Change, ChangeKind, Rule, WeekEdits, plan_week
 from tri_planner.service import ensure_solved
+from tri_planner.sessions import Intensity
 from tri_planner.settings import AdaptationThresholds, DistanceUnit, Settings, SweatTest
-from tri_planner.store import Activity, Store
-from tri_planner.today import duration
+from tri_planner.store import Store
+from tri_planner.wording import duration
 
 TODAY = date(2027, 2, 16)  # a Tuesday
 

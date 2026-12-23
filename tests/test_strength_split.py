@@ -9,21 +9,12 @@ import pytest
 from rules import assert_hard_rules
 from test_hard_activity_day import TODAY, athlete
 
-from tri_planner.plan import (
-    ALL_MUSCLES,
-    Intensity,
-    Session,
-    Sport,
-    StrengthSplit,
-    season,
-    sessions_for,
-    strength_muscles,
-    strength_parts,
-    week_split,
-)
+from tri_planner.plan import StrengthSplit, season, sessions_for, strength_parts, week_split
 from tri_planner.planner import day_before, plan_week
-from tri_planner.scheduler import DayBefore, ScheduleRequest, across_days, solve
+from tri_planner.scheduler import DayBefore, ScheduleRequest, across_days
+from tri_planner.sessions import ALL_MUSCLES, Intensity, Session, Sport, strength_muscles
 from tri_planner.settings import Facility, FacilityHours, Routine, Settings, Window, parse_clock
+from tri_planner.solver import solve
 
 BUILD = date(2027, 1, 18)  # a Build week of the 70.3 in the owner's week shape
 

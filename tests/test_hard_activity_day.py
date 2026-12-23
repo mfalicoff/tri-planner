@@ -9,9 +9,10 @@ import pytest
 from rules import assert_hard_rules
 
 from tri_planner.commute_view import leg_cells, unused_reason
-from tri_planner.plan import Intensity, Session, Sport, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import plan_week
-from tri_planner.scheduler import ScheduleRequest, hard_effort, solve
+from tri_planner.scheduler import ScheduleRequest, hard_effort
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import (
     DAY_NAMES,
     ActivityIntensity,
@@ -30,6 +31,7 @@ from tri_planner.settings import (
     Window,
     parse_clock,
 )
+from tri_planner.solver import solve
 
 WEEK = date(2027, 1, 25)  # late January: rides default to the trainer
 TODAY = date(2027, 1, 20)

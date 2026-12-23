@@ -16,11 +16,12 @@ from datetime import date, timedelta
 
 from markupsafe import Markup, escape
 
-from . import aerobic, load, session_weather, workout_stats
+from . import aerobic, hr_zones, load, session_weather, workout_stats
+from .activity import Activity
 from .aerobic import MARKED, Reading, Session, Trend, Why
 from .jobs import Job
 from .settings import Settings
-from .store import Activity, Store
+from .store import Store
 from .zones import format_pace
 
 log = logging.getLogger(__name__)
@@ -84,7 +85,7 @@ def sessions(store: Store, settings: Settings, today: date) -> list[Session]:
         return []
     tz = settings.zone()
     first = min(settings.plan_start, aerobic.windows(today)[1][0])
-    zones = load.heart_rate_zones(store)
+    zones = hr_zones.heart_rate_zones(store)
     resting = load.recent_resting_hr(store, today)
     threshold = {s: load.thresholds_for(s, zones, resting, settings).threshold_hr for s in aerobic.SPORTS}
     found: list[Session] = []

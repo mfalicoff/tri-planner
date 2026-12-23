@@ -13,10 +13,12 @@ from test_commute import MONDAY as MONDAY_DATE
 from test_commute import design_settings
 
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, Session, Sport, season
+from tri_planner.plan import season
 from tri_planner.planner import BODY_WEIGHT, Away, AwayThing, WeekEdits, away_swaps, plan_week, week_windows
-from tri_planner.scheduler import ScheduleRequest, solve
+from tri_planner.scheduler import ScheduleRequest
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Window
+from tri_planner.solver import solve
 
 MONDAY = "2027-01-11"
 

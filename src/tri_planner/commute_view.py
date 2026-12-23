@@ -10,7 +10,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import time
 
-from .plan import Session, Sport
 from .scheduler import (
     Leg,
     Placement,
@@ -21,7 +20,9 @@ from .scheduler import (
     commute_misfit,
     minute_of,
 )
-from .settings import DAY_FULL, Commute, CommuteLegs, Direction, Settings, format_clock
+from .sessions import Session, Sport
+from .settings import DAY_FULL, Commute, CommuteLegs, Direction, Settings
+from .wording import format_clock
 
 LEG_ICONS = {Direction.TO_WORK: "commute", Direction.HOME: "home"}
 # What a leg is on Today: "Commute to work", "Commute home".

@@ -11,8 +11,8 @@ from signin import sign_in
 from tri_planner import time_grid as tg
 from tri_planner.app import create_app
 from tri_planner.draft import Swap, Target, TimeChoice
-from tri_planner.plan import Session, Sport
 from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
+from tri_planner.sessions import Session, Sport
 from tri_planner.settings import Window
 
 MONDAY = date(2027, 2, 22)

@@ -7,18 +7,10 @@ from datetime import date, time
 
 from rules import assert_hard_rules, assert_quarter_hours
 
-from tri_planner.plan import Intensity, Session, Sport
-from tri_planner.scheduler import (
-    GRID,
-    FixedEvent,
-    FixedKind,
-    Pin,
-    ScheduleRequest,
-    _grid_starts,
-    minute_of,
-    solve,
-)
+from tri_planner.scheduler import GRID, FixedEvent, FixedKind, Pin, ScheduleRequest, _grid_starts, minute_of
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Settings, TimeRange, Window, parse_clock
+from tri_planner.solver import solve
 
 WEEK = date(2027, 3, 1)
 

@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from .matching import STEP_DONE, match_laps
-from .plan import Sport
 from .races import RaceEffort
+from .sessions import Sport
 from .settings import Settings
 from .workout_stats import Lap
 from .workouts import Part, Step, amount, pace_range, power_range, target_text

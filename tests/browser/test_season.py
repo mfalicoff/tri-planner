@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from conftest import MONDAY
 
-from tri_planner.store import Activity
+from tri_planner.activity import Activity
 
 WEEK = date.fromisoformat(MONDAY)
 

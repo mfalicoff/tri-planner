@@ -1,7 +1,7 @@
 """The weather each outdoor swim, ride and run was done in, kept with the activity so a session in heat can be told
 from a cool one long after its forecast is gone.
 
-The forecast job keeps the hours just past at the athlete's place for a week (`remember`: `RECENT_KEY`, each hour from
+The forecast job keeps the hours just past at the athlete's place for a week (`weather.remember`, each hour from
 the last forecast that had it). After every Garmin sync and every new forecast, `keep` stores the hours of each recent
 activity done outdoors that has none yet, planned or not (the `activity_weather` table).
 
@@ -16,21 +16,20 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Sequence
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from .matching import WeekActuals
-from .plan import Sport, monday_of
+from .activity import Activity, offset_minutes
+from .actuals import WeekActuals
+from .conditions import Forecast, Hour, _signed, _temperature, _wind, feels, hot
+from .matching import actuals_for
 from .scheduler import Placement, minute_of
+from .sessions import Sport, monday_of
 from .settings import Settings, TemperatureUnit
-from .store import Activity, Store, offset_minutes
-from .weather import MAX_AGE, Forecast, Hour, _signed, _temperature, _wind, feels, hot
+from .store import Store
+from .weather import RECENT_DAYS, recent
 
 log = logging.getLogger(__name__)
 
-RECENT_KEY = "recent_weather"
-# How long past hours wait for their activity: a watch synced a few days late still gets its weather.
-RECENT_DAYS = 7
 SPORTS = ("swim", "bike", "run")
 HOUR = timedelta(hours=1)
 NBSP = "\u00a0"
@@ -38,46 +37,6 @@ NBSP = "\u00a0"
 # Words in a source's activity type that say where it was done. A plain "running" or "cycling" doesn't.
 INDOOR_WORDS = ("indoor", "treadmill", "virtual", "spinning", "lap_swimming", "pool")
 OUTDOOR_WORDS = ("open_water", "trail", "road", "street", "gravel", "mountain", "cyclocross", "downhill", "commut")
-
-
-# The hours just past
-
-
-def recent(store: Store) -> Forecast | None:
-    text = store.state(RECENT_KEY)
-    if text is None:
-        return None
-    try:
-        return Forecast.from_json(text)
-    except (ValueError, KeyError, TypeError, IndexError):
-        log.warning("The saved recent weather could not be read; starting again from this forecast.")
-        return None
-
-
-def _place(forecast: Forecast) -> tuple[float, float]:
-    return round(forecast.latitude, 4), round(forecast.longitude, 4)
-
-
-def merged(before: Forecast | None, forecast: Forecast) -> Forecast:
-    """The recent hours with a new forecast's: those it has up to `MAX_AGE` ahead (later ones are too unsure to stand
-    for what the weather was), and older ones of the last `RECENT_DAYS` from ``before``. A forecast for another place
-    starts afresh from now: its earlier hours aren't where the athlete was."""
-    since = None
-    old: list[Hour] = []
-    if before is not None and _place(before) == _place(forecast):
-        old = before.hours
-        since = old[0].at if old else None
-    elif before is not None:
-        since = forecast.fetched_at
-    new = [h for h in forecast.hours if h.at < forecast.fetched_at + MAX_AGE and (since is None or h.at >= since)]
-    by_time = {h.at: h for h in [*old, *new]}
-    oldest = forecast.fetched_at - timedelta(days=RECENT_DAYS)
-    return replace(forecast, hours=[by_time[at] for at in sorted(by_time) if at >= oldest])
-
-
-def remember(store: Store, forecast: Forecast) -> None:
-    """Keep a new forecast's hours around now, for the activities done in them (`weather.refresh`)."""
-    store.set_state(RECENT_KEY, merged(recent(store), forecast).to_json())
 
 
 # Which activities were outdoors
@@ -125,8 +84,6 @@ class _Outdoors:
 
     def _week(self, monday) -> tuple[list[Placement], WeekActuals | None]:
         if monday not in self.weeks:
-            from .service import actuals_for
-
             schedule = self.store.schedule(monday)
             actuals = actuals_for(self.store, schedule, self.today) if schedule is not None else None
             self.weeks[monday] = (schedule.placements if schedule is not None else [], actuals)

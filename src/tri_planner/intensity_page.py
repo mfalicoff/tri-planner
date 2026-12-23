@@ -12,17 +12,19 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from . import aerobic, intensity, load, races, session_weather, workouts
+from . import aerobic, hr_zones, intensity, load, session_weather, workouts
+from .activity import Activity, is_open_water, local_day
 from .intensity import SPORTS, EasySession, Split, TooHard, together
 from .macrofactor import without_duplicates
-from .matching import is_open_water, local_day
-from .plan import Intensity, Phase, Session, Week, is_past, monday_of
+from .matching import actuals_for
+from .plan import is_past, race_pace
 from .planner import stand_ins
 from .races import RaceEffort
 from .scheduler import Schedule
-from .service import actuals_for, done_by_sport_by_week
+from .service import done_by_sport_by_week
+from .sessions import Intensity, Phase, Session, Week, monday_of
 from .settings import RacePriority, Settings
-from .store import Activity, Store
+from .store import Store
 from .tune_ups import planned
 from .workout_stats import Basis
 
@@ -63,7 +65,7 @@ class _Measure:
         self.settings = settings
         self.open_water = False  # whether a swim in open water was left out
         self.readings = store.aerobic_readings(aerobic.VERSION)
-        zones, resting = load.heart_rate_zones(store), load.recent_resting_hr(store, today)
+        zones, resting = hr_zones.heart_rate_zones(store), load.recent_resting_hr(store, today)
         self.threshold = {s: load.thresholds_for(s, zones, resting, settings).threshold_hr for s in SPORTS}
 
     def reading(self, a: Activity) -> dict:
@@ -235,7 +237,7 @@ def panel(store: Store, settings: Settings, weeks: Sequence[Week], today: date, 
     measure = _Measure(store, settings, today)
     if not any(r.get("effort") for r in measure.readings.values()):
         return None
-    effort = races.race_pace(settings, today)
+    effort = race_pace(settings, today)
     every = week_splits(store, settings, weeks, today, measure, effort)
     if not every:
         return None

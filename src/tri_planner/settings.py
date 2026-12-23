@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .pool import Pool
+from .wording import format_clock
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -52,11 +53,6 @@ class TimeRange(BaseModel):
 
 def _minutes(t: time) -> int:
     return t.hour * 60 + t.minute
-
-
-def format_clock(t: time) -> str:
-    """6:00, 13:30."""
-    return f"{t.hour}:{t.minute:02d}"
 
 
 def format_ranges(ranges: list[TimeRange]) -> str:
@@ -1119,7 +1115,7 @@ class FinishedWeek(BaseModel):
     # Its days in the plan: fewer than 7 in a first week that started after its Monday, whose hours stand for a whole
     # week of `hours * 7 / days` where the plan ramps on from it.
     days: int = Field(default=7, ge=1, le=7)
-    # Its hours without the days off ill or injured, when it had some (`plan.Week.sized`).
+    # Its hours without the days off ill or injured, when it had some (`sessions.Week.sized`).
     sized: float | None = None
 
 
@@ -1216,6 +1212,10 @@ class RacePriority(StrEnum):
     C = "C"  # trained through
 
 
+# The race distances a plan can be for: the keys of `races.REGISTRY`, which has what the plan reads for each, or
+# `CUSTOM` with its own distances.
+RACE_TYPES = ("sprint", "olympic", "70.3", "ironman")
+CUSTOM = "custom"
 # What a race on the way can be: a `races.REGISTRY` triathlon, one sport, or any mix of the three.
 TUNE_UP_TYPES = {
     "sprint": "Sprint triathlon",
@@ -1582,9 +1582,7 @@ class Settings(BaseModel):
     @field_validator("race_type")
     @classmethod
     def _known_race_type(cls, value: str) -> str:
-        from .races import CUSTOM, REGISTRY
-
-        if value != CUSTOM and value not in REGISTRY:
+        if value != CUSTOM and value not in RACE_TYPES:
             raise ValueError(f"Unknown race distance: {value}")
         return value
 

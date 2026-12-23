@@ -6,22 +6,15 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from .. import breaks
-from ..plan import monday_of, week_for
+from ..plan import week_for
 from ..planner import WeekEdits
 from ..races import detrained
 from ..scheduler import FixedKind, Schedule
 from ..service import not_easy_ahead
-from ..settings import (
-    BREAK_SPORTS,
-    DAY_FULL,
-    DAY_NAMES,
-    ActivityIntensity,
-    BreakKind,
-    Settings,
-    TrainingBreak,
-    format_clock,
-)
+from ..sessions import monday_of
+from ..settings import BREAK_SPORTS, DAY_FULL, DAY_NAMES, ActivityIntensity, BreakKind, Settings, TrainingBreak
 from ..store import Store
+from ..wording import format_clock
 from .words import join_words, lower_first
 
 # Information, not medical advice: the signs a consensus statement on infections in athletes says to stop and see a

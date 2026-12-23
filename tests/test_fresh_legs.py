@@ -1,23 +1,14 @@
-"""Threshold tests and key interval sessions on fresh legs (`scheduler._fresh_legs`)."""
+"""Threshold tests and key interval sessions on fresh legs (`solver._fresh_legs`)."""
 
 import time as clock
 from datetime import date, datetime, time
 
 from rules import assert_hard_rules
 
-from tri_planner.plan import Sport, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import Away, AwayThing, WeekEdits, day_before, plan_week, week_windows
-from tri_planner.scheduler import (
-    DAY_NAMES,
-    Pin,
-    Placement,
-    Schedule,
-    ScheduleRequest,
-    full_day,
-    loads_test,
-    tires_legs,
-    why_not,
-)
+from tri_planner.scheduler import DAY_NAMES, Pin, Placement, Schedule, ScheduleRequest, full_day, loads_test, tires_legs
+from tri_planner.sessions import Sport
 from tri_planner.settings import (
     ActivityIntensity,
     ActivityTime,
@@ -31,6 +22,7 @@ from tri_planner.settings import (
     parse_clock,
     parse_ranges,
 )
+from tri_planner.solver import why_not
 
 
 def w(name: str, start: str, end: str) -> Window:

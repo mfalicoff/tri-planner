@@ -10,24 +10,20 @@ from signin import sign_in
 from test_pace_check import Season
 
 from tri_planner import adaptation, load, workout_stats
+from tri_planner.activity import Activity
+from tri_planner.actuals import Result, Status, Unplanned, WeekActuals
 from tri_planner.app import create_app
 from tri_planner.load import LoadDay
-from tri_planner.matching import Result, Status, Unplanned, WeekActuals
+from tri_planner.matching import actuals_for
 from tri_planner.nutrition import LowIntake
-from tri_planner.plan import Intensity, Phase, Session, Sport, Week, season, week_for
+from tri_planner.plan import season, week_for
 from tri_planner.planner import Change, ChangeKind, Rule, WeekEdits
 from tri_planner.readiness import Level
 from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
-from tri_planner.service import (
-    actuals_for,
-    done_by_sport_by_week,
-    end_break,
-    planned_by_sport,
-    start_break,
-    week_schedule,
-)
+from tri_planner.service import done_by_sport_by_week, end_break, planned_by_sport, start_break, week_schedule
+from tri_planner.sessions import Intensity, Phase, Session, Sport, Week
 from tri_planner.settings import BREAK_SPORTS, AdaptationThresholds, BreakKind
-from tri_planner.store import Activity, HealthDay
+from tri_planner.store import HealthDay
 from tri_planner.web.review_view import to_read
 from tri_planner.week_review import DaysOff, Facts, OnTarget, build
 

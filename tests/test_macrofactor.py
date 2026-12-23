@@ -12,13 +12,15 @@ from signin import sign_in
 
 from tri_planner import health_import as hi
 from tri_planner import macrofactor as mf
+from tri_planner.activity import Activity
+from tri_planner.actuals import Status
 from tri_planner.app import create_app
 from tri_planner.load import actual_by_day
-from tri_planner.matching import Status, match_week
-from tri_planner.plan import Intensity, Session, Sport
+from tri_planner.matching import match_week
 from tri_planner.scheduler import Placement, Schedule
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Settings
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 TZ = ZoneInfo("America/Toronto")
 LB = 0.45359237
@@ -382,6 +384,27 @@ def test_upload_shows_why_a_file_was_refused(client):
     assert "Not imported: The CSV needs a header row" in r.text
     r = client.post("/settings/macrofactor/import", data={"other": "x"})
     assert "Not imported: Choose a file to upload." in r.text
+
+
+def test_a_file_over_the_limit_is_refused_and_nothing_kept(client, monkeypatch):
+    refused = (
+        "/settings/connections/macrofactor?macrofactor_error=The%20file%20is%20too%20large%20%28over%2050%20MB%29."
+    )
+    # By what the request says it is (64 kB more allowed for the form around the file), then by the file as read.
+    for limit in (100, len(export()) - 1):
+        monkeypatch.setattr(mf, "MAX_UPLOAD_BYTES", limit)
+        file = export() if limit > 100 else export() + b"0" * 70_000
+        r = client.post("/settings/macrofactor/import", files={"file": ("export.xlsx", file)}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == refused
+    assert client.app.state.store.activities("macrofactor") == []
+
+
+def test_the_upload_needs_a_session(client):
+    client.cookies.clear()
+    files = {"file": ("export.xlsx", export(), "application/octet-stream")}
+    r = client.post("/settings/macrofactor/import", files=files, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/sign-in")
+    assert client.app.state.store.activities("macrofactor") == []
 
 
 def test_settings_without_an_import(client):

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tri_planner.matching import Unplanned
+from tri_planner.actuals import Unplanned
 from tri_planner.scheduler import Schedule
 from tri_planner.settings import Window
 from tri_planner.web.week_view import week_grid

@@ -9,8 +9,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .. import links, load, workout_stats
+from ..activity import activity_time, local_day
 from ..feel import feel_of
-from ..matching import activity_time, local_day
 from ..service import season_with, week_schedule
 from ..settings import FieldError
 from ..time_grid import clock_text

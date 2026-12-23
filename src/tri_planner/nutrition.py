@@ -42,13 +42,15 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
-from . import health_import
+from . import health_import, nutrition
+from .activity import Activity
 from .health_import import NutritionDay
-from .plan import Intensity, Sport, monday_of
 from .planner import ChangeKind, Rule
 from .scheduler import FixedKind, Schedule
+from .sessions import Intensity, Sport, monday_of
 from .settings import AdaptationThresholds, FieldError, Settings, SweatTest
-from .store import Activity, Store
+from .store import Store
+from .wording import duration
 
 # --- The table: every figure in one place (docs/training-science.md, Nutrition) -------------------------------
 
@@ -543,6 +545,11 @@ def current_weight(trend: Mapping[date, float], settings: Settings, today: date)
     if recent:
         return round(trend[max(recent)], 1)
     return settings.body_weight_kg
+
+
+def body_weight(store: Store, settings: Settings, day: date) -> float | None:
+    """The athlete's weight for fuelling: the 7-day trend, else the weight in Settings."""
+    return nutrition.current_weight(nutrition.weight_trend(health_import.daily(store)), settings, day)
 
 
 def fast_loss(
@@ -1050,8 +1057,6 @@ def _calories(value: float | None, e: EnergyDay | None) -> Figure:
 def _why(t: DayTargets, minutes: int, now: bool) -> str:
     """Why a day's carbohydrate target is what it is: "6–10 g per kg of body weight (74 kg), for 100 min of planned
     training." ``now``: a day of this week, which the raise names."""
-    from .today import duration  # it imports this module
-
     if t.race_day:
         what = f"race day, {duration(minutes)} in all"
     elif t.band is LOADING:

@@ -28,11 +28,11 @@ from .settings import (
     WindowMode,
     _day_list,
     check_windows,
-    format_clock,
     format_ranges,
     parse_clock,
     parse_hours,
 )
+from .wording import format_clock
 
 DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 GROUPS = (("wd", "Weekdays", "Monday to Friday", range(5)), ("we", "Weekends", "Saturday and Sunday", range(5, 7)))

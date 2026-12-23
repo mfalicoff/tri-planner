@@ -11,15 +11,18 @@ from signin import sign_in
 
 from tri_planner import decisions
 from tri_planner import macrofactor as mf
+from tri_planner.activity import Activity
+from tri_planner.actuals import Result, Status, WeekActuals
 from tri_planner.app import create_app
 from tri_planner.load import actual_by_day
-from tri_planner.matching import Result, Status, WeekActuals
-from tri_planner.plan import Intensity, Session, Sport, season
+from tri_planner.plan import season
 from tri_planner.planner import Keep, day_before, plan_week
 from tri_planner.planner_details import Explainer
-from tri_planner.scheduler import DayBefore, Pin, Placement, Schedule, ScheduleRequest, not_fresh, solve
+from tri_planner.scheduler import DayBefore, Pin, Placement, Schedule, ScheduleRequest, not_fresh
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Settings, Window, parse_clock
-from tri_planner.store import Activity, Store
+from tri_planner.solver import solve
+from tri_planner.store import Store
 
 WEEK = date(2027, 7, 5)  # a Monday in summer
 SETTINGS = Settings(strength_sessions=0)

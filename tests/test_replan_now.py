@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from forecasts import HEAVY_SNOW, forecast_json
 from rules import assert_hard_rules, assert_replan_rules
 
-from tri_planner import weather
+from tri_planner import conditions, forecast_replan, weather
 from tri_planner.plan import week_for
 from tri_planner.planner import first_minute, opens_at
 from tri_planner.readiness import Level, Readiness, Signal, SignalName
@@ -69,7 +69,7 @@ def test_the_evening_replan_on_a_red_monday_keeps_wednesdays_commute_run_off_mon
     # Snow from Tuesday to Thursday, the days the re-plan reconsiders: only Monday is calm, and its commute legs were
     # over by 18:00. The re-plan used to put the run there.
     snow_on(store, *(MONDAY + timedelta(days=d) for d in (1, 2, 3)))
-    assert weather.evening_replan(store, MONDAY, SIX_PM) == [MONDAY]
+    assert forecast_replan.evening_replan(store, MONDAY, SIX_PM) == [MONDAY]
     after = store.schedule(MONDAY)
     assert_hard_rules(settings, after)
     assert_replan_rules(after, first, first_open=0, opens=18 * 60, red_days={0})
@@ -90,7 +90,7 @@ def test_the_evening_replan_on_a_red_monday_keeps_wednesdays_commute_run_off_mon
         if (moved.day, moved.legs) != (was.day, was.legs):
             assert moved.weather_change and moved.weather_change.startswith("Wednesday: commute run moved")
             # The reason names the hours of the leg it was on, or both legs.
-            spans = {weather.format_span(leg.start, leg.end) for leg in was.legs}
+            spans = {conditions.format_span(leg.start, leg.end) for leg in was.legs}
             assert moved.weather_reason in {f"Heavy snow forecast {span}." for span in spans} or (
                 "both legs" in moved.weather_reason
             )
@@ -127,9 +127,9 @@ def test_now_closes_today_only_in_the_week_under_way():
 
 
 def test_the_change_text_of_a_commute_run_moved_to_another_days_commute_gives_the_legs_hours():
-    from tri_planner.plan import Intensity, Session, Sport
     from tri_planner.planner import _weather_move
     from tri_planner.scheduler import Leg, Placement
+    from tri_planner.sessions import Intensity, Session, Sport
     from tri_planner.settings import Direction
 
     settings = commuter()
@@ -138,7 +138,7 @@ def test_the_change_text_of_a_commute_run_moved_to_another_days_commute_gives_th
     legs = (Leg(Direction.TO_WORK, time(8, 15), 40), Leg(Direction.HOME, time(17), 40))
     was = Placement(run, 2, "Commute", time(8, 15), 0, False, False, legs=legs)
     now = Placement(run, 4, "Commute", time(8, 15), 0, False, False, legs=legs)
-    w = weather.hour_weather(
+    w = conditions.hour_weather(
         settings,
         weather.parse_open_meteo(
             forecast_json(MONDAY, bad={(MONDAY + timedelta(days=2), 8): HEAVY_SNOW}), SIX_PM, 10, 20
@@ -146,7 +146,7 @@ def test_the_change_text_of_a_commute_run_moved_to_another_days_commute_gives_th
         MONDAY,
         MONDAY,
     )
-    moved = _weather_move(week, now, was, weather.penalties(w), weather.reasons(w))
+    moved = _weather_move(week, now, was, conditions.penalties(w), conditions.reasons(w))
     assert moved.weather_change == "Wednesday: commute run moved to Friday's commute"
     assert moved.weather_reason == "Heavy snow forecast 8:15–8:55."
 

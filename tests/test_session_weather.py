@@ -12,15 +12,17 @@ from signin import sign_in
 from test_garmin import FakeGarmin, box, store_with_key
 from test_garmin import activity as garmin_row
 
-from tri_planner import garmin, personal_data, session_weather, weather
+from tri_planner import after_sync, conditions, personal_data, session_weather, weather
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, Session, Sport, week_for
+from tri_planner.plan import week_for
 from tri_planner.planner import Away
 from tri_planner.scheduler import Leg, Placement, Schedule
 from tri_planner.service import week_schedule
 from tri_planner.session_weather import felt_hot, hours_of, keep
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import DistanceUnit, Location, Settings, TemperatureUnit
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 MONDAY = date(2027, 5, 10)
 TUESDAY = MONDAY + timedelta(days=1)
@@ -54,11 +56,11 @@ def fetch(store: Store, now: datetime, bad: dict | None = None, start: date | No
     weather.refresh(store, lambda lat, lon: forecast_json(start or now.date(), bad=bad), now)
 
 
-def kept(store: Store, activity: Activity) -> list[weather.Hour]:
+def kept(store: Store, activity: Activity) -> list[conditions.Hour]:
     return hours_of(store, activity)
 
 
-def after(store: Store, activity: Activity, now: datetime | None = None) -> list[weather.Hour]:
+def after(store: Store, activity: Activity, now: datetime | None = None) -> list[conditions.Hour]:
     store.save_activity(activity)
     keep(store, now or at(TUESDAY, 12))
     return kept(store, activity)
@@ -123,7 +125,7 @@ def test_a_sync_keeps_it(tmp_path):
     store.save_settings(settings())
     fetch(store, at(TUESDAY, 6))
     fake = FakeGarmin([garmin_row(1, "running", TUESDAY), garmin_row(2, "treadmill_running", MONDAY)])
-    garmin.sync_job(store, box, lambda key: fake, lambda: TUESDAY, lambda: at(TUESDAY, 20)).run()
+    after_sync.garmin_job(store, box, lambda key: fake, lambda: TUESDAY, lambda: at(TUESDAY, 20)).run()
     assert len(store.activities()) == 2
     weather_of = {a.source_id: bool(kept(store, a)) for a in store.activities()}
     assert weather_of == {"1": True, "2": False}
@@ -246,7 +248,7 @@ def test_hours_the_forecast_lacks_or_is_too_old_for_keep_none(store):
 def test_recent_hours_are_kept_a_week(store):
     for day in range(12):
         fetch(store, at(TUESDAY + timedelta(days=day), 6))
-    hours = session_weather.recent(store).hours
+    hours = weather.recent(store).hours
     last = at(TUESDAY + timedelta(days=11), 6)
     assert hours[0].at == last - timedelta(days=7) and hours[-1].at == last + timedelta(hours=23)
 

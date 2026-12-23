@@ -4,7 +4,7 @@ and off again. Nothing is sent."""
 from conftest import PHONE_WIDTH
 from pages import too_wide
 
-from tri_planner import notifications
+from tri_planner import notices
 
 
 def test_notifications_on_refused_and_off(target, own_page, fresh, capture, monkeypatch):
@@ -26,9 +26,9 @@ def test_notifications_on_refused_and_off(target, own_page, fresh, capture, monk
     page.get_by_label("Server", exact=True).fill("https://ntfy.example")
     page.get_by_role("button", name="Turn on notifications").click()
     page.get_by_text("Notifications are on.").wait_for()
-    chosen = notifications.prefs(fresh.store)
+    chosen = notices.prefs(fresh.store)
     assert chosen.server == "https://ntfy.example" and chosen.moved and not chosen.readiness
     capture(page, "on")
     page.get_by_role("button", name="Turn off").click()
     page.get_by_text("Notifications are off.").wait_for()
-    assert not notifications.is_on(fresh.store)
+    assert not notices.is_on(fresh.store)

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from signin import sign_in
 
-from tri_planner import health, readiness
+from tri_planner import health, health_metrics, readiness
 from tri_planner.app import create_app
 from tri_planner.health_chart import scale
 from tri_planner.settings import Settings
@@ -65,14 +65,16 @@ def client_for(tmp_path, store=None) -> TestClient:
 
 
 def test_ranges_and_baselines_are_readinesss_own(store):
-    days = health.merge(store.health())
+    days = health_metrics.merge(store.health())
     t = store.settings().readiness
-    hrv = health.series(days, health.METRICS["hrv"])
-    u = health.usual(health.METRICS["hrv"], hrv, TODAY, t)
+    hrv = health_metrics.series(days, health_metrics.METRICS["hrv"])
+    u = health_metrics.usual(health_metrics.METRICS["hrv"], hrv, TODAY, t)
     r = readiness.for_day(store, TODAY)
     signal = r.signal(readiness.SignalName.HRV)
     assert (u.low, u.high, u.baseline) == (signal.low, signal.high, signal.baseline)
-    sleep = health.usual(health.METRICS["sleep"], health.series(days, health.METRICS["sleep"]), TODAY, t)
+    sleep = health_metrics.usual(
+        health_metrics.METRICS["sleep"], health_metrics.series(days, health_metrics.METRICS["sleep"]), TODAY, t
+    )
     assert sleep.baseline == r.signal(readiness.SignalName.SLEEP).baseline
     assert sleep.high - sleep.low == 2 * t.sleep_short_minutes * 60
 
@@ -145,11 +147,11 @@ def test_readiness_history_counts_and_lists_days(store):
 
 
 def test_the_scale_of_a_sparkline():
-    u = health.Usual(55.0, 72.0, 62.0, (47.0, 73.0))
-    assert scale(health.METRICS["hrv"], [50.0, 69.0], u) == (45, 75)
-    sleep = health.Usual(6.5 * 3600, 8.5 * 3600, 7.5 * 3600, ())
-    assert scale(health.METRICS["sleep"], [6 * 3600 + 300], sleep) == (5 * 3600, 8.5 * 3600)
-    assert scale(health.METRICS["steps"], [13184.0], health.Usual()) == (0.0, 14000)
+    u = health_metrics.Usual(55.0, 72.0, 62.0, (47.0, 73.0))
+    assert scale(health_metrics.METRICS["hrv"], [50.0, 69.0], u) == (45, 75)
+    sleep = health_metrics.Usual(6.5 * 3600, 8.5 * 3600, 7.5 * 3600, ())
+    assert scale(health_metrics.METRICS["sleep"], [6 * 3600 + 300], sleep) == (5 * 3600, 8.5 * 3600)
+    assert scale(health_metrics.METRICS["steps"], [13184.0], health_metrics.Usual()) == (0.0, 14000)
 
 
 def test_the_pages_and_the_fifth_tab(tmp_path):
@@ -165,7 +167,7 @@ def test_the_pages_and_the_fifth_tab(tmp_path):
     readiness.refresh(store, TODAY - timedelta(days=69), TODAY)
     page = client.get("/health").text
     assert "Yellow: take it a little easier" in page and "It isn’t medical advice." in page
-    for key in health.METRICS:
+    for key in health_metrics.METRICS:
         for period in health.Period:
             assert client.get(f"/health/{key}?range={period.value}").status_code == 200, (key, period)
     assert client.get("/health/hrv?range=nonsense").status_code == 200
@@ -197,7 +199,7 @@ def _years_of_activities(store: Store, years: int) -> None:
     store.db.execute("pragma synchronous = off")  # a test database: no need to wait for the disk on each save
     from datetime import UTC, datetime
 
-    from tri_planner.store import Activity
+    from tri_planner.activity import Activity
 
     for i in range(1, years * 365 + 1):
         day = TODAY - timedelta(days=i)

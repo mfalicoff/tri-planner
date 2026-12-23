@@ -13,13 +13,14 @@ from rules import assert_hard_rules
 from signin import sign_in
 from test_settings_rejected import changed, page_form
 
-from tri_planner import calendar_feed, setup
-from tri_planner import today as today_page
+from tri_planner import calendar_feed, places, setup
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, Session, Sport, season
-from tri_planner.scheduler import ScheduleRequest, explain, indoor_place, minute_of, placement_place, solve
+from tri_planner.plan import season
+from tri_planner.scheduler import ScheduleRequest, explain, indoor_place, minute_of, placement_place
 from tri_planner.service import week_schedule
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Facility, FacilityHours, Settings, Window
+from tri_planner.solver import solve
 
 TODAY = date(2027, 1, 6)  # winter: rides default to indoors
 MONDAY = date(2027, 1, 4)
@@ -81,7 +82,7 @@ def test_every_indoor_ride_is_on_the_trainer_whatever_home_hours_are_typed(clien
     for monday, p in rides:
         name = f"{p.session.name} on day {p.day} at {p.start}"
         assert indoor_place(s, p) is None and placement_place(s, p) is None, f"{name} is at the gym"
-        assert today_page.place(s, p)[0].startswith("Indoor trainer"), name
+        assert places.place(s, p)[0].startswith("Indoor trainer"), name
         events = calendar_feed.placement_events(s, monday, p, ZoneInfo(s.timezone))
         assert all("Indoor trainer at home" in e.description for e in events), name
         assert not any("Gym" in e.description for e in events), name
@@ -153,7 +154,7 @@ def test_home_is_preferred_over_the_gym_inside_the_home_hours(bikes, travel):
     schedule = solve(s, saturday(RIDE), time_limit=5)
     (p,) = schedule.placements
     assert p.indoor and p.start >= time(9)
-    assert indoor_place(s, p) is None and today_page.place(s, p)[0] == "Indoor trainer"
+    assert indoor_place(s, p) is None and places.place(s, p)[0] == "Indoor trainer"
     assert "Sweet-spot intervals on Sat starts at 9:00: home training starts at 9:00." in explain(s, schedule)
 
 
@@ -165,7 +166,7 @@ def test_a_gym_with_bikes_takes_a_ride_only_the_gym_hours_fit():
     s = athlete(gym_bikes=True, travel_minutes={})
     (p,) = solve(s, early, time_limit=5).placements
     if p.indoor:
-        assert indoor_place(s, p) is Facility.GYM and today_page.place(s, p)[0] == "Gym"
+        assert indoor_place(s, p) is Facility.GYM and places.place(s, p)[0] == "Gym"
 
 
 def test_the_trip_home_from_the_gym_fits_the_window():

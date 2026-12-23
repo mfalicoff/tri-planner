@@ -1,9 +1,6 @@
 """The race-day plan's own data: the start time, the transition steps and the equipment checklist the athlete edits,
-and what is ticked off (the page itself is `web/race_view.py`).
-
-It is one value of the store's ``state`` table, so the export and a reset cover it. The start time and the ticks are
-one race's; the athlete's lists stay for the next one. The lists suggested here are common practice, not a race's
-rules: the page says to check those.
+and what is ticked off (the page itself is `web/race_view.py`). What the athlete saved is in `race_plan_saved.py`. The
+lists suggested here are common practice, not a race's rules: the page says to check those.
 """
 
 from __future__ import annotations
@@ -11,46 +8,18 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, time, timedelta
-from typing import TYPE_CHECKING
-
-from pydantic import BaseModel, Field, ValidationError
 
 from .nutrition import LOADING_DAYS
-from .plan import Sport, monday_of
+from .race_plan_saved import Saved
 from .races import Leg, RaceType
+from .sessions import Sport, monday_of
 
-if TYPE_CHECKING:
-    from .store import Store
-
-STATE_KEY = "race_plan"
 MOST_ITEMS = 40
 LONGEST_ITEM = 120
 
 # The two lists of the page the athlete edits.
 TRANSITIONS, CHECKLIST = "transitions", "checklist"
 PARTS = (TRANSITIONS, CHECKLIST)
-
-
-class Saved(BaseModel):
-    race: date | None = None  # the race the start time and the ticks are for
-    start: time | None = None
-    lists: dict[str, list[str]] = Field(default_factory=dict)  # only the sections the athlete changed
-    ticked: list[str] = Field(default_factory=list)  # `tick_key` of each item
-
-
-def load(store: Store, race: date) -> Saved:
-    """What is saved for the race on ``race``: another race's start time and ticks don't count."""
-    try:
-        saved = Saved.model_validate_json(store.state(STATE_KEY) or "{}")
-    except ValidationError:
-        saved = Saved()
-    if saved.race != race:
-        saved = Saved(race=race, lists=saved.lists)
-    return saved
-
-
-def save(store: Store, saved: Saved) -> None:
-    store.set_state(STATE_KEY, saved.model_dump_json())
 
 
 def opens_on(race: date) -> date:

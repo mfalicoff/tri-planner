@@ -5,9 +5,9 @@ from __future__ import annotations
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from .. import pace_check
-from ..plan import Sport
+from .. import pace_answers, pace_check
 from ..service import NotApplied
+from ..sessions import Sport
 from .site import Site
 
 
@@ -22,20 +22,20 @@ def install(app: FastAPI, site: Site) -> None:
             raise HTTPException(400, "Say what to do with the suggestion.")
         today, now, which = site.today(), site.now(), Sport(sport)
         if answer == "seen":
-            pace_check.seen(site.store, which, today)
+            pace_answers.seen(site.store, which, today)
             return RedirectResponse("/today", status_code=303)
         found = pace_check.suggestion(site.store, which, today)
         if found is None or str(form.get("value") or "") != str(found.value):
             return RedirectResponse("/today", status_code=303)
         if answer == "use":
             try:
-                pace_check.use(site.store, found, today, now, later=background.add_task)
+                pace_answers.use(site.store, found, today, now, later=background.add_task)
                 how = "used"
             except NotApplied:
                 how = "failed"
         elif answer == "keep":
-            pace_check.keep(site.store, which, today)
+            pace_answers.keep(site.store, which, today)
             how = "kept"
         else:
-            how = "test" if pace_check.ask_for_test(site.store, which, today, now) else "no-test"
+            how = "test" if pace_answers.ask_for_test(site.store, which, today, now) else "no-test"
         return RedirectResponse(f"/today?pace={how}-{sport}", status_code=303)

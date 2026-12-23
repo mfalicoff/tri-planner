@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from garmin_personal_api import HttpError
 from signin import sign_in
 
-from tri_planner import garmin
+from tri_planner import garmin, hr_zones, readiness
 from tri_planner.app import create_app
 from tri_planner.secret_box import SecretBox, SecretError, secret_box_from_env
 from tri_planner.store import Store
@@ -295,7 +295,7 @@ def test_garmin_types_map_to_sports(type_key, sport):
 
 def test_no_key_means_no_sync(tmp_path):
     fake = FakeGarmin()
-    result = garmin.sync(Store(tmp_path / "t.db"), box(), lambda key: fake, TODAY, UTC)
+    result = garmin.sync(Store(tmp_path / "t.db"), box(), lambda key: fake, TODAY, UTC, readiness.refresh)
     assert not result.connected and fake.calls == []
 
 
@@ -309,7 +309,7 @@ def test_the_first_sync_goes_back_8_weeks_and_stores_everything(tmp_path):
         ]
     )
     keys = []
-    result = garmin.sync(store, box(), lambda key: keys.append(key) or fake, TODAY, UTC)
+    result = garmin.sync(store, box(), lambda key: keys.append(key) or fake, TODAY, UTC, readiness.refresh)
     assert keys == [KEY] and fake.closed
     assert result.start == TODAY - timedelta(days=56) and result.new_activities == 2
     stored = {a.source_id: a for a in store.activities()}
@@ -342,7 +342,7 @@ def test_the_sync_stores_stress_steps_spo2_vo2_max_and_sleep_stages(tmp_path):
         }
         for row in sleep(a, b)
     ]
-    garmin.sync(store, box(), lambda key: fake, TODAY, UTC)
+    garmin.sync(store, box(), lambda key: fake, TODAY, UTC, readiness.refresh)
     health = {h.day: h for h in store.health("garmin")}
     assert health[TODAY - timedelta(days=56)].day == TODAY - timedelta(days=56)  # as far back as the rest
     odd, even = health[date(2027, 2, 15)], health[date(2027, 2, 16)]
@@ -352,14 +352,14 @@ def test_the_sync_stores_stress_steps_spo2_vo2_max_and_sleep_stages(tmp_path):
     assert stages == (3480, 12240, 4740, 1440)
     # SpO2 comes a day at a time; days already known aren't asked again.
     asked = [c for c in fake.calls if c[0] == "spo2"]
-    garmin.sync(store, box(), lambda key: fake, TODAY, UTC)
+    garmin.sync(store, box(), lambda key: fake, TODAY, UTC, readiness.refresh)
     assert [c for c in fake.calls if c[0] == "spo2"] == asked
 
 
 def test_a_watch_without_stress_or_spo2_syncs_the_rest(tmp_path):
     store = store_with_key(tmp_path)
     fake = FakeGarmin(missing=("stress", "spo2", "vo2max_bike"))
-    garmin.sync(store, box(), lambda key: fake, TODAY, UTC)
+    garmin.sync(store, box(), lambda key: fake, TODAY, UTC, readiness.refresh)
     day = store.health("garmin")[-1]
     assert (day.stress_avg, day.spo2_avg, day.vo2max_bike) == (None, None, None)
     assert day.hrv_ms == 60 and day.steps == 9016 and day.vo2max_run == 52.4
@@ -368,9 +368,9 @@ def test_a_watch_without_stress_or_spo2_syncs_the_rest(tmp_path):
 def test_each_activity_is_stored_once_and_later_syncs_start_where_the_last_ended(tmp_path):
     store = store_with_key(tmp_path)
     fake = FakeGarmin([activity(1, "running", TODAY - timedelta(days=1))])
-    garmin.sync(store, box(), lambda key: fake, TODAY, UTC)
+    garmin.sync(store, box(), lambda key: fake, TODAY, UTC, readiness.refresh)
     fake.activities.append(activity(4, "lap_swimming", TODAY + timedelta(days=1)))
-    result = garmin.sync(store, box(), lambda key: fake, TODAY + timedelta(days=1), UTC)
+    result = garmin.sync(store, box(), lambda key: fake, TODAY + timedelta(days=1), UTC, readiness.refresh)
     assert result.start == TODAY - timedelta(days=2) and result.new_activities == 1
     assert [a.source_id for a in store.activities()] == ["1", "4"]
     assert fake.downloads == ["1", "4"], "a stored FIT file isn't downloaded again"
@@ -380,7 +380,7 @@ def test_activities_are_paged(tmp_path, monkeypatch):
     monkeypatch.setattr(garmin, "PAGE_SIZE", 2)
     store = store_with_key(tmp_path)
     fake = FakeGarmin([activity(i, "running", TODAY - timedelta(days=i)) for i in range(1, 6)])
-    garmin.sync(store, box(), lambda key: fake, TODAY, UTC)
+    garmin.sync(store, box(), lambda key: fake, TODAY, UTC, readiness.refresh)
     assert [c[1] for c in fake.calls if c[0] == "search"] == [0, 2, 4]
     assert len(store.activities()) == 5
 
@@ -388,7 +388,7 @@ def test_activities_are_paged(tmp_path, monkeypatch):
 def test_an_activity_without_a_file_is_still_stored(tmp_path):
     store = store_with_key(tmp_path)
     fake = FakeGarmin([activity(404, "strength_training", TODAY)])
-    garmin.sync(store, box(), lambda key: fake, TODAY, UTC)
+    garmin.sync(store, box(), lambda key: fake, TODAY, UTC, readiness.refresh)
     assert [a.sport for a in store.activities()] == ["strength"]
     assert store.activity_fit("garmin", "404") is None
 
@@ -397,7 +397,7 @@ def test_unexpected_or_missing_fields_are_skipped(tmp_path):
     store = store_with_key(tmp_path)
     fake = FakeGarmin([{"activityId": 9}, {"activityName": "no id"}, activity(5, "running", TODAY, averageHR=None)])
     fake.get_daily_hrv_summaries = lambda a, b: {"unexpected": True}
-    garmin.sync(store, box(), lambda key: fake, TODAY, UTC)
+    garmin.sync(store, box(), lambda key: fake, TODAY, UTC, readiness.refresh)
     assert [(a.source_id, a.avg_hr) for a in store.activities()] == [("5", None)]
     assert all(d.hrv_ms is None for d in store.health())
 
@@ -406,7 +406,7 @@ def test_a_refused_key_fails_with_a_clear_message_and_never_shows_the_key(tmp_pa
     store = store_with_key(tmp_path)
     caplog.set_level(logging.DEBUG)
     with pytest.raises(garmin.GarminSyncError) as e:
-        garmin.sync(store, box(), lambda key: FakeGarmin(fail_with=401), TODAY, UTC)
+        garmin.sync(store, box(), lambda key: FakeGarmin(fail_with=401), TODAY, UTC, readiness.refresh)
     assert str(e.value) == (
         "Garmin refused the key (401). Check that it's registered and active in Garmin's developer portal, "
         "or create a new one."
@@ -526,20 +526,19 @@ def test_an_expired_key_says_so(tmp_path):
 
 
 def test_sync_saves_heart_rate_zones_for_training_load(tmp_path):
-    from tri_planner import load
 
     store = store_with_key(tmp_path)
-    garmin.sync(store, box(), lambda key: FakeGarmin(), TODAY, UTC)
-    zones = load.heart_rate_zones(store)
+    garmin.sync(store, box(), lambda key: FakeGarmin(), TODAY, UTC, readiness.refresh)
+    zones = hr_zones.heart_rate_zones(store)
     assert zones["default"].threshold() == 165
-    assert zones["bike"] == load.HeartRateZones(threshold_hr=158, resting_hr=50)
+    assert zones["bike"] == hr_zones.HeartRateZones(threshold_hr=158, resting_hr=50)
 
     class NoZones(FakeGarmin):
         def get_heart_rate_zones(self):
             raise HttpError(status_code=404, method="GET", url="https://garmin.invalid/z", response_text="")
 
-    garmin.sync(store, box(), lambda key: NoZones(), TODAY, UTC)  # a failure keeps the saved zones
-    assert load.heart_rate_zones(store) == zones
+    garmin.sync(store, box(), lambda key: NoZones(), TODAY, UTC, readiness.refresh)  # a failure keeps the saved zones
+    assert hr_zones.heart_rate_zones(store) == zones
 
 
 def test_disconnect_forgets_the_key_and_stops_the_sync_but_keeps_what_was_synced(tmp_path, caplog):

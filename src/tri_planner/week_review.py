@@ -17,17 +17,19 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
+from .activity import counts_as_training
+from .actuals import Status, WeekActuals
 from .adaptation import SKIPPED_WHY, Row, hours_rows
 from .hours_chart import WeekHours, hm, hours_row
 from .load import LoadDay
 from .load_chart import signed
-from .matching import Status, WeekActuals, counts_as_training
 from .nutrition import LowIntake
-from .plan import Phase, Session, Sport, Week
 from .planner import ChangeKind, Rule, WeekEdits
 from .readiness import Level
 from .scheduler import FixedKind, Placement, Schedule
-from .settings import DAY_FULL, DAY_NAMES, AdaptationThresholds, format_clock
+from .sessions import Phase, Session, Sport, Week
+from .settings import DAY_FULL, DAY_NAMES, AdaptationThresholds
+from .wording import format_clock
 
 # Nights short or poor, and days yellow or red, from which they stood out; one red day does alone.
 BAD_NIGHTS = 2

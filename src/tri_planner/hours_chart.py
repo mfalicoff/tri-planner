@@ -16,7 +16,8 @@ import math
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from .plan import Week, is_past
+from .plan import is_past
+from .sessions import Week
 
 # Bottom to top. The labels name them in race order (`WORDS`).
 STACK = ("bike", "swim", "run", "strength")

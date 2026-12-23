@@ -5,8 +5,8 @@ from datetime import timedelta
 
 from tri_planner import breaks, tune_ups
 from tri_planner.daylight import dark
-from tri_planner.plan import BLOCK_WEEKS, Intensity, Phase, Sport, Week, monday_of, race_type
-from tri_planner.races import BODY_WEIGHT, shortest
+from tri_planner.plan import BLOCK_WEEKS
+from tri_planner.races import BODY_WEIGHT, race_type, shortest
 from tri_planner.scheduler import (
     COMMUTE,
     COMMUTE_OVER,
@@ -33,6 +33,7 @@ from tri_planner.scheduler import (
     trimmable,
     trip_minutes,
 )
+from tri_planner.sessions import Intensity, Phase, Sport, Week, monday_of
 from tri_planner.settings import DAY_NAMES, Facility, Settings, TimeRange, Window
 
 

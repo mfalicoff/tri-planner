@@ -3,12 +3,14 @@
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from tri_planner.matching import Status, activity_time, match_week, tri_minutes_by_week
-from tri_planner.plan import Intensity, Session, Sport, season
+from tri_planner.activity import Activity, activity_time
+from tri_planner.actuals import Status
+from tri_planner.matching import match_week, tri_minutes_by_week
+from tri_planner.plan import season
 from tri_planner.planner import plan_week
 from tri_planner.scheduler import FixedEvent, FixedKind, Placement, Schedule
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import ActivityIntensity
-from tri_planner.store import Activity
 
 MONDAY = date(2027, 1, 11)
 TORONTO = ZoneInfo("America/Toronto")

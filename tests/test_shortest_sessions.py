@@ -6,9 +6,10 @@ from datetime import date
 import pytest
 from rules import assert_hard_rules
 
-from tri_planner.plan import Intensity, Phase, Session, Sport, Week, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import day_before, plan_week
 from tri_planner.races import SHORTEST_KEY, SHORTEST_SWIM, fit_sport, shortest
+from tri_planner.sessions import Intensity, Phase, Session, Sport, Week
 from tri_planner.settings import Settings
 from tri_planner.workouts import Part, for_session, tempo, workout
 

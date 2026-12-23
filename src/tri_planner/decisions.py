@@ -17,9 +17,12 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, replace
 from datetime import time
 
-from .plan import Session, Sport
-from .scheduler import Schedule, ScheduleRequest, clock, leg_lift, minute_of, solve, version_of
-from .settings import ASK_LABELS, DAY_FULL, DAY_NAMES, Settings, format_clock
+from .planner_details import Explainer, labels, rule_words
+from .scheduler import Schedule, ScheduleRequest, clock, leg_lift, minute_of, version_of
+from .sessions import Session, Sport
+from .settings import ASK_LABELS, DAY_FULL, DAY_NAMES, Settings
+from .solver import solve
+from .wording import format_clock
 
 # The most other places a decision offers.
 MOVES = 3
@@ -99,8 +102,6 @@ def _place(p_indoor: bool, where: str) -> str:
 
 
 def _rule_words(term: str) -> str:
-    from .planner_details import rule_words
-
     return rule_words(term)
 
 
@@ -284,8 +285,6 @@ def find(
 ) -> list[Decision]:
     """The week's decisions, in the week's order (dropped sessions last). ``accepted`` holds, by session, the rules
     the athlete already accepted this week (`planner.Choice`); ``skipped`` the sessions they skipped."""
-    from .planner_details import Explainer, labels
-
     accepted = accepted or {}
     skipped = skipped or set()
     names = labels(req.sessions)
@@ -410,3 +409,16 @@ def kept_words(choice_rules: list[str]) -> str:
 
 def short_day(day: int, start: time | None) -> str:
     return f"{DAY_NAMES[day]} {format_clock(start)}" if start is not None else DAY_NAMES[day]
+
+
+def open_decisions(schedule: Schedule | None, first_open: int) -> list[Decision]:
+    """The decisions still to make: about a session on a day that isn't over, or one with no place this week, each
+    without the moves to days now over."""
+    out = []
+    for raw in schedule.decisions if schedule is not None else []:
+        d = from_dict(raw)
+        if d.dropped or (d.weekday is not None and d.weekday >= first_open):
+            # A move to a day that is over since the week was planned isn't offered.
+            d.options = [o for o in d.options if o.kind != "move" or (o.weekday or 0) >= first_open]
+            out.append(d)
+    return out

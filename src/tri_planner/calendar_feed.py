@@ -38,10 +38,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse, Response
 
 from . import commute_view, places
-from .plan import Session, Sport, is_past, season
-from .races import race_pace
+from .places import place
+from .plan import is_past, race_pace, season
 from .scheduler import Placement
 from .secret_box import SecretBox, SecretError
+from .send_workouts import when
+from .service import week_schedule
+from .sessions import Session, Sport
 from .settings import Settings
 from .store import Store
 from .workouts import describe, for_session
@@ -225,8 +228,6 @@ class Event:
 
 def _place(settings: Settings, p: Placement) -> str:
     """ "Outdoors", "Pool", "Indoor trainer at home": where Today says it happens."""
-    from .today import place  # today imports most of the app
-
     label = place(settings, p)[0]
     label = f"{label} at home" if label in ("Indoor trainer", "Treadmill") else label
     return places.named(settings, p, label)
@@ -278,8 +279,6 @@ def _text(lines: list[str]) -> str:
 
 def events(store: Store, today: date) -> list[Event]:
     """Every planned session from two weeks before ``today`` to the end of the season, in time order."""
-    from .service import week_schedule  # service imports modules that import this one's neighbours
-
     settings = store.settings()
     home = settings.zone()
     first = today - timedelta(days=PAST_DAYS)
@@ -413,8 +412,6 @@ def _span(first: date, last: date) -> str:
 
 
 def fetched_text(f: Fetched | None, now: datetime, zone: tzinfo) -> str | None:
-    from .send_workouts import when
-
     if f is None:
         return None
     text = f"Last fetched by a calendar {when(f.at, now, zone)} · {f.count} session{'s' if f.count != 1 else ''}"

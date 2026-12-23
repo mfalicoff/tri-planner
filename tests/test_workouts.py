@@ -2,8 +2,9 @@ from datetime import date, timedelta
 
 import pytest
 
-from tri_planner.plan import Intensity, Sport, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.races import CUSTOM, REGISTRY, RaceEffort
+from tri_planner.sessions import Intensity, Sport
 from tri_planner.settings import DistanceUnit, Settings, StrengthSplit
 from tri_planner.workouts import (
     LIBRARY,

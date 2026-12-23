@@ -9,18 +9,21 @@ from rules import assert_hard_rules, assert_retry_rules
 from signin import sign_in
 from test_nutrition import add_days, four_weeks
 
-from tri_planner import adaptation, weather
+from tri_planner import adaptation, conditions, weather
 from tri_planner import nutrition as n
+from tri_planner.activity import Activity
+from tri_planner.actuals import Status
 from tri_planner.adaptation import Signals, evaluate
 from tri_planner.app import create_app
-from tri_planner.matching import Status, match_week, tracked_by_sport
-from tri_planner.plan import Sport, season, week_for
+from tri_planner.matching import match_week, tracked_by_sport
+from tri_planner.plan import season, week_for
 from tri_planner.planner import BlockedTime, ChangeKind, Keep, Rule, WeekEdits, day_before, plan_week
 from tri_planner.readiness import Level, Readiness, Signal, SignalName
 from tri_planner.scheduler import Pin
 from tri_planner.service import adapt, ensure_solved, solve_week, undo
+from tri_planner.sessions import Sport
 from tri_planner.settings import AdaptationThresholds, Location, Settings
-from tri_planner.store import Activity, Store
+from tri_planner.store import Store
 
 
 def a_week(settings: Settings, index: int = 6):
@@ -91,7 +94,7 @@ def test_a_missed_key_session_moves_into_the_open_days(settings):
     }
     assert old == {p.session.id: (p.day, p.window, p.start) for p in rest if p.session.id not in key_missed}
 
-    rows = adaptation.rows(week, second, edits, weather.reason_icon)
+    rows = adaptation.rows(week, second, edits, conditions.reason_icon)
     moved = [r for r in rows if " moved to " in r.what]
     dropped = [r for r in rows if r.what.endswith(" dropped")]
     assert len(moved) + len(dropped) == len(key_missed) and moved
@@ -114,7 +117,7 @@ def test_a_session_that_no_window_fits_stays_missed():
     assert key.session not in second.dropped
     day = (week.start + timedelta(days=key.day)).strftime("%A")
     name = adaptation._lower(key.session.name)
-    rows = adaptation.rows(week, second, edits, weather.reason_icon)
+    rows = adaptation.rows(week, second, edits, conditions.reason_icon)
     row = next(r for r in rows if r.what == f"{day}: {name} dropped")
     assert row.undo is None and row.icon == "x"
 
@@ -234,7 +237,7 @@ def test_low_readiness_makes_todays_hard_session_easy(settings, levels, fires, r
     assert (now.day, now.window, now.start) == (hard.day, hard.window, hard.start)
     assert not [p for p in second.placements if p.day == day and p.session.endurance and p.session.hard]
     same_past(first, second, day)
-    row = next(r for r in adaptation.rows(week, second, edits, weather.reason_icon) if r.icon == "heart")
+    row = next(r for r in adaptation.rows(week, second, edits, conditions.reason_icon) if r.icon == "heart")
     day_name = today.strftime("%A")
     assert row.what.startswith(f"{day_name}: ") and " became an easy " in row.what and row.why == reason
     assert row.undo == f"readiness-{hard.session.id}"
@@ -283,7 +286,7 @@ def test_deep_fatigue_cuts_next_weeks_hours(settings):
     cut = plan_week(settings, following, next_edits, previous_week=first)
     assert cut.planned_minutes < planned.planned_minutes
     assert_hard_rules(settings, cut, day_before(first))
-    (row,) = adaptation.rows(following, cut, next_edits, weather.reason_icon)
+    (row,) = adaptation.rows(following, cut, next_edits, conditions.reason_icon)
     assert row.what == f"Hours cut to {c.hours:g} from {following.hours:g}" and row.undo == "fatigue"
 
 
@@ -325,7 +328,7 @@ def test_under_fuelling_holds_next_weeks_hours_and_raises_its_carbohydrate(setti
     days = n._join_days(list(low))
     assert c.reason == f"You ate well under what you burned on 3 of the 7 days to {n._day(last)} ({days})."
     next_edits = applied(WeekEdits(), [action], following.start)
-    rows = adaptation.rows(following, plan_week(settings, following, next_edits), next_edits, weather.reason_icon)
+    rows = adaptation.rows(following, plan_week(settings, following, next_edits), next_edits, conditions.reason_icon)
     # A test week's strength switched for a test (`adaptation.muscle_rows`) is its own row.
     (row,) = [r for r in rows if not (r.undo or "").startswith("muscles-")]
     assert row.icon == "nutrition" and row.undo == "fuelling"
@@ -429,9 +432,9 @@ def test_undoing_a_weather_move_keeps_the_session_outdoors_where_it_was():
     fc = weather.parse_open_meteo(
         forecast_json(may, bad={may + timedelta(days=target.day): FREEZING_RAIN}), datetime.now(UTC), 10.0, 20.0
     )
-    w = weather.hour_weather(settings, fc, may, may)
+    w = conditions.hour_weather(settings, fc, may, may)
     second = plan_week(
-        settings, week, last_solve=first, weather=weather.penalties(w), weather_reasons=weather.reasons(w)
+        settings, week, last_solve=first, weather=conditions.penalties(w), weather_reasons=conditions.reasons(w)
     )
     moved = next(p for p in second.placements if p.session.id == target.session.id)
     assert moved.weather_change and (moved.was_day, moved.was_window, moved.was_start, moved.was_indoor) == (
@@ -452,7 +455,7 @@ def test_undoing_a_weather_move_keeps_the_session_outdoors_where_it_was():
         )
     )
     third = plan_week(
-        settings, week, edits, last_solve=second, weather=weather.penalties(w), weather_reasons=weather.reasons(w)
+        settings, week, edits, last_solve=second, weather=conditions.penalties(w), weather_reasons=conditions.reasons(w)
     )
     back = next(p for p in third.placements if p.session.id == target.session.id)
     assert (back.day, back.window, back.start, back.indoor) == (target.day, target.window, target.start, False)
@@ -462,7 +465,7 @@ def test_undoing_a_weather_move_keeps_the_session_outdoors_where_it_was():
     assert f"{back.session.name} on {day} is outdoors despite a poor forecast, where you put it." in third.tradeoffs
     assert_hard_rules(settings, third)
     # And it stays there through later re-solves.
-    fourth = plan_week(settings, week, edits, last_solve=third, weather=weather.penalties(w))
+    fourth = plan_week(settings, week, edits, last_solve=third, weather=conditions.penalties(w))
     again = next(p for p in fourth.placements if p.session.id == target.session.id)
     assert (again.day, again.window, again.start, again.indoor) == (target.day, target.window, target.start, False)
 
@@ -656,7 +659,7 @@ def test_a_missed_hard_session_isnt_made_up_after_red_readiness_or_on_the_long_s
     for p in after.placements:
         if p.session.id in missed:
             assert (p.day, p.window, p.start) == was[p.session.id]
-    rows = adaptation.rows(week, after, store.edits(week.start), weather.reason_icon)
+    rows = adaptation.rows(week, after, store.edits(week.start), conditions.reason_icon)
     dropped = [r for r in rows if r.what.endswith(" dropped")]
     assert len(dropped) == len(missed)
     assert all(r.why == adaptation.DROPPED_HARD and r.icon == "x" for r in dropped)

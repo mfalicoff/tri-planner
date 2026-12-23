@@ -10,13 +10,14 @@ from fastapi.testclient import TestClient
 from signin import sign_in
 from test_links import MONDAY, activity, key, placed, session, week
 
-from tri_planner import calendar_feed, feel, links, load, macrofactor
+from tri_planner import calendar_feed, feel, hr_zones, links, load, macrofactor
+from tri_planner.activity import PLANNED_EFFORT, Activity, SessionLog
+from tri_planner.actuals import Result, Status
 from tri_planner.app import create_app
 from tri_planner.load import EffortFelt, effort_felt
-from tri_planner.matching import Result, Status
-from tri_planner.plan import Sport
+from tri_planner.sessions import Sport
 from tri_planner.settings import Settings
-from tri_planner.store import Activity, Feel, SessionLog, Store
+from tri_planner.store import Feel, Store
 
 NOW = datetime(2027, 1, 13, 20, tzinfo=UTC)
 TODAY = NOW.date()
@@ -159,7 +160,7 @@ def test_the_effort_never_changes_a_measured_load(store, sport, measured, method
     store.save_settings(
         store.settings().model_copy(update={"ftp_w": 250, "run_threshold_s_per_km": 280, "threshold_hr": 170})
     )
-    load.save_heart_rate_zones(store, {"default": load.HeartRateZones(resting_hr=50)})
+    hr_zones.save_heart_rate_zones(store, {"default": hr_zones.HeartRateZones(resting_hr=50)})
     a = replace(activity(sport, 1, 7, 40), **measured)
     store.save_activity(a)
     before = load.actual_by_day(store, store.settings(), TODAY, UTC)
@@ -184,7 +185,7 @@ def test_the_effort_scores_an_activity_nothing_measured(store):
 
 
 def test_effort_against_the_sessions_intent():
-    for intensity, planned in load.PLANNED_EFFORT.items():
+    for intensity, planned in PLANNED_EFFORT.items():
         assert effort_felt(planned + 1, intensity) is EffortFelt.NORMAL
         assert effort_felt(planned + 2, intensity) is EffortFelt.ABOVE
         assert effort_felt(1, intensity) is EffortFelt.NORMAL

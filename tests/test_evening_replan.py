@@ -8,10 +8,11 @@ import pytest
 from forecasts import HEAVY_SNOW, forecast_json
 from rules import assert_hard_rules, assert_replan_rules, assert_weather_replan_rules
 
-from tri_planner import adaptation, weather
-from tri_planner.plan import Sport, week_for
+from tri_planner import adaptation, conditions, forecast_replan, weather
+from tri_planner.plan import week_for
 from tri_planner.readiness import Level, Readiness, Signal, SignalName
 from tri_planner.service import forced_by_weather, recover_days, solve_week, undo
+from tri_planner.sessions import Sport
 from tri_planner.settings import Location, Settings
 from tri_planner.store import Store
 
@@ -45,11 +46,11 @@ def test_snow_all_weekend_after_a_red_thursday_moves_only_what_it_must(tmp_path)
     red(store, THURSDAY)
     bad = {MONDAY + timedelta(days=d): HEAVY_SNOW for d in (5, 6)}
     weather.refresh(store, lambda lat, lon: forecast_json(MONDAY, bad=bad), now=EVENING)
-    hours = weather.hour_weather(settings, weather.current_forecast(store, settings, EVENING), MONDAY, THURSDAY)
+    hours = conditions.hour_weather(settings, weather.current_forecast(store, settings, EVENING), MONDAY, THURSDAY)
     forced = forced_by_weather(first, hours, 3, 6, set())
     assert forced, "the snow reaches outdoor sessions"
 
-    assert weather.evening_replan(store, THURSDAY, EVENING) == [MONDAY]
+    assert forecast_replan.evening_replan(store, THURSDAY, EVENING) == [MONDAY]
     after = store.schedule(MONDAY)
     assert_hard_rules(settings, after)
     assert_replan_rules(after, first, first_open=3, opens=18 * 60 + 15, red_days={3})
@@ -65,7 +66,7 @@ def test_snow_all_weekend_after_a_red_thursday_moves_only_what_it_must(tmp_path)
         assert now.weather_change == said + ("" if now.start == was.start else f" at {now.start:%-H:%M}")
 
     # Each change is a row in "Changes the app made", and Undo puts the session back.
-    rows = adaptation.rows(week, after, store.edits(MONDAY), weather.reason_icon)
+    rows = adaptation.rows(week, after, store.edits(MONDAY), conditions.reason_icon)
     moved = [p for p in after.placements if p.weather_change]
     assert {r.undo for r in rows} >= {f"weather-{p.session.id}" for p in moved}
     target = moved[0]
@@ -85,11 +86,11 @@ def test_a_session_its_day_cannot_take_moves_but_not_hard_onto_the_day_after_red
     red(store, THURSDAY)
     bad = {MONDAY + timedelta(days=d): HEAVY_SNOW for d in (5, 6)}
     weather.refresh(store, lambda lat, lon: forecast_json(MONDAY, bad=bad), now=EVENING)
-    hours = weather.hour_weather(settings, weather.current_forecast(store, settings, EVENING), MONDAY, THURSDAY)
+    hours = conditions.hour_weather(settings, weather.current_forecast(store, settings, EVENING), MONDAY, THURSDAY)
     forced = forced_by_weather(first, hours, 3, 6, set())
     assert forced
 
-    weather.evening_replan(store, THURSDAY, EVENING)
+    forecast_replan.evening_replan(store, THURSDAY, EVENING)
     after = store.schedule(MONDAY)
     assert_hard_rules(settings, after)
     assert_replan_rules(after, first, first_open=3, opens=18 * 60 + 15, red_days={3})
@@ -109,10 +110,10 @@ def test_the_rest_of_the_week_stays_where_it_was(tmp_path, monday):
     red(store, thursday)
     bad = {monday + timedelta(days=d): HEAVY_SNOW for d in (5, 6)}
     weather.refresh(store, lambda lat, lon: forecast_json(monday, bad=bad), now=evening)
-    hours = weather.hour_weather(settings, weather.current_forecast(store, settings, evening), monday, thursday)
+    hours = conditions.hour_weather(settings, weather.current_forecast(store, settings, evening), monday, thursday)
     forced = forced_by_weather(first, hours, 3, 6, set())
 
-    weather.evening_replan(store, thursday, evening)
+    forecast_replan.evening_replan(store, thursday, evening)
     after = store.schedule(monday)
     assert_hard_rules(settings, after)
     assert_weather_replan_rules(after, first, forced, recover_days(store, week, thursday))
@@ -121,5 +122,5 @@ def test_the_rest_of_the_week_stays_where_it_was(tmp_path, monday):
 def test_a_calm_forecast_or_one_that_only_clears_changes_nothing(tmp_path):
     store, settings, week, first = setup(tmp_path)
     weather.refresh(store, lambda lat, lon: forecast_json(MONDAY), now=EVENING)
-    assert weather.evening_replan(store, THURSDAY, EVENING) == []
+    assert forecast_replan.evening_replan(store, THURSDAY, EVENING) == []
     assert store.schedule(MONDAY).placements == first.placements

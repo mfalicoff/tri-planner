@@ -9,7 +9,7 @@ from test_app import _settings_form
 from test_garmin import KEY, FakeGarmin, activity, box
 from test_setup import NEW_PASSWORD, STEPS, walk
 
-from tri_planner import garmin
+from tri_planner import after_sync, garmin
 from tri_planner.app import create_app
 from tri_planner.geocoding import Place
 from tri_planner.plan import season
@@ -70,7 +70,7 @@ def set_up(client: TestClient) -> Store:
 
 def first_sync(store: Store, clock, fake: FakeGarmin) -> None:
     garmin.save_key(store, box(), KEY)
-    garmin.sync_job(store, box, lambda key: fake, lambda: clock[0]).run()
+    after_sync.garmin_job(store, box, lambda key: fake, lambda: clock[0]).run()
 
 
 def tri_minutes(store: Store, monday: date) -> int:

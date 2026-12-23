@@ -11,8 +11,9 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from ..jobs import JobRunner
-from ..plan import Week, is_past
+from ..plan import is_past
 from ..service import season_with
+from ..sessions import Week
 from ..store import Store
 
 

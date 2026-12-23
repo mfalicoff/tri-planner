@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from datetime import date
+from urllib.parse import quote
 
 from .. import (
     form_refill,
 )
-from ..plan import (
-    Week,
-    phase_lengths,
-)
+from ..plan import phase_lengths
+from ..sessions import Week
 from ..settings import (
     DAY_FULL,
 )
@@ -121,8 +120,6 @@ def error_message(e: Exception) -> str:
 
 
 def short_error(e: Exception) -> str:
-    from urllib.parse import quote
-
     return quote(error_message(e)[:200])
 
 

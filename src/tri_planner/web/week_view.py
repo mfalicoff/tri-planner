@@ -7,14 +7,10 @@ from datetime import time, timedelta
 from .. import (
     calendar_view,
     nutrition,
+    places,
     week_phone,
 )
 from .. import today as today_page
-from ..plan import (
-    Intensity,
-    Sport,
-    Week,
-)
 from ..planner import (
     WeekEdits,
     occurrences_for,
@@ -27,12 +23,9 @@ from ..scheduler import (
     minute_of,
     race_eve_events,
 )
-from ..settings import (
-    DAY_FULL,
-    Settings,
-    format_clock,
-    window_at,
-)
+from ..sessions import Intensity, Sport, Week
+from ..settings import DAY_FULL, Settings, window_at
+from ..wording import format_clock
 from .words import DAY_FULL_NAMES, duration, join_words, lower_first
 
 
@@ -40,7 +33,7 @@ def week_card(settings: Settings, p: Placement) -> dict:
     """What a Week card shows of a session besides its name: its length, where it happens (with its icon), and the
     carbohydrate an hour for a long endurance session (the Fuel pill)."""
     s = p.session
-    place, icon = today_page.place(settings, p)
+    place, icon = places.place(settings, p)
     fuel = None
     if s.endurance:
         f = nutrition.session_fuelling(p.minutes, None, settings)

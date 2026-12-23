@@ -1,6 +1,6 @@
 """How a done session felt: the athlete's effort out of 10 and a short note, on a synced activity or a log by hand.
 
-A log keeps its own (`store.SessionLog`). A synced activity's is stored by activity (`Store.save_feel`), not by
+A log keeps its own (`activity.SessionLog`). A synced activity's is stored by activity (`Store.save_feel`), not by
 session, so a later sync or a re-plan can't lose it and it moves with the activity when that is linked to another
 session. `feels` reads them for the activities that count, and carries over what was said about the same training
 under another record: a second recording of it, or the log by hand the activity replaced.
@@ -20,10 +20,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
+from .activity import BRICK_SPORTS, Activity, SessionLog, is_multisport, local_day, log_day, same_training
+from .actuals import Result
 from .macrofactor import IMPORTED, without_duplicates
-from .matching import BRICK_SPORTS, Result, is_multisport, kept_logs, local_day, log_day, same_training
-from .plan import Sport
-from .store import Activity, Feel, SessionLog, Store
+from .matching import kept_logs
+from .sessions import Sport
+from .store import Feel, Store
 
 NOTE_LENGTH = 280
 NO_FEEL = Feel()

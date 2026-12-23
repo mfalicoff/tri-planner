@@ -4,6 +4,7 @@ secrets and synced data (activities, daily health and what training load reads f
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 from collections.abc import Iterable, Iterator
@@ -12,11 +13,12 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from pathlib import Path
 
 from . import calendars
+from .activity import PLANNED_EFFORT, Activity, SessionLog, distinct, offset_minutes
+from .calendar_event import Occurrence as CalendarEvent
 from .calendars import CalendarSource, Hide, SourceStatus
-from .ics import Occurrence as CalendarEvent
-from .plan import Intensity, Session, Sport
 from .planner import Draft, Raced, WeekEdits
 from .scheduler import LEGACY_WINDOW_NAMES, DayBefore, FixedEvent, Placement, Schedule
+from .sessions import Intensity, Session, Sport
 from .settings import Settings, SlotName, TimeRange, legacy_slot_times
 
 SCHEMA = """
@@ -274,31 +276,6 @@ class SavedSecret:
 
 
 @dataclass(frozen=True)
-class SessionLog:
-    """A planned session the athlete logged by hand: done (its minutes, an effort out of 10 and an optional short note)
-    or skipped. ``start`` is the session's planned start, with its time zone; ``sport`` is the session's (swim, bike,
-    run, brick, strength)."""
-
-    monday: date
-    session_id: str
-    sport: str
-    name: str
-    start: datetime
-    status: str  # done or skipped
-    minutes: int
-    effort: int | None
-    logged_at: datetime
-    note: str | None = None  # the athlete's private words: never logged, nor sent to an outside service
-    # Whether the athlete picked the effort, or it is the plan's own ("Done as planned", a form's effort left as it
-    # was filled in), which gives way to the watch's once an activity replaces the log (`feel.feels`).
-    picked: bool = True
-
-    @property
-    def done(self) -> bool:
-        return self.status == "done"
-
-
-@dataclass(frozen=True)
 class Feel:
     """How a done session felt: the athlete's effort out of 10 and a short private note, either of them optional.
     ``watch`` is the effort they gave on the watch, which is ``effort`` too until they type another (`feel.feels`);
@@ -315,41 +292,6 @@ class Feel:
 
     def __bool__(self) -> bool:
         return self.effort is not None or bool(self.note)
-
-
-@dataclass(frozen=True)
-class Activity:
-    """One synced activity. ``sport`` is swim, bike, run, strength or other; ``type_key`` is the source's own type."""
-
-    source: str
-    source_id: str
-    sport: str
-    type_key: str
-    name: str | None
-    start: datetime
-    duration_s: float
-    distance_m: float | None = None
-    avg_hr: float | None = None
-    max_hr: float | None = None
-    avg_power: float | None = None
-    max_power: float | None = None
-    calories: float | None = None
-    # The clock where it was done: minutes ahead of UTC at its start (a watch in New York in winter: -300). Stored
-    # with every activity, so a trip or a change of Settings' time zone never moves a finished activity to another
-    # day. None only before it is saved (`Store.save_activity` fills it in with Settings' zone).
-    utc_offset_min: int | None = None
-
-    def local_start(self, tz: tzinfo) -> datetime:
-        """When it started on the clock where it was done (naive): its own offset, else ``tz``'s."""
-        if self.utc_offset_min is None:
-            return self.start.astimezone(tz).replace(tzinfo=None)
-        return (self.start.astimezone(UTC) + timedelta(minutes=self.utc_offset_min)).replace(tzinfo=None)
-
-
-def offset_minutes(moment: datetime, tz: tzinfo) -> int:
-    """``tz``'s offset from UTC at ``moment``, in minutes."""
-    offset = moment.astimezone(tz).utcoffset()
-    return int(offset.total_seconds() // 60) if offset is not None else 0
 
 
 @dataclass(frozen=True)
@@ -484,8 +426,6 @@ class Store:
     def _fill_picked(self) -> None:
         """Logs saved before they kept whether the athlete picked the effort: one equal to its session's planned effort
         wasn't picked, as far as can be told. Any other was, and so is one whose session left its week."""
-        from .load import PLANNED_EFFORT  # load reads the store
-
         rows = self.db.execute(
             "select l.monday, l.session_id, l.effort, (select json_extract(p.value, '$.session.intensity') "
             "from schedules s, json_each(s.json, '$.placements') p where s.week_start = l.monday "
@@ -965,7 +905,7 @@ class Store:
                     self.db.execute(f"delete from {table} where source = ? and source_id = ?", (a.source, a.source_id))
 
     def activities(self, source: str | None = None, *, every: bool = False) -> list[Activity]:
-        """Synced activities in start order, each piece of training once (`matching.distinct`: an overlapping second
+        """Synced activities in start order, each piece of training once (`activity.distinct`: an overlapping second
         recording or a multisport activity whose legs are here too is left out). ``every`` returns every stored row."""
         sql = (
             "select source, source_id, sport, type_key, name, start, duration_s, distance_m, avg_hr, max_hr, "
@@ -974,18 +914,18 @@ class Store:
         where, args = (" where source = ?", (source,)) if source else ("", ())
         rows = self.db.execute(sql + where + " order by start", args)
         found = [Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows]
-        return found if every else _distinct(found)
+        return found if every else distinct(found)
 
     def activities_between(self, first: date, last: date) -> list[Activity]:
         """Activities that started from ``first`` to ``last`` (UTC dates, both included), in start order, each piece of
-        training once (`matching.distinct`)."""
+        training once (`activity.distinct`)."""
         rows = self.db.execute(
             "select source, source_id, sport, type_key, name, start, duration_s, distance_m, avg_hr, max_hr, "
             "avg_power, max_power, calories, utc_offset_min from activities where substr(start, 1, 10) between ? and ? "
             "order by start",
             (first.isoformat(), last.isoformat()),
         )
-        return _distinct([Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows])
+        return distinct([Activity(*r[:5], datetime.fromisoformat(r[5]), *r[6:]) for r in rows])
 
     def activities_done(self, first: date, last: date, tz: tzinfo) -> list[Activity]:
         """Activities done from ``first`` to ``last`` (both included) on the clock where each was done
@@ -1415,7 +1355,5 @@ def _schedule_from_json(text: str) -> Schedule:
     )
 
 
-def _distinct(activities: list[Activity]) -> list[Activity]:
-    from .matching import distinct  # matching reads this module's types
-
-    return distinct(activities)
+def default_db_path() -> str:
+    return os.environ.get("TRI_PLANNER_DB", "data/tri-planner.db")

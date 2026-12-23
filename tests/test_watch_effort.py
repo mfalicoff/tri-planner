@@ -13,13 +13,14 @@ from signin import sign_in
 from test_feel import log_of
 from test_links import MONDAY, activity, key, placed, session, week
 
-from tri_planner import feel, links, load
+from tri_planner import feel, hr_zones, links, load
+from tri_planner.activity import PLANNED_EFFORT, Activity
+from tri_planner.actuals import Result, Status
 from tri_planner.app import create_app
-from tri_planner.matching import Result, Status
-from tri_planner.plan import Sport
 from tri_planner.service import ensure_solved
+from tri_planner.sessions import Sport
 from tri_planner.settings import Settings
-from tri_planner.store import Activity, Feel, Store
+from tri_planner.store import Feel, Store
 from tri_planner.sync_status import job_rows
 
 NOW = datetime(2027, 1, 13, 20, tzinfo=UTC)
@@ -214,7 +215,7 @@ def test_logs_saved_before_they_kept_who_picked_the_effort(tmp_path, store):
 def test_the_page_says_you_changed_it_only_for_an_effort_picked(tmp_path, store, posts, wins):
     ensure_solved(store, MONDAY)
     p = next(p for p in store.schedule(MONDAY).placements if p.day < 2 and p.session.sport.value in SPORTS)
-    planned = str(load.PLANNED_EFFORT[p.session.intensity.value])
+    planned = str(PLANNED_EFFORT[p.session.intensity.value])
     page = f"/session/{MONDAY}/{p.session.id}"
     start = datetime.combine(MONDAY + timedelta(days=p.day), p.start, tzinfo=UTC)
     done = Activity("test", "a", p.session.sport.value, "x", "Done", start, p.total_minutes * 60, utc_offset_min=0)
@@ -243,7 +244,7 @@ def test_it_feeds_the_load_only_when_nothing_measured_does(store):
     run = activity("run", 1, 7, 60)
     store.save_activity(run, recorded(run, 80))
     assert day_load(store) == pytest.approx(81)  # taken as easy, it was 42
-    load.save_heart_rate_zones(store, {"default": load.HeartRateZones(threshold_hr=170, resting_hr=50)})
+    hr_zones.save_heart_rate_zones(store, {"default": hr_zones.HeartRateZones(threshold_hr=170, resting_hr=50)})
     store.save_activity(replace(run, avg_hr=150.0))
     measured = day_load(store)
     store.save_activity(replace(run, avg_hr=150.0), recorded(run, 20))

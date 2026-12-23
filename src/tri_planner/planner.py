@@ -10,33 +10,22 @@ from collections.abc import Callable, Collection
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
-from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import breaks, calendars, decisions, open_water, tune_ups
-from .plan import (
-    LOWER_AND_CORE,
-    OPEN_WATER_SWIM,
-    STRENGTH_PREFIX,
-    UPPER_AND_CORE,
-    Intensity,
-    Phase,
-    Session,
-    Sport,
-    Week,
-    race_type,
-    season,
-    sessions_for,
-)
+from . import breaks, calendars, decisions, open_water, tune_up_week, tune_ups
+from .activity import local_day
+from .actuals import WeekActuals
+from .conditions import describe_commute_off, describe_move
+from .easier import _eased, _least, _sports_of, _without, easy_version
+from .plan import season, sessions_for
 from .races import (
     BODY_WEIGHT,
-    SHORTEST_EASY,
-    SHORTEST_SWIM,
     TEST_MINUTES,
     body_weight,
     home_versions,
+    race_type,
     test_name,
 )
 from .scheduler import (
@@ -60,9 +49,19 @@ from .scheduler import (
     leg_penalty,
     minute_of,
     morning_after,
-    solve,
     span_penalty,
     version_of,
+)
+from .sessions import (
+    LOWER_AND_CORE,
+    OPEN_WATER_SWIM,
+    STRENGTH_PREFIX,
+    UPPER_AND_CORE,
+    Intensity,
+    Phase,
+    Session,
+    Sport,
+    Week,
 )
 from .settings import (
     BREAK_SPORTS,
@@ -78,13 +77,11 @@ from .settings import (
     Window,
     check_windows,
     default_slot_times,
-    format_clock,
     window_at,
 )
-from .workouts import brick_run, variant_count
-
-if TYPE_CHECKING:
-    from .matching import WeekActuals
+from .solver import solve
+from .wording import format_clock
+from .workouts import variant_count
 
 
 def _from_slot(data, *, window: str | None = "window", end: str | None = None):
@@ -407,7 +404,7 @@ class Away(BaseModel):
     dropped: list[Occurrence] = Field(default_factory=list)
     # The place's time zone (an IANA name such as "America/New_York"); None: the same clock as home. The windows and
     # every planned time on these days are in it, and "now" and "today" follow it while the athlete is there
-    # (`zone_now`). Done activities keep the clock they were done in (`store.Activity.local_start`).
+    # (`zone_now`). Done activities keep the clock they were done in (`activity.Activity.local_start`).
     timezone: str | None = None
 
     @field_validator("timezone")
@@ -469,7 +466,7 @@ class Paused(BaseModel):
 class Raced(BaseModel):
     """A week with races on the way (`Settings.tune_ups`) or other activities that count as a sport, as it stood when
     they last changed: the sessions done or over by then, which stay as they were whatever the races and activities now
-    are (`tune_ups.stand`). Kept with the solved week (`Schedule.raced`), so one more session done changes nothing:
+    are (`tune_up_week.stand`). Kept with the solved week (`Schedule.raced`), so one more session done changes nothing:
     every later re-plan chooses from the same."""
 
     key: str  # the races, the activities and the planned sessions they were fitted to (`race_key`)
@@ -850,7 +847,7 @@ def _replaceable(session: Session, sport: Sport) -> bool:
 def count_activities(
     sessions: list[Session],
     counted: list[tuple[str, Sport, int, bool]],
-    stood: dict[str, int] = tune_ups.NONE_STOOD,
+    stood: dict[str, int] = tune_up_week.NONE_STOOD,
     held: dict[str, Session] | None = None,
 ) -> tuple[list[Session], dict[str, Session]]:
     """The week's sessions with each other activity that counts as a sport (a club ride, a swim squad) in the place of
@@ -871,7 +868,7 @@ def count_activities(
         if key in held:
             took[key] = held[key]
             left = [s for s in left if s.id != held[key].id]
-            left = tune_ups.without_minutes(left, sport, minutes - held[key].minutes, stood)
+            left = tune_up_week.without_minutes(left, sport, minutes - held[key].minutes, stood)
             continue
         pool = [s for s in left if _replaceable(s, sport) and s.id not in stood]
         if not pool:
@@ -888,7 +885,7 @@ def count_activities(
             chosen = min(alike, key=lambda s: (abs(s.minutes - minutes), s.id))
         took[key] = chosen
         left.remove(chosen)
-        left = tune_ups.without_minutes(left, sport, minutes - chosen.minutes, stood)
+        left = tune_up_week.without_minutes(left, sport, minutes - chosen.minutes, stood)
     return left, took
 
 
@@ -966,26 +963,27 @@ def _library_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -
 
 
 def _base_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> list[Session]:
-    """The week's sessions with its races on the way (`tune_ups.fit`)."""
+    """The week's sessions with its races on the way (`tune_up_week.fit`)."""
     return _raced(settings, week, edits)[0]
 
 
 def _raced(
     settings: Settings, week: Week, edits: WeekEdits | None
 ) -> tuple[list[Session], dict[str, dict[Sport, Session]], dict[str, int]]:
-    """The week's sessions with its races on the way, and what each C race took the place of (`tune_ups.fit`). What was
-    done or over when they last changed stays as it was (`Raced`); it is last, by id, with the minutes it had lost."""
+    """The week's sessions with its races on the way, and what each C race took the place of (`tune_up_week.fit`). What
+    was done or over when they last changed stays as it was (`Raced`); it is last, by id, with the minutes it had
+    lost."""
     sessions, raced = _library_sessions(settings, week, edits), edits.raced if edits else None
     if raced is None:
-        return *tune_ups.fit(settings, adjusted_week(week, edits), sessions), {}
+        return *tune_up_week.fit(settings, adjusted_week(week, edits), sessions), {}
     over = {s.id for s in raced.counted.values()}
     stood: dict[str, int] = {}
     if raced.sessions:
         easier = {s.id for s in raced.sessions} if week.paused else {c.session for c in edits.active(ChangeKind.EASIER)}
-        sessions, stood = tune_ups.stand(sessions, raced.sessions, easier, over)
+        sessions, stood = tune_up_week.stand(sessions, raced.sessions, easier, over)
     # No race takes the place of a session that an activity already over took.
     stood |= dict.fromkeys(over - stood.keys(), 0)
-    return *tune_ups.fit(settings, adjusted_week(week, edits), sessions, stood, raced.first_open), stood
+    return *tune_up_week.fit(settings, adjusted_week(week, edits), sessions, stood, raced.first_open), stood
 
 
 def _with_activities(
@@ -1174,22 +1172,6 @@ def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> lis
     return sorted(unique.values(), key=lambda e: (e.day, e.start))
 
 
-# The easy version of a hard session, by sport.
-EASY_NAMES = {
-    Sport.SWIM: "Easy swim",
-    Sport.BIKE: "Easy spin",
-    Sport.RUN: "Easy run",
-    Sport.BRICK: "Easy brick",
-}
-
-
-def easy_version(session: Session) -> Session:
-    """The same session at easy intensity: same sport, length and slot rules, no longer a key session or a test."""
-    return replace(
-        session, name=EASY_NAMES.get(session.sport, session.name), intensity=Intensity.EASY, key=False, test=False
-    )
-
-
 def adjusted_week(week: Week, edits: WeekEdits | None) -> Week:
     """The week with its hours capped by the rules' changes."""
     caps = [c.hours for c in edits.active(ChangeKind.HOURS) if c.hours is not None] if edits else []
@@ -1197,51 +1179,6 @@ def adjusted_week(week: Week, edits: WeekEdits | None) -> Week:
         return week
     sized = min([week.sized, *caps]) if week.sized is not None else None
     return replace(week, hours=min([week.hours, *caps]), sized=sized)
-
-
-def _sports_of(sport: Sport) -> frozenset[str]:
-    """The sports a session uses, as days off name them: a brick is a ride and a run."""
-    return frozenset({"bike", "run"}) if sport is Sport.BRICK else frozenset({sport.value})
-
-
-def _without(s: Session, out: frozenset[str] | set[str]) -> Session | None:
-    """A session with some sports off: None when it is one of them, and a brick the ride or the run that is left."""
-    left = _sports_of(s.sport) - set(out)
-    if left == _sports_of(s.sport):
-        return s
-    if not left:
-        return None
-    run = min(s.minutes, brick_run(s.minutes))
-    if "bike" in left:
-        name = "Long ride" if s.long else "Endurance ride"
-        s = replace(s, sport=Sport.BIKE, name=name, minutes=(s.minutes - run) // 5 * 5, intensity=Intensity.EASY)
-    else:
-        s = replace(s, sport=Sport.RUN, name="Easy run", minutes=run, intensity=Intensity.EASY, long=False, key=False)
-    return replace(s, rehearsal=False, variant=0, work=0, trade_off="")
-
-
-# The library's interval sessions have at least this priority (`races.triathlon_sessions`), easy in a recovery week too.
-INTERVALS = 50
-
-
-def _eased(s: Session) -> Session:
-    """A session for the easy days of a return: easy, not long, and a brick only its ride. Strength as it is."""
-    if not s.endurance:
-        return s
-    s = _without(s, {"run"}) if s.sport is Sport.BRICK else s
-    assert s is not None
-    if s.intensity is Intensity.EASY and not (s.long or s.key or s.sport is Sport.RUN or s.priority >= INTERVALS):
-        return s
-    return replace(
-        easy_version(s), long=False, rehearsal=False, eve=False, variant=0, work=0, commute=False, trade_off=""
-    )
-
-
-def _least(s: Session) -> int:
-    """The shortest a session of a return is worth doing."""
-    if s.sport is Sport.SWIM:
-        return min(s.minutes, SHORTEST_SWIM)
-    return min(s.minutes, SHORTEST_EASY.get(s.sport, 30 if s.sport is Sport.BRICK else 20))
 
 
 def _scaled(s: Session, share: float) -> Session:
@@ -1487,7 +1424,6 @@ def _as_lifted(
     """The week's sessions with leg strength that is over counted as what was lifted, by the imported ``leg_sets`` of
     each day: one done with few leg sets, or on another day (its sets count there), isn't leg strength. A day without
     an import keeps its session as planned."""
-    from .matching import local_day  # matching reads this package's types
 
     def tired(s: Session) -> bool:
         p = placements.get(s.id)
@@ -1623,7 +1559,7 @@ def plan_week(
     week stable around: Undo of days away passes where they were before the trip.
 
     `hold` (Undo) has the exact places to put sessions back at, for this solve only: only a hard rule, or something
-    else there, keeps one from it (`scheduler.solve`). A session that is done, over or kept stays as that says.
+    else there, keeps one from it (`solver.solve`). A session that is done, over or kept stays as that says.
 
     ``afresh`` (Reset this week) keeps nothing stable: the sessions still ahead go where the planner would put them
     whatever the last solve had, and none is marked as moved from there.
@@ -1930,7 +1866,7 @@ def strength_versions(settings: Settings, sessions: list[Session], edits: WeekEd
     """The versions of this week's strength sessions for its threshold tests, by session id: upper body and core
     for a session that loads the legs (by a bike or run test), lower body and core for one that loads the arms,
     shoulders and back (by a swim test). The scheduler places one on a test's day or the day before
-    (`scheduler._test_day_strength`). None with a fixed strength program, nor for sessions the athlete kept as
+    (`solver._test_day_strength`). None with a fixed strength program, nor for sessions the athlete kept as
     planned (docs/training-science.md)."""
     tests = {s.sport for s in sessions if s.test}
     if not tests or settings.strength_fixed:
@@ -1965,8 +1901,6 @@ def _where(was: Placement, now: Placement) -> str:
 def _off_commute(week: Week, p: Placement, last: Placement, weather: dict, reasons, place: str) -> Placement:
     """The placement, saying so when bad weather on the commute legs took the session off them ("Thursday: commute
     run moved to the treadmill at 7:10"), with where it was for Undo."""
-    from .weather import describe_commute_off
-
     before = leg_penalty(weather, last.day, last.legs)
     if before <= 0 or leg_penalty(weather, p.day, p.legs) >= before:
         return p
@@ -2085,8 +2019,6 @@ def _weather_move(
     ``weather`` is the outdoor penalty per (day, hour); ``reasons(day, start, end)`` says what the forecast is
     for those hours of a day ("Freezing rain forecast 6:00–9:00."), or a dict of them by (day, hour).
     """
-    from .weather import describe_move
-
     if last is None:
         return p
     if last.legs and (last.legs != p.legs or last.day != p.day):

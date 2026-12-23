@@ -7,8 +7,9 @@ from datetime import date, timedelta
 import pytest
 
 from tri_planner import adaptation
-from tri_planner.plan import Phase, Week, season
+from tri_planner.plan import season
 from tri_planner.planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week
+from tri_planner.sessions import Phase, Week
 from tri_planner.settings import FinishedWeek, Settings, StartingVolume
 
 FIRST = date(2026, 11, 2)  # a Monday

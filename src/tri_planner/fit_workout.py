@@ -15,7 +15,7 @@ from __future__ import annotations
 import struct
 from datetime import UTC, datetime
 
-from .plan import Sport
+from .sessions import Sport
 from .settings import Settings
 from .watch_workouts import Goal, Kind, Repeat, StepKind, WatchStep, WatchWorkout, target_words
 

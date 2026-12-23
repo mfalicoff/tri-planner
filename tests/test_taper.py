@@ -5,10 +5,11 @@ from datetime import date, time
 import pytest
 from rules import assert_hard_rules
 
-from tri_planner.plan import Phase, Sport, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import day_before, plan_week
 from tri_planner.races import race_type
 from tri_planner.scheduler import FixedKind, hard_with_long_note
+from tri_planner.sessions import Phase, Sport
 from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity, Routine, Settings, Window, parse_clock
 
 # Each distance with the hours of an athlete training for it.

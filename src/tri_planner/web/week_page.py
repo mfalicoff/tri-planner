@@ -12,6 +12,8 @@ from .. import (
     breaks,
     calendar_view,
     commute_view,
+    conditions,
+    decisions,
     decisions_view,
     form_refill,
     links,
@@ -24,13 +26,8 @@ from .. import (
 from .. import draft as drafts
 from .. import today as today_page
 from ..decisions import skip_words
-from ..plan import (
-    Sport,
-    Week,
-    is_past,
-    monday_of,
-    season,
-)
+from ..matching import actuals_for
+from ..plan import is_past, season
 from ..planner import (
     ChangeKind,
     adjusted_week,
@@ -43,19 +40,10 @@ from ..scheduler import (
     day_light,
     minute_of,
 )
-from ..service import (
-    actuals_for,
-    athlete_zone,
-    reset_edits,
-    resettable,
-    season_with,
-    week_schedule,
-)
-from ..settings import (
-    DAY_NAMES,
-    Settings,
-    format_clock,
-)
+from ..service import athlete_zone, reset_edits, resettable, season_with, week_schedule
+from ..sessions import Sport, Week, monday_of
+from ..settings import DAY_NAMES, Settings
+from ..wording import format_clock
 from . import break_view
 from .away_form import AWAY_ICONS, away_editor, away_line, away_there, no_window_days, trip_clocks
 from .review_view import review, seen
@@ -172,7 +160,7 @@ def render_week(
         week,
         schedule,
         edits,
-        weather.reason_icon,
+        conditions.reason_icon,
         settings.strength_fixed,
         adaptation.postponed_later(week, schedule, edits, weeks, site.store.edits(monday + timedelta(days=7))),
     )
@@ -195,7 +183,7 @@ def render_week(
             # A dot under each past day and today; future days have no readiness.
             "readiness": readiness.stored(site.store, monday, min(monday + timedelta(days=6), site.today())),
             "forecasts": [
-                weather.day_forecast(settings, forecast, d, windows[i]) if d >= site.today() else None
+                conditions.day_forecast(settings, forecast, d, windows[i]) if d >= site.today() else None
                 for i, d in enumerate(dates)
             ],
             "changes": changes,
@@ -502,7 +490,7 @@ def draft_page(site: Site, settings, week, schedule, edits, windows, actuals, pa
             "href": f"/session/{week.start.isoformat()}/{p.session.id}" if p is not None else None,
         }
         if p is not None and found is None:
-            # Not this week (`service.skip_session`): in the week, not a draft.
+            # Not this week (`draft.skip_session`): in the week, not a draft.
             out["acting"]["skip"] = f"/week/{week.start.isoformat()}/sessions/{p.session.id}/skip"
             out["acting"]["skip_words"] = skip_words(p.session)
         if p is not None and site.store.tracked_from() is not None and week.start + timedelta(days=p.day) <= now:
@@ -549,7 +537,7 @@ def reset_confirmation(site: Site, week: Week) -> list[str]:
 
 
 def decision_context(schedule, edits, first_open: int, params, finished: bool, can_reset: bool) -> dict:
-    waiting = [] if finished else decisions_view.open_decisions(schedule, first_open)
+    waiting = [] if finished else decisions.open_decisions(schedule, first_open)
     sid = params.get("decide")
     return {
         "decisions": waiting,

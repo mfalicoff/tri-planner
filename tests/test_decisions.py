@@ -13,10 +13,12 @@ from test_hard_activity_day import TODAY, WEEK, athlete
 
 from tri_planner import decisions, planner
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, Session, Sport, season
+from tri_planner.plan import season
 from tri_planner.planner import plan_week
-from tri_planner.scheduler import DROP, UNSAID, Pin, ScheduleRequest, drop_cost, solve
+from tri_planner.scheduler import DROP, UNSAID, Pin, ScheduleRequest, drop_cost
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import AskRules, Settings, Window, parse_clock
+from tri_planner.solver import solve
 
 
 @pytest.fixture(autouse=True)

@@ -9,7 +9,7 @@ session; every commute day and leg; the week's inputs; the solver's status; and 
 Pricing an option against the rest of the week held still is an estimate: the solver could have moved other sessions
 too, so a real re-plan with that option forced could cost less. The view says so.
 
-The evaluator (`_Evaluator`) mirrors `scheduler.solve`'s constraints and penalties; `tests/test_planner_details.py`
+The evaluator (`_Evaluator`) mirrors `solver.solve`'s constraints and penalties; `tests/test_planner_details.py`
 checks it against the solver itself (the final week's cost equals the objective, and forcing an alternative in a
 solve gives the same verdict and cost). The weights table reads `settings.Penalties` and the scheduler's constants,
 so a new weight shows up without a change here.
@@ -22,9 +22,10 @@ import re
 from calendar import month_name
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
+from datetime import time
+from time import perf_counter
 
 from . import scheduler as sch
-from .plan import ALL_MUSCLES, Session, Sport
 from .races import BODY_WEIGHT
 from .scheduler import (
     COMMUTE,
@@ -51,6 +52,7 @@ from .scheduler import (
     tired_target,
     tires_legs,
 )
+from .sessions import ALL_MUSCLES, Session, Sport
 from .settings import (
     DAY_FULL,
     DAY_NAMES,
@@ -60,9 +62,9 @@ from .settings import (
     Penalties,
     Settings,
     WeatherThresholds,
-    format_clock,
     format_ranges,
 )
+from .wording import format_clock
 
 # Bump when the stored explanation's shape changes: an older one is shown as missing until the week is re-planned.
 VERSION = 1
@@ -289,7 +291,7 @@ def _event_words(f) -> str:
 
 
 class _Evaluator:
-    """`scheduler.solve`'s rules over a week of chosen options (option index → start), in Python: the hard rules it
+    """`solver.solve`'s rules over a week of chosen options (option index → start), in Python: the hard rules it
     breaks and the soft-rule costs it carries. ``days`` limits it to the rules about those days (and the days next to
     them), so pricing one move doesn't re-read the whole week."""
 
@@ -376,7 +378,7 @@ class _Evaluator:
             if day in days or day - 1 in days:
                 self._tired(v, chosen, by_day, day, label)
         self._week(v, chosen, by_day, on, names, label, days)
-        # What is done stays as it was: a cap that only done sessions go over breaks nothing (`scheduler.solve`).
+        # What is done stays as it was: a cap that only done sessions go over breaks nothing (`solver.solve`).
         v.breaches = [b for b in v.breaches if not b.sessions or not set(b.sessions) <= self.done]
         return v
 
@@ -553,7 +555,7 @@ class _Evaluator:
                 Term("strength_on_easy_day", p.strength_on_easy_day, names(lifts), f"{name} is otherwise easy", day)
             )
 
-        # Fresh legs (`scheduler._fresh_legs`).
+        # Fresh legs (`solver._fresh_legs`).
         fresh = [i for i in idx if opts[i].session.fresh and opts[i].minutes]
         tired = [i for i in idx if tires_legs(opts[i].session) and opts[i].minutes]
         key_after = None
@@ -613,7 +615,7 @@ class _Evaluator:
             v.terms.append(
                 Term("test_day_full", p.test_day_full, names(tests), f"{name} has {count} things with the test", day)
             )
-        # A long session after upper-body strength the same day (`scheduler._long_first`).
+        # A long session after upper-body strength the same day (`solver._long_first`).
         late = None
         for j in [i for i in longs if opts[i].minutes]:
             for i in [i for i in lifts if opts[i].minutes and not opts[i].session.legs]:
@@ -627,7 +629,7 @@ class _Evaluator:
                 Term("long_after_strength", p.long_after_strength, names((i, j)), f"{label(j)} after {label(i)}", day)
             )
 
-        # Strength on a test's day (`scheduler._test_day_strength`).
+        # Strength on a test's day (`solver._test_day_strength`).
         for i in lifts:
             s = opts[i].session
             if s.switched_from and s.id not in self.fixed_place:
@@ -703,7 +705,7 @@ class _Evaluator:
         """The rules between ``day`` and the next."""
         opts, p, req = self.options, self.p, self.req
         a, b = DAY_FULL[day], DAY_FULL[day + 1]
-        # No muscle group two days running (`scheduler.solve`).
+        # No muscle group two days running (`solver.solve`).
         for group in sorted(ALL_MUSCLES):
             lift_a = on(day, lambda o, g=group: g in o.session.muscles)
             lift_b = on(day + 1, lambda o, g=group: g in o.session.muscles)
@@ -780,7 +782,7 @@ class _Evaluator:
             )
 
     def _tired(self, v: Verdict, chosen, by_day, day: int, label) -> None:
-        """Tired legs (`scheduler._tired_legs`): one cost on ``day`` when its long session or bike or run test follows
+        """Tired legs (`solver._tired_legs`): one cost on ``day`` when its long session or bike or run test follows
         leg strength, imported leg sets or a leg-loading activity, earlier the same day or the day before, said the
         same either way. Imported leg sets are named first: they are what was really done."""
         opts, done, name = self.options, self.done, DAY_FULL[day]
@@ -1315,8 +1317,6 @@ def build(
     solved: Solved,
 ) -> dict:
     """The planner details of a solved week, as JSON-ready data (stored with the week, `Store.save_schedule`)."""
-    from time import perf_counter
-
     began = perf_counter()
     ex = Explainer(settings, req, options, chosen)
     base = ex.base
@@ -1787,8 +1787,6 @@ def _yes(v) -> str:
 
 def _t(text: str):
     h, m = text.split(":")
-    from datetime import time
-
     return time(int(h), int(m))
 
 

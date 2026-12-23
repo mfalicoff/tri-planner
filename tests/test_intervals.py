@@ -9,14 +9,15 @@ from fitfile import fit_file
 from signin import sign_in
 
 from tri_planner import intervals, workout_stats
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
 from tri_planner.intervals import Reason, Verdict
-from tri_planner.plan import Intensity, Sport, season, sessions_for, week_for
+from tri_planner.plan import season, sessions_for, week_for
 from tri_planner.pool import Pool, PoolUnit
 from tri_planner.races import RaceEffort
 from tri_planner.service import week_schedule
+from tri_planner.sessions import Intensity, Sport
 from tri_planner.settings import DistanceUnit, Settings
-from tri_planner.store import Activity
 from tri_planner.workouts import for_session, workout
 
 START = datetime(2027, 1, 5, 7, 0, tzinfo=UTC)

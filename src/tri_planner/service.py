@@ -18,33 +18,14 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
 from . import adaptation, breaks
-from .decisions import Decision, from_dict, skip_words
+from .activity import Activity, counts_as_training, is_multisport, local_day, log_activity, log_day
+from .conditions import describe_move, hour_weather, penalties, reasons, span_weather
+from .decisions import Decision, from_dict, open_decisions
 from .macrofactor import leg_sets_done, without_duplicates
-from .matching import (
-    WeekActuals,
-    apply_logs,
-    counts_as_training,
-    is_multisport,
-    kept_logs,
-    local_day,
-    log_activity,
-    log_day,
-    match_week,
-    tracked_by_sport,
-    tri_minutes_by_week,
-)
+from .matching import actuals_for, kept_logs, tri_minutes_by_week
 from .open_water import shut_hours, shut_reason
-from .plan import (
-    Phase,
-    Week,
-    is_past,
-    keep_finished_weeks,
-    monday_of,
-    race_type,
-    recovery_weeks_after,
-    season,
-    week_for,
-)
+from .pace_check import gather
+from .plan import is_past, keep_finished_weeks, recovery_weeks_after, season, week_for
 from .planner import (
     ChangeKind,
     Choice,
@@ -61,21 +42,15 @@ from .planner import (
     week_sessions,
     zone_now,
 )
+from .races import race_type
 from .readiness import Level, stored
 from .scheduler import FixedEvent, Pin, Placement, Schedule, minute_of, version_of
-from .settings import (
-    ActivityIntensity,
-    BreakKind,
-    PostRace,
-    Settings,
-    StartingVolume,
-    TrainingBreak,
-    format_clock,
-    parse_clock,
-)
-from .store import KEEPS_CLEANED, Activity, Store, _schedule_from_json, _schedule_to_json
+from .sessions import Phase, Week, monday_of
+from .settings import ActivityIntensity, BreakKind, PostRace, Settings, StartingVolume, TrainingBreak, parse_clock
+from .store import KEEPS_CLEANED, Store, _schedule_from_json, _schedule_to_json
 from .tune_ups import light_days
-from .weather import current_forecast, describe_move, hour_weather, penalties, reasons, span_weather
+from .weather import current_forecast
+from .wording import format_clock
 from .workouts import brick_run
 
 log = logging.getLogger(__name__)
@@ -84,23 +59,6 @@ log = logging.getLogger(__name__)
 def athlete_zone(store: Store, now: datetime) -> tzinfo:
     """The clock the athlete lives on now: a trip's on its days there, else Settings' (`planner.zone_now`)."""
     return zone_now(store.settings().zone(), store.edits, now)
-
-
-def week_activities(store: Store, monday: date) -> list[Activity]:
-    """Every activity done in the week, on the clock where it was done, each piece of training once."""
-    tz = store.settings().zone()
-    return without_duplicates(store.activities_done(monday, monday + timedelta(days=6), tz), tz)
-
-
-def actuals_for(store: Store, schedule: Schedule, today: date) -> WeekActuals:
-    """The week's sessions against the activities synced for it."""
-    start = schedule.week_start
-    tz = store.settings().zone()
-    synced = week_activities(store, start)
-    links = {key: session_id for key, (_, session_id) in store.links(start).items()}
-    actuals = match_week(schedule, synced, tz, today, tracked_by_sport(store.first_days()), links)
-    apply_logs(actuals, schedule, kept_logs(store.logs(start), synced, tz, linked=store.linked_sessions()))
-    return actuals
 
 
 def done_logs(store: Store, tz) -> list[Activity]:
@@ -491,7 +449,7 @@ def water_shut(p: Placement, shut: dict) -> bool:
 
 
 def _bad_weather(weather: dict, p: Placement):
-    """The forecast of the first of a placement's outdoor hours over a limit (`weather.SpanWeather`), or None."""
+    """The forecast of the first of a placement's outdoor hours over a limit (`conditions.SpanWeather`), or None."""
     for start, end in p.outdoor_spans:
         found = span_weather(weather, p.day, start, end)
         if found is not None and found.penalty > 0:
@@ -500,7 +458,7 @@ def _bad_weather(weather: dict, p: Placement):
 
 
 def weather_replan(store: Store, week: Week, today: date, first_day: int, last_day: int, now: datetime | None) -> bool:
-    """The evening re-plan of one week (`weather.evening_replan`): only what the forecast forces changes.
+    """The evening re-plan of one week (`forecast_replan.evening_replan`): only what the forecast forces changes.
 
     The sessions from ``first_day`` to ``last_day`` that are outdoors in hours over a weather limit move; nothing
     else does. Each first stays on its day (indoors, or at a better time); only one its day can't take moves to
@@ -1185,8 +1143,6 @@ def adapt_after_sync(store: Store, today: date, now: datetime | None = None) -> 
     except Exception:
         log.exception("The rules that adapt the plan failed")
     try:
-        from .pace_check import gather
-
         gather(store, store.settings(), today)  # reads the new recordings now rather than on the next visit to Today
     except Exception:
         log.exception("Reading the last key sessions failed")
@@ -1199,7 +1155,7 @@ def recent_leg_sets(store: Store, today: date) -> dict[date, float]:
 
 def replan_leg_sets(store: Store, was: dict[date, float], today: date, now: datetime | None = None) -> None:
     """After a strength import: re-plan this week when it changed yesterday's or today's leg sets (``was`` before it),
-    so tired legs are weighed and asked about (`scheduler._tired_legs`). Logs instead of failing the import."""
+    so tired legs are weighed and asked about (`solver._tired_legs`). Logs instead of failing the import."""
     if recent_leg_sets(store, today) == was:
         return
     week = week_for(store.settings(), monday_of(today))
@@ -1405,8 +1361,6 @@ def choose(
     index: int | None = None,
 ) -> Schedule:
     """The athlete's answer to a decision (Your call), then the week re-planned around it."""
-    from .decisions_view import open_decisions
-
     schedule = store.schedule(week.start)
     # As the page offered them: the moves numbered without those to days now over.
     first_open = max(0, (today - week.start).days)
@@ -1428,30 +1382,6 @@ def accept_all(store: Store, week: Week, today: date, now: datetime | None = Non
     edits = store.edits(week.start)
     for raw in schedule.decisions:
         _answer(edits, schedule, from_dict(raw), "keep")
-    store.save_edits(week.start, edits)
-    return after_week_edit(store, week, today, now)
-
-
-def skip_session(store: Store, week: Week, session: str, today: date, now: datetime | None = None) -> Schedule:
-    """Skip a session this week: the athlete takes it out of the week, whatever the planner thought of its place
-    (Week, its "…" → Skip this week). The same answer as Your call's skip (`Choice` skip): its row under "Changes the
-    app made" has Undo. Only a session that can still move (not done or under way, on a day not over, no draft open:
-    `draft.movables`)."""
-    from .draft import current, movable_now  # draft.py reads this module
-
-    if current(store, week, today, now) is not None:
-        raise ValueError("Apply or discard the draft first.")
-    schedule, things = movable_now(store, week, today, now)
-    thing = things.get(f"s:{session}")
-    if thing is None or thing.placement is None:
-        raise ValueError("That session can't be skipped: it's done, under way or over.")
-    edits = store.edits(week.start)
-    before = edits.kept(session)
-    edits.keep = [k for k in edits.keep if k.session != session]
-    p = thing.placement
-    edits.choices.append(
-        Choice(session=session, action="skip", name=p.session.name, keep_before=before, cost=skip_words(p.session))
-    )
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today, now)
 

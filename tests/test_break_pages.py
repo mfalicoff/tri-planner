@@ -11,10 +11,10 @@ from test_send_workouts import FakeIntervals, connected_store
 
 from tri_planner import calendar_feed, service
 from tri_planner import send_workouts as sw
+from tri_planner.activity import Activity
 from tri_planner.app import create_app
 from tri_planner.plan import week_for
 from tri_planner.settings import OtherActivity
-from tri_planner.store import Activity
 
 TUESDAY = date(2027, 1, 5)
 MONDAY = "2027-01-04"

@@ -10,14 +10,12 @@ import math
 import statistics
 from dataclasses import dataclass
 from datetime import date
-from typing import TYPE_CHECKING
 
 from markupsafe import Markup, escape
 
-from .readiness import Readiness
-
-if TYPE_CHECKING:
-    from .health import Day, Metric, Usual
+from . import readiness
+from .health_metrics import Day, Metric, Usual, outside, value_text
+from .readiness import Readiness, SignalName
 
 # The overview's sparklines: 244 x 56, values between 6 and 50.
 SPARK_W, SPARK_H, SPARK_TOP, SPARK_BOTTOM, SPARK_EDGE = 244, 56, 6, 50, 4
@@ -230,9 +228,6 @@ def metric_chart(
 ) -> Markup:
     """Each day's value with the 7-day baseline and the athlete's range, the day's training load below, hard days
     dark, and days without data hatched."""
-    from . import readiness
-    from .health import outside, value_text
-
     n = len(days)
     f = frame
     step = (f.right - f.left) / max(n, 1)
@@ -347,8 +342,6 @@ def lanes_chart(
 ) -> Markup:
     """One column per day: readiness on top, then HRV, sleep, resting heart rate and body battery, each against
     the athlete's range, with the signals readiness found clearly off marked."""
-    from .readiness import SignalName
-
     f = frame
     n = len(days)
     step = (f.right - f.left) / max(n, 1)

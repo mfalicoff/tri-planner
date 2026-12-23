@@ -22,8 +22,8 @@ from enum import StrEnum
 
 from . import breaks, course
 from .course import bike_watts, flat_speed_mps
-from .plan import Intensity, Phase, Session, Sport, Week, _Builder
-from .settings import RunLimit, Settings
+from .sessions import Intensity, Phase, Session, Sport, Week, _Builder
+from .settings import CUSTOM, RunLimit, Settings
 
 # Reference paces for a race's typical duration, used to split a goal time into legs.
 # Minutes per km: swim 2:00 /100 m, bike 31 km/h, run 5:15 /km; a 70.3 comes to 5:30.
@@ -824,7 +824,6 @@ FULL = _triathlon(
 )
 
 TRIATHLONS = (SPRINT, OLYMPIC, HALF, FULL)
-CUSTOM = "custom"
 DEFAULT = HALF.key
 
 # Every distance the Race settings offer, in order.
@@ -1261,13 +1260,6 @@ def race_pace_effort(race: RaceType, settings: Settings, weeks: list[Week], toda
             flat = seconds / g.leg.km / leg_conditions(g.leg, settings).run_factor
             run = round(settings.run_threshold_s_per_km / flat, 3)
     return RaceEffort(swim_css_plus_s=swim, bike_ftp=bike, run_threshold=run)
-
-
-def race_pace(settings: Settings, day: date) -> RaceEffort:
-    """`race_pace_effort` for a session on `day`: the weeks left are counted from that day."""
-    from .plan import season
-
-    return race_pace_effort(race_type(settings), settings, season(settings), day)
 
 
 @dataclass(frozen=True)

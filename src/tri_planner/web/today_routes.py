@@ -14,6 +14,7 @@ from .. import (
     send_workouts,
 )
 from .. import today as today_page
+from ..activity import Activity, SessionLog
 from ..feel import picked, read_note
 from ..planner import (
     first_minute,
@@ -29,7 +30,6 @@ from ..service import (
     week_schedule,
 )
 from ..settings import STRENGTH_MINUTES, FieldError
-from ..store import Activity, SessionLog
 from . import break_view
 from .feel_form import read_feel, save_feel
 from .review_view import to_read
