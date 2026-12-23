@@ -504,8 +504,8 @@ class Schedule:
     # The trade-offs the athlete decides this week (Your call, `decisions.find`), JSON-ready: made by the re-plan
     # (`planner.plan`), which knows the athlete's earlier answers.
     decisions: list[dict] = field(default_factory=list)
-    # What was done or over when the week's races on the way last changed (`planner.Raced`), JSON-ready; None for a week
-    # they never reached.
+    # What was done or over when the week's races on the way or the activities that count as a sport last changed
+    # (`planner.Raced`), JSON-ready; None for a week without any.
     raced: dict | None = None
     # The request and the options this week was solved from (`solve`), for explaining it without making the options
     # again (`planner_details.Explainer.for_schedule`). Never stored.
@@ -643,7 +643,7 @@ class ScheduleRequest:
     gentle: dict[int, frozenset[str]] = field(default_factory=dict)
     # The lighter days around a B race on the way, and its own day (`tune_ups.light_days`).
     light: dict[int, tune_ups.LightDay] = field(default_factory=dict)
-    # What stood when the week's races last changed, for the week it makes (`Schedule.raced`).
+    # What stood when the week's races or activities last changed, for the week it makes (`Schedule.raced`).
     raced: dict | None = None
 
     def the_commute(self, settings: Settings) -> Commute | None:

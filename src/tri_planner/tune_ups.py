@@ -175,14 +175,18 @@ def raced_minutes(settings: Settings, monday: date) -> int:
 # The week's sessions
 
 
+# No session stood: the week was planned before it began.
+NONE_STOOD: dict[str, int] = {}
+
+
 def fit(
-    settings: Settings, week: Week, sessions: list[Session], stood: Collection[str] = (), first_open: int = 0
+    settings: Settings, week: Week, sessions: list[Session], stood: dict[str, int] = NONE_STOOD, first_open: int = 0
 ) -> tuple[list[Session], dict[str, dict[Sport, Session]]]:
     """The week's sessions with its races: each C race in the place of the sessions it stands for, and the week shaped
     to a B race's lighter days. With them, what each C race took the place of, by its id and sport.
 
-    ``stood``: the sessions done or over when the week's races last changed (`stand`), which stay as they were, and
-    ``first_open`` the first day still open then."""
+    ``stood``: the sessions done or over when the week's inputs last changed (`planner.Raced`), which stay as they were,
+    each with the minutes it had lost (`without_minutes`), and ``first_open`` the first day still open then."""
     took: dict[str, dict[Sport, Session]] = {}
     if not settings.tune_ups:
         return sessions, took
@@ -197,11 +201,16 @@ def fit(
     return sessions, took
 
 
-def stand(sessions: list[Session], stood: list[Session], as_changed: Collection[str] = ()) -> list[Session]:
-    """The week's sessions with those in ``stood`` (done, or over, when its races changed) as they were, each in the
-    place of the planned one it was: of its name, else its id, among those of its sport no harder nor longer than it.
-    One with no match is on top. A planned session whose id one of them has gets a new id. ``as_changed``: the
-    sessions a rule made easier, which stay in the place of their id."""
+def stand(
+    sessions: list[Session], stood: list[Session], as_changed: Collection[str] = (), apart: Collection[str] = ()
+) -> tuple[list[Session], dict[str, int]]:
+    """The week's sessions with those in ``stood`` (done, or over, when its races or other activities changed) as they
+    were, each in the place of the planned one it was: of its name, else its id, among those of its sport no harder nor
+    longer than it. One with no match is on top. A planned session whose id one of them has gets a new id.
+    ``as_changed``: the sessions a rule made easier, which stay in the place of their id. ``apart``: planned sessions
+    that none of them was.
+
+    With them, by id, the minutes an easy one had lost by then to a race or activity longer than what it replaced."""
 
     def weight(s: Session) -> int:
         return 2 if s.long else 1 if s.hard or s.test or s.key else 0
@@ -209,7 +218,7 @@ def stand(sessions: list[Session], stood: list[Session], as_changed: Collection[
     def ride(s: Session) -> Sport:
         return Sport.BIKE if s.sport is Sport.BRICK else s.sport
 
-    left, out = list(sessions), []
+    left, out = [s for s in sessions if s.id not in apart], []
     for was in stood:
         kept = was.id in as_changed or was.swapped_from or was.switched_from
         mine = [s for s in left if (s.id == was.id if kept else ride(s) is ride(was) and weight(s) <= weight(was))]
@@ -225,6 +234,12 @@ def stand(sessions: list[Session], stood: list[Session], as_changed: Collection[
         out.append((place, replace(was, trade_off=place.trade_off if place is not None else "")))
     ids = {s.id for s in [*sessions, *stood]}
     held = {s.id for s in stood}
+    lost = {
+        was.id: max(place.minutes - was.minutes, 0)
+        if place is not None and place.sport is was.sport and not (place.key or place.long)
+        else 0
+        for place, was in out
+    }
     at = {id(place): was for place, was in out if place is not None}
     week = []
     for s in sessions:
@@ -236,11 +251,11 @@ def stand(sessions: list[Session], stood: list[Session], as_changed: Collection[
             week.append(replace(s, id=new))
         else:
             week.append(s)
-    return week + [was for place, was in out if place is None]
+    return week + [was for place, was in out if place is None], lost
 
 
 def _through(
-    settings: Settings, race: TuneUpRace, sessions: list[Session], stood: Collection[str] = ()
+    settings: Settings, race: TuneUpRace, sessions: list[Session], stood: dict[str, int]
 ) -> tuple[list[Session], dict]:
     """A race trained through: each of its sports takes the place of that sport's long session when it is about as long
     (a ride and a run together, or a long ride alone, of the long brick), else of its hard session (a test, in a test
@@ -278,10 +293,18 @@ def _through(
     return left, took
 
 
-def without_minutes(sessions: list[Session], sport: Sport, over: int, stood: Collection[str] = ()) -> list[Session]:
+def without_minutes(
+    sessions: list[Session], sport: Sport, over: int, stood: dict[str, int] = NONE_STOOD
+) -> list[Session]:
     """The sessions with ``over`` minutes off the sport's easy ones, longest first; one cut below its shortest useful
-    length goes. Those in ``stood`` keep theirs."""
+    length goes. Those in ``stood`` keep theirs, and the minutes they had already lost count: they are used up here, so
+    that nothing comes off twice."""
     left = list(sessions)
+    for s in left:
+        if s.sport is sport and over > 0 and stood.get(s.id):
+            used = min(over, stood[s.id])
+            stood[s.id] -= used
+            over -= used
     easies = [s for s in left if s.sport is sport and not s.key and not s.long and s.id not in stood]
     for easy in sorted(easies, key=lambda s: -s.minutes):
         if over <= 0:
@@ -301,8 +324,8 @@ def _lighter(
     week: Week,
     light: dict[int, LightDay],
     sessions: list[Session],
-    stood: Collection[str] = (),
-    first_open: int = 0,
+    stood: dict[str, int],
+    first_open: int,
 ) -> list[Session]:
     """The week's sessions for a B race's lighter days. The days left take the long sessions a free weekend day holds
     (the ride first) and a hard session or test for every two other days (tests first; bike, run, then swim). The rest

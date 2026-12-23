@@ -627,7 +627,7 @@ class Store:
 
     def edits(self, week_start: date) -> WeekEdits:
         """The week's edits, with its events from the athlete's calendars (`WeekEdits.calendar`) and what stood when its
-        races last changed (`WeekEdits.raced`)."""
+        races or activities last changed (`WeekEdits.raced`)."""
         monday = week_start.isoformat()
         row = self.db.execute("select json from week_edits where week_start = ?", (monday,)).fetchone()
         edits = WeekEdits.model_validate_json(row[0]) if row else WeekEdits()
