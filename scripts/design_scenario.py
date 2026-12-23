@@ -1162,7 +1162,7 @@ EXAMPLE_WEEKS = {
 EXAMPLE_STARTS = {
     "example-link": "bike-1:5:M0700 run-4:5:M1000",
     "example-linked": "bike-1:5:M0700 run-4:5:M1000",
-    "example-away-week": "bike-1:6:M0700 bike-2:5:M0700 run-4:5:M0945",
+    "example-away-week": "bike-1:5:M0700 run-4:5:M1000",
 }
 
 
