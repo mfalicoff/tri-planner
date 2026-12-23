@@ -11,7 +11,7 @@ from rules import assert_hard_rules, assert_open_water_rules, assert_travel_rule
 from signin import sign_in
 from test_settings_rejected import page_form
 
-from tri_planner import adaptation, conditions, forecast_replan, load, notifications, open_water, weather
+from tri_planner import adaptation, conditions, forecast_replan, load, notices, notifications, open_water, weather
 from tri_planner import draft as drafts
 from tri_planner.activity import Activity
 from tri_planner.actuals import Result, Status
@@ -272,11 +272,11 @@ def test_the_notification_says_it_went_to_the_pool_and_offers_no_undo(tmp_path):
     store, week, first = stored(tmp_path, settings)
     (was,) = wet(first)
     today, now = evening_before(week, was.day)
-    before = notifications._weeks(store, today)[week.start]
+    before = notices._weeks(store, today)[week.start]
     storm_on(store, settings, week, was.day, now)
     forecast_replan.evening_replan(store, today, now)
-    after = notifications._weeks(store, today)[week.start]
-    changes = {sid: rest for sid, *rest in notifications._changes(before, after, "weather")}
+    after = notices._weeks(store, today)[week.start]
+    changes = {sid: rest for sid, *rest in notices._changes(before, after, "weather")}
     old, new, why, undo_offered = changes[was.session.id]
     title, text = notifications._said(old, new, today)
     assert title == "Open-water swim moved to the pool"

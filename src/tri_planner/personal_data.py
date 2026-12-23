@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 
 from . import auth as signin
-from . import health_import, load, macrofactor, readiness
+from . import health_import, hr_zones, macrofactor, readiness
 from .logs import quiet_logs
 from .service import after_settings_change
 from .store import LockedConnection, Store
@@ -88,7 +88,7 @@ TABLES: dict[str, Table] = {
 # Named values that come from synced data, cleared with it. Garmin's sync progress stays, so the next sync
 # carries on from today rather than loading the deleted weeks again.
 SYNCED_STATE = (
-    load.HR_ZONES_STATE,
+    hr_zones.HR_ZONES_STATE,
     readiness.THRESHOLDS_STATE,
     macrofactor.STATE_KEY,
     f"{health_import.SOURCE}.last_received",

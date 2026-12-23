@@ -9,8 +9,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import notifications, notify_ntfy
-from ..notifications import Prefs
+from .. import notices, notifications, notify_ntfy
+from ..notices import Prefs
 from ..secret_box import SecretBox, SecretError
 from ..settings import parse_clock
 from ..sync_status import when
@@ -53,9 +53,9 @@ KINDS = (
 def view(site: Site, saved: str | None = None, chosen: Prefs | None = None) -> dict:
     """What the page shows: never the saved topic or token. ``chosen`` is a refused form's."""
     store = site.store
-    on = notifications.is_on(store)
-    p = chosen or notifications.prefs(store) or Prefs(server=notify_ntfy.PUBLIC_SERVER)
-    topic, token = (store.saved_secret(n) for n in (notifications.TOPIC_NAME, notifications.TOKEN_NAME))
+    on = notices.is_on(store)
+    p = chosen or notices.prefs(store) or Prefs(server=notify_ntfy.PUBLIC_SERVER)
+    topic, token = (store.saved_secret(n) for n in (notices.TOPIC_NAME, notifications.TOKEN_NAME))
     last = notifications.last_send(store) if on else None
     at = when(last[0], site.now(), store.settings().zone()) if last else None
     return {
@@ -103,12 +103,12 @@ def install(
 ) -> None:
     """``page`` renders the connection's page with what it shows changed (a refused form)."""
     store = site.store
-    notifications.ensure_tables(store)
+    notices.ensure_tables(store)
 
     @app.post("/settings/notifications")
     async def save_notifications(request: Request):
         form = await request.form()
-        was_on = notifications.is_on(store)
+        was_on = notices.is_on(store)
         typed = _typed(form)
         topic, token = str(form.get("topic") or "").strip(), str(form.get("token") or "").strip()
         try:
@@ -130,7 +130,7 @@ def install(
 
     @app.post("/settings/notifications/test")
     async def test_notifications():
-        if not notifications.is_on(store):
+        if not notices.is_on(store):
             return RedirectResponse(PATH, status_code=303)
         error = await run_in_threadpool(notifications.send_test, store, lambda: box()[0], open_channel, site.now())
         return RedirectResponse(PATH if error else f"{PATH}?notify=test", status_code=303)

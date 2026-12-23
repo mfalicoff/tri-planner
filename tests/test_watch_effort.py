@@ -13,7 +13,7 @@ from signin import sign_in
 from test_feel import log_of
 from test_links import MONDAY, activity, key, placed, session, week
 
-from tri_planner import feel, links, load
+from tri_planner import feel, hr_zones, links, load
 from tri_planner.activity import PLANNED_EFFORT, Activity
 from tri_planner.actuals import Result, Status
 from tri_planner.app import create_app
@@ -244,7 +244,7 @@ def test_it_feeds_the_load_only_when_nothing_measured_does(store):
     run = activity("run", 1, 7, 60)
     store.save_activity(run, recorded(run, 80))
     assert day_load(store) == pytest.approx(81)  # taken as easy, it was 42
-    load.save_heart_rate_zones(store, {"default": load.HeartRateZones(threshold_hr=170, resting_hr=50)})
+    hr_zones.save_heart_rate_zones(store, {"default": hr_zones.HeartRateZones(threshold_hr=170, resting_hr=50)})
     store.save_activity(replace(run, avg_hr=150.0))
     measured = day_load(store)
     store.save_activity(replace(run, avg_hr=150.0), recorded(run, 20))

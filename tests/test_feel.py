@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from signin import sign_in
 from test_links import MONDAY, activity, key, placed, session, week
 
-from tri_planner import calendar_feed, feel, links, load, macrofactor
+from tri_planner import calendar_feed, feel, hr_zones, links, load, macrofactor
 from tri_planner.activity import PLANNED_EFFORT, Activity, SessionLog
 from tri_planner.actuals import Result, Status
 from tri_planner.app import create_app
@@ -160,7 +160,7 @@ def test_the_effort_never_changes_a_measured_load(store, sport, measured, method
     store.save_settings(
         store.settings().model_copy(update={"ftp_w": 250, "run_threshold_s_per_km": 280, "threshold_hr": 170})
     )
-    load.save_heart_rate_zones(store, {"default": load.HeartRateZones(resting_hr=50)})
+    hr_zones.save_heart_rate_zones(store, {"default": hr_zones.HeartRateZones(resting_hr=50)})
     a = replace(activity(sport, 1, 7, 40), **measured)
     store.save_activity(a)
     before = load.actual_by_day(store, store.settings(), TODAY, UTC)

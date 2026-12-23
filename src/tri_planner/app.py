@@ -13,15 +13,14 @@ from fastapi.templating import Jinja2Templates
 
 from . import (
     aerobic_page,
+    after_sync,
     calendar_feed,
     calendar_fetch,
     calendar_sync,
     forecast_replan,
     garmin,
     health,
-    health_import,
     load,
-    macrofactor,
     notifications,
     notify_ntfy,
     nutrition,
@@ -56,6 +55,7 @@ from .store import Store
 from .web import (
     activity_routes,
     break_routes,
+    import_routes,
     pace_routes,
     race_routes,
     season_routes,
@@ -128,7 +128,7 @@ def create_app(
     watch_connect = watch_connect or send_workouts.connector()
     if jobs is None:
         jobs = [
-            garmin.sync_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today, now_utc),
+            after_sync.garmin_job(store, secret_box, garmin_connect or garmin.GarminConnector(), today, now_utc),
             race_forecast.with_race_day(
                 weather.forecast_job(store, forecast_fetch, now_utc, then=session_weather.keep_after),
                 store,
@@ -166,8 +166,8 @@ def create_app(
         trusted_user_header = os.environ.get("TRI_PLANNER_TRUSTED_USER_HEADER")
     auth = signin.Auth(store, signin.session_key(db_path), trusted_user_header, *signin.sso_from_env())
     signin.install(app, auth, templates)
-    health_import.install(app, store, today)
-    macrofactor.install(app, store, today)
+    import_routes.install_health(app, store, today)
+    import_routes.install_macrofactor(app, store, today)
     nutrition.install(app, store, templates, today)
     health.install(app, store, templates, today)
     personal_data.install(app, store, templates, today)

@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from . import aerobic, intensity, load, session_weather, workouts
+from . import aerobic, hr_zones, intensity, load, session_weather, workouts
 from .activity import Activity, is_open_water, local_day
 from .intensity import SPORTS, EasySession, Split, TooHard, together
 from .macrofactor import without_duplicates
@@ -65,7 +65,7 @@ class _Measure:
         self.settings = settings
         self.open_water = False  # whether a swim in open water was left out
         self.readings = store.aerobic_readings(aerobic.VERSION)
-        zones, resting = load.heart_rate_zones(store), load.recent_resting_hr(store, today)
+        zones, resting = hr_zones.heart_rate_zones(store), load.recent_resting_hr(store, today)
         self.threshold = {s: load.thresholds_for(s, zones, resting, settings).threshold_hr for s in SPORTS}
 
     def reading(self, a: Activity) -> dict:

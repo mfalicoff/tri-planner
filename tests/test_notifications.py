@@ -14,11 +14,12 @@ from forecasts import HEAVY_SNOW, forecast_json
 from icsfile import event, ics
 from signin import sign_in
 
-from tri_planner import calendar_sync, forecast_replan, garmin, notifications, weather
+from tri_planner import calendar_sync, forecast_replan, garmin, notices, notifications, weather
 from tri_planner.app import create_app
 from tri_planner.calendars import CalendarSource
 from tri_planner.jobs import Job
-from tri_planner.notifications import Message, NotSent, Prefs, watching
+from tri_planner.notices import Prefs, watching
+from tri_planner.notifications import Message, NotSent
 from tri_planner.plan import week_for
 from tri_planner.planner import Away
 from tri_planner.readiness import Level, Readiness, Signal, SignalName
@@ -75,7 +76,7 @@ def solved(tmp_path_factory):
 def store(tmp_path, solved):
     (tmp_path / "db").write_bytes(solved)
     store = Store(tmp_path / "db")
-    notifications.ensure_tables(store)
+    notices.ensure_tables(store)
     return store
 
 
@@ -117,7 +118,7 @@ def test_nothing_is_noted_or_sent_while_off(store, phone):
     p = later(store)[0]
     change(store, p.session.id, start=time(3, 0))
     flush(store, phone)
-    assert notifications.notices(store) == [] and phone.got == [] and phone.opened == []
+    assert notices.notices(store) == [] and phone.got == [] and phone.opened == []
     # Turning on afterwards tells nothing old.
     turn_on(store)
     flush(store, phone)
@@ -174,7 +175,7 @@ def test_what_no_longer_matters_isnt_sent(store, phone, then):
         s.placements = [replace(q, start=start) if q.session.id == p.session.id else q for q in s.placements]
         store.save_schedule(s)
     flush(store, phone, now)
-    assert phone.got == [] and notifications.notices(store, "waiting") == []
+    assert phone.got == [] and notices.notices(store, "waiting") == []
 
 
 def test_changes_at_night_wait_for_the_morning_as_one_message(store, phone):
@@ -243,24 +244,24 @@ def test_low_readiness_waits_out_the_session_and_respects_undo(store, phone):
     red(store, today)
     with watching(store, today, early, "sync"):
         adapt_after_sync(store, today, early)
-    assert [n.kind for n in notifications.notices(store)] == ["moved", "readiness"]
+    assert [n.kind for n in notices.notices(store)] == ["moved", "readiness"]
     for c in store.edits(MONDAY).active():
         undo(store, week_for(store.settings(), MONDAY), c.key, today, early)
     flush(store, phone, early)
     assert all("became" not in m.text and "Readiness" not in m.text for m in phone.got)
     # A day without low readiness, or with its hard session over, tells nothing.
-    assert notifications._readiness(store, today, early + timedelta(hours=23)) is None
+    assert notices._readiness(store, today, early + timedelta(hours=23)) is None
 
 
 def test_only_the_kinds_picked(store, phone):
     turn_on(store, moved=False)
     change(store, later(store)[0].session.id, start=time(3, 0))
-    assert notifications.notices(store) == []
+    assert notices.notices(store) == []
     turn_on(store)
     change(store, later(store)[0].session.id, start=time(4, 0))
     turn_on(store, moved=False)  # picked off while it waited
     flush(store, phone)
-    assert phone.got == [] and notifications.notices(store, "waiting") == []
+    assert phone.got == [] and notices.notices(store, "waiting") == []
 
 
 def test_the_evening_re_plan_tells_what_the_forecast_moved(store, phone):
@@ -269,16 +270,16 @@ def test_the_evening_re_plan_tells_what_the_forecast_moved(store, phone):
     evening = datetime.combine(thursday, time(18, 10), tzinfo=UTC)
     bad = {MONDAY + timedelta(days=d): HEAVY_SNOW for d in (5, 6)}
     weather.refresh(store, lambda lat, lon: forecast_json(MONDAY, bad=bad), now=evening)
-    before = {p.session.id: notifications._place(MONDAY, p) for p in store.schedule(MONDAY).placements}
+    before = {p.session.id: notices._place(MONDAY, p) for p in store.schedule(MONDAY).placements}
     forecast_replan.replan_job(store, lambda: thursday, lambda: evening).run()
-    after = {p.session.id: notifications._place(MONDAY, p) for p in store.schedule(MONDAY).placements}
+    after = {p.session.id: notices._place(MONDAY, p) for p in store.schedule(MONDAY).placements}
     moved = {k for k in {*before, *after} if before.get(k) != after.get(k)}
     if not moved:
         pytest.skip("the solver put nothing outdoors at the weekend")
     flush(store, phone, evening)
     [m] = phone.got
     assert "now" in m.text and "Testville" not in m.text and "10.0" not in m.text
-    assert len(notifications.notices(store)) == 1
+    assert len(notices.notices(store)) == 1
 
 
 def test_a_calendar_change_never_names_the_event(store, phone):
@@ -305,10 +306,10 @@ def test_days_off_running_on_arent_news(store, phone, monkeypatch):
         s.placements = [q for q in s.placements if q.session.id != p.session.id]
         store.save_schedule(s)
 
-    monkeypatch.setattr(notifications, "extend_break", off)
+    monkeypatch.setattr(notices, "extend_break", off)
     with watching(store, TUESDAY, NOON, "sync"):
         pass
-    assert notifications.notices(store) == []
+    assert notices.notices(store) == []
 
 
 # Sources
@@ -349,7 +350,7 @@ def test_one_failure_a_failure_never_told_and_a_disconnected_source_say_nothing(
     night = datetime.combine(TUESDAY, time(23), tzinfo=UTC)
     runs(store, "garmin", False, night - timedelta(hours=1), 1)
     check(store, phone, night)
-    assert len(notifications.notices(store, "waiting")) == 1
+    assert len(notices.notices(store, "waiting")) == 1
     runs(store, "garmin", True, night + timedelta(hours=1), 1)
     check(store, phone, night + timedelta(hours=1))
     check(store, phone, night + timedelta(hours=10))
@@ -387,7 +388,7 @@ def test_a_failed_send_waits_longer_each_time_and_is_given_up(store, phone):
         if len(phone.fails) < left:
             tried.append(minute)
     assert tried == [0, 5, 35, 155]
-    assert notifications.notices(store, "waiting") == []
+    assert notices.notices(store, "waiting") == []
     assert notifications.last_send(store)[1] == "The server can't be reached."
     # The next one goes, and the page's error with it.
     phone.fails = []
@@ -414,18 +415,18 @@ def test_a_send_that_may_have_arrived_or_never_will_isnt_repeated(store, phone, 
 def test_the_app_stopping_mid_send_doesnt_send_again(store, phone):
     turn_on(store)
     change(store, later(store)[0].session.id, start=time(3, 0))
-    notifications._mark(store, notifications.notices(store), "sending")
+    notices._mark(store, notices.notices(store), "sending")
     flush(store, phone)
-    assert phone.got == [] and [n.state for n in notifications.notices(store)] == ["sent"]
+    assert phone.got == [] and [n.state for n in notices.notices(store)] == ["sent"]
 
 
 def test_a_failure_in_notifications_never_reaches_the_re_plan(store, phone, monkeypatch, caplog):
     turn_on(store)
-    monkeypatch.setattr(notifications, "_record", lambda *a: 1 / 0)
+    monkeypatch.setattr(notices, "_record", lambda *a: 1 / 0)
     p = later(store)[0]
     change(store, p.session.id, start=time(3, 0))
     assert next(q for q in store.schedule(MONDAY).placements if q.session.id == p.session.id).start == time(3, 0)
-    monkeypatch.setattr(notifications, "_weeks", lambda *a: 1 / 0)
+    monkeypatch.setattr(notices, "_weeks", lambda *a: 1 / 0)
     change(store, p.session.id, start=time(4, 0))
     # And a re-plan's own failure comes through as it was.
     with pytest.raises(RuntimeError, match="solver"), watching(store, TUESDAY, NOON, "sync"):
@@ -464,7 +465,7 @@ def test_turning_on_testing_and_off(client, phone):
     assert "Off" in page.text and "anyone who knows the topic can read" in page.text
     r = client.post("/settings/notifications", data=FORM)
     assert "Notifications are on." in r.text and "Messages have no link yet" in r.text
-    chosen = notifications.prefs(store)
+    chosen = notices.prefs(store)
     assert chosen.server == "https://ntfy.example" and chosen.quiet_from == time(21, 30)
     assert (chosen.moved, chosen.readiness, chosen.sync) == (True, False, True)
     r = client.post("/settings/notifications/test")
@@ -485,8 +486,8 @@ def test_turning_on_testing_and_off(client, phone):
     assert phone.opened[-1] == ("http://10.0.0.9", TOPIC, None)
     r = client.post("/settings/notifications/off")
     assert "Notifications are off." in r.text
-    assert store.saved_secret(notifications.TOPIC_NAME) is None and store.saved_secret(notifications.TOKEN_NAME) is None
-    assert store.state(notifications.PREFS_STATE) is None and notifications.notices(store) == []
+    assert store.saved_secret(notices.TOPIC_NAME) is None and store.saved_secret(notifications.TOKEN_NAME) is None
+    assert store.state(notices.PREFS_STATE) is None and notices.notices(store) == []
     sent = len(phone.opened)
     client.post("/settings/notifications/test")
     assert len(phone.opened) == sent
@@ -509,7 +510,7 @@ def test_a_refused_form_comes_back_as_typed_without_the_token(client, bad, said)
     text = html.unescape(r.text)
     assert r.status_code == 400 and said in text and TOKEN not in text
     assert r.headers["cache-control"] == "no-store"
-    assert not notifications.is_on(client.app.state.store)
+    assert not notices.is_on(client.app.state.store)
     if "topic" not in bad:
         assert f'value="{TOPIC}"' in text
     assert not re.search(r'name="readiness" checked', text)
@@ -527,7 +528,7 @@ def test_without_the_server_secret_it_cant_be_turned_on(client, monkeypatch):
     monkeypatch.delenv("TRI_PLANNER_SECRET_KEY")
     assert "Set TRI_PLANNER_SECRET_KEY" in client.get(PAGE).text
     r = client.post("/settings/notifications", data=FORM)
-    assert r.status_code == 400 and not notifications.is_on(client.app.state.store)
+    assert r.status_code == 400 and not notices.is_on(client.app.state.store)
 
 
 def test_the_athletes_own_edits_are_never_told(client, phone):
@@ -536,4 +537,4 @@ def test_the_athletes_own_edits_are_never_told(client, phone):
     r = client.post(f"/week/{MONDAY}/blocked/add", data={"weekday": "3", "start": "05:00", "end": "22:00"})
     assert r.status_code == 200
     client.post("/api/jobs/notifications/run")
-    assert phone.got == [] and notifications.notices(client.app.state.store) == []
+    assert phone.got == [] and notices.notices(client.app.state.store) == []

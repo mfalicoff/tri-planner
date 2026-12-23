@@ -34,7 +34,7 @@ from garmin_personal_api import (
     PersonalApiAuthenticator,
 )
 
-from . import load, readiness
+from . import hr_zones
 from .activity import Activity
 from .jobs import Job
 from .secret_box import SecretBox, SecretError, last4
@@ -78,6 +78,8 @@ class GarminApi(Protocol):
 
 
 Connect = Callable[[str], GarminApi]
+# The days a sync brought health data for, first to last, to score (`readiness.refresh`).
+Score = Callable[[Store, date, date], None]
 
 
 class GarminSyncError(Exception):
@@ -171,8 +173,11 @@ class SyncResult:
     new_activities: int = 0
 
 
-def sync(store: Store, box: SecretBox | None, connect: Connect, today: date, tz: tzinfo) -> SyncResult:
-    """Pull everything since the last sync (or the last 8 weeks). Does nothing without a key."""
+def sync(
+    store: Store, box: SecretBox | None, connect: Connect, today: date, tz: tzinfo, score: Score | None = None
+) -> SyncResult:
+    """Pull everything since the last sync (or the last 8 weeks). Does nothing without a key. ``score`` reads the days
+    whose health data came (`readiness.refresh`)."""
     key = load_key(store, box)
     if key is None:
         return SyncResult(connected=False)
@@ -187,7 +192,8 @@ def sync(store: Store, box: SecretBox | None, connect: Connect, today: date, tz:
             new = _sync_activities(store, client, start, today, tz)
             answer = _sync_health(store, client, start, today)
             filled = _fill_resting_hr(store, client, start, today, answer)
-            readiness.refresh(store, min(start, filled or start), today)
+            if score is not None:
+                score(store, min(start, filled or start), today)
             _sync_heart_rate_zones(store, client)
         finally:
             close = getattr(client, "close", None)
@@ -415,11 +421,11 @@ def _optional(call: Callable[..., Any], *args: Any) -> Any:
 def _sync_heart_rate_zones(store: Store, client: GarminApi) -> None:
     """Garmin's heart rate zones, for training load. Keeps the saved ones if Garmin doesn't send any."""
     try:
-        zones = load.parse_heart_rate_zones(client.get_heart_rate_zones())
+        zones = hr_zones.parse_heart_rate_zones(client.get_heart_rate_zones())
     except (HttpError, GarminPersonalApiError, requests.JSONDecodeError):
         return
     if zones:
-        load.save_heart_rate_zones(store, zones)
+        hr_zones.save_heart_rate_zones(store, zones)
 
 
 def _chunks(start: date, end: date) -> Iterator[tuple[date, date]]:
@@ -599,24 +605,19 @@ def sync_job(
     secret_box: Callable[[], SecretBox | None],
     connect: Connect,
     today: Callable[[], date],
-    now: Callable[[], datetime] | None = None,
+    *,
+    score: Score,
+    then: Callable[[], None],
 ) -> Job:
+    """The hourly sync; ``then`` runs after one that reached Garmin (`after_sync.py`)."""
+
     def run() -> None:
         if store.saved_secret(KEY_NAME) is None:
             return  # not connected: nothing to do, and no server secret needed
-        result = sync(store, secret_box(), connect, today(), store.settings().zone())
+        result = sync(store, secret_box(), connect, today(), store.settings().zone(), score)
         if result.connected:
             log.info("Garmin sync: %s new activities, %s to %s", result.new_activities, result.start, result.end)
-            from .load import READ_AFTER_SYNC, read_fits
-            from .notifications import watching
-            from .service import adapt_after_sync
-            from .session_weather import keep_after
-
-            keep_after(store, now() if now else None)
-            read_fits(store, store.unread_fits(READ_AFTER_SYNC))
-            # The rules that change the plan read what the sync brought (`adaptation.py`).
-            with watching(store, today(), now() if now else None, "sync"):
-                adapt_after_sync(store, today(), now() if now else None)
+            then()
 
     return Job(JOB, run, every=EVERY, active=lambda: store.saved_secret(KEY_NAME) is not None)
 

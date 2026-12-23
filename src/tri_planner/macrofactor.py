@@ -37,14 +37,11 @@ import io
 import json
 import re
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, tzinfo
-from urllib.parse import quote
 
-from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse
-from starlette.datastructures import UploadFile
+from fastapi import Request
 
 from .activity import Activity
 from .health_import import ALL_FIELDS, plausible
@@ -698,43 +695,3 @@ class UploadStatus:
 def status(store: Store, request: Request) -> UploadStatus:
     error = request.query_params.get("macrofactor_error")
     return UploadStatus(last_import(store), request.query_params.get("macrofactor") == "imported", error)
-
-
-async def _read_upload(upload: UploadFile) -> bytes:
-    chunks: list[bytes] = []
-    size = 0
-    while chunk := await upload.read(1024 * 1024):
-        size += len(chunk)
-        if size > MAX_UPLOAD_BYTES:
-            raise ImportRejected("The file is too large (over 50 MB).")
-        chunks.append(chunk)
-    return b"".join(chunks)
-
-
-def install(app: FastAPI, store: Store, today: Callable[[], date]) -> None:
-    """Create the tables and add the upload, ``POST /settings/macrofactor/import``."""
-    ensure_tables(store)
-
-    def back(query: str) -> RedirectResponse:
-        return RedirectResponse(f"/settings/connections/macrofactor?{query}", status_code=303)
-
-    @app.post(PATH)
-    async def upload(request: Request) -> RedirectResponse:
-        length = request.headers.get("content-length")
-        if length and length.isdigit() and int(length) > MAX_UPLOAD_BYTES + 64 * 1024:
-            return back("macrofactor_error=" + quote("The file is too large (over 50 MB)."))
-        from .service import adapt_after_sync, recent_leg_sets, replan_leg_sets
-
-        legs = recent_leg_sets(store, today())
-        form = await request.form()
-        file = form.get("file")
-        try:
-            if not isinstance(file, UploadFile):
-                raise ImportRejected("Choose a file to upload.")
-            export = read_file(await _read_upload(file))
-            save(store, export, store.settings().zone(), today=today())
-        except ImportRejected as e:
-            return back("macrofactor_error=" + quote(str(e)[:200]))
-        adapt_after_sync(store, today(), request.app.state.jobs.now())
-        replan_leg_sets(store, legs, today(), request.app.state.jobs.now())
-        return back("macrofactor=imported")

@@ -12,7 +12,7 @@ from signin import sign_in
 from test_garmin import FakeGarmin, box, store_with_key
 from test_garmin import activity as garmin_row
 
-from tri_planner import conditions, garmin, personal_data, session_weather, weather
+from tri_planner import after_sync, conditions, personal_data, session_weather, weather
 from tri_planner.activity import Activity
 from tri_planner.app import create_app
 from tri_planner.plan import week_for
@@ -125,7 +125,7 @@ def test_a_sync_keeps_it(tmp_path):
     store.save_settings(settings())
     fetch(store, at(TUESDAY, 6))
     fake = FakeGarmin([garmin_row(1, "running", TUESDAY), garmin_row(2, "treadmill_running", MONDAY)])
-    garmin.sync_job(store, box, lambda key: fake, lambda: TUESDAY, lambda: at(TUESDAY, 20)).run()
+    after_sync.garmin_job(store, box, lambda key: fake, lambda: TUESDAY, lambda: at(TUESDAY, 20)).run()
     assert len(store.activities()) == 2
     weather_of = {a.source_id: bool(kept(store, a)) for a in store.activities()}
     assert weather_of == {"1": True, "2": False}

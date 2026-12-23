@@ -13,8 +13,8 @@ from pathlib import Path
 
 from . import calendars
 from .activity import PLANNED_EFFORT, Activity, SessionLog, distinct, offset_minutes
+from .calendar_event import Occurrence as CalendarEvent
 from .calendars import CalendarSource, Hide, SourceStatus
-from .ics import Occurrence as CalendarEvent
 from .planner import Draft, Raced, WeekEdits
 from .scheduler import LEGACY_WINDOW_NAMES, DayBefore, FixedEvent, Placement, Schedule
 from .sessions import Intensity, Session, Sport

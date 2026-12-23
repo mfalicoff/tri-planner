@@ -19,7 +19,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from .ics import Occurrence
+from .calendar_event import Occurrence
 from .settings import DAY_NAMES, ActivityIntensity, ActivitySport, OtherActivity, format_clock
 
 DAY = 24 * 60

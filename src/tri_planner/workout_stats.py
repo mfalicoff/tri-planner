@@ -27,7 +27,7 @@ from urllib.parse import quote
 
 import fitdecode
 
-from . import load, macrofactor, route
+from . import hr_zones, load, macrofactor, route
 from .activity import Activity, is_open_water
 from .feel import feel_of
 from .jobs import Job
@@ -497,7 +497,7 @@ def stats(store: Store, activity: Activity, settings: Settings, whole: bool = Tr
     sets = _strength(store, activity, settings)
     title, zone_views = "Laps", []
     if r is not None:
-        garmin = load.heart_rate_zones(store)
+        garmin = hr_zones.heart_rate_zones(store)
         threshold_hr = load.thresholds_for(sport, garmin, None, settings).threshold_hr
         source = load.threshold_hr_source(sport, garmin, settings)
         # An open-water swim's pace isn't put in the pool's zones.
@@ -582,7 +582,7 @@ def _tiles(store: Store, a: Activity, r: Recording | None, fit, settings: Settin
             )
     if whole:
         resting = load.recent_resting_hr(store, a.local_start(settings.zone()).date())
-        th = load.thresholds_for(a.sport, load.heart_rate_zones(store), resting, settings)
+        th = load.thresholds_for(a.sport, hr_zones.heart_rate_zones(store), resting, settings)
         rated = feel_of(store, a, settings.zone()).effort
         stress = load.activity_stress(a, th, fit, load.activity_effort(a, settings), rated)
         tiles.append(Tile("Load", f"{round(stress.tss)}", "TSS", f"from {stress.method}"))

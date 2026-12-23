@@ -76,7 +76,7 @@ def evening_replan(store, today: date, now: datetime | None = None) -> list[date
 
 def replan_job(store, today: Callable[[], date], now: Callable[[], datetime] | None = None) -> Job:
     def run() -> None:
-        from .notifications import watching
+        from .notices import watching
 
         moment = now() if now else datetime.now(UTC)
         with watching(store, today(), moment, "weather"):

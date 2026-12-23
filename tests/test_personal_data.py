@@ -23,6 +23,7 @@ from tri_planner import (
     health_import,
     links,
     macrofactor,
+    notices,
     notifications,
     personal_data,
     send_workouts,
@@ -298,7 +299,7 @@ def test_the_export_says_which_secrets_are_set_and_never_holds_them(full):
             {"name": garmin.KEY_NAME, "set": True},
             {"name": send_workouts.KEY_NAME, "set": True},
             {"name": notifications.TOKEN_NAME, "set": True},
-            {"name": notifications.TOPIC_NAME, "set": True},
+            {"name": notices.TOPIC_NAME, "set": True},
         ],
     }
     assert not {"auth", "secrets", "import_tokens"} & set(data["tables"])

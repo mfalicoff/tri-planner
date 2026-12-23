@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
-from . import calendar_fetch, ics
+from . import calendar_event, calendar_fetch, ics
 from .calendar_fetch import CalendarError
 from .calendars import (
     MOST_CALENDARS,
@@ -29,7 +29,7 @@ from .calendars import (
     wall,
 )
 from .jobs import Job
-from .notifications import watching
+from .notices import watching
 from .plan import is_past, season, week_for
 from .planner import WeekEdits, day_before, fixed_events, open_from, week_windows
 from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, minute_of
@@ -125,7 +125,7 @@ def remove(store: Store, calendar: str) -> None:
             store.save_edits(week.start, edits)
 
 
-def _follow_hides(store: Store, source: CalendarSource, events: list[ics.Occurrence]) -> None:
+def _follow_hides(store: Store, source: CalendarSource, events: list[calendar_event.Occurrence]) -> None:
     """Keep hidden occurrences hidden when their whole series moved to another time: each occurrence is then known by
     a new original start, on the same date."""
     zone = store.settings().zone()
@@ -368,7 +368,7 @@ class CantHide(ValueError):
     """Why an event can't be hidden, in words."""
 
 
-def _find(store: Store, week: Week, key: str) -> tuple[CalendarSource, ics.Occurrence]:
+def _find(store: Store, week: Week, key: str) -> tuple[CalendarSource, calendar_event.Occurrence]:
     events = store.calendar_events(week.start - timedelta(days=2), week.start + timedelta(days=9))
     for source in store.calendars():
         for e in events.get(source.id, []):
@@ -377,7 +377,7 @@ def _find(store: Store, week: Week, key: str) -> tuple[CalendarSource, ics.Occur
     raise CantHide("That event isn't in your calendar any more.")
 
 
-def hide(store: Store, week: Week, key: str, series: bool, today: date, now: datetime) -> ics.Occurrence:
+def hide(store: Store, week: Week, key: str, series: bool, today: date, now: datetime) -> calendar_event.Occurrence:
     """Hide an event (with ``series``, every occurrence of a repeating one still to come), and re-plan the weeks it
     was in. Nothing changes in the calendar itself. The same event in another of the athlete's calendars goes too."""
     source, e = _find(store, week, key)
@@ -402,7 +402,7 @@ def hide(store: Store, week: Week, key: str, series: bool, today: date, now: dat
     return e
 
 
-def show(store: Store, week: Week, key: str, today: date, now: datetime) -> ics.Occurrence:
+def show(store: Store, week: Week, key: str, today: date, now: datetime) -> calendar_event.Occurrence:
     """Show a hidden event again (Show again, and Undo), its whole series when that is what was hidden, with its
     twins in the other calendars, and re-plan."""
     source, e = _find(store, week, key)

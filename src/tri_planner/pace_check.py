@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from enum import StrEnum
 from statistics import mean, median
 
-from . import breaks, health_import, intervals, load, nutrition, readiness, workout_stats
+from . import breaks, health_import, hr_zones, intervals, load, nutrition, readiness, workout_stats
 from .activity import Activity, is_multisport, is_open_water
 from .intervals import SetResult, Verdict
 from .matching import actuals_for
@@ -263,7 +263,7 @@ def gather(store: Store, settings: Settings, today: date) -> dict[Sport, list[Ev
             since[sport] = max(filter(None, (since[sport], day)))
         elif p.session.key and p.session.hard and day >= first and getattr(settings, FIELDS[sport]):
             done.append((day, p, result))
-    zones = load.heart_rate_zones(store)
+    zones = hr_zones.heart_rate_zones(store)
     out: dict[Sport, list[Evidence]] = {s: [] for s in FIELDS}
     for day, p, result in done:
         sport = p.session.sport

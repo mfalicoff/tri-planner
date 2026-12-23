@@ -45,6 +45,7 @@ from tri_planner import (
     garmin,
     health_import,
     macrofactor,
+    notices,
     notifications,
     nutrition,
     race_forecast,
@@ -2590,9 +2591,9 @@ def _ics(*events: tuple[str, date, str, str, str, bool]) -> bytes:
 
 def _notifications(store: Store, now: datetime, variant: str) -> None:
     """Notifications through a made-up server at home, or refused by one. Nothing is sent."""
-    notifications.ensure_tables(store)
+    notices.ensure_tables(store)
     failing = variant == "notify-failing"
-    chosen = notifications.Prefs(server="https://ntfy.example.com" if failing else "http://192.168.1.20:8080")
+    chosen = notices.Prefs(server="https://ntfy.example.com" if failing else "http://192.168.1.20:8080")
     token = "" if failing else "tk_madeupfordesigns0000h2vq"
     notifications.save(store, secret_box_from_env(), chosen, "madeupfordesigns00000000k7rt", token)
     at = now - timedelta(hours=13, minutes=28)

@@ -9,12 +9,12 @@ from fastapi.testclient import TestClient
 from fitfile import fit_file
 from signin import sign_in
 
-from tri_planner import load
+from tri_planner import hr_zones, load
 from tri_planner.activity import Activity
 from tri_planner.app import create_app
+from tri_planner.hr_zones import HeartRateZones, parse_heart_rate_zones
 from tri_planner.load import (
     FitSummary,
-    HeartRateZones,
     LoadDay,
     Thresholds,
     activity_effort,
@@ -23,7 +23,6 @@ from tri_planner.load import (
     heart_rate_tss,
     load_series,
     normalized_power,
-    parse_heart_rate_zones,
     placement_tss,
     power_tss,
     race_tss,
@@ -227,12 +226,12 @@ def test_garmin_zones_by_sport():
 
 def test_zones_round_trip_through_the_store(tmp_path):
     store = Store(tmp_path / "t.db")
-    assert load.heart_rate_zones(store) == {}
+    assert hr_zones.heart_rate_zones(store) == {}
     zones = {"default": HeartRateZones(threshold_hr=165, max_hr=188)}
-    load.save_heart_rate_zones(store, zones)
-    assert load.heart_rate_zones(store) == zones
-    store.set_state(load.HR_ZONES_STATE, "{broken")
-    assert load.heart_rate_zones(store) == {}
+    hr_zones.save_heart_rate_zones(store, zones)
+    assert hr_zones.heart_rate_zones(store) == zones
+    store.set_state(hr_zones.HR_ZONES_STATE, "{broken")
+    assert hr_zones.heart_rate_zones(store) == {}
 
 
 def test_recent_resting_hr_is_the_two_week_median(tmp_path):
@@ -284,7 +283,7 @@ def synthetic_store(tmp_path, today: date, with_activities: bool = True) -> tupl
                         race_date=today + timedelta(weeks=14))  # fmt: skip
     store.save_settings(settings)
     if with_activities:
-        load.save_heart_rate_zones(store, {"default": HeartRateZones(threshold_hr=170, resting_hr=50)})
+        hr_zones.save_heart_rate_zones(store, {"default": HeartRateZones(threshold_hr=170, resting_hr=50)})
         for i in range(1, 60):
             start = datetime.combine(today - timedelta(days=i), datetime.min.time(), UTC) + timedelta(hours=12)
             store.save_activity(activity("run", 50, source_id=str(i), start=start, avg_hr=140))
@@ -451,7 +450,7 @@ def test_old_run_summaries_are_read_again_for_grade(tmp_path):
 
 
 def test_thresholds_from_settings_come_first():
-    zones = {"default": load.HeartRateZones(threshold_hr=165, resting_hr=48)}
+    zones = {"default": hr_zones.HeartRateZones(threshold_hr=165, resting_hr=48)}
     settings = Settings(ftp_w=245, run_threshold_s_per_km=285, swim_css_s_per_100m=112, threshold_hr=172)
     th = load.thresholds_for("bike", zones, None, settings)
     assert (th.ftp_w, th.run_pace_s_per_km, th.swim_css_s_per_100m) == (245, 285, 112)

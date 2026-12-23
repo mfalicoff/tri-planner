@@ -19,6 +19,7 @@ from . import (
     forecast_replan,
     garmin,
     health_import,
+    hr_zones,
     intervals,
     links,
     load,
@@ -1070,7 +1071,7 @@ def _whole_pace(c: Card, settings: Settings) -> tuple[str, str, str, str] | None
 
 
 def _done_tss(store: Store, settings: Settings, c: Card, today: date) -> float:
-    zones = load.heart_rate_zones(store)
+    zones = hr_zones.heart_rate_zones(store)
     resting = load.recent_resting_hr(store, today)
     total = 0.0
     felt = _felt(store, settings, c)

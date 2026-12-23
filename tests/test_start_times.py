@@ -9,9 +9,9 @@ from forecasts import forecast_json
 from icsfile import event, ics
 from rules import assert_hard_rules
 
-from tri_planner import calendar_sync, forecast_replan, notifications, weather
+from tri_planner import calendar_sync, forecast_replan, notices, notifications, weather
 from tri_planner.calendars import CalendarSource, Meaning, NameRule
-from tri_planner.notifications import Prefs
+from tri_planner.notices import Prefs
 from tri_planner.plan import season, week_for
 from tri_planner.planner import Away, AwayThing, BlockedTime
 from tri_planner.scheduler import FixedEvent, FixedKind, Pin, ScheduleRequest, minute_of
@@ -227,16 +227,16 @@ def test_a_sync_the_evening_and_the_calendar_say_nothing_when_nothing_changed(tm
     one_worker(0)
     for start in (MONDAY, MONDAY + timedelta(days=7)):
         solve_week(store, week_for(store.settings(), start), MONDAY, now=morning)
-    notifications.ensure_tables(store)
+    notices.ensure_tables(store)
     notifications.save(store, BOX, Prefs(server="https://ntfy.example"), "madeuptopicfortests00", "")
     first = exact(store.schedule(MONDAY))
     for seed in range(1, 5):
         one_worker(seed)
-        with notifications.watching(store, MONDAY, morning, "sync"):
+        with notices.watching(store, MONDAY, morning, "sync"):
             solve_week(store, week, MONDAY, now=morning)
-        with notifications.watching(store, MONDAY, morning, "calendar"):
+        with notices.watching(store, MONDAY, morning, "calendar"):
             calendar_sync.replan(store, MONDAY, morning)
         adapt_after_sync(store, MONDAY, morning)
         assert exact(store.schedule(MONDAY)) == first
     forecast_replan.replan_job(store, lambda: tuesday, lambda: evening).run()
-    assert notifications.notices(store) == [] and exact(store.schedule(MONDAY)) == first
+    assert notices.notices(store) == [] and exact(store.schedule(MONDAY)) == first

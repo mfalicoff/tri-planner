@@ -11,7 +11,7 @@ from garmin_personal_api import GarminPersonalApiError, HttpError
 from test_garmin import KEY, TODAY, FakeGarmin, activity, box, store_with_key
 from test_notifications import MONDAY, Phone, flush, turn_on
 
-from tri_planner import garmin, load, notifications, readiness, service
+from tri_planner import after_sync, garmin, hr_zones, load, notices, readiness, service
 from tri_planner.adaptation import Rule
 from tri_planner.personal_data import delete_synced
 from tri_planner.readiness import Level, SignalName
@@ -64,7 +64,7 @@ def daily(value):
 
 
 def sync(store: Store, fake: FakeGarmin, today: date = TODAY):
-    return garmin.sync(store, box(), lambda key: fake, today, UTC)
+    return garmin.sync(store, box(), lambda key: fake, today, UTC, readiness.refresh)
 
 
 def resting(store: Store) -> dict[date, int]:
@@ -225,7 +225,7 @@ def test_an_interrupted_fill_keeps_what_it_found_and_goes_on_next_time(tmp_path,
     result = sync(store, fake)
     assert result.connected and store.state(garmin.SYNCED_THROUGH) == TODAY.isoformat()
     assert sorted(resting(store)) == [TODAY - timedelta(days=i) for i in range(4, -1, -1)]
-    assert load.heart_rate_zones(store), "what comes after it in the sync still ran"
+    assert hr_zones.heart_rate_zones(store), "what comes after it in the sync still ran"
     left[0] = 1000
     fake.calls.clear()
     for _ in range(4):
@@ -302,7 +302,7 @@ def solved(tmp_path) -> Store:
     store.save_settings(Settings())
     store.mark_set_up()
     service.ensure_solved(store, LAST_WEEK, through=MONDAY)
-    notifications.ensure_tables(store)
+    notices.ensure_tables(store)
     garmin.save_key(store, box(), KEY)
     return store
 
@@ -328,13 +328,13 @@ def test_past_low_readiness_changes_nothing_and_todays_follows_the_rules(tmp_pat
     fake.get_daily_hrv_summaries = lambda a, b: {
         "hrvSummaries": [{"calendarDate": d.isoformat(), "lastNightAvg": hrv(d)} for d in fake._days(a, b)]
     }
-    garmin.sync_job(store, box, lambda key: fake, lambda: today, lambda: now).run()
+    after_sync.garmin_job(store, box, lambda key: fake, lambda: today, lambda: now).run()
 
     levels = {d: r.level for d, r in readiness.stored(store, today - timedelta(days=56), today).items()}
     assert {d for d, level in levels.items() if level is Level.RED} == low
     assert store.schedule(LAST_WEEK) == past and store.edits(LAST_WEEK) == edits, "a past week stays as it was"
     changes = [c for c in store.edits(MONDAY).changes if c.rule is Rule.READINESS]
-    told = [n for n in notifications.notices(store) if n.kind == "readiness"]
+    told = [n for n in notices.notices(store) if n.kind == "readiness"]
     phone = Phone()
     flush(store, phone, now)
     if low_today:

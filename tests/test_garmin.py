@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from garmin_personal_api import HttpError
 from signin import sign_in
 
-from tri_planner import garmin
+from tri_planner import garmin, hr_zones
 from tri_planner.app import create_app
 from tri_planner.secret_box import SecretBox, SecretError, secret_box_from_env
 from tri_planner.store import Store
@@ -526,20 +526,19 @@ def test_an_expired_key_says_so(tmp_path):
 
 
 def test_sync_saves_heart_rate_zones_for_training_load(tmp_path):
-    from tri_planner import load
 
     store = store_with_key(tmp_path)
     garmin.sync(store, box(), lambda key: FakeGarmin(), TODAY, UTC)
-    zones = load.heart_rate_zones(store)
+    zones = hr_zones.heart_rate_zones(store)
     assert zones["default"].threshold() == 165
-    assert zones["bike"] == load.HeartRateZones(threshold_hr=158, resting_hr=50)
+    assert zones["bike"] == hr_zones.HeartRateZones(threshold_hr=158, resting_hr=50)
 
     class NoZones(FakeGarmin):
         def get_heart_rate_zones(self):
             raise HttpError(status_code=404, method="GET", url="https://garmin.invalid/z", response_text="")
 
     garmin.sync(store, box(), lambda key: NoZones(), TODAY, UTC)  # a failure keeps the saved zones
-    assert load.heart_rate_zones(store) == zones
+    assert hr_zones.heart_rate_zones(store) == zones
 
 
 def test_disconnect_forgets_the_key_and_stops_the_sync_but_keeps_what_was_synced(tmp_path, caplog):
