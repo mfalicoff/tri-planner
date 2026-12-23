@@ -78,7 +78,10 @@ def test_a_hot_session_says_so_with_its_hottest_hour():
     assert day.bad and day.text == "106° heat" and day.phone == "Heat"
 
 
-def test_outdoor_sessions_go_to_the_cool_hours_or_indoors():
+def test_outdoor_sessions_go_to_the_cool_hours_or_indoors(one_worker):
+    # Of the equally good first weeks, one with its outdoor sessions in the heat early in the week. In some others an
+    # easy run is on Friday, and heat 4 days ahead counts half: less than moving it and what makes room for it.
+    one_worker(1)
     settings = located()
     week = week_for(settings, MAY)
     first = plan_week(settings, week)
