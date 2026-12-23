@@ -19,7 +19,8 @@ from conftest import MONDAY, PHONE_WIDTH
 from fitfile import fit_file
 from pages import pressable, too_wide
 
-from tri_planner import aerobic, settings_view
+from tri_planner import aerobic, patterns_page, settings_view
+from tri_planner.patterns import Factor, KeySession
 from tri_planner.settings import DistanceUnit
 from tri_planner.store import Activity
 
@@ -171,6 +172,41 @@ def test_is_your_easy_training_working_fits_the_screen(target, own_page, fresh, 
         assert section.get_by_text("your plan doesn’t change").is_visible()
         if width == WIDTHS[0] or not target.phone:
             capture(page, "/health aerobic")
+        if problem := too_wide(page, width):
+            wide[f"/health at {width} px"] = problem
+    assert not wide, wide
+
+
+def test_patterns_in_key_sessions_fit_the_screen(target, own_page, fresh, capture, monkeypatch):
+    """The Health page's section with a pattern, no clear difference, and one with too little yet."""
+    page, start = own_page, date.fromisoformat(MONDAY) - timedelta(days=300)
+    found = patterns_page.Gathered(
+        [
+            KeySession(
+                start + timedelta(days=2 * n),
+                "run",
+                n % 8 == 0 if n % 4 == 0 else n % 7 != 0,
+                {Factor.SLEEP: n % 4 == 0, Factor.CARBS: n % 3 == 0, Factor.HRV: n % 30 == 0},
+            )
+            for n in range(120)
+        ],
+        eased=3,
+        hot=2,
+        old_targets=4,
+        reading=True,
+    )
+    monkeypatch.setattr(patterns_page, "gather", lambda *args: found)
+    wide = {}
+    for width in WIDTHS if target.phone else (page.viewport_size["width"],):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(fresh.base + "/health")
+        section = page.locator("#patterns")
+        assert section.get_by_text("After short or poor nights you reached your targets in").is_visible()
+        assert section.get_by_text("HRV: too little yet").is_visible()
+        section.get_by_text("How it’s measured").click()
+        assert section.get_by_text("your plan doesn’t change").is_visible()
+        if width == WIDTHS[0] or not target.phone:
+            capture(page, "/health patterns")
         if problem := too_wide(page, width):
             wide[f"/health at {width} px"] = problem
     assert not wide, wide

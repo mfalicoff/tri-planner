@@ -2,7 +2,7 @@
 
 What the plan, the scheduler's rules and the nutrition targets rest on, and how strong that backing is. The overall shape follows well-supported research. The exact numbers inside it (penalty weights, session caps, readiness thresholds) are judgment calls, so they are settings, not constants. Change a rule here and in the code together.
 
-Sources were checked against PubMed or the publisher on 2026-12-06; sources 52–62 on 2026-12-07; sources 69–71 on 2026-12-08; sources 74–75 (Europe PMC) on 2026-12-08; sources 79–82 (PubMed) on 2026-12-09; sources 83–88 and the figures cited from 63 and 83 (Europe PMC, with the full text of 63 and 83) on 2026-12-09; sources 89–93 (PubMed) on 2026-12-09; sources 97–99 (Crossref) on 2026-12-14.
+Sources were checked against PubMed or the publisher on 2026-12-06; sources 52–62 on 2026-12-07; sources 69–71 on 2026-12-08; sources 74–75 (Europe PMC) on 2026-12-08; sources 79–82 (PubMed) on 2026-12-09; sources 83–88 and the figures cited from 63 and 83 (Europe PMC, with the full text of 63 and 83) on 2026-12-09; sources 89–93 (PubMed) on 2026-12-09; sources 97–99 (Crossref) on 2026-12-14; source 132 (full text, Europe PMC) on 2026-12-22.
 
 ## Plan and scheduler
 
@@ -323,6 +323,37 @@ A goal time (optional) sets the race-pace targets and moves the sport split; the
 | Moving the split toward the leg furthest behind | The same rule as weaker sports: more time where the gap is. | Weak: judgment |
 | Never adding hours to chase a goal | The hours range is the athlete's; more volume is the athlete's choice, not the app's. | Design rule |
 
+## Patterns in key sessions
+
+The Health page's "Patterns in your key sessions" (`src/tri_planner/patterns.py`, `patterns_page.py`) compares how the last 12 months' hard key sessions went after low days and after the others, for one athlete. It informs only: neither the plan nor readiness reads it.
+
+| Rule | How it is worked out | Evidence |
+| --- | --- | --- |
+| Four comparisons, chosen in advance | The night's sleep, HRV, readiness, and the day before's carbohydrate. The app never looks for the pair or the cut-off that shows the most | Good for the principle: every extra comparison is another chance of a false pattern |
+| What a low day is | The limits the app already has: a night much shorter than usual, very short or poorly scored; HRV under the athlete's own range; a yellow or red day (all as in [Readiness](#readiness)); carbohydrate under the bottom of that day's target ([Nutrition](#nutrition)). A day without data is on neither side | As there |
+| A session that reached its targets | At least three quarters of the main set's intervals on target or harder ([Intervals against their targets](#intervals-against-their-targets)). Harder than asked counts here, though the session's own page calls it off target: the question is whether the athlete could do the work, not how well they paced it. An interval cut short or not done doesn't count as reached | Judgment |
+| Which sessions | Key swims, rides and runs planned hard. Not tests (no target), bricks, or the easy long sessions (their target is a ceiling). The first one of a day only: a second shares the night and comes on tired legs | Judgment |
+| Its own targets | Each session is held to the thresholds on record for its day, not today's: a faster threshold would turn last year's good sessions into misses. One from before the first threshold on record is left out, and the page says how many | Follows from the plan |
+| Its own night | The night that ended on the morning of the session, on the clock where the athlete was. A session begun before 4:00 belongs to the evening before, so to the night before that. A night not synced stays unknown; no other night stands in for it | Judgment for the 4:00 |
+| Left out, and said | Hard sessions the plan made easy for low readiness, and sessions in an hour that felt as hot as the heat limit. Days off ill or injured and the return after them are left out too | Heat lowers performance [85, 86]. That a hot night can spoil sleep too, and so make a pattern on its own, is judgment |
+| Sessions without a result | Missed, logged by hand, in open water, or with laps that don't follow the workout. They are on neither side's count, but if one side lacks a result over 25 percentage points more often than the other, the page says it can't compare fairly: what is missing may be the bad ones | Judgment |
+| At least 8 sessions on each side | Under that nothing is said but how many there are | Judgment |
+| When a pattern is said | A difference of at least 20 percentage points, that chance alone would make at most 1 time in 100. The chance is Fisher's exact test, two-sided, worked out within each sport and block of eight weeks and added up (the exact Cochran-Mantel-Haenszel test). So a harder sport, a season's phase, a threshold that is off or a bad month counts for neither side | The test is standard; 1 in 100, 20 points and eight weeks are judgment. The usual 1 in 20 is too loose for four comparisons looked at again and again: each new look needs a stricter limit [132] |
+| When "no clear difference" is said | From 20 sessions on each side. Between 8 and 20 the page says nothing is clear yet | Judgment: with fewer, a large effect would often be missed |
+
+**How often it is wrong.** Simulated athletes with no pattern at all, 3,000 for each case, with about 110 key sessions in a year, 20 of them after short nights:
+
+| Athletes with no pattern | Told of one at the year's end | Told of one at some point in the year |
+| --- | --- | --- |
+| Nights and results unrelated | 1.5% | 6% |
+| Good and bad weeks for each, unrelated | 1.6% | 7% |
+| Short nights and poor results both rise in the same months | 1.5% | 6% |
+| Half the poor sessions after a short night are skipped | 3.4% | 7% |
+
+With a limit of 1 in 20, about 25% would be told of a pattern at some point. The price is that real effects are missed: when short nights cost 50 points of the sessions that reach their targets, it is found by the year's end 83% of the time; when they cost 30 points, 29%. So silence, or "no clear difference", doesn't show there is none. `tests/test_patterns.py` runs a smaller version.
+
+**What it can't tell.** A pattern in one athlete's days is not a cause: a busy week can shorten the night and spoil the session. Readiness is itself scored from sleep and HRV, so patterns in both may be one. On red days the plan eases hard sessions, so the readiness comparison is mostly of yellow days. A day not fully logged reads as low in carbohydrate. A session taken out of the week ahead of time (Skip this week) leaves no day to count it on, which can hide a pattern or, as in the last row above, make one the other way. That lost sleep lowers performance on average, with wide variation, is well supported [95, 100]; whether it does for this athlete is what the page asks.
+
 ## Readiness
 
 Garmin's Training Readiness isn't in its Personal API, so the app scores readiness itself (`src/tri_planner/readiness.py`) from the daily data the Garmin sync stores. Each signal is compared with the athlete's own baseline over the 28 nights before the day, and is either normal or clearly off. Two signals clearly off make the day red, one makes it yellow, none green. Missing data never counts as off; a signal without at least 14 nights of history isn't judged; a day with nothing to judge has no readiness. Every threshold below is a setting (`Settings.readiness`).
@@ -546,3 +577,4 @@ The athlete says they are ill or injured, from which day and, for an injury, whi
 129. Swim Wales. Open water swimming responsibly. https://swimwales.org/open-water-swimming/open-water-swimming-safely
 130. Open-Meteo. Weather forecast API. https://open-meteo.com/en/docs
 131. Open-Meteo. Marine weather API. https://open-meteo.com/en/docs/marine-weather-api
+132. Ludbrook J (2003). Interim analyses of data as they accumulate in laboratory experimentation. BMC Med Res Methodol 3:15. https://doi.org/10.1186/1471-2288-3-15

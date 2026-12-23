@@ -431,6 +431,8 @@ STATES = [
     State("health", "no-garmin", "no-sources", "/health"),
     State("health", "aerobic", "aerobic", "/health"),
     State("health", "aerobic-few", "aerobic-few", "/health"),
+    State("health", "patterns", "patterns", "/health"),
+    State("health", "patterns-few", "patterns-few", "/health"),
     State("settings", "default", "base", "/settings/hours"),
     State("settings", "race", "course", "/settings/race"),
     State("settings", "confirm-delete", "base", "/settings/data/delete"),

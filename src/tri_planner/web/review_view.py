@@ -135,8 +135,7 @@ def _bad_nights(store: Store, settings: Settings, ready: dict[date, readiness.Re
             scores.setdefault(h.day, h.sleep_score)
     out = []
     for day, r in sorted(ready.items()):
-        warned = readiness.sleep_warnings(r, scores.get(day), settings.readiness)
-        if any(w.last_night for w in warned) or any(s.name is readiness.SignalName.SLEEP and s.off for s in r.signals):
+        if readiness.bad_night(r, scores.get(day), settings.readiness):
             out.append(day)
     return out
 
