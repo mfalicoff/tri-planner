@@ -348,3 +348,16 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .cal-rule > label, .act-fields > .cal-name { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); max-width: 420px; font-weight: 600; }
 .cal-help > summary { display: flex; align-items: center; min-height: var(--tap); cursor: pointer; font-size: var(--text-sm); font-weight: 600; color: var(--accent-ink); }
 .cal-help ul { display: grid; gap: var(--s2); margin: 0 0 var(--s2); padding-left: var(--s4); }
+
+/* Notifications (docs/design/screens/notifications.html): what to be told about, the quiet hours and where to. */
+.notify-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); margin: var(--s2) 0; }
+.notify-form fieldset { display: grid; gap: var(--s1); min-width: 0; margin: 0; padding: 0; border: 0; }
+.notify-form legend { padding: 0; font-weight: 600; font-size: var(--text-sm); }
+.notify-kind { display: flex; align-items: flex-start; gap: var(--s3); min-height: var(--tap); padding: var(--s2) 0; font-size: var(--text-sm); cursor: pointer; }
+.notify-kind input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }
+.notify-kind > span { min-width: 0; }
+.notify-kind .hint, .notify-off .hint { color: var(--muted); font-size: var(--text-sm); }
+.notify-kind .hint { display: block; margin-top: 2px; }
+.notify-times { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); padding-left: calc(20px + var(--s3)); font-size: var(--text-sm); }
+.notify-times label { display: inline-flex; align-items: center; gap: var(--s2); }
+.notify-times .input { width: auto; min-width: 0; }

@@ -18,7 +18,8 @@ import os
 import socket
 import ssl
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic
 from urllib.parse import urljoin, urlsplit
@@ -186,26 +187,24 @@ def _refused(status: int) -> str:
     return f"The calendar's server answered with an error ({status})."
 
 
-def _get(to: Target, networks, until, most, resolve, connect, context) -> tuple[int, bytes, str | None]:
-    try:
-        addresses = resolve(to.host, to.port)
-    except (OSError, UnicodeError):
-        raise CalendarError("The calendar's server wasn't found.") from None
-    if not addresses or not all(reachable(a, networks) for a in addresses):
-        raise CalendarError(
-            "The link points into a private network, which the app doesn't read. The server's owner can allow it "
-            "(see the self-hosting guide)."
-        )
-    left = until - monotonic()
-    if left <= 0:
-        raise CalendarError("The calendar's server took too long to answer.")
+def too_long(e: Exception, until: float, late: threading.Event) -> bool:
+    """Whether a connection from `opened` failed for running out of time. The socket's own timeout ends at the same
+    moment as the timer there, and either can come first."""
+    return late.is_set() or isinstance(e, TimeoutError) or monotonic() >= until
+
+
+@contextmanager
+def opened(
+    to: Target,
+    addresses: list[str],
+    until: float,
+    late: threading.Event,
+    connect: Connect = _connect,
+    context: ssl.SSLContext | None = None,
+) -> Iterator[http.client.HTTPConnection]:
+    """A connection to the first of the ``addresses`` (already checked) that answers, closed at ``until`` (monotonic)
+    whatever the server does, the TLS handshake included; ``late`` says it was. `notify_ntfy.py` sends through it."""
     sock = timer = None
-    late = threading.Event()
-
-    def too_long(e: Exception) -> bool:
-        # The socket's own timeout ends at the same moment as the timer below, and either can come first.
-        return late.is_set() or isinstance(e, TimeoutError) or monotonic() >= until
-
     try:
         for i, address in enumerate(addresses):
             try:
@@ -238,38 +237,55 @@ def _get(to: Target, networks, until, most, resolve, connect, context) -> tuple[
         sock.settimeout(max(0.1, until - monotonic()))
         if isinstance(sock, ssl.SSLSocket):
             sock.do_handshake()
-        http_ = _Checked(to, sock, max(0.1, until - monotonic()))
-        http_.putrequest("GET", to.path, skip_host=True, skip_accept_encoding=True)
-        http_.putheader("Host", to.authority)
-        http_.putheader("User-Agent", "calendar-reader")
-        http_.putheader("Accept", "text/calendar, */*;q=0.5")
-        http_.putheader("Accept-Encoding", "identity")
-        http_.putheader("Connection", "close")
-        http_.endheaders()
-        with http_.getresponse() as response:
-            if response.status != 200:
-                return response.status, b"", response.getheader("Location")
-            if (response.getheader("Content-Encoding") or "identity").lower() != "identity":
-                raise CalendarError("The calendar's server answered in a form the app can't read.")
-            body = response.read(most + 1)
-            length = response.getheader("Content-Length")
-            if late.is_set():
-                raise CalendarError("The calendar's server took too long to answer.")
-            if len(body) > most:
-                raise CalendarError("The calendar is too large to read.")
-            if length and length.isdigit() and len(body) < int(length):
-                raise CalendarError("The calendar's server stopped before the end of the calendar.")
-            return 200, body, None
-    except CalendarError:
-        raise
-    except ssl.SSLError as e:
-        words = "took too long to answer" if too_long(e) else "doesn't have a certificate the app trusts"
-        raise CalendarError(f"The calendar's server {words}.") from None
-    except (OSError, http.client.HTTPException, ValueError) as e:
-        words = "took too long to answer" if too_long(e) else "didn't answer"
-        raise CalendarError(f"The calendar's server {words}.") from None
+        yield _Checked(to, sock, max(0.1, until - monotonic()))
     finally:
         if timer is not None:
             timer.cancel()
         if sock is not None:
             sock.close()
+
+
+def _get(to: Target, networks, until, most, resolve, connect, context) -> tuple[int, bytes, str | None]:
+    try:
+        addresses = resolve(to.host, to.port)
+    except (OSError, UnicodeError):
+        raise CalendarError("The calendar's server wasn't found.") from None
+    if not addresses or not all(reachable(a, networks) for a in addresses):
+        raise CalendarError(
+            "The link points into a private network, which the app doesn't read. The server's owner can allow it "
+            "(see the self-hosting guide)."
+        )
+    if until - monotonic() <= 0:
+        raise CalendarError("The calendar's server took too long to answer.")
+    late = threading.Event()
+    try:
+        with opened(to, addresses, until, late, connect, context) as http_:
+            http_.putrequest("GET", to.path, skip_host=True, skip_accept_encoding=True)
+            http_.putheader("Host", to.authority)
+            http_.putheader("User-Agent", "calendar-reader")
+            http_.putheader("Accept", "text/calendar, */*;q=0.5")
+            http_.putheader("Accept-Encoding", "identity")
+            http_.putheader("Connection", "close")
+            http_.endheaders()
+            with http_.getresponse() as response:
+                if response.status != 200:
+                    return response.status, b"", response.getheader("Location")
+                if (response.getheader("Content-Encoding") or "identity").lower() != "identity":
+                    raise CalendarError("The calendar's server answered in a form the app can't read.")
+                body = response.read(most + 1)
+                length = response.getheader("Content-Length")
+                if late.is_set():
+                    raise CalendarError("The calendar's server took too long to answer.")
+                if len(body) > most:
+                    raise CalendarError("The calendar is too large to read.")
+                if length and length.isdigit() and len(body) < int(length):
+                    raise CalendarError("The calendar's server stopped before the end of the calendar.")
+                return 200, body, None
+    except CalendarError:
+        raise
+    except ssl.SSLError as e:
+        words = "took too long to answer" if too_long(e, until, late) else "doesn't have a certificate the app trusts"
+        raise CalendarError(f"The calendar's server {words}.") from None
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        words = "took too long to answer" if too_long(e, until, late) else "didn't answer"
+        raise CalendarError(f"The calendar's server {words}.") from None

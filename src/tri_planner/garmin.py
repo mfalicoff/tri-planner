@@ -515,13 +515,15 @@ def sync_job(
         if result.connected:
             log.info("Garmin sync: %s new activities, %s to %s", result.new_activities, result.start, result.end)
             from .load import READ_AFTER_SYNC, read_fits
+            from .notifications import watching
             from .service import adapt_after_sync
             from .session_weather import keep_after
 
             keep_after(store, now() if now else None)
             read_fits(store, store.unread_fits(READ_AFTER_SYNC))
             # The rules that change the plan read what the sync brought (`adaptation.py`).
-            adapt_after_sync(store, today(), now() if now else None)
+            with watching(store, today(), now() if now else None, "sync"):
+                adapt_after_sync(store, today(), now() if now else None)
 
     return Job(JOB, run, every=EVERY, active=lambda: store.saved_secret(KEY_NAME) is not None)
 

@@ -496,9 +496,12 @@ def install(app: FastAPI, store: Store, today: Callable[[], date]) -> None:
         parsed = parse(payload, day)
         save_days(store, parsed.days, parsed.fields)
         delete_after(store, SOURCE, day)
+        from .notifications import watching
         from .service import adapt_after_sync
 
-        adapt_after_sync(store, day, request.app.state.jobs.now())
+        now = request.app.state.jobs.now()
+        with watching(store, day, now, "sync"):
+            adapt_after_sync(store, day, now)
         return JSONResponse({"days": len(parsed.days), "skipped": parsed.skipped})
 
 
