@@ -173,9 +173,7 @@ class SyncResult:
     new_activities: int = 0
 
 
-def sync(
-    store: Store, box: SecretBox | None, connect: Connect, today: date, tz: tzinfo, score: Score | None = None
-) -> SyncResult:
+def sync(store: Store, box: SecretBox | None, connect: Connect, today: date, tz: tzinfo, score: Score) -> SyncResult:
     """Pull everything since the last sync (or the last 8 weeks). Does nothing without a key. ``score`` reads the days
     whose health data came (`readiness.refresh`)."""
     key = load_key(store, box)
@@ -192,8 +190,7 @@ def sync(
             new = _sync_activities(store, client, start, today, tz)
             answer = _sync_health(store, client, start, today)
             filled = _fill_resting_hr(store, client, start, today, answer)
-            if score is not None:
-                score(store, min(start, filled or start), today)
+            score(store, min(start, filled or start), today)
             _sync_heart_rate_zones(store, client)
         finally:
             close = getattr(client, "close", None)
