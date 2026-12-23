@@ -102,7 +102,7 @@ class SyntheticGarmin(FakeGarmin):
     def get_daily_summaries(self, start_date, end_date):
         days = super().get_daily_summaries(start_date, end_date)
         for d in days["data"]:
-            d["restingHeartRate"] = 47
+            d["heartRate"]["restingValue"] = 47
         return days
 
 

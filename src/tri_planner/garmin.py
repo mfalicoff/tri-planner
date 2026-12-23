@@ -8,6 +8,9 @@ everything since the last sync, or the last 8 weeks on the first one. Every acti
 
 Garmin publishes no rate limits, so the sync stays modest: activities are paged 50 at a time and daily data is asked
 for two weeks at a time. Field names follow Garmin Connect's JSON; a field that is missing is stored as unknown.
+
+Resting heart rate comes with the daily summaries. A day they have none for is read from its daily heart rate, one
+call a day, and the days synced before without one are filled in once (`_fill_resting_hr`).
 """
 
 from __future__ import annotations
@@ -43,12 +46,15 @@ JOB = "garmin"
 KEY_NAME = "garmin_api_key"
 SYNCED_THROUGH = "garmin_synced_through"
 REMIND_AFTER = "garmin_key_reminder_after"
+RESTING_HR = "garmin_resting_hr"  # what `_fill_resting_hr` has already asked for
 
 HISTORY_DAYS = 56  # the first sync goes back 8 weeks, so load has a starting point
 OVERLAP_DAYS = 2  # later syncs look back a little, for activities uploaded late
 PAGE_SIZE = 50
 MAX_PAGES = 40
 CHUNK_DAYS = 14
+RESTING_HR_CALLS = 20  # days whose daily heart rate one sync asks for at most; the next one goes on
+RESTING_HR_RANGE = (20, 150)  # bpm; anything else (Garmin's 0 for "none") isn't a resting heart rate
 WARN_DAYS = 14  # Settings and the banner warn this long before the key expires
 EVERY = timedelta(hours=1)
 
@@ -66,6 +72,7 @@ class GarminApi(Protocol):
     def get_daily_steps(self, start_date: date, end_date: date) -> Any: ...
     def get_daily_vo2_max(self, start_date: date, end_date: date, *, sport: Any = None) -> Any: ...
     def get_daily_spo2(self, calendar_date: date) -> Any: ...
+    def get_daily_heart_rate(self, calendar_date: date) -> Any: ...
     def get_heart_rate_zones(self) -> Any: ...
 
 
@@ -177,8 +184,9 @@ def sync(store: Store, box: SecretBox | None, connect: Connect, today: date, tz:
         client = connect(key)
         try:
             new = _sync_activities(store, client, start, today, tz)
-            _sync_health(store, client, start, today)
-            readiness.refresh(store, start, today)
+            answer = _sync_health(store, client, start, today)
+            filled = _fill_resting_hr(store, client, start, today, answer)
+            readiness.refresh(store, min(start, filled or start), today)
             _sync_heart_rate_zones(store, client)
         finally:
             close = getattr(client, "close", None)
@@ -258,7 +266,27 @@ def fit_from_download(content: bytes) -> bytes:
     return content
 
 
-def _sync_health(store: Store, client: GarminApi, start: date, end: date) -> None:
+class _RestingHr:
+    """What Garmin's answers said about resting heart rate in one sync: the days that had one, and the names of the
+    fields in those that didn't."""
+
+    def __init__(self) -> None:
+        self.days: set[date] = set()
+        self.unknown: set[str] = set()
+
+    def read(self, day: date, row: dict) -> int | None:
+        value = _resting_hr(row)
+        if value is not None:
+            self.days.add(day)
+        else:
+            nested = row.get("heartRate")
+            self.unknown |= {str(k) for k in row}
+            self.unknown |= {f"heartRate.{k}" for k in nested} if isinstance(nested, dict) else set()
+        return value
+
+
+def _sync_health(store: Store, client: GarminApi, start: date, end: date) -> _RestingHr:
+    resting = _RestingHr()
     for a, b in _chunks(start, end):
         for row in _rows(client.get_daily_hrv_summaries(a, b), "hrvSummaries"):
             if (day := _day(row)) is not None:
@@ -278,13 +306,13 @@ def _sync_health(store: Store, client: GarminApi, start: date, end: date) -> Non
                         sleep_awake_seconds=_int(row, "awakeSleepSeconds", "awakeDurationInSeconds"),
                     )
                 )
-        for row in _rows(client.get_daily_summaries(a, b), "data", "dailySummaries"):
+        for row in _rows(client.get_daily_summaries(a, b), *SUMMARIES):
             if (day := _day(row)) is not None:
                 store.save_health(
                     HealthDay(
                         SOURCE,
                         day,
-                        resting_hr=_int(row, "restingHeartRate", "restingHeartRateInBeatsPerMinute"),
+                        resting_hr=resting.read(day, row),
                         body_battery_high=_int(row, "bodyBatteryHighestValue"),
                         body_battery_low=_int(row, "bodyBatteryLowestValue"),
                         stress_avg=_stress(row),
@@ -297,6 +325,51 @@ def _sync_health(store: Store, client: GarminApi, start: date, end: date) -> Non
                 high, low = _body_battery_range(row)
                 store.save_health(HealthDay(SOURCE, day, body_battery_high=high, body_battery_low=low))
         _sync_more(store, client, a, b)
+    return resting
+
+
+def _fill_resting_hr(store: Store, client: GarminApi, start: date, end: date, answer: _RestingHr) -> date | None:
+    """Resting heart rate for the days the daily summaries just read (``answer``, from ``start``) left empty, and for
+    the days of the last 8 weeks synced without one. Returns the earliest day filled in.
+
+    The days before ``start`` get their summaries read again, once. Any day still empty is asked for its daily heart
+    rate, the latest first and at most ``RESTING_HR_CALLS`` a sync: once if it is older than ``OVERLAP_DAYS``, every
+    sync until then, as its value can still come or change. Only days with something stored count, so deleted data
+    stays deleted. A failure ends it quietly: what was found is kept, and the next sync goes on from there.
+    """
+    first = end - timedelta(days=HISTORY_DAYS)
+    done = json.loads(store.state(RESTING_HR) or "{}")
+    asked = {d for text in done.get("asked", []) if (d := date.fromisoformat(text)) >= first}
+    empty = {h.day for h in store.health(SOURCE) if first <= h.day <= end and h.resting_hr is None}
+    found: dict[date, int] = {}
+    try:
+        if not done.get("summaries"):
+            for a, b in _chunks(first, start - timedelta(days=1)):
+                if not any(a <= d <= b for d in empty):
+                    continue
+                for row in _rows(_optional(client.get_daily_summaries, a, b), *SUMMARIES):
+                    if (day := _day(row)) in empty and (value := answer.read(day, row)) is not None:
+                        found[day] = value
+            done["summaries"] = True
+        recent = {end - timedelta(days=i) for i in range(OVERLAP_DAYS + 1)}
+        ask = (recent | (empty - asked)) - answer.days
+        for day in sorted(ask, reverse=True)[:RESTING_HR_CALLS]:
+            row = _optional(client.get_daily_heart_rate, day)
+            asked.add(day)
+            if isinstance(row, dict) and _day(row) in (None, day) and (value := answer.read(day, row)) is not None:
+                found[day] = value
+    except (GarminPersonalApiError, requests.RequestException) as e:
+        log.info("Filling in resting heart rate stopped (%s). The next sync goes on.", type(e).__name__)
+    for day, value in found.items():
+        store.save_health(HealthDay(SOURCE, day, resting_hr=value))
+    if answer.unknown and not answer.days and done.get("told") != end.isoformat():
+        # Once a day, and only names: Garmin's values never go in the log.
+        names = ", ".join(sorted(answer.unknown))[:1000]
+        log.warning("Garmin's answers had no resting heart rate the app can read. Fields in them: %s", names)
+        done["told"] = end.isoformat()
+    done["asked"] = sorted(d.isoformat() for d in asked)
+    store.set_state(RESTING_HR, json.dumps(done))
+    return min(found, default=None)
 
 
 def _sync_more(store: Store, client: GarminApi, start: date, end: date) -> None:
@@ -334,7 +407,7 @@ def _optional(call: Callable[..., Any], *args: Any) -> Any:
         if e.status_code in (400, 404):
             return None
         raise
-    except GarminPersonalApiError:
+    except (GarminPersonalApiError, requests.JSONDecodeError):
         return None
 
 
@@ -342,7 +415,7 @@ def _sync_heart_rate_zones(store: Store, client: GarminApi) -> None:
     """Garmin's heart rate zones, for training load. Keeps the saved ones if Garmin doesn't send any."""
     try:
         zones = load.parse_heart_rate_zones(client.get_heart_rate_zones())
-    except (HttpError, GarminPersonalApiError):
+    except (HttpError, GarminPersonalApiError, requests.JSONDecodeError):
         return
     if zones:
         load.save_heart_rate_zones(store, zones)
@@ -357,6 +430,8 @@ def _chunks(start: date, end: date) -> Iterator[tuple[date, date]]:
 
 
 # Reading Garmin's JSON
+
+SUMMARIES = ("data", "dailySummaries")  # where the daily summaries are in their answer
 
 SPORTS = (
     ("swim", ("swim",)),
@@ -463,6 +538,23 @@ def _num(row: dict, *names: str) -> float | None:
 def _int(row: dict, *names: str) -> int | None:
     value = _num(row, *names)
     return round(value) if value is not None else None
+
+
+def _resting_hr(row: dict) -> int | None:
+    """The day's resting heart rate. Garmin's Personal API schema has it under ``heartRate`` as ``restingValue`` in the
+    daily summaries (v2), and as ``restingHeartRate`` in the daily heart rate, as in Garmin Connect's older summaries;
+    the last name is the one in Garmin's Health API."""
+    nested = row.get("heartRate")
+    low, high = RESTING_HR_RANGE
+    for part, name in (
+        (nested if isinstance(nested, dict) else {}, "restingValue"),
+        (row, "restingHeartRate"),
+        (row, "restingHeartRateInBeatsPerMinute"),
+    ):
+        value = _num(part, name)
+        if value is not None and low <= value <= high:
+            return round(value)
+    return None
 
 
 def _values(row: dict) -> dict:

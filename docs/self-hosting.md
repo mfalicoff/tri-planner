@@ -242,6 +242,13 @@ From then on only the key's last 4 characters show. The first sync goes back 8 w
 and sports says), unless you set your own figure there. Connected after the plan's first week, the finished weeks
 stay as they were and the weeks still to plan start from that history. After that the app syncs every hour. **Settings → Connections → Sync status** lists each background job's last and next run, with **Run now**.
 
+**Resting heart rate** comes with Garmin's daily summaries. For a day they have none, the app asks for that day's heart
+rate instead, and leaves the day empty if that has none either. An instance that synced before without getting any
+fills in the last 8 weeks once, at most 20 single days an hour, and works readiness and training load out again;
+past weeks stay as planned. If the log says "Garmin's answers had no resting heart rate the app can read" (at most
+once a day), either the watch doesn't record it or Garmin renamed the field: the line lists the names of the fields
+Garmin sent, never their values, so it can go in a bug report.
+
 **When the key expires.** Two weeks before, a banner on every page says when, with **Remind me in 3 days**, and
 the Garmin row shows **Key expires soon**. Create a new key in Garmin Connect and paste it over the old one;
 syncing works as usual until the day it expires. After that, or if the key is revoked, or not yet registered and

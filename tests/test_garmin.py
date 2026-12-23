@@ -114,7 +114,10 @@ class FakeGarmin:
     def get_daily_summaries(self, start_date, end_date):
         self.calls.append(("summaries", start_date, end_date))
         return {
-            "data": [{"calendarDate": d.isoformat(), "restingHeartRate": 48} for d in self._days(start_date, end_date)]
+            "data": [
+                {"calendarDate": d.isoformat(), "heartRate": {"minValue": 44, "maxValue": 150, "restingValue": 48}}
+                for d in self._days(start_date, end_date)
+            ]
         }
 
     def _absent(self, metric: str) -> None:
@@ -151,6 +154,10 @@ class FakeGarmin:
         self.calls.append(("spo2", calendar_date))
         self._absent("spo2")
         return {"calendarDate": calendar_date.isoformat(), "averageSpO2": 96.0}
+
+    def get_daily_heart_rate(self, calendar_date):
+        self.calls.append(("heart_rate", calendar_date))
+        return {"calendarDate": calendar_date.isoformat(), "minHeartRate": 44, "restingHeartRate": 48}
 
     def get_heart_rate_zones(self):
         self._check()
