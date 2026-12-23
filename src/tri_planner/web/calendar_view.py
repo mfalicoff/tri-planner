@@ -10,7 +10,7 @@ from ..core.settings import OtherActivity, Settings
 from ..core.wording import format_clock
 from ..planning.calendars import Item, SourceStatus
 from ..planning.planner import WeekEdits, held_calendar
-from ..planning.scheduler import FixedEvent, FixedKind, Schedule, minute_of
+from ..planning.week_types import FixedEvent, FixedKind, Schedule, minute_of
 from ..storage.sync_status import when
 
 DAY = 24 * 60

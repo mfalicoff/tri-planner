@@ -59,7 +59,7 @@ class Session:
     # Peak's race rehearsal brick: done on fresh legs, so the day before holds no hard session and no long one
     # (`solver.solve`).
     rehearsal: bool = False
-    # Race week's openers and shakeout: for the day before the race (`scheduler.RACE_WEEK_COST`).
+    # Race week's openers and shakeout: for the day before the race (`options.RACE_WEEK_COST`).
     eve: bool = False
     # A version for a day away from home (`planner.away_swap`): what it was instead, "gym, 60 min". A strength swap
     # is body weight and needs no gym.
@@ -209,8 +209,8 @@ STRENGTH_PREFIX = "Strength: "
 
 
 # The muscle groups strength works, for the rule that strength on two days running works different muscles
-# (`scheduler`, docs/training-science.md): pressing (chest, shoulders, triceps), pulling (back, biceps) and the legs.
-# Core goes with every session and doesn't count. A part not named here works everything.
+# (`week_rules.across_days`, docs/training-science.md): pressing (chest, shoulders, triceps), pulling (back, biceps)
+# and the legs. Core goes with every session and doesn't count. A part not named here works everything.
 PUSH, PULL, LEGS = "push", "pull", "legs"
 ALL_MUSCLES = frozenset({PUSH, PULL, LEGS})
 PART_MUSCLES = {

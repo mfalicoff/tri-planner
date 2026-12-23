@@ -10,7 +10,7 @@ import pytest
 
 from tri_planner.core.settings import Window
 from tri_planner.planning.actuals import Unplanned
-from tri_planner.planning.scheduler import Schedule
+from tri_planner.planning.week_types import Schedule
 from tri_planner.web.week_view import week_grid
 
 ROOT = Path(__file__).resolve().parents[2]

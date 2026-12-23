@@ -16,9 +16,11 @@ from test_settings_rejected import changed, page_form
 from tri_planner.core.settings import Facility, FacilityHours, Settings, Window
 from tri_planner.planning import places
 from tri_planner.planning.plan import season
-from tri_planner.planning.scheduler import ScheduleRequest, explain, indoor_place, minute_of, placement_place
 from tri_planner.planning.sessions import Intensity, Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.trade_offs import explain
+from tri_planner.planning.venues import indoor_place, placement_place
+from tri_planner.planning.week_types import ScheduleRequest, minute_of
 from tri_planner.replanning.service import week_schedule
 from tri_planner.sending import calendar_feed
 from tri_planner.web import setup

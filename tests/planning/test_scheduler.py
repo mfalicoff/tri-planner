@@ -4,6 +4,7 @@ from datetime import date, time
 from rules import assert_hard_rules
 
 from tri_planner.core.settings import FacilityHours, Routine, Window, parse_clock, parse_ranges
+from tri_planner.planning.options import _options
 from tri_planner.planning.plan import season, sessions_for
 from tri_planner.planning.planner import (
     BlockedTime,
@@ -15,9 +16,9 @@ from tri_planner.planning.planner import (
     usual_occurrences,
     week_windows,
 )
-from tri_planner.planning.scheduler import DayBefore, FixedKind, Pin, ScheduleRequest, _options, minute_of
 from tri_planner.planning.sessions import Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_types import DayBefore, FixedKind, Pin, ScheduleRequest, minute_of
 
 
 def w(name: str, start: str, end: str) -> Window:

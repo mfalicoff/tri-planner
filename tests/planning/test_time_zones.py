@@ -13,7 +13,8 @@ from tri_planner.core.settings import ActivityIntensity, ActivityTime, OtherActi
 from tri_planner.planning.activity import Activity, activity_time, local_day
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import Away, AwayThing, ChangeKind, WeekEdits, day_before, plan_week, zone_now
-from tri_planner.planning.scheduler import NIGHT_REST, FixedEvent, FixedKind, minute_of, times_of
+from tri_planner.planning.trade_offs import times_of
+from tri_planner.planning.week_types import NIGHT_REST, FixedEvent, FixedKind, minute_of
 from tri_planner.replanning.service import adapt, athlete_zone, ensure_solved
 from tri_planner.sources import garmin
 from tri_planner.storage.store import Store

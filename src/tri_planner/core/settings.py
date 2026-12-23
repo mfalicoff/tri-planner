@@ -488,8 +488,8 @@ class Commute(BaseModel):
 
     A leg always takes the usual time door to door (``run_minutes``, ``bike_minutes``): the plan never stretches
     one. An easy session is covered by the legs as far as they go, and the rest goes in a window that day, at
-    least ``min_remainder`` minutes (`scheduler._commute_options`). Legs alone carry a session only when they come
-    close to its length (`scheduler.commute_slack`); minutes over come off another easy session of the sport.
+    least ``min_remainder`` minutes (`options._commute_options`). Legs alone carry a session only when they come
+    close to its length (`options.commute_slack`); minutes over come off another easy session of the sport.
     """
 
     route: str = Field(default="Home to work", min_length=1, max_length=60)
@@ -713,7 +713,7 @@ _OLD_SPLITS = {
 
 
 class Penalties(BaseModel):
-    """Soft-rule weights. A dropped session costs more than any of them (`scheduler.drop_cost`)."""
+    """Soft-rule weights. A dropped session costs more than any of them (`options.drop_cost`)."""
 
     key_after_game: int = 4
     hard_back_to_back: int = 5
@@ -729,7 +729,7 @@ class Penalties(BaseModel):
     long_run_indoor: int = 2
     moved: int = 1
     # Taken off for each session on a commute: it frees a window and saves the athlete the time of a session
-    # (`scheduler._commute_options`). Above a move and a week grown by legs over a session, so a commute day takes
+    # (`options._commute_options`). Above a move and a week grown by legs over a session, so a commute day takes
     # an easy run or ride whenever one fits (MAZ-468).
     commute_bonus: int = 3
     # A threshold test the day after leg strength, a long session or a hard or leg-loading activity, or after such
@@ -749,7 +749,7 @@ class Penalties(BaseModel):
     outdoors_after_dark: int = 2
     # Fast running (`workouts.fast_running`: tempo or hills, intervals, race pace, tests, strides, a race-pace
     # brick's run) outdoors in the dark: pacing, footing and being seen. Above every other soft rule, so it goes in
-    # daylight or indoors whenever a slot is free, but always one below the run's own priority (`scheduler.dark_cost`):
+    # daylight or indoors whenever a slot is free, but always one below the run's own priority (`options.dark_cost`):
     # as a last resort it goes out in the dark, said under Trade-offs, rather than being dropped.
     fast_run_after_dark: int = 30
     # A long session starting at noon or later: long sessions go in the morning when a window there is free.
@@ -871,7 +871,7 @@ class WeatherThresholds(BaseModel):
     snow_cm_per_hour: float = 2.0
     wind_chill_c: float = -25.0
     # Heat: the forecast's "feels like" temperature from this (docs/training-science.md, Heat). An outdoor session in
-    # those hours goes to cooler ones or indoors; a threshold test weighs it double (`scheduler.TEST_WEATHER`).
+    # those hours goes to cooler ones or indoors; a threshold test weighs it double (`options.TEST_WEATHER`).
     heat_feels_c: float = 32.0
     rain_penalty: int = 3
     storm_penalty: int = 5
@@ -1318,7 +1318,7 @@ class Settings(BaseModel):
     home_hours: FacilityHours = Field(default_factory=FacilityHours)
     # The time to get from home to each place, one way, in minutes; a place not named is next door (0). Two sessions
     # in a window at different places leave the trip between them (via home) plus the changeover, and a session at a
-    # place leaves the trip there after its window opens and home before it closes (`scheduler.travel_minutes`).
+    # place leaves the trip there after its window opens and home before it closes (`venues.session_place`).
     travel_minutes: dict[Facility, int] = Field(default_factory=dict)
     # Places in one building (a pool and a gym at one sports centre): going between them takes only the changeover.
     same_building: list[tuple[Facility, Facility]] = Field(default_factory=list)

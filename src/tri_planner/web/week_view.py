@@ -7,19 +7,14 @@ from datetime import time, timedelta
 from ..core.settings import DAY_FULL, Settings, window_at
 from ..core.wording import format_clock
 from ..planning import places
+from ..planning.dropped import blocking_event
 from ..planning.planner import (
     WeekEdits,
     occurrences_for,
 )
-from ..planning.scheduler import (
-    FixedEvent,
-    FixedKind,
-    Placement,
-    blocking_event,
-    minute_of,
-    race_eve_events,
-)
 from ..planning.sessions import Intensity, Sport, Week
+from ..planning.week_rules import race_eve_events
+from ..planning.week_types import FixedEvent, FixedKind, Placement, minute_of
 from ..training import nutrition
 from . import calendar_view, week_phone
 from . import today as today_page

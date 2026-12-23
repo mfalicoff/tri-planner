@@ -16,9 +16,10 @@ from tri_planner.planning.actuals import Result, Status, WeekActuals
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import Keep, day_before, plan_week
 from tri_planner.planning.planner_details import Explainer
-from tri_planner.planning.scheduler import DayBefore, Pin, Placement, Schedule, ScheduleRequest, not_fresh
 from tri_planner.planning.sessions import Intensity, Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_rules import not_fresh
+from tri_planner.planning.week_types import DayBefore, Pin, Placement, Schedule, ScheduleRequest
 from tri_planner.sources import macrofactor as mf
 from tri_planner.storage.store import Store
 from tri_planner.training.load import actual_by_day

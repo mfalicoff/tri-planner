@@ -30,8 +30,8 @@ from ..planning.activity import Activity, is_multisport, is_open_water
 from ..planning.plan import race_pace, season
 from ..planning.planner import carried_test, week_sessions
 from ..planning.races import RaceEffort, race_type
-from ..planning.scheduler import Placement
 from ..planning.sessions import Sport, Week, monday_of
+from ..planning.week_types import Placement
 from ..planning.workouts import Step, for_session, zones_of
 from ..sources import health_import, hr_zones
 from ..storage.store import Store

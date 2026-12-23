@@ -18,7 +18,7 @@ days hold, and the draft pins both. A drop where the session already is changes 
 week.
 
 **Times**: `times` has each quarter hour a session or activity can start at in a window, and why not at the others;
-one chosen is an exact pin (`DraftMove.at_time`, `scheduler.Pin.exact`).
+one chosen is an exact pin (`DraftMove.at_time`, `week_types.Pin.exact`).
 
 **Refusals**: a test before leg strength or a long session that stays where it is that day, while dragging and in a
 swap's other half (`order_refusal`); a window with no room for the trips between places (`_trip_refusal`).
@@ -47,6 +47,7 @@ from ..core.settings import DAY_FULL, DAY_NAMES, FACILITY_LABELS, Facility, Sett
 from ..core.wording import format_clock
 from ..planning import tune_ups
 from ..planning.decisions import skip_words
+from ..planning.options import GRID, LATE, _grid_starts, dark_cost, day_light, ways
 from ..planning.plan import week_for
 from ..planning.planner import (
     AppliedDraft,
@@ -66,36 +67,11 @@ from ..planning.planner import (
 from ..planning.planner import (
     opens_at as opens_at,  # the draft targets and the solve share it
 )
-from ..planning.scheduler import (
-    GRID,
-    LATE,
-    FixedEvent,
-    FixedKind,
-    Placement,
-    Schedule,
-    _grid_starts,
-    _uses,
-    across_days,
-    break_refusal,
-    clock,
-    closed,
-    dark_cost,
-    dark_words,
-    day_conflict,
-    day_light,
-    hard_effort,
-    home_hours_words,
-    minute_of,
-    placement_place,
-    race_closes,
-    session_place,
-    session_ranges,
-    test_first,
-    the,
-    travel_between,
-    ways,
-)
 from ..planning.sessions import Session, Sport, Week
+from ..planning.trade_offs import dark_words
+from ..planning.venues import closed, home_hours_words, placement_place, session_place, session_ranges, travel_between
+from ..planning.week_rules import across_days, break_refusal, day_conflict, hard_effort, race_closes, test_first, the
+from ..planning.week_types import FixedEvent, FixedKind, Placement, Schedule, _uses, clock, minute_of
 from ..storage.store import Store, _schedule_to_json, placement_from_dict, placement_to_dict
 from ..training.matching import actuals_for
 from .service import after_week_edit, places_of, plan, solve_week
@@ -275,7 +251,7 @@ def _in_window(item: Item, w: Window) -> bool:
 
 
 def _after(earliest: int, ranges: list[TimeRange], minutes: int) -> list[int]:
-    """The starts the re-plan uses from ``earliest`` in the ranges (`scheduler._grid_starts`): the quarter hours, and
+    """The starts the re-plan uses from ``earliest`` in the ranges (`options._grid_starts`): the quarter hours, and
     ``earliest`` itself (the end of what is before, with its changeover) when the quarter hour after it leaves no
     room."""
     out: list[int] = []
@@ -450,7 +426,7 @@ def _where_words(settings: Settings, s: Session, ranges: list[TimeRange]) -> str
 def order_refusal(session: Session, day: int, start: int, placements: list[Placement], stay: set[str]) -> str | None:
     """The hard rule on the order of a day ``session`` breaks starting at minute ``start`` on ``day``, next to the
     sessions there that stay where they are (``stay``: done, kept or placed by the athlete): a test goes before leg
-    strength or a long session the same day (`scheduler.test_first`). The re-plan reorders the others itself. None
+    strength or a long session the same day (`week_rules.test_first`). The re-plan reorders the others itself. None
     when it holds."""
     for p in placements:
         if p.day != day or p.session.id == session.id or p.session.id not in stay or not p.minutes:
@@ -487,7 +463,7 @@ def times(
     away: dict | None = None,
     held: set[str] | frozenset[str] = frozenset(),
 ) -> list[TimeChoice]:
-    """Each start on the quarter hour (`scheduler.GRID`) in the window, from ``earliest``, with whether the thing can
+    """Each start on the quarter hour (`options.GRID`) in the window, from ``earliest``, with whether the thing can
     start there: the place's hours (a pool, a gym, the home training hours), the other activities and blocked time
     with the changeover, the trips to the place, and the sessions that stay where they are (``held``: done, kept or
     placed by the athlete). The note says what it means there: indoors or outdoors in the dark (`dark_cost`, a soft

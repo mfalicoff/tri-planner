@@ -13,9 +13,10 @@ from tri_planner.core.secret_box import SecretBox
 from tri_planner.core.settings import ActivityIntensity, ActivitySport, ActivityTime, BreakKind, OtherActivity, Settings
 from tri_planner.planning.activity import Activity
 from tri_planner.planning.calendars import CalendarSource, Meaning, NameRule
+from tri_planner.planning.options import GRID
 from tri_planner.planning.plan import race_pace, season, week_for
 from tri_planner.planning.planner import Away, BlockedTime, Draft, DraftMove, Keep, fixed_events
-from tri_planner.planning.scheduler import GRID, FixedKind, Placement, Schedule, ScheduleRequest, minute_of
+from tri_planner.planning.week_types import FixedKind, Placement, Schedule, ScheduleRequest, minute_of
 from tri_planner.replanning import calendar_sync, draft, service
 from tri_planner.replanning.service import after_week_edit, reset_week, resettable, solve_week, undo_choice
 from tri_planner.sending import calendar_feed

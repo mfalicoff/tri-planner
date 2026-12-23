@@ -35,8 +35,9 @@ from ..planning.calendars import (
 )
 from ..planning.plan import is_past, season, week_for
 from ..planning.planner import WeekEdits, day_before, fixed_events, open_from, week_windows
-from ..planning.scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, minute_of
 from ..planning.sessions import Week
+from ..planning.trade_offs import explain
+from ..planning.week_types import FixedEvent, FixedKind, Placement, Schedule, minute_of
 from ..sources import calendar_fetch, ics
 from ..sources.calendar_fetch import CalendarError
 from ..storage.jobs import Job

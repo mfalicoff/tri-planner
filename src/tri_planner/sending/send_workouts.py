@@ -37,8 +37,8 @@ from ..core.secret_box import SecretBox, SecretError, last4
 from ..core.settings import Settings
 from ..planning import commute_view, conditions
 from ..planning.plan import race_pace, week_for
-from ..planning.scheduler import Placement, Schedule
 from ..planning.sessions import Sport, Week, monday_of
+from ..planning.week_types import Placement, Schedule
 from ..replanning.service import TARGETS_CHANGED, week_schedule
 from ..sources import weather
 from ..storage.jobs import AlreadyRunning, Job, JobRunner

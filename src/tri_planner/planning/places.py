@@ -11,8 +11,10 @@ from __future__ import annotations
 from datetime import date
 
 from ..core.settings import FACILITY_LABELS, PlaceUse, SavedPlace, Settings
-from .scheduler import Placement, day_light, indoor_place, minute_of, placement_place
+from .options import day_light
 from .sessions import Sport
+from .venues import indoor_place, placement_place
+from .week_types import Placement, minute_of
 from .workouts import brick_run
 
 
@@ -86,7 +88,7 @@ def place(settings: Settings, p: Placement, monday: date | None = None) -> tuple
 
 def run_in_the_dark(settings: Settings, p: Placement, monday: date) -> str | None:
     """ "after sunset", "before sunrise" or "in the dark" when a run, or a brick's run off the bike, is outdoors in
-    the dark at home (`scheduler.day_light`); None otherwise, and on a day away, whose daylight isn't home's."""
+    the dark at home (`options.day_light`); None otherwise, and on a day away, whose daylight isn't home's."""
     if p.away or not p.minutes or p.session.sport not in (Sport.RUN, Sport.BRICK):
         return None
     if p.indoor and not p.run_outdoors:

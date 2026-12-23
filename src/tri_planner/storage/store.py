@@ -27,8 +27,8 @@ from ..planning.activity import PLANNED_EFFORT, Activity, SessionLog, distinct, 
 from ..planning.calendar_event import Occurrence as CalendarEvent
 from ..planning.calendars import CalendarSource, Hide, SourceStatus
 from ..planning.planner import Draft, Raced, WeekEdits
-from ..planning.scheduler import LEGACY_WINDOW_NAMES, DayBefore, FixedEvent, Placement, Schedule
 from ..planning.sessions import Intensity, Session, Sport
+from ..planning.week_types import LEGACY_WINDOW_NAMES, DayBefore, FixedEvent, Placement, Schedule
 
 SCHEMA = """
 create table if not exists settings (id integer primary key check (id = 1), json text not null);

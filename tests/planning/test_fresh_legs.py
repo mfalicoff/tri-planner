@@ -6,6 +6,7 @@ from datetime import date, datetime, time
 from rules import assert_hard_rules
 
 from tri_planner.core.settings import (
+    DAY_NAMES,
     ActivityIntensity,
     ActivityTime,
     Commute,
@@ -20,18 +21,10 @@ from tri_planner.core.settings import (
 )
 from tri_planner.planning.plan import season, sessions_for
 from tri_planner.planning.planner import Away, AwayThing, WeekEdits, day_before, plan_week, week_windows
-from tri_planner.planning.scheduler import (
-    DAY_NAMES,
-    Pin,
-    Placement,
-    Schedule,
-    ScheduleRequest,
-    full_day,
-    loads_test,
-    tires_legs,
-)
 from tri_planner.planning.sessions import Sport
 from tri_planner.planning.solver import why_not
+from tri_planner.planning.week_rules import full_day, loads_test, tires_legs
+from tri_planner.planning.week_types import Pin, Placement, Schedule, ScheduleRequest
 
 
 def w(name: str, start: str, end: str) -> Window:

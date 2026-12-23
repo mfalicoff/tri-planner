@@ -16,10 +16,11 @@ from tri_planner.core.settings import DAY_FULL, Location, Settings, Window
 from tri_planner.core.wording import format_clock
 from tri_planner.planning.activity import Activity, SessionLog
 from tri_planner.planning.daylight import dark
+from tri_planner.planning.options import day_light
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import BlockedTime, Draft, DraftMove, plan_week
-from tri_planner.planning.scheduler import Pin, day_light, minute_of
 from tri_planner.planning.sessions import Sport
+from tri_planner.planning.week_types import Pin, minute_of
 from tri_planner.replanning import draft as drafts
 from tri_planner.replanning import service
 from tri_planner.replanning.service import week_schedule

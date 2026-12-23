@@ -8,19 +8,14 @@ from datetime import date, time
 from rules import assert_hard_rules, assert_travel_rules
 
 from tri_planner.core.settings import Facility, FacilityHours, Settings, Window
+from tri_planner.planning.options import _options
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import day_before, plan_week
-from tri_planner.planning.scheduler import (
-    Placement,
-    Schedule,
-    ScheduleRequest,
-    _options,
-    explain,
-    minute_of,
-    placement_place,
-)
 from tri_planner.planning.sessions import Intensity, Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.trade_offs import explain
+from tri_planner.planning.venues import placement_place
+from tri_planner.planning.week_types import Placement, Schedule, ScheduleRequest, minute_of
 from tri_planner.replanning import draft
 from tri_planner.replanning.draft import Movable
 from tri_planner.web import week_phone

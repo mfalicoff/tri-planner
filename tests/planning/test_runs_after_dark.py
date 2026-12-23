@@ -1,5 +1,5 @@
 """Runs after dark: easy and long runs outdoors in the dark when the athlete allows it, fast running in daylight or
-indoors either way (`workouts.fast_running`, `scheduler.dark_cost`, `Settings.easy_runs_after_dark`)."""
+indoors either way (`workouts.fast_running`, `options.dark_cost`, `Settings.easy_runs_after_dark`)."""
 
 import time as clock
 from dataclasses import replace
@@ -15,12 +15,14 @@ from test_fresh_legs import persona
 from tri_planner.core.settings import Facility, Location, Routine, Settings, Window
 from tri_planner.planning.daylight import dark
 from tri_planner.planning.easier import easy_version
+from tri_planner.planning.options import dark_cost, day_light, run_in_dark
 from tri_planner.planning.places import place
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import day_before, plan_week
 from tri_planner.planning.races import RUN_TEST
-from tri_planner.planning.scheduler import Schedule, dark_cost, day_light, explain, minute_of, run_in_dark
 from tri_planner.planning.sessions import Intensity, Session, Sport
+from tri_planner.planning.trade_offs import explain
+from tri_planner.planning.week_types import Schedule, minute_of
 from tri_planner.planning.workouts import brick_run, fast_running
 from tri_planner.web.app import create_app
 from tri_planner.web.settings_form import location_from_form

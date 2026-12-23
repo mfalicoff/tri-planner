@@ -12,9 +12,9 @@ from test_app import _settings_form
 from tri_planner.core.settings import Routine, Settings, Window, parse_clock
 from tri_planner.planning.plan import season, sessions_for
 from tri_planner.planning.planner import WeekEdits, plan_week, strength_versions
-from tri_planner.planning.scheduler import ScheduleRequest
 from tri_planner.planning.sessions import LEG_PARTS, Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_types import ScheduleRequest
 from tri_planner.replanning import adaptation
 from tri_planner.replanning.service import ensure_solved
 from tri_planner.web.app import create_app
@@ -223,7 +223,7 @@ def test_packing_keeps_the_solvers_order_within_a_day(settings):
     # The solver put the swim test at 19:30 (the pool opens then) and strength after it at 20:30. Packing starts
     # each session as early as it can, but never moves strength in front of the test into the free 17:45.
     from tri_planner.core.settings import Facility, FacilityHours, parse_ranges
-    from tri_planner.planning.scheduler import _options
+    from tri_planner.planning.options import _options
     from tri_planner.planning.solver import _pack
 
     settings.facilities[Facility.POOL] = FacilityHours(

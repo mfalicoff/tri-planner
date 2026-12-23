@@ -15,8 +15,8 @@ from tri_planner.planning.activity import Activity
 from tri_planner.planning.plan import week_for
 from tri_planner.planning.planner import ChangeKind, Rule
 from tri_planner.planning.races import TESTS
-from tri_planner.planning.scheduler import Placement, Schedule
 from tri_planner.planning.sessions import Intensity, Session, Sport
+from tri_planner.planning.week_types import Placement, Schedule
 from tri_planner.planning.workouts import for_session
 from tri_planner.replanning import pace_answers
 from tri_planner.replanning.service import after_week_edit, week_schedule

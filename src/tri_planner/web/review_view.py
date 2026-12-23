@@ -10,8 +10,8 @@ from ..core.settings import BREAK_SPORTS, BreakKind, Settings
 from ..planning.actuals import WeekActuals
 from ..planning.plan import is_past
 from ..planning.planner import WeekEdits, _base_sessions, week_sessions
-from ..planning.scheduler import Schedule
 from ..planning.sessions import Week
+from ..planning.week_types import Schedule
 from ..replanning.adaptation import Row
 from ..replanning.service import done_by_sport_by_week, done_known_from, planned_by_sport, season_with
 from ..storage.store import Store

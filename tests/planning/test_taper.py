@@ -17,8 +17,9 @@ from tri_planner.core.settings import (
 from tri_planner.planning.plan import season, sessions_for
 from tri_planner.planning.planner import day_before, plan_week
 from tri_planner.planning.races import race_type
-from tri_planner.planning.scheduler import FixedKind, hard_with_long_note
 from tri_planner.planning.sessions import Phase, Sport
+from tri_planner.planning.trade_offs import hard_with_long_note
+from tri_planner.planning.week_types import FixedKind
 
 # Each distance with the hours of an athlete training for it.
 RACES = {

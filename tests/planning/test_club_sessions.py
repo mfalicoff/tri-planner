@@ -25,8 +25,8 @@ from tri_planner.planning.planner import (
     occurrences_for,
     plan_week,
 )
-from tri_planner.planning.scheduler import FixedKind
 from tri_planner.planning.sessions import Intensity, Phase, Sport
+from tri_planner.planning.week_types import FixedKind
 from tri_planner.training.matching import match_week
 from tri_planner.web.week_view import activity_skips
 
@@ -221,7 +221,7 @@ def test_a_club_ride_is_not_counted_again_as_other_cardio():
 
 
 def test_moving_a_swim_onto_a_squad_day_says_the_squad_counts_as_a_swim():
-    from tri_planner.planning.scheduler import day_conflict
+    from tri_planner.planning.week_rules import day_conflict
 
     s = _club_athlete(SQUAD)
     week = season(s)[3]

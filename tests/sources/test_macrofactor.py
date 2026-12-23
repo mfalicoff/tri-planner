@@ -13,8 +13,8 @@ from signin import sign_in
 from tri_planner.core.settings import Settings
 from tri_planner.planning.activity import Activity
 from tri_planner.planning.actuals import Status
-from tri_planner.planning.scheduler import Placement, Schedule
 from tri_planner.planning.sessions import Intensity, Session, Sport
+from tri_planner.planning.week_types import Placement, Schedule
 from tri_planner.sources import health_import as hi
 from tri_planner.sources import macrofactor as mf
 from tri_planner.storage.store import Store

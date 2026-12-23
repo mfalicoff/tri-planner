@@ -12,8 +12,8 @@ from signin import sign_in
 from tri_planner.core.settings import ActivityIntensity, OtherActivity, Settings
 from tri_planner.planning.activity import Activity
 from tri_planner.planning.plan import season
-from tri_planner.planning.scheduler import FixedEvent, FixedKind
 from tri_planner.planning.sessions import Intensity
+from tri_planner.planning.week_types import FixedEvent, FixedKind
 from tri_planner.sources import hr_zones
 from tri_planner.sources.hr_zones import HeartRateZones, parse_heart_rate_zones
 from tri_planner.storage.store import HealthDay, Store

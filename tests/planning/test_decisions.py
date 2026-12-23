@@ -13,11 +13,13 @@ from test_hard_activity_day import TODAY, WEEK, athlete
 
 from tri_planner.core.settings import AskRules, Settings, Window, parse_clock
 from tri_planner.planning import decisions, planner
+from tri_planner.planning.dropped import UNSAID
+from tri_planner.planning.options import DROP, drop_cost
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import plan_week
-from tri_planner.planning.scheduler import DROP, UNSAID, Pin, ScheduleRequest, drop_cost
 from tri_planner.planning.sessions import Intensity, Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_types import Pin, ScheduleRequest
 from tri_planner.web.app import create_app
 
 

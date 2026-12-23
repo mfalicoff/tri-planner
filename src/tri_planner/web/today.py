@@ -28,26 +28,14 @@ from ..planning.activity import LOG_SOURCE, PLANNED_EFFORT, Activity, is_multisp
 from ..planning.actuals import Result, Status
 from ..planning.conditions import Forecast, SessionForecast, session_forecast
 from ..planning.decisions import open_decisions
+from ..planning.options import day_light
 from ..planning.places import place, run_in_the_dark
 from ..planning.plan import is_past, race_pace, season, week_for
 from ..planning.planner import ChangeKind, Rule, first_minute, fixed_week, week_windows
-from ..planning.scheduler import (
-    COMMUTE,
-    FixedEvent,
-    FixedKind,
-    Placement,
-    Schedule,
-    at_home,
-    brick_run_outdoors,
-    clock,
-    day_light,
-    explain,
-    indoor_place,
-    minute_of,
-    session_ranges,
-    times_of,
-)
 from ..planning.sessions import Intensity, Sport, Week, monday_of
+from ..planning.trade_offs import explain, times_of
+from ..planning.venues import at_home, brick_run_outdoors, indoor_place, session_ranges
+from ..planning.week_types import COMMUTE, FixedEvent, FixedKind, Placement, Schedule, clock, minute_of
 from ..planning.workouts import (
     RED_DAY_STRENGTH,
     Described,

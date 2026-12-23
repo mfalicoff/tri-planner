@@ -8,8 +8,8 @@ from tri_planner.planning.activity import Activity, activity_time
 from tri_planner.planning.actuals import Status
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import plan_week
-from tri_planner.planning.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.planning.sessions import Intensity, Session, Sport
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.training.matching import match_week, tri_minutes_by_week
 
 MONDAY = date(2027, 1, 11)

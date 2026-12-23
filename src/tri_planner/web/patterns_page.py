@@ -16,8 +16,8 @@ from ..core.settings import Settings, threshold_records
 from ..planning.activity import Activity, activity_time, is_open_water, local_day
 from ..planning.actuals import Result, Status
 from ..planning.planner import ChangeKind, Rule
-from ..planning.scheduler import Placement, Schedule
 from ..planning.sessions import Session, Sport, monday_of
+from ..planning.week_types import Placement, Schedule
 from ..sources import health_import
 from ..storage.store import HealthDay, Store
 from ..training import (

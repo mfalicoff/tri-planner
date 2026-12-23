@@ -26,9 +26,10 @@ from tri_planner.planning.actuals import Result, Status
 from tri_planner.planning.plan import season, week_for
 from tri_planner.planning.planner import BlockedTime, Keep, WeekEdits, plan_week
 from tri_planner.planning.races import race_type
-from tri_planner.planning.scheduler import Placement, Schedule, placement_place
 from tri_planner.planning.sessions import OPEN_WATER_SWIM, Intensity, Phase, Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.venues import placement_place
+from tri_planner.planning.week_types import Placement, Schedule
 from tri_planner.planning.workouts import describe, variant_count, workout
 from tri_planner.replanning import adaptation, forecast_replan, notices
 from tri_planner.replanning import draft as drafts

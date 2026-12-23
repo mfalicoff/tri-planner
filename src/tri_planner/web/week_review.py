@@ -26,8 +26,8 @@ from ..core.wording import format_clock
 from ..planning.activity import counts_as_training
 from ..planning.actuals import Status, WeekActuals
 from ..planning.planner import ChangeKind, Rule, WeekEdits
-from ..planning.scheduler import FixedKind, Placement, Schedule
 from ..planning.sessions import Phase, Session, Sport, Week
+from ..planning.week_types import FixedKind, Placement, Schedule
 from ..replanning.adaptation import SKIPPED_WHY, Row, hours_rows
 from ..training.load import LoadDay
 from ..training.nutrition import LowIntake

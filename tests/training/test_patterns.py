@@ -16,8 +16,8 @@ from tri_planner.planning import open_water
 from tri_planner.planning.activity import Activity, SessionLog
 from tri_planner.planning.plan import sessions_for
 from tri_planner.planning.planner import Change, ChangeKind, Rule
-from tri_planner.planning.scheduler import Placement, Schedule
 from tri_planner.planning.sessions import Intensity, Session, Sport
+from tri_planner.planning.week_types import Placement, Schedule
 from tri_planner.sources import health_import
 from tri_planner.sources.health_import import NutritionDay
 from tri_planner.storage.store import HealthDay

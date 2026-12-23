@@ -11,23 +11,13 @@ from tri_planner.core.settings import Commute, CommuteLegs, Direction, Routine, 
 from tri_planner.core.wording import format_clock
 from tri_planner.planning.activity import Activity
 from tri_planner.planning.actuals import Status
+from tri_planner.planning.options import commute_eligible, commute_legs, commute_misfit, commute_slack
 from tri_planner.planning.plan import season, sessions_for
 from tri_planner.planning.planner import Keep, WeekEdits, day_before, plan_week, week_windows
-from tri_planner.planning.scheduler import (
-    COMMUTE,
-    Leg,
-    Placement,
-    Schedule,
-    ScheduleRequest,
-    commute_eligible,
-    commute_legs,
-    commute_misfit,
-    commute_slack,
-    describe_parts,
-    minute_of,
-)
 from tri_planner.planning.sessions import Intensity, Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.trade_offs import describe_parts
+from tri_planner.planning.week_types import COMMUTE, Leg, Placement, Schedule, ScheduleRequest, minute_of
 from tri_planner.storage.store import Store
 from tri_planner.training.matching import match_week
 
@@ -168,7 +158,7 @@ def test_hard_and_long_sessions_never_go_on_the_commute():
 
 
 def test_legs_never_overlap_an_other_activity():
-    from tri_planner.planning.scheduler import FixedEvent, FixedKind
+    from tri_planner.planning.week_types import FixedEvent, FixedKind
 
     settings = design_settings(days=[1])
     busy = FixedEvent(1, time(16, 30), 60, FixedKind.BLOCKED, "Blocked")

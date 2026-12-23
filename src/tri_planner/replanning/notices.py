@@ -23,8 +23,8 @@ from ..core.logs import describe_failure
 from ..core.wording import format_clock
 from ..planning.plan import week_for
 from ..planning.planner import ChangeKind, Rule, WeekEdits, first_minute
-from ..planning.scheduler import Placement, Schedule
 from ..planning.sessions import monday_of
+from ..planning.week_types import Placement, Schedule
 from ..storage.store import Store
 from ..training.matching import actuals_for
 from ..training.readiness import stored

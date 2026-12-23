@@ -12,8 +12,8 @@ from tri_planner.planning.actuals import Status
 from tri_planner.planning.plan import season, week_for
 from tri_planner.planning.planner import Draft, Keep
 from tri_planner.planning.races import detrained, goal_check, race_type
-from tri_planner.planning.scheduler import FixedKind
 from tri_planner.planning.sessions import Intensity, Phase, Sport
+from tri_planner.planning.week_types import FixedKind
 from tri_planner.planning.workouts import brick_run
 from tri_planner.replanning import service
 from tri_planner.replanning.adaptation import Signals, evaluate

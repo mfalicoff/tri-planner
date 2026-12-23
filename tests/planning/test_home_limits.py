@@ -24,8 +24,10 @@ from tri_planner.core.settings import (
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import Away, AwayThing, WeekEdits, day_before, plan_week, week_sessions
 from tri_planner.planning.races import BODY_WEIGHT, RUN_WALK_PREFIX
-from tri_planner.planning.scheduler import explain, home_hours_words, minute_of, place_ranges
 from tri_planner.planning.sessions import Intensity, Sport
+from tri_planner.planning.trade_offs import explain
+from tri_planner.planning.venues import home_hours_words, place_ranges
+from tri_planner.planning.week_types import minute_of
 from tri_planner.planning.workouts import run_walk, workout
 from tri_planner.sending.watch_workouts import Repeat
 from tri_planner.sending.watch_workouts import for_session as watch_for_session

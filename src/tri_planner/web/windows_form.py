@@ -19,11 +19,7 @@ from ..planning.planner import (
     BlockedTime,
     WeekEdits,
 )
-from ..planning.scheduler import (
-    Schedule,
-    clock,
-    minute_of,
-)
+from ..planning.week_types import Schedule, clock, minute_of
 from .words import DAY_FULL_NAMES, error_message
 
 # The day editor's form, on desktop and in the phone's sheet.

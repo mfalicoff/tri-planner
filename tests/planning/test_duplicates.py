@@ -5,8 +5,8 @@ from datetime import UTC, date, datetime, time, timedelta
 
 from tri_planner.core.settings import Settings
 from tri_planner.planning.activity import Activity, SessionLog, distinct
-from tri_planner.planning.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.planning.sessions import Intensity, Session, Sport
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.replanning import service
 from tri_planner.storage.store import Store
 from tri_planner.training import load

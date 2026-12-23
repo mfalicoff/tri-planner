@@ -26,9 +26,9 @@ from tri_planner.core.settings import (
 from tri_planner.planning.calendars import CalendarSource, Meaning, NameRule
 from tri_planner.planning.plan import season, week_for
 from tri_planner.planning.planner import Away, AwayThing, BlockedTime
-from tri_planner.planning.scheduler import FixedEvent, FixedKind, Pin, ScheduleRequest, minute_of
 from tri_planner.planning.sessions import Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Pin, ScheduleRequest, minute_of
 from tri_planner.replanning import calendar_sync, forecast_replan, notices
 from tri_planner.replanning.notices import Prefs
 from tri_planner.replanning.service import adapt_after_sync, solve_week

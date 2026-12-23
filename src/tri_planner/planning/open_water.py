@@ -2,7 +2,7 @@
 
 Open water is a place the athlete gives hours in Settings (`Facility.OPEN_WATER`); without them nothing here applies.
 In Build and Peak, one easy endurance swim a week (never a test, a hard set or drills, which need walls and a clock)
-gets an open-water version (`version`), which the scheduler prefers while the water is open (`scheduler.ways`). It
+gets an open-water version (`version`), which the scheduler prefers while the water is open (`options.ways`). It
 carries the hours it can be swum in this week: the place's hours, in its season, between sunrise and sunset, without
 the forecast hours over a limit (`shut_hours`). Bad weather leaves the swim in the pool, or placed by the usual rules
 when the pool is closed.
@@ -22,9 +22,10 @@ from datetime import date, timedelta
 
 from ..core.settings import Facility, Settings, in_months
 from .conditions import STORM_CODES, Condition, Forecast, HourWeather, feels, span_weather
+from .options import day_light
 from .races import race_type
-from .scheduler import day_light, minute_of
 from .sessions import OPEN_WATER_SWIM, Phase, Session, Sport, Week
+from .week_types import minute_of
 
 PHASES = (Phase.BUILD, Phase.PEAK)
 # The pool session that can go to open water: easy and steady, the closest to the race's swim.
