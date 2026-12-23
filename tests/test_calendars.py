@@ -13,8 +13,8 @@ from tri_planner import calendar_feed, calendar_sync, draft, intensity_page, loa
 from tri_planner.calendar_fetch import CalendarError
 from tri_planner.calendars import CalendarSource, Meaning, NameRule
 from tri_planner.plan import season, week_for
-from tri_planner.planner import Away, BlockedTime, DraftMove, Keep, fixed_events
-from tri_planner.scheduler import FixedKind, minute_of
+from tri_planner.planner import Away, BlockedTime, Draft, DraftMove, Keep, fixed_events
+from tri_planner.scheduler import GRID, FixedKind, Placement, Schedule, ScheduleRequest, minute_of
 from tri_planner.secret_box import SecretBox
 from tri_planner.service import after_week_edit, reset_week, resettable, solve_week, undo_choice
 from tri_planner.settings import ActivityIntensity, ActivitySport, ActivityTime, BreakKind, OtherActivity, Settings
@@ -335,15 +335,18 @@ def test_one_failing_calendar_does_not_hold_up_the_others(tmp_path):
     assert [f[0] for f in theirs(store)] == ["Dinner"]
 
 
-def test_a_draft_open_while_the_calendar_changes(tmp_path):
-    store = plan(tmp_path)
-    calendar = Calendar()
-    add(store, calendar)
-    p = next(p for p in store.schedule(MONDAY).placements if p.day >= 1 and p.minutes and not p.session.long)
+def room_beside(store: Store, p: Placement, minutes: int) -> bool:
+    """Whether the window of ``p`` has room for it before or after something of ``minutes`` that takes its start."""
+    w = next(w for w in store.settings().windows(p.day) if w.name == p.window)
+    start, gap = minute_of(p.start), ScheduleRequest.changeover
+    after = -(-(start + minutes + gap) // GRID) * GRID
+    return max(start - gap - minute_of(w.start), minute_of(w.end) - after) >= p.minutes
+
+
+def clash(store: Store, calendar: Calendar, p: Placement) -> Schedule:
+    """The draft's week once an hour in the calendar takes the time the athlete put ``p`` at in an open draft."""
     move = DraftMove(session=p.session.id, weekday=p.day, window=p.window, start=p.start, from_weekday=p.day,
                      from_start=p.start)  # fmt: skip
-    from tri_planner.planner import Draft
-
     store.save_draft(MONDAY, Draft(moves=[move]), None, None)
     draft.current(store, week(store), TODAY, NOW)
     a = at(p.day, p.start.hour, p.start.minute)
@@ -351,7 +354,34 @@ def test_a_draft_open_while_the_calendar_changes(tmp_path):
     refresh(store, calendar)
     found, schedule = draft.current(store, week(store), TODAY, NOW)
     assert found.moves == [move]  # still the athlete's draft
-    assert any(f.label == "Dentist" for f in schedule.fixed) and p.session.id in schedule.not_kept
+    assert any(f.label == "Dentist" for f in schedule.fixed)
+    return schedule
+
+
+def movable(store: Store) -> list[Placement]:
+    return [p for p in store.schedule(MONDAY).placements if p.day >= 1 and p.minutes and not p.session.long]
+
+
+def test_a_draft_open_while_the_calendar_changes(tmp_path):
+    """An event that leaves the session no room in its window: the draft says it wasn't kept there."""
+    store, calendar = plan(tmp_path), Calendar()
+    add(store, calendar)
+    p = next(p for p in movable(store) if not room_beside(store, p, 60))
+    assert p.session.id in clash(store, calendar, p).not_kept
+
+
+def test_a_draft_session_goes_beside_a_new_event_in_its_window(tmp_path, one_worker):
+    """With room left in the window, the session starts at another time in it, which keeps the athlete's move."""
+    one_worker()  # a week with a session alone in a window that has room
+    store, calendar = plan(tmp_path), Calendar()
+    add(store, calendar)
+    alone = [p for p in movable(store) if sum((q.day, q.window) == (p.day, p.window)
+             for q in store.schedule(MONDAY).placements) == 1]  # fmt: skip
+    p = next(p for p in alone if room_beside(store, p, 60))
+    schedule = clash(store, calendar, p)
+    now = next(q for q in schedule.placements if q.session.id == p.session.id)
+    assert (now.day, now.window) == (p.day, p.window) and now.start != p.start
+    assert p.session.id not in schedule.not_kept
 
 
 # Hiding
