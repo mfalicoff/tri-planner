@@ -9,26 +9,28 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from pydantic import ValidationError
 
-from .. import (
-    calendar_sync,
-    links,
-    planner_details,
+from ..core.settings import (
+    DAY_NAMES,
+    Settings,
+    parse_clock,
 )
-from .. import draft as drafts
-from ..draft import skip_session
-from ..matching import actuals_for
-from ..plan import is_past, season
-from ..planner import (
+from ..planning import planner_details
+from ..planning.plan import is_past, season
+from ..planning.planner import (
     BlockedTime,
     Occurrence,
     WeekEdits,
     adjusted_week,
     occurrences_for,
 )
-from ..scheduler import (
+from ..planning.scheduler import (
     Schedule,
 )
-from ..service import (
+from ..planning.sessions import Week, monday_of
+from ..replanning import calendar_sync
+from ..replanning import draft as drafts
+from ..replanning.draft import skip_session
+from ..replanning.service import (
     accept_all,
     after_week_edit,
     choose,
@@ -40,12 +42,8 @@ from ..service import (
     undo_choice,
     week_schedule,
 )
-from ..sessions import Week, monday_of
-from ..settings import (
-    DAY_NAMES,
-    Settings,
-    parse_clock,
-)
+from ..training import links
+from ..training.matching import actuals_for
 from .away_form import remove_away, set_away
 from .site import Site, to_week
 from .week_page import WEEK_VIEW, opens_at, render_week

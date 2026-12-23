@@ -7,30 +7,26 @@ from datetime import date, datetime, timedelta
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import (
-    garmin_connect,
-    links,
-    pace_check_view,
-    send_workouts,
-)
-from .. import today as today_page
-from ..activity import Activity, SessionLog
-from ..feel import picked, read_note
-from ..planner import (
+from ..core.settings import STRENGTH_MINUTES, FieldError
+from ..planning.activity import Activity, SessionLog
+from ..planning.planner import (
     first_minute,
 )
-from ..scheduler import (
+from ..planning.scheduler import (
     clock,
 )
-from ..service import (
+from ..replanning.service import (
     adapt_after_log,
     after_week_edit,
     athlete_zone,
     extend_break,
     week_schedule,
 )
-from ..settings import STRENGTH_MINUTES, FieldError
-from . import break_view
+from ..sending import garmin_connect, send_workouts
+from ..training import links
+from ..training.feel import picked, read_note
+from . import break_view, pace_check_view
+from . import today as today_page
 from .feel_form import read_feel, save_feel
 from .review_view import to_read
 from .site import Site, to_week

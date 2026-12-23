@@ -7,44 +7,41 @@ from datetime import date, timedelta
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 
-from .. import (
-    adaptation,
-    breaks,
-    calendar_view,
-    commute_view,
-    conditions,
-    decisions,
-    decisions_view,
-    form_refill,
-    links,
-    readiness,
-    send_workouts,
-    time_grid,
-    weather,
-    week_phone,
-)
-from .. import draft as drafts
-from .. import today as today_page
-from ..decisions import skip_words
-from ..matching import actuals_for
-from ..plan import is_past, season
-from ..planner import (
+from ..core import breaks
+from ..core.settings import DAY_NAMES, Settings
+from ..core.wording import format_clock
+from ..planning import commute_view, conditions, decisions
+from ..planning.decisions import skip_words
+from ..planning.plan import is_past, season
+from ..planning.planner import (
     ChangeKind,
     adjusted_week,
     week_windows,
 )
-from ..scheduler import (
+from ..planning.scheduler import (
     FixedEvent,
     Placement,
     Schedule,
     day_light,
     minute_of,
 )
-from ..service import athlete_zone, reset_edits, resettable, season_with, week_schedule
-from ..sessions import Sport, Week, monday_of
-from ..settings import DAY_NAMES, Settings
-from ..wording import format_clock
-from . import break_view
+from ..planning.sessions import Sport, Week, monday_of
+from ..replanning import adaptation
+from ..replanning import draft as drafts
+from ..replanning.service import athlete_zone, reset_edits, resettable, season_with, week_schedule
+from ..sending import send_workouts
+from ..sources import weather
+from ..training import links, readiness
+from ..training.matching import actuals_for
+from . import (
+    break_view,
+    calendar_view,
+    decisions_view,
+    form_refill,
+    time_grid,
+    week_phone,
+)
+from . import today as today_page
 from .away_form import AWAY_ICONS, away_editor, away_line, away_there, no_window_days, trip_clocks
 from .review_view import review, seen
 from .site import Site

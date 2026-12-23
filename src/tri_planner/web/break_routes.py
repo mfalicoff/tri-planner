@@ -9,9 +9,9 @@ from datetime import date
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import RedirectResponse
 
-from .. import calendar_sync, service
-from ..plan import week_for
-from ..settings import BREAK_SPORTS, BreakKind
+from ..core.settings import BREAK_SPORTS, BreakKind
+from ..planning.plan import week_for
+from ..replanning import calendar_sync, service
 from .break_view import form as break_form
 from .site import Site, to_week
 from .week_page import render_week

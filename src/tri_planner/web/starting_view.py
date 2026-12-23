@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from datetime import date
 
-from ..plan import (
+from ..core.settings import (
+    Settings,
+)
+from ..planning.plan import (
     RAMP_PER_WEEK,
     RUN_RAMP_PER_WEEK,
     measured_running,
@@ -13,14 +16,11 @@ from ..plan import (
     started_weeks,
     starting_hours,
 )
-from ..service import (
+from ..planning.sessions import Phase, monday_of
+from ..replanning.service import (
     unmeasured_reason,
 )
-from ..sessions import Phase, monday_of
-from ..settings import (
-    Settings,
-)
-from ..store import Store
+from ..storage.store import Store
 from .words import hours_minutes
 
 

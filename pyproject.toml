@@ -44,7 +44,7 @@ dev = [
 ]
 
 [project.scripts]
-tri-planner = "tri_planner.app:main"
+tri-planner = "tri_planner.web.app:main"
 
 [tool.ruff]
 line-length = 120
@@ -52,5 +52,21 @@ line-length = 120
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 
+[tool.ruff.lint.isort]
+# By name, not by looking for the module's file: the dated scripts in docs/qa import modules where they were then.
+known-first-party = ["tri_planner"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Tests share helpers (tests/rules.py, tests/signin.py) and each other's: every folder of them is importable.
+pythonpath = [
+    "tests",
+    "tests/core",
+    "tests/planning",
+    "tests/storage",
+    "tests/sources",
+    "tests/training",
+    "tests/replanning",
+    "tests/sending",
+    "tests/web",
+]

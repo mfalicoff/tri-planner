@@ -10,11 +10,11 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from ..jobs import JobRunner
-from ..plan import is_past
-from ..service import season_with
-from ..sessions import Week
-from ..store import Store
+from ..planning.plan import is_past
+from ..planning.sessions import Week
+from ..replanning.service import season_with
+from ..storage.jobs import JobRunner
+from ..storage.store import Store
 
 
 class NotInPlan(Exception):

@@ -12,44 +12,8 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import ValidationError
 
-from .. import (
-    calendar_feed,
-    calendar_fetch,
-    calendar_sync,
-    form_refill,
-    garmin,
-    health_import,
-    macrofactor,
-    notifications,
-    notify_ntfy,
-    open_water,
-    race_forecast,
-    send_workouts,
-    settings_view,
-    threshold_tests,
-    version,
-    weather,
-)
-from .. import setup as first_run
-from ..course import climb_m
-from ..geocoding import Geocoder, GeocodingError
-from ..gpx import MAX_BYTES as MAX_GPX_BYTES
-from ..jobs import AlreadyRunning, JobRunner, UnknownJob
-from ..plan import (
-    MAX_WEEKS,
-    MIN_WEEKS,
-    keep_finished_weeks,
-    season,
-)
-from ..races import (
-    SPLIT_LABELS,
-    all_types,
-    format_goal,
-    format_km,
-    goal_emphasis,
-    race_type,
-)
-from ..routine import (
+from .. import version
+from ..core.routine import (
     PLACES,
     building_choices,
     facility_rows,
@@ -57,14 +21,8 @@ from ..routine import (
     open_water_view,
     routine_rows,
 )
-from ..secret_box import SecretBox, SecretError
-from ..service import (
-    NotApplied,
-    next_season,
-    save_and_replan,
-    with_starting_volume,
-)
-from ..settings import (
+from ..core.secret_box import SecretBox, SecretError
+from ..core.settings import (
     ASK_LABELS,
     PLACE_USE_LABELS,
     TUNE_UP_TYPES,
@@ -75,10 +33,52 @@ from ..settings import (
     Settings,
     threshold_update,
 )
-from ..sync_status import job_rows
-from ..wording import format_clock
-from ..zones import zones
-from . import calendar_routes, notify_routes
+from ..core.wording import format_clock
+from ..core.zones import zones
+from ..planning import open_water
+from ..planning.course import climb_m
+from ..planning.plan import (
+    MAX_WEEKS,
+    MIN_WEEKS,
+    keep_finished_weeks,
+    season,
+)
+from ..planning.races import (
+    SPLIT_LABELS,
+    all_types,
+    format_goal,
+    format_km,
+    goal_emphasis,
+    race_type,
+)
+from ..replanning import calendar_sync
+from ..replanning.service import (
+    NotApplied,
+    next_season,
+    save_and_replan,
+    with_starting_volume,
+)
+from ..sending import (
+    calendar_feed,
+    notifications,
+    notify_ntfy,
+    send_workouts,
+)
+from ..sources import (
+    calendar_fetch,
+    garmin,
+    health_import,
+    macrofactor,
+    race_forecast,
+    weather,
+)
+from ..sources.geocoding import Geocoder, GeocodingError
+from ..sources.gpx import MAX_BYTES as MAX_GPX_BYTES
+from ..storage.jobs import AlreadyRunning, JobRunner, UnknownJob
+from ..storage.sync_status import job_rows
+from ..training import threshold_tests
+from . import calendar_routes, form_refill, notify_routes, settings_view
+from . import setup as first_run
 from .form_fields import Rejected
 from .settings_form import (
     ADAPT_LABELS,

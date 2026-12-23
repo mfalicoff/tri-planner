@@ -4,7 +4,7 @@ and off again. Nothing is sent."""
 from conftest import PHONE_WIDTH
 from pages import too_wide
 
-from tri_planner import notices
+from tri_planner.replanning import notices
 
 
 def test_notifications_on_refused_and_off(target, own_page, fresh, capture, monkeypatch):

@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta, tzinfo
 from zoneinfo import ZoneInfo, available_timezones
 
-from ..planner import (
+from ..core.settings import DAY_NAMES, FieldError, Settings, Window
+from ..core.wording import format_clock
+from ..planning.planner import (
     AWAY_LABELS,
     Away,
     AwayThing,
@@ -15,11 +17,9 @@ from ..planner import (
     WeekEdits,
     occurrences_for,
 )
-from ..scheduler import (
+from ..planning.scheduler import (
     Schedule,
 )
-from ..settings import DAY_NAMES, FieldError, Settings, Window
-from ..wording import format_clock
 from .windows_form import _undo_day_windows, set_day_windows
 from .words import DAY_FULL_NAMES
 

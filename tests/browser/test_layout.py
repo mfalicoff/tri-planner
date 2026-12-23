@@ -19,10 +19,11 @@ from conftest import MONDAY, PHONE_WIDTH
 from fitfile import fit_file
 from pages import pressable, too_wide
 
-from tri_planner import aerobic, patterns_page, settings_view
-from tri_planner.activity import Activity
-from tri_planner.patterns import Factor, KeySession
-from tri_planner.settings import DistanceUnit
+from tri_planner.core.settings import DistanceUnit
+from tri_planner.planning.activity import Activity
+from tri_planner.training import aerobic
+from tri_planner.training.patterns import Factor, KeySession
+from tri_planner.web import patterns_page, settings_view
 
 # The widths measured: the designs' phone, a small Android phone, and a phone (or laptop) at 200% zoom.
 WIDTHS = (PHONE_WIDTH, 360, 320)

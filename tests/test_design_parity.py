@@ -129,9 +129,9 @@ def test_the_example_week_is_the_schedulers_own_solve(tmp_path):
     import design_scenario as ds
     import time_machine
 
-    from tri_planner import service
-    from tri_planner.plan import season
-    from tri_planner.store import Store
+    from tri_planner.planning.plan import season
+    from tri_planner.replanning import service
+    from tri_planner.storage.store import Store
 
     scenario = ds.SCENARIOS["example"]
     with time_machine.travel(scenario.now, tick=False):

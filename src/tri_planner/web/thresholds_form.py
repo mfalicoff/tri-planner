@@ -4,19 +4,19 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from .. import (
-    threshold_tests,
-)
-from ..plan import last_test_week
-from ..sessions import Week
-from ..settings import (
+from ..core.settings import (
     RECORDED_THRESHOLDS,
     THRESHOLDS,
     FieldError,
     Settings,
     threshold_update,
 )
-from ..zones import format_pace, parse_pace, run_pace_shown, run_pace_stored, run_pace_unit, swim_pace_text
+from ..core.zones import format_pace, parse_pace, run_pace_shown, run_pace_stored, run_pace_unit, swim_pace_text
+from ..planning.plan import last_test_week
+from ..planning.sessions import Week
+from ..training import (
+    threshold_tests,
+)
 from .words import join_words
 
 NAMES = {

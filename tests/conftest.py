@@ -5,8 +5,8 @@ import pytest
 import time_machine
 from ortools.sat.python import cp_model
 
-from tri_planner import solver
-from tri_planner.settings import Settings
+from tri_planner.core.settings import Settings
+from tri_planner.planning import solver
 
 # Background jobs are off in tests; a test that needs them passes run_jobs=True to create_app.
 os.environ["TRI_PLANNER_JOBS"] = "0"

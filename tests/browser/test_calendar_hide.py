@@ -8,9 +8,9 @@ from conftest import MONDAY, NOW, PHONE_WIDTH, TODAY
 from icsfile import event, ics
 from pages import too_wide
 
-from tri_planner import calendar_sync
-from tri_planner.calendars import CalendarSource
-from tri_planner.secret_box import SecretBox
+from tri_planner.core.secret_box import SecretBox
+from tri_planner.planning.calendars import CalendarSource
+from tri_planner.replanning import calendar_sync
 
 
 @pytest.fixture

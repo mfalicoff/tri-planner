@@ -616,7 +616,7 @@ def design_states() -> list[str]:
 def app_pages() -> list[str]:
     """Every GET path the app serves."""
     os.environ.setdefault("TRI_PLANNER_JOBS", "0")
-    from tri_planner.app import create_app
+    from tri_planner.web.app import create_app
 
     with tempfile.TemporaryDirectory() as tmp:
         app = create_app(Path(tmp) / "routes.db", run_jobs=False)
@@ -682,7 +682,7 @@ class _Server:
     def __init__(self, db: Path) -> None:
         import uvicorn
 
-        from tri_planner.app import create_app
+        from tri_planner.web.app import create_app
 
         app = create_app(
             db,

@@ -9,11 +9,12 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from .. import notices, notifications, notify_ntfy
-from ..notices import Prefs
-from ..secret_box import SecretBox, SecretError
-from ..settings import parse_clock
-from ..sync_status import when
+from ..core.secret_box import SecretBox, SecretError
+from ..core.settings import parse_clock
+from ..replanning import notices
+from ..replanning.notices import Prefs
+from ..sending import notifications, notify_ntfy
+from ..storage.sync_status import when
 from .site import Site
 
 PATH = "/settings/connections/notifications"

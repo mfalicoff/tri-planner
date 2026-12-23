@@ -7,8 +7,8 @@ import pytest
 from conftest import MONDAY, TODAY
 from pages import too_wide
 
-from tri_planner import health_import
-from tri_planner.health_import import NutritionDay
+from tri_planner.sources import health_import
+from tri_planner.sources.health_import import NutritionDay
 
 YESTERDAY = TODAY - timedelta(days=1)
 

@@ -13,10 +13,10 @@ from conftest import ACTION, MONDAY, open_page
 from fake_provider import FakeProvider
 from pages import pressable
 
-from tri_planner import draft as drafts
-from tri_planner import oidc
-from tri_planner.activity import Activity
-from tri_planner.plan import week_for
+from tri_planner.planning.activity import Activity
+from tri_planner.planning.plan import week_for
+from tri_planner.replanning import draft as drafts
+from tri_planner.web import oidc
 
 WEEK = date.fromisoformat(MONDAY)
 SOLVE = 120_000  # a save that re-plans, or the setup's Create my plan, solves weeks: slower than a page
