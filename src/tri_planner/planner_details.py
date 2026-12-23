@@ -194,8 +194,9 @@ def _module_comment(name: str) -> str:
     return ""
 
 
-def weights(settings: Settings) -> list[dict]:
-    """Every soft-rule weight: the athlete's `Penalties`, the weather's, and the scheduler's constants."""
+def weights(settings: Settings, move_cost: int = 0) -> list[dict]:
+    """Every soft-rule weight: the athlete's `Penalties`, the weather's, and the scheduler's constants. ``move_cost``:
+    what a move cost this solve when more (`ScheduleRequest.move_cost`)."""
     out = []
     notes = _comments(Penalties)
     for name in Penalties.model_fields:
@@ -203,7 +204,7 @@ def weights(settings: Settings) -> list[dict]:
             {
                 "group": "Soft rules",
                 "name": name,
-                "value": getattr(settings.penalties, name),
+                "value": max(getattr(settings.penalties, name), move_cost if name == "moved" else 0),
                 "words": rule_words(name),
                 "note": notes.get(name, ""),
             }
@@ -1396,7 +1397,7 @@ def build(
         "sessions": sessions_out,
         "commute": _commute(settings, req, options, chosen, schedule, sessions_out),
         "inputs": _inputs(settings, req, schedule),
-        "weights": weights(settings),
+        "weights": weights(settings, req.move_cost),
         "tradeoffs": list(schedule.tradeoffs),
     }
     out["solver"]["explain_seconds"] = round(perf_counter() - began, 3)

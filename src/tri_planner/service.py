@@ -431,9 +431,6 @@ def plan(
     ``steady`` moves a session
     only when a rule needs it or it saves more than `STEADY`: a change in the athlete's calendar (`calendar_sync`)."""
     settings = store.settings()
-    if steady:
-        penalties_ = settings.penalties.model_copy(update={"moved": max(settings.penalties.moved, STEADY)})
-        settings = settings.model_copy(update={"penalties": penalties_})
     last_solve = last_solve or store.schedule(week.start)
     weather = hour_weather(settings, current_forecast(store, settings, now), week.start, today)
     return plan_week(
@@ -458,6 +455,7 @@ def plan(
         previous=previous,
         hold=hold,
         afresh=afresh,
+        move_cost=STEADY if steady else 0,
         leg_sets=leg_sets_done(store, week.start - timedelta(days=1), min(today, week.start + timedelta(days=6))),
     )
 
