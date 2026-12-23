@@ -6,14 +6,15 @@ from __future__ import annotations
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import race_plan, race_plan_saved
-from ..plan import season
-from ..races import race_type
-from ..service import ensure_solved
-from ..settings import parse_clock
-from ..today import long_date
+from ..core.settings import parse_clock
+from ..planning.plan import season
+from ..planning.races import race_type
+from ..replanning.service import ensure_solved
+from ..storage import race_plan_saved
+from ..training import race_plan
 from .race_view import page
 from .site import Site
+from .today import long_date
 
 
 def install(app: FastAPI, site: Site) -> None:

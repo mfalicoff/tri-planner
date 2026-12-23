@@ -36,51 +36,8 @@ from zoneinfo import ZoneInfo
 
 from ortools.sat.python import cp_model
 
-from tri_planner import (
-    calendar_feed,
-    calendar_sync,
-    calendars,
-    conditions,
-    forecast_replan,
-    garmin,
-    health_import,
-    macrofactor,
-    notices,
-    notifications,
-    nutrition,
-    race_forecast,
-    race_plan_saved,
-    readiness,
-    scheduler,
-    send_workouts,
-    service,
-    solver,
-    weather,
-)
-from tri_planner import setup as first_run
-from tri_planner.activity import PLANNED_EFFORT, Activity, SessionLog
-from tri_planner.decisions import Decision, Option, from_dict
-from tri_planner.easier import easy_version
-from tri_planner.health_import import NutritionDay
-from tri_planner.plan import season
-from tri_planner.planner import (
-    BODY_WEIGHT,
-    Away,
-    AwayThing,
-    BlockedTime,
-    Change,
-    ChangeKind,
-    DraftMove,
-    Occurrence,
-    Rule,
-    WeekEdits,
-    plan_week,
-    week_windows,
-)
-from tri_planner.scheduler import FixedEvent, FixedKind, Leg, Placement, Schedule
-from tri_planner.secret_box import secret_box_from_env
-from tri_planner.sessions import Intensity, Session, Sport, Week, monday_of
-from tri_planner.settings import (
+from tri_planner.core.secret_box import secret_box_from_env
+from tri_planner.core.settings import (
     DAY_FULL,
     ActivityIntensity,
     ActivitySport,
@@ -104,9 +61,53 @@ from tri_planner.settings import (
     parse_clock,
     parse_ranges,
 )
-from tri_planner.store import Feel, HealthDay, JobRun, Store
+from tri_planner.core.wording import format_clock
+from tri_planner.planning import (
+    calendars,
+    conditions,
+    scheduler,
+    solver,
+)
+from tri_planner.planning.activity import PLANNED_EFFORT, Activity, SessionLog
+from tri_planner.planning.decisions import Decision, Option, from_dict
+from tri_planner.planning.easier import easy_version
+from tri_planner.planning.plan import season
+from tri_planner.planning.planner import (
+    BODY_WEIGHT,
+    Away,
+    AwayThing,
+    BlockedTime,
+    Change,
+    ChangeKind,
+    DraftMove,
+    Occurrence,
+    Rule,
+    WeekEdits,
+    plan_week,
+    week_windows,
+)
+from tri_planner.planning.scheduler import FixedEvent, FixedKind, Leg, Placement, Schedule
+from tri_planner.planning.sessions import Intensity, Session, Sport, Week, monday_of
+from tri_planner.replanning import (
+    calendar_sync,
+    forecast_replan,
+    notices,
+    service,
+)
+from tri_planner.sending import calendar_feed, notifications, send_workouts
+from tri_planner.sources import (
+    garmin,
+    health_import,
+    macrofactor,
+    race_forecast,
+    weather,
+)
+from tri_planner.sources.health_import import NutritionDay
+from tri_planner.storage import race_plan_saved
+from tri_planner.storage.store import Feel, HealthDay, JobRun, Store
+from tri_planner.training import nutrition, readiness
 from tri_planner.web import review_view
-from tri_planner.wording import format_clock
+from tri_planner.web import setup as first_run
 
 TZ = ZoneInfo("America/Toronto")
 PASSWORD = "design-parity-only"  # signs the capture browser in; the instance is thrown away
@@ -594,7 +595,7 @@ def _the_app(path: str | Path):
     own form, posted. Run it with the clock frozen at the scenario's time."""
     from fastapi.testclient import TestClient
 
-    from tri_planner.app import create_app
+    from tri_planner.web.app import create_app
 
     def no_network(lat, lon):
         raise RuntimeError("no network in the design scenario")
@@ -671,7 +672,7 @@ def example_not_kept(client) -> None:
     next to it: the re-plan can't keep that, and says why (Week, not-kept). Dragging refuses the last move straight
     away (the placed strength stays where it is), so it is written into the draft as a page drawn before the
     strength was placed would post it."""
-    from tri_planner import draft
+    from tri_planner.replanning import draft
 
     example_draft(client)
     _drag(client, "s:strength-3", 2, "Evening@17:30")
@@ -1516,7 +1517,7 @@ def _recorded(store: Store) -> None:
 def _reviewed_week(store: Store) -> None:
     """How week 13's key sessions went, invented: the sweet-spot intervals ridden too hard, the threshold swim on pace
     and the long ride cut short, with an easy ride on Friday evening that wasn't planned."""
-    from tri_planner.workouts import Part, for_session
+    from tri_planner.planning.workouts import Part, for_session
 
     s = store.settings()
     placed = {p.session.id: p for p in store.schedule(WEEK_13).placements}
@@ -1555,7 +1556,7 @@ def _reviewed_week(store: Store) -> None:
 def _aerobic(store: Store, few: bool) -> None:
     """What the season's runs and rides read as, invented: easy ones a little better each week, a run in the hills now
     and then, intervals and tests uneven. ``few``: runs with a heart rate only lately, and rides without power."""
-    from tri_planner import aerobic
+    from tri_planner.training import aerobic
 
     first = settings().plan_start
     for week in range(12):
@@ -1604,7 +1605,7 @@ KEY_BEFORE = (
 def _key_sessions(store: Store, few: bool) -> None:
     """How a year of key sessions went, invented: most on target, fewer after a short night, and as many after a day
     low in carbohydrate as after others. ``few``: only the plan's own weeks."""
-    from tri_planner.matching import actuals_for
+    from tri_planner.training.matching import actuals_for
 
     s = store.settings().model_copy(update={"thresholds_updated": date(2026, 1, 5), "threshold_history": []})
     store.save_settings(s)
@@ -1662,9 +1663,9 @@ def _key_sessions(store: Store, few: bool) -> None:
 
 def _followed(p: Placement, s: Settings, missed: bool) -> list[list]:
     """The laps of a session that followed its workout, its main set on target or, ``missed``, slower than asked."""
-    from tri_planner import intervals
-    from tri_planner.plan import race_pace
-    from tri_planner.workouts import for_session
+    from tri_planner.planning.plan import race_pace
+    from tri_planner.planning.workouts import for_session
+    from tri_planner.training import intervals
 
     steps = for_session(p.session, p.minutes, s.swim_css_s_per_100m, s.pool).steps
     edges = intervals.work_steps(steps, s, race_pace(s, WEEK_13))
@@ -1694,8 +1695,9 @@ def _intensity(store: Store, few: bool) -> None:
     """What the season's recordings hold for how easy training was, invented: each done session follows its workout's
     zones, but the easy rides from February 5 on are ridden in zone 3 for much of their time. ``few``: only the runs
     since February 12 have a recording. A session here and there has nothing to read."""
-    from tri_planner import aerobic, workouts
-    from tri_planner.races import race_type
+    from tri_planner.planning import workouts
+    from tri_planner.planning.races import race_type
+    from tri_planner.training import aerobic
 
     s = store.settings()
     effort = race_type(s).effort
@@ -1750,7 +1752,7 @@ SLOW_SWIMS = {
 def _threshold_swims(store: Store, swims: dict[date, int]) -> None:
     """Weeks 10 to 12 with these threshold swims in place of their hard swims and swim test, each followed on the
     watch. The thresholds then date from week 8's tests: nothing tested the CSS since."""
-    from tri_planner.workouts import Part, for_session
+    from tri_planner.planning.workouts import Part, for_session
 
     s, tests = store.settings(), date(2027, 1, 24)
     store.save_settings(
@@ -2173,7 +2175,7 @@ def _logged(store: Store, s: Settings, variant: str) -> None:
     """No data source, sessions logged by hand (today.html log, session.html log and logged, season.html no-data):
     Monday's technique swim skipped, Monday's strength and this morning's swim done as planned, and in
     ``logged-run`` the run at 35 of 40 minutes, effort 6, with a note. "Not now" on the sources banner."""
-    from tri_planner import today as today_page
+    from tri_planner.web import today as today_page
 
     zone = s.zone()
     logged_at = _local(WEEK_13 + timedelta(days=1), 7, 5)
@@ -2503,7 +2505,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         with _one_worker():
             _draft(store, today, variant)
     if variant == "draft-phone":
-        from tri_planner import draft
+        from tri_planner.replanning import draft
 
         week = next(w for w in season(store.settings()) if w.start == WEEK_13)
         # The draft leaves every start it can: the week has the times the mockup draws for what the draft doesn't move.
@@ -2640,7 +2642,7 @@ def _own_calendars(store: Store, today: date, now: datetime, variant: str) -> No
 
 def _draft(store: Store, today: date, variant: str) -> None:
     """The draft week the Week mockups draw: two moves, and in not-kept a third that breaks a rule across days."""
-    from tri_planner import draft
+    from tri_planner.replanning import draft
 
     week = next(w for w in season(store.settings()) if w.start == WEEK_13)
     draft.move(store, week, today, "s:strength-2", 3, "Morning", 1)

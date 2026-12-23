@@ -8,8 +8,8 @@ from conftest import MONDAY, NOW, TODAY, open_page
 from pages import too_wide
 from test_flows import go
 
-from tri_planner import service
-from tri_planner.plan import season
+from tri_planner.planning.plan import season
+from tri_planner.replanning import service
 
 
 @pytest.fixture

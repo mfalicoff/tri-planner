@@ -8,15 +8,15 @@ from urllib.parse import quote
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import links, load, workout_stats
-from ..activity import activity_time, local_day
-from ..feel import feel_of
-from ..service import season_with, week_schedule
-from ..settings import FieldError
-from ..time_grid import clock_text
-from ..today import SOURCE_LABELS, actuals_for, day_label, feel_view, session_href
+from ..core.settings import FieldError
+from ..planning.activity import activity_time, local_day
+from ..replanning.service import season_with, week_schedule
+from ..training import links, load, workout_stats
+from ..training.feel import feel_of
 from .feel_form import read_feel, save_feel
 from .site import Site
+from .time_grid import clock_text
+from .today import SOURCE_LABELS, actuals_for, day_label, feel_view, session_href
 
 
 def activity_url(source: str, source_id: str) -> str:

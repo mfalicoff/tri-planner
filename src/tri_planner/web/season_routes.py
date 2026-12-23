@@ -7,32 +7,34 @@ from datetime import date, timedelta
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from .. import intensity_page, race_forecast, race_plan
-from ..hours_chart import DESKTOP as HOURS_DESKTOP
-from ..hours_chart import PHONE as HOURS_PHONE
-from ..hours_chart import WeekHours, counted, hours_row
-from ..hours_chart import chart as hours_chart
-from ..load import season_load
-from ..load_chart import DESKTOP, PHONE, chart, signed
-from ..plan import (
+from ..planning.plan import (
     is_past,
     next_test_week,
     phase_notes,
     season,
 )
-from ..races import (
+from ..planning.races import (
     format_goal,
     format_km,
     race_type,
 )
-from ..service import (
+from ..replanning.service import (
     done_by_sport_by_week,
     done_known_from,
     ensure_solved,
     extend_break,
     planned_by_sport,
 )
+from ..sources import race_forecast
+from ..training import race_plan
+from ..training.load import season_load
+from . import intensity_page
 from .goal_view import race_estimate
+from .hours_chart import DESKTOP as HOURS_DESKTOP
+from .hours_chart import PHONE as HOURS_PHONE
+from .hours_chart import WeekHours, counted, hours_row
+from .hours_chart import chart as hours_chart
+from .load_chart import DESKTOP, PHONE, chart, signed
 from .site import Site
 from .starting_view import starting_note
 from .tune_up_view import tune_up_rows

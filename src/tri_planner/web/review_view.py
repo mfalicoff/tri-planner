@@ -5,20 +5,26 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from .. import breaks, load, nutrition, readiness, workout_stats
-from .. import today as today_page
-from ..actuals import WeekActuals
-from ..adaptation import Row
-from ..intervals import SetResult, Verdict
-from ..plan import is_past
-from ..planner import WeekEdits, _base_sessions, week_sessions
-from ..scheduler import Schedule
-from ..service import done_by_sport_by_week, done_known_from, planned_by_sport, season_with
-from ..sessions import Week
-from ..settings import BREAK_SPORTS, BreakKind, Settings
-from ..store import Store
-from ..week_review import DaysOff, Facts, OnTarget, Review, build
+from ..core import breaks
+from ..core.settings import BREAK_SPORTS, BreakKind, Settings
+from ..planning.actuals import WeekActuals
+from ..planning.plan import is_past
+from ..planning.planner import WeekEdits, _base_sessions, week_sessions
+from ..planning.scheduler import Schedule
+from ..planning.sessions import Week
+from ..replanning.adaptation import Row
+from ..replanning.service import done_by_sport_by_week, done_known_from, planned_by_sport, season_with
+from ..storage.store import Store
+from ..training import (
+    load,
+    nutrition,
+    readiness,
+    workout_stats,
+)
+from ..training.intervals import SetResult, Verdict
+from . import today as today_page
 from .break_view import SPORT_WORDS
+from .week_review import DaysOff, Facts, OnTarget, Review, build
 
 # The Monday of the last week whose review was opened, so Today stops linking to it.
 SEEN_STATE = "week_review_seen"

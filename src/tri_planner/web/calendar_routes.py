@@ -10,12 +10,13 @@ from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from .. import calendar_sync, calendar_view
-from ..calendar_fetch import CalendarError
-from ..calendars import MOST_RULES, CalendarSource, Meaning
-from ..secret_box import SecretBox, SecretError
-from ..settings import Settings
-from ..sync_status import when
+from ..core.secret_box import SecretBox, SecretError
+from ..core.settings import Settings
+from ..planning.calendars import MOST_RULES, CalendarSource, Meaning
+from ..replanning import calendar_sync
+from ..sources.calendar_fetch import CalendarError
+from ..storage.sync_status import when
+from . import calendar_view
 from .site import Site
 from .words import error_message
 

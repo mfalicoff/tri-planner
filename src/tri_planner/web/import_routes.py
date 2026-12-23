@@ -13,10 +13,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.datastructures import UploadFile
 
-from .. import health_import, macrofactor
-from ..notices import watching
-from ..service import adapt_after_sync, recent_leg_sets, replan_leg_sets
-from ..store import Store
+from ..replanning.notices import watching
+from ..replanning.service import adapt_after_sync, recent_leg_sets, replan_leg_sets
+from ..sources import health_import, macrofactor
+from ..storage.store import Store
 
 
 def _bearer(request: Request) -> str | None:

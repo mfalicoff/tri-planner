@@ -3,11 +3,13 @@
 from dataclasses import replace
 from datetime import timedelta
 
-from tri_planner import breaks, tune_ups
-from tri_planner.daylight import dark
-from tri_planner.plan import BLOCK_WEEKS
-from tri_planner.races import BODY_WEIGHT, race_type, shortest
-from tri_planner.scheduler import (
+from tri_planner.core import breaks
+from tri_planner.core.settings import DAY_NAMES, Facility, Settings, TimeRange, Window
+from tri_planner.planning import tune_ups
+from tri_planner.planning.daylight import dark
+from tri_planner.planning.plan import BLOCK_WEEKS
+from tri_planner.planning.races import BODY_WEIGHT, race_type, shortest
+from tri_planner.planning.scheduler import (
     COMMUTE,
     COMMUTE_OVER,
     GRID,
@@ -33,8 +35,7 @@ from tri_planner.scheduler import (
     trimmable,
     trip_minutes,
 )
-from tri_planner.sessions import Intensity, Phase, Sport, Week, monday_of
-from tri_planner.settings import DAY_NAMES, Facility, Settings, TimeRange, Window
+from tri_planner.planning.sessions import Intensity, Phase, Sport, Week, monday_of
 
 
 def _merged_open(settings: Settings, day: int, sport: Sport, window: Window) -> list[TimeRange]:
@@ -588,7 +589,7 @@ def assert_replan_rules(
     """A re-solve puts nothing in the part of today that is over (before minute ``opens`` on ``first_open``), and
     adds nothing to a red readiness day (``red_days``): what was already there stays, at its own time if it had
     started. ``before`` is the solve it re-planned."""
-    from tri_planner.planner import first_minute
+    from tri_planner.planning.planner import first_minute
 
     was = {p.session.id: p for p in before.placements}
     for p in schedule.placements:
@@ -640,7 +641,7 @@ def assert_asks_the_athlete(
     the athlete skipped it. Each cost the week carries under a rule set to ask concerns a session with a decision,
     unless every open session it concerns was answered for that rule (``accepted``, `WeekEdits.accepted`), or it is
     a move indoors (asked only when the forecast or the dark doesn't force it, which the explainer checks)."""
-    from tri_planner.planner_details import Explainer
+    from tri_planner.planning.planner_details import Explainer
 
     ex = Explainer.for_schedule(settings, req, schedule)
     asked = {d["session"] for d in schedule.decisions}

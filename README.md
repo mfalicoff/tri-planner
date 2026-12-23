@@ -28,15 +28,16 @@ docker compose up -d --build     # http://<server>:8000, then finish the setup
 
 ## How it works
 
-- `plan.py`: phases (Prep, Base, Build, Peak, Taper), weekly hours with a recovery week every fourth week, and
-  each week's sessions.
-- `scheduler.py`: OR-Tools CP-SAT model. Hard rules are constraints; soft rules are penalties; any session can be
-  dropped at a cost equal to its priority, so a week always solves and lists what it gave up.
-- `planner.py`: builds a week's request from settings, that week's edits and the previous Sunday. Days already
-  past keep their sessions.
-- `app.py`, `web/`, `templates/`: FastAPI with server-rendered pages.
+- `planning/plan.py`: phases (Prep, Base, Build, Peak, Taper), weekly hours with a recovery week every fourth week,
+  and each week's sessions.
+- `planning/scheduler.py`, `planning/solver.py`: OR-Tools CP-SAT model. Hard rules are constraints; soft rules are
+  penalties; any session can be dropped at a cost equal to its priority, so a week always solves and lists what it
+  gave up.
+- `planning/planner.py`: builds a week's request from settings, that week's edits and the previous Sunday. Days
+  already past keep their sessions.
+- `web/`, `templates/`: FastAPI with server-rendered pages.
 
-[AGENTS.md](AGENTS.md) maps every module. The science behind the plan, with sources, is in
+[AGENTS.md](AGENTS.md) maps the packages in `src/tri_planner/`. The science behind the plan, with sources, is in
 [docs/training-science.md](docs/training-science.md).
 
 ## Develop

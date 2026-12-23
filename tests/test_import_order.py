@@ -1,8 +1,8 @@
-"""The order of the code: each module belongs to one package, a package imports only itself and the ones before it, and
-no modules import each other in a circle. Every import counts, also one inside a function or for a type only.
+"""The order of the code: every module is in a package's folder, a package imports only itself and the ones before it,
+and no modules import each other in a circle. Every import counts, also one inside a function or for a type only.
 
-A new module goes into `PACKAGES`. When this fails for an import, the thing imported usually belongs in a lower module,
-or the caller above should pass it in; hiding the import inside a function doesn't pass.
+When this fails for an import, the thing imported usually belongs in a lower package, or the caller above should pass it
+in; hiding the import inside a function doesn't pass.
 """
 
 import ast
@@ -12,34 +12,11 @@ from typing import NamedTuple
 
 SOURCE = Path(__file__).parents[1] / "src" / "tri_planner"
 
-# In order: each may import only itself and the ones before it. A name ending in `.*` is everything in that folder.
-PACKAGES = {
-    "core": "__init__ breaks logs pool routine secret_box settings version wording zones",
-    "planning": """
-        activity actuals calendar_event calendars commute_view conditions course daylight decisions easier open_water
-        places plan planner planner_details races scheduler sessions solver tune_up_week tune_ups workouts
-    """,
-    "storage": "jobs race_plan_saved store sync_status",
-    "sources": """
-        calendar_fetch garmin geocoding gpx health_import hr_zones ics macrofactor race_forecast weather
-    """,
-    "training": """
-        aerobic feel intensity intervals links load matching nutrition pace_check patterns race_plan readiness route
-        session_weather threshold_tests workout_stats
-    """,
-    "replanning": """
-        adaptation after_sync calendar_sync draft forecast_replan notices pace_answers service
-    """,
-    "sending": """
-        calendar_feed fit_workout garmin_connect notifications notify_ntfy send_workouts watch_workouts
-    """,
-    "web": """
-        aerobic_page app auth calendar_view decisions_view form_refill health health_chart health_metrics hours_chart
-        intensity_page load_chart oidc pace_check_view patterns_page personal_data settings_view setup time_grid today
-        week_phone week_review web.*
-    """,
-}
-ORDER = list(PACKAGES)
+# The packages, the folders in `src/tri_planner`, in order: each may import only itself and the ones before it.
+ORDER = ["core", "planning", "storage", "sources", "training", "replanning", "sending", "web"]
+# What stays outside the folders, and the package it counts as. `version` keeps its place because the container image is
+# checked by that name (.github/workflows/image.yml, which releases run too); nothing new belongs here.
+TOP_LEVEL = {"__init__": "core", "version": "core"}
 
 
 class Import(NamedTuple):
@@ -49,11 +26,8 @@ class Import(NamedTuple):
 
 
 def package_of(module: str) -> str | None:
-    for package, names in PACKAGES.items():
-        for name in names.split():
-            if module == name or (name.endswith(".*") and f"{module}.".startswith(name[:-1])):
-                return package
-    return None
+    folder = module.split(".")[0]
+    return folder if folder in ORDER else TOP_LEVEL.get(module)
 
 
 def modules(root: Path) -> dict[str, Path]:
@@ -90,7 +64,7 @@ def imports(path: Path, root: Path, known: dict[str, Path]) -> Iterator[Import]:
 def problems(root: Path) -> list[str]:
     known = modules(root)
     graph = {m: list(imports(path, root, known)) for m, path in known.items()}
-    found = [f"{known[m]}: add {m} to PACKAGES in {Path(__file__).name}" for m in known if package_of(m) is None]
+    found = [f"{known[m]}: move {m} into one of the packages: {', '.join(ORDER)}" for m in known if not package_of(m)]
     for m, wanted in graph.items():
         for i in wanted:
             here, there = package_of(m), package_of(i.module)
@@ -124,27 +98,35 @@ def test_every_import_points_down_the_order():
 
 def test_the_table_names_only_modules_that_exist():
     known = modules(SOURCE)
-    names = " ".join(PACKAGES.values()).split()
-    assert len(names) == len(set(names))
-    assert [n for n in names if not n.endswith(".*") and n not in known] == []
+    assert len(ORDER) == len(set(ORDER))
+    assert [m for m in [*ORDER, *TOP_LEVEL] if m not in known] == []
 
 
 def test_a_wrong_import_is_found_wherever_it_is(tmp_path):
-    (tmp_path / "web").mkdir()
-    (tmp_path / "web" / "__init__.py").write_text("")
-    (tmp_path / "web" / "site.py").write_text("from tri_planner import store\n")
-    (tmp_path / "store.py").write_text("def f():\n    from .web import site\n")
-    (tmp_path / "plan.py").write_text(
-        "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from .load import read_fit\n"
-    )
-    (tmp_path / "load.py").write_text("import tri_planner.plan\n")
-    (tmp_path / "settings.py").write_text("from .zones import pace\n")
-    (tmp_path / "zones.py").write_text("from . import settings\n")
-    (tmp_path / "brand_new.py").write_text("")
+    files = {
+        "web/__init__.py": "",
+        "web/site.py": "from tri_planner.storage import store\n",
+        "storage/store.py": "def f():\n    from ..web import site\n",
+        "planning/plan.py": (
+            "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from ..training.load import read_fit\n"
+        ),
+        "training/load.py": "import tri_planner.planning.plan\n",
+        "core/settings.py": "from .zones import pace\n",
+        "core/zones.py": "from . import settings\n",
+        "version.py": "from .planning.plan import season\n",
+        "brand_new.py": "",
+        "helpers/words.py": "",
+    }
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text)
     text = "\n".join(problems(tmp_path))
-    assert "add brand_new to PACKAGES" in text
-    assert f"{tmp_path / 'store.py'}:2: storage may not import web: from .web import site" in text
-    assert f"{tmp_path / 'plan.py'}:4: planning may not import training: from .load import read_fit" in text
-    assert "store, web.site import each other in a circle" in text
-    assert "load, plan import each other in a circle" in text
-    assert "settings, zones import each other in a circle" in text
+    assert f"{tmp_path / 'brand_new.py'}: move brand_new into one of the packages: core, planning" in text
+    assert f"{tmp_path / 'helpers/words.py'}: move helpers.words into one of the packages" in text
+    assert f"{tmp_path / 'storage/store.py'}:2: storage may not import web: from ..web import site" in text
+    plan = f"{tmp_path / 'planning/plan.py'}:4: planning may not import training: from ..training.load import read_fit"
+    assert plan in text
+    assert f"{tmp_path / 'version.py'}:1: core may not import planning: from .planning.plan import season" in text
+    assert "storage.store, web.site import each other in a circle" in text
+    assert "planning.plan, training.load import each other in a circle" in text
+    assert "core.settings, core.zones import each other in a circle" in text

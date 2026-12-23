@@ -5,10 +5,16 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Protocol
 
-from ..breaks import estimate_day
-from ..course import climb_m
-from ..race_forecast import RaceForecast
-from ..races import (
+from ..core.breaks import estimate_day
+from ..core.settings import (
+    RECORDED_THRESHOLDS,
+    DistanceUnit,
+    Settings,
+    threshold_records,
+)
+from ..core.zones import format_pace, run_pace_shown, run_pace_unit, swim_pace_text
+from ..planning.course import climb_m
+from ..planning.races import (
     IMPROVEMENT,
     GoalCheck,
     LegGoal,
@@ -22,14 +28,8 @@ from ..races import (
     leg_targets,
     total_kg,
 )
-from ..sessions import Phase, Sport, Week
-from ..settings import (
-    RECORDED_THRESHOLDS,
-    DistanceUnit,
-    Settings,
-    threshold_records,
-)
-from ..zones import format_pace, run_pace_shown, run_pace_unit, swim_pace_text
+from ..planning.sessions import Phase, Sport, Week
+from ..sources.race_forecast import RaceForecast
 from .break_view import estimate_note
 from .thresholds_form import thresholds_test
 from .units import course_measures

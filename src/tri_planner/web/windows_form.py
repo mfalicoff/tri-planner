@@ -7,22 +7,22 @@ from dataclasses import dataclass
 
 from pydantic import ValidationError
 
-from ..planner import (
-    BlockedTime,
-    WeekEdits,
-)
-from ..scheduler import (
-    Schedule,
-    clock,
-    minute_of,
-)
-from ..settings import (
+from ..core.settings import (
     DAY_NAMES,
     FieldError,
     Settings,
     Window,
     check_windows,
     parse_clock,
+)
+from ..planning.planner import (
+    BlockedTime,
+    WeekEdits,
+)
+from ..planning.scheduler import (
+    Schedule,
+    clock,
+    minute_of,
 )
 from .words import DAY_FULL_NAMES, error_message
 

@@ -11,13 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
-from .. import nutrition, race_forecast, race_plan, race_plan_saved
-from ..breaks import estimate_day
-from ..course import conditions
-from ..nutrition import body_weight
-from ..race_forecast import RaceForecast
-from ..race_plan_saved import Saved
-from ..races import (
+from ..core.breaks import estimate_day
+from ..core.settings import Settings
+from ..planning.course import conditions
+from ..planning.races import (
     RIDER_KG,
     LegEstimate,
     RaceType,
@@ -29,13 +26,18 @@ from ..races import (
     leg_conditions,
     total_kg,
 )
-from ..sessions import Intensity, Sport, Week, monday_of
-from ..settings import Settings
-from ..store import Store
-from ..today import long_date
+from ..planning.sessions import Intensity, Sport, Week, monday_of
+from ..sources import race_forecast
+from ..sources.race_forecast import RaceForecast
+from ..storage import race_plan_saved
+from ..storage.race_plan_saved import Saved
+from ..storage.store import Store
+from ..training import nutrition, race_plan
+from ..training.nutrition import body_weight
 from .break_view import race_notes
 from .goal_view import _against_goal as against_goal
 from .goal_view import _leg_pace as leg_pace
+from .today import long_date
 from .units import course_measures
 from .words import join_words
 

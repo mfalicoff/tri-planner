@@ -8,33 +8,15 @@ from zoneinfo import available_timezones
 
 from pydantic import ValidationError
 
-from .. import (
-    nutrition,
-)
-from ..course import climb_m
-from ..geocoding import Geocoder, GeocodingError, open_meteo_geocode
-from ..gpx import MAX_BYTES, GpxRejected, leg_from_gpx
-from ..plan import (
-    check_length,
-    next_monday,
-)
-from ..pool import Pool
-from ..races import (
-    CUSTOM,
-    SPLIT_LABELS,
-    TRIATHLON_SPORTS,
-    SplitGroup,
-    parse_goal,
-    race_type,
-)
-from ..routine import (
+from ..core.pool import Pool
+from ..core.routine import (
     commute_from_form,
     facilities_from_form,
     home_hours_from_form,
     routine_from_form,
     travel_from_form,
 )
-from ..settings import (
+from ..core.settings import (
     ASK_RULES,
     PLACE_USE_LABELS,
     ActivityIntensity,
@@ -58,6 +40,24 @@ from ..settings import (
     WeatherThresholds,
     WeekStart,
     outdoor_months_for,
+)
+from ..planning.course import climb_m
+from ..planning.plan import (
+    check_length,
+    next_monday,
+)
+from ..planning.races import (
+    CUSTOM,
+    SPLIT_LABELS,
+    TRIATHLON_SPORTS,
+    SplitGroup,
+    parse_goal,
+    race_type,
+)
+from ..sources.geocoding import Geocoder, GeocodingError, open_meteo_geocode
+from ..sources.gpx import MAX_BYTES, GpxRejected, leg_from_gpx
+from ..training import (
+    nutrition,
 )
 from .form_fields import ReadForm, Rejected, read_clock, read_date, read_number, read_whole
 from .thresholds_form import thresholds_from_form

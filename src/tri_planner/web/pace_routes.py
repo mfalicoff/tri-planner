@@ -5,9 +5,10 @@ from __future__ import annotations
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
-from .. import pace_answers, pace_check
-from ..service import NotApplied
-from ..sessions import Sport
+from ..planning.sessions import Sport
+from ..replanning import pace_answers
+from ..replanning.service import NotApplied
+from ..training import pace_check
 from .site import Site
 
 

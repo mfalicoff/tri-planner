@@ -5,11 +5,11 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from .. import tune_ups
-from ..plan import season
-from ..races import KM_PER_MILE, format_goal, parse_goal
-from ..sessions import Week, monday_of
-from ..settings import SPORTS, TUNE_UP_TYPES, FieldError, RacePriority, Settings, TuneUpRace, parse_clock
+from ..core.settings import SPORTS, TUNE_UP_TYPES, FieldError, RacePriority, Settings, TuneUpRace, parse_clock
+from ..planning import tune_ups
+from ..planning.plan import season
+from ..planning.races import KM_PER_MILE, format_goal, parse_goal
+from ..planning.sessions import Week, monday_of
 from .words import tick
 
 # What each priority does, as the form's choices.

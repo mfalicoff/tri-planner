@@ -5,16 +5,16 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from .. import breaks
-from ..plan import week_for
-from ..planner import WeekEdits
-from ..races import detrained
-from ..scheduler import FixedKind, Schedule
-from ..service import not_easy_ahead
-from ..sessions import monday_of
-from ..settings import BREAK_SPORTS, DAY_FULL, DAY_NAMES, ActivityIntensity, BreakKind, Settings, TrainingBreak
-from ..store import Store
-from ..wording import format_clock
+from ..core import breaks
+from ..core.settings import BREAK_SPORTS, DAY_FULL, DAY_NAMES, ActivityIntensity, BreakKind, Settings, TrainingBreak
+from ..core.wording import format_clock
+from ..planning.plan import week_for
+from ..planning.planner import WeekEdits
+from ..planning.races import detrained
+from ..planning.scheduler import FixedKind, Schedule
+from ..planning.sessions import monday_of
+from ..replanning.service import not_easy_ahead
+from ..storage.store import Store
 from .words import join_words, lower_first
 
 # Information, not medical advice: the signs a consensus statement on infections in athletes says to stop and see a

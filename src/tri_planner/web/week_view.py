@@ -4,18 +4,14 @@ from __future__ import annotations
 
 from datetime import time, timedelta
 
-from .. import (
-    calendar_view,
-    nutrition,
-    places,
-    week_phone,
-)
-from .. import today as today_page
-from ..planner import (
+from ..core.settings import DAY_FULL, Settings, window_at
+from ..core.wording import format_clock
+from ..planning import places
+from ..planning.planner import (
     WeekEdits,
     occurrences_for,
 )
-from ..scheduler import (
+from ..planning.scheduler import (
     FixedEvent,
     FixedKind,
     Placement,
@@ -23,9 +19,10 @@ from ..scheduler import (
     minute_of,
     race_eve_events,
 )
-from ..sessions import Intensity, Sport, Week
-from ..settings import DAY_FULL, Settings, window_at
-from ..wording import format_clock
+from ..planning.sessions import Intensity, Sport, Week
+from ..training import nutrition
+from . import calendar_view, week_phone
+from . import today as today_page
 from .words import DAY_FULL_NAMES, duration, join_words, lower_first
 
 

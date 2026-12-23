@@ -31,7 +31,7 @@ from pathlib import Path
 import pytest
 from signin import PASSWORD
 
-from tri_planner.app import create_app
+from tri_planner.web.app import create_app
 
 ENGINES = ("chromium", "firefox", "webkit")
 DEVICES = ("desktop", "phone")

@@ -5,13 +5,13 @@ from __future__ import annotations
 from datetime import date
 from urllib.parse import quote
 
-from .. import (
-    form_refill,
-)
-from ..plan import phase_lengths
-from ..sessions import Week
-from ..settings import (
+from ..core.settings import (
     DAY_FULL,
+)
+from ..planning.plan import phase_lengths
+from ..planning.sessions import Week
+from . import (
+    form_refill,
 )
 
 

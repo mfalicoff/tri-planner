@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from ..activity import Activity
-from ..feel import feel_of, read_effort, read_note, save, typed
-from ..service import adapt_after_log
-from ..settings import FieldError
-from ..store import Feel
+from ..core.settings import FieldError
+from ..planning.activity import Activity
+from ..replanning.service import adapt_after_log
+from ..storage.store import Feel
+from ..training.feel import feel_of, read_effort, read_note, save, typed
 from .site import Site
 
 
