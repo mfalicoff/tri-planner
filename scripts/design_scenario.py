@@ -1659,7 +1659,7 @@ def _key_sessions(store: Store, few: bool) -> None:
 def _followed(p: Placement, s: Settings, missed: bool) -> list[list]:
     """The laps of a session that followed its workout, its main set on target or, ``missed``, slower than asked."""
     from tri_planner import intervals
-    from tri_planner.races import race_pace
+    from tri_planner.plan import race_pace
     from tri_planner.workouts import for_session
 
     steps = for_session(p.session, p.minutes, s.swim_css_s_per_100m, s.pool).steps

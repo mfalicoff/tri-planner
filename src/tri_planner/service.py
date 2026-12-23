@@ -34,7 +34,7 @@ from .matching import (
     tri_minutes_by_week,
 )
 from .open_water import shut_hours, shut_reason
-from .plan import is_past, keep_finished_weeks, race_type, recovery_weeks_after, season, week_for
+from .plan import is_past, keep_finished_weeks, recovery_weeks_after, season, week_for
 from .planner import (
     ChangeKind,
     Choice,
@@ -51,6 +51,7 @@ from .planner import (
     week_sessions,
     zone_now,
 )
+from .races import race_type
 from .readiness import Level, stored
 from .scheduler import FixedEvent, Pin, Placement, Schedule, minute_of, version_of
 from .sessions import Phase, Week, monday_of

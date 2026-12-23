@@ -16,8 +16,9 @@ from tri_planner import draft as drafts
 from tri_planner.app import create_app
 from tri_planner.draft import movables, targets
 from tri_planner.matching import Result, Status, match_week
-from tri_planner.plan import race_type, season, week_for
+from tri_planner.plan import season, week_for
 from tri_planner.planner import BlockedTime, Keep, WeekEdits, plan_week
+from tri_planner.races import race_type
 from tri_planner.scheduler import Placement, Schedule, placement_place, solve
 from tri_planner.service import plan, reset_week, solve_week, undo, undo_choice
 from tri_planner.sessions import OPEN_WATER_SWIM, Intensity, Phase, Session, Sport

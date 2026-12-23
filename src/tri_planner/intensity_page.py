@@ -12,11 +12,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from . import aerobic, intensity, load, races, session_weather, workouts
+from . import aerobic, intensity, load, session_weather, workouts
 from .intensity import SPORTS, EasySession, Split, TooHard, together
 from .macrofactor import without_duplicates
 from .matching import is_open_water, local_day
-from .plan import is_past
+from .plan import is_past, race_pace
 from .planner import stand_ins
 from .races import RaceEffort
 from .scheduler import Schedule
@@ -236,7 +236,7 @@ def panel(store: Store, settings: Settings, weeks: Sequence[Week], today: date, 
     measure = _Measure(store, settings, today)
     if not any(r.get("effort") for r in measure.readings.values()):
         return None
-    effort = races.race_pace(settings, today)
+    effort = race_pace(settings, today)
     every = week_splits(store, settings, weeks, today, measure, effort)
     if not every:
         return None

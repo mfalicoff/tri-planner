@@ -36,8 +36,7 @@ from fastapi.responses import RedirectResponse, Response
 from . import commute_view, nutrition, weather
 from .fit_workout import file_name, fit_file
 from .jobs import AlreadyRunning, Job, JobRunner
-from .plan import week_for
-from .races import race_pace
+from .plan import race_pace, week_for
 from .scheduler import Placement, Schedule
 from .secret_box import SecretBox, SecretError, last4
 from .sessions import Sport, Week, monday_of
@@ -238,7 +237,7 @@ def key_of(monday: date, session_id: str, part: str = "") -> str:
 def workouts_for(
     settings: Settings, p: Placement, day: date, weight: float | None = None, hot: bool = False
 ) -> list[WatchWorkout]:
-    """A placement's watch workouts on `day`, with race-pace steps at the goal's pace (`races.race_pace`) and
+    """A placement's watch workouts on `day`, with race-pace steps at the goal's pace (`plan.race_pace`) and
     fuelling in the notes of long sessions: more to drink, and sodium, when its hours are ``hot`` (`is_hot`)."""
     if p.legs:
         return commute_workouts(settings, p, day)

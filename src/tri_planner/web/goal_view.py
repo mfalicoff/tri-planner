@@ -114,7 +114,7 @@ def race_estimate(
     settings: Settings, race: RaceType, weeks: list[Week], today: date, forecast: RaceForecast | None = None
 ) -> dict:
     """The Season page's race estimate: a row per leg, the total against the goal, and what it assumes. ``forecast``
-    replaces the typical weather, but not in what race-pace sessions aim for (`races.race_pace` knows none)."""
+    replaces the typical weather, but not in what race-pace sessions aim for (`plan.race_pace` knows none)."""
     planned = settings
     if forecast is not None:
         settings = forecast.on(settings)

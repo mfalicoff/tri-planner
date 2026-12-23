@@ -38,8 +38,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse, Response
 
 from . import commute_view, places
-from .plan import is_past, season
-from .races import race_pace
+from .plan import is_past, race_pace, season
 from .scheduler import Placement
 from .secret_box import SecretBox, SecretError
 from .sessions import Session, Sport

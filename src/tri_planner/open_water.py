@@ -17,7 +17,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
-from .plan import race_type
+from .races import race_type
 from .sessions import OPEN_WATER_SWIM, Phase, Session, Sport, Week
 from .settings import Facility, Settings, in_months
 

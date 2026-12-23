@@ -14,14 +14,11 @@ import math
 from collections.abc import Collection
 from dataclasses import replace
 from datetime import date, timedelta
-from typing import TYPE_CHECKING
 
 from . import breaks
+from .races import RaceEffort, RaceType, race_pace_effort, race_type
 from .sessions import LEG_PARTS, STRENGTH_PREFIX, Phase, Session, Sport, Week, monday_of
 from .settings import BreakKind, FinishedWeek, Settings, StrengthSplit, TrainingBreak
-
-if TYPE_CHECKING:
-    from .races import RaceType
 
 
 def _round_half(x: float) -> float:
@@ -773,8 +770,6 @@ def strength_minutes(settings: Settings, week: Week) -> int:
     return min(own or 30, 30)
 
 
-def race_type(settings: Settings) -> RaceType:
-    """The settings' race type (see `races.py`, which builds on the types here)."""
-    from .races import race_type as lookup
-
-    return lookup(settings)
+def race_pace(settings: Settings, day: date) -> RaceEffort:
+    """`race_pace_effort` for a session on `day`: the weeks left are counted from that day."""
+    return race_pace_effort(race_type(settings), settings, season(settings), day)

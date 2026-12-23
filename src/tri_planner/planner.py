@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import breaks, calendars, decisions, open_water, tune_ups
-from .plan import race_type, season, sessions_for
+from .plan import season, sessions_for
 from .races import (
     BODY_WEIGHT,
     SHORTEST_EASY,
@@ -24,6 +24,7 @@ from .races import (
     TEST_MINUTES,
     body_weight,
     home_versions,
+    race_type,
     test_name,
 )
 from .scheduler import (

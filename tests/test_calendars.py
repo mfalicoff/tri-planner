@@ -9,10 +9,10 @@ import pytest
 from icsfile import event, ics
 from rules import assert_hard_rules
 
-from tri_planner import calendar_feed, calendar_sync, draft, intensity_page, load, personal_data, races, service
+from tri_planner import calendar_feed, calendar_sync, draft, intensity_page, load, personal_data, service
 from tri_planner.calendar_fetch import CalendarError
 from tri_planner.calendars import CalendarSource, Meaning, NameRule
-from tri_planner.plan import season, week_for
+from tri_planner.plan import race_pace, season, week_for
 from tri_planner.planner import Away, BlockedTime, Draft, DraftMove, Keep, fixed_events
 from tri_planner.scheduler import GRID, FixedKind, Placement, Schedule, ScheduleRequest, minute_of
 from tri_planner.secret_box import SecretBox
@@ -737,7 +737,7 @@ def test_a_club_ride_is_in_the_plans_easy_share_as_the_session_it_replaced_where
 
     def split(store: Store, without: bool = False):
         settings, schedule = store.settings(), store.schedule(MONDAY)
-        effort = races.race_pace(settings, TODAY)
+        effort = race_pace(settings, TODAY)
         ride = next(f for f in schedule.fixed if f.label == "Club ride")
         assert ride.counts_as
         if without:

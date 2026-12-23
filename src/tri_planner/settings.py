@@ -1216,6 +1216,10 @@ class RacePriority(StrEnum):
     C = "C"  # trained through
 
 
+# The race distances a plan can be for: the keys of `races.REGISTRY`, which has what the plan reads for each, or
+# `CUSTOM` with its own distances.
+RACE_TYPES = ("sprint", "olympic", "70.3", "ironman")
+CUSTOM = "custom"
 # What a race on the way can be: a `races.REGISTRY` triathlon, one sport, or any mix of the three.
 TUNE_UP_TYPES = {
     "sprint": "Sprint triathlon",
@@ -1582,9 +1586,7 @@ class Settings(BaseModel):
     @field_validator("race_type")
     @classmethod
     def _known_race_type(cls, value: str) -> str:
-        from .races import CUSTOM, REGISTRY
-
-        if value != CUSTOM and value not in REGISTRY:
+        if value != CUSTOM and value not in RACE_TYPES:
             raise ValueError(f"Unknown race distance: {value}")
         return value
 
