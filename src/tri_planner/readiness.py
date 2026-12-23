@@ -336,6 +336,14 @@ def sleep_warnings(r: Readiness, sleep_score: int | None, t: ReadinessThresholds
     return out
 
 
+def bad_night(r: Readiness, sleep_score: int | None, t: ReadinessThresholds | None = None) -> bool | None:
+    """Whether last night was much shorter than usual, very short or poorly scored. None when nothing says."""
+    if any(w.last_night for w in sleep_warnings(r, sleep_score, t)):
+        return True
+    sleep = next((s for s in r.signals if s.name is SignalName.SLEEP and s.judged), None)
+    return sleep.off if sleep is not None else None
+
+
 @dataclass(frozen=True)
 class HardSession:
     """A hard session still ahead today, for `plan_note`."""

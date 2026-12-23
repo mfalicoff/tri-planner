@@ -318,9 +318,7 @@ def _conditions(
     if (r := readiness.for_day(store, day)) is None:
         unknown.append("readiness")
     else:
-        warned = readiness.sleep_warnings(r, readiness.sleep_score(store, day), settings.readiness)
-        short = any(s.name is readiness.SignalName.SLEEP and s.off for s in r.signals)
-        if short or any(w.last_night for w in warned):
+        if readiness.bad_night(r, readiness.sleep_score(store, day), settings.readiness):
             return Why.NIGHT, ()
         if r.level is not readiness.Level.GREEN:
             return Why.READINESS, ()

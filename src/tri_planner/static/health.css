@@ -115,3 +115,17 @@
 .aerobic-drift { border-top: 1px solid var(--line); padding-top: var(--s4); }
 .aerobic-drift .rows a { color: inherit; text-decoration: none; }
 .aerobic-how summary { padding: var(--s3) 0; cursor: pointer; font-weight: 600; }
+
+/* Patterns in key sessions (states patterns and patterns-few). */
+.patterns { margin-top: var(--s4); display: grid; gap: var(--s4); }
+.patterns .card-head { margin-bottom: 0; }
+.patterns h4 { font-size: var(--text-sm); font-weight: 650; }
+.patterns-said { display: grid; gap: var(--s5); }
+@media (min-width: 900px) { .patterns-said { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pattern { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.pattern-bars { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: var(--s2); }
+.pattern-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--s2); }
+.pattern-bars .bar { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.pattern-bars .bar > span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.patterns-waiting { border-top: 1px solid var(--line); }
+.patterns > .aerobic-how summary { padding-block: 0; }

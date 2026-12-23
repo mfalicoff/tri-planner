@@ -1,0 +1,42 @@
+{# docs/design/screens/health.html, patterns and patterns-few: how key sessions went after short nights, low HRV, low readiness and too little carbohydrate (patterns_page.Panel, `patterns`) #}
+{% if patterns %}
+<section class="card patterns" id="patterns" aria-labelledby="patterns-h">
+  <div class="card-head"><h3 id="patterns-h">Patterns in your key sessions</h3><span class="muted small">Hard key sessions, last 12 months</span></div>
+  {% if patterns.rows %}
+  <div class="patterns-said">
+    {% for r in patterns.rows %}
+    <div class="pattern">
+      <h4>{{ r.name }}</h4>
+      <p class="strong num">{{ r.title }}</p>
+      {% if r.detail %}<p class="small muted">{{ r.detail }}</p>{% endif %}
+      <ul class="pattern-bars">
+        {% for label, reached, judged, percent in r.bars %}<li><span class="small">{{ label }}</span><span class="small num nowrap"><strong>{{ reached }}</strong> of {{ judged }}</span><span class="bar" aria-hidden="true"><span style="width: {{ percent }}%"></span></span></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </div>
+  {% if patterns.pattern %}<p class="small muted">A pattern isn’t proof of a cause: something else about those days may explain it. Your plan and readiness don’t change from it.</p>{% endif %}
+  {% else %}
+  <p>There isn’t enough yet to say how sleep, HRV, readiness or carbohydrate go with your key sessions.</p>
+  {% endif %}
+  {% if patterns.waiting %}
+  <ul class="rows patterns-waiting">
+    {% for r in patterns.waiting %}<li><div><span class="strong">{{ r.name }}: {{ r.title[0]|lower }}{{ r.title[1:] }}</span><br><span class="small muted num">{{ r.detail }}</span></div></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% for note in patterns.notes %}<p class="xsmall muted num">{{ note }}</p>
+  {% endfor %}
+  <details class="aerobic-how">
+    <summary class="small">How it’s measured</summary>
+    <div class="small muted stack about">
+      <p>A session reached its targets when at least three quarters of its intervals were on target or harder. Each is held to the targets of its day. Only the first hard key swim, ride or run of a day counts, with laps that follow the workout. Tests, bricks, open water, and days ill, injured or coming back don’t.</p>
+      <p>A short or poor night is much shorter than your usual, very short, or poorly scored. HRV is held to your own range, and carbohydrate to that day’s target. A day not fully logged reads as a low one. These limits are the ones the app uses everywhere, not picked to find a pattern.</p>
+      <p>A pattern is shown only from 8 sessions on each side, when chance alone would make so big a difference less than once in 100. Sessions are compared with others of the same sport from the same eight weeks. Even so, a pattern can turn out to be chance.</p>
+      <p>This only informs: your plan doesn’t change.</p>
+    </div>
+  </details>
+  {% if patterns.reading %}<p class="xsmall muted">Some earlier recordings are still being read. This fills in as they are.</p>{% endif %}
+</section>
+{% endif %}

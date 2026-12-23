@@ -247,6 +247,10 @@ SCENARIOS: dict[str, Scenario] = {
     # few runs to say, and rides without power (Health, aerobic-few).
     "aerobic": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "aerobic-few": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date with a year of key sessions, fewer of them on target after short nights (Health, patterns); and
+    # with the plan's own twelve weeks and no nutrition source (Health, patterns-few).
+    "patterns": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "patterns-few": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The design date with how hard the season's training was (Season, intensity): easy rides lately too hard; and with
     # little of it recorded (Season, intensity-few).
     "intensity": Scenario(_at(date(2027, 2, 23), 7, 30)),
@@ -1548,6 +1552,103 @@ def _aerobic(store: Store, few: bool) -> None:
         store.save_aerobic_reading(a.source, a.source_id, aerobic.VERSION, vars(reading))
 
 
+# The key sessions of the weeks before the plan (`_key_sessions`), by weekday.
+KEY_BEFORE = (
+    (1, SWIM, "Threshold intervals (CSS)", 60),
+    (3, RUN, "Tempo or hills", 50),
+    (5, BIKE, "Sweet-spot intervals", 75),
+)
+
+
+def _key_sessions(store: Store, few: bool) -> None:
+    """How a year of key sessions went, invented: most on target, fewer after a short night, and as many after a day
+    low in carbohydrate as after others. ``few``: only the plan's own weeks."""
+    from tri_planner.service import actuals_for
+
+    s = store.settings().model_copy(update={"thresholds_updated": date(2026, 1, 5), "threshold_history": []})
+    store.save_settings(s)
+    if not few:
+        for week in range(38):
+            monday = WEEK_1 - timedelta(weeks=38 - week)
+            placements = []
+            for weekday, sport, name, minutes in KEY_BEFORE:
+                session = _s(sport.value, sport, name, minutes, Intensity.HARD, key=True)
+                placements.append(_p(session, weekday, AM, True))
+                day = monday + timedelta(days=weekday)
+                store.save_activity(_activity(sport, f"{monday}-{sport.value}", name, day, time(7), minutes))
+            store.save_schedule(Schedule(monday, placements, [], [], [], 0, True))
+    first = WEEK_1 - timedelta(weeks=38)
+    known = {h.day for h in store.health()}
+    rng = random.Random(4)
+    # Short nights, nights of low HRV, and days low in carbohydrate.
+    short, low_hrv, light = (
+        {first + timedelta(days=n) for n in range(420) if rng.random() < share} for share in (0.2, 0.05, 0.4)
+    )
+    eaten = []
+    for n in range((WEEK_13 - first).days):
+        day = first + timedelta(days=n)
+        if day in known:
+            continue
+        hrv, slept = 63 + 3 * math.sin(n * 2.1), 445 + 12 * math.sin(n * 1.3)
+        store.save_health(
+            HealthDay(
+                garmin.SOURCE,
+                day,
+                hrv_ms=round(hrv - (12 if day in low_hrv else 0)),
+                sleep_seconds=round(slept - (95 if day in short else 0)) * 60,
+                resting_hr=50,
+                body_battery_high=80,
+            )
+        )
+        eaten.append(NutritionDay(macrofactor.SOURCE, day, carbohydrate_g=180 if day in light else 420))
+    readiness.refresh(store, first, WEEK_13 + timedelta(days=1))
+    if not few:
+        health_import.save_days(store, eaten, {d.day: {"carbohydrate_g"} for d in eaten})
+    counts = {True: 0, False: 0}
+    for monday, schedule in sorted(store.schedules().items()):
+        if monday >= WEEK_13:
+            break
+        actuals = actuals_for(store, schedule, WEEK_13)
+        for p in schedule.placements:
+            done = actuals.session(p).activities
+            if not (p.session.key and p.session.hard and not p.session.test and len(done) == 1):
+                continue
+            after_short = monday + timedelta(days=p.day) in short
+            counts[after_short] += 1
+            missed = counts[after_short] % 3 > 0 if after_short else counts[after_short] % 6 == 0
+            store.save_activity_laps(garmin.SOURCE, done[0].source_id, _followed(p, s, missed))
+
+
+def _followed(p: Placement, s: Settings, missed: bool) -> list[list]:
+    """The laps of a session that followed its workout, its main set on target or, ``missed``, slower than asked."""
+    from tri_planner import intervals
+    from tri_planner.races import race_pace
+    from tri_planner.workouts import for_session
+
+    steps = for_session(p.session, p.minutes, s.swim_css_s_per_100m, s.pool).steps
+    edges = intervals.work_steps(steps, s, race_pace(s, WEEK_13))
+    laps, carry = [], 0
+    for i, step in enumerate(steps):
+        low, high = edges.get(i, (None, None))
+        value = None
+        if low or high:
+            value = (low + high) / 2 if low and high else low or high
+            if missed:
+                value = (low or high) * (0.9 if step.sport is BIKE else 1.1)
+        for _ in range(step.repeats):
+            seconds = step.seconds - (carry if step.repeats == 1 else 0)
+            metres = step.distance_m or 0
+            if step.sport is SWIM and metres:
+                seconds = metres * (value or 130) / 100
+            elif step.sport is RUN:
+                metres = seconds / (value or 380) * 1000
+            laps.append([seconds, metres, False, None, (value or 120) if step.sport is BIKE else None])
+            if step.repeats > 1 and step.rest_seconds:
+                laps.append([step.rest_seconds, 0, True, None, 110 if step.sport is BIKE else None])
+        carry = step.rest_seconds if step.repeats > 1 and not step.distance_m else 0
+    return laps
+
+
 def _intensity(store: Store, few: bool) -> None:
     """What the season's recordings hold for how easy training was, invented: each done session follows its workout's
     zones, but the easy rides from February 5 on are ridden in zone 3 for much of their time. ``few``: only the runs
@@ -2292,7 +2393,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
     _job(store, weather.REPLAN_JOB, _at(today - timedelta(days=1), 18))
     store.set_state(weather.STATE_KEY, _forecast(today, now).to_json())
 
-    if variant != "no-nutrition":
+    if variant not in ("no-nutrition", "patterns-few"):
         days = _nutrition(today, store)
         health_import.save_days(store, days, {d.day: set(health_import.FIELDS) for d in days})
         if variant in ("base", "example"):
@@ -2325,6 +2426,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         at = _at(date(2027, 2, 21), 20).isoformat()
         last_import = {"at": at, "source": "macrofactor", "first": "2027-01-01", "last": "2027-02-21", "workouts": 31}
         store.set_state(macrofactor.STATE_KEY, json.dumps({**last_import, "days": 45}))
+    if variant in ("patterns", "patterns-few"):
+        _key_sessions(store, few=variant == "patterns-few")
     if variant in ("draft", "not-kept"):
         # The draft's re-plan has equally good weeks too (not-kept's dropped strength on Sunday at 10:45 or 11:00):
         # solved the same way every run, the page says the same every run.
