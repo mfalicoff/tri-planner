@@ -467,13 +467,16 @@ class Paused(BaseModel):
 
 
 class Raced(BaseModel):
-    """A week that races on the way reach (`Settings.tune_ups`), as it stood when they last changed: the sessions done
-    or over by then, which stay as they were whatever the races now are (`tune_ups.stand`). Kept with the solved week
-    (`Schedule.raced`), so one more session done changes nothing: every later re-plan chooses from the same."""
+    """A week with races on the way (`Settings.tune_ups`) or other activities that count as a sport, as it stood when
+    they last changed: the sessions done or over by then, which stay as they were whatever the races and activities now
+    are (`tune_ups.stand`). Kept with the solved week (`Schedule.raced`), so one more session done changes nothing:
+    every later re-plan chooses from the same."""
 
-    key: str  # the races and the planned sessions they were fitted to (`race_key`)
+    key: str  # the races, the activities and the planned sessions they were fitted to (`race_key`)
     first_open: int = 0
     sessions: list[Session] = Field(default_factory=list)
+    # The planned session each activity over by then had taken the place of, by the activity's key (`_counted`).
+    counted: dict[str, Session] = Field(default_factory=dict)
 
 
 class WeekEdits(BaseModel):
@@ -528,8 +531,8 @@ class WeekEdits(BaseModel):
     calendar_hidden: list[calendars.Item] = Field(default_factory=list, exclude=True)
     calendar_from: int = Field(default=0, exclude=True)
     calendar_stood: set[tuple[int, str]] = Field(default_factory=set, exclude=True)
-    # What stood when the week's races last changed: from the solved week, put here when the edits are read
-    # (`Store.edits`), never saved with them.
+    # What stood when the week's races or activities last changed: from the solved week, put here when the edits are
+    # read (`Store.edits`), never saved with them.
     raced: Raced | None = Field(default=None, exclude=True)
 
     def with_past(self, last: Schedule | None, first_open: int, opens: int) -> WeekEdits:
@@ -845,7 +848,10 @@ def _replaceable(session: Session, sport: Sport) -> bool:
 
 
 def count_activities(
-    sessions: list[Session], counted: list[tuple[str, Sport, int, bool]], stood: Collection[str] = ()
+    sessions: list[Session],
+    counted: list[tuple[str, Sport, int, bool]],
+    stood: dict[str, int] = tune_ups.NONE_STOOD,
+    held: dict[str, Session] | None = None,
 ) -> tuple[list[Session], dict[str, Session]]:
     """The week's sessions with each other activity that counts as a sport (a club ride, a swim squad) in the place of
     the planned session of that sport it is closest to, and which session each one took the place of, by its key.
@@ -856,11 +862,17 @@ def count_activities(
     sport but the long one (never a key hard one, for an easy or moderate activity); with none, it replaces nothing.
     Minutes it runs over the session it replaced come off the sport's easy sessions, longest first, and one cut below
     its shortest useful length goes (`races.shortest`): the week's hours stay about what the plan says
-    (docs/training-science.md, "Club sessions count as their sport"). Sessions in ``stood`` stay as they were
-    (`Raced`)."""
+    (docs/training-science.md, "Club sessions count as their sport"). Sessions in ``stood`` stay as they were, and an
+    activity in ``held`` keeps the place it had taken (`Raced`)."""
+    held = held or {}
     left = list(sessions)
     took: dict[str, Session] = {}
-    for key, sport, minutes, hard in sorted(counted, key=lambda c: -c[2]):
+    for key, sport, minutes, hard in sorted(counted, key=lambda c: (c[0] not in held, -c[2])):
+        if key in held:
+            took[key] = held[key]
+            left = [s for s in left if s.id != held[key].id]
+            left = tune_ups.without_minutes(left, sport, minutes - held[key].minutes, stood)
+            continue
         pool = [s for s in left if _replaceable(s, sport) and s.id not in stood]
         if not pool:
             continue
@@ -960,30 +972,45 @@ def _base_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> l
 
 def _raced(
     settings: Settings, week: Week, edits: WeekEdits | None
-) -> tuple[list[Session], dict[str, dict[Sport, Session]]]:
+) -> tuple[list[Session], dict[str, dict[Sport, Session]], dict[str, int]]:
     """The week's sessions with its races on the way, and what each C race took the place of (`tune_ups.fit`). What was
-    done or over when they last changed stays as it was (`Raced`)."""
+    done or over when they last changed stays as it was (`Raced`); it is last, by id, with the minutes it had lost."""
     sessions, raced = _library_sessions(settings, week, edits), edits.raced if edits else None
-    if raced is not None and raced.sessions:
+    if raced is None:
+        return *tune_ups.fit(settings, adjusted_week(week, edits), sessions), {}
+    over = {s.id for s in raced.counted.values()}
+    stood: dict[str, int] = {}
+    if raced.sessions:
         easier = {s.id for s in raced.sessions} if week.paused else {c.session for c in edits.active(ChangeKind.EASIER)}
-        sessions = tune_ups.stand(sessions, raced.sessions, easier)
-    first_open = raced.first_open if raced is not None else 0
-    return tune_ups.fit(settings, adjusted_week(week, edits), sessions, _stood(edits), first_open)
+        sessions, stood = tune_ups.stand(sessions, raced.sessions, easier, over)
+    # No race takes the place of a session that an activity already over took.
+    stood |= dict.fromkeys(over - stood.keys(), 0)
+    return *tune_ups.fit(settings, adjusted_week(week, edits), sessions, stood, raced.first_open), stood
 
 
-def _stood(edits: WeekEdits | None) -> set[str]:
-    return {s.id for s in edits.raced.sessions} if edits is not None and edits.raced is not None else set()
+def _with_activities(
+    settings: Settings, week: Week, edits: WeekEdits | None
+) -> tuple[list[Session], dict[str, Session]]:
+    """The week's sessions with its races and the activities that count as a sport, and what each activity took the
+    place of (`count_activities`)."""
+    sessions, _, stood = _raced(settings, week, edits)
+    counted = _counted(settings, edits, week)
+    held = edits.raced.counted if edits is not None and edits.raced is not None else None
+    return count_activities(sessions, counted, stood, held) if counted else (sessions, {})
 
 
 def race_key(settings: Settings, week: Week, edits: WeekEdits | None) -> str:
-    """What the choices for a week's races on the way are made from: the races, their lighter days and the planned
-    sessions."""
+    """What the choices for a week's races on the way and its other activities that count as a sport are made from: the
+    races, their lighter days, the planned sessions and the activities."""
     races = [
         (r.id, r.day, r.priority.value, tune_ups.legs(settings, r)) for r in tune_ups.in_week(settings, week.start)
     ]
     light = sorted((day, d.when) for day, d in tune_ups.light_days(settings, week.start).items())
     planned = [(s.id, s.sport.value, s.name, s.minutes) for s in _library_sessions(settings, week, edits)]
-    return hashlib.sha256(repr((races, light, planned)).encode()).hexdigest()[:16]
+    made_from = (races, light, planned)
+    if counted := sorted(_counted(settings, edits, week)):
+        made_from += (counted,)
+    return hashlib.sha256(repr(made_from).encode()).hexdigest()[:16]
 
 
 def _races_changed(
@@ -995,10 +1022,15 @@ def _races_changed(
     first_open: int,
     opens: int,
 ) -> Raced | None:
-    """What stood when the week's races last changed: as the last solve had it, or, when they changed since, now. None
-    for a week they never reached. A missed session a rule sends back into the week is still ahead."""
+    """What stood when the week's races or the activities that count as a sport last changed: as the last solve had it,
+    or, when they changed since, now. None for a week without any. A missed session a rule sends back into the week is
+    still ahead."""
     before = Raced.model_validate(last.raced) if last is not None and last.raced else None
-    reached = tune_ups.in_week(settings, week.start) or tune_ups.light_days(settings, week.start)
+    counted = {key for key, *_ in _counted(settings, edits, week)}
+    was_counted = [f for f in last.fixed if f.counts_as and not f.race] if last is not None else []
+    reached = (
+        counted or was_counted or tune_ups.in_week(settings, week.start) or tune_ups.light_days(settings, week.start)
+    )
     if before is None and not reached:
         return None
     key = race_key(settings, week, edits)
@@ -1011,7 +1043,20 @@ def _races_changed(
         if (actuals is not None and actuals.session(p).done)
         or ((p.day, first_minute(p)) < (first_open, opens) and (p.session.id, p.day, p.window) not in again)
     ]
-    return Raced(key=key, first_open=first_open, sessions=stood)
+    # An activity that is over keeps the place of the session it took.
+    placed = {p.session.id for p in last.placements} if last is not None else set()
+    left = [s for s in _library_sessions(settings, week, edits) if s.id not in placed]
+    held: dict[str, Session] = {}
+    for f in was_counted:
+        key_of = f"{f.calendar}@{f.day}" if f.calendar else f"{f.activity}@{f.day}@{format_clock(f.start)}"
+        if key_of not in counted or (f.day, minute_of(f.start)) >= (first_open, opens):
+            continue
+        took = before.counted.get(key_of) if before is not None else None
+        took = took or next((s for s in left if (s.name, s.sport.value) == (f.counts_as, f.sport)), None)
+        if took is not None:
+            held[key_of] = took
+            left = [s for s in left if s.id != took.id]
+    return Raced(key=key, first_open=first_open, sessions=stood, counted=held)
 
 
 def stand_ins(settings: Settings, week: Week, edits: WeekEdits | None, event: FixedEvent) -> list[tuple[Session, int]]:
@@ -1075,8 +1120,7 @@ def _raced_over(settings: Settings, monday: date) -> Callable[[int, time, int], 
 
 def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> list[FixedEvent]:
     events: list[FixedEvent] = []
-    counted = _counted(settings, edits, week)
-    took = count_activities(_base_sessions(settings, week, edits), counted, _stood(edits))[1] if counted else {}
+    took = _with_activities(settings, week, edits)[1]
     for o in held_occurrences(settings, edits, week.start):
         a = settings.activity(o.activity)
         assert a is not None
@@ -1310,16 +1354,15 @@ def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> li
     """The week's sessions after the rules' changes: hours capped, hard sessions made easy, each with the version of
     its workout this week. Strength is body weight without a gym, and runs are run-walk while running is limited
     (`races.home_versions`)."""
-    sessions = _base_sessions(settings, week, edits)
-    if counted := _counted(settings, edits, week):
-        # A club ride or a swim squad takes the place of a session of its sport.
-        sessions = count_activities(sessions, counted, _stood(edits))[0]
+    sessions = _with_activities(settings, week, edits)[0]
     weeks = season(settings)
     sessions = [replace(s, variant=variant_of(weeks, week, s, edits)) for s in sessions]
     easier = {c.session for c in edits.active(ChangeKind.EASIER)} if edits else set()
     sessions = [easy_version(s) if s.id in easier and s.hard else s for s in sessions]
     for c in edits.active(ChangeKind.TEST) if edits else []:
-        sessions = carried_test(settings, sessions, Sport(c.sport), _stood(edits))
+        sessions = carried_test(
+            settings, sessions, Sport(c.sport), {s.id for s in edits.raced.sessions} if edits.raced else ()
+        )
     if edits and edits.lengths:
         sessions = [
             replace(s, minutes=edits.lengths[s.id]) if s.id in edits.lengths and s.sport is Sport.STRENGTH else s
