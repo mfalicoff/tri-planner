@@ -170,6 +170,23 @@ def test_a_week_that_holds_less_says_why(kind, said):
     assert build(facts(week=week(**kind))).notes[0].startswith(said)
 
 
+def test_a_key_session_an_other_activity_took_the_place_of_is_in_the_list():
+    club = FixedEvent(5, time(8), 180, FixedKind.ACTIVITY, "Club ride", sport="bike", counts_as="Long ride", long=True)
+    key = (5, time(8), "Club ride")
+    kw = {"schedule": schedule(RUN, SWIM, fixed=[club]), "key_names": frozenset({"Long ride", "Tempo or hills"})}
+    for result, said in (
+        (Result(Status.DONE, 175), "Done, as Club ride"),
+        (Result(Status.PARTIAL, 60), "Partly done, as Club ride"),
+        (Result(None), "Not logged"),
+    ):
+        r = build(facts(actuals=replace(DONE, fixed={key: result}), **kw))
+        assert words(r)["Long ride"] == said
+    # One that took the place of an easy session isn't a key session.
+    easy = replace(club, counts_as="Easy spin")
+    r = build(facts(schedule=schedule(RUN, SWIM, fixed=[easy]), key_names=frozenset({"Long ride"})))
+    assert "Easy spin" not in words(r) and "Long ride" not in words(r)
+
+
 def test_the_race_is_a_key_session_and_its_hours_are_said():
     race = FixedEvent(6, time(8), 300, FixedKind.RACE, "Synthetic 70.3")
     done = WeekActuals(fixed={(6, time(8), "Synthetic 70.3"): Result(Status.DONE, 312)})

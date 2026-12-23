@@ -7,10 +7,11 @@ from datetime import date, timedelta
 
 from .. import breaks, load, nutrition, readiness, workout_stats
 from .. import today as today_page
+from ..adaptation import Row
 from ..intervals import SetResult, Verdict
 from ..matching import WeekActuals
 from ..plan import Week, is_past
-from ..planner import WeekEdits, week_sessions
+from ..planner import WeekEdits, _base_sessions, week_sessions
 from ..scheduler import Schedule
 from ..service import done_by_sport_by_week, done_known_from, planned_by_sport, season_with
 from ..settings import BREAK_SPORTS, BreakKind, Settings
@@ -60,7 +61,9 @@ def review(
             done=done_by_sport_by_week(store).get(monday, {}) if known else None,
             on_target=_on_target(store, now, schedule, actuals),
             skipped=_skipped(settings, week, edits),
-            changes=changes,
+            key_names=frozenset(s.name for s in _base_sessions(settings, week, edits) if s.key),
+            # What changed in the athlete's calendars moved sessions too; what they hid themselves isn't the app's.
+            changes=[*changes, *(Row("week", n.text, n.detail, None) for n in edits.calendar_notes)],
             # With nothing recorded before the week, there is no start to compare with.
             before=days.get(monday - timedelta(days=1)) if known and since < monday or from_logs else None,
             after=after,
