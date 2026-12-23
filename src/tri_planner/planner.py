@@ -1424,6 +1424,7 @@ def plan_week(
     afresh: bool = False,
     leg_sets: dict[date, float] | None = None,
     water_shut: dict | None = None,
+    move_cost: int = 0,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
@@ -1466,6 +1467,8 @@ def plan_week(
     strength, planned or not, and strength done with fewer doesn't.
 
     ``water_shut`` are the forecast hours that keep a swim out of open water (`open_water.shut_hours`).
+
+    ``move_cost`` is what moving a session costs when more than `Penalties.moved` (a steady re-plan, `service.plan`).
     """
     if now is not None and now.tzinfo is not None:
         now = local_now(settings, week, edits, today, now)
@@ -1561,6 +1564,13 @@ def plan_week(
         # Home's forecast isn't the weather on a day away in another time zone.
         weather={k: v for k, v in weather.items() if k[0] not in elsewhere},
         previous=stable,
+        move_cost=move_cost,
+        # Not afresh, nor where ``previous`` says the session was somewhere else.
+        stood={
+            p.session.id: replace(Keep.of(p).pin, minutes=p.minutes)
+            for p in (last_solve.placements if last_solve and not afresh else [])
+            if p.session.id not in (previous or {})
+        },
         locked=locked,
         first_open_day=first_open,
         opens=opens,

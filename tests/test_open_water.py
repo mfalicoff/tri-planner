@@ -433,8 +433,7 @@ def test_a_calendar_event_over_the_swim_moves_it_within_the_rules(tmp_path):
     (was,) = wet(first)
 
     def places(schedule) -> dict:
-        # Not the starts: sessions sharing a window can trade order at no cost.
-        return {p.session.id: (p.day, p.window, p.indoor, p.session.name) for p in schedule.placements}
+        return {p.session.id: (p.day, p.window, p.start, p.indoor, p.session.name) for p in schedule.placements}
 
     calm = solve_week(store, week, week.start, steady=True)
     assert places(calm) == places(first), "nothing changed: nothing moves"

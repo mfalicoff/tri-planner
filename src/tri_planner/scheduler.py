@@ -543,6 +543,11 @@ class ScheduleRequest:
     weather: dict[tuple[int, int], int] = field(default_factory=dict)
     # Where the last solve put each session (day, window), to keep the week stable.
     previous: dict[str, tuple[int, str]] = field(default_factory=dict)
+    # Where, when and how exactly the last solve had each session: among weeks that cost the same, it stays so
+    # (`_nothing_moves`). Only a tie-breaker, never a cost.
+    stood: dict[str, Pin] = field(default_factory=dict)
+    # What moving a session from its ``previous`` place costs, when more than `Penalties.moved` (a steady re-plan).
+    move_cost: int = 0
     # Sessions already done, pinned to where and when they happened.
     locked: dict[str, Pin] = field(default_factory=dict)
     # Sessions the athlete kept where they were by undoing a change the app made. A kept session goes only
@@ -1168,6 +1173,7 @@ def _commute_options(
     if s.id in req.window_only:
         return []
     p = settings.penalties
+    moved = max(p.moved, req.move_cost)
     light = day_light(settings, req.week_start, day)
     out: list[_Option] = []
     for legs, rest in commute_legs(commute, s):
@@ -1187,8 +1193,8 @@ def _commute_options(
         prev = req.previous.get(s.id)
         if not rest:
             if prev is not None and prev != (day, COMMUTE):
-                cost += p.moved
-                parts.append(("moved", p.moved))
+                cost += moved
+                parts.append(("moved", moved))
             total = sum(leg.minutes for leg in legs)
             if total < s.minutes:
                 cost += p.moved  # short of the planned length (legs over it pay for a trim): exact legs are better
@@ -1205,7 +1211,7 @@ def _commute_options(
             )
             continue
         for w in windows:
-            extra = p.moved if prev is not None and prev != (day, w.name) else 0
+            extra = moved if prev is not None and prev != (day, w.name) else 0
             out += _window_options(
                 settings,
                 req,
@@ -1229,6 +1235,7 @@ def _rest(session: Session, legs: tuple[Leg, ...]) -> int:
 
 def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
     p = settings.penalties
+    moved = max(p.moved, req.move_cost)
     windows = req.windows or settings.routine.week()
     busy = busy_spans(req.fixed, 0, req.before)
     race_days = {f.day for f in req.fixed if f.kind is FixedKind.RACE}
@@ -1300,8 +1307,8 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     parts.append(("race_week_cost", race_week_cost(s, day, race_days)))
                     prev = req.previous.get(s.id)
                     if prev is not None and prev != (day, w.name):
-                        cost += p.moved
-                        parts.append(("moved", p.moved))
+                        cost += moved
+                        parts.append(("moved", moved))
                     options += _window_options(
                         settings, req, s, day, w, minutes, cost, shortened=shortened, parts=tuple(parts), at=chosen
                     )
@@ -1551,6 +1558,9 @@ def solve(
     ``hold`` (Undo) has places to put sessions back at, each at its exact start: only a hard rule, or something else
     there, keeps one from it. It is this solve's own preference, never a pin or a keep: no option carries its cost,
     so the week's cost, its reasons and Your call read as if the planner had chosen those places.
+
+    Between weeks that cost the same, `_nothing_moves` takes the one closest to the last solve's
+    (`ScheduleRequest.stood`).
     """
     began = perf_counter()
     pen = settings.penalties
@@ -1811,7 +1821,8 @@ def solve(
         model.add_implication(here, x[i])
         model.add(start[i] == at).only_enforce_if(here)
         objective.append(-hold_cost * here)
-    model.minimize(sum(objective))
+    total = sum(objective)
+    model.minimize(total)
     if force is not None:
         for i in range(len(options)):
             model.add(x[i] == (1 if i in force else 0))
@@ -1825,9 +1836,15 @@ def solve(
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         raise RuntimeError(f"Scheduler found no week: {solver.status_name(status)}")
 
+    status_name, wall_time = solver.status_name(status), solver.wall_time
+    stood = _nothing_moves(req, model, options, x, start, total, solver, time_limit) if force is None else None
+    if stood is not None:
+        solver, wall_time = stood, wall_time + stood.wall_time
     chosen = [(i, solver.value(start[i])) for i, _ in enumerate(options) if solver.boolean_value(x[i])]
     held = [i for i, _, here in at_hold if solver.boolean_value(here)]
-    starts = _pack(settings, req, options, chosen, held)
+    starts = _pack(
+        settings, req, options, chosen, {*held, *(i for i, at in chosen if at == _stood_at(req, options[i]))}
+    )
     placements = [
         Placement(
             o.session,
@@ -1854,8 +1871,7 @@ def solve(
         fixed=list(req.fixed),
         dropped=dropped,
         tradeoffs=[],
-        # The solver's is a float a hair off the integer (21.9999…).
-        cost=round(solver.objective_value) + hold_cost * len(held),
+        cost=solver.value(total) + hold_cost * len(held),
         optimal=status == cp_model.OPTIMAL,
         before=req.before,
     )
@@ -1868,9 +1884,76 @@ def solve(
     if settings.show_planner_details and force is None:
         from .planner_details import Solved, build  # it reads this module
 
-        solved = Solved(solver.status_name(status), schedule.cost, perf_counter() - began, solver.wall_time)
+        solved = Solved(status_name, schedule.cost, perf_counter() - began, wall_time)
         schedule.details = build(settings, req, options, {i: starts[i] for i, _ in chosen}, schedule, solved)
     return schedule
+
+
+def _stood(req: ScheduleRequest, o: _Option) -> Pin | None:
+    """Where the session of ``o`` stays as it was, when ``o`` is that place: where the athlete put it in a draft, else
+    where the last solve had it. None for an option somewhere else."""
+    pin = req.pinned.get(o.session.id) or req.stood.get(o.session.id)
+    return pin if pin is not None and (o.day, o.window) == pin.place else None
+
+
+def _stood_at(req: ScheduleRequest, o: _Option) -> int | None:
+    """The start option ``o`` has when its session stays as it was; None when it can't start then, or is elsewhere."""
+    pin = _stood(req, o)
+    return at if pin is not None and (at := minute_of(pin.start)) in o.starts else None
+
+
+def _as_it_was(o: _Option, pin: Pin) -> bool:
+    """Whether ``o`` is the session as ``pin`` had it: its commute legs, length, indoors or out, and version."""
+    return (
+        o.legs == tuple(pin.legs)
+        and pin.minutes in (None, o.minutes)
+        and pin.indoor in (None, o.indoor)
+        and version_of(o.session) == pin.version
+    )
+
+
+def _nothing_moves(req, model, options, x, start, total, solved, time_limit) -> cp_model.CpSolver | None:
+    """The solved week again with the sessions as they were (`_stood`) wherever that costs the same: at their place,
+    then at their start, then with the same legs, length and version. Sessions sharing a window can trade order at no
+    cost, for example, and a re-plan with nothing changed would move them.
+
+    Every session is where the solve put it or where it was, and the week costs no more (``total``), so an old place
+    or start never wins over a rule, a better place or a time that has become worse: those are constraints and costs.
+    It is a solve of its own rather than a cost in the first one, so no cost, reason or Planner details figure holds
+    it. None when there is nothing to put back."""
+    if not (req.stood or req.pinned):
+        return None
+    chosen = [i for i in range(len(options)) if solved.boolean_value(x[i])]
+    if all(
+        (pin := _stood(req, options[i])) is not None
+        and _as_it_was(options[i], pin)
+        and solved.value(start[i]) == minute_of(pin.start)
+        for i in chosen
+    ):
+        return None
+    best = solved.value(total)
+    places = {(options[i].session.id, options[i].day, options[i].window) for i in chosen}
+    same = []
+    for i, o in enumerate(options):
+        pin = _stood(req, o)
+        if pin is None:
+            if (o.session.id, o.day, o.window) not in places:
+                model.add(x[i] == 0)
+            continue
+        same.append((4 + _as_it_was(o, pin)) * x[i])
+        if (at := _stood_at(req, o)) is not None:
+            here = model.new_bool_var(f"stay{i}")
+            model.add_implication(here, x[i])
+            model.add(start[i] == at).only_enforce_if(here)
+            same.append(2 * here)
+    if not same:
+        return None
+    model.add(total <= best)
+    model.maximize(sum(same))
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = time_limit
+    solver.parameters.num_workers = 1  # a few options a session: nothing to share out
+    return solver if solver.solve(model) in (cp_model.OPTIMAL, cp_model.FEASIBLE) else None
 
 
 def _free_stretch(req: ScheduleRequest, day: int, events: list[FixedEvent]) -> int:
