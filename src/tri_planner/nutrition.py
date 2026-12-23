@@ -20,7 +20,11 @@ the training's demands.
 - **Weight**: MacroFactor's trend weight when present, otherwise a 7-day average of the weigh-ins, leaving out
   any more than 10% from their median (``OUTLIER_SHARE``). Never outside the body weights Settings accepts.
 
-``page`` builds the Nutrition page (``docs/design/screens/nutrition.html``) and ``install`` adds its route.
+``page`` builds the Nutrition page (``docs/design/screens/nutrition.html``) and ``install`` adds its route: one day
+(``day_view``, today unless the address names another), its week a row per day (``week_view``), then the last 4 weeks'
+charts. Each figure is marked under, in range or over by one function (``_figure``), so the day and its row agree, and
+a day's target is the one Today showed (``_targets_on``). Calories are marked under on the days the under-fuelling
+warning counts, and over by the same margin. Today is never marked under: it isn't over.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from enum import StrEnum
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -127,8 +132,6 @@ LOW_WEEKS_FOR_PROFESSIONAL = 3
 # Intake is stale when the newest day logged is more than this many days before today: the under-fuelling warning
 # and rule wait for an import instead of acting on old days, and the page asks for one.
 STALE_INTAKE_DAYS = 3
-# "About even" when the daily average is within this of zero.
-EVEN_KCAL = 150
 
 # Energy availability, kcal per kg of fat-free mass a day: a guide from the IOC consensus, not a cut-off.
 LOW_ENERGY_AVAILABILITY = 30
@@ -754,14 +757,18 @@ class Frame:
     bar_width: float = 0
     dot: float = 3
 
+    @property
+    def hit_height(self) -> float:
+        return self.height - self.top
+
 
 BALANCE = {
     "desktop": Frame(1100, 220, 44, 1092, 10, 198, 38, 214, bar_width=26.2),
-    "phone": Frame(358, 200, 34, 350, 10, 178, 28, 194, bar_width=7.9),
+    "phone": Frame(358, 200, 42, 350, 10, 178, 36, 194, bar_width=7.7),
 }
 CARBS = {
     "desktop": Frame(540, 220, 44, 532, 10, 198, 38, 214, bar_width=17.9, dot=4),
-    "phone": Frame(358, 200, 34, 350, 10, 178, 28, 194, bar_width=11.8, dot=3),
+    "phone": Frame(358, 200, 42, 350, 10, 178, 36, 194, bar_width=11, dot=3),
 }
 WEIGHT = {
     "desktop": Frame(540, 220, 44, 532, 10, 198, 38, 214, dot=3),
@@ -778,10 +785,6 @@ def _minus(x: float) -> str:
     return f"{x:,.0f}".replace("-", "−")
 
 
-def signed(x: float) -> str:
-    return ("+" if round(x) > 0 else "") + _minus(x)
-
-
 def _day_labels(f: Frame, days: list[date], centre: Callable[[int], float]) -> list[dict]:
     out = []
     for i in range(0, len(days), 7):
@@ -795,8 +798,31 @@ def _day_labels(f: Frame, days: list[date], centre: Callable[[int], float]) -> l
     return out
 
 
+def day_href(day: date) -> str:
+    return f"/nutrition?day={day.isoformat()}"
+
+
+def _hit(day: date, words: str, left: float, width: float, f: Frame, chosen: date | None) -> dict:
+    """The part of a chart that opens a day: its whole column, named with the day and its figure."""
+    x, end = max(left, f.left), min(left + width, f.right)
+    title = f"{_day(day)}: {words}"
+    return {"href": day_href(day), "title": title, "x": _r(x), "width": _r(end - x), "chosen": day == chosen}
+
+
+def balance_words(e: EnergyDay) -> str:
+    """ "640 kcal under what you burned"."""
+    off = round(e.intake) - round(e.expenditure)
+    if not off:
+        return "as much as you burned"
+    return f"{abs(off):,} kcal {'under' if off < 0 else 'over'} what you burned"
+
+
 def balance_chart(
-    days: list[date], energy: Mapping[date, EnergyDay], f: Frame, limit: float = LOW_BALANCE_KCAL
+    days: list[date],
+    energy: Mapping[date, EnergyDay],
+    f: Frame,
+    limit: float = LOW_BALANCE_KCAL,
+    chosen: date | None = None,
 ) -> dict:
     slot = (f.right - f.left) / len(days)
     zero = (f.top + f.bottom) / 2
@@ -805,7 +831,9 @@ def balance_chart(
         {"y": _r(zero - v * scale), "label": f"{v:+d}".replace("-", "−") if v else "0", "limit": v == limit}
         for v in (-1000, -500, 0, 500, 1000)
     ]
-    bars = []
+    if -BALANCE_LIMIT < limit < 0 and limit != -500:  # the athlete's own, between the grid's lines
+        grid.append({"y": _r(zero - limit * scale), "label": "", "limit": True})
+    bars, hits = [], []
     for i, d in enumerate(days):
         e = energy.get(d)
         if e is None:
@@ -814,11 +842,18 @@ def balance_chart(
         h = max(abs(v) * scale, 1)
         y = zero - h if v > 0 else zero
         bars.append({"x": _r(f.left + i * slot + (slot - f.bar_width) / 2), "y": _r(y), "h": _r(h), "low": e.low})
+        hits.append(_hit(d, balance_words(e), f.left + i * slot, slot, f, chosen))
     labels = _day_labels(f, days, lambda i: f.left + i * slot + slot / 2)
-    return {"f": f, "grid": grid, "bars": bars, "labels": labels}
+    return {"f": f, "grid": grid, "bars": bars, "labels": labels, "hits": hits}
 
 
-def carbs_chart(days: list[date], eaten: Mapping[date, float], targets: Mapping[date, DayTargets], f: Frame) -> dict:
+def carbs_chart(
+    days: list[date],
+    eaten: Mapping[date, float],
+    targets: Mapping[date, DayTargets],
+    f: Frame,
+    chosen: date | None = None,
+) -> dict:
     slot = (f.right - f.left) / len(days)
     top_value = max([800, *eaten.values(), *(t.carbs_g[1] for t in targets.values())])
     top_value = math.ceil(top_value / 200) * 200
@@ -829,21 +864,28 @@ def carbs_chart(days: list[date], eaten: Mapping[date, float], targets: Mapping[
 
     step = 200
     grid = [{"y": _r(y(v)), "label": f"{v} g" if v == top_value else str(v)} for v in range(0, top_value + 1, step)]
-    bands, dots = [], []
+    bands, dots, hits = [], [], []
     for i, d in enumerate(days):
         t = targets.get(d)
         if t is not None:
             lo, hi = t.carbs_g
             bands.append({"x": _r(f.left + i * slot), "y": _r(y(hi)), "h": _r((hi - lo) * scale)})
         if d in eaten:
-            low = t is not None and eaten[d] < t.carbs_g[0]
+            low = t is not None and round(eaten[d]) < t.carbs_g[0]
             dots.append({"cx": _r(f.left + i * slot + slot / 2), "cy": _r(y(eaten[d])), "low": low})
+            words = f"{eaten[d]:,.0f} g" + (f", {_against(eaten[d], t.carbs_g)}" if t else "")
+            hits.append(_hit(d, words, f.left + i * slot, slot, f, chosen))
     labels = _day_labels(f, days, lambda i: f.left + i * slot + slot / 2)
-    return {"f": f, "grid": grid, "bands": bands, "dots": dots, "labels": labels}
+    return {"f": f, "grid": grid, "bands": bands, "dots": dots, "labels": labels, "hits": hits}
 
 
 def weight_chart(
-    days: list[date], weighed: Mapping[date, float], trend: Mapping[date, float], f: Frame, unit: str = "kg"
+    days: list[date],
+    weighed: Mapping[date, float],
+    trend: Mapping[date, float],
+    f: Frame,
+    unit: str = "kg",
+    chosen: date | None = None,
 ) -> dict:
     """The weight chart, in ``unit`` (the values already in it)."""
     values = [weighed[d] for d in days if d in weighed] + [trend[d] for d in days if d in trend]
@@ -867,7 +909,12 @@ def weight_chart(
         else:
             pen = "M"
     labels = _day_labels(f, days, lambda i: f.left + i * step_x)
-    return {"f": f, "grid": grid, "dots": dots, "trend": " ".join(path), "labels": labels}
+    hits = [
+        _hit(d, f"{weighed.get(d, trend.get(d)):.1f} {unit}", f.left + (i - 0.5) * step_x, step_x, f, chosen)
+        for i, d in enumerate(days)
+        if d in weighed or d in trend
+    ]
+    return {"f": f, "grid": grid, "dots": dots, "trend": " ".join(path), "labels": labels, "hits": hits}
 
 
 def _day(d: date) -> str:
@@ -888,6 +935,196 @@ def _kg(x: float) -> str:
     return f"{x:.1f}".replace("-", "−")
 
 
+class Mark(StrEnum):
+    """How a figure compares with its target, said in words and with an icon."""
+
+    UNDER = "under"
+    IN = "in"
+    OVER = "over"
+    OPEN = "open"  # today, not at its target yet: the day isn't over
+
+
+MARK_WORDS = {Mark.UNDER: "Under", Mark.IN: "In range", Mark.OVER: "Over", Mark.OPEN: "So far"}
+
+
+@dataclass(frozen=True)
+class Figure:
+    """One of a day's figures: what was eaten, against what."""
+
+    name: str
+    unit: str
+    value: int | None = None  # None: not logged
+    target: tuple[int, int] | None = None
+    burned: int | None = None  # calories only
+    mark: Mark | None = None
+    words: str = ""  # the mark on the day's card: "90 g under"
+    meter: dict | None = None
+
+    @property
+    def short(self) -> str:
+        """The mark in the day's row."""
+        return MARK_WORDS[self.mark] if self.mark else ""
+
+
+@dataclass(frozen=True)
+class DayView:
+    day: date
+    today: bool
+    ahead: bool  # not come yet: its training and targets only
+    planned: bool  # in a planned week, so it has training and a target
+    training: tuple[Training, ...]
+    logged: bool  # any food or calories
+    calories: Figure
+    carbs: Figure
+    protein: Figure
+    fat_g: int | None = None
+    burned_from_source: bool = False  # MacroFactor's figure, not the estimate
+    why: str = ""  # why the carbohydrate target is what it is
+
+    @property
+    def href(self) -> str:
+        return "/nutrition" if self.today else day_href(self.day)
+
+
+@dataclass(frozen=True)
+class WeekView:
+    monday: date
+    rows: tuple[DayView, ...]
+    earlier: str = ""  # where the week before and after lead, "" when there is none
+    later: str = ""
+
+    @property
+    def title(self) -> str:
+        return "This week" if any(r.today for r in self.rows) else f"Week of {_day(self.monday)}"
+
+
+def _mark(value: float, target: tuple[int, int], today: bool = False) -> Mark:
+    if round(value) > target[1]:
+        return Mark.OVER
+    if round(value) >= target[0]:
+        return Mark.IN
+    return Mark.OPEN if today else Mark.UNDER
+
+
+def _against(value: float, target: tuple[int, int]) -> str:
+    """ "under the 440–740 g target"."""
+    how = {Mark.UNDER: "under the", Mark.IN: "in the", Mark.OVER: "over the"}[_mark(value, target)]
+    return f"{how} {span(target)} g target"
+
+
+def _meter(value: float, target: tuple[int, int]) -> dict:
+    """A meter's widths in %, with room on the right of the larger of the value and the target."""
+    scale = max(value, target[1]) * 1.15 or 1
+    low, high = (round(t / scale * 100, 1) for t in target)
+    return {"value": round(value / scale * 100, 1), "low": low, "width": round(high - low, 1)}
+
+
+def _figure(name: str, value: float | None, target: tuple[int, int] | None, today: bool = False) -> Figure:
+    """Grams eaten against the day's target."""
+    if value is None or target is None:
+        return Figure(name, "g", None if value is None else round(value), target)
+    v = round(value)
+    mark = _mark(v, target, today)
+    words = {
+        Mark.UNDER: f"{target[0] - v:,} g under",
+        Mark.IN: "In range",
+        Mark.OVER: f"{v - target[1]:,} g over",
+        Mark.OPEN: f"{target[0] - v:,} g to go",
+    }[mark]
+    return Figure(name, "g", v, target, mark=mark, words=words, meter=_meter(v, target))
+
+
+def _calories(value: float | None, e: EnergyDay | None) -> Figure:
+    """Calories eaten against what the day burned: under is a day the under-fuelling warning counts (``EnergyDay.low``),
+    over the same margin the other way."""
+    if value is None or e is None:
+        return Figure("Calories", "kcal", None if value is None else round(value))
+    mark = Mark.UNDER if e.low else Mark.OVER if e.balance > -e.limit else Mark.IN
+    burned, margin = round(e.expenditure), round(-e.limit)
+    off = round(value) - burned
+    words = {Mark.UNDER: f"{-off:,} kcal under", Mark.IN: "In range", Mark.OVER: f"{off:,} kcal over"}[mark]
+    meter = _meter(value, (max(burned - margin, 0), burned + margin))
+    return Figure("Calories", "kcal", round(value), burned=burned, mark=mark, words=words, meter=meter)
+
+
+def _why(t: DayTargets, minutes: int, now: bool) -> str:
+    """Why a day's carbohydrate target is what it is: "6–10 g per kg of body weight (74 kg), for 100 min of planned
+    training." ``now``: a day of this week, which the raise names."""
+    from .today import duration  # it imports this module
+
+    if t.race_day:
+        what = f"race day, {duration(minutes)} in all"
+    elif t.band is LOADING:
+        what = f"carbohydrate loading in the {LOADING_DAYS} days before the race"
+    elif minutes:
+        what = f"{duration(minutes)} of planned training"
+    else:
+        what = "a day with no training planned"
+    raised = ""
+    if t.raised:
+        raised = f" Raised a little {'this' if now else 'that'} week, since you had eaten well under what you burned."
+    return f"{t.carbs_per_kg} of body weight ({t.weight_words}), for {what}.{raised}"
+
+
+@dataclass
+class _Days:
+    """What the page knows about any day: what was eaten and burned, the plan and the targets."""
+
+    settings: Settings
+    today: date
+    rows: Mapping[date, NutritionDay]
+    trend: Mapping[date, float]
+    training: Mapping[date, list[Training]]
+    planned: set[date]
+    raised: set[date]
+    energy: Mapping[date, EnergyDay]
+
+    def targets(self, day: date) -> DayTargets | None:
+        """The day's targets as Today shows them: for a planned day, and for today whatever the plan."""
+        if day not in self.planned and day != self.today:
+            return None
+        return _targets_on(day, self.trend, self.training, self.settings, self.raised, self.today)
+
+    def view(self, day: date) -> DayView:
+        r = self.rows.get(day) if day <= self.today else None
+        t = self.targets(day)
+        now = day == self.today
+        # What today burned isn't known until the day is over, so its calories aren't compared.
+        e = self.energy.get(day) if day < self.today else None
+        eaten = (r.calories_kcal, r.carbohydrate_g, r.protein_g, r.fat_g) if r else (None,) * 4
+        training = tuple(self.training.get(day, []))
+        minutes = sum(x.minutes for x in training)
+        return DayView(
+            day=day,
+            today=now,
+            ahead=day > self.today,
+            planned=day in self.planned,
+            training=training,
+            logged=any(x is not None for x in eaten),
+            calories=_calories(eaten[0], e),
+            carbs=_figure("Carbohydrate", eaten[1], t.carbs_g if t else None, now),
+            protein=_figure("Protein", eaten[2], t.protein_g if t else None, now),
+            fat_g=None if eaten[3] is None else round(eaten[3]),
+            burned_from_source=bool(e and e.from_source),
+            why=_why(t, minutes, monday_of(day) == monday_of(self.today)) if t else "",
+        )
+
+    def first(self) -> date:
+        """The earliest day the page opens: the first with data, or the plan's first."""
+        return min([self.today, *self.rows, *self.planned])
+
+    def week(self, day: date) -> WeekView:
+        monday, first = monday_of(day), self.first()
+        rows = tuple(self.view(monday + timedelta(days=i)) for i in range(7))
+        later = min(day + timedelta(days=7), self.today)
+        return WeekView(
+            monday,
+            rows,
+            earlier=day_href(max(day - timedelta(days=7), first)) if monday > first else "",
+            later="" if monday >= monday_of(self.today) else day_href(later),
+        )
+
+
 @dataclass
 class Page:
     empty: bool
@@ -900,16 +1137,19 @@ class Page:
     weight_words: str = ""
     weight_exact: str = ""
     updated: str = ""
+    day: DayView | None = None
+    previous: str = ""  # where the day before and after lead, "" when there is none
+    next: str = ""
+    week: WeekView | None = None
+    margin: str = ""  # how far from what was burned calories are still in range: "500 kcal"
     warning: dict | None = None
     stale: dict | None = None  # no intake logged for days: what to do
     weight_warning: dict | None = None
     weight_rule: str = ""  # when the weight warning shows
-    stats: list[dict] = field(default_factory=list)
     balance_note: str = ""
     carbs_note: str = ""
     weight_note: str = ""
     charts: dict = field(default_factory=dict)
-    macros: list[dict] = field(default_factory=list)
     availability: dict | None = None
 
 
@@ -926,17 +1166,36 @@ def _updated(store: Store, now: datetime, settings: Settings) -> str:
     return f"updated {at.strftime('%b')} {at.day}"
 
 
-def _meter(value: float, target: tuple[int, int] | None) -> dict:
-    """A meter's widths in %: it runs to the next 200 g above 1.3 times the value or the target, as the design draws
-    carbohydrate to 800 g and protein and fat to 200 g."""
-    scale = math.ceil(max(value, target[1] if target else 0) * 1.3 / 200) * 200 or 1
-    return {
-        "value": round(value / scale * 100),
-        "range": (round(target[0] / scale * 100), round((target[1] - target[0]) / scale * 100)) if target else None,
-    }
+def _targets_on(
+    day: date,
+    trend: Mapping[date, float],
+    training: Mapping[date, list[Training]],
+    settings: Settings,
+    raised: set[date],
+    today: date | None = None,
+) -> DayTargets | None:
+    """A day's targets, for Today and for every day of the Nutrition page: at the weight of that day, or for a day
+    before the first weigh-in without a weight in Settings, at ``today``'s. None without a body weight."""
+    weight = current_weight(trend, settings, day) or (current_weight(trend, settings, today) if today else None)
+    if weight is None:
+        return None
+    return day_targets(training, day, weight, settings, monday_of(day) in raised)
 
 
-def page(store: Store, today: date, now: datetime | None = None) -> Page:
+def _day_links(days: list[date]) -> list[dict]:
+    """Days to link in a sentence, "Feb 10, 12 and 14": each with what stands before it."""
+    out, month = [], None
+    for i, d in enumerate(days):
+        before = "" if i == 0 else " and " if i == len(days) - 1 else ", "
+        out.append({"before": before, "href": day_href(d), "text": str(d.day) if d.month == month else _day(d)})
+        out[-1]["label"] = _day(d)
+        month = d.month
+    return out
+
+
+def page(store: Store, today: date, now: datetime | None = None, day: date | None = None) -> Page:
+    """The page on ``day`` (today unless given). The warnings and charts are about the last days up to yesterday,
+    whatever day is shown."""
     settings = store.settings()
     now = now or datetime.now(settings.zone())
     last = today - timedelta(days=1)
@@ -945,9 +1204,10 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
     rows = health_import.daily(store)
     trend = weight_trend(rows)
     weight = current_weight(trend, settings, today)
-    training = training_by_day(store.schedules().values())
+    schedules = store.schedules().values()
+    training = training_by_day(schedules)
     raised = raised_weeks(store)
-    targets_today = day_targets(training, today, weight, settings, monday_of(today) in raised) if weight else None
+    targets_today = _targets_on(today, trend, training, settings, raised)
     window = [r for r in rows if first <= r.day <= last]
     words = {
         "weight_words": weight_words(weight, settings) if weight else "",
@@ -962,15 +1222,29 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
         window, training_kcal_by_day(store.activities_done(first, today, settings.zone()), settings), trend, settings
     )
     # Targets for every day of a planned week (a day with nothing planned is a rest day).
-    planned = {s.week_start + timedelta(days=i) for s in store.schedules().values() for i in range(7)}
-    targets = {}
-    for d in days:
-        w = trend.get(d) or weight
-        if w and d in planned:
-            targets[d] = day_targets(training, d, w, settings, monday_of(d) in raised)
+    planned = {s.week_start + timedelta(days=i) for s in schedules for i in range(7)}
+    known = _Days(settings, today, {r.day: r for r in rows}, trend, training, planned, raised, energy)
+    targets = {d: t for d in days if (t := known.targets(d)) is not None}
+
+    # The day shown; its week's calories may be older than the charts'.
+    opened = day or today
+    opened = opened if known.first() <= opened <= today else today
+    monday = monday_of(opened)
+    if monday < first:
+        sunday = monday + timedelta(days=6)
+        done = store.activities_done(monday, sunday, settings.zone())
+        older = energy_days(
+            [r for r in rows if monday <= r.day <= sunday], training_kcal_by_day(done, settings), trend, settings
+        )
+        known.energy = older | energy
 
     rules = settings.adaptation
     p = Page(False, first, last, weight, targets_today, **words)
+    p.day, p.week = known.view(opened), known.week(opened)
+    p.previous = day_href(opened - timedelta(days=1)) if opened > known.first() else ""
+    if opened < today:
+        p.next = "/nutrition" if opened == today - timedelta(days=1) else day_href(opened + timedelta(days=1))
+    p.margin = f"{rules.low_balance_kcal:,} kcal"
     p.weight_rule = _weight_rule(rules)
     p.sources = f"From {sources}"
     p.updated = _updated(store, now, settings)
@@ -1004,7 +1278,9 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
         weeks_low = low_weeks + 1 >= LOW_WEEKS_FOR_PROFESSIONAL
         p.warning = {
             "title": f"You ate well under what you burned on {week.share()}",
-            "body": f"More than {rules.low_balance_kcal} kcal under on {_join_days(low)}. "
+            "before": f"More than {rules.low_balance_kcal} kcal under on ",
+            "days": _day_links(low),
+            "body": ". "
             + fuelling_plan_change(store, today)
             + (
                 f"It has been like this for {low_weeks + 1} weeks: a sports dietitian or your doctor can help "
@@ -1014,79 +1290,37 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
             ),
         }
 
-    # Stats over the 4 weeks.
-    e_days = list(energy.values())
-    if e_days:
-        intake = sum(e.intake for e in e_days) / len(e_days)
-        burned = sum(e.expenditure for e in e_days) / len(e_days)
-        balance = intake - burned
-        p.stats.append(
-            {"label": "Intake, daily", "value": f"{intake:,.0f}", "unit": "kcal", "note": f"Burned {burned:,.0f}"}
-        )
-        if abs(balance) <= EVEN_KCAL:
-            how = "About even"
-        else:
-            how = f"{abs(balance):,.0f} kcal a day {'under' if balance < 0 else 'over'}"
-        p.stats.append({"label": "Balance, daily", "value": signed(balance), "unit": "kcal", "note": how})
     carbs = {r.day: r.carbohydrate_g for r in window if r.carbohydrate_g is not None}
-    if carbs:
-        per_kg = [carbs[d] / (trend.get(d) or weight) for d in carbs if trend.get(d) or weight]
-        if per_kg:
-            # The days logged that have a target, as in the daily table below: the two agree on whether there is one.
-            logged = [targets[d] for d in carbs if d in targets]
-            # Long-session days and the race's loading days are said apart from the usual target.
-            usual = [t.band for t in logged if not t.long_day]
-            long = [t.band for t in logged if t.long_day]
-            note = "No target on the days logged"
-            if usual:
-                common = max(set(usual), key=usual.count)
-                note = f"Target {common.low:g}–{common.high:g}"
-                top = max(set(long), key=long.count) if long else None
-                if top is not None and top != common:
-                    note += f", {top.low:g}–{top.high:g} long days"
-            elif long:
-                top = max(set(long), key=long.count)
-                note = f"Target {top.low:g}–{top.high:g}"
-            p.stats.append(
-                {"label": "Carbohydrate", "value": f"{sum(per_kg) / len(per_kg):.1f}", "unit": "g/kg", "note": note}
-            )
     # Weights shown in the athlete's unit: kilograms, or pounds with miles (`Settings.weight_shown`).
     unit, shown = settings.weight_unit, settings.weight_shown
     in_window = {d: shown(trend[d]) for d in days if d in trend}
-    if in_window:
-        latest = max(in_window)
-        week_ago = latest - timedelta(days=7)
-        change = (
-            f"{signed_kg(shown(trend[latest]) - shown(trend[week_ago]))} {unit} a week" if week_ago in trend else ""
-        )
-        p.stats.append({"label": "Weight, 7-day", "value": f"{in_window[latest]:.1f}", "unit": unit, "note": change})
-
     # Charts.
-    sources_of_expenditure = {e.from_source for e in e_days}
-    if sources_of_expenditure == {True}:
-        p.balance_note = "Intake minus MacroFactor's expenditure"
-    elif sources_of_expenditure == {False}:
-        p.balance_note = "Intake minus resting estimate and training"
+    from_source = {e.from_source for e in energy.values()}
+    estimate = "estimated from rest and synced training"
+    if from_source == {True}:
+        p.balance_note = "Eaten minus burned (MacroFactor's figure)"
+    elif from_source == {False}:
+        p.balance_note = f"Eaten minus burned ({estimate})"
     else:
-        p.balance_note = "Intake minus expenditure (MacroFactor's, or an estimate)"
-    in_range = sum(1 for d in carbs if d in targets and targets[d].carbs_g[0] <= carbs[d] <= targets[d].carbs_g[1])
+        p.balance_note = f"Eaten minus burned (MacroFactor's figure, or {estimate})"
+    in_range = sum(1 for d in carbs if d in targets and _mark(carbs[d], targets[d].carbs_g) is Mark.IN)
     judged = sum(1 for d in carbs if d in targets)
     p.carbs_note = f"In range on {in_range} of {judged} days" if judged else ""
     weighed = {r.day: shown(r.weight_kg) for r in window if r.weight_kg is not None}
     if in_window:
         first_t, last_t = min(in_window), max(in_window)
         weeks = (last_t - first_t).days // 7
+        p.weight_note = f"{in_window[last_t]:.1f} {unit}"
         if weeks:
-            p.weight_note = (
-                f"{signed_kg(in_window[last_t] - in_window[first_t])} {unit} in {weeks} week{'s' if weeks != 1 else ''}"
-            )
+            change = signed_kg(in_window[last_t] - in_window[first_t])
+            p.weight_note += f" · {change} {unit} in {weeks} week{'s' if weeks != 1 else ''}"
     for size in ("desktop", "phone"):
         if energy:
-            p.charts[f"balance_{size}"] = balance_chart(days, energy, BALANCE[size], -rules.low_balance_kcal)
+            p.charts[f"balance_{size}"] = balance_chart(days, energy, BALANCE[size], -rules.low_balance_kcal, opened)
         if carbs:
-            p.charts[f"carbs_{size}"] = carbs_chart(days, carbs, targets, CARBS[size])
+            p.charts[f"carbs_{size}"] = carbs_chart(days, carbs, targets, CARBS[size], opened)
         if weighed or in_window:
-            p.charts[f"weight_{size}"] = weight_chart(days, weighed, in_window, WEIGHT[size], unit)
+            p.charts[f"weight_{size}"] = weight_chart(days, weighed, in_window, WEIGHT[size], unit, opened)
 
     loss = fast_loss(trend, last, rules.fast_loss_percent / 100, rules.fast_loss_weeks)
     if loss:
@@ -1097,32 +1331,6 @@ def page(store: Store, today: date, now: datetime | None = None) -> Page:
             "heavy training can cost recovery. If it isn't intended, eat more around training; a sports dietitian "
             "can help.",
         }
-
-    # Daily average against targets.
-    def average(field_name: str) -> float | None:
-        values = [getattr(r, field_name) for r in window if getattr(r, field_name) is not None]
-        return sum(values) / len(values) if values else None
-
-    judged_targets = [targets[d] for d in carbs if d in targets]
-    carb_target = (
-        (
-            _round(sum(t.carbs_g[0] for t in judged_targets) / len(judged_targets)),
-            _round(sum(t.carbs_g[1] for t in judged_targets) / len(judged_targets)),
-        )
-        if judged_targets
-        else None
-    )
-    protein_target = grams(PROTEIN_G_PER_KG, weight) if weight else None
-    for name, key, target in (
-        ("Carbohydrate", "carbohydrate_g", carb_target),
-        ("Protein", "protein_g", protein_target),
-        ("Fat", "fat_g", None),
-    ):
-        value = average(key)
-        if value is None:
-            continue
-        text = f"{value:,.0f} g · " + (f"target {span(target)}" if target else "no target")
-        p.macros.append({"name": name, "text": text, "target": target is not None, **_meter(value, target)})
 
     ea = energy_availability(energy, weight, settings, last)
     if ea is not None:
@@ -1155,12 +1363,9 @@ def signed_kg(x: float) -> str:
 
 def fuelling_today(store: Store, today: date) -> DayTargets | None:
     """Today's targets for the Today screen's Fuelling card; None without a body weight."""
-    settings = store.settings()
-    weight = current_weight(weight_trend(health_import.daily(store)), settings, today)
-    if weight is None:
-        return None
-    raised = monday_of(today) in raised_weeks(store)
-    return day_targets(training_by_day(store.schedules().values()), today, weight, settings, raised)
+    trend = weight_trend(health_import.daily(store))
+    training = training_by_day(store.schedules().values())
+    return _targets_on(today, trend, training, store.settings(), raised_weeks(store))
 
 
 def install(app: FastAPI, store: Store, templates: Jinja2Templates, today: Callable[[], date]) -> None:
@@ -1169,21 +1374,24 @@ def install(app: FastAPI, store: Store, templates: Jinja2Templates, today: Calla
     health_import.ensure_tables(store)
 
     @app.get("/nutrition", response_class=HTMLResponse)
-    def nutrition_page(request: Request):
+    def nutrition_page(request: Request, day: str | None = None):
         if not store.is_set_up():
             return RedirectResponse("/setup", status_code=303)
-        day = today()
-        p = page(store, day)
-        training = training_by_day(store.schedules().values())
-        return templates.TemplateResponse(
-            request,
-            "nutrition.html",
-            {
-                "p": p,
-                "settings": store.settings(),
-                "long_note": next_long_note(training, day) if p.today and not p.today.long_day else "",
-            },
-        )
+        now, asked = today(), _day_asked(day)
+        p = page(store, now, day=asked)
+        # A date that isn't one, still to come or before anything the page has: today, with an address that says so.
+        if day is not None and (p.day.day if p.day else now) != asked:
+            return RedirectResponse("/nutrition", status_code=303)
+        return templates.TemplateResponse(request, "nutrition.html", {"p": p})
+
+
+def _day_asked(text: str | None) -> date | None:
+    """The day in the address, written as the page's links write it (2027-02-17), else None."""
+    try:
+        day = date.fromisoformat(text or "")
+    except ValueError:
+        return None
+    return day if day.isoformat() == text else None
 
 
 def settings_from_form(form) -> dict:

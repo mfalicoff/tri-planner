@@ -1,5 +1,5 @@
 """Draw docs/design/screens/decisions.html (Your call) from the app, so the drawing and the page are one. Your
-calendars (calendars.html) and Notifications (notifications.html) are drawn the same way.
+calendars (calendars.html), Notifications (notifications.html) and Nutrition (nutrition.html) are drawn the same way.
 
     uv run scripts/draw_decisions.py            # in the Nix dev shell; then: uv run docs/design/render.py decisions
     uv run scripts/draw_decisions.py calendars  # Your calendars, its states' names and titles taken from the file

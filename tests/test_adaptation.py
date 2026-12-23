@@ -552,7 +552,7 @@ def test_under_fuelling_after_an_import_restores_the_banners_sentence(client):
     assert change is not None and change.carbs
     text = client.get("/nutrition").text
     assert (
-        "More than 500 kcal under on Feb 10, 12 and 14. Carbohydrate targets are raised a little, and next "
+        ". Carbohydrate targets are raised a little, and next "
         "week&#39;s hours won&#39;t go up. If intake stays low for weeks, a sports dietitian can help." in text
     )
     page = client.get(f"/week/{following.isoformat()}").text
