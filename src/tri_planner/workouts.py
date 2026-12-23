@@ -847,7 +847,7 @@ ENDURANCE_SWIMS = (
 STRIDES = (lambda m: strides(m, "hill strides"), lambda m: strides(m, "progression"))
 
 # Session name → its structure. Names are the ones `races.py` gives sessions, and the easy versions the rules swap
-# in (`planner.EASY_NAMES`); tests check every name has an entry.
+# in (`easier.EASY_NAMES`); tests check every name has an entry.
 LIBRARY: dict[str, Entry] = {
     # Swim
     OPEN_WATER_SWIM: Entry(

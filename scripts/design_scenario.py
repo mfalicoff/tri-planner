@@ -55,6 +55,7 @@ from tri_planner import (
 )
 from tri_planner import setup as first_run
 from tri_planner.decisions import Decision, Option, from_dict
+from tri_planner.easier import easy_version
 from tri_planner.health_import import NutritionDay
 from tri_planner.load import PLANNED_EFFORT
 from tri_planner.plan import season
@@ -69,7 +70,6 @@ from tri_planner.planner import (
     Occurrence,
     Rule,
     WeekEdits,
-    easy_version,
     plan_week,
     week_windows,
 )

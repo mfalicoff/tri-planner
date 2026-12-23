@@ -15,7 +15,7 @@ from collections.abc import Collection
 from dataclasses import replace
 from datetime import date, timedelta
 
-from . import breaks
+from . import breaks, tune_ups
 from .races import RaceEffort, RaceType, race_pace_effort, race_type
 from .sessions import LEG_PARTS, STRENGTH_PREFIX, Phase, Session, Sport, Week, monday_of
 from .settings import BreakKind, FinishedWeek, Settings, StrengthSplit, TrainingBreak
@@ -151,8 +151,6 @@ def season(settings: Settings) -> list[Week]:
     total = check_length(settings)
     first = monday_of(settings.plan_start)
     race_monday = monday_of(settings.race_date)
-    from . import tune_ups  # it reads this module
-
     race = race_type(settings)
     kept = {f.start: f for f in settings.finished_weeks if first <= f.start < race_monday}
     # Week 1 starts on the plan's start date: a start after Monday leaves it fewer days, and fewer hours.
