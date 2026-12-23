@@ -414,6 +414,32 @@ def test_undo_of_an_applied_draft_brings_back_the_same_kind_of_swim(swim_week):
     assert _where(_swim(store, week, was.session.id)) == _where(was)
 
 
+@pytest.mark.parametrize("kind", ["pool", "open water"])
+def test_undo_puts_a_swim_whose_time_today_was_over_back_as_it_stood(tmp_path, kind):
+    settings = athlete()
+    pool = FacilityHours.from_text("5:00–22:00", "5:00–22:00")
+    settings = settings.model_copy(update={"facilities": {**settings.facilities, Facility.POOL: pool}})
+    store = Store(tmp_path / "db")
+    store.save_settings(settings)
+    for week in main_weeks(settings):  # until one whose swim has a later day to go to
+        schedule = solve_week(store, week, week.start)
+        was = _in_the_pool_while_open(store, settings, week) if kind == "pool" else wet(schedule)[0]
+        sid, today = was.session.id, week.start + timedelta(days=was.day)
+        now = datetime.combine(today, was.start, UTC) + timedelta(hours=2)
+        found = drafts.target_list(store, week, today, f"s:{sid}", now=now)[1]
+        ahead = [(t, c) for t in found for c in t.times if t.ok and t.swap is None and c.ok and t.day > was.day]
+        if ahead:
+            break
+    else:
+        pytest.fail("no swim has a later day to go to")
+    target, at = ahead[0]
+    drafts.move(store, week, today, f"s:{sid}", target.day, target.window.name, 0, now=now, start=at.start)
+    drafts.apply(store, week, today, now)
+    assert _swim(store, week, sid).day == target.day
+    drafts.undo_apply(store, week, today, 0, now)
+    assert _where(_swim(store, week, sid)) == _where(was)
+
+
 def test_undo_of_reset_this_week_brings_back_the_same_kind_of_swim(swim_week):
     store, week, was = swim_week
     edits = store.edits(week.start)
@@ -431,13 +457,12 @@ def test_a_calendar_event_over_the_swim_moves_it_within_the_rules(tmp_path):
     settings = athlete()
     store, week, first = stored(tmp_path, settings)
     (was,) = wet(first)
-
-    def places(schedule) -> dict:
-        return {p.session.id: (p.day, p.window, p.start, p.indoor, p.session.name) for p in schedule.placements}
-
-    calm = solve_week(store, week, week.start, steady=True)
-    assert places(calm) == places(first), "nothing changed: nothing moves"
-    was = _swim(store, week, was.session.id)
+    before = {p.session.id: _where(p) for p in first.placements}
+    for steady in (True, False) * 5:
+        again = solve_week(store, week, week.start, steady=steady)
+        # Starts too: many weeks cost the same, and the one that stands wins (`scheduler._nothing_moves`).
+        assert {p.session.id: _where(p) for p in again.placements} == before, "nothing changed: nothing moves"
+        assert again.cost == first.cost
     edits = store.edits(week.start)
     end = (datetime.combine(week.start, was.start) + timedelta(minutes=was.minutes)).time()
     edits.blocked = [BlockedTime(weekday=was.day, start=was.start, end=end)]
