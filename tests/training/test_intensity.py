@@ -12,8 +12,8 @@ from tri_planner.planning import races, workouts
 from tri_planner.planning.activity import Activity, SessionLog
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import week_sessions
-from tri_planner.planning.scheduler import Placement, Schedule
 from tri_planner.planning.sessions import Intensity, Session, Sport
+from tri_planner.planning.week_types import Placement, Schedule
 from tri_planner.sources import macrofactor
 from tri_planner.storage.store import Store
 from tri_planner.training import aerobic, intensity, workout_stats

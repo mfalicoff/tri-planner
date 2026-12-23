@@ -59,8 +59,8 @@ from ..planning.activity import (
     log_day,
 )
 from ..planning.actuals import Result, Status, Unplanned, WeekActuals, _key
-from ..planning.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from ..planning.sessions import Sport
+from ..planning.week_types import FixedEvent, FixedKind, Placement, Schedule
 from ..planning.workouts import Step
 from ..sources.macrofactor import without_duplicates
 from ..storage.store import Store

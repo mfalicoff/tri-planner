@@ -17,8 +17,8 @@ from tri_planner.planning import conditions
 from tri_planner.planning.activity import Activity
 from tri_planner.planning.plan import week_for
 from tri_planner.planning.planner import Away
-from tri_planner.planning.scheduler import Leg, Placement, Schedule
 from tri_planner.planning.sessions import Intensity, Session, Sport
+from tri_planner.planning.week_types import Leg, Placement, Schedule
 from tri_planner.replanning import after_sync
 from tri_planner.replanning.service import week_schedule
 from tri_planner.sources import weather

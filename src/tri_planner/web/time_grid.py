@@ -15,7 +15,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 
 from ..core.settings import DAY_FULL, DAY_NAMES, Window
-from ..planning.scheduler import FixedEvent, FixedKind, Schedule, minute_of
+from ..planning.week_types import FixedEvent, FixedKind, Schedule, minute_of
 from ..replanning.draft import lower_first
 from . import calendar_view
 

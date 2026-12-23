@@ -21,8 +21,8 @@ from datetime import date, datetime, time, timedelta, tzinfo
 
 from ..planning.activity import Activity, local_day
 from ..planning.actuals import WeekActuals
-from ..planning.scheduler import Placement, Schedule
 from ..planning.sessions import Sport
+from ..planning.week_types import Placement, Schedule
 from ..storage.store import Store
 from .feel import feel_of, typed
 

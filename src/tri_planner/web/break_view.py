@@ -11,8 +11,8 @@ from ..core.wording import format_clock
 from ..planning.plan import week_for
 from ..planning.planner import WeekEdits
 from ..planning.races import detrained
-from ..planning.scheduler import FixedKind, Schedule
 from ..planning.sessions import monday_of
+from ..planning.week_types import FixedKind, Schedule
 from ..replanning.service import not_easy_ahead
 from ..storage.store import Store
 from .words import join_words, lower_first

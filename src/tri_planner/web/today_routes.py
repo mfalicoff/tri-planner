@@ -12,9 +12,7 @@ from ..planning.activity import Activity, SessionLog
 from ..planning.planner import (
     first_minute,
 )
-from ..planning.scheduler import (
-    clock,
-)
+from ..planning.week_types import clock
 from ..replanning.service import (
     adapt_after_log,
     after_week_edit,

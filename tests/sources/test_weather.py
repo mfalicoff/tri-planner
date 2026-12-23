@@ -12,10 +12,11 @@ from signin import sign_in
 from tri_planner.core.settings import Facility, FacilityHours, Location, Settings, TimeRange, parse_ranges
 from tri_planner.planning import conditions
 from tri_planner.planning.conditions import Condition, Forecast, format_span, hour_weather, span_weather
+from tri_planner.planning.options import _options
 from tri_planner.planning.plan import season, sessions_for, week_for
 from tri_planner.planning.planner import plan_week
-from tri_planner.planning.scheduler import ScheduleRequest, _options
 from tri_planner.planning.sessions import Sport
+from tri_planner.planning.week_types import ScheduleRequest
 from tri_planner.replanning import forecast_replan
 from tri_planner.replanning.service import solve_week
 from tri_planner.sources import weather

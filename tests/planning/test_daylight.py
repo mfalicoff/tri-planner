@@ -1,4 +1,4 @@
-"""Long sessions in the morning and before strength, outdoor sessions in daylight (`daylight.py`, `scheduler`)."""
+"""Long sessions in the morning and before strength, outdoor sessions in daylight (`daylight.py`, `options`)."""
 
 import time as clock
 from datetime import date, time
@@ -9,10 +9,12 @@ from test_fresh_legs import persona
 
 from tri_planner.core.settings import Location, Settings
 from tri_planner.planning.daylight import dark, sun_times
+from tri_planner.planning.options import LATE, day_light
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import day_before, plan_week
-from tri_planner.planning.scheduler import LATE, NO_TOWN, Placement, Schedule, day_light, explain, minute_of
 from tri_planner.planning.sessions import Session, Sport
+from tri_planner.planning.trade_offs import NO_TOWN, explain
+from tri_planner.planning.week_types import Placement, Schedule, minute_of
 
 # Invented coordinates in a northern winter (no one's address): sunset before 17:00 in December.
 NORTH = Location(name="Test town", latitude=43.7, longitude=-79.4)

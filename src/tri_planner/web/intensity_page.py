@@ -18,9 +18,9 @@ from ..planning.activity import Activity, is_open_water, local_day
 from ..planning.plan import is_past, race_pace
 from ..planning.planner import stand_ins
 from ..planning.races import RaceEffort
-from ..planning.scheduler import Schedule
 from ..planning.sessions import Intensity, Phase, Session, Week, monday_of
 from ..planning.tune_ups import planned
+from ..planning.week_types import Schedule
 from ..replanning.service import done_by_sport_by_week
 from ..sources import hr_zones
 from ..sources.macrofactor import without_duplicates

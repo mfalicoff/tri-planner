@@ -131,8 +131,8 @@ def test_now_closes_today_only_in_the_week_under_way():
 def test_the_change_text_of_a_commute_run_moved_to_another_days_commute_gives_the_legs_hours():
     from tri_planner.core.settings import Direction
     from tri_planner.planning.planner import _weather_move
-    from tri_planner.planning.scheduler import Leg, Placement
     from tri_planner.planning.sessions import Intensity, Session, Sport
+    from tri_planner.planning.week_types import Leg, Placement
 
     settings = commuter()
     week = week_for(settings, MONDAY)

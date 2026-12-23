@@ -19,9 +19,9 @@ from tri_planner.core.settings import (
 from tri_planner.planning.plan import season, sessions_for
 from tri_planner.planning.planner import WeekEdits, _window_marks, plan_week, week_windows
 from tri_planner.planning.races import OVER_LEEWAY, to_target
-from tri_planner.planning.scheduler import Pin, Placement, Schedule, ScheduleRequest
 from tri_planner.planning.sessions import Intensity, Phase, Session, Sport, Week
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_types import Pin, Placement, Schedule, ScheduleRequest
 from tri_planner.planning.workouts import Part, for_session, workout
 
 MONDAY = date(2027, 1, 4)

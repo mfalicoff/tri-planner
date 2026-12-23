@@ -39,8 +39,8 @@ from ..core.settings import ActivityIntensity, Settings
 from ..planning.activity import PLANNED_EFFORT, Activity, SessionLog, is_multisport, log_day
 from ..planning.course import FLAT_COST, running_cost
 from ..planning.plan import starting_hours
-from ..planning.scheduler import FixedEvent, FixedKind, Schedule
 from ..planning.sessions import Intensity, Week
+from ..planning.week_types import FixedEvent, FixedKind, Schedule
 from ..sources.hr_zones import HeartRateZones, _number, _positive, heart_rate_zones
 from ..sources.macrofactor import without_duplicates
 from ..storage.jobs import Job

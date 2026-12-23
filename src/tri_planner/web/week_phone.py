@@ -15,7 +15,7 @@ from datetime import date
 from ..core.settings import DAY_FULL, DAY_NAMES
 from ..core.wording import format_clock
 from ..planning.actuals import WeekActuals
-from ..planning.scheduler import FixedEvent, FixedKind, Placement, Schedule
+from ..planning.week_types import FixedEvent, FixedKind, Placement, Schedule
 from ..replanning.draft import Movable, Target
 
 # Each day's anchor on the page: "#tue", and "#draft-tue" for the draft's days.

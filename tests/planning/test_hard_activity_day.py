@@ -29,9 +29,10 @@ from tri_planner.core.settings import (
 from tri_planner.planning.commute_view import leg_cells, unused_reason
 from tri_planner.planning.plan import season, sessions_for
 from tri_planner.planning.planner import plan_week
-from tri_planner.planning.scheduler import ScheduleRequest, hard_effort
 from tri_planner.planning.sessions import Intensity, Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_rules import hard_effort
+from tri_planner.planning.week_types import ScheduleRequest
 
 WEEK = date(2027, 1, 25)  # late January: rides default to the trainer
 TODAY = date(2027, 1, 20)

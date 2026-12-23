@@ -12,17 +12,9 @@ from datetime import time
 
 from ..core.settings import DAY_FULL, Commute, CommuteLegs, Direction, Settings
 from ..core.wording import format_clock
-from .scheduler import (
-    Leg,
-    Placement,
-    Schedule,
-    _uses,
-    commute_eligible,
-    commute_legs,
-    commute_misfit,
-    minute_of,
-)
+from .options import commute_eligible, commute_legs, commute_misfit
 from .sessions import Session, Sport
+from .week_types import Leg, Placement, Schedule, _uses, minute_of
 
 LEG_ICONS = {Direction.TO_WORK: "commute", Direction.HOME: "home"}
 # What a leg is on Today: "Commute to work", "Commute home".

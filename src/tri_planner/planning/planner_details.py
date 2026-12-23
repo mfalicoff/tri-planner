@@ -1,6 +1,6 @@
 """Planner details: why a solved week is the way it is, choice by choice (Week page → week menu → Planner details).
 
-The solver weighs every way each session could happen (`scheduler._options`) against the hard rules (constraints) and
+The solver weighs every way each session could happen (`options._options`) against the hard rules (constraints) and
 the soft rules (penalties). This module explains the week it picked from the same options and penalties: each
 placed session with what it costs and which rules shaped it; every other option it had, priced against the final
 week with everything else held where it is (the cost difference, or the hard rule it would break); each dropped
@@ -30,6 +30,7 @@ from datetime import time
 from time import perf_counter
 
 from ..core.settings import (
+    COUNTS_AS,
     DAY_FULL,
     DAY_NAMES,
     DIRECTION_LABELS,
@@ -41,34 +42,15 @@ from ..core.settings import (
     format_ranges,
 )
 from ..core.wording import format_clock
-from . import scheduler as sch
+from . import dropped, trade_offs, tune_ups, venues, week_rules, week_types
+from . import options as option_rules
+from .dropped import _union
+from .options import _Option, _Span, _spans, commute_eligible, commute_misfit, day_light
 from .races import BODY_WEIGHT
-from .scheduler import (
-    COMMUTE,
-    FixedEvent,
-    FixedKind,
-    Schedule,
-    ScheduleRequest,
-    _Option,
-    _Span,
-    _spans,
-    _union,
-    _uses,
-    busy_spans,
-    clock,
-    closed,
-    commute_eligible,
-    commute_misfit,
-    day_light,
-    leg_lift,
-    leg_test,
-    minute_of,
-    race_closes,
-    swim_test,
-    tired_target,
-    tires_legs,
-)
 from .sessions import ALL_MUSCLES, Session, Sport
+from .venues import closed
+from .week_rules import SPORT_WORDS, leg_lift, leg_test, race_closes, swim_test, tired_target, tires_legs
+from .week_types import COMMUTE, FixedEvent, FixedKind, Schedule, ScheduleRequest, _uses, busy_spans, clock, minute_of
 
 # Bump when the stored explanation's shape changes: an older one is shown as missing until the week is re-planned.
 VERSION = 1
@@ -189,7 +171,7 @@ def _comments(cls) -> dict[str, str]:
 
 def _module_comment(name: str) -> str:
     """The comment above one of the scheduler's constants."""
-    lines = inspect.getsource(sch).splitlines()
+    lines = inspect.getsource(option_rules).splitlines()
     for i, line in enumerate(lines):
         if line.startswith(f"{name} ="):
             note = []
@@ -230,12 +212,12 @@ def weights(settings: Settings, move_cost: int = 0) -> list[dict]:
     for name, const in CONSTANTS:
         if name == "open_water_bonus" and not settings.has_open_water:
             continue
-        if hasattr(sch, const):
+        if hasattr(option_rules, const):
             out.append(
                 {
                     "group": "Scheduler",
                     "name": name,
-                    "value": getattr(sch, const),
+                    "value": getattr(option_rules, const),
                     "words": rule_words(name),
                     "note": _module_comment(const),
                 }
@@ -310,14 +292,14 @@ class _Evaluator:
         for f in req.fixed:
             self.fixed_by_day[f.day].append(f)
         self.taken = {day: _union(self.fixed_spans[day]) for day in range(7)}
-        self.fixed_place = set(req.locked) | sch.held_in_place(req, options)
+        self.fixed_place = set(req.locked) | option_rules.held_in_place(req, options)
         # Sessions already done: soft costs between two of them are fixed, and not counted. A kept session pays.
         self.done = set(req.locked)
         self.sessions = {s.id: s for s in req.sessions}
         self.commute = req.the_commute(settings)
         self.locked_legs = sum(1 for o in options if o.legs and o.session.id in req.locked)
         self.over_sports = {o.session.sport for o in options if o.over}
-        self.before = req.before or sch.DayBefore()
+        self.before = req.before or week_types.DayBefore()
         self.labels = labels(req.sessions)
 
     def name(self, session: Session) -> str:
@@ -335,7 +317,7 @@ class _Evaluator:
                 return _event_words(f)
         if day == 0 and self.before.busy_until and a < self.before.busy_until:
             return f"last night's activity until {format_clock(clock(self.before.busy_until))}"
-        night = sch.night_after(self.req.fixed, self.req.before, self.gap)
+        night = week_types.night_after(self.req.fixed, self.req.before, self.gap)
         if day in night and a < night[day]:
             return f"the night's rest after a late activity, until {format_clock(clock(night[day]))}"
         return "something else"
@@ -363,7 +345,7 @@ class _Evaluator:
         placed = {opts[i].session.id for i in chosen}
         for s in self.req.sessions:
             if s.id not in placed:
-                weight = sch.drop_cost(self.req, s)
+                weight = option_rules.drop_cost(self.req, s)
                 v.terms.append(Term("drop", weight, (s.id,), f"{self.labels[s.id]} is dropped"))
         for i in chosen:
             o = opts[i]
@@ -403,7 +385,7 @@ class _Evaluator:
             legs = [(minute_of(leg.start), minute_of(leg.start) + leg.minutes + self.gap) for leg in o.legs]
             if locked:
                 spans = legs + ([(st, st + o.minutes + self.gap)] if o.minutes else [])
-                if any(sch._overlaps(h, t) for h in spans for t in taken):
+                if any(week_types._overlaps(h, t) for h in spans for t in taken):
                     continue
                 taken.extend(spans)
             building = self.settings.building(o.place)
@@ -417,7 +399,7 @@ class _Evaluator:
                 items.append((_Span(a, b), i))
         for n, (a, ia) in enumerate(items):
             for b, ib in items[n + 1 :]:
-                if sch._overlaps((a.start, a.end), (b.start, b.end)) and not (ia is None and ib is None):
+                if week_types._overlaps((a.start, a.end), (b.start, b.end)) and not (ia is None and ib is None):
                     who = [x for x in (ia, ib) if x is not None]
                     if ia is None or ib is None:
                         what = self._event_at(day, a.start if ia is None else b.start, a.end if ia is None else b.end)
@@ -432,7 +414,7 @@ class _Evaluator:
                         )
         for t, i, way in trips:
             for s, j in items:
-                if s.building != t.building and sch._overlaps((t.start, t.end), (s.start, s.end)):
+                if s.building != t.building and week_types._overlaps((t.start, t.end), (s.start, s.end)):
                     own = opts[i].place
                     place = FACILITY_LABELS[own].lower() if own is not None else "place"
                     what = label(j) if j is not None else self._event_at(day, s.start, s.end)
@@ -449,7 +431,7 @@ class _Evaluator:
         theres = [(t, i) for t, i, w in trips if w == "there"]
         for t, i in backs:
             for u, j in theres:
-                if t.building != u.building and sch._overlaps((t.start, t.end), (u.start, u.end)):
+                if t.building != u.building and week_types._overlaps((t.start, t.end), (u.start, u.end)):
                     v.breaches.append(
                         Breach(
                             "travel",
@@ -466,7 +448,7 @@ class _Evaluator:
                 v.breaches.append(
                     Breach(
                         "one_per_sport",
-                        f"{name} would have two {sch.SPORT_WORDS[sport]}s: {' and '.join(label(i) for i in these)}",
+                        f"{name} would have two {SPORT_WORDS[sport]}s: {' and '.join(label(i) for i in these)}",
                         names(these),
                     )
                 )
@@ -477,7 +459,7 @@ class _Evaluator:
                     v.breaches.append(
                         Breach(
                             "counted_activity",
-                            f"{f.label} on {name} counts as {sch.COUNTS_AS[sport.value]}",
+                            f"{f.label} on {name} counts as {COUNTS_AS[sport.value]}",
                             names(open_),
                         )
                     )
@@ -522,7 +504,7 @@ class _Evaluator:
             )
         for i in idx:
             o = opts[i]
-            if sch._retried_hard(req, o.session):
+            if option_rules._retried_hard(req, o.session):
                 others = [j for j in longs if opts[j].session.id != o.session.id]
                 if others:
                     v.breaches.append(
@@ -590,7 +572,7 @@ class _Evaluator:
             for i in idx:
                 oi = opts[i]
                 si = oi.session
-                if si.id == oj.session.id or not sch.before_test(si):
+                if si.id == oj.session.id or not week_rules.before_test(si):
                     continue
                 if si.id in self.done and oj.session.id in self.done:
                     continue
@@ -606,9 +588,9 @@ class _Evaluator:
             o = opts[i]
             if not (o.session.test and o.minutes):
                 continue
-            reason = sch._activity_reason(o.session, day, req.fixed, req.before, after=None)
+            reason = week_rules._activity_reason(o.session, day, req.fixed, req.before, after=None)
             if reason is None:
-                tiring = [f for f in fixed if sch._tires_test(o.session, f)]
+                tiring = [f for f in fixed if week_rules._tires_test(o.session, f)]
                 earliest = min(tiring, key=lambda f: minute_of(f.start), default=None)
                 if earliest is not None and chosen[i] >= minute_of(earliest.start):
                     reason = f"{earliest.label} is earlier the same day"
@@ -859,15 +841,15 @@ class _Evaluator:
         for li in runs:
             if not opts[li].session.long:
                 continue
-            length = sch._placed_minutes(opts[li])
+            length = option_rules._placed_minutes(opts[li])
             for i in runs:
                 if i == li or (opts[i].session.id in self.fixed_place and opts[li].session.id in self.fixed_place):
                     continue
-                if sch._placed_minutes(opts[i]) > length:
+                if option_rules._placed_minutes(opts[i]) > length:
                     v.breaches.append(
                         Breach(
                             "long_run_longest",
-                            f"{label(i)} ({sch._placed_minutes(opts[i])} min) would be longer than {label(li)}"
+                            f"{label(i)} ({option_rules._placed_minutes(opts[i])} min) would be longer than {label(li)}"
                             f" ({length} min)",
                             names((i, li)),
                         )
@@ -890,7 +872,7 @@ class _Evaluator:
             extra = sum(opts[i].over for i in chosen if opts[i].over and opts[i].session.sport is sport)
             given = sum(opts[i].trim for i in chosen if opts[i].trim and opts[i].session.sport is sport)
             who = names([i for i in chosen if opts[i].session.sport is sport and (opts[i].over or opts[i].trim)])
-            word = sch.SPORT_WORDS[sport]
+            word = SPORT_WORDS[sport]
             if given > extra:
                 v.breaches.append(
                     Breach(
@@ -906,13 +888,13 @@ class _Evaluator:
                         self.p.moved,
                         who,
                         f"the commute legs run {extra} min over and other {word}s give {given}: the week's easy"
-                        f" {sch.SPORT_NOUNS.get(sport.value, word)} grows",
+                        f" {trade_offs.SPORT_NOUNS.get(sport.value, word)} grows",
                     )
                 )
 
 
 def _hard_effort(session: Session) -> bool:
-    """`scheduler.hard_effort`: a hard swim, ride or run, or the race rehearsal."""
+    """`week_rules.hard_effort`: a hard swim, ride or run, or the race rehearsal."""
     return (session.endurance and session.hard) or session.rehearsal
 
 
@@ -950,7 +932,7 @@ def _where_words(settings: Settings, o: _Option, start: int | None = None) -> st
         elif o.indoor:
             place = o.place
             if place is None and start is not None and s.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
-                place = sch._indoor_facility(settings, s.sport, o.day, start, start + o.minutes)
+                place = venues._indoor_facility(settings, s.sport, o.day, start, start + o.minutes)
             bits.append(f"indoors at the {FACILITY_LABELS[place].lower()}" if place else "indoors")
         else:
             bits.append("outdoors")
@@ -991,7 +973,7 @@ def _candidates(ev: _Evaluator, base: dict[int, int], o: _Option, without: int |
     run: list[int] = []
     for st in o.starts:
         clear = not any(a.clashes(b) for a in _spans(settings, o, st, gap) for b in taken)
-        if clear and run and st - run[-1] == sch.GRID:
+        if clear and run and st - run[-1] == option_rules.GRID:
             run.append(st)
             continue
         if run:
@@ -1028,13 +1010,13 @@ def _no_option(settings: Settings, req: ScheduleRequest, s: Session, day: int, w
         return "race_day", f"{name} is {closes}"
     if day in req.easy_days and s.endurance and s.hard:
         return "readiness", f"{name} takes no hard session: readiness is low"
-    if reason := sch.break_refusal(req.off, req.gentle, s, day):
+    if reason := week_rules.break_refusal(req.off, req.gentle, s, day):
         return "training_break", reason
-    if reason := sch.tune_ups.refusal(req.light, s, day):
+    if reason := tune_ups.refusal(req.light, s, day):
         return "race_on_the_way", reason
-    if day in req.recover_days and sch._retried_hard(req, s):
+    if day in req.recover_days and option_rules._retried_hard(req, s):
         return "recovery", f"{name} is a recovery day after red readiness"
-    if day in req.red_days and sch._new_on(req, s, day):
+    if day in req.red_days and option_rules._new_on(req, s, day):
         return "red_day", f"{name} has red readiness: nothing new goes there"
     if window is None:
         return "no_window", f"{name} has no training window this week"
@@ -1119,7 +1101,7 @@ class Alternative:
 class Explainer:
     """Why a solved week is as it is, for any use (the Planner details view, a decision offered to the athlete):
     each session's cost terms, its alternatives with their cost differences or the hard rules that forbid them, and
-    what dropping it would cost. Built from the solve's own options (`scheduler._options`) and the chosen ones
+    what dropping it would cost. Built from the solve's own options (`options._options`) and the chosen ones
     (option index → start). Pure: no solve per alternative."""
 
     def __init__(self, settings: Settings, req: ScheduleRequest, options: list[_Option], chosen: dict[int, int]):
@@ -1145,7 +1127,7 @@ class Explainer:
         own): for a caller that kept the schedule but not the solve."""
         # The solve's own options when the schedule came from a solve of this very request (`Schedule.solved`).
         solved = getattr(schedule, "solved", None)
-        options = solved[1] if solved is not None and solved[0] is req else sch._options(settings, req)
+        options = solved[1] if solved is not None and solved[0] is req else option_rules._options(settings, req)
         chosen: dict[int, int] = {}
         for p in schedule.placements:
             st = minute_of(p.start)
@@ -1305,7 +1287,7 @@ class Explainer:
             return []
         if session.id not in self._unkept_cache:
             free = replace(self.req, kept={k: v for k, v in self.req.kept.items() if k != session.id})
-            extra = [o for o in sch._options(self.settings, free) if o.session.id == session.id]
+            extra = [o for o in option_rules._options(self.settings, free) if o.session.id == session.id]
             first = len(self.options)
             self.options.extend(extra)
             self._unkept_cache[session.id] = list(range(first, len(self.options)))
@@ -1346,7 +1328,7 @@ def build(
             entry["end"] = format_clock(clock(st + o.minutes)) if o.minutes else None
             entry["window"] = o.window
             entry["where"] = _where_words(settings, o, st)
-            entry["placed_minutes"] = sch._placed_minutes(o)
+            entry["placed_minutes"] = option_rules._placed_minutes(o)
             entry["legs"] = [
                 {"leg": DIRECTION_LABELS[leg.direction], "start": format_clock(leg.start), "minutes": leg.minutes}
                 for leg in o.legs
@@ -1358,10 +1340,10 @@ def build(
             entry["cost"] = sum(t.cost for t in terms)
         else:
             entry["status"] = "dropped"
-            entry["cost"] = sch.drop_cost(req, s)
+            entry["cost"] = option_rules.drop_cost(req, s)
             entry["terms"] = [{"rule": "drop", "cost": entry["cost"], "words": rule_words("drop"), "why": ""}]
-            if s.id in schedule.blocked_by and (f := sch.blocking_event(schedule, s.id)) is not None:
-                entry["blocked_by"] = sch.blocked_words(f)
+            if s.id in schedule.blocked_by and (f := dropped.blocking_event(schedule, s.id)) is not None:
+                entry["blocked_by"] = trade_offs.blocked_words(f)
             if reason := getattr(schedule, "drop_reasons", {}).get(s.id):
                 entry["blocked_by"] = reason
             if s.id in schedule.test_drops:
@@ -1561,19 +1543,19 @@ def _commute(
                     misfit = commute_misfit(commute, s, 1)
                     why("slack", prefix + f"one leg {misfit}" if misfit else prefix + "the legs don't fit its length")
                     continue
-                if any(sch._overlaps(span, b) for b in busy[day]):
+                if any(week_types._overlaps(span, b) for b in busy[day]):
                     f = next(
                         (
                             f
                             for f in req.fixed
                             if f.day == day
-                            and sch._overlaps(span, (minute_of(f.start), minute_of(f.start) + f.minutes))
+                            and week_types._overlaps(span, (minute_of(f.start), minute_of(f.start) + f.minutes))
                         ),
                         None,
                     )
                     why("busy", prefix + f"the leg overlaps {_event_words(f) if f else 'something else that day'}")
                     continue
-                pen = sch.leg_penalty(req.weather, day, (sch.Leg(d, commute.leaves(d), leg or 0),))
+                pen = option_rules.leg_penalty(req.weather, day, (week_types.Leg(d, commute.leaves(d), leg or 0),))
                 if pen and not commute.bad_weather:
                     why(
                         "weather",
@@ -1666,7 +1648,7 @@ def _inputs(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dic
                             for x, on in (
                                 ("hard", f.hard),
                                 ("loads the legs", f.legs),
-                                (f"counts as {sch.COUNTS_AS.get(f.sport or '', '')}", bool(f.sport)),
+                                (f"counts as {COUNTS_AS.get(f.sport or '', '')}", bool(f.sport)),
                                 ("the long session", f.long),
                                 (f"a {f.race} race", bool(f.race)),
                             )

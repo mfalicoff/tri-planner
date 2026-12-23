@@ -15,8 +15,8 @@ from tri_planner.planning.activity import Activity
 from tri_planner.planning.actuals import Status
 from tri_planner.planning.plan import season, week_for
 from tri_planner.planning.planner import BlockedTime, ChangeKind, Keep, Rule, WeekEdits, day_before, plan_week
-from tri_planner.planning.scheduler import Pin
 from tri_planner.planning.sessions import Sport
+from tri_planner.planning.week_types import Pin
 from tri_planner.replanning import adaptation
 from tri_planner.replanning.adaptation import Signals, evaluate
 from tri_planner.replanning.service import adapt, ensure_solved, solve_week, undo

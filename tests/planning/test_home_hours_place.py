@@ -7,8 +7,10 @@ from datetime import date, time
 from tri_planner.core.settings import Facility, FacilityHours, RunLimit, Settings
 from tri_planner.planning import places
 from tri_planner.planning.plan import sessions_for
-from tri_planner.planning.scheduler import Placement, Schedule, explain, indoor_place
 from tri_planner.planning.sessions import Intensity, Phase, Session, Sport, Week
+from tri_planner.planning.trade_offs import explain
+from tri_planner.planning.venues import indoor_place
+from tri_planner.planning.week_types import Placement, Schedule
 
 MONDAY = date(2027, 1, 4)
 

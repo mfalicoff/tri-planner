@@ -8,12 +8,13 @@ from rules import assert_hard_rules
 from test_away import design_settings
 
 from tri_planner.core.settings import Routine, Settings, Window
+from tri_planner.planning.options import drop_cost
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import Away, AwayThing, Keep, WeekEdits, plan_week
 from tri_planner.planning.planner_details import Explainer
-from tri_planner.planning.scheduler import FixedEvent, FixedKind, Pin, ScheduleRequest, drop_cost
 from tri_planner.planning.sessions import Intensity, Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Pin, ScheduleRequest
 from tri_planner.replanning.service import choose, solve_week
 from tri_planner.storage.store import Store
 

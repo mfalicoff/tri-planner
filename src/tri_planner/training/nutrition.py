@@ -46,8 +46,8 @@ from ..core.settings import AdaptationThresholds, FieldError, Settings, SweatTes
 from ..core.wording import duration
 from ..planning.activity import Activity
 from ..planning.planner import ChangeKind, Rule
-from ..planning.scheduler import FixedKind, Schedule
 from ..planning.sessions import Intensity, Sport, monday_of
+from ..planning.week_types import FixedKind, Schedule
 from ..sources import health_import
 from ..sources.health_import import NutritionDay
 from ..storage.store import Store

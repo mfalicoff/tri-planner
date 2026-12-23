@@ -15,9 +15,9 @@ from test_commute import design_settings
 from tri_planner.core.settings import Window
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import BODY_WEIGHT, Away, AwayThing, WeekEdits, away_swaps, plan_week, week_windows
-from tri_planner.planning.scheduler import ScheduleRequest
 from tri_planner.planning.sessions import Intensity, Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_types import ScheduleRequest
 from tri_planner.web.app import create_app
 
 MONDAY = "2027-01-11"

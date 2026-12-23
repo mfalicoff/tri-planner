@@ -36,8 +36,10 @@ from ..core.settings import AdaptationThresholds, Settings
 from ..core.wording import format_clock
 from ..planning.actuals import Status, WeekActuals
 from ..planning.planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week
-from ..planning.scheduler import MUSCLE_WORDS, Placement, Schedule, leg_test, swim_test
 from ..planning.sessions import Sport, Week
+from ..planning.trade_offs import MUSCLE_WORDS
+from ..planning.week_rules import leg_test, swim_test
+from ..planning.week_types import Placement, Schedule
 from ..storage.store import Store
 from ..training.load import FITNESS_DAYS, load_series, past_load
 from ..training.nutrition import LowIntake, under_fuelled

@@ -23,10 +23,8 @@ from ..planning.planner import (
     adjusted_week,
     occurrences_for,
 )
-from ..planning.scheduler import (
-    Schedule,
-)
 from ..planning.sessions import Week, monday_of
+from ..planning.week_types import Schedule
 from ..replanning import calendar_sync
 from ..replanning import draft as drafts
 from ..replanning.draft import skip_session

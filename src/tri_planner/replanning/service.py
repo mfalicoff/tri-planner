@@ -58,9 +58,9 @@ from ..planning.planner import (
     zone_now,
 )
 from ..planning.races import race_type
-from ..planning.scheduler import FixedEvent, Pin, Placement, Schedule, minute_of, version_of
 from ..planning.sessions import Phase, Week, monday_of
 from ..planning.tune_ups import light_days
+from ..planning.week_types import FixedEvent, Pin, Placement, Schedule, minute_of, version_of
 from ..planning.workouts import brick_run
 from ..sources.macrofactor import leg_sets_done, without_duplicates
 from ..sources.weather import current_forecast

@@ -65,8 +65,8 @@ from tri_planner.core.wording import format_clock
 from tri_planner.planning import (
     calendars,
     conditions,
-    scheduler,
     solver,
+    week_types,
 )
 from tri_planner.planning.activity import PLANNED_EFFORT, Activity, SessionLog
 from tri_planner.planning.decisions import Decision, Option, from_dict
@@ -86,8 +86,8 @@ from tri_planner.planning.planner import (
     plan_week,
     week_windows,
 )
-from tri_planner.planning.scheduler import FixedEvent, FixedKind, Leg, Placement, Schedule
 from tri_planner.planning.sessions import Intensity, Session, Sport, Week, monday_of
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Leg, Placement, Schedule
 from tri_planner.replanning import (
     calendar_sync,
     forecast_replan,
@@ -830,7 +830,7 @@ def commute_week(schedule: Schedule, edits: WeekEdits, variant: str) -> None:
                 weather_change="Thursday: commute run moved to the treadmill at 7:10",
                 weather_reason="Freezing rain forecast for both legs, 8:00–18:00.",
                 was_day=3,
-                was_window=scheduler.COMMUTE,
+                was_window=week_types.COMMUTE,
                 was_start=time(8, 30),
                 was_indoor=False,
                 was_legs=(TO_WORK, HOME),
@@ -844,7 +844,7 @@ def commute_week(schedule: Schedule, edits: WeekEdits, variant: str) -> None:
             "Long ride on the trainer: rides stay indoors until April, and so do bike commutes.",
         ]
     else:
-        out.append(Placement(run4, 3, scheduler.COMMUTE, time(8, 30), 0, False, False, legs=(TO_WORK, HOME)))
+        out.append(Placement(run4, 3, week_types.COMMUTE, time(8, 30), 0, False, False, legs=(TO_WORK, HOME)))
         schedule.tradeoffs = [
             "Sweet-spot intervals are the day after the hockey game: no other evening is free.",
             "Tuesday's run takes the leg to work only: a leg home would leave 10 minutes, too short on its own.",
@@ -2671,7 +2671,7 @@ def _draft(store: Store, today: date, variant: str) -> None:
         settings = store.settings()
         wednesday = next(w for w in week_windows(settings, store.edits(week.start))[2] if w.name == "Morning")
         # At 6:25, where it was offered before the easy run with strides waited for daylight (fast running stays in
-        # daylight, `scheduler.dark_cost`): it now starts at 7:05, so Wednesday morning offers strength only 5:45,
+        # daylight, `options.dark_cost`): it now starts at 7:05, so Wednesday morning offers strength only 5:45,
         # and the draft would drop it there for want of room instead of for the strength days rule.
         assert wednesday.start <= time(6, 25)
         was = next(p for p in store.schedule(week.start).placements if p.session.id == "strength-3")

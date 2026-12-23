@@ -10,14 +10,15 @@ from test_app import _settings_form
 
 from tri_planner.core.settings import DAY_FULL, Commute, Facility, Penalties, Settings, TrainingBreak, Window
 from tri_planner.core.wording import format_clock
+from tri_planner.planning import options as option_rules
 from tri_planner.planning import planner
-from tri_planner.planning import scheduler as sch
+from tri_planner.planning.options import _options
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import plan_week
 from tri_planner.planning.planner_details import Explainer, _no_option, rule_words, text, weights
-from tri_planner.planning.scheduler import ScheduleRequest, _options
 from tri_planner.planning.sessions import Intensity, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_types import ScheduleRequest
 from tri_planner.storage.store import Store
 from tri_planner.web.app import create_app
 
@@ -195,7 +196,7 @@ def test_the_weights_come_from_the_settings_and_the_scheduler():
     rows = {w["name"]: w for w in weights(settings)}
     assert set(Penalties.model_fields) <= set(rows)
     assert rows["indoor"]["value"] == 7
-    assert rows["drag_pin"]["value"] == sch.DRAG_PIN
+    assert rows["drag_pin"]["value"] == option_rules.DRAG_PIN
     assert rule_words("a_new_rule") == "a new rule"  # a weight the explanation doesn't know yet still reads
     assert rows["test_not_fresh"]["note"]  # its comment in settings.py
 

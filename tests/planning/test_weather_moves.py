@@ -14,8 +14,9 @@ from tri_planner.planning.actuals import Result
 from tri_planner.planning.conditions import describe_move
 from tri_planner.planning.plan import season, sessions_for, week_for
 from tri_planner.planning.planner import Keep, plan_week
-from tri_planner.planning.scheduler import Placement, Schedule, brick_run_outdoors
 from tri_planner.planning.sessions import Sport
+from tri_planner.planning.venues import brick_run_outdoors
+from tri_planner.planning.week_types import Placement, Schedule
 from tri_planner.planning.workouts import brick_run
 from tri_planner.replanning import forecast_replan
 from tri_planner.replanning.service import _said, forced_by_weather, recover_days, solve_week, undo

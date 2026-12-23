@@ -11,8 +11,8 @@ from signin import sign_in
 
 from tri_planner.core.settings import Settings
 from tri_planner.planning.activity import Activity, SessionLog
-from tri_planner.planning.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.planning.sessions import Intensity, Session, Sport
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.planning.workouts import brick_run
 from tri_planner.replanning.service import done_by_sport_by_week, done_minutes_by_week, planned_by_sport
 from tri_planner.storage.store import Store

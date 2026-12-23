@@ -42,8 +42,8 @@ from ..core.settings import Settings
 from ..planning import commute_view, places
 from ..planning.places import place
 from ..planning.plan import is_past, race_pace, season
-from ..planning.scheduler import Placement
 from ..planning.sessions import Session, Sport
+from ..planning.week_types import Placement
 from ..planning.workouts import describe, for_session
 from ..replanning.service import week_schedule
 from ..storage.store import Store

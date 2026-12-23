@@ -3,8 +3,8 @@
 from datetime import date, time
 
 from tri_planner.core.settings import Settings, Window
-from tri_planner.planning.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.planning.sessions import Intensity, Phase, Session, Sport, Week
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.web.week_view import _busy, overfull, week_card
 from tri_planner.web.words import week_dates
 

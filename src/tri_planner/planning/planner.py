@@ -55,6 +55,7 @@ from .activity import local_day
 from .actuals import WeekActuals
 from .conditions import describe_commute_off, describe_move
 from .easier import _eased, _least, _sports_of, _without, easy_version
+from .options import GRID, leg_penalty, span_penalty
 from .plan import season, sessions_for
 from .races import (
     BODY_WEIGHT,
@@ -63,30 +64,6 @@ from .races import (
     home_versions,
     race_type,
     test_name,
-)
-from .scheduler import (
-    GRID,
-    LEG_SETS,
-    LEGACY_WINDOW_NAMES,
-    DayBefore,
-    FixedEvent,
-    FixedKind,
-    Leg,
-    Pin,
-    Placement,
-    Schedule,
-    ScheduleRequest,
-    break_refusal,
-    closed,
-    explain,
-    hard_effort,
-    indoor_place,
-    leg_lift,
-    leg_penalty,
-    minute_of,
-    morning_after,
-    span_penalty,
-    version_of,
 )
 from .sessions import (
     LOWER_AND_CORE,
@@ -100,6 +77,24 @@ from .sessions import (
     Week,
 )
 from .solver import solve
+from .trade_offs import explain
+from .venues import closed, indoor_place
+from .week_rules import break_refusal, hard_effort, leg_lift
+from .week_types import (
+    LEG_SETS,
+    LEGACY_WINDOW_NAMES,
+    DayBefore,
+    FixedEvent,
+    FixedKind,
+    Leg,
+    Pin,
+    Placement,
+    Schedule,
+    ScheduleRequest,
+    minute_of,
+    morning_after,
+    version_of,
+)
 from .workouts import variant_count
 
 
@@ -240,7 +235,7 @@ class Keep(BaseModel):
     # leaves it. Any other kept session (a draft move applied, a missed session put back) the re-plan takes indoors
     # at its day and time when the forecast forces it (`service.weather_replan`).
     weather_ok: bool = False
-    # The version it was kept as (`scheduler.version_of`): body weight on a day away, other muscles by a test.
+    # The version it was kept as (`week_types.version_of`): body weight on a day away, other muscles by a test.
     version: str = ""
 
     @model_validator(mode="before")
@@ -1419,7 +1414,7 @@ def day_before(
         legs=bool(tiring) or lifted or any(f.legs for f in fixed),
         leg_sets=tiring,
         long=any(p.session.long for p in sunday),
-        # Sunday's activity running past midnight keeps Monday morning free (`scheduler.night_after`).
+        # Sunday's activity running past midnight keeps Monday morning free (`week_types.night_after`).
         busy_until=max((morning_after(f, changeover) for f in fixed), default=0),
     )
 

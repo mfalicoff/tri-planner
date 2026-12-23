@@ -7,35 +7,39 @@ from tri_planner.core import breaks
 from tri_planner.core.settings import DAY_NAMES, Facility, Settings, TimeRange, Window
 from tri_planner.planning import tune_ups
 from tri_planner.planning.daylight import dark
-from tri_planner.planning.plan import BLOCK_WEEKS
-from tri_planner.planning.races import BODY_WEIGHT, race_type, shortest
-from tri_planner.planning.scheduler import (
-    COMMUTE,
+from tri_planner.planning.options import (
     COMMUTE_OVER,
     GRID,
+    _grid_starts,
+    commute_eligible,
+    commute_slack,
+    day_light,
+    run_in_dark,
+    trimmable,
+)
+from tri_planner.planning.plan import BLOCK_WEEKS
+from tri_planner.planning.races import BODY_WEIGHT, race_type, shortest
+from tri_planner.planning.sessions import Intensity, Phase, Sport, Week, monday_of
+from tri_planner.planning.venues import (
+    at_home,
+    brick_run_outdoors,
+    indoor_place,
+    placement_place,
+    session_ranges,
+    trip_minutes,
+)
+from tri_planner.planning.week_rules import hard_effort
+from tri_planner.planning.week_types import (
+    COMMUTE,
     NIGHT_REST,
     DayBefore,
     FixedKind,
     Schedule,
-    _grid_starts,
     _uses,
-    at_home,
-    brick_run_outdoors,
     busy_spans,
     clock,
-    commute_eligible,
-    commute_slack,
-    day_light,
-    hard_effort,
-    indoor_place,
     minute_of,
-    placement_place,
-    run_in_dark,
-    session_ranges,
-    trimmable,
-    trip_minutes,
 )
-from tri_planner.planning.sessions import Intensity, Phase, Sport, Week, monday_of
 
 
 def _merged_open(settings: Settings, day: int, sport: Sport, window: Window) -> list[TimeRange]:
@@ -344,7 +348,7 @@ def assert_quarter_hours(
     before: DayBefore | None = None,
     chosen: set[str] = frozenset(),
 ) -> None:
-    """The planner's starts are on the quarter hour (`scheduler.GRID`). The exceptions are starts something fixed
+    """The planner's starts are on the quarter hour (`options.GRID`). The exceptions are starts something fixed
     decides, and only when the quarter hour after it leaves no room: a window or the session's place opening, and the
     end of an other activity or blocked time with the changeover (and the trip to the place). Commute legs are at
     the leave times; ``chosen`` sessions are where the athlete put them (`ScheduleRequest.kept` or ``pinned``)."""

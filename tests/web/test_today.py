@@ -12,8 +12,8 @@ from tri_planner.planning import conditions
 from tri_planner.planning.activity import Activity
 from tri_planner.planning.places import place
 from tri_planner.planning.plan import week_for
-from tri_planner.planning.scheduler import times_of
 from tri_planner.planning.sessions import Sport, monday_of
+from tri_planner.planning.trade_offs import times_of
 from tri_planner.planning.workouts import describe, for_session
 from tri_planner.replanning.service import adapt, after_settings_change, week_schedule
 from tri_planner.sources import garmin, weather
@@ -129,7 +129,7 @@ def test_your_plan_is_ready_until_a_source_is_connected_or_not_now(tmp_path):
 
 def test_an_other_activity_shows_its_clock_time():
     from tri_planner.core.settings import ActivityIntensity, ActivityTime, OtherActivity
-    from tri_planner.planning.scheduler import FixedEvent, FixedKind
+    from tri_planner.planning.week_types import FixedEvent, FixedKind
     from tri_planner.web.today import Result, event
 
     game = OtherActivity(

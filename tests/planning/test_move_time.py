@@ -13,10 +13,11 @@ from signin import sign_in
 
 from tri_planner.core.settings import Facility, FacilityHours, Settings, Window, parse_clock
 from tri_planner.core.wording import format_clock
+from tri_planner.planning.options import GRID
 from tri_planner.planning.plan import week_for
 from tri_planner.planning.planner import Draft, DraftMove
-from tri_planner.planning.scheduler import GRID, FixedEvent, FixedKind, Pin, Placement, Schedule, minute_of
 from tri_planner.planning.sessions import Intensity, Session, Sport
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Pin, Placement, Schedule, minute_of
 from tri_planner.replanning import draft as drafts
 from tri_planner.replanning.service import after_week_edit
 from tri_planner.sending import calendar_feed as cf

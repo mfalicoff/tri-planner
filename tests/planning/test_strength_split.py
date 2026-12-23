@@ -12,9 +12,10 @@ from test_hard_activity_day import TODAY, athlete
 from tri_planner.core.settings import Facility, FacilityHours, Routine, Settings, Window, parse_clock
 from tri_planner.planning.plan import StrengthSplit, season, sessions_for, strength_parts, week_split
 from tri_planner.planning.planner import day_before, plan_week
-from tri_planner.planning.scheduler import DayBefore, ScheduleRequest, across_days
 from tri_planner.planning.sessions import ALL_MUSCLES, Intensity, Session, Sport, strength_muscles
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_rules import across_days
+from tri_planner.planning.week_types import DayBefore, ScheduleRequest
 
 BUILD = date(2027, 1, 18)  # a Build week of the 70.3 in the owner's week shape
 
@@ -135,7 +136,7 @@ def test_leg_strength_the_day_before_a_bike_or_run_test_is_no_hard_rule():
 def _at(session, day):
     from datetime import time
 
-    from tri_planner.planning.scheduler import Placement
+    from tri_planner.planning.week_types import Placement
 
     return Placement(session, day, "Morning", time(6), session.minutes, True, False)
 

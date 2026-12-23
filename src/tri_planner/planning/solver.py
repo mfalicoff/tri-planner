@@ -1,4 +1,4 @@
-"""The week's solve: the options `scheduler.py` makes of each session as a CP-SAT model, its hard rules as constraints
+"""The week's solve: the options `options.py` makes of each session as a CP-SAT model, its hard rules as constraints
 and its soft rules as costs (`solve`), the start times packed as early as each window allows, and why a session
 couldn't stay where the athlete put it (`not_kept`).
 
@@ -16,55 +16,54 @@ from ortools.sat.python import cp_model
 
 from ..core.settings import DAY_FULL, Facility, Settings
 from ..core.wording import format_clock
-from .planner_details import Explainer, Solved, build
-from .scheduler import (
+from .dropped import UNSAID, _room, _union, blocked_by, drop_reasons
+from .options import (
     DRAG_PIN,
     DROP,
-    MUSCLE_WORDS,
-    UNSAID,
+    _Option,
+    _options,
+    _placed_minutes,
+    _retried_hard,
+    _Span,
+    _spans,
+    drop_cost,
+    held_in_place,
+)
+from .planner_details import Explainer, Solved, build
+from .sessions import ALL_MUSCLES, Session, Sport
+from .trade_offs import MUSCLE_WORDS, explain
+from .venues import brick_run_outdoors
+from .week_rules import (
+    _activity_reason,
+    _tires_test,
+    across_days,
+    before_test,
+    break_refusal,
+    day_conflict,
+    hard_effort,
+    leg_lift,
+    leg_test,
+    loads_test,
+    race_closes,
+    swim_test,
+    test_first,
+    tired_target,
+    tires_legs,
+)
+from .week_types import (
     DayBefore,
     FixedEvent,
     Pin,
     Placement,
     Schedule,
     ScheduleRequest,
-    _activity_reason,
-    _Option,
-    _options,
     _overlaps,
-    _placed_minutes,
-    _retried_hard,
-    _room,
-    _Span,
-    _spans,
-    _tires_test,
-    _union,
     _uses,
-    across_days,
-    before_test,
-    blocked_by,
-    break_refusal,
-    brick_run_outdoors,
     busy_spans,
     clock,
-    day_conflict,
-    drop_cost,
-    drop_reasons,
-    explain,
-    hard_effort,
-    held_in_place,
-    leg_lift,
-    leg_test,
-    loads_test,
     minute_of,
-    race_closes,
-    swim_test,
-    test_first,
-    tired_target,
-    tires_legs,
     version_of,
 )
-from .sessions import ALL_MUSCLES, Session, Sport
 
 
 def solve(
@@ -582,7 +581,7 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
                     model.add(start[j] < start[i]).only_enforce_if([x[i], x[j], after_strength.Not()])
 
         # A bike or run test before any other run, ride or strength session the same day (soft, `test_not_fresh`; a
-        # swim is fine): it goes first, or Trade-offs says why not (`scheduler.test_after`).
+        # swim is fine): it goes first, or Trade-offs says why not (`week_rules.test_after`).
         second = None
         for j in idx:
             sj = options[j].session

@@ -9,7 +9,7 @@ from datetime import time
 from enum import StrEnum
 
 from .activity import Activity, SessionLog, _minutes
-from .scheduler import FixedEvent, Placement
+from .week_types import FixedEvent, Placement
 
 
 class Status(StrEnum):

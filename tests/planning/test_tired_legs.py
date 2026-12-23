@@ -15,9 +15,9 @@ from tri_planner.core.settings import ActivityIntensity, ActivityTime, OtherActi
 from tri_planner.planning import decisions
 from tri_planner.planning.planner import AppliedDraft, Choice, DraftMove, Keep, WeekEdits
 from tri_planner.planning.planner_details import Explainer
-from tri_planner.planning.scheduler import FixedEvent, FixedKind, Pin, ScheduleRequest
 from tri_planner.planning.sessions import Intensity, Session, Sport
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Pin, ScheduleRequest
 from tri_planner.replanning.service import replan_cleaned
 from tri_planner.storage.store import KEEPS_CLEANED_ONCE, Store
 from tri_planner.web.app import create_app

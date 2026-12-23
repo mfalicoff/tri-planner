@@ -5,7 +5,7 @@ hours, `races.detrained` the thresholds. The rules and their sources are in docs
 injured").
 
 A break is a `TrainingBreak`: the kind, the sports out, the first day off and the first day back. The solver gets the
-days as `off` and `gentle` (`scheduler.break_refusal`, a hard rule). The week a break starts in is planned from how it
+days as `off` and `gentle` (`week_rules.break_refusal`, a hard rule). The week a break starts in is planned from how it
 was (`WeekEdits.paused`), and its hours, the ramp and moved tests are `plan.season`'s (`Week.paused`, `sized`). It is
 started, ended, undone and moved on each week in `service.py` (`start_break`, `end_break`, `undo_break`,
 `extend_break`). An other activity that isn't easy on the return's easy days is named on the card, with Skip and its

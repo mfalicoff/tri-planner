@@ -14,8 +14,8 @@ from tri_planner.planning.activity import Activity
 from tri_planner.planning.actuals import Result, Status, Unplanned, WeekActuals
 from tri_planner.planning.plan import season, week_for
 from tri_planner.planning.planner import Change, ChangeKind, Rule, WeekEdits
-from tri_planner.planning.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.planning.sessions import Intensity, Phase, Session, Sport, Week
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.replanning import adaptation
 from tri_planner.replanning.service import (
     done_by_sport_by_week,

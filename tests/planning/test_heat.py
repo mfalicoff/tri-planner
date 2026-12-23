@@ -11,10 +11,11 @@ from signin import sign_in
 from tri_planner.core.settings import Location, Settings, TemperatureUnit, TimeRange
 from tri_planner.planning import conditions
 from tri_planner.planning.conditions import Condition, Forecast, Hour, hour_condition, hour_weather
+from tri_planner.planning.options import TEST_WEATHER, _options
 from tri_planner.planning.plan import season, sessions_for, week_for
 from tri_planner.planning.planner import plan_week
-from tri_planner.planning.scheduler import TEST_WEATHER, FixedKind, ScheduleRequest, _options
 from tri_planner.planning.sessions import Intensity, Sport
+from tri_planner.planning.week_types import FixedKind, ScheduleRequest
 from tri_planner.replanning import forecast_replan
 from tri_planner.replanning.service import solve_week
 from tri_planner.sources import weather
@@ -246,8 +247,8 @@ def test_today_on_race_day_gives_in_race_fuelling(tmp_path):
 
 
 def test_a_hot_session_sends_its_heat_fuelling_to_the_watch():
-    from tri_planner.planning.scheduler import Placement
     from tri_planner.planning.sessions import Session
+    from tri_planner.planning.week_types import Placement
     from tri_planner.sending import send_workouts as sw
 
     settings = located()

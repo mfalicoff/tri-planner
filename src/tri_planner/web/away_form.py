@@ -17,9 +17,7 @@ from ..planning.planner import (
     WeekEdits,
     occurrences_for,
 )
-from ..planning.scheduler import (
-    Schedule,
-)
+from ..planning.week_types import Schedule
 from .windows_form import _undo_day_windows, set_day_windows
 from .words import DAY_FULL_NAMES
 

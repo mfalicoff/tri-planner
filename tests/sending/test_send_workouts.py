@@ -21,8 +21,8 @@ from tri_planner.core.secret_box import SecretBox
 from tri_planner.core.settings import Direction, Settings
 from tri_planner.planning.plan import week_for
 from tri_planner.planning.planner import Keep
-from tri_planner.planning.scheduler import Leg
 from tri_planner.planning.sessions import Sport, monday_of
+from tri_planner.planning.week_types import Leg
 from tri_planner.replanning.service import after_week_edit, week_schedule
 from tri_planner.sending import send_workouts as sw
 from tri_planner.sources import health_import

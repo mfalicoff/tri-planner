@@ -12,20 +12,15 @@ from ..core.settings import DAY_NAMES, Settings
 from ..core.wording import format_clock
 from ..planning import commute_view, conditions, decisions
 from ..planning.decisions import skip_words
+from ..planning.options import day_light
 from ..planning.plan import is_past, season
 from ..planning.planner import (
     ChangeKind,
     adjusted_week,
     week_windows,
 )
-from ..planning.scheduler import (
-    FixedEvent,
-    Placement,
-    Schedule,
-    day_light,
-    minute_of,
-)
 from ..planning.sessions import Sport, Week, monday_of
+from ..planning.week_types import FixedEvent, Placement, Schedule, minute_of
 from ..replanning import adaptation
 from ..replanning import draft as drafts
 from ..replanning.service import athlete_zone, reset_edits, resettable, season_with, week_schedule

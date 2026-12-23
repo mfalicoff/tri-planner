@@ -8,8 +8,8 @@ from rules import assert_hard_rules
 from tri_planner.core.settings import ActivityIntensity, ActivityTime, OtherActivity, Settings
 from tri_planner.planning.plan import season, sessions_for
 from tri_planner.planning.planner import Occurrence, WeekEdits, day_before, fixed_events, occurrences_for, plan_week
-from tri_planner.planning.scheduler import DayBefore, FixedEvent, FixedKind, ScheduleRequest
 from tri_planner.planning.solver import solve
+from tri_planner.planning.week_types import DayBefore, FixedEvent, FixedKind, ScheduleRequest
 from tri_planner.storage.store import Store
 
 

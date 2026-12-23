@@ -2,7 +2,7 @@
 
 After a week is solved, each session whose place carries the cost of a rule set to ask (`settings.AskRules`) becomes a
 decision, and so does each session the week dropped: the planner drops one only when no place is left for it
-(`scheduler.drop_cost`). A decision offers to keep the session where it is, with that cost; up to `MOVES` other
+(`options.drop_cost`). A decision offers to keep the session where it is, with that cost; up to `MOVES` other
 places, each with what it costs, priced by the Planner details' explainer (`planner_details.Explainer`); to free the
 sessions the athlete kept in place when they are what leaves no room; or to skip it this week. Tired legs also offers
 to skip what tired them this week instead: the leg strength, or the other activity (MAZ-476). The athlete's answer is
@@ -26,9 +26,10 @@ from datetime import time
 from ..core.settings import ASK_LABELS, DAY_FULL, DAY_NAMES, Settings
 from ..core.wording import format_clock
 from .planner_details import Explainer, labels, rule_words
-from .scheduler import Schedule, ScheduleRequest, clock, leg_lift, minute_of, version_of
 from .sessions import Session, Sport
 from .solver import solve
+from .week_rules import leg_lift
+from .week_types import Schedule, ScheduleRequest, clock, minute_of, version_of
 
 # The most other places a decision offers.
 MOVES = 3
@@ -63,7 +64,7 @@ class Option:
     name: str = ""
     # skip: the other activity skipped this week (its id; ``weekday`` and ``start`` say which time), for tired legs.
     activity: str | None = None
-    # move: the version of the session that goes there (`scheduler.version_of`), when it isn't as planned.
+    # move: the version of the session that goes there (`week_types.version_of`), when it isn't as planned.
     version: str = ""
 
 

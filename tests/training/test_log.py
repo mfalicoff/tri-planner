@@ -12,8 +12,8 @@ from tri_planner.planning import activity
 from tri_planner.planning.activity import Activity, SessionLog, log_activity
 from tri_planner.planning.actuals import Status, WeekActuals
 from tri_planner.planning.plan import season, week_for
-from tri_planner.planning.scheduler import Schedule, minute_of
 from tri_planner.planning.sessions import monday_of
+from tri_planner.planning.week_types import Schedule, minute_of
 from tri_planner.replanning.adaptation import signals
 from tri_planner.replanning.service import done_minutes_by_week, ensure_solved, week_schedule
 from tri_planner.storage.store import Store

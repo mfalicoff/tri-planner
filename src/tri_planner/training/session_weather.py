@@ -24,8 +24,8 @@ from ..core.settings import Settings, TemperatureUnit
 from ..planning.activity import Activity, offset_minutes
 from ..planning.actuals import WeekActuals
 from ..planning.conditions import Forecast, Hour, _signed, _temperature, _wind, feels, hot
-from ..planning.scheduler import Placement, minute_of
 from ..planning.sessions import Sport, monday_of
+from ..planning.week_types import Placement, minute_of
 from ..sources.weather import RECENT_DAYS, recent
 from ..storage.store import Store
 from .matching import actuals_for

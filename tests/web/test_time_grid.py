@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 from signin import sign_in
 
 from tri_planner.core.settings import Window
-from tri_planner.planning.scheduler import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.planning.sessions import Session, Sport
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.replanning.draft import Swap, Target, TimeChoice
 from tri_planner.web import time_grid as tg
 from tri_planner.web.app import create_app
