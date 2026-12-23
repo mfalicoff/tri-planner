@@ -168,6 +168,8 @@ SCENARIOS: dict[str, Scenario] = {
     "overfull": Scenario(_at(date(2027, 3, 8), 7, 30)),
     # Monday, March 15: week 16, a recovery and test week starting with a rest day.
     "rest-day": Scenario(_at(date(2027, 3, 15), 7, 30)),
+    # The design date at 13:30 with today's food so far, and nothing logged on February 11 (Nutrition).
+    "nutrition": Scenario(_at(date(2027, 2, 23), 13, 30)),
     # No nutrition source connected.
     "no-nutrition": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The design date with a commute: running or riding to the office (Settings, Week, Today and Session details,
@@ -2016,6 +2018,7 @@ DESIGN_WEIGHT = (
     74.2, 74.3, 74.3, 73.8, 73.7, 73.9, 73.9, 73.9, 73.9, 73.5,
 )  # fmt: skip
 NUTRITION_FIRST = date(2027, 1, 26)
+NOT_LOGGED = date(2027, 2, 11)  # the day with nothing logged (Nutrition, not-logged)
 MACROFACTOR_IMPORT = (date(2027, 2, 21), 21)  # the export the weigh-ins up to February 21 came from
 
 
@@ -2451,8 +2454,12 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
 
     if variant not in ("no-nutrition", "patterns-few"):
         days = _nutrition(today, store)
+        if variant == "nutrition":
+            days = [d for d in days if d.source != health_import.SOURCE or d.day != NOT_LOGGED]
+            eaten = {"calories_kcal": 1240, "carbohydrate_g": 165, "protein_g": 58, "fat_g": 38}
+            days.append(NutritionDay(health_import.SOURCE, today, **eaten))
         health_import.save_days(store, days, {d.day: set(health_import.FIELDS) for d in days})
-        if variant in ("base", "example"):
+        if variant in ("base", "example", "nutrition"):
             # The under-fuelling rule acted on Monday for the 17th, 19th and 21st: week 14's hours hold (they are
             # no more than week 13's) and its carbohydrate targets go up.
             week_14 = WEEK_13 + timedelta(days=7)
@@ -2463,8 +2470,9 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
                 Change(rule=Rule.FUELLING, kind=ChangeKind.HOURS, reason=reason, hours=hours, carbs=True)
             )
             store.save_edits(week_14, edits)
-        # Health Auto Export last sent at 7:10; the MacroFactor export was imported on February 21.
-        sent, imported = _at(today, 7, 10), _at(*MACROFACTOR_IMPORT)
+        # Health Auto Export last sent at 7:10 (13:10 with today's food); the MacroFactor export was imported on
+        # February 21.
+        sent, imported = _at(today, 13 if variant == "nutrition" else 7, 10), _at(*MACROFACTOR_IMPORT)
         with store.db:
             store.db.execute(
                 "update nutrition_days set updated_at = ? where source = ?", (sent.isoformat(), health_import.SOURCE)

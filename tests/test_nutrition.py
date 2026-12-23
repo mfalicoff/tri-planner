@@ -1,5 +1,7 @@
 """Nutrition targets, fuelling, energy balance, weight trend and the Nutrition page. All data here is synthetic."""
 
+import html
+import re
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -12,12 +14,19 @@ from tri_planner import health_import as hi
 from tri_planner import nutrition as n
 from tri_planner.app import create_app
 from tri_planner.plan import Intensity, season
-from tri_planner.planner import ChangeKind, Rule, WeekEdits, plan_week
+from tri_planner.planner import Change, ChangeKind, Rule, WeekEdits, plan_week
 from tri_planner.service import ensure_solved
-from tri_planner.settings import DistanceUnit, Settings, SweatTest
+from tri_planner.settings import AdaptationThresholds, DistanceUnit, Settings, SweatTest
 from tri_planner.store import Activity, Store
+from tri_planner.today import duration
 
 TODAY = date(2027, 2, 16)  # a Tuesday
+
+
+def words(page: str) -> str:
+    """A page's text as read, without its markup."""
+    text = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"<title>.*?</title>", "", page, flags=re.S)))
+    return " ".join(text.split())
 
 
 def easy(minutes: int, name: str = "Easy run") -> n.Training:
@@ -351,14 +360,18 @@ def test_the_page_with_four_weeks_of_data(client):
     r = client.get("/nutrition")
     assert r.status_code == 200, r.text
     text = r.text
-    assert "Last 4 weeks · January 19 – February 15" in text
+    assert "Last 4 weeks, Jan 19 – Feb 15" in text
     assert "From MacroFactor" in text
     assert "You ate well under what you burned on 3 of the last 7 days" in text
-    assert "More than 500 kcal under on Feb 10, 12 and 14." in text
+    assert "More than 500 kcal under on Feb 10, 12 and 14." in words(text)
+    # Each of the warning's days opens that day.
+    for day in (10, 12, 14):
+        assert f'<a href="/nutrition?day=2027-02-{day}" aria-label="Feb {day}">' in text
     assert "a sports dietitian can help" in text
-    assert "Intake minus MacroFactor&#39;s expenditure" in text
+    assert "Eaten minus burned (MacroFactor's figure)" in words(text)
     assert 'class="bal low"' in text and 'class="carb' in text and 'class="wtrend"' in text
-    assert "Daily average against targets" in text and "Protein" in text and "no target" in text
+    assert "Daily average" not in text and "Balance, daily" not in text
+    assert text.index('id="day-h"') < text.index('id="week-h"') < text.index("Trends")
     assert "not medical advice" in text
     # No body fat: no energy availability.
     assert "Energy availability" not in text
@@ -392,7 +405,7 @@ def test_low_energy_availability_is_a_note_not_a_limit(client):
     text = client.get("/nutrition").text
     assert "Energy availability" in text
     assert "rough guide" in text and "not a diagnosis" in text
-    assert "Intake minus resting estimate and training" in text
+    assert "Eaten minus burned (estimated from rest and synced training)" in text
 
 
 def test_the_page_is_in_the_navigation(client):
@@ -512,23 +525,22 @@ def test_stale_apple_health_points_to_its_sources(client):
     assert 'href="/settings/connections"' in text
 
 
-def test_the_carbohydrate_card_and_the_daily_table_agree_on_a_target(client):
+def test_days_outside_the_plan_have_no_target(client):
     store = client.app.state.store
-    # Intake logged on days with no planned week (before the plan): neither has a target.
+    # Intake logged on days with no planned week (before the plan): neither the day nor the chart has a target.
     add_days(store, "macrofactor", four_weeks(low_days=set()))
-    text = client.get("/nutrition").text
-    assert "No target on the days logged" in text
-    page = n.page(store, TODAY)
-    carbs_row = next(m for m in page.macros if m["name"] == "Carbohydrate")
-    assert not carbs_row["target"] and carbs_row["text"].endswith("no target")
-    assert next(s for s in page.stats if s["label"] == "Carbohydrate")["note"] == "No target on the days logged"
+    yesterday = TODAY - timedelta(days=1)
+    page = n.page(store, TODAY, day=yesterday)
+    assert page.day.carbs.target is None and page.day.carbs.mark is None and page.day.carbs.value == 310
+    assert page.carbs_note == "" and page.charts["carbs_phone"]["bands"] == []
+    text = words(client.get(f"/nutrition?day={yesterday}").text)
+    assert "Not in your plan" in text and "None: this day isn't in your plan." in text
 
     # With the days planned, both have one.
     ensure_solved(store, TODAY)
-    page = n.page(store, TODAY)
-    carbs_row = next(m for m in page.macros if m["name"] == "Carbohydrate")
-    assert carbs_row["target"]
-    assert next(s for s in page.stats if s["label"] == "Carbohydrate")["note"].startswith("Target ")
+    page = n.page(store, TODAY, day=yesterday)
+    assert page.day.carbs.target is not None and page.day.carbs.mark is not None
+    assert page.carbs_note.startswith("In range on ")
 
 
 def test_a_range_with_both_ends_the_same_prints_one_number():
@@ -603,8 +615,8 @@ def test_the_page_shows_body_weight_in_pounds_with_miles(client):
     ensure_solved(store, TODAY)
     add_days(store, "macrofactor", four_weeks(low_days=set()))
     text = client.get("/nutrition").text
-    assert "<small>lb</small>" in text and " lb</text>" in text  # the 7-day weight, the chart's axis
-    assert "<small>kg</small>" not in text and " kg</" not in text
+    assert " lb · " in text and " lb</text>" in text  # the weight's note, the chart's axis
+    assert "of body weight (16" in text and " kg)" not in text and " kg</" not in text
     today = client.get("/").text
     assert "at 163 lb</span>" in today  # Today's fuelling card
 
@@ -649,3 +661,248 @@ def test_today_warns_on_low_energy_availability(client):
     assert n.fuelling_warning(store, TODAY) == (
         "Energy availability is low, at about 27 kcal per kg of fat-free mass a day."
     )
+
+
+# One day, and its week
+
+
+def planned(store: Store, **settings) -> None:
+    store.save_settings(store.settings().model_copy(update={"body_weight_kg": 74.0, "timezone": "UTC", **settings}))
+    ensure_solved(store, TODAY)
+
+
+def test_a_day_says_what_was_eaten_against_its_target_and_why(client):
+    store = client.app.state.store
+    planned(store)
+    ensure_solved(store, TODAY - timedelta(days=7))
+    day = date(2027, 2, 13)
+    target = n.fuelling_today(store, day)
+    low, high = target.carbs_g
+    add_days(
+        store,
+        "macrofactor",
+        {
+            day: {
+                "calories_kcal": 2100,
+                "expenditure_kcal": 2900,
+                "carbohydrate_g": low - 40,
+                "protein_g": 160,
+                "fat_g": 70,
+            }
+        },
+    )
+    text = words(client.get(f"/nutrition?day={day}").text)
+    assert "Saturday February 13" in text
+    assert "800 kcal under 2,100 kcal eaten, 2,900 burned" in text
+    assert f"40 g under {low - 40} g of {low}–{high} g" in text
+    assert "10 g over 160 g of 120–150 g" in text
+    assert "70 g, no target" in text
+    minutes = sum(t.minutes for t in n.training_by_day(store.schedules().values())[day])
+    assert minutes, "the default season trains on Saturdays"
+    assert f"{target.carbs_per_kg} of body weight (74 kg), for {duration(minutes)} of planned training." in text
+    # Its row in the week has the same marks.
+    view = n.page(store, TODAY, day=day)
+    assert view.week.rows[5] == view.day
+    assert [f.short for f in (view.day.calories, view.day.carbs, view.day.protein)] == ["Under", "Under", "Over"]
+
+
+def test_every_day_has_the_target_today_showed(client):
+    """The day's card, its row, the chart and the Today screen's card agree, a raised week included."""
+    store = client.app.state.store
+    planned(store)
+    monday = n.monday_of(TODAY)
+    edits = store.edits(monday)
+    edits.changes.append(Change(rule=Rule.FUELLING, kind=ChangeKind.HOURS, reason="low", hours=8.0, carbs=True))
+    store.save_edits(monday, edits)
+    add_days(store, "macrofactor", {d: {**v, "weight_kg": 73.9} for d, v in four_weeks(low_days=set()).items()})
+    for ago in range(TODAY.weekday() + 1):
+        day = TODAY - timedelta(days=ago)
+        shown = n.page(store, TODAY, day=day).day
+        target = n.fuelling_today(store, day)
+        assert target.raised
+        assert (shown.carbs.target, shown.protein.target) == (target.carbs_g, target.protein_g), day
+        assert "Raised a little this week" in shown.why
+        assert n.page(store, day, day=day).day.carbs.target == target.carbs_g
+    today = n.fuelling_today(store, TODAY)
+    grams = n.span(today.carbs_g)
+    assert f"{grams} <small>g</small>" in client.get("/today").text
+    assert f"{grams} g" in client.get("/nutrition").text
+
+
+def test_today_is_never_marked_under(client):
+    store = client.app.state.store
+    planned(store)
+    low, high = n.fuelling_today(store, TODAY).carbs_g
+    rows = four_weeks(low_days=set())
+    rows[TODAY] = {"calories_kcal": 300, "expenditure_kcal": 2900, "carbohydrate_g": 40, "protein_g": 10, "fat_g": 5}
+    add_days(store, "macrofactor", rows)
+    page = n.page(store, TODAY)
+    assert page.day.today and page.day.calories.mark is None and page.day.calories.burned is None
+    assert page.day.carbs.mark is page.day.protein.mark is n.Mark.OPEN
+    assert page.day.carbs.words == f"{low - 40} g to go"
+    # The warning, the charts and Today's line keep the days up to yesterday.
+    assert page.warning is None and n.fuelling_warning(store, TODAY) is None
+    assert f"day={TODAY}" not in client.get("/nutrition").text
+    card = client.get("/nutrition").text.split('id="week-h"')[0]
+    assert "300 kcal so far" in words(card) and "mark-under" not in card and "burned" not in words(card)
+    # Once it has reached the target, or gone past it, it says so.
+    assert n._figure("Carbohydrate", low, (low, high), True).mark is n.Mark.IN
+    assert n._figure("Carbohydrate", high + 1, (low, high), True).mark is n.Mark.OVER
+
+
+def test_calories_are_under_on_the_days_the_warning_counts():
+    def day(balance: int) -> n.Figure:
+        return n._calories(3000 + balance, n.EnergyDay(TODAY, 3000 + balance, 3000, True, 0, -400))
+
+    assert [day(b).mark for b in (-401, -400, 0, 400, 401)] == [
+        n.Mark.UNDER,
+        n.Mark.IN,
+        n.Mark.IN,
+        n.Mark.IN,
+        n.Mark.OVER,
+    ]
+    assert day(-401).words == "401 kcal under" and day(500).words == "500 kcal over"
+
+
+def test_a_day_with_nothing_logged_says_so_and_isnt_zero(client):
+    store = client.app.state.store
+    planned(store)
+    rows = four_weeks(low_days=set())
+    empty = TODAY - timedelta(days=1)
+    rows[empty] = {"weight_kg": 74.0}  # weighed, nothing eaten logged
+    add_days(store, "macrofactor", rows)
+    text = words(client.get(f"/nutrition?day={empty}").text)
+    assert "Nothing was logged on this day." in text and "g target" in text
+    card = text.split("Planned training")[0]
+    assert "kcal" not in card and " 0 " not in card
+    assert re.search(r"Mon Feb 15 .*? Nothing logged Today Feb 16", text)
+    assert "Nothing logged yet today." in words(client.get("/nutrition").text)
+
+
+def test_a_day_with_only_some_values(client):
+    store = client.app.state.store
+    planned(store)
+    day = TODAY - timedelta(days=1)
+    add_days(store, "health-auto-export", {day: {"protein_g": 130}})
+    page = n.page(store, TODAY, day=day)
+    assert page.day.logged and page.day.calories.value is None and page.day.carbs.value is None
+    assert page.day.protein.short == "In range"
+    text = words(client.get(f"/nutrition?day={day}").text)
+    assert "Calories Not logged" in text and "g target, none logged" in text and "Fat" not in text
+
+
+def test_without_a_body_weight_there_is_no_target_and_no_estimate(client):
+    store = client.app.state.store
+    ensure_solved(store, TODAY)
+    day = TODAY - timedelta(days=1)
+    add_days(store, "health-auto-export", {day: {"calories_kcal": 2500, "carbohydrate_g": 300, "protein_g": 100}})
+    page = n.page(store, TODAY, day=day)
+    assert page.day.carbs.target is None and page.day.calories.burned is None
+    text = words(client.get(f"/nutrition?day={day}").text)
+    assert "2,500 kcal" in text and "Add your body weight in Settings to see each day's targets." in text
+    # A source with its own figure for what was burned needs no weight.
+    add_days(store, "macrofactor", {day: {"expenditure_kcal": 2600}})
+    assert n.page(store, TODAY, day=day).day.calories.short == "In range"
+
+
+def test_an_estimate_of_what_was_burned_says_about(client):
+    store = client.app.state.store
+    planned(store)
+    day = TODAY - timedelta(days=1)
+    # Trained at 23:30 in Toronto, the next day in UTC: it counts on the athlete's day.
+    store.save_settings(store.settings().model_copy(update={"timezone": "America/Toronto"}))
+    store.save_activity(
+        Activity("garmin", "late", "run", "running", None, datetime(2027, 2, 16, 4, 30, tzinfo=UTC), 3600, calories=700)
+    )
+    add_days(store, "health-auto-export", {day: {"calories_kcal": 3000, "weight_kg": 74.0}})
+    burned = round(n.resting_estimate(74.0, None) + 700)
+    assert f"3,000 kcal eaten, about {burned:,} burned" in words(client.get(f"/nutrition?day={day}").text)
+
+
+@pytest.mark.parametrize("asked", ["2027-02-17", "2028-01-01", "0001-01-01", "20270215", "2027-02-30", "soon", ""])
+def test_a_date_the_page_has_nothing_for_leads_to_today(client, asked):
+    store = client.app.state.store
+    planned(store)
+    add_days(store, "macrofactor", four_weeks(low_days=set()))
+    r = client.get("/nutrition", params={"day": asked}, follow_redirects=False)
+    assert (r.status_code, r.headers["location"]) == (303, "/nutrition")
+
+
+def test_without_a_source_a_date_leads_to_the_empty_page(client):
+    r = client.get("/nutrition?day=2027-02-10")
+    assert r.url.path == "/nutrition" and not r.url.query and "No nutrition data yet" in r.text
+
+
+def test_days_and_weeks_lead_to_each_other(client):
+    store = client.app.state.store
+    planned(store)
+    add_days(store, "macrofactor", four_weeks(low_days=set()))
+    today = n.page(store, TODAY)
+    assert (today.previous, today.next) == ("/nutrition?day=2027-02-15", "")
+    assert (today.week.earlier, today.week.later, today.week.title) == ("/nutrition?day=2027-02-09", "", "This week")
+    # The rest of this week: its training and targets, not a day to open.
+    assert [r.ahead for r in today.week.rows] == [False, False, True, True, True, True, True]
+    ahead = today.week.rows[4]
+    assert ahead.carbs.target and not ahead.logged and f"day={ahead.day}" not in client.get("/nutrition").text
+
+    assert n.page(store, TODAY, day=TODAY - timedelta(days=1)).next == "/nutrition"
+    friday = n.page(store, TODAY, day=date(2027, 2, 12))
+    assert (friday.previous, friday.next) == ("/nutrition?day=2027-02-11", "/nutrition?day=2027-02-13")
+    assert friday.week.later == f"/nutrition?day={TODAY}"  # never past today
+    assert client.get(friday.week.later).status_code == 200
+    # The first day there is anything for has nothing before it.
+    first = n.page(store, TODAY).week and min([min(four_weeks(set())), *(m for m in store.schedules())])
+    oldest = n.page(store, TODAY, day=first)
+    assert oldest.day.day == first and oldest.previous == "" and oldest.week.earlier == ""
+
+
+def test_an_older_week_than_the_charts_has_its_calories(client):
+    store = client.app.state.store
+    planned(store)
+    old = TODAY - timedelta(days=60)
+    add_days(store, "health-auto-export", {old: {"calories_kcal": 2000, "carbohydrate_g": 300, "weight_kg": 74.0}})
+    start = datetime(old.year, old.month, old.day, 12, tzinfo=UTC)
+    store.save_activity(Activity("garmin", "old", "run", "running", None, start, 3600, calories=650))
+    page = n.page(store, TODAY, day=old)
+    assert page.day.calories.burned == round(n.resting_estimate(74.0, None) + 650)
+    assert page.day.calories.short == "Under" and page.charts == {}
+    assert client.get(f"/nutrition?day={old}").status_code == 200
+
+
+def test_why_covers_rest_loading_and_race_days():
+    race = n.Training("Lakeshore 70.3", "race", 310, Intensity.HARD, long=True, race=True)
+    sunday = date(2027, 6, 13)
+    training = {sunday: [race], date(2027, 6, 8): [easy(100)]}
+
+    def why(day: date, now: bool = True, raised: bool = False) -> str:
+        t = n.day_targets(training, day, 74.0, Settings(), raised)
+        return n._why(t, sum(x.minutes for x in training.get(day, [])), now)
+
+    assert why(sunday) == "8–12 g per kg of body weight (74 kg), for race day, 5 h 10 in all."
+    for day in (date(2027, 6, 11), date(2027, 6, 12)):
+        assert (
+            why(day) == "10–12 g per kg of body weight (74 kg), for carbohydrate loading in the 2 days before the race."
+        )
+    assert why(date(2027, 6, 8)) == "6–10 g per kg of body weight (74 kg), for 100 min of planned training."
+    assert why(date(2027, 6, 7)) == "3–5 g per kg of body weight (74 kg), for a day with no training planned."
+    assert why(date(2027, 6, 8), now=False, raised=True) == (
+        "7–10 g per kg of body weight (74 kg), for 100 min of planned training. Raised a little that week, since you "
+        "had eaten well under what you burned."
+    )
+
+
+def test_a_day_in_a_chart_opens_that_day(client):
+    store = client.app.state.store
+    planned(store, adaptation=AdaptationThresholds(low_balance_kcal=400))
+    add_days(store, "macrofactor", four_weeks(low_days={2}))
+    page = n.page(store, TODAY, day=TODAY - timedelta(days=2))
+    for chart in page.charts.values():
+        f = chart["f"]
+        for hit in chart["hits"]:
+            assert f.left <= float(hit["x"]) and float(hit["x"]) + float(hit["width"]) <= f.right + 0.1
+        assert [h["href"] for h in chart["hits"] if h["chosen"]] == ["/nutrition?day=2027-02-14"]
+    titles = [h["title"] for h in page.charts["balance_desktop"]["hits"]]
+    assert "Feb 14: 800 kcal under what you burned" in titles and "Feb 15: as much as you burned" in titles
+    # The athlete's own limit has its line, and the words name it.
+    assert [g["label"] for g in page.charts["balance_desktop"]["grid"] if g["limit"]] == [""]
+    assert "More than 400 kcal under" in client.get("/nutrition").text

@@ -8,15 +8,11 @@
   <div class="page-head">
     <div>
       <h1>Nutrition</h1>
-      <p>Last 4 weeks</p>
     </div>
   </div>
 {% else %}
   <div class="page-head">
-    <div>
-      <h1>Nutrition</h1>
-      <p>Last 4 weeks · {{ p.first.strftime("%B") }} {{ p.first.day }} – {{ p.last.strftime("%B") }} {{ p.last.day }}</p>
-    </div>
+    <h1>Nutrition</h1>
     <span class="muted small">{{ p.sources }}{% if p.updated %} · {{ p.updated }}{% endif %}</span>
   </div>
 {% endif %}
@@ -56,6 +52,66 @@
   </div>
 {% else %}
 
+{%- macro mark(kind, words) -%}
+<span class="mark mark-{{ kind }}">{% if kind in ("under", "in", "over") %}<i class="i i-{{ {"under": "down", "in": "check", "over": "up"}[kind] }}" aria-hidden="true"></i>{% endif %}{{ words }}</span>
+{%- endmacro -%}
+{%- macro figure(f, day) -%}
+<div class="figure">
+  <div class="spread"><h3 class="label">{{ f.name }}</h3>{% if f.mark %}{{ mark(f.mark.value, f.words) }}{% endif %}</div>
+  {% if f.value is not none %}
+  <p class="value num">{{ "{:,}".format(f.value) }} <small>{{ f.unit }}{% if f.burned is not none %} eaten, {{ "" if day.burned_from_source else "about " }}{{ "{:,}".format(f.burned) }} burned{% elif f.target %} of {{ f.target|span }} {{ f.unit }}{% elif day.today %} so far{% endif %}</small></p>
+  {% elif f.target %}
+  <p class="value num">{{ f.target|span }} <small>{{ f.unit }} target{% if day.logged %}, none logged{% endif %}</small></p>
+  {% else %}
+  <p class="muted">Not logged</p>
+  {% endif %}
+  {% if f.meter %}<div class="meter band" aria-hidden="true"><span class="range" style="left: {{ f.meter.low }}%; width: {{ f.meter.width }}%"></span><span class="eaten" style="width: {{ f.meter.value }}%"></span></div>{% endif %}
+</div>
+{%- endmacro -%}
+{%- macro cell(f, day) -%}
+<span class="cell"><span class="sr-only">{{ f.name }}: </span>
+  {%- if f.value is not none %}<span class="num">{{ "{:,}".format(f.value) }}<small> {{ f.unit }}</small></span>{% if f.mark %}{{ mark(f.mark.value, f.short) }}{% elif day.today %}{{ mark("open", "So far") }}{% endif %}
+  {%- elif f.target and day.today %}<span class="num muted">{{ f.target|span }}<small> {{ f.unit }}</small></span><span class="mark mark-open">Target</span>
+  {%- else %}<span class="muted" aria-hidden="true">–</span><span class="sr-only">not logged</span>{% endif %}</span>
+{%- endmacro -%}
+{%- macro training(day) -%}
+{% for t in day.training %}{{ t.name }} {{ duration(t.minutes)|replace(" ", "&nbsp;"|safe) }}{% if not loop.last %}, {% endif %}{% else %}{{ "No training planned" if day.planned else "Not in your plan" }}{% endfor %}
+{%- endmacro -%}
+
+  {% set d = p.day %}
+  <section class="card day" aria-labelledby="day-h">
+    <div class="day-head">
+      <div>
+        <h2 id="day-h">{{ "Today" if d.today else d.day.strftime("%A") }}</h2>
+        <p class="muted">{{ d.day.strftime("%A, %B") if d.today else d.day.strftime("%B") }} {{ d.day.day }}{% if d.day.year != p.last.year %}, {{ d.day.year }}{% endif %}</p>
+      </div>
+      <nav class="pager" aria-label="Day">
+        {% if not d.today %}<a class="btn btn-sm" href="/nutrition">Today</a>{% endif %}
+        {% if p.previous %}<a class="btn btn-sm" href="{{ p.previous }}" aria-label="Day before"><i class="i i-chevron-left" aria-hidden="true"></i></a>{% endif %}
+        {% if p.next %}<a class="btn btn-sm" href="{{ p.next }}" aria-label="Day after"><i class="i i-chevron-right" aria-hidden="true"></i></a>{% else %}<span class="btn btn-sm no-next" aria-hidden="true"><i class="i i-chevron-right"></i></span>{% endif %}
+      </nav>
+    </div>
+    {% if not d.logged %}<p class="none-logged"><i class="i i-info" aria-hidden="true"></i>{{ "Nothing logged yet today." if d.today else "Nothing was logged on this day." }}</p>{% endif %}
+    {% if d.logged or d.carbs.target %}
+    <div class="figures">
+      {% if d.logged %}{{ figure(d.calories, d) }}{% endif %}
+      {{ figure(d.carbs, d) }}
+      {{ figure(d.protein, d) }}
+    </div>
+    {% endif %}
+    <dl class="facts">
+      <div><dt>Planned training</dt><dd>{{ training(d) }}</dd></div>
+      {% if d.why %}
+      <div><dt>Why {{ d.carbs.target|span }} g of carbohydrate</dt><dd>{{ d.why }}</dd></div>
+      {% elif not p.weight_kg %}
+      <div><dt>Targets</dt><dd>Add your body weight in <a href="/settings/location">Settings</a> to see each day's targets.</dd></div>
+      {% else %}
+      <div><dt>Targets</dt><dd>None: this day isn't in your plan.</dd></div>
+      {% endif %}
+      {% if d.fat_g is not none %}<div><dt>Fat</dt><dd class="num">{{ "{:,}".format(d.fat_g) }} g{{ " so far" if d.today }}, no target</dd></div>{% endif %}
+    </dl>
+  </section>
+
   {% if p.stale %}
   <div class="banner banner-info" role="status">
     <i class="i i-info" aria-hidden="true"></i>
@@ -69,29 +125,53 @@
 
   {% for w in [p.warning, p.weight_warning] if w %}
   <div class="banner banner-warn" role="status">
-    <i class="i i-alert"></i>
+    <i class="i i-alert" aria-hidden="true"></i>
     <div class="banner-body">
       <strong>{{ w.title }}</strong>
-      <span>{{ w.body }}</span>
+      <span>{{ w.before }}{% for x in w.days %}{{ x.before }}<a href="{{ x.href }}" aria-label="{{ x.label }}">{{ x.text }}</a>{% endfor %}{{ w.body }}</span>
     </div>
   </div>
   {% endfor %}
 
-  {% if p.stats %}
-  <div class="stats top">
-    {% for s in p.stats %}
-    <div class="card stat"><span class="label">{{ s.label }}</span><span class="value num">{{ s.value }} <small>{{ s.unit }}</small></span>{% if s.note %}<span class="muted small">{{ s.note }}</span>{% endif %}</div>
-    {% endfor %}
-  </div>
-  {% endif %}
+  <section class="card week" id="week" aria-labelledby="week-h">
+    <div class="day-head">
+      <div>
+        <h2 id="week-h">{{ p.week.title }}</h2>
+        <p class="muted small">Pick a day to open it</p>
+      </div>
+      <nav class="pager" aria-label="Week">
+        {% if p.week.earlier %}<a class="btn btn-sm" href="{{ p.week.earlier }}#week" aria-label="Week before"><i class="i i-chevron-left" aria-hidden="true"></i></a>{% endif %}
+        {% if p.week.later %}<a class="btn btn-sm" href="{{ p.week.later }}#week" aria-label="Week after"><i class="i i-chevron-right" aria-hidden="true"></i></a>{% else %}<span class="btn btn-sm no-next" aria-hidden="true"><i class="i i-chevron-right"></i></span>{% endif %}
+      </nav>
+    </div>
+    <div class="cols" aria-hidden="true"><span class="when">Day</span><span class="what">Planned training</span><span>Calories</span><span>Carbs</span><span>Protein</span></div>
+    <ol class="days">
+      {% for r in p.week.rows %}
+      <li>
+        <{{ "span" if r.ahead else "a" }} class="day-row{{ ' ahead' if r.ahead }}"{% if not r.ahead %} href="{{ r.href }}"{% if r.day == d.day %} aria-current="date"{% endif %}{% endif %}>
+          <span class="when"><strong>{{ "Today" if r.today else r.day.strftime("%a") }}</strong> <span class="muted">{{ r.day.strftime("%b") }} {{ r.day.day }}</span></span>
+          <span class="what">{{ training(r) }}</span>
+          {% if r.ahead %}{% if r.carbs.target %}<span class="muted wide num">Target {{ r.carbs.target|span }} g carbs, {{ r.protein.target|span }} g protein</span>{% endif %}
+          {% elif not r.logged and not r.today %}<span class="muted wide">Nothing logged</span>{% else %}
+          {{ cell(r.calories, r) }}
+          {{ cell(r.carbs, r) }}
+          {{ cell(r.protein, r) }}{% endif %}
+        </{{ "span" if r.ahead else "a" }}>
+      </li>
+      {% endfor %}
+    </ol>
+    <p class="xsmall muted note">Calories are in range within {{ p.margin }} of what you burned. Targets are general sports-nutrition guidance, not medical advice.</p>
+  </section>
 
+  <div class="section-title"><h2>Trends</h2><span class="muted small">Last 4 weeks, {{ p.first.strftime("%b") }} {{ p.first.day }} – {{ p.last.strftime("%b") }} {{ p.last.day }}</span></div>
   <div class="stack">
     <section class="card" aria-labelledby="bal-h">
       <div class="card-head"><h3 id="bal-h">Energy balance</h3><span class="muted small">{{ p.balance_note }}</span></div>
       {% if p.charts.balance_desktop %}
       {% for size in ("desktop", "phone") %}{% set c = p.charts["balance_" ~ size] %}{% set f = c.f %}
       <div class="{{ size }}-only">
-<svg class="chart" viewBox="0 0 {{ f.width }} {{ f.height }}" role="img" aria-label="Energy balance per day, last 4 weeks">
+<svg class="chart" viewBox="0 0 {{ f.width }} {{ f.height }}" role="group" aria-label="Energy balance per day, last 4 weeks">
+{%- for h in c.hits %}<a href="{{ h.href }}"><title>{{ h.title }}</title><rect class="hit{{ ' chosen' if h.chosen }}" x="{{ h.x }}" y="{{ f.top }}" width="{{ h.width }}" height="{{ f.hit_height }}"/></a>{% endfor -%}
 {%- for g in c.grid %}<line class="{{ 'limit' if g.limit else 'grid' }}" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text class="axis" x="{{ f.label_x }}" y="{{ g.y|float + 4 }}" text-anchor="end">{{ g.label }}</text>{% endfor -%}
 {%- for b in c.bars %}<rect class="bal{{ ' low' if b.low }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ f.bar_width }}" height="{{ b.h }}" rx="1.5"/>{% endfor -%}
 {%- for l in c.labels %}<text class="axis" x="{{ l.x }}" y="{{ f.labels_y }}" text-anchor="{{ l.anchor }}">{{ l.text }}</text>{% endfor -%}
@@ -100,7 +180,7 @@
       {% endfor %}
       <div class="key">
         <span><span class="sw bal"></span>Daily balance</span>
-        <span><span class="sw low"></span>More than 500 kcal under</span>
+        <span><span class="sw low"></span>More than {{ p.margin }} under</span>
       </div>
       {% else %}
       <p class="small muted">No calories logged in the last 4 weeks{% if not p.weight_kg %}, and no body weight for the resting estimate: add it in <a href="/settings/location">Settings</a>{% endif %}.</p>
@@ -112,7 +192,8 @@
         {% if p.charts.carbs_desktop %}
         {% for size in ("desktop", "phone") %}{% set c = p.charts["carbs_" ~ size] %}{% set f = c.f %}
         <div class="{{ size }}-only">
-<svg class="chart" viewBox="0 0 {{ f.width }} {{ f.height }}" role="img" aria-label="Carbohydrate per day against the target range">
+<svg class="chart" viewBox="0 0 {{ f.width }} {{ f.height }}" role="group" aria-label="Carbohydrate per day against the target range">
+{%- for h in c.hits %}<a href="{{ h.href }}"><title>{{ h.title }}</title><rect class="hit{{ ' chosen' if h.chosen }}" x="{{ h.x }}" y="{{ f.top }}" width="{{ h.width }}" height="{{ f.hit_height }}"/></a>{% endfor -%}
 {%- for g in c.grid %}<line class="grid" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text class="axis" x="{{ f.label_x }}" y="{{ g.y|float + 4 }}" text-anchor="end">{{ g.label }}</text>{% endfor -%}
 {%- for b in c.bands %}<rect class="band" x="{{ b.x }}" y="{{ b.y }}" width="{{ f.bar_width }}" height="{{ b.h }}"/>{% endfor -%}
 {%- for d in c.dots %}<circle class="carb{{ ' low' if d.low }}" cx="{{ d.cx }}" cy="{{ d.cy }}" r="{{ f.dot }}"/>{% endfor -%}
@@ -134,7 +215,8 @@
         {% if p.charts.weight_desktop %}
         {% for size in ("desktop", "phone") %}{% set c = p.charts["weight_" ~ size] %}{% set f = c.f %}
         <div class="{{ size }}-only">
-<svg class="chart" viewBox="0 0 {{ f.width }} {{ f.height }}" role="img" aria-label="Body weight and its 7-day trend">
+<svg class="chart" viewBox="0 0 {{ f.width }} {{ f.height }}" role="group" aria-label="Body weight and its 7-day trend">
+{%- for h in c.hits %}<a href="{{ h.href }}"><title>{{ h.title }}</title><rect class="hit{{ ' chosen' if h.chosen }}" x="{{ h.x }}" y="{{ f.top }}" width="{{ h.width }}" height="{{ f.hit_height }}"/></a>{% endfor -%}
 {%- for g in c.grid %}<line class="grid" x1="{{ f.left }}" x2="{{ f.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/><text class="axis" x="{{ f.label_x }}" y="{{ g.y|float + 4 }}" text-anchor="end">{{ g.label }}</text>{% endfor -%}
 {%- for d in c.dots %}<circle class="wdot" cx="{{ d.cx }}" cy="{{ d.cy }}" r="{{ f.dot }}"/>{% endfor -%}
 {% if c.trend %}<path class="wtrend" d="{{ c.trend }}"/>{% endif %}
@@ -152,17 +234,11 @@
         {% endif %}
       </section>
     </div>
-    {% if p.macros %}
-    <section class="card" aria-labelledby="macro-h">
-      <div class="card-head"><h3 id="macro-h">Daily average against targets</h3>{% if p.weight_kg %}<span class="muted small">at {{ p.weight_words }}</span>{% endif %}</div>
-      {% for m in p.macros %}
-      <div class="macro-row"><span class="strong">{{ m.name }}</span><div class="meter{{ ' band' if m.range }}">{% if m.range %}<span class="range" style="left: {{ m.range[0] }}%; width: {{ m.range[1] }}%"></span>{% endif %}<span class="eaten" style="width: {{ [m.value, 100]|min }}%"></span></div><span class="num">{{ m.text }}</span></div>
-      {% endfor %}
-      {% if p.availability %}
-      <div class="macro-row"><span class="strong">Energy availability</span><span class="small muted">7-day average, intake minus training per kg of fat-free mass</span><span class="num">{{ p.availability.value }} kcal/kg</span></div>
+    {% if p.availability %}
+    <section class="card" aria-labelledby="ea-h">
+      <div class="card-head"><h3 id="ea-h">Energy availability</h3><span class="muted small">Last 7 days</span></div>
+      <p><span class="strong num">{{ p.availability.value }} kcal</span> <span class="small muted">a day per kg of fat-free mass: what you ate, minus training</span></p>
       {% if p.availability.low %}<p class="small availability-note">That's under about 30 kcal per kg of fat-free mass, which research links with low energy availability. It's a rough guide from studies mostly in women, not a diagnosis. If it stays low, a sports dietitian can check.</p>{% endif %}
-      {% endif %}
-      <p class="xsmall muted note">Targets are general sports-nutrition guidance, not medical advice.</p>
     </section>
     {% endif %}
   </div>
