@@ -431,9 +431,14 @@ def test_a_calendar_event_over_the_swim_moves_it_within_the_rules(tmp_path):
     settings = athlete()
     store, week, first = stored(tmp_path, settings)
     (was,) = wet(first)
-    before = {p.session.id: _where(p) for p in first.placements}
+
+    def places(schedule) -> dict:
+        # Not the starts: sessions sharing a window can trade order at no cost.
+        return {p.session.id: (p.day, p.window, p.indoor, p.session.name) for p in schedule.placements}
+
     calm = solve_week(store, week, week.start, steady=True)
-    assert {p.session.id: _where(p) for p in calm.placements} == before, "nothing changed: nothing moves"
+    assert places(calm) == places(first), "nothing changed: nothing moves"
+    was = _swim(store, week, was.session.id)
     edits = store.edits(week.start)
     end = (datetime.combine(week.start, was.start) + timedelta(minutes=was.minutes)).time()
     edits.blocked = [BlockedTime(weekday=was.day, start=was.start, end=end)]
