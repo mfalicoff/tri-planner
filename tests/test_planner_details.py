@@ -14,9 +14,10 @@ from tri_planner.app import create_app
 from tri_planner.plan import season
 from tri_planner.planner import plan_week
 from tri_planner.planner_details import Explainer, _no_option, rule_words, text, weights
-from tri_planner.scheduler import ScheduleRequest, _options, solve
+from tri_planner.scheduler import ScheduleRequest, _options
 from tri_planner.sessions import Intensity, Sport
 from tri_planner.settings import DAY_FULL, Commute, Facility, Penalties, Settings, TrainingBreak, Window, format_clock
+from tri_planner.solver import solve
 from tri_planner.store import Store
 
 
@@ -348,20 +349,20 @@ def test_a_trip_names_the_sessions_own_place_in_a_shared_building():
 DETAILS_JSON = """
 import json
 from datetime import time
-from tri_planner import scheduler
+from tri_planner import solver
 from tri_planner.plan import season
 from tri_planner.planner import plan_week
 from tri_planner.settings import Commute, Settings
 
 # One worker and a fixed seed: of the equally good weeks, the same one in both processes (`one_worker`).
-class OneWorker(scheduler.cp_model.CpSolver):
+class OneWorker(solver.cp_model.CpSolver):
     def solve(self, model, *args, **kwargs):
         self.parameters.num_workers = 1
         self.parameters.random_seed = 0
         self.parameters.max_time_in_seconds = 120
         return super().solve(model, *args, **kwargs)
 
-scheduler.cp_model.CpSolver = OneWorker
+solver.cp_model.CpSolver = OneWorker
 s = Settings(show_planner_details=True, commute=Commute(run_minutes=25, leave_home=time(8), leave_work=time(17, 30)))
 d = plan_week(s, season(s)[10]).details
 d.pop("solver")

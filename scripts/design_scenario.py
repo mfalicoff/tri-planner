@@ -51,6 +51,7 @@ from tri_planner import (
     scheduler,
     send_workouts,
     service,
+    solver,
     weather,
 )
 from tri_planner import setup as first_run
@@ -1074,12 +1075,12 @@ class _OneWorker(cp_model.CpSolver):
 def _one_worker(seed: int = 0):
     """The scheduler solves with `_OneWorker` inside: one worker and a fixed seed, so a week with equally good
     placements gets the same one every run, whatever the machine's load. The seed picks which of them."""
-    original = scheduler.cp_model.CpSolver
-    scheduler.cp_model.CpSolver = type("_Seeded", (_OneWorker,), {"seed": seed})
+    original = solver.cp_model.CpSolver
+    solver.cp_model.CpSolver = type("_Seeded", (_OneWorker,), {"seed": seed})
     try:
         yield
     finally:
-        scheduler.cp_model.CpSolver = original
+        solver.cp_model.CpSolver = original
 
 
 _SOLVED: dict[tuple, list[Schedule]] = {}

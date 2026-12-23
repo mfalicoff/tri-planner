@@ -17,9 +17,11 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, replace
 from datetime import time
 
-from .scheduler import Schedule, ScheduleRequest, clock, leg_lift, minute_of, solve, version_of
+from .planner_details import Explainer, labels, rule_words
+from .scheduler import Schedule, ScheduleRequest, clock, leg_lift, minute_of, version_of
 from .sessions import Session, Sport
 from .settings import ASK_LABELS, DAY_FULL, DAY_NAMES, Settings, format_clock
+from .solver import solve
 
 # The most other places a decision offers.
 MOVES = 3
@@ -99,8 +101,6 @@ def _place(p_indoor: bool, where: str) -> str:
 
 
 def _rule_words(term: str) -> str:
-    from .planner_details import rule_words
-
     return rule_words(term)
 
 
@@ -284,8 +284,6 @@ def find(
 ) -> list[Decision]:
     """The week's decisions, in the week's order (dropped sessions last). ``accepted`` holds, by session, the rules
     the athlete already accepted this week (`planner.Choice`); ``skipped`` the sessions they skipped."""
-    from .planner_details import Explainer, labels
-
     accepted = accepted or {}
     skipped = skipped or set()
     names = labels(req.sessions)

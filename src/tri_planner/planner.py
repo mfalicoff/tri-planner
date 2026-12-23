@@ -47,7 +47,6 @@ from .scheduler import (
     leg_penalty,
     minute_of,
     morning_after,
-    solve,
     span_penalty,
     version_of,
 )
@@ -79,6 +78,7 @@ from .settings import (
     format_clock,
     window_at,
 )
+from .solver import solve
 from .workouts import variant_count
 
 if TYPE_CHECKING:
@@ -1561,7 +1561,7 @@ def plan_week(
     week stable around: Undo of days away passes where they were before the trip.
 
     `hold` (Undo) has the exact places to put sessions back at, for this solve only: only a hard rule, or something
-    else there, keeps one from it (`scheduler.solve`). A session that is done, over or kept stays as that says.
+    else there, keeps one from it (`solver.solve`). A session that is done, over or kept stays as that says.
 
     ``afresh`` (Reset this week) keeps nothing stable: the sessions still ahead go where the planner would put them
     whatever the last solve had, and none is marked as moved from there.
@@ -1868,7 +1868,7 @@ def strength_versions(settings: Settings, sessions: list[Session], edits: WeekEd
     """The versions of this week's strength sessions for its threshold tests, by session id: upper body and core
     for a session that loads the legs (by a bike or run test), lower body and core for one that loads the arms,
     shoulders and back (by a swim test). The scheduler places one on a test's day or the day before
-    (`scheduler._test_day_strength`). None with a fixed strength program, nor for sessions the athlete kept as
+    (`solver._test_day_strength`). None with a fixed strength program, nor for sessions the athlete kept as
     planned (docs/training-science.md)."""
     tests = {s.sport for s in sessions if s.test}
     if not tests or settings.strength_fixed:

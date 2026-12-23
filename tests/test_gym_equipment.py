@@ -17,10 +17,11 @@ from tri_planner import calendar_feed, setup
 from tri_planner import today as today_page
 from tri_planner.app import create_app
 from tri_planner.plan import season
-from tri_planner.scheduler import ScheduleRequest, explain, indoor_place, minute_of, placement_place, solve
+from tri_planner.scheduler import ScheduleRequest, explain, indoor_place, minute_of, placement_place
 from tri_planner.service import week_schedule
 from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Facility, FacilityHours, Settings, Window
+from tri_planner.solver import solve
 
 TODAY = date(2027, 1, 6)  # winter: rides default to indoors
 MONDAY = date(2027, 1, 4)

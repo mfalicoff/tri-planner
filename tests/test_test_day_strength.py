@@ -1,5 +1,5 @@
 """Strength on a threshold test's day: switched to muscles the test doesn't use, or dropped
-(`planner.strength_versions`, `scheduler._test_day_strength`)."""
+(`planner.strength_versions`, `solver._test_day_strength`)."""
 
 from datetime import date, timedelta
 
@@ -13,10 +13,11 @@ from tri_planner import adaptation
 from tri_planner.app import create_app
 from tri_planner.plan import season, sessions_for
 from tri_planner.planner import WeekEdits, plan_week, strength_versions
-from tri_planner.scheduler import ScheduleRequest, solve
+from tri_planner.scheduler import ScheduleRequest
 from tri_planner.service import ensure_solved
 from tri_planner.sessions import LEG_PARTS, Session, Sport
 from tri_planner.settings import Routine, Settings, Window, parse_clock
+from tri_planner.solver import solve
 
 THURSDAY = 3
 
@@ -221,8 +222,9 @@ def test_switched_workouts_spare_the_tests_muscles():
 def test_packing_keeps_the_solvers_order_within_a_day(settings):
     # The solver put the swim test at 19:30 (the pool opens then) and strength after it at 20:30. Packing starts
     # each session as early as it can, but never moves strength in front of the test into the free 17:45.
-    from tri_planner.scheduler import _options, _pack
+    from tri_planner.scheduler import _options
     from tri_planner.settings import Facility, FacilityHours, parse_ranges
+    from tri_planner.solver import _pack
 
     settings.facilities[Facility.POOL] = FacilityHours(
         weekdays=parse_ranges("19:30-21:00"), weekends=parse_ranges("19:30-21:00")

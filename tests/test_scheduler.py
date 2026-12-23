@@ -14,9 +14,10 @@ from tri_planner.planner import (
     usual_occurrences,
     week_windows,
 )
-from tri_planner.scheduler import DayBefore, FixedKind, Pin, ScheduleRequest, _options, minute_of, solve
+from tri_planner.scheduler import DayBefore, FixedKind, Pin, ScheduleRequest, _options, minute_of
 from tri_planner.sessions import Sport
 from tri_planner.settings import FacilityHours, Routine, Window, parse_clock, parse_ranges
+from tri_planner.solver import solve
 
 
 def w(name: str, start: str, end: str) -> Window:

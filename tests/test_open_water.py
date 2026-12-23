@@ -19,7 +19,7 @@ from tri_planner.matching import Result, Status, match_week
 from tri_planner.plan import season, week_for
 from tri_planner.planner import BlockedTime, Keep, WeekEdits, plan_week
 from tri_planner.races import race_type
-from tri_planner.scheduler import Placement, Schedule, placement_place, solve
+from tri_planner.scheduler import Placement, Schedule, placement_place
 from tri_planner.service import plan, reset_week, solve_week, undo, undo_choice
 from tri_planner.sessions import OPEN_WATER_SWIM, Intensity, Phase, Session, Sport
 from tri_planner.settings import (
@@ -31,6 +31,7 @@ from tri_planner.settings import (
     Settings,
     TemperatureUnit,
 )
+from tri_planner.solver import solve
 from tri_planner.store import Activity, Store
 from tri_planner.today import card, main_sets
 from tri_planner.watch_workouts import for_session as watch_workouts
@@ -462,7 +463,7 @@ def test_a_calendar_event_over_the_swim_moves_it_within_the_rules(tmp_path):
     before = {p.session.id: _where(p) for p in first.placements}
     for steady in (True, False) * 5:
         again = solve_week(store, week, week.start, steady=steady)
-        # Starts too: many weeks cost the same, and the one that stands wins (`scheduler._nothing_moves`).
+        # Starts too: many weeks cost the same, and the one that stands wins (`solver._nothing_moves`).
         assert {p.session.id: _where(p) for p in again.placements} == before, "nothing changed: nothing moves"
         assert again.cost == first.cost
     edits = store.edits(week.start)

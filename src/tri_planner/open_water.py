@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
 from .races import race_type
+from .scheduler import day_light, minute_of
 from .sessions import OPEN_WATER_SWIM, Phase, Session, Sport, Week
 from .settings import Facility, Settings, in_months
 
@@ -70,8 +71,6 @@ def open_spans(
     """When open water can be swum in this week, as (day, start, end) in minutes: its hours, in its season, in
     daylight, without the ``shut`` hours. Nothing on ``closed_days`` (away from home) nor without a location: the app
     can't tell when it is dark there."""
-    from .scheduler import day_light, minute_of
-
     hours = settings.facilities.get(Facility.OPEN_WATER)
     if hours is None or settings.location is None:
         return ()

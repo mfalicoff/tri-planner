@@ -57,7 +57,7 @@ class Session:
     # A threshold test (a test week's swim CSS, 20-minute bike or 30-minute run test): it goes on fresh legs.
     test: bool = False
     # Peak's race rehearsal brick: done on fresh legs, so the day before holds no hard session and no long one
-    # (`scheduler.solve`).
+    # (`solver.solve`).
     rehearsal: bool = False
     # Race week's openers and shakeout: for the day before the race (`scheduler.RACE_WEEK_COST`).
     eve: bool = False

@@ -1,5 +1,5 @@
 """Start times stay where they are when a week is planned again, unless a rule, a better place or the athlete moves
-them (`scheduler._nothing_moves`). The old start only decides between weeks that cost the same."""
+them (`solver._nothing_moves`). The old start only decides between weeks that cost the same."""
 
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
@@ -14,7 +14,7 @@ from tri_planner.calendars import CalendarSource, Meaning, NameRule
 from tri_planner.notifications import Prefs
 from tri_planner.plan import season, week_for
 from tri_planner.planner import Away, AwayThing, BlockedTime
-from tri_planner.scheduler import FixedEvent, FixedKind, Pin, ScheduleRequest, minute_of, solve
+from tri_planner.scheduler import FixedEvent, FixedKind, Pin, ScheduleRequest, minute_of
 from tri_planner.secret_box import SecretBox
 from tri_planner.service import adapt_after_sync, solve_week
 from tri_planner.sessions import Session, Sport
@@ -31,6 +31,7 @@ from tri_planner.settings import (
     Window,
     parse_ranges,
 )
+from tri_planner.solver import solve
 from tri_planner.store import Store
 
 MONDAY = date(2027, 4, 26)

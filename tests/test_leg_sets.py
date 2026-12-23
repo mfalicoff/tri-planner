@@ -17,9 +17,10 @@ from tri_planner.matching import Result, Status, WeekActuals
 from tri_planner.plan import season
 from tri_planner.planner import Keep, day_before, plan_week
 from tri_planner.planner_details import Explainer
-from tri_planner.scheduler import DayBefore, Pin, Placement, Schedule, ScheduleRequest, not_fresh, solve
+from tri_planner.scheduler import DayBefore, Pin, Placement, Schedule, ScheduleRequest, not_fresh
 from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Settings, Window, parse_clock
+from tri_planner.solver import solve
 from tri_planner.store import Activity, Store
 
 WEEK = date(2027, 7, 5)  # a Monday in summer

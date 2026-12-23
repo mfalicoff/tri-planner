@@ -1191,7 +1191,7 @@ def recent_leg_sets(store: Store, today: date) -> dict[date, float]:
 
 def replan_leg_sets(store: Store, was: dict[date, float], today: date, now: datetime | None = None) -> None:
     """After a strength import: re-plan this week when it changed yesterday's or today's leg sets (``was`` before it),
-    so tired legs are weighed and asked about (`scheduler._tired_legs`). Logs instead of failing the import."""
+    so tired legs are weighed and asked about (`solver._tired_legs`). Logs instead of failing the import."""
     if recent_leg_sets(store, today) == was:
         return
     week = week_for(store.settings(), monday_of(today))
