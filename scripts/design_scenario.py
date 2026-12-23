@@ -200,6 +200,8 @@ SCENARIOS: dict[str, Scenario] = {
     # The design date with a pool open some days, no gym, an indoor track two evenings and home training hours
     # (Settings, facilities); and with running limited since this week's Monday (Settings, running-limit).
     "facilities": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The same facilities with open water on Wednesday evenings and weekend mornings (Settings, open-water).
+    "open-water": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "running-limit": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The design date with a Saturday club ride that counts as riding and a swim squad that counts as swimming, next
     # to the hockey game (Settings, other-sport; setup step-6-sport from its own setup scenario).
@@ -2342,6 +2344,12 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         store.save_settings(store.settings().model_copy(update={"commute": COMMUTE}))
     if variant == "facilities":
         store.save_settings(store.settings().model_copy(update=_facilities_settings()))
+    if variant == "open-water":
+        update = _facilities_settings()
+        water = FacilityHours.from_text("Wed 17:30–20:00", "8:00–11:00")
+        update["facilities"] = {**update["facilities"], Facility.OPEN_WATER: water}
+        update["travel_minutes"] = {**update["travel_minutes"], Facility.OPEN_WATER: 25}
+        store.save_settings(store.settings().model_copy(update=update))
     if variant == "running-limit":
         store.save_settings(store.settings().model_copy(update={"run_limit": RUN_LIMIT}))
     if variant == "calendar":

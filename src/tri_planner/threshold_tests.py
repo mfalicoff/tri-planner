@@ -23,6 +23,7 @@ from datetime import date, timedelta
 
 import fitdecode
 
+from .matching import is_open_water
 from .plan import Sport, Week
 from .pool import Pool
 from .races import is_test_name
@@ -210,6 +211,8 @@ def latest(store: Store, weeks: list[Week], today: date) -> ThresholdResults | N
                 continue
             name, reader = READERS[sport]
             for activity in actuals.session(p).activities:
+                if is_open_water(activity):
+                    continue  # no CSS from open water
                 if (value := _read(store, activity, reader, pool)) is not None:
                     values[name] = value
                     days[name] = week.start + timedelta(days=p.day)

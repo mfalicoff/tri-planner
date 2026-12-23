@@ -14,9 +14,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from . import breaks, calendars, decisions
+from . import breaks, calendars, decisions, open_water
 from .plan import (
     LOWER_AND_CORE,
+    OPEN_WATER_SWIM,
     STRENGTH_PREFIX,
     UPPER_AND_CORE,
     Intensity,
@@ -65,6 +66,7 @@ from .scheduler import (
 )
 from .settings import (
     BREAK_SPORTS,
+    DAY_FULL,
     DAY_NAMES,
     FACILITY_LABELS,
     LEGACY_HOCKEY,
@@ -1421,6 +1423,7 @@ def plan_week(
     hold: dict[str, Pin] | None = None,
     afresh: bool = False,
     leg_sets: dict[date, float] | None = None,
+    water_shut: dict | None = None,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
@@ -1461,6 +1464,8 @@ def plan_week(
     ``leg_sets`` are the working leg sets done on each day a strength import covers, 0 on a day it had strength but
     none for the legs (`macrofactor.leg_sets_done`), the Sunday before included: `LEG_SETS` or more count as leg
     strength, planned or not, and strength done with fewer doesn't.
+
+    ``water_shut`` are the forecast hours that keep a swim out of open water (`open_water.shut_hours`).
     """
     if now is not None and now.tzinfo is not None:
         now = local_now(settings, week, edits, today, now)
@@ -1586,6 +1591,7 @@ def plan_week(
         as_planned=set(edits.as_planned) if edits else set(),
         runs_apart=settings.run_limit is not None,
         elsewhere=elsewhere,
+        water=_open_water(settings, week, sessions, edits, locked, elsewhere, water_shut or {}),
     )
     schedule = solve(settings, request, hold={i: p for i, p in (hold or {}).items() if i not in locked | kept | drags})
     schedule.dropped += left_out
@@ -1598,12 +1604,17 @@ def plan_week(
         schedule.placements = [
             p
             if p.session.id in drags
-            else _carried(p, before.get(p.session.id))
+            else water_move(week, _carried(p, before.get(p.session.id)), before.get(p.session.id), water_shut or {})
             if p.session.id in kept or (afresh and p.session.id in locked)
             else p
             if afresh
             else _weather_move(
-                week, p, before.get(p.session.id), weather, weather_reasons or {}, _place_words(settings, p)
+                week,
+                water_move(week, p, before.get(p.session.id), water_shut or {}),
+                before.get(p.session.id),
+                weather,
+                weather_reasons or {},
+                _place_words(settings, p),
             )
             for p in schedule.placements
         ]
@@ -1845,6 +1856,45 @@ def _carried(p: Placement, last: Placement | None) -> Placement:
     )
 
 
+def _open_water(
+    settings: Settings,
+    week: Week,
+    sessions: list[Session],
+    edits: WeekEdits | None,
+    locked: dict[str, Pin],
+    elsewhere: set[int],
+    shut: dict,
+) -> dict[str, Session]:
+    """The open-water version of the week's one swim that can go there (`open_water.candidate`), by session id. None
+    when that swim is already done or over, in the pool."""
+    s = open_water.candidate(settings, week, sessions)
+    if s is None or s.id in locked:
+        return {}
+    away = edits.away_days() if edits else set()
+    spans = open_water.open_spans(settings, week.start, shut, elsewhere | away)
+    if not spans:
+        return {}
+    wet = replace(s, name=OPEN_WATER_SWIM)
+    return {s.id: open_water.version(s, spans, variant_of(season(settings), week, wet, edits))}
+
+
+def water_move(week: Week, p: Placement, last: Placement | None, shut: dict) -> Placement:
+    """The placement, saying so when the forecast took a swim out of open water: "Saturday: Open-water swim moved to
+    the pool", with the forecast. No Undo (no place it was): the water stays shut in those hours."""
+    if last is None or not last.in_open_water or p.weather_change:
+        return p
+    start = minute_of(last.start)
+    reason = open_water.shut_reason(shut, last.day, start, start + last.minutes)
+    if reason is None or (p.day, p.start, p.indoor) == (last.day, last.start, last.indoor):
+        return p
+    where = "to the pool" if p.indoor else ""
+    if p.day != last.day:
+        where = f"to {DAY_FULL[p.day]} {format_clock(p.start)}" + (", in the pool" if p.indoor else "")
+    elif p.start != last.start:
+        where = f"{where} at {format_clock(p.start)}" if where else f"to {format_clock(p.start)}"
+    return replace(p, weather_change=f"{DAY_FULL[last.day]}: {last.session.name} moved {where}", weather_reason=reason)
+
+
 def _weather_move(
     week: Week, p: Placement, last: Placement | None, weather: dict, reasons, place: str = "a window"
 ) -> Placement:
@@ -1860,6 +1910,8 @@ def _weather_move(
     if last.legs and (last.legs != p.legs or last.day != p.day):
         # Off its legs, or onto the same legs of another day: the legs' own hours say why.
         return _off_commute(week, p, last, weather, reasons, place)
+    if p.weather_change:  # said already (`water_move`)
+        return p
     was, now = (last.day, last.window), (p.day, p.window)
     if was == now and last.indoor == p.indoor and last.legs == p.legs:
         # Unchanged: a move the weather made earlier still shows.

@@ -35,7 +35,7 @@ from datetime import date, time, timedelta
 from .load import FITNESS_DAYS, load_series, past_load
 from .matching import Status, WeekActuals
 from .nutrition import LowIntake, under_fuelled
-from .plan import Week
+from .plan import Sport, Week
 from .planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week
 from .readiness import Level, stored
 from .scheduler import MUSCLE_WORDS, Placement, Schedule, leg_test, swim_test
@@ -352,7 +352,9 @@ def rows(
     moved = [p for p in schedule.placements if p.weather_change]
 
     def weather_row(p: Placement) -> Row:
-        return Row(weather_icon(p.weather_reason), p.weather_change, p.weather_reason, f"weather-{p.session.id}")
+        # The weather moves a swim only out of open water. No Undo: the water stays shut (`planner.water_move`).
+        undo = None if p.session.sport is Sport.SWIM else f"weather-{p.session.id}"
+        return Row(weather_icon(p.weather_reason), p.weather_change, p.weather_reason, undo)
 
     first = [weather_row(p) for p in moved if p.was_legs]
     out = [weather_row(p) for p in moved if not p.was_legs]

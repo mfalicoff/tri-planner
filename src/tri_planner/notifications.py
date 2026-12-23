@@ -265,6 +265,8 @@ def _place(week_start: date, p: Placement) -> dict[str, Any]:
         "commute": bool(p.legs),
         "name": p.session.name,
         "hard": p.session.hard,
+        # Only there: a re-plan noted before the app knew open water still reads the same.
+        **({"open_water": True} if p.in_open_water else {}),
     }
 
 
@@ -341,7 +343,9 @@ def _changes(before: _Week, after: _Week, cause: str) -> Iterator[tuple[str, dic
             continue
         p, rule = placed.get(sid), rules.get(sid)
         if cause == "weather":
-            told = p is not None and p.weather_change is not None
+            # A swim the weather took out of open water has no Undo: the water stays shut.
+            swam = was is not None and was.get("open_water")
+            told = p is not None and p.weather_change is not None and not swam
             yield sid, was, is_, (p.weather_reason if p and p.weather_reason else SAID_WEATHER), told
         elif cause == "calendar":
             yield sid, was, is_, SAID_CALENDAR, False
@@ -388,6 +392,9 @@ def _said(was: dict[str, Any] | None, is_: dict[str, Any] | None, today: date) -
     where = ""
     if was["indoor"] != is_["indoor"]:
         where = ", indoors" if is_["indoor"] else ", outdoors"
+    if was.get("open_water", False) != is_.get("open_water", False):
+        to = "to open water" if is_.get("open_water") else "to the pool"
+        return f"{was['name']} moved {to}", f"{was['name']} moved {to}, {_when(is_, today)}."
     if was["name"] != name:
         to = f"moved to {_when(is_, today)}" if moved else _when(is_, today)
         title = f"{was['name']} made easy" if was["hard"] and not is_["hard"] else f"{was['name']} changed"

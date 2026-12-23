@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from functools import lru_cache
 
-from .plan import Intensity, Session, Sport
+from .plan import OPEN_WATER_SWIM, Intensity, Session, Sport
 from .pool import DEFAULT_POOL, Pool
 from .races import RaceEffort
 from .settings import Settings
@@ -85,6 +85,8 @@ class Workout:
     steps: tuple[Step, ...]
     # A line about the whole workout, for example why a recovery week's interval session is easy.
     note: str = ""
+    # By time and effort whatever the thresholds: open water has no walls to count and no pace clock.
+    by_feel: bool = False
 
     @property
     def total_seconds(self) -> int:
@@ -415,6 +417,57 @@ def _around(minutes: int, core: int, warm_most: int, cool_least: int = 5) -> tup
 
 def _too_short_for_test(sport: Sport, minutes: int) -> Workout:
     return _steady(sport, minutes, THRESHOLD, "hard")
+
+
+# On every open-water swim. The app knows nothing about the water itself (docs/training-science.md).
+OPEN_WATER_NOTE = (
+    "Never swim alone. The app doesn't know the water's temperature, currents or quality: check them on the day, and "
+    "swim in the pool if in doubt. This swim isn't sent to your watch: start an open-water swim on it."
+)
+OPEN_WATER_SHORT = "Never swim alone."
+SIGHTING = "Lift your eyes to sight a landmark every few strokes."
+
+
+def _open_water(minutes: int, work: Step | None) -> Workout:
+    """An open-water swim by time: warm up, ``work`` if any, then steady blocks with a minute easy between, and an
+    easy finish. The minutes the blocks don't fill go to the warm-up."""
+    cool = _clamp(minutes * 0.1, 5, 10) * 60
+    warm = _clamp(minutes * 0.15, 5, 10) * 60
+    left = minutes * 60 - warm - cool
+    main = []
+    if work is not None:
+        easy = Step(Part.MAIN, Sport.SWIM, 60, EASY, "easy")
+        main = [work, easy]
+        left -= work.total_seconds + easy.total_seconds
+    if left < 5 * 60:
+        return Workout(())
+    count, rep_s = _reps(left, 8 * 60, 60, least=1)
+    steady = Step(Part.MAIN, Sport.SWIM, rep_s, STEADY, "steady", count, 60 if count > 1 else 0, EASY, SIGHTING)
+    warm += left - steady.total_seconds
+    return Workout(
+        (
+            Step(Part.WARM_UP, Sport.SWIM, warm, EASY, "easy", note="Get used to the water before you swim on."),
+            *main,
+            steady,
+            Step(Part.COOL_DOWN, Sport.SWIM, cool, EASY, "easy", cue=RELAXED),
+        ),
+        OPEN_WATER_NOTE,
+        by_feel=True,
+    )
+
+
+def open_water_swim(minutes: int) -> Workout:
+    return _open_water(minutes, None)
+
+
+def open_water_starts(minutes: int) -> Workout:
+    note = "Start fast, then settle. Wear your wetsuit if you will race in one."
+    return _open_water(minutes, Step(Part.MAIN, Sport.SWIM, 30, HARD, "race starts", 4, 60, EASY, note))
+
+
+def open_water_race_effort(minutes: int) -> Workout:
+    note = "By feel: the effort you will hold in the race."
+    return _open_water(minutes, Step(Part.MAIN, Sport.SWIM, 120, RACE, "at race effort", 2, 60, EASY, note))
 
 
 def swim_test(minutes: int, css: int | None = None, pool: Pool = DEFAULT_POOL) -> Workout:
@@ -797,6 +850,9 @@ STRIDES = (lambda m: strides(m, "hill strides"), lambda m: strides(m, "progressi
 # in (`planner.EASY_NAMES`); tests check every name has an entry.
 LIBRARY: dict[str, Entry] = {
     # Swim
+    OPEN_WATER_SWIM: Entry(
+        open_water_swim, purpose="open-water practice", variants=(open_water_starts, open_water_race_effort)
+    ),
     "Technique and drills": Entry(technique, swim=True, purpose="technique"),
     "Endurance swim": Entry(endurance_swim, swim=True, purpose="builds endurance", variants=ENDURANCE_SWIMS),
     "Threshold intervals (CSS)": Entry(
@@ -1438,7 +1494,7 @@ def summary(w: Workout, settings: Settings, effort: RaceEffort | None = None) ->
     "Steady at 135–183 W (zone 2, 55–75% FTP). Cadence 85–95." for one held effort; "30 min easy at 5:26–6:08 /km
     (zone 2), then 6 × 20 s strides with 1 min walk." for several parts.
     """
-    effort = effort or RaceEffort()
+    effort, settings = effort or RaceEffort(), _by_feel(w, settings)
     mains = [s for s in w.steps if s.part is Part.MAIN]
     if not mains:
         return ""
@@ -1472,12 +1528,17 @@ def summary(w: Workout, settings: Settings, effort: RaceEffort | None = None) ->
         parts.append(text)
     line = ", then ".join(parts)
     notes = list(dict.fromkeys(s.note for s in mains if s.note))
-    return " ".join([line[0].upper() + line[1:] + ".", *notes])
+    return " ".join([line[0].upper() + line[1:] + ".", *notes, *([OPEN_WATER_SHORT] if w.by_feel else [])])
+
+
+def _by_feel(w: Workout, settings: Settings) -> Settings:
+    """The settings to word a workout with: without the swim CSS for one swum by time and effort."""
+    return settings.model_copy(update={"swim_css_s_per_100m": None}) if w.by_feel else settings
 
 
 def describe(w: Workout, sport: Sport, settings: Settings, effort: RaceEffort | None = None) -> Described:
     """The workout in the athlete's numbers, its profile and a one-line summary."""
-    effort = effort or RaceEffort()
+    effort, settings = effort or RaceEffort(), _by_feel(w, settings)
     minutes = math.ceil(w.total_seconds / 60)
     return Described(
         steps=_texts(w, settings, effort),

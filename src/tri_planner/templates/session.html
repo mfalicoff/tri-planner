@@ -201,7 +201,7 @@
         {% for k, v in f.rows %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}
       </dl>
       <p class="small" style="margin-top: var(--s3)">
-        {% if f.condition %}<span class="status status-partial"><i class="i i-alert" aria-hidden="true"></i>{{ f.warning }}.</span>{% else %}<span class="status status-done"><i class="i i-check" aria-hidden="true"></i>Fine to {{ "run" if c.sport == "run" or c.placement.run_outdoors else "ride" }} outside.</span>{% endif %}
+        {% if f.condition %}<span class="status status-partial"><i class="i i-alert" aria-hidden="true"></i>{{ f.warning }}.</span>{% else %}<span class="status status-done"><i class="i i-check" aria-hidden="true"></i>{% if c.placement.in_open_water %}Within your open-water limits.{% else %}Fine to {{ "run" if c.sport == "run" or c.placement.run_outdoors else "ride" }} outside.{% endif %}</span>{% endif %}
         {% if f.replan_note %}{{ f.replan_note }}{% endif %}
         {% if f.days_out > sure_days %}Forecasts this far out are uncertain.{% endif %} {{ weather_promise }}
       </p>

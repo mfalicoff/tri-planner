@@ -22,7 +22,7 @@ from statistics import mean, median
 
 from . import breaks, health_import, intervals, load, nutrition, readiness, workout_stats
 from .intervals import SetResult, Verdict
-from .matching import is_multisport
+from .matching import is_multisport, is_open_water
 from .plan import Sport, Week, monday_of, season
 from .planner import Change, ChangeKind, Rule, carried_test, week_sessions
 from .races import RaceEffort, race_pace, race_type
@@ -269,7 +269,7 @@ def gather(store: Store, settings: Settings, today: date) -> dict[Sport, list[Ev
             continue
         acts = [a for a in result.activities if a.sport == sport.value and not is_multisport(a)]
         # A pool set is judged against the wall; open water has currents and a wetsuit.
-        if len(acts) != 1 or "open_water" in acts[0].type_key:
+        if len(acts) != 1 or is_open_water(acts[0]):
             continue
         # A watch's heart rate in water isn't one to judge an effort by.
         hr = load.thresholds_for(sport.value, zones, None, settings).threshold_hr if sport is not Sport.SWIM else None

@@ -132,6 +132,11 @@ def _key(event: FixedEvent) -> tuple[int, time, str]:
     return (event.day, event.start, event.label)
 
 
+def is_open_water(activity: Activity) -> bool:
+    """A swim recorded in open water: its pace isn't a pool's (docs/training-science.md, "Open-water swims")."""
+    return activity.sport == "swim" and "open_water" in activity.type_key.lower()
+
+
 def is_multisport(activity: Activity) -> bool:
     return any(w in activity.type_key.lower() for w in MULTISPORT)
 

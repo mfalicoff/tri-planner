@@ -235,6 +235,7 @@ class Condition(StrEnum):
     COLD = "cold"
     FREEZING_RAIN = "freezing_rain"
     HEAT = "heat"
+    COOL = "cool"  # only for open water (`open_water.shut_hours`)
 
 
 CONDITION_WORDS = {
@@ -245,6 +246,7 @@ CONDITION_WORDS = {
     Condition.COLD: "Extreme cold",
     Condition.FREEZING_RAIN: "Freezing rain",
     Condition.HEAT: "Heat",
+    Condition.COOL: "Cold air",
 }
 
 
@@ -423,6 +425,8 @@ def _icon(code: int, condition: Condition | None) -> str:
         return "sun"
     if condition is Condition.WIND:
         return "wind"
+    if condition is Condition.COOL:
+        return "cloud"
     if condition is Condition.STORM or code in STORM_CODES:
         return "storm"
     if condition is Condition.FREEZING_RAIN or code in FREEZING_CODES:
@@ -570,8 +574,9 @@ def evening_replan(store, today: date, now: datetime | None = None) -> list[date
 
     Returns the Mondays of the weeks re-solved.
     """
+    from .open_water import shut_hours
     from .plan import is_past, week_for
-    from .service import extend_break, weather_replan
+    from .service import extend_break, water_shut, weather_replan
 
     # A break ill or injured still on takes the week after this one off too, whether or not a page is opened.
     extend_break(store, today, now)
@@ -592,9 +597,11 @@ def evening_replan(store, today: date, now: datetime | None = None) -> list[date
         last_day = min(6, (last - monday).days)
         # Only what the forecast forces moves; nothing goes in the part of today that is over, onto a red readiness
         # day, or (a hard session) onto the day after one (`service.weather_replan`).
-        if outdoor_crossed(settings, schedule, weather, first_day, last_day) and weather_replan(
-            store, week, today, first_day, last_day, now
-        ):
+        shut = shut_hours(settings, forecast, monday, today)
+        crossed = outdoor_crossed(settings, schedule, weather, first_day, last_day) or any(
+            water_shut(p, shut) for p in schedule.placements if first_day <= p.day <= last_day
+        )
+        if crossed and weather_replan(store, week, today, first_day, last_day, now):
             solved.append(monday)
     if solved:
         log.info("Evening re-plan: re-solved %d week(s) for the forecast", len(solved))

@@ -258,6 +258,8 @@ def strength_value(s: Settings, split_labels: dict) -> str:
 def facilities_value(s: Settings) -> str:
     """ "Pool, gym, track · trainer and treadmill at home"."""
     places = [r["name"].lower() for r in facility_rows(s) if r["used"]]
+    if s.has_open_water:
+        places.append("open water")
     text = ", ".join(places) if places else "no pool, gym or track"
     home = [n for n, on in (("trainer", s.home_trainer), ("treadmill", s.home_treadmill)) if on]
     if home:

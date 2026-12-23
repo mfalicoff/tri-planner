@@ -99,6 +99,7 @@ RULE_WORDS = {
     "weather": "outdoors in the forecast's bad weather",
     "commute_weather": "commute legs in the forecast's bad weather",
     "away_from_home": "at the gym or track rather than at home",
+    "open_water_bonus": "a swim in open water while it is open",
     "swap_cost": "its version for a day away",
     "drag_pin": "not where you put it in the draft",
     "race_week_cost": "race week: race pace too close to the race, or the openers not the day before",
@@ -146,6 +147,7 @@ CONSTANTS = (
     ("drop", "DROP"),
     ("drag_pin", "DRAG_PIN"),
     ("swap_cost", "SWAP_COST"),
+    ("open_water_bonus", "OPEN_WATER_BONUS"),
     ("race_week_cost", "RACE_WEEK_COST"),
     ("away_from_home", "AWAY_FROM_HOME"),
     ("test_weather", "TEST_WEATHER"),
@@ -218,6 +220,8 @@ def weights(settings: Settings) -> list[dict]:
                 }
             )
     for name, const in CONSTANTS:
+        if name == "open_water_bonus" and not settings.has_open_water:
+            continue
         if hasattr(sch, const):
             out.append(
                 {
@@ -929,12 +933,12 @@ def _where_words(settings: Settings, o: _Option, start: int | None = None) -> st
         bits.append(f"on the commute ({legs})" + (f", {o.minutes} min in the window" if o.minutes else ""))
     if o.minutes:
         if s.sport in (Sport.SWIM, Sport.STRENGTH):
-            if o.place is not None:
+            if o.place is not None and o.place is not Facility.OPEN_WATER:
                 bits.append(f"at the {FACILITY_LABELS[o.place].lower()}")
             elif s.sport is Sport.STRENGTH:
                 bits.append("at home" if not settings.has_gym or s.swapped_from else "at the gym")
             else:
-                bits.append("at the pool")
+                bits.append("at the pool" if o.indoor else "in open water")
         elif o.indoor:
             place = o.place
             if place is None and start is not None and s.sport in (Sport.RUN, Sport.BIKE, Sport.BRICK):
@@ -1039,7 +1043,7 @@ def _own_place(settings: Settings, req: ScheduleRequest, s: Session, day: int) -
     if day in req.away:
         return None
     if s.sport is Sport.SWIM:
-        return Facility.POOL
+        return Facility.OPEN_WATER if s.open_water else Facility.POOL
     if s.sport is Sport.STRENGTH and settings.has_gym and not (s.swapped_from or s.name == BODY_WEIGHT):
         return Facility.GYM
     return None

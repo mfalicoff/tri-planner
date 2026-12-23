@@ -45,6 +45,7 @@ from ..settings import (
     FieldError,
     LegCourse,
     Location,
+    OpenWater,
     OtherActivity,
     Penalties,
     PlaceUse,
@@ -60,7 +61,16 @@ from ..settings import (
 )
 from .form_fields import ReadForm, Rejected, read_clock, read_date, read_number, read_whole
 from .thresholds_form import thresholds_from_form
-from .units import WEATHER_LABELS, _weather_converters, course_measures, kg_of, leg_shown, leg_stored, weather_display
+from .units import (
+    WEATHER_LABELS,
+    _weather_converters,
+    course_measures,
+    kg_of,
+    leg_shown,
+    leg_stored,
+    open_water_measures,
+    weather_display,
+)
 from .words import error_message
 
 # "When the plan adapts" (`adaptation.py`): each threshold and its label.
@@ -122,6 +132,21 @@ def weather_from_form(current: Settings, form) -> WeatherThresholds:
             _, to_metric = _weather_converters(current, key)
             values[key] = to_metric(read_number(form, name))
     return WeatherThresholds(**values)
+
+
+def open_water_from_form(current: Settings, form) -> OpenWater:
+    """The Open water card's season and limits (``ow_shown`` marks that it was there). An emptied limit goes back to
+    its default, and the hemisphere's own months stay unset, so they follow a new place."""
+    if "ow_shown" not in form:
+        return current.open_water
+    months = (read_whole(form, "ow_from"), read_whole(form, "ow_to"))
+    limits = {}
+    for key, measure in open_water_measures(current).items():
+        value = measure.read(form, f"ow_{key}", getattr(current.open_water, key))
+        if value is not None:
+            limits[key] = value
+    kept = current.open_water.months if months == current.open_water_months else months
+    return OpenWater(months=kept, **limits)
 
 
 def timezone_choices(current: str) -> list[str]:
@@ -365,6 +390,7 @@ SETTING_SECTIONS = {
         "travel_minutes",
         "same_building",
         "saved_places",
+        "open_water",
     ),
     "other": ("activities",),
     "location": (
@@ -492,6 +518,7 @@ def settings_from_form(
                 "home_hours": home_hours_from_form(current, form),
                 **travel_from_form(current, form),
                 "saved_places": places_from_form(current, form),
+                "open_water": open_water_from_form(current, form),
             }
 
     activities: dict = {}

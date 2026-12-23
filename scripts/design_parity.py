@@ -436,6 +436,7 @@ STATES = [
     State("settings", "confirm-delete", "base", "/settings/data/delete"),
     State("settings", "commute", "commute", "/settings/routine#commute"),
     State("settings", "facilities", "facilities", "/settings/facilities?edit=pool"),
+    State("settings", "open-water", "open-water", "/settings/facilities"),
     State("settings", "running-limit", "running-limit", "/settings/hours"),
     State("settings", "other-sport", "other-sport", "/settings/activities?edit=club-ride"),
     State("settings", "calendar-off", "base", "/settings/connections/calendar"),

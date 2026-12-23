@@ -1,6 +1,7 @@
 """Checks every hard rule on a solved week. Shared by the tests."""
 
 from dataclasses import replace
+from datetime import timedelta
 
 from tri_planner import breaks
 from tri_planner.daylight import dark
@@ -128,7 +129,7 @@ def assert_hard_rules(
         assert any(minute_of(r.start) <= start and end <= minute_of(r.end) for r in ranges), (
             f"{name} ({p.start}–{p.end}) is not inside the opening hours"
         )
-        if p.session.sport in (Sport.SWIM, Sport.STRENGTH):
+        if p.session.sport is Sport.STRENGTH or (p.session.sport is Sport.SWIM and not p.session.open_water):
             assert p.indoor
         # A brick is indoors only when both its parts are: its run off the bike on a treadmill (in the home training
         # hours), at an open gym or track, or on a treadmill where the athlete is away. Otherwise that run is
@@ -301,6 +302,34 @@ def assert_hard_rules(
     assert_daylight_rules(settings, schedule, windows, locked, away)
     assert_travel_rules(settings, schedule, windows, locked, away)
     assert_quarter_hours(settings, schedule, windows, locked, away, before)
+
+
+def assert_open_water_rules(
+    settings: Settings, week: Week, schedule: Schedule, shut: dict | None = None, away: set[int] = frozenset()
+) -> None:
+    """Open-water swims (`open_water.py`): only with hours for it and a town, for a race with a swim, in Build and Peak,
+    at most one a week and never a test, hard or key; in the place's hours and season, between sunrise and sunset,
+    never in an hour the forecast shuts (``shut``, `open_water.shut_hours`) nor on a day ``away``. The version is always
+    in open water: a swim in the pool is the pool session."""
+    wet = [p for p in schedule.placements if p.session.open_water]
+    if not wet:
+        return
+    assert settings.has_open_water and settings.location is not None
+    assert any(leg.sport is Sport.SWIM for leg in race_type(settings).legs)
+    assert week.phase in (Phase.BUILD, Phase.PEAK) and not week.paused
+    assert len(wet) == 1, "two open-water swims in a week"
+    for p in wet:
+        assert not p.indoor and not p.session.test and not p.session.hard and not p.session.key
+        assert p.day not in away, "open water on a day away"
+        start, end = minute_of(p.start), minute_of(p.start) + p.minutes
+        first, last = settings.open_water_months
+        month = (week.start + timedelta(days=p.day)).month
+        assert (first <= month <= last) if first <= last else (month >= first or month <= last), "out of season"
+        assert not dark(day_light(settings, week.start, p.day), start, end), "open water in the dark"
+        hours = settings.facilities[Facility.OPEN_WATER].on(p.day)
+        assert any(minute_of(r.start) <= start and end <= minute_of(r.end) for r in hours), "outside its hours"
+        bad = [h for h in range(start // 60, (end - 1) // 60 + 1) if (p.day, h) in (shut or {})]
+        assert not bad, f"open water in hours the forecast shuts: {bad}"
 
 
 def assert_quarter_hours(

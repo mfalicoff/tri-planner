@@ -290,6 +290,12 @@ watch.
   send it again, which updates the copy already there. **Sign out** leaves sent workouts on Garmin Connect.
 - With intervals.icu on as well, the watch gets both copies of a workout.
 
+**Open water** (**Settings → Facilities and equipment**) is optional: give the hours, travel and season, and the wind and
+cold that send the swim to the pool. It also needs your town under **Location and units**, for daylight. One easy swim a
+week in Build and Peak then goes there. These swims are by time and effort and aren't sent to the watch: start an
+open-water swim on it yourself, and it still counts as the planned one once it syncs. The app doesn't know the water's
+temperature, currents or quality.
+
 Set your **Pool length** under **Settings → Facilities and equipment** (25 m to start with; metres or yards). Swims are
 then written in whole lengths of it, and the watch is told the length where the format allows it:
 

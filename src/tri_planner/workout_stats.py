@@ -30,6 +30,7 @@ import fitdecode
 from . import load, macrofactor, route
 from .feel import feel_of
 from .jobs import Job
+from .matching import is_open_water
 from .session_weather import INDOOR_WORDS
 from .settings import DistanceUnit, Settings
 from .store import Activity, Store
@@ -499,7 +500,8 @@ def stats(store: Store, activity: Activity, settings: Settings, whole: bool = Tr
         garmin = load.heart_rate_zones(store)
         threshold_hr = load.thresholds_for(sport, garmin, None, settings).threshold_hr
         source = load.threshold_hr_source(sport, garmin, settings)
-        zone_views = _zone_views(r, sport, settings, threshold_hr, source)
+        # An open-water swim's pace isn't put in the pool's zones.
+        zone_views = [] if is_open_water(activity) else _zone_views(r, sport, settings, threshold_hr, source)
         title, lap_rows = _laps(r, sport, settings)
     else:
         lap_rows = []
