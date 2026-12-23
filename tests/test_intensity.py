@@ -10,9 +10,10 @@ from signin import sign_in
 from tri_planner import aerobic, aerobic_page, intensity, intensity_page, macrofactor, races, workout_stats, workouts
 from tri_planner.app import create_app
 from tri_planner.intensity import EasySession, Split
-from tri_planner.plan import Intensity, Session, Sport, season
+from tri_planner.plan import season
 from tri_planner.planner import week_sessions
 from tri_planner.scheduler import Placement, Schedule
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import DistanceUnit, Settings
 from tri_planner.store import Activity, SessionLog, Store
 from tri_planner.workout_stats import Basis

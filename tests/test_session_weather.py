@@ -14,11 +14,12 @@ from test_garmin import activity as garmin_row
 
 from tri_planner import garmin, personal_data, session_weather, weather
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, Session, Sport, week_for
+from tri_planner.plan import week_for
 from tri_planner.planner import Away
 from tri_planner.scheduler import Leg, Placement, Schedule
 from tri_planner.service import week_schedule
 from tri_planner.session_weather import felt_hot, hours_of, keep
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import DistanceUnit, Location, Settings, TemperatureUnit
 from tri_planner.store import Activity, Store
 

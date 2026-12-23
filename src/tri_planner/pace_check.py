@@ -23,12 +23,13 @@ from statistics import mean, median
 from . import breaks, health_import, intervals, load, nutrition, readiness, workout_stats
 from .intervals import SetResult, Verdict
 from .matching import is_multisport, is_open_water
-from .plan import Sport, Week, monday_of, season
+from .plan import season
 from .planner import Change, ChangeKind, Rule, carried_test, week_sessions
 from .races import RaceEffort, race_pace, race_type
 from .scheduler import Placement
 from .service import actuals_for, save_and_replan, solve_week
 from .session_weather import felt_hot, hours_of
+from .sessions import Sport, Week, monday_of
 from .settings import Settings, threshold_update
 from .store import Activity, Store
 from .workouts import Step, for_session, zones_of

@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from rules import assert_hard_rules
 
 from tri_planner.matching import match_week
-from tri_planner.plan import Intensity, Phase, Sport, season
+from tri_planner.plan import season
 from tri_planner.planner import (
     WeekEdits,
     _base_sessions,
@@ -17,6 +17,7 @@ from tri_planner.planner import (
     plan_week,
 )
 from tri_planner.scheduler import FixedKind
+from tri_planner.sessions import Intensity, Phase, Sport
 from tri_planner.settings import (
     ActivityIntensity,
     ActivitySport,

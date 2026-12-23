@@ -32,8 +32,9 @@ from tri_planner.load import (
     thresholds_for,
 )
 from tri_planner.load_chart import DESKTOP, PHONE, chart, signed
-from tri_planner.plan import Intensity, season
+from tri_planner.plan import season
 from tri_planner.scheduler import FixedEvent, FixedKind
+from tri_planner.sessions import Intensity
 from tri_planner.settings import ActivityIntensity, OtherActivity, Settings
 from tri_planner.store import Activity, HealthDay, Store
 

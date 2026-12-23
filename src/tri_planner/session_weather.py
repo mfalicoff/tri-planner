@@ -20,8 +20,8 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from .matching import WeekActuals
-from .plan import Sport, monday_of
 from .scheduler import Placement, minute_of
+from .sessions import Sport, monday_of
 from .settings import Settings, TemperatureUnit
 from .store import Activity, Store, offset_minutes
 from .weather import MAX_AGE, Forecast, Hour, _signed, _temperature, _wind, feels, hot

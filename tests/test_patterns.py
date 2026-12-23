@@ -15,9 +15,10 @@ from tri_planner import health_import, open_water, patterns_page, readiness
 from tri_planner.health_import import NutritionDay
 from tri_planner.intervals import Interval, SetResult, Verdict
 from tri_planner.patterns import Factor, KeySession, Said, by_chance, compare, reached
-from tri_planner.plan import Intensity, Session, Sport, sessions_for
+from tri_planner.plan import sessions_for
 from tri_planner.planner import Change, ChangeKind, Rule
 from tri_planner.scheduler import Placement, Schedule
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import ThresholdRecord, TrainingBreak
 from tri_planner.store import Activity, HealthDay, SessionLog
 

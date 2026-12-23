@@ -6,11 +6,12 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 from .. import breaks
-from ..plan import monday_of, week_for
+from ..plan import week_for
 from ..planner import WeekEdits
 from ..races import detrained
 from ..scheduler import FixedKind, Schedule
 from ..service import not_easy_ahead
+from ..sessions import monday_of
 from ..settings import (
     BREAK_SPORTS,
     DAY_FULL,

@@ -14,7 +14,7 @@ from tri_planner import calendar_feed, feel, links, load, macrofactor
 from tri_planner.app import create_app
 from tri_planner.load import EffortFelt, effort_felt
 from tri_planner.matching import Result, Status
-from tri_planner.plan import Sport
+from tri_planner.sessions import Sport
 from tri_planner.settings import Settings
 from tri_planner.store import Activity, Feel, SessionLog, Store
 

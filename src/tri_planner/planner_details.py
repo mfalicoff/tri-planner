@@ -24,7 +24,6 @@ from collections import defaultdict
 from dataclasses import dataclass, field, replace
 
 from . import scheduler as sch
-from .plan import ALL_MUSCLES, Session, Sport
 from .races import BODY_WEIGHT
 from .scheduler import (
     COMMUTE,
@@ -51,6 +50,7 @@ from .scheduler import (
     tired_target,
     tires_legs,
 )
+from .sessions import ALL_MUSCLES, Session, Sport
 from .settings import (
     DAY_FULL,
     DAY_NAMES,

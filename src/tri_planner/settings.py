@@ -1119,7 +1119,7 @@ class FinishedWeek(BaseModel):
     # Its days in the plan: fewer than 7 in a first week that started after its Monday, whose hours stand for a whole
     # week of `hours * 7 / days` where the plan ramps on from it.
     days: int = Field(default=7, ge=1, le=7)
-    # Its hours without the days off ill or injured, when it had some (`plan.Week.sized`).
+    # Its hours without the days off ill or injured, when it had some (`sessions.Week.sized`).
     sized: float | None = None
 
 

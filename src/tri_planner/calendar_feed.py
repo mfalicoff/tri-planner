@@ -38,10 +38,11 @@ from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse, Response
 
 from . import commute_view, places
-from .plan import Session, Sport, is_past, season
+from .plan import is_past, season
 from .races import race_pace
 from .scheduler import Placement
 from .secret_box import SecretBox, SecretError
+from .sessions import Session, Sport
 from .settings import Settings
 from .store import Store
 from .workouts import describe, for_session

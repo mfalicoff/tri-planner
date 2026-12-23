@@ -46,8 +46,8 @@ from enum import StrEnum
 from itertools import permutations
 from typing import TYPE_CHECKING
 
-from .plan import Sport
 from .scheduler import FixedEvent, FixedKind, Placement, Schedule
+from .sessions import Sport
 from .workouts import Step
 
 if TYPE_CHECKING:

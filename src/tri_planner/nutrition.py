@@ -44,9 +44,9 @@ from pydantic import ValidationError
 
 from . import health_import
 from .health_import import NutritionDay
-from .plan import Intensity, Sport, monday_of
 from .planner import ChangeKind, Rule
 from .scheduler import FixedKind, Schedule
+from .sessions import Intensity, Sport, monday_of
 from .settings import AdaptationThresholds, FieldError, Settings, SweatTest
 from .store import Activity, Store
 

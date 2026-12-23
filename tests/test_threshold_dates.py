@@ -10,9 +10,10 @@ from signin import sign_in
 from tri_planner import pace_check, threshold_tests
 from tri_planner.app import create_app
 from tri_planner.pace_check import Suggestion
-from tri_planner.plan import Sport, season
+from tri_planner.plan import season
 from tri_planner.races import TESTS
 from tri_planner.service import ensure_solved
+from tri_planner.sessions import Sport
 from tri_planner.settings import Settings, ThresholdRecord, threshold_update
 from tri_planner.store import Activity
 from tri_planner.threshold_tests import ThresholdResults

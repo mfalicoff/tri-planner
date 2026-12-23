@@ -37,8 +37,9 @@ from .feel import NO_FEEL, feels
 from .jobs import Job
 from .macrofactor import without_duplicates
 from .matching import is_multisport, kept_logs, log_day
-from .plan import Intensity, Week, starting_hours
+from .plan import starting_hours
 from .scheduler import FixedEvent, FixedKind, Schedule
+from .sessions import Intensity, Week
 from .settings import ActivityIntensity, Settings
 from .store import Activity, SessionLog, Store
 

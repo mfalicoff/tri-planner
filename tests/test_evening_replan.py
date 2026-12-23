@@ -9,9 +9,10 @@ from forecasts import HEAVY_SNOW, forecast_json
 from rules import assert_hard_rules, assert_replan_rules, assert_weather_replan_rules
 
 from tri_planner import adaptation, weather
-from tri_planner.plan import Sport, week_for
+from tri_planner.plan import week_for
 from tri_planner.readiness import Level, Readiness, Signal, SignalName
 from tri_planner.service import forced_by_weather, recover_days, solve_week, undo
+from tri_planner.sessions import Sport
 from tri_planner.settings import Location, Settings
 from tri_planner.store import Store
 

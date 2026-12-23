@@ -17,8 +17,8 @@ from datetime import date, datetime, time, timedelta, tzinfo
 
 from .feel import feel_of, typed
 from .matching import WeekActuals, local_day
-from .plan import Sport
 from .scheduler import Placement, Schedule
+from .sessions import Sport
 from .store import Activity, Store
 
 # The activities "Link an activity…" lists: done this many days either side of the session, in its week.

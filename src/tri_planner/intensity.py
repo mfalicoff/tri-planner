@@ -18,8 +18,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from . import workout_stats
-from .plan import Sport
 from .races import RaceEffort
+from .sessions import Sport
 from .settings import Settings
 from .workout_stats import MOVING_SPEED, Basis, Recording, _zone
 from .workouts import Step, zones_of

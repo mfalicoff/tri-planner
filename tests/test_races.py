@@ -4,7 +4,7 @@ import pytest
 from rules import assert_hard_rules
 
 from tri_planner import races
-from tri_planner.plan import Phase, Session, Sport, Week, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import day_before, plan_week
 from tri_planner.races import (
     FULL,
@@ -20,6 +20,7 @@ from tri_planner.races import (
     parse_goal,
     race_type,
 )
+from tri_planner.sessions import Phase, Session, Sport, Week
 from tri_planner.settings import Settings
 
 

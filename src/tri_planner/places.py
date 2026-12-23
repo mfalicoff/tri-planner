@@ -4,8 +4,8 @@ scheduler plans with the facilities' hours and travel. Pure."""
 
 from __future__ import annotations
 
-from .plan import Sport
 from .scheduler import Placement, placement_place
+from .sessions import Sport
 from .settings import PlaceUse, SavedPlace, Settings
 
 

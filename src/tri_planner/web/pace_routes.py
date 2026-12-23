@@ -6,8 +6,8 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from .. import pace_check
-from ..plan import Sport
 from ..service import NotApplied
+from ..sessions import Sport
 from .site import Site
 
 

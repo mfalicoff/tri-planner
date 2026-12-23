@@ -15,8 +15,8 @@ from tri_planner import macrofactor as mf
 from tri_planner.app import create_app
 from tri_planner.load import actual_by_day
 from tri_planner.matching import Status, match_week
-from tri_planner.plan import Intensity, Session, Sport
 from tri_planner.scheduler import Placement, Schedule
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Settings
 from tri_planner.store import Activity, Store
 

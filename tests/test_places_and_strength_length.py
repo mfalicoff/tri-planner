@@ -11,9 +11,10 @@ from test_settings_rejected import page_form
 
 from tri_planner import calendar_feed, places
 from tri_planner.app import create_app
-from tri_planner.plan import Phase, Sport, monday_of, season, sessions_for, week_for
+from tri_planner.plan import season, sessions_for, week_for
 from tri_planner.planner import week_sessions
 from tri_planner.service import week_schedule
+from tri_planner.sessions import Phase, Sport, monday_of
 from tri_planner.settings import PlaceUse, SavedPlace, Settings
 
 TODAY = date(2026, 12, 14)  # a Monday, early in the default season

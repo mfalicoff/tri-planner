@@ -20,11 +20,12 @@ from signin import sign_in
 from tri_planner import health_import
 from tri_planner import send_workouts as sw
 from tri_planner.app import create_app
-from tri_planner.plan import Sport, monday_of, week_for
+from tri_planner.plan import week_for
 from tri_planner.planner import Keep
 from tri_planner.scheduler import Leg
 from tri_planner.secret_box import SecretBox
 from tri_planner.service import after_week_edit, week_schedule
+from tri_planner.sessions import Sport, monday_of
 from tri_planner.settings import Direction, Settings
 from tri_planner.store import Store
 

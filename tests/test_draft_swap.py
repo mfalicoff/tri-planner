@@ -12,8 +12,9 @@ from signin import sign_in
 
 from tri_planner import draft as drafts
 from tri_planner.app import create_app
-from tri_planner.plan import Sport, season
+from tri_planner.plan import season
 from tri_planner.service import week_schedule
+from tri_planner.sessions import Sport
 from tri_planner.settings import DAY_NAMES, Settings, parse_clock
 from tri_planner.store import Store
 

@@ -14,7 +14,6 @@ from datetime import date, datetime, time, timedelta
 from .. import nutrition, race_forecast, race_plan
 from ..breaks import estimate_day
 from ..course import conditions
-from ..plan import Intensity, Sport, Week, monday_of
 from ..race_forecast import RaceForecast
 from ..race_plan import Saved
 from ..races import (
@@ -29,6 +28,7 @@ from ..races import (
     leg_conditions,
     total_kg,
 )
+from ..sessions import Intensity, Sport, Week, monday_of
 from ..settings import Settings
 from ..store import Store
 from ..today import body_weight, long_date

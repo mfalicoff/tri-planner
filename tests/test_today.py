@@ -8,9 +8,10 @@ from signin import sign_in
 
 from tri_planner import garmin, readiness, weather
 from tri_planner.app import create_app
-from tri_planner.plan import Sport, monday_of, week_for
+from tri_planner.plan import week_for
 from tri_planner.scheduler import times_of
 from tri_planner.service import adapt, after_settings_change, week_schedule
+from tri_planner.sessions import Sport, monday_of
 from tri_planner.settings import (
     Facility,
     Location,

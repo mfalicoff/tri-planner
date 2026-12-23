@@ -8,7 +8,7 @@ import pytest
 
 from tri_planner.fit_workout import file_name, fit_file
 from tri_planner.nutrition import session_fuelling
-from tri_planner.plan import Intensity, Session, Sport
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import DistanceUnit, Settings
 from tri_planner.watch_workouts import (
     Goal,

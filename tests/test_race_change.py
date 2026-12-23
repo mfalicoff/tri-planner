@@ -14,18 +14,10 @@ from test_app import _settings_form
 
 from tri_planner import planner
 from tri_planner.app import create_app
-from tri_planner.plan import (
-    Phase,
-    Sport,
-    keep_finished_weeks,
-    phase_lengths,
-    phase_notes,
-    season,
-    sessions_for,
-    strength_note,
-)
+from tri_planner.plan import keep_finished_weeks, phase_lengths, phase_notes, season, sessions_for, strength_note
 from tri_planner.planner import plan_week
 from tri_planner.service import NotApplied, ensure_solved, save_and_replan
+from tri_planner.sessions import Phase, Sport
 from tri_planner.settings import FinishedWeek, Settings, StartingVolume
 from tri_planner.setup import pattern_routine
 from tri_planner.store import Store

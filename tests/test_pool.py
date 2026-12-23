@@ -14,10 +14,11 @@ from test_watch_workouts import decode
 from tri_planner.app import create_app
 from tri_planner.fit_workout import fit_file
 from tri_planner.matching import step_completion
-from tri_planner.plan import Intensity, Session, Sport, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.pool import DEFAULT_POOL, Pool, PoolUnit
 from tri_planner.races import SWIM_TEST, SWIM_TEST_YARDS
 from tri_planner.service import week_schedule, weeks_to_replan
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Settings
 from tri_planner.threshold_tests import FitTest, css_from
 from tri_planner.today import session_view

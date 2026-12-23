@@ -57,7 +57,7 @@ from tri_planner import setup as first_run
 from tri_planner.decisions import Decision, Option, from_dict
 from tri_planner.health_import import NutritionDay
 from tri_planner.load import PLANNED_EFFORT
-from tri_planner.plan import Intensity, Session, Sport, Week, monday_of, season
+from tri_planner.plan import season
 from tri_planner.planner import (
     BODY_WEIGHT,
     Away,
@@ -75,6 +75,7 @@ from tri_planner.planner import (
 )
 from tri_planner.scheduler import FixedEvent, FixedKind, Leg, Placement, Schedule
 from tri_planner.secret_box import secret_box_from_env
+from tri_planner.sessions import Intensity, Session, Sport, Week, monday_of
 from tri_planner.settings import (
     DAY_FULL,
     ActivityIntensity,

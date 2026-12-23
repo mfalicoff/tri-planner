@@ -3,18 +3,10 @@ from datetime import date, timedelta
 import pytest
 from rules import assert_hard_rules
 
-from tri_planner.plan import (
-    Phase,
-    Sport,
-    keep_finished_weeks,
-    last_test_week,
-    next_monday,
-    next_test_week,
-    season,
-    sessions_for,
-)
+from tri_planner.plan import keep_finished_weeks, last_test_week, next_monday, next_test_week, season, sessions_for
 from tri_planner.planner import day_before, plan_week
 from tri_planner.races import TEST_MINUTES, TESTS
+from tri_planner.sessions import Phase, Sport
 from tri_planner.settings import Settings, StrengthSplit
 
 

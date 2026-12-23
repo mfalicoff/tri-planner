@@ -22,7 +22,7 @@ from datetime import UTC, date, datetime, timedelta, tzinfo
 
 from .macrofactor import IMPORTED, without_duplicates
 from .matching import BRICK_SPORTS, Result, is_multisport, kept_logs, local_day, log_day, same_training
-from .plan import Sport
+from .sessions import Sport
 from .store import Activity, Feel, SessionLog, Store
 
 NOTE_LENGTH = 280

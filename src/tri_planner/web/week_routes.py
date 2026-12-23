@@ -15,12 +15,7 @@ from .. import (
     planner_details,
 )
 from .. import draft as drafts
-from ..plan import (
-    Week,
-    is_past,
-    monday_of,
-    season,
-)
+from ..plan import is_past, season
 from ..planner import (
     BlockedTime,
     Occurrence,
@@ -45,6 +40,7 @@ from ..service import (
     undo_choice,
     week_schedule,
 )
+from ..sessions import Week, monday_of
 from ..settings import (
     DAY_NAMES,
     Settings,

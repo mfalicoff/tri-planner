@@ -17,9 +17,10 @@ from signin import sign_in
 
 from tri_planner import garmin_connect as gc
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, Session, Sport, monday_of, week_for
+from tri_planner.plan import week_for
 from tri_planner.secret_box import SecretBox
 from tri_planner.service import week_schedule
+from tri_planner.sessions import Intensity, Session, Sport, monday_of
 from tri_planner.settings import Settings
 from tri_planner.watch_workouts import Repeat, for_session
 

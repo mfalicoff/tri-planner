@@ -10,9 +10,10 @@ from signin import sign_in
 from tri_planner import load
 from tri_planner.adaptation import signals
 from tri_planner.matching import PARTLY_DONE, Status, WeekActuals, apply_logs, kept_logs, log_activity
-from tri_planner.plan import monday_of, season, week_for
+from tri_planner.plan import season, week_for
 from tri_planner.scheduler import Schedule, minute_of
 from tri_planner.service import actuals_for, done_minutes_by_week, ensure_solved, week_schedule
+from tri_planner.sessions import monday_of
 from tri_planner.settings import Settings
 from tri_planner.store import Activity, SessionLog, Store
 from tri_planner.today import last_minute

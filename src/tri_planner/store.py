@@ -14,9 +14,9 @@ from pathlib import Path
 from . import calendars
 from .calendars import CalendarSource, Hide, SourceStatus
 from .ics import Occurrence as CalendarEvent
-from .plan import Intensity, Session, Sport
 from .planner import Draft, Raced, WeekEdits
 from .scheduler import LEGACY_WINDOW_NAMES, DayBefore, FixedEvent, Placement, Schedule
+from .sessions import Intensity, Session, Sport
 from .settings import Settings, SlotName, TimeRange, legacy_slot_times
 
 SCHEMA = """

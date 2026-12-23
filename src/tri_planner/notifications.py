@@ -36,12 +36,13 @@ from . import garmin
 from .adaptation import low_reason
 from .jobs import Job
 from .logs import describe_failure
-from .plan import monday_of, week_for
+from .plan import week_for
 from .planner import ChangeKind, Rule, WeekEdits, first_minute
 from .readiness import stored
 from .scheduler import Placement, Schedule
 from .secret_box import SecretBox, SecretError
 from .service import _solving, actuals_for, athlete_zone, extend_break
+from .sessions import monday_of
 from .settings import format_clock
 from .store import Store
 from .sync_status import JOB_LABELS, when

@@ -9,7 +9,7 @@ from rules import assert_hard_rules, assert_travel_rules
 
 from tri_planner import draft, week_phone
 from tri_planner.draft import Movable
-from tri_planner.plan import Intensity, Session, Sport, season
+from tri_planner.plan import season
 from tri_planner.planner import day_before, plan_week
 from tri_planner.scheduler import (
     Placement,
@@ -21,6 +21,7 @@ from tri_planner.scheduler import (
     placement_place,
     solve,
 )
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Facility, FacilityHours, Settings, Window
 
 MONDAY = date(2027, 1, 4)

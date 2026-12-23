@@ -17,8 +17,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, replace
 from datetime import time
 
-from .plan import Session, Sport
 from .scheduler import Schedule, ScheduleRequest, clock, leg_lift, minute_of, solve, version_of
+from .sessions import Session, Sport
 from .settings import ASK_LABELS, DAY_FULL, DAY_NAMES, Settings, format_clock
 
 # The most other places a decision offers.

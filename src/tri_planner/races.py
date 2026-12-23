@@ -22,7 +22,7 @@ from enum import StrEnum
 
 from . import breaks, course
 from .course import bike_watts, flat_speed_mps
-from .plan import Intensity, Phase, Session, Sport, Week, _Builder
+from .sessions import Intensity, Phase, Session, Sport, Week, _Builder
 from .settings import RunLimit, Settings
 
 # Reference paces for a race's typical duration, used to split a goal time into legs.

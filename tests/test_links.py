@@ -11,9 +11,10 @@ from signin import sign_in
 from tri_planner import links, load
 from tri_planner.adaptation import missed_sessions
 from tri_planner.matching import Status, match_week
-from tri_planner.plan import Intensity, Session, Sport, monday_of, week_for
+from tri_planner.plan import week_for
 from tri_planner.scheduler import Placement, Schedule
 from tri_planner.service import actuals_for, done_minutes_by_week, ensure_solved, week_schedule
+from tri_planner.sessions import Intensity, Session, Sport, monday_of
 from tri_planner.settings import Settings
 from tri_planner.store import Activity, SessionLog, Store
 

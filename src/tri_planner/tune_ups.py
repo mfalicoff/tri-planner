@@ -12,8 +12,9 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from . import breaks
-from .plan import Intensity, Phase, Session, Sport, Week, monday_of, season
+from .plan import season
 from .races import REGISTRY, RaceType, custom_triathlon, estimate, format_km, shortest, to_target
+from .sessions import Intensity, Phase, Session, Sport, Week, monday_of
 from .settings import DAY_FULL, RacePriority, Settings, TuneUpRace
 
 # The lighter days before a B race and after it, by its expected minutes (up to each limit).

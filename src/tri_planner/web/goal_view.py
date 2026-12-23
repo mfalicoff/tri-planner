@@ -7,11 +7,6 @@ from typing import Protocol
 
 from ..breaks import estimate_day
 from ..course import climb_m
-from ..plan import (
-    Phase,
-    Sport,
-    Week,
-)
 from ..race_forecast import RaceForecast
 from ..races import (
     IMPROVEMENT,
@@ -27,6 +22,7 @@ from ..races import (
     leg_targets,
     total_kg,
 )
+from ..sessions import Phase, Sport, Week
 from ..settings import (
     RECORDED_THRESHOLDS,
     DistanceUnit,

@@ -26,8 +26,8 @@ from ortools.sat.python import cp_model
 
 from . import tune_ups
 from .daylight import dark, sun_times
-from .plan import ALL_MUSCLES, Session, Sport
 from .races import BODY_WEIGHT, shortest
+from .sessions import ALL_MUSCLES, Session, Sport
 from .settings import (
     COUNTS_AS,
     DAY_FULL,

@@ -12,11 +12,12 @@ from rules import assert_hard_rules
 from tri_planner import calendar_sync, notifications, weather
 from tri_planner.calendars import CalendarSource, Meaning, NameRule
 from tri_planner.notifications import Prefs
-from tri_planner.plan import Session, Sport, season, week_for
+from tri_planner.plan import season, week_for
 from tri_planner.planner import Away, AwayThing, BlockedTime
 from tri_planner.scheduler import FixedEvent, FixedKind, Pin, ScheduleRequest, minute_of, solve
 from tri_planner.secret_box import SecretBox
 from tri_planner.service import adapt_after_sync, solve_week
+from tri_planner.sessions import Session, Sport
 from tri_planner.settings import (
     ActivityIntensity,
     ActivitySport,

@@ -13,9 +13,10 @@ from tri_planner import adaptation
 from tri_planner import health_import as hi
 from tri_planner import nutrition as n
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, season
+from tri_planner.plan import season
 from tri_planner.planner import Change, ChangeKind, Rule, WeekEdits, plan_week
 from tri_planner.service import ensure_solved
+from tri_planner.sessions import Intensity
 from tri_planner.settings import AdaptationThresholds, DistanceUnit, Settings, SweatTest
 from tri_planner.store import Activity, Store
 from tri_planner.today import duration

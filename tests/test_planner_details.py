@@ -11,10 +11,11 @@ from test_app import _settings_form
 from tri_planner import planner
 from tri_planner import scheduler as sch
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, Sport, season
+from tri_planner.plan import season
 from tri_planner.planner import plan_week
 from tri_planner.planner_details import Explainer, _no_option, rule_words, text, weights
 from tri_planner.scheduler import ScheduleRequest, _options, solve
+from tri_planner.sessions import Intensity, Sport
 from tri_planner.settings import DAY_FULL, Commute, Facility, Penalties, Settings, TrainingBreak, Window, format_clock
 from tri_planner.store import Store
 

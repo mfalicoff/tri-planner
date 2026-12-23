@@ -8,9 +8,10 @@ from rules import assert_hard_rules
 from signin import sign_in
 
 from tri_planner.app import create_app
-from tri_planner.plan import RAMP_MIN_STEP, RAMP_PER_WEEK, Phase, season
+from tri_planner.plan import RAMP_MIN_STEP, RAMP_PER_WEEK, season
 from tri_planner.planner import day_before, plan_week
 from tri_planner.service import recent_volume, with_starting_volume
+from tri_planner.sessions import Phase
 from tri_planner.settings import FinishedWeek, Settings, StartingVolume
 from tri_planner.store import Activity, Store
 

@@ -6,8 +6,9 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from .. import tune_ups
-from ..plan import Week, monday_of, season
+from ..plan import season
 from ..races import KM_PER_MILE, format_goal, parse_goal
+from ..sessions import Week, monday_of
 from ..settings import SPORTS, TUNE_UP_TYPES, FieldError, RacePriority, Settings, TuneUpRace, parse_clock
 from .words import tick
 

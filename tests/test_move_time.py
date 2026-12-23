@@ -14,10 +14,11 @@ from signin import sign_in
 from tri_planner import calendar_feed as cf
 from tri_planner import draft as drafts
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, Session, Sport, week_for
+from tri_planner.plan import week_for
 from tri_planner.planner import Draft, DraftMove
 from tri_planner.scheduler import GRID, FixedEvent, FixedKind, Pin, Placement, Schedule, minute_of
 from tri_planner.service import after_week_edit
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Facility, FacilityHours, Settings, Window, format_clock, parse_clock
 
 TODAY = date(2027, 1, 6)  # a Wednesday

@@ -14,10 +14,11 @@ from test_fresh_legs import persona
 
 from tri_planner.app import create_app
 from tri_planner.daylight import dark
-from tri_planner.plan import Intensity, Session, Sport, season
+from tri_planner.plan import season
 from tri_planner.planner import day_before, easy_version, plan_week
 from tri_planner.races import RUN_TEST
 from tri_planner.scheduler import Schedule, dark_cost, day_light, explain, minute_of, run_in_dark
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Facility, Location, Routine, Settings, Window
 from tri_planner.today import _why, place
 from tri_planner.web.settings_form import location_from_form

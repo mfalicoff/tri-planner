@@ -15,11 +15,11 @@ from . import breaks, health_import, nutrition, readiness, session_weather, work
 from . import today as today_page
 from .matching import Result, Status, activity_time, is_open_water, local_day
 from .patterns import MIN_SIDE, PLENTY, WINDOW_DAYS, Comparison, Factor, KeySession, Said, compare, reached
-from .plan import Session, Sport, monday_of
 from .planner import ChangeKind, Rule
 from .readiness import Level, Readiness, SignalName
 from .scheduler import Placement, Schedule
 from .service import actuals_for
+from .sessions import Session, Sport, monday_of
 from .settings import Settings, threshold_records
 from .store import Activity, HealthDay, Store
 

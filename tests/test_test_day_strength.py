@@ -11,10 +11,11 @@ from test_app import _settings_form
 
 from tri_planner import adaptation
 from tri_planner.app import create_app
-from tri_planner.plan import LEG_PARTS, Session, Sport, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import WeekEdits, plan_week, strength_versions
 from tri_planner.scheduler import ScheduleRequest, solve
 from tri_planner.service import ensure_solved
+from tri_planner.sessions import LEG_PARTS, Session, Sport
 from tri_planner.settings import Routine, Settings, Window, parse_clock
 
 THURSDAY = 3

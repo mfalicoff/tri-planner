@@ -15,17 +15,11 @@ from tri_planner import adaptation, plan, weather
 from tri_planner.adaptation import Signals, carried_tests, evaluate, postponed_later
 from tri_planner.app import create_app
 from tri_planner.matching import match_week
-from tri_planner.plan import (
-    MIN_TEST_DAYS,
-    Phase,
-    keep_finished_weeks,
-    own_starting_hours,
-    phase_lengths,
-    season,
-)
+from tri_planner.plan import MIN_TEST_DAYS, keep_finished_weeks, own_starting_hours, phase_lengths, season
 from tri_planner.planner import ChangeKind, WeekEdits, plan_week, week_sessions
 from tri_planner.readiness import Level
 from tri_planner.service import ensure_solved, next_season, season_with
+from tri_planner.sessions import Phase
 from tri_planner.settings import FinishedWeek, PostRace, Settings
 from tri_planner.store import Store
 from tri_planner.web.starting_view import starting_hint, starting_note

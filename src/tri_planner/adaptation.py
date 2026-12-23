@@ -35,10 +35,10 @@ from datetime import date, time, timedelta
 from .load import FITNESS_DAYS, load_series, past_load
 from .matching import Status, WeekActuals
 from .nutrition import LowIntake, under_fuelled
-from .plan import Sport, Week
 from .planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week
 from .readiness import Level, stored
 from .scheduler import MUSCLE_WORDS, Placement, Schedule, leg_test, swim_test
+from .sessions import Sport, Week
 from .settings import AdaptationThresholds, Settings, format_clock
 from .store import Store
 

@@ -1,0 +1,233 @@
+"""What a plan is made of: phases, sports, a planned session, a week, and the muscles a strength session works.
+
+`races.py` builds each phase's sessions from these and `plan.py` the season; nothing here knows a race or the athlete's
+settings. Pure.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from enum import StrEnum
+
+
+class Phase(StrEnum):
+    PREP = "Prep"
+    BASE = "Base"
+    BUILD = "Build"
+    PEAK = "Peak"
+    TAPER = "Taper"
+
+
+class Sport(StrEnum):
+    SWIM = "swim"
+    BIKE = "bike"
+    RUN = "run"
+    BRICK = "brick"
+    STRENGTH = "strength"
+
+
+class Intensity(StrEnum):
+    EASY = "easy"
+    MODERATE = "moderate"
+    HARD = "hard"
+
+
+# The name of a swim's open-water version (`open_water.version`).
+OPEN_WATER_SWIM = "Open-water swim"
+
+
+@dataclass(frozen=True)
+class Session:
+    id: str
+    sport: Sport
+    name: str
+    minutes: int
+    intensity: Intensity = Intensity.EASY
+    key: bool = False
+    long: bool = False
+    legs: bool = False  # strength that loads the legs
+    priority: int = 20  # cost of dropping it
+    # Which version of its workout this week (`workouts.LIBRARY` variants), chosen by `planner.variant_of`.
+    variant: int = 0
+    # Easy aerobic work (endurance and recovery runs and rides, strides at most) that can go on a commute. Never
+    # intervals, tempo, long sessions or bricks: traffic, stops and a backpack make paces and power unreliable.
+    commute: bool = False
+    # A threshold test (a test week's swim CSS, 20-minute bike or 30-minute run test): it goes on fresh legs.
+    test: bool = False
+    # Peak's race rehearsal brick: done on fresh legs, so the day before holds no hard session and no long one
+    # (`scheduler.solve`).
+    rehearsal: bool = False
+    # Race week's openers and shakeout: for the day before the race (`scheduler.RACE_WEEK_COST`).
+    eve: bool = False
+    # A version for a day away from home (`planner.away_swap`): what it was instead, "gym, 60 min". A strength swap
+    # is body weight and needs no gym.
+    swapped_from: str = ""
+    # Why the plan changed this session's length before scheduling: another session of its sport, too short to be
+    # worth doing, went into it (`races.fit_sport`). A line under Trade-offs.
+    trade_off: str = ""
+    # The length a key session's hard work is sized for, when easy minutes from a dropped session were folded into it
+    # (`races.fit_sport`): the workout holds that session's work and the extra minutes go to its warm-up and
+    # cool-down (`workouts.workout`). 0: sized for its minutes.
+    work: int = 0
+    # A test-day version of a strength session (`planner.strength_versions`): the muscles it trained instead ("full
+    # body"). A row under "Changes the app made", with Undo.
+    switched_from: str = ""
+    # The saved place the athlete picked for it this week (`settings.SavedPlace.id`); empty: the usual one.
+    place: str = ""
+    # A swim's open-water version (`open_water.version`): when the water can be swum in this week, as (day, start, end)
+    # in minutes after midnight: its hours, in season, in daylight, without the forecast hours over a limit.
+    water: tuple[tuple[int, int, int], ...] = field(default=(), compare=False)
+
+    @property
+    def open_water(self) -> bool:
+        """The open-water version of a swim (it is swum outdoors, in `Facility.OPEN_WATER`)."""
+        return self.name == OPEN_WATER_SWIM
+
+    @property
+    def part(self) -> str:
+        """What a strength session trains ("full body", "upper body and core"); empty for other sports."""
+        return self.name.removeprefix(STRENGTH_PREFIX).strip().lower() if self.sport is Sport.STRENGTH else ""
+
+    @property
+    def upper(self) -> bool:
+        """Strength that loads the arms, shoulders and back: what a swim test needs fresh."""
+        return self.part in UPPER_PARTS
+
+    @property
+    def muscles(self) -> frozenset[str]:
+        """The muscle groups a strength session works (`strength_muscles`); empty for other sports."""
+        return strength_muscles(self.part) if self.sport is Sport.STRENGTH else frozenset()
+
+    @property
+    def endurance(self) -> bool:
+        return self.sport is not Sport.STRENGTH
+
+    @property
+    def hard(self) -> bool:
+        return self.intensity is Intensity.HARD
+
+    @property
+    def fresh(self) -> bool:
+        """A session that needs fresh legs: a threshold test, or a key hard session (intervals)."""
+        return self.endurance and (self.test or (self.key and self.hard and not self.long))
+
+
+@dataclass(frozen=True)
+class Week:
+    index: int  # 0-based
+    start: date  # Monday
+    phase: Phase
+    hours: float
+    recovery: bool
+    race_week: bool
+    # A test week: its threshold sessions become the swim CSS, 20-minute bike and 30-minute run tests.
+    test: bool = False
+    # The most running this week, in hours, while running ramps up more slowly than the week (`season`). None: the
+    # run gets its share.
+    run_hours: float | None = None
+    # A week below the week before it that isn't a recovery, taper or race week: the week before's hours, and why
+    # this one is lower, for the Week page.
+    lower_from: float | None = None
+    lower_why: str | None = None
+    # A taper week's longest ride and run, in minutes: the longest of the weeks before the taper, cut like the week's
+    # hours (`season`). None: no cap.
+    longest_ride: int | None = None
+    longest_run: int | None = None
+    # The week's days in the plan: 7, or fewer in a first week that starts after its Monday (the plan's start date).
+    # Its hours are sized to them, and nothing goes on the days before (`planner.plan_week`).
+    days: int = 7
+    # One of the easy recovery weeks after the race the season before ended with (`Settings.post_race`).
+    after_race: bool = False
+    # Days off ill or injured, or the return after them, fall in this week (`breaks.py`): ``hours`` are what they
+    # leave, and ``sized`` the week's hours without them, which its sessions are made from and then eased
+    # (`planner.on_break`).
+    paused: bool = False
+    sized: float | None = None
+    # A B race on the way makes some of this week's days lighter (`tune_ups.py`): the share of ``sized`` its training
+    # keeps. ``hours`` are that training and the race.
+    lighter: float | None = None
+
+    @property
+    def number(self) -> int:
+        return self.index + 1
+
+    @property
+    def first_day(self) -> int:
+        """The week's first day in the plan, 0 for Monday."""
+        return 7 - self.days
+
+    @property
+    def first_date(self) -> date:
+        return self.start + timedelta(days=self.first_day)
+
+
+def monday_of(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def _m(x: float) -> int:
+    """Round minutes to the nearest 5."""
+    return max(15, int(round(x / 5) * 5))
+
+
+@dataclass
+class _Builder:
+    sessions: list[Session] = field(default_factory=list)
+
+    def add(self, sport: Sport, name: str, minutes: float, **kw) -> None:
+        n = sum(1 for s in self.sessions if s.sport is sport)
+        self.sessions.append(Session(id=f"{sport.value}-{n + 1}", sport=sport, name=name, minutes=_m(minutes), **kw))
+
+    def fill(self, sport: Sport, name: str, minutes: float, longest: int) -> None:
+        """Spread the remaining easy minutes over as few sessions as fit in `longest` minutes."""
+        if minutes < 20:
+            return
+        count = math.ceil(minutes / longest)
+        for _ in range(count):
+            self.add(sport, name, minutes / count, priority=15, commute=sport in (Sport.RUN, Sport.BIKE))
+
+
+# Sessions that train legs: a long session or a test later that day or the next has tired legs (`Penalties.tired_legs`).
+LEG_PARTS = {"full body", "lower", "legs"}
+# Sessions that train the arms, shoulders and back (a swim test's muscles). Body weight (a day away) is full body.
+UPPER_PARTS = {
+    "full body",
+    "upper",
+    "push",
+    "pull",
+    "body weight",
+    "upper body and core",
+    "body weight, upper body and core",
+}
+# A strength session's versions for a threshold test (`planner.strength_versions`): no squats, deadlifts, lunges or
+# jumps by a bike or run test, no pulling, pressing or shoulder work by a swim test (docs/training-science.md).
+UPPER_AND_CORE = "upper body and core"
+LOWER_AND_CORE = "lower body and core"
+STRENGTH_PREFIX = "Strength: "
+
+
+# The muscle groups strength works, for the rule that strength on two days running works different muscles
+# (`scheduler`, docs/training-science.md): pressing (chest, shoulders, triceps), pulling (back, biceps) and the legs.
+# Core goes with every session and doesn't count. A part not named here works everything.
+PUSH, PULL, LEGS = "push", "pull", "legs"
+ALL_MUSCLES = frozenset({PUSH, PULL, LEGS})
+PART_MUSCLES = {
+    "full body": ALL_MUSCLES,
+    "body weight": ALL_MUSCLES,
+    "upper": frozenset({PUSH, PULL}),
+    "upper body and core": frozenset({PUSH, PULL}),
+    "body weight, upper body and core": frozenset({PUSH, PULL}),
+    "push": frozenset({PUSH}),
+    "pull": frozenset({PULL}),
+    "lower": frozenset({LEGS}),
+    "legs": frozenset({LEGS}),
+    "lower body and core": frozenset({LEGS}),
+    "body weight, lower body and core": frozenset({LEGS}),
+}
+
+
+def strength_muscles(part: str) -> frozenset[str]:
+    """The muscle groups a strength session ("full body", "upper body and core", "push") works."""
+    return PART_MUSCLES.get(part, ALL_MUSCLES)

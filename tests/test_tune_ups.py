@@ -16,10 +16,11 @@ from tri_planner.adaptation import carried_tests
 from tri_planner.app import create_app
 from tri_planner.load import race_tss
 from tri_planner.matching import Status, match_week
-from tri_planner.plan import Intensity, Phase, Sport, monday_of, season
+from tri_planner.plan import season
 from tri_planner.planner import WeekEdits, day_before, plan_week, stand_ins, week_sessions
 from tri_planner.scheduler import FixedKind
 from tri_planner.service import actuals_for, next_season, solve_week, weeks_to_replan
+from tri_planner.sessions import Intensity, Phase, Sport, monday_of
 from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity, Settings, TrainingBreak, TuneUpRace
 from tri_planner.store import Activity, Store
 

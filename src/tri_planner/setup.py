@@ -24,16 +24,7 @@ from pydantic import ValidationError
 from . import form_refill
 from .auth import MIN_PASSWORD_LENGTH, Auth
 from .geocoding import Geocoder, GeocodingError
-from .plan import (
-    MAX_WEEKS,
-    MIN_WEEKS,
-    check_length,
-    keep_finished_weeks,
-    monday_of,
-    next_monday,
-    season,
-    sessions_for,
-)
+from .plan import MAX_WEEKS, MIN_WEEKS, check_length, keep_finished_weeks, next_monday, season, sessions_for
 from .races import (
     CUSTOM,
     SPLIT_LABELS,
@@ -63,6 +54,7 @@ from .routine import (
     travel_from_form,
 )
 from .service import after_settings_change, with_starting_volume
+from .sessions import monday_of
 from .settings import (
     ActivityIntensity,
     ActivityTime,

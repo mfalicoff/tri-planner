@@ -23,10 +23,10 @@ from .load import LoadDay
 from .load_chart import signed
 from .matching import Status, WeekActuals, counts_as_training
 from .nutrition import LowIntake
-from .plan import Phase, Session, Sport, Week
 from .planner import ChangeKind, Rule, WeekEdits
 from .readiness import Level
 from .scheduler import FixedKind, Placement, Schedule
+from .sessions import Phase, Session, Sport, Week
 from .settings import DAY_FULL, DAY_NAMES, AdaptationThresholds, format_clock
 
 # Nights short or poor, and days yellow or red, from which they stood out; one red day does alone.

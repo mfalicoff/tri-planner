@@ -16,11 +16,12 @@ from . import aerobic, intensity, load, races, session_weather, workouts
 from .intensity import SPORTS, EasySession, Split, TooHard, together
 from .macrofactor import without_duplicates
 from .matching import is_open_water, local_day
-from .plan import Intensity, Phase, Session, Week, is_past, monday_of
+from .plan import is_past
 from .planner import stand_ins
 from .races import RaceEffort
 from .scheduler import Schedule
 from .service import actuals_for, done_by_sport_by_week
+from .sessions import Intensity, Phase, Session, Week, monday_of
 from .settings import RacePriority, Settings
 from .store import Activity, Store
 from .tune_ups import planned

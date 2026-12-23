@@ -14,8 +14,9 @@ from signin import sign_in
 from tri_planner import nutrition, race_forecast, race_plan
 from tri_planner.app import create_app
 from tri_planner.personal_data import delete_synced, reset
-from tri_planner.plan import Sport, season
+from tri_planner.plan import season
 from tri_planner.races import HALF, REGISTRY, Leg, RaceType, estimate, format_goal, race_type, triathlon_sessions
+from tri_planner.sessions import Sport
 from tri_planner.settings import DistanceUnit, Location, RaceCourse, Settings, SweatTest, TemperatureUnit
 from tri_planner.store import Store
 from tri_planner.web.race_view import leg_targets, page

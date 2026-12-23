@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from rules import assert_hard_rules
 
 from tri_planner.matching import Status, match_week
-from tri_planner.plan import Intensity, Session, Sport, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import Keep, WeekEdits, day_before, plan_week, week_windows
 from tri_planner.scheduler import (
     COMMUTE,
@@ -24,6 +24,7 @@ from tri_planner.scheduler import (
     minute_of,
     solve,
 )
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Commute, CommuteLegs, Direction, Routine, Settings, Window, format_clock, parse_clock
 from tri_planner.store import Activity, Store
 

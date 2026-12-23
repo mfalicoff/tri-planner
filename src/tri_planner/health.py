@@ -25,9 +25,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from . import aerobic_page, garmin, health_chart, load, patterns_page, readiness
-from .plan import Intensity
 from .planner import Rule
 from .readiness import Level, Readiness, SignalName
+from .sessions import Intensity
 from .settings import ActivityIntensity, ReadinessThresholds, Settings
 from .store import HealthDay, Store
 

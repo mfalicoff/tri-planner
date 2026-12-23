@@ -10,11 +10,6 @@ from .. import (
     week_phone,
 )
 from .. import today as today_page
-from ..plan import (
-    Intensity,
-    Sport,
-    Week,
-)
 from ..planner import (
     WeekEdits,
     occurrences_for,
@@ -27,6 +22,7 @@ from ..scheduler import (
     minute_of,
     race_eve_events,
 )
+from ..sessions import Intensity, Sport, Week
 from ..settings import (
     DAY_FULL,
     Settings,

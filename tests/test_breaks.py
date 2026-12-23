@@ -8,10 +8,11 @@ from rules import assert_hard_rules, assert_phase_rules
 from tri_planner import breaks, service
 from tri_planner.adaptation import Signals, evaluate
 from tri_planner.matching import Status
-from tri_planner.plan import Intensity, Phase, Sport, season, week_for
+from tri_planner.plan import season, week_for
 from tri_planner.planner import Draft, Keep
 from tri_planner.races import detrained, goal_check, race_type
 from tri_planner.scheduler import FixedKind
+from tri_planner.sessions import Intensity, Phase, Sport
 from tri_planner.settings import BreakKind, Settings, TrainingBreak
 from tri_planner.store import Activity, Store
 from tri_planner.workouts import brick_run

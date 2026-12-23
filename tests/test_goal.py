@@ -11,7 +11,7 @@ from fitfile import fit_file
 from signin import sign_in
 
 from tri_planner.app import create_app
-from tri_planner.plan import Sport, season
+from tri_planner.plan import season
 from tri_planner.races import (
     FULL,
     HALF,
@@ -32,6 +32,7 @@ from tri_planner.races import (
     race_pace_effort,
 )
 from tri_planner.service import ensure_solved
+from tri_planner.sessions import Sport
 from tri_planner.settings import Settings, ThresholdRecord
 from tri_planner.store import Activity, Store
 from tri_planner.threshold_tests import (

@@ -29,8 +29,8 @@ from fastapi import FastAPI, Form, Query
 from fastapi.responses import RedirectResponse
 
 from .jobs import JobRunner
-from .plan import Sport
 from .secret_box import SecretBox, SecretError
+from .sessions import Sport
 from .settings import Settings
 from .store import Store
 from .watch_workouts import Goal, Kind, Repeat, StepKind, WatchStep, WatchWorkout, target_words

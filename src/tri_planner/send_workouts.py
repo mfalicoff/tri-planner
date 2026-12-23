@@ -36,10 +36,11 @@ from fastapi.responses import RedirectResponse, Response
 from . import commute_view, nutrition, weather
 from .fit_workout import file_name, fit_file
 from .jobs import AlreadyRunning, Job, JobRunner
-from .plan import Sport, Week, monday_of, week_for
+from .plan import week_for
 from .races import race_pace
 from .scheduler import Placement, Schedule
 from .secret_box import SecretBox, SecretError, last4
+from .sessions import Sport, Week, monday_of
 from .settings import Settings
 from .store import Store
 from .watch_workouts import WatchWorkout, for_session, intervals_text, is_sent

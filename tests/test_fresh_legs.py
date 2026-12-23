@@ -5,7 +5,7 @@ from datetime import date, datetime, time
 
 from rules import assert_hard_rules
 
-from tri_planner.plan import Sport, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import Away, AwayThing, WeekEdits, day_before, plan_week, week_windows
 from tri_planner.scheduler import (
     DAY_NAMES,
@@ -18,6 +18,7 @@ from tri_planner.scheduler import (
     tires_legs,
     why_not,
 )
+from tri_planner.sessions import Sport
 from tri_planner.settings import (
     ActivityIntensity,
     ActivityTime,

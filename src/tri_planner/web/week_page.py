@@ -24,13 +24,7 @@ from .. import (
 from .. import draft as drafts
 from .. import today as today_page
 from ..decisions import skip_words
-from ..plan import (
-    Sport,
-    Week,
-    is_past,
-    monday_of,
-    season,
-)
+from ..plan import is_past, season
 from ..planner import (
     ChangeKind,
     adjusted_week,
@@ -51,6 +45,7 @@ from ..service import (
     season_with,
     week_schedule,
 )
+from ..sessions import Sport, Week, monday_of
 from ..settings import (
     DAY_NAMES,
     Settings,

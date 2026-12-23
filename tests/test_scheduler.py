@@ -3,7 +3,7 @@ from datetime import date, time
 
 from rules import assert_hard_rules
 
-from tri_planner.plan import Sport, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.planner import (
     BlockedTime,
     Occurrence,
@@ -15,6 +15,7 @@ from tri_planner.planner import (
     week_windows,
 )
 from tri_planner.scheduler import DayBefore, FixedKind, Pin, ScheduleRequest, _options, minute_of, solve
+from tri_planner.sessions import Sport
 from tri_planner.settings import FacilityHours, Routine, Window, parse_clock, parse_ranges
 
 

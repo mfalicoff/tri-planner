@@ -30,11 +30,12 @@ from .calendars import (
 )
 from .jobs import Job
 from .notifications import watching
-from .plan import Week, is_past, season, week_for
+from .plan import is_past, season, week_for
 from .planner import WeekEdits, day_before, fixed_events, open_from, week_windows
 from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, minute_of
 from .secret_box import SecretBox, SecretError, last4
 from .service import REPLAN_NOW_WEEKS, _solving, solve_week
+from .sessions import Week
 from .settings import DAY_NAMES, Settings, format_clock
 from .store import SavedSecret, Store
 

@@ -16,20 +16,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import breaks, calendars, decisions, open_water, tune_ups
-from .plan import (
-    LOWER_AND_CORE,
-    OPEN_WATER_SWIM,
-    STRENGTH_PREFIX,
-    UPPER_AND_CORE,
-    Intensity,
-    Phase,
-    Session,
-    Sport,
-    Week,
-    race_type,
-    season,
-    sessions_for,
-)
+from .plan import race_type, season, sessions_for
 from .races import (
     BODY_WEIGHT,
     SHORTEST_EASY,
@@ -63,6 +50,17 @@ from .scheduler import (
     solve,
     span_penalty,
     version_of,
+)
+from .sessions import (
+    LOWER_AND_CORE,
+    OPEN_WATER_SWIM,
+    STRENGTH_PREFIX,
+    UPPER_AND_CORE,
+    Intensity,
+    Phase,
+    Session,
+    Sport,
+    Week,
 )
 from .settings import (
     BREAK_SPORTS,

@@ -11,10 +11,11 @@ from signin import sign_in
 from tri_planner import nutrition, weather
 from tri_planner.app import create_app
 from tri_planner.matching import Result
-from tri_planner.plan import Sport, season, sessions_for, week_for
+from tri_planner.plan import season, sessions_for, week_for
 from tri_planner.planner import Keep, plan_week
 from tri_planner.scheduler import Placement, Schedule, brick_run_outdoors
 from tri_planner.service import _said, forced_by_weather, recover_days, solve_week, undo
+from tri_planner.sessions import Sport
 from tri_planner.settings import Facility, FacilityHours, Location, Settings, TimeRange
 from tri_planner.store import Store
 from tri_planner.today import card

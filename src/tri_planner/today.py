@@ -38,7 +38,7 @@ from .feel import NO_FEEL, NOTE_LENGTH, feels, session_feel
 from .intervals import Interval, Reason, SetResult, Verdict
 from .load import placement_tss
 from .matching import LOG_SOURCE, STEP_DONE, Result, Status, is_multisport, is_open_water, step_completion
-from .plan import Intensity, Sport, Week, is_past, monday_of, season, week_for
+from .plan import is_past, season, week_for
 from .planner import ChangeKind, Rule, first_minute, fixed_week, week_windows
 from .pool import DEFAULT_POOL, Pool
 from .races import race_pace
@@ -59,6 +59,7 @@ from .scheduler import (
     times_of,
 )
 from .service import actuals_for, athlete_zone, season_with, week_activities, week_schedule
+from .sessions import Intensity, Sport, Week, monday_of
 from .settings import DAY_FULL as DAY_NAMES_FULL
 from .settings import (
     DAY_NAMES,

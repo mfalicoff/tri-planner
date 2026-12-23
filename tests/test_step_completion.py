@@ -10,8 +10,9 @@ from tri_planner import readiness
 from tri_planner.app import create_app
 from tri_planner.load import read_fit
 from tri_planner.matching import step_completion
-from tri_planner.plan import Intensity, Sport, monday_of, week_for
+from tri_planner.plan import week_for
 from tri_planner.service import week_schedule
+from tri_planner.sessions import Intensity, Sport, monday_of
 from tri_planner.store import Activity, HealthDay
 from tri_planner.workouts import RECOVERY_PURPOSE, RED_DAY_STRENGTH, for_session, purpose, workout
 

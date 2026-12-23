@@ -7,9 +7,10 @@ from fastapi.testclient import TestClient
 from signin import sign_in
 
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, Phase, Sport, season, week_for
+from tri_planner.plan import season, week_for
 from tri_planner.planner import WeekEdits, fixed_week, plan_week, week_sessions
 from tri_planner.service import week_schedule
+from tri_planner.sessions import Intensity, Phase, Sport
 from tri_planner.settings import Settings
 from tri_planner.workouts import (
     LIBRARY,

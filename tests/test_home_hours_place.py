@@ -5,8 +5,9 @@ every other line (synthetic data only)."""
 from datetime import date, time
 
 from tri_planner import today as today_page
-from tri_planner.plan import Intensity, Phase, Session, Sport, Week, sessions_for
+from tri_planner.plan import sessions_for
 from tri_planner.scheduler import Placement, Schedule, explain, indoor_place
+from tri_planner.sessions import Intensity, Phase, Session, Sport, Week
 from tri_planner.settings import Facility, FacilityHours, RunLimit, Settings
 
 MONDAY = date(2027, 1, 4)

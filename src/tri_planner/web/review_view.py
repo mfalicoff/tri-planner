@@ -10,10 +10,11 @@ from .. import today as today_page
 from ..adaptation import Row
 from ..intervals import SetResult, Verdict
 from ..matching import WeekActuals
-from ..plan import Week, is_past
+from ..plan import is_past
 from ..planner import WeekEdits, _base_sessions, week_sessions
 from ..scheduler import Schedule
 from ..service import done_by_sport_by_week, done_known_from, planned_by_sport, season_with
+from ..sessions import Week
 from ..settings import BREAK_SPORTS, BreakKind, Settings
 from ..store import Store
 from ..week_review import DaysOff, Facts, OnTarget, Review, build

@@ -20,9 +20,9 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from functools import lru_cache
 
-from .plan import OPEN_WATER_SWIM, Intensity, Session, Sport
 from .pool import DEFAULT_POOL, Pool
 from .races import RaceEffort
+from .sessions import OPEN_WATER_SWIM, Intensity, Session, Sport
 from .settings import Settings
 from .zones import (
     HEART_RATE_BOUNDS,

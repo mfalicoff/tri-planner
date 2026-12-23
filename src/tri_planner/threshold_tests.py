@@ -28,10 +28,10 @@ from datetime import date, timedelta
 import fitdecode
 
 from .matching import is_open_water
-from .plan import Sport, Week
 from .pool import Pool
 from .races import is_test_name
 from .service import actuals_for
+from .sessions import Sport, Week
 from .settings import Settings
 from .store import Activity, Store
 from .tune_ups import planned

@@ -5,8 +5,9 @@ from datetime import date
 
 import pytest
 
-from tri_planner.plan import Intensity, Session, Sport, season, sessions_for
+from tri_planner.plan import season, sessions_for
 from tri_planner.races import OVER_LEEWAY, REGISTRY, shortest, to_target
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Settings
 
 

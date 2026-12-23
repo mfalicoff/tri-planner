@@ -13,11 +13,11 @@ from signin import sign_in
 
 from tri_planner import decisions
 from tri_planner.app import create_app
-from tri_planner.plan import Intensity, Session, Sport
 from tri_planner.planner import AppliedDraft, Choice, DraftMove, Keep, WeekEdits
 from tri_planner.planner_details import Explainer
 from tri_planner.scheduler import FixedEvent, FixedKind, Pin, ScheduleRequest, solve
 from tri_planner.service import replan_cleaned
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity, Settings, Window, parse_clock
 from tri_planner.store import KEEPS_CLEANED_ONCE, Store
 

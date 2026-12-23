@@ -7,8 +7,9 @@ from collections.abc import Sequence
 from datetime import date
 
 from .pace_check import FIELDS, Evidence, Explained, Suggestion, quiet_until, with_value
-from .plan import Sport, Week, season
+from .plan import season
 from .races import GoalCheck, estimate, format_goal, goal_check, race_type
+from .sessions import Sport, Week
 from .settings import Settings
 from .zones import format_pace, run_pace_shown, run_pace_unit, swim_pace_text
 

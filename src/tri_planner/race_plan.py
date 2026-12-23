@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field, ValidationError
 
 from .nutrition import LOADING_DAYS
-from .plan import Sport, monday_of
 from .races import Leg, RaceType
+from .sessions import Sport, monday_of
 
 if TYPE_CHECKING:
     from .store import Store

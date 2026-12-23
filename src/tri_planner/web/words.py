@@ -7,10 +7,8 @@ from datetime import date
 from .. import (
     form_refill,
 )
-from ..plan import (
-    Week,
-    phase_lengths,
-)
+from ..plan import phase_lengths
+from ..sessions import Week
 from ..settings import (
     DAY_FULL,
 )

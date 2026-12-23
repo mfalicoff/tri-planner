@@ -7,11 +7,12 @@ import pytest
 from rules import assert_hard_rules
 from test_away import design_settings
 
-from tri_planner.plan import Intensity, Session, Sport, season
+from tri_planner.plan import season
 from tri_planner.planner import Away, AwayThing, Keep, WeekEdits, plan_week
 from tri_planner.planner_details import Explainer
 from tri_planner.scheduler import FixedEvent, FixedKind, Pin, ScheduleRequest, drop_cost, solve
 from tri_planner.service import choose, solve_week
+from tri_planner.sessions import Intensity, Session, Sport
 from tri_planner.settings import Routine, Settings, Window
 from tri_planner.store import Store
 

@@ -10,11 +10,12 @@ from signin import sign_in
 from test_app import _settings_form
 
 from tri_planner.app import create_app
-from tri_planner.plan import RAMP_MIN_STEP, RAMP_PER_WEEK, RUN_RAMP_MIN_STEP, RUN_RAMP_PER_WEEK, Phase, Sport, season
+from tri_planner.plan import RAMP_MIN_STEP, RAMP_PER_WEEK, RUN_RAMP_MIN_STEP, RUN_RAMP_PER_WEEK, season
 from tri_planner.planner import day_before, plan_week
 from tri_planner.races import REGISTRY, triathlon_sessions
 from tri_planner.races import race_type as race_of
 from tri_planner.service import recent_volume, with_starting_volume
+from tri_planner.sessions import Phase, Sport
 from tri_planner.settings import ActivityIntensity, ActivityTime, OtherActivity, Settings, StartingVolume
 from tri_planner.store import Activity, Store
 from tri_planner.web.starting_view import starting_hint, starting_note

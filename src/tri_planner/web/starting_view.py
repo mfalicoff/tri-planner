@@ -7,9 +7,7 @@ from datetime import date
 from ..plan import (
     RAMP_PER_WEEK,
     RUN_RAMP_PER_WEEK,
-    Phase,
     measured_running,
-    monday_of,
     own_starting_hours,
     season,
     started_weeks,
@@ -18,6 +16,7 @@ from ..plan import (
 from ..service import (
     unmeasured_reason,
 )
+from ..sessions import Phase, monday_of
 from ..settings import (
     Settings,
 )

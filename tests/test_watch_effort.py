@@ -16,8 +16,8 @@ from test_links import MONDAY, activity, key, placed, session, week
 from tri_planner import feel, links, load
 from tri_planner.app import create_app
 from tri_planner.matching import Result, Status
-from tri_planner.plan import Sport
 from tri_planner.service import ensure_solved
+from tri_planner.sessions import Sport
 from tri_planner.settings import Settings
 from tri_planner.store import Activity, Feel, Store
 from tri_planner.sync_status import job_rows

@@ -25,7 +25,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 
 from . import breaks, tune_ups
-from .plan import Session, Sport, Week, week_for
+from .plan import week_for
 from .planner import (
     AppliedDraft,
     ChangeKind,
@@ -73,6 +73,7 @@ from .scheduler import (
     ways,
 )
 from .service import actuals_for, places_of, plan, solve_week
+from .sessions import Session, Sport, Week
 from .settings import (
     DAY_FULL,
     DAY_NAMES,

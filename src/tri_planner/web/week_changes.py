@@ -5,9 +5,6 @@ from __future__ import annotations
 from datetime import date
 
 from .. import breaks
-from ..plan import (
-    Sport,
-)
 from ..planner import (
     Away,
     WeekEdits,
@@ -21,6 +18,7 @@ from ..scheduler import (
     AWAY_NEEDS,
     Placement,
 )
+from ..sessions import Sport
 from ..settings import (
     DAY_NAMES,
     Settings,
