@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.0](https://github.com/mfalicoff/tri-planner/compare/v0.5.0...v0.6.0) (2026-12-23)
+
+
+### Features
+
+* **health:** show patterns in key sessions after short nights, low HRV, low readiness and low carbohydrate ([#231](https://github.com/mfalicoff/tri-planner/issues/231)) ([45603df](https://github.com/mfalicoff/tri-planner/commit/45603dffb33be9a8a1ccccd286dfe78e8f9d1f1c))
+* **nutrition:** show one day first, then its week day by day, trends last ([#237](https://github.com/mfalicoff/tri-planner/issues/237)) ([5e23c70](https://github.com/mfalicoff/tri-planner/commit/5e23c70db273c9d73f40175e9adba65a3c04c9b7))
+* **plan:** plan for B and C races on the way to the main one ([#235](https://github.com/mfalicoff/tri-planner/issues/235)) ([8cda7ce](https://github.com/mfalicoff/tri-planner/commit/8cda7ce6ecc6b0a51a2b2b57f715f4bd936b9151))
+* **plan:** plan open-water swims in Build and Peak ([#223](https://github.com/mfalicoff/tri-planner/issues/223)) ([2c820d0](https://github.com/mfalicoff/tri-planner/commit/2c820d0a1ad60979035fa2746374ea8948c97bf6))
+
+
+### Bug Fixes
+
+* **garmin:** read resting heart rate where Garmin's Personal API has it ([#238](https://github.com/mfalicoff/tri-planner/issues/238)) ([aedcebe](https://github.com/mfalicoff/tri-planner/commit/aedcebebbcd39767c7530644bbd0acaba9432c31))
+* **plan:** keep what is done when a club session changes midweek ([#236](https://github.com/mfalicoff/tri-planner/issues/236)) ([2b16cef](https://github.com/mfalicoff/tri-planner/commit/2b16cef3af9ae3b77790e936ce7bad37de589246))
+* **scheduler:** leave sessions as they were when a week is planned again and nothing changed ([#233](https://github.com/mfalicoff/tri-planner/issues/233)) ([467750d](https://github.com/mfalicoff/tri-planner/commit/467750d68dd4bce62e3c01cb421f8aa5b93bdfc8))
+* **week:** calendar changes and replaced key sessions in the weekly review ([#228](https://github.com/mfalicoff/tri-planner/issues/228)) ([449e609](https://github.com/mfalicoff/tri-planner/commit/449e609c1ba8ab3fe5aacb3c0bffb6cc29992875))
+
 ## [0.5.0](https://github.com/mfalicoff/tri-planner/compare/v0.4.0...v0.5.0) (2026-12-23)
 
 
