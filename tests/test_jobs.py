@@ -228,6 +228,7 @@ def test_the_default_app_syncs_garmin_and_the_forecast_replans_in_the_evening_an
         ("watch-efforts", 3600, None),
         ("workout-laps", 3600, None),
         ("aerobic-readings", 3600, None),
+        ("notifications", 300, None),
     ]
 
 

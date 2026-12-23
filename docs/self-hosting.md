@@ -14,6 +14,7 @@ planner.
 - [Reaching it from your phone](#reaching-it-from-your-phone)
 - [Garmin](#garmin)
 - [Workouts on the watch: intervals.icu or FIT files](#workouts-on-the-watch-intervalsicu-or-fit-files)
+- [Notifications on your phone](#notifications-on-your-phone)
 - [Apple Health, through Health Auto Export](#apple-health-through-health-auto-export)
 - [MacroFactor and other strength logs](#macrofactor-and-other-strength-logs)
 - [Weather, and what leaves the server](#weather-and-what-leaves-the-server)
@@ -404,6 +405,62 @@ read web pages at those addresses, so keep it to the calendar's own.
 A file over 10 MB or with too many events is refused, and so is one that takes over 25 seconds to arrive. If a calendar
 can't be read, its last events are kept, and Settings → Connections says why.
 
+## Notifications on your phone
+
+The app plans again every evening and after each sync. With notifications on, a message on your phone says so when it
+matters: a session of the next 7 days the app moved, made easy or dropped, and why; low readiness on a day with a hard
+session, with what the plan did about it; and a sync that keeps failing (for 6 hours, then once more when it works
+again) or a Garmin key about to expire. They are off until you turn them on, and each kind has its own switch. What you
+change yourself is never told.
+
+Messages go through [ntfy](https://ntfy.sh), a free app for iPhone and Android with a public server, or
+[your own](https://docs.ntfy.sh/install/). It needs the server secret (`TRI_PLANNER_SECRET_KEY`), as the topic and the
+token are stored encrypted with it.
+
+1. Install the ntfy app on your phone.
+2. Open **Settings → Connections → Notifications**. A long random **topic** is filled in: subscribe to it in the ntfy
+   app (**+**, then the topic, and your server's address if it isn't ntfy.sh) before you save. Afterwards only its last
+   4 characters show.
+3. Pick what to be told about and the quiet hours, give your server's address and an **access token** if it asks for
+   one, and press **Turn on notifications**.
+4. Press **Send a test**.
+
+**Who can read them.** The messages aren't encrypted for you alone: the server they pass through can read them. On
+ntfy.sh anyone who knows the topic can too, so the topic works like a password: keep the random one, and share it with
+nobody. ntfy.sh keeps a message for 12 hours, and hands it to Google's or Apple's push service to reach your phone
+([its privacy policy](https://docs.ntfy.sh/privacy/)). For messages only you can read, run your own ntfy server with
+access control, and give the app a token that can only write to the topic. On an iPhone your own server needs
+[`upstream-base-url`](https://docs.ntfy.sh/config/#ios-instant-notifications) for messages to arrive at once; ntfy.sh
+then gets a message's ID and a hash of the topic's address, not its text.
+
+**What is in one.** The session's name, its day and time before and after, and why ("Heavy snow forecast 8:00–9:00",
+"Your calendar changed", "Readiness is red"). For example:
+
+> **Low readiness today**
+> Readiness is red. Bike intervals became an easy ride, today 17:30.
+> Undo is on the Week page, under Changes the app made.
+
+Never your heart rate, HRV, sleep, weight, what you eat, places or the names of events in your calendar.
+
+**The link in a message.** Set `TRI_PLANNER_PUBLIC_URL` to this site's address, as your phone opens it
+(`https://tri.example.com`, or `http://192.168.1.10:8000` on your home network), and tapping a message opens the
+page with the change, and its Undo when it has one. The address is then in each message. Without it, messages have no link.
+
+**Quiet hours** (22:00 to 7:00 unless you change them) are on your clock, a trip's while you are away. What comes up in
+them arrives afterwards in one message, and only what still matters: a session put back, done or over is left out.
+
+**Which addresses.** Unlike a calendar's link, the server may be on a private network, since one at home is the private
+way to do this. So whoever is signed in can make the app send a message to an address on your network; the page never
+shows what came back, only whether it worked. Plain `http://` is only for private addresses: over the internet it has
+to be `https://`, with a certificate the app trusts. Redirects aren't followed, and an address that is
+link-local (where cloud servers keep their credentials) is refused.
+
+**When a message can't be sent**, the page says why. It is tried again after 5 minutes, 30 minutes and 2 hours, then
+given up, and never holds up a sync or a plan. If the server got it but didn't answer, it isn't sent again, so you
+don't get it twice.
+
+**Turn off** forgets the topic, the token and anything waiting. Changing the server's address forgets the token too.
+
 ## Apple Health, through Health Auto Export
 
 [Health Auto Export](https://help.healthyapps.dev/en/health-auto-export/automations/rest-api) is an iPhone app
@@ -490,6 +547,7 @@ Everything the server sends out:
 | Garmin | Your Personal API key, to read your own data | Every hour, once a key is saved |
 | Garmin Connect (unofficial API) | Your Garmin email, password and verification code; then a session's workout | When you sign in under Settings; when you press Send to Garmin Connect |
 | Your identity provider | The client's ID and secret, and the code from your sign-in | When someone signs in with it, only if you set one up |
+| Your ntfy server (ntfy.sh unless you change it) | The topic, your access token, and each message: a session's name, day, time and why it changed, or which sync fails; and this site's address if `TRI_PLANNER_PUBLIC_URL` is set | When there is something to tell, only with notifications on; and for each test |
 | intervals.icu | Your API key and the next 7 days' planned workouts | Daily at 6:00 and after re-plans, with intervals.icu chosen |
 
 One more thing can leave, from **your browser** rather than the server, and only if you turn it on: the streets behind a
@@ -578,7 +636,7 @@ an older version isn't supported: to go back, restore the backup made before upg
 | `TRI_PLANNER_TRUSTED_USER_HEADER` | none | The header an identity proxy sets to the signed-in user |
 | `TRI_PLANNER_TRUSTED_PROXIES` | none | Reverse proxies (addresses or networks, comma-separated) whose `X-Forwarded-For` the calendar link's private-networks check reads |
 | `TRI_PLANNER_CALENDAR_NETWORKS` | none | Private addresses or networks (comma-separated, for example `192.168.1.20/32`) a calendar link may lead to, for a calendar hosted at home |
-| `TRI_PLANNER_PUBLIC_URL` | none | The app's own `https://` address, for signing in with an identity provider |
+| `TRI_PLANNER_PUBLIC_URL` | none | The app's own address, for signing in with an identity provider (which needs `https://`) and for the link in a [notification](#notifications-on-your-phone) |
 | `TRI_PLANNER_OIDC_ISSUER` | none | The identity provider's issuer address ([OpenID Connect](#signing-in-with-your-identity-provider-openid-connect)) |
 | `TRI_PLANNER_OIDC_CLIENT_ID` | none | The app's client ID at the provider |
 | `TRI_PLANNER_OIDC_CLIENT_SECRET`, `TRI_PLANNER_OIDC_CLIENT_SECRET_FILE` | none | The client's secret, or a file that holds it |
@@ -614,6 +672,8 @@ not over yet, so their details appear or go.
 | "intervals.icu refused the API key. Check it in Settings." | Wrong or revoked intervals.icu key | Copy it again from intervals.icu |
 | "Garmin no longer accepts the saved sign-in. Sign in again in Settings." | The Garmin Connect sign-in ran out, or you changed your Garmin password | Sign in again under Settings, Connections, Workouts on the watch |
 | "The link points into a private network" when adding a calendar | The calendar is on your home network, or behind a DNS name that points there | Name its address in `TRI_PLANNER_CALENDAR_NETWORKS`, then restart |
+| Notifications say "The server refused it" | The topic is protected, or the token is wrong or can't write to it | Paste a token that can write to the topic |
+| Notifications say "its address has to start with https://" | A plain `http://` address that isn't on a private network | Use the server's `https://` address |
 | A calendar's link no longer works | It was reset or the calendar is no longer shared | Copy the new link, add it, and remove the old calendar |
 | "Single sign-on is off: …" on the sign-in page | A setting for the identity provider is missing or wrong, or nobody is listed | Set what the message names, then restart |
 | "That … account isn't on this instance's list" | The provider's ID isn't listed, or the email address isn't, or isn't verified there | Add the ID the page shows to `TRI_PLANNER_OIDC_ALLOWED_SUBJECTS` |

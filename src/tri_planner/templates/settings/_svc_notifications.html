@@ -1,0 +1,55 @@
+{# Settings → Connections → Notifications (docs/design/screens/notifications.html). #}
+{% set n = notify %}
+<div class="card">
+  {% if n.saved %}<p class="notice good" role="status">{{ n.saved }}</p>{% endif %}
+  <div class="source">
+    <span class="sport-icon"><i class="i i-bell" aria-hidden="true"></i></span>
+    <div class="source-body">
+      <div class="source-title">Messages through ntfy
+        {% if n.on and n.error %}<span class="badge badge-bad"><i class="i i-alert" aria-hidden="true"></i>Failing</span>
+        {% elif n.on %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>On</span>
+        {% else %}<span class="badge">Off</span>{% endif %}
+      </div>
+      <p class="small muted">A message on your phone when something changed that you would otherwise only find by opening the app. <a href="https://ntfy.sh" rel="noreferrer">ntfy</a> is a free app for iPhone and Android; its server is public, or your own.</p>
+      {% if n.on and n.error %}<div class="error-detail" role="status">The last message couldn't be sent ({{ n.last }}). {{ n.error }}</div>{% endif %}
+      {% if n.on %}<p class="small">Topic{% if n.topic_last4 %} ends in <span class="code">{{ n.topic_last4 }}</span>{% else %} saved{% endif %}{% if n.has_token %} · token{% if n.token_last4 %} ends in <span class="code">{{ n.token_last4 }}</span>{% else %} saved{% endif %}{% endif %}{% if n.last and not n.error %} · last sent {{ n.last }}{% endif %}</p>
+      <form method="post" action="/settings/notifications/test" class="cluster"><button class="btn btn-sm"><i class="i i-send" aria-hidden="true"></i>Send a test</button></form>{% endif %}
+      <form method="post" action="/settings/notifications" class="notify-form">
+        {% if n.problem %}<span class="error" role="alert"><i class="i i-alert" aria-hidden="true"></i>Not saved: {{ n.problem }}</span>{% endif %}
+        <fieldset>
+          <legend class="label">Tell me about</legend>
+          {% for k in n.kinds %}
+          <label class="notify-kind"><input type="checkbox" name="{{ k.key }}"{% if k.checked %} checked{% endif %}><span><strong>{{ k.label }}</strong><span class="hint">{{ k.hint }}</span></span></label>
+          {% endfor %}
+        </fieldset>
+        <fieldset>
+          <legend class="label">Quiet hours</legend>
+          <label class="notify-kind"><input type="checkbox" name="quiet"{% if n.quiet %} checked{% endif %}><span><strong>Send nothing at night</strong><span class="hint">What comes up then arrives in the morning, if it still matters. On a trip, at the trip's times. For a word about low readiness before an early session, end them before it.</span></span></label>
+          <div class="notify-times">
+            <label>From <input class="input" type="time" name="quiet_from" value="{{ n.quiet_from }}"></label>
+            <label>to <input class="input" type="time" name="quiet_to" value="{{ n.quiet_to }}"></label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label for="notify-server">Server</label>
+          <input class="input" id="notify-server" name="server" value="{{ n.server }}" required spellcheck="false" autocapitalize="none" autocomplete="off">
+          <span class="hint">Your own server is the private way, and an address on your home network is fine.</span>
+        </div>
+        <div class="field">
+          <label for="notify-topic">Topic</label>
+          <input class="input mono" id="notify-topic" name="topic" value="{{ n.topic }}" maxlength="64" spellcheck="false" autocapitalize="none" autocomplete="off"{% if n.on %} placeholder="Paste a new topic to replace it"{% else %} required{% endif %}{% if not secret_ready %} disabled{% endif %}>
+          {% if not secret_ready %}<span class="error"><i class="i i-alert" aria-hidden="true"></i>{{ secret_error or "Set TRI_PLANNER_SECRET_KEY on the server first: the topic is stored encrypted with it." }}</span>{% endif %}
+          <span class="hint">{% if n.on %}Subscribe to a new topic in the ntfy app too.{% else %}Made up for you just now. Subscribe to it in the ntfy app before you save: afterwards only its last 4 characters show.{% endif %} On a public server, anyone who knows the topic can read the messages, so keep it long and to yourself.</span>
+        </div>
+        <div class="field">
+          <label for="notify-token">Access token, if the server asks for one</label>
+          <input class="input mono" id="notify-token" name="token" type="password" value="" maxlength="200" autocomplete="off" spellcheck="false" placeholder="{{ 'Paste a new token to replace it' if n.has_token else 'tk_…' }}"{% if not secret_ready %} disabled{% endif %}>
+        </div>
+        <div><button class="btn btn-sm btn-primary"{% if not secret_ready %} disabled{% endif %}>{% if n.on %}Save{% else %}<i class="i i-bell" aria-hidden="true"></i>Turn on notifications{% endif %}</button></div>
+      </form>
+      <p class="small muted"><i class="i i-lock" aria-hidden="true"></i> A message names the session, its day and time, and why. Never your heart rate, HRV, sleep, weight, places or the names of events in your calendar. It passes through the server above, and on ntfy.sh through Google's or Apple's push service too.</p>
+      <p class="small muted">{% if n.link %}Tapping one opens this site at <span class="code">{{ n.link }}</span>.{% else %}Messages have no link yet: set TRI_PLANNER_PUBLIC_URL on the server to this site's address, and tapping one opens the page with the change and its Undo.{% endif %}</p>
+      {% if n.on %}<form method="post" action="/settings/notifications/off" class="cluster notify-off"><button class="btn btn-sm btn-quiet"><i class="i i-trash" aria-hidden="true"></i>Turn off</button><span class="hint">Forgets the topic, the token and anything waiting.</span></form>{% endif %}
+    </div>
+  </div>
+</div>
