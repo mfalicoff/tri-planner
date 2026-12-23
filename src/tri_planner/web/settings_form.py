@@ -61,6 +61,7 @@ from ..settings import (
 )
 from .form_fields import ReadForm, Rejected, read_clock, read_date, read_number, read_whole
 from .thresholds_form import thresholds_from_form
+from .tune_up_view import tune_ups_from_form
 from .units import (
     WEATHER_LABELS,
     _weather_converters,
@@ -373,7 +374,7 @@ SAVE_SECTIONS = {
 
 # The section of the Settings page and the form field of each setting, for an error about a whole setting.
 SETTING_SECTIONS = {
-    "race": ("race_name", "race_type", "race_date", "custom_legs_km", "goal_seconds", "course"),
+    "race": ("race_name", "race_type", "race_date", "custom_legs_km", "goal_seconds", "course", "tune_ups"),
     "training": ("plan_start", "min_hours", "max_hours", "starting_hours_override", "weaker_sports", "run_limit"),
     "thresholds": ("ftp_w", "threshold_hr", "run_threshold_s_per_km", "swim_css_s_per_100m"),
     "strength": ("strength_sessions", "strength_split", "strength_minutes", "strength_fixed"),
@@ -449,6 +450,7 @@ def settings_from_form(
             race["goal_seconds"] = parse_goal(form.get("goal_time", ""))
         with form.section("race"):
             race["course"] = course_from_form(current, dated, form, geocode)
+            race["tune_ups"] = tune_ups_from_form(current, dated, form, today)
 
     training: dict = {}
     if read("training") or kind != current.race_type:

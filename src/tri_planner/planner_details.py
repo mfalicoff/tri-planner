@@ -113,6 +113,7 @@ HARD_WORDS = {
     "past": "the day or time is already over",
     "race_day": "race day and the days after it take no training",
     "readiness": "low readiness: no hard session",
+    "race_on_the_way": "the days around a B race: easy and short, no leg strength; nothing else on its day",
     "training_break": "days off ill or injured: nothing, then easy sessions only",
     "recovery": "a made-up hard session stays off recovery days",
     "red_day": "red readiness: nothing new that day",
@@ -452,7 +453,7 @@ class _Evaluator:
                     )
 
         # One session per sport a day, one hard, one long; the most in a day.
-        counted = {f.sport for f in fixed if f.kind is FixedKind.ACTIVITY and f.sport}
+        counted = {sport for f in fixed for sport in f.by_sport}
         for sport in (Sport.SWIM, Sport.BIKE, Sport.RUN, Sport.STRENGTH):
             these = on(day, lambda o, sp=sport: sp in _uses(o.session))
             if len(these) > 1:
@@ -466,11 +467,11 @@ class _Evaluator:
             if sport.value in counted:
                 open_ = [i for i in these if opts[i].session.id not in req.locked]
                 if open_:
-                    f = next(f for f in fixed if f.sport == sport.value)
+                    f = next(f for f in fixed if sport.value in f.by_sport)
                     v.breaches.append(
                         Breach(
                             "counted_activity",
-                            f"{f.label} on {name} counts as {sch.COUNTS_AS.get(f.sport, f.sport)}",
+                            f"{f.label} on {name} counts as {sch.COUNTS_AS[sport.value]}",
                             names(open_),
                         )
                     )
@@ -1023,6 +1024,8 @@ def _no_option(settings: Settings, req: ScheduleRequest, s: Session, day: int, w
         return "readiness", f"{name} takes no hard session: readiness is low"
     if reason := sch.break_refusal(req.off, req.gentle, s, day):
         return "training_break", reason
+    if reason := sch.tune_ups.refusal(req.light, s, day):
+        return "race_on_the_way", reason
     if day in req.recover_days and sch._retried_hard(req, s):
         return "recovery", f"{name} is a recovery day after red readiness"
     if day in req.red_days and sch._new_on(req, s, day):
@@ -1631,6 +1634,9 @@ def _inputs(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dic
             notes.append(f"off ill or injured ({', '.join(sorted(req.off[day]))})")
         if day in req.gentle:
             notes.append(f"easing back in: easy only ({', '.join(sorted(req.gentle[day]))})")
+        if day in req.light:
+            d = req.light[day]
+            notes.append(f"{d.race}, a B race" if d.when == "race" else f"lighter day {d.when} {d.race}")
         if day in req.recover_days:
             notes.append("recovery day")
         if day in req.away:
@@ -1658,6 +1664,7 @@ def _inputs(settings: Settings, req: ScheduleRequest, schedule: Schedule) -> dic
                                 ("loads the legs", f.legs),
                                 (f"counts as {sch.COUNTS_AS.get(f.sport or '', '')}", bool(f.sport)),
                                 ("the long session", f.long),
+                                (f"a {f.race} race", bool(f.race)),
                             )
                             if on
                         ),

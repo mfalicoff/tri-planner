@@ -460,6 +460,7 @@
   .course-weather label { display: grid; gap: var(--s1); font-size: var(--text-sm); font-weight: 400; color: var(--muted); }
   .course-weather .input.short { width: 3.6em; padding-left: var(--s2); padding-right: var(--s2); }
   /* End of the app's stylesheets. */
+  #other-races > p { margin-bottom: var(--s3); }
   /* A full-page render can't show a sticky bar in place: the design draws the Save where it rests, at the end of the
      section (the app keeps it sticky above the tabs on a phone). */
   html.single-state .save-bar { position: static; }
@@ -802,6 +803,13 @@
         <label>Temperature<span class="input-group"><input class="input short num" name="course_temperature" inputmode="text" value="24"><span class="unit">°C</span></span></label><label>Humidity<span class="input-group"><input class="input short num" name="course_humidity" inputmode="numeric" value="60"><span class="unit">%</span></span></label><label>Wind<span class="input-group"><input class="input short num" name="course_wind" inputmode="numeric" value="15"><span class="unit">km/h</span></span></label>
       </div></div>
   </div>
+</section>
+<section class="card" id="other-races" aria-labelledby="tunes-h">
+  <div class="card-head"><h2 id="tunes-h">Other races <span class="muted">(optional)</span></h2></div>
+  <p class="small muted">Races on the way to Lakeshore 70.3. A B race gets a few lighter days before it and recovery after it. A C race takes the place of that week's hard or long session. Neither moves your plan's phases.</p>
+  <details id="tune-new">
+    <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add a race</summary>
+  </details>
 </section>
     </div>
     

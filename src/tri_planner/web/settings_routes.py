@@ -67,6 +67,7 @@ from ..service import (
 from ..settings import (
     ASK_LABELS,
     PLACE_USE_LABELS,
+    TUNE_UP_TYPES,
     ActivityIntensity,
     Facility,
     PlaceUse,
@@ -92,6 +93,7 @@ from .settings_form import (
 from .site import Site
 from .starting_view import new_season_text, starting_hint
 from .thresholds_form import test_results_view, threshold_fields, thresholds_note
+from .tune_up_view import PRIORITIES, tune_up_rows
 from .units import course_measures, open_water_measures, weather_display, weather_labels
 from .words import error_message, phase_rows, short_error
 
@@ -268,7 +270,7 @@ def install(
         settings = site.store.settings()
         weeks = season(settings)
         src = sources_context(request, False, None)
-        new_tests = test_results_view(settings, threshold_tests.latest(site.store, weeks, site.today())) is not None
+        new_tests = test_results_view(settings, threshold_tests.offered(site.store, weeks, site.today())) is not None
         return site.templates.TemplateResponse(
             request,
             "settings/index.html",
@@ -408,6 +410,9 @@ def install(
                 "limits": (MIN_WEEKS, MAX_WEEKS),
                 "format_goal": format_goal,
                 "course": course_view(settings),
+                "tune_ups": tune_up_rows(settings, weeks),
+                "tune_up_types": TUNE_UP_TYPES,
+                "tune_up_priorities": PRIORITIES,
                 "saved": saved is not None,
                 "new_season": saved if request.query_params.get("season") == "new" else None,
                 "replanned": request.query_params.get("replanned") != "0",
@@ -451,7 +456,7 @@ def install(
                 "thresholds": threshold_fields(settings),
                 "thresholds_note": thresholds_note(settings, weeks),
                 "starting_hint": starting_hint(site.store, settings, site.today()),
-                "test_results": test_results_view(settings, threshold_tests.latest(site.store, weeks, site.today())),
+                "test_results": test_results_view(settings, threshold_tests.offered(site.store, weeks, site.today())),
                 "zones": zones(settings),
                 "deleted": deleted,
             },
@@ -551,7 +556,7 @@ def install(
     def use_test_results(request: Request, background: BackgroundTasks):
         """Use the thresholds read from the latest test week's synced tests (`threshold_tests`)."""
         current = site.store.settings()
-        results = threshold_tests.latest(site.store, season(current), site.today())
+        results = threshold_tests.offered(site.store, season(current), site.today())
         values = results.new_for(current) if results else {}
         if values:
             update = values | threshold_update(current, values, site.today())
@@ -574,7 +579,7 @@ def install(
     @app.post("/settings/thresholds/tests/keep")
     def keep_thresholds():
         """Decline the test results offered: the thresholds stay as they are."""
-        results = threshold_tests.latest(site.store, season(site.store.settings()), site.today())
+        results = threshold_tests.offered(site.store, season(site.store.settings()), site.today())
         if results:
             threshold_tests.decline(site.store, results)
         return RedirectResponse("/settings/thresholds?saved=true&replanned=0#saved", status_code=303)

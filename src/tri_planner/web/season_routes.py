@@ -35,6 +35,7 @@ from ..service import (
 from .goal_view import race_estimate
 from .site import Site
 from .starting_view import starting_note
+from .tune_up_view import tune_up_rows
 from .words import phase_rows, tick
 
 
@@ -128,6 +129,7 @@ def install(app: FastAPI, site: Site) -> None:
                 ),
                 "start_note": starting_note(settings, weeks),
                 "phase_notes": phase_notes(settings, weeks),
+                "tune_ups": tune_up_rows(settings, weeks),
                 # The other seasons, newest first: this one from a finished one, and every finished one.
                 "this_season": current if settings is not current else None,
                 "past_seasons": [p for p in reversed(past) if p is not settings],

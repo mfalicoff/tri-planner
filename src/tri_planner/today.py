@@ -350,7 +350,7 @@ class Event:
 
     label: str
     minutes: int
-    race: bool
+    race: str  # "Race", "B race" or "C race"; empty for an other activity
     hard: bool
     moderate: bool
     legs: bool
@@ -398,7 +398,7 @@ def event(e: FixedEvent, result: Result, settings: Settings | None = None) -> Ev
     return Event(
         label=e.label,
         minutes=e.minutes,
-        race=e.kind is FixedKind.RACE,
+        race=e.race_words,
         hard=e.hard,
         moderate=e.intensity is not None and e.intensity.value == "moderate",
         legs=e.legs,
@@ -636,9 +636,15 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         ]
         events = [
             race_event(
-                replace(f, start=race_start or f.start), actuals.event(f), settings, today, forecast, today, weight
+                replace(f, start=f.start if f.race else race_start or f.start),
+                actuals.event(f),
+                settings,
+                today,
+                forecast,
+                today,
+                weight,
             )
-            if f.kind is FixedKind.RACE
+            if f.race_words
             else event(f, actuals.event(f), settings)
             for f in inside
             if isinstance(f, FixedEvent)

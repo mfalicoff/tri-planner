@@ -94,6 +94,7 @@ from tri_planner.settings import (
     RunLimit,
     Settings,
     SlotName,
+    TuneUpRace,
     Window,
     format_clock,
     parse_clock,
@@ -210,6 +211,8 @@ SCENARIOS: dict[str, Scenario] = {
     # The design date with the race's course and weather filled in, the bike's hills from a GPX file of one lap
     # (Settings, race; Season, course).
     "course": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date with three races on the way to the main one (Other races).
+    "tune-ups": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # Tuesday of race week, June 8, 2027 (Race day): the course, race day's forecast and a 7:30 start; a hot forecast;
     # and an athlete with no goal, thresholds, weight, course or start time.
     "race-day": Scenario(_at(date(2027, 6, 8), 7, 30)),
@@ -2217,6 +2220,26 @@ NO_THRESHOLDS = {
 }
 
 
+# The "tune-ups" variant: a sportive trained through, a sprint with lighter days around it, and a race too close to the
+# taper. All made up.
+TUNE_UPS = [
+    TuneUpRace(
+        id="sportive", name="Valley sportive", day=date(2027, 4, 10), type="bike", legs_km={"bike": 90}, priority="C"
+    ),
+    TuneUpRace(id="sprint", name="River Sprint", day=date(2027, 5, 1), start=time(9, 30), type="sprint", priority="B"),
+    TuneUpRace(
+        id="ten-k",
+        name="Harbour 10 km",
+        day=date(2027, 5, 29),
+        start=time(9),
+        type="run",
+        legs_km={"run": 10},
+        priority="B",
+        minutes=48,
+    ),
+]
+
+
 def _race_day(store: Store, s: Settings, variant: str, now: datetime) -> None:
     """The race-day plan's own data: a 7:30 start, what is ticked so far and race day's forecast."""
     if variant == "race-day-empty":
@@ -2275,6 +2298,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         s = s.model_copy(update={**NO_THRESHOLDS, "goal_seconds": None, "body_weight_kg": None})
     if variant in ("course", "race-day", "race-day-hot"):
         s = s.model_copy(update={"course": COURSE})
+    if variant == "tune-ups":
+        s = s.model_copy(update={"tune_ups": TUNE_UPS})
     if variant == "no-sources":
         s = s.model_copy(update=NO_THRESHOLDS)
     store.save_settings(s)

@@ -229,7 +229,7 @@ def key_sessions(f: Facts) -> list[KeySession]:
             status, words = _how(f, p)
             rows.append((p.day, KeySession(p.session.name, DAY_NAMES[p.day], status, words, p.session.id)))
     for e in f.schedule.fixed:
-        if e.kind is FixedKind.RACE:
+        if e.kind is FixedKind.RACE or e.race:
             result = f.actuals.event(e)
             words = f"Done, {hm(result.minutes)}" if result.done else NOT_LOGGED
             rows.append((e.day, KeySession(e.label, DAY_NAMES[e.day], "done" if result.done else "", words)))

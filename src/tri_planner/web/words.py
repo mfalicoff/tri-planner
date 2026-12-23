@@ -11,9 +11,6 @@ from ..plan import (
     Week,
     phase_lengths,
 )
-from ..scheduler import (
-    FixedKind,
-)
 from ..settings import (
     DAY_FULL,
 )
@@ -63,8 +60,8 @@ def sport_minutes(schedule) -> list[tuple[str, str, int]]:
         totals[p.session.sport.value] += p.total_minutes
     # An other activity that counts as a sport (a club ride) is part of that sport's week.
     for f in schedule.fixed:
-        if f.kind is FixedKind.ACTIVITY and f.sport in totals:
-            totals[f.sport] += f.minutes
+        for sport, minutes in f.by_sport.items():
+            totals[sport] += minutes
     return [(sport, SPORT_LABELS[sport], m) for sport, m in totals.items() if m]
 
 

@@ -127,7 +127,9 @@ def test_results_view(settings: Settings, results: threshold_tests.ThresholdResu
         words.append(f"run threshold {format_pace(run_pace_shown(settings, run))} {run_pace_unit(settings)}")
     if (css := values.get("swim_css_s_per_100m")) is not None:
         words.append(f"CSS {swim_pace_text(settings, css)}")
-    return {"week": results.week.number, "words": join_words(words)} if results and words else None
+    if not results or not words:
+        return None
+    return {"week": results.week.number, "race": results.race, "words": join_words(words)}
 
 
 def _test_week_of(weeks: list[Week], day: date) -> Week | None:

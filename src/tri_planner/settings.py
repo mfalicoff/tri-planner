@@ -1209,12 +1209,61 @@ class SweatTest(BaseModel):
         return max(self.before_kg - self.after_kg + self.drunk_ml / 1000, 0) / (self.minutes / 60)
 
 
+class RacePriority(StrEnum):
+    """How much a race on the way to the main one counts (`TuneUpRace`)."""
+
+    B = "B"  # a few lighter days before it, and recovery after it
+    C = "C"  # trained through
+
+
+# What a race on the way can be: a `races.REGISTRY` triathlon, one sport, or any mix of the three.
+TUNE_UP_TYPES = {
+    "sprint": "Sprint triathlon",
+    "olympic": "Olympic triathlon",
+    "70.3": "70.3",
+    "ironman": "Ironman",
+    "run": "Running race",
+    "bike": "Bike race or sportive",
+    "swim": "Swim",
+    "custom": "Custom",
+}
+
+
+class TuneUpRace(BaseModel):
+    """A race on the way to the season's main one (`tune_ups.py`)."""
+
+    id: str = Field(default_factory=lambda: uuid4().hex[:12], min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=60)
+    day: date
+    start: time = time(8)
+    # A key of `TUNE_UP_TYPES`; ``legs_km`` (sport value to km) for one that isn't a set distance.
+    type: str = "sprint"
+    legs_km: dict[str, float] = Field(default_factory=dict)
+    priority: RacePriority = RacePriority.C
+    # How long the athlete expects it to take; None: estimated (`tune_ups.minutes`).
+    minutes: int | None = Field(default=None, ge=10, le=24 * 60)
+
+    @model_validator(mode="after")
+    def _has_distances(self) -> TuneUpRace:
+        if self.type not in TUNE_UP_TYPES:
+            raise ValueError(f"Unknown kind of race: {self.type}")
+        if any(sport not in SPORTS or not 0 < km <= 1000 for sport, km in self.legs_km.items()):
+            raise ValueError("Each distance must be more than 0.")
+        if self.type in SPORTS and set(self.legs_km) != {self.type}:
+            raise ValueError("Write how far the race is.")
+        if self.type == "custom" and not self.legs_km:
+            raise ValueError("Write at least one distance.")
+        return self
+
+
 class Settings(BaseModel):
     race_name: str = "Half Ironman"
     race_date: date = date(2027, 6, 20)
     # A key of `races.REGISTRY`, or "custom" with `custom_legs_km` (sport value to km).
     race_type: str = "70.3"
     custom_legs_km: dict[str, float] = Field(default_factory=lambda: {"swim": 1.9, "bike": 90.0, "run": 21.1})
+    # Other races on the way to it, by date (`tune_ups.py`).
+    tune_ups: list[TuneUpRace] = Field(default_factory=list)
     # Optional goal finish time, in seconds.
     goal_seconds: int | None = Field(default=None, ge=60, le=24 * 3600)
     # The course's hills and the expected weather, or None: flat, calm and cool (`RaceCourse`).
@@ -1517,6 +1566,15 @@ class Settings(BaseModel):
         if len({a.id for a in value}) != len(value):
             raise ValueError("Two activities share an id.")
         return value
+
+    @field_validator("tune_ups")
+    @classmethod
+    def _one_race_a_day(cls, value: list[TuneUpRace]) -> list[TuneUpRace]:
+        if len({r.id for r in value}) != len(value):
+            raise ValueError("Two races share an id.")
+        if len({r.day for r in value}) != len(value):
+            raise ValueError("Two races are on the same day.")
+        return sorted(value, key=lambda r: r.day)
 
     def activity(self, activity_id: str) -> OtherActivity | None:
         return next((a for a in self.activities if a.id == activity_id), None)

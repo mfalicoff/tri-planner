@@ -234,8 +234,8 @@ def training_by_day(schedules: Iterable[Schedule]) -> dict[date, list[Training]]
             )
         for f in s.fixed:
             on = s.week_start + timedelta(days=f.day)
-            if f.kind is FixedKind.RACE and f.minutes:
-                # The race is the day's session, by its expected duration: a long, hard one.
+            if (f.kind is FixedKind.RACE or f.race) and f.minutes:
+                # A race is the day's session, by its expected duration: a long, hard one.
                 days[on].append(Training(f.label, "race", f.minutes, Intensity.HARD, long=True, race=True))
             elif f.kind is FixedKind.ACTIVITY and f.minutes:
                 intensity = Intensity(f.intensity.value) if f.intensity else Intensity.MODERATE

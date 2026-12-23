@@ -11,7 +11,7 @@
   {% if test_results %}
   <div class="banner banner-info sub" role="status"><i class="i i-info" aria-hidden="true"></i>
     <div class="banner-body">
-      <span><strong>Week {{ test_results.week }}'s tests</strong>, read from your synced activities: {{ test_results.words }}.</span>
+      <span><strong>{% if test_results.race %}{{ test_results.race }}{% else %}Week {{ test_results.week }}'s tests{% endif %}</strong>, read from your synced {{ "activity" if test_results.race else "activities" }}: {{ test_results.words }}.</span>
       <span class="small muted">Use them, keep yours, or type others above and save.</span>
       <div class="banner-actions"><button class="btn btn-sm btn-primary" formaction="/settings/thresholds/tests" formnovalidate>Use these</button><button class="btn btn-sm" formaction="/settings/thresholds/tests/keep" formnovalidate>Keep mine</button></div>
     </div>

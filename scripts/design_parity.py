@@ -304,6 +304,10 @@ def _open_hidden(page) -> None:
     page.evaluate("document.querySelectorAll('.hidden-events').forEach((d) => (d.open = true))")
 
 
+def _add_race(page) -> None:
+    page.click("#tune-new > summary")
+
+
 def _made_up_topic(page) -> None:
     """The topic the page makes up is another one each time: the drawing's."""
     page.evaluate("document.getElementById('notify-topic').setAttribute('value', '3f9a1c07be52d846a0c9e17f5b2d48')")
@@ -416,6 +420,9 @@ STATES = [
     State("season", "no-data", "logged", "/season"),
     State("season", "intensity", "intensity", "/season"),
     State("season", "intensity-few", "intensity-few", "/season"),
+    State("tune-ups", "settings", "tune-ups", "/settings/race", _add_race),
+    State("tune-ups", "season", "tune-ups", "/season"),
+    State("tune-ups", "week", "tune-ups", "/week/2027-04-26"),
     State("race-day", "default", "race-day", "/race"),
     State("race-day", "hot", "race-day-hot", "/race"),
     State("race-day", "missing", "race-day-empty", "/race"),

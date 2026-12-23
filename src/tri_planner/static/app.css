@@ -141,3 +141,7 @@ main#main:focus { outline: none; }
 .break-form .chip:has(:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
 .break-form .seg > label:has(:focus-visible), .break-form .chip:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .break-form:has(input[value="ill"]:checked) .break-sports { display: none; }
+
+/* What is wrong with the date of a race on the way (Settings → Race, Season). */
+.tune-warning { display: flex; align-items: flex-start; gap: var(--s2); color: var(--ink); }
+.tune-warning .i { flex: none; margin-top: 2px; color: var(--warn); }

@@ -3,9 +3,9 @@
 from dataclasses import replace
 from datetime import timedelta
 
-from tri_planner import breaks
+from tri_planner import breaks, tune_ups
 from tri_planner.daylight import dark
-from tri_planner.plan import BLOCK_WEEKS, Intensity, Phase, Sport, Week, race_type
+from tri_planner.plan import BLOCK_WEEKS, Intensity, Phase, Sport, Week, monday_of, race_type
 from tri_planner.races import BODY_WEIGHT, shortest
 from tri_planner.scheduler import (
     COMMUTE,
@@ -299,6 +299,7 @@ def assert_hard_rules(
             assert {q.day, q.day + 1} & tests, f"{q.session.name} on day {q.day}, with no test that day or the next"
     assert_commute_rules(settings, schedule, locked, no_commute)
     assert_hard_activity_days(schedule, locked)
+    assert_tune_up_rules(settings, schedule, locked)
     assert_daylight_rules(settings, schedule, windows, locked, away)
     assert_travel_rules(settings, schedule, windows, locked, away)
     assert_quarter_hours(settings, schedule, windows, locked, away, before)
@@ -478,6 +479,40 @@ def assert_hard_activity_days(schedule: Schedule, locked: set[str] = frozenset()
         if game is not None:
             said = f"{p.session.name} on {DAY_NAMES[p.day]} shares the day with {game.label}"
             assert any(t.startswith(said) for t in schedule.tradeoffs), f"{said}, and Trade-offs doesn't say why"
+
+
+def assert_tune_up_rules(settings: Settings, schedule: Schedule, locked: set[str] = frozenset()) -> None:
+    """Races on the way to the main one (`Settings.tune_ups`, docs/training-science.md, "Races on the way"). Each one
+    the plan counts is in its week, never as the main race. A B race's day holds nothing else, and the lighter days
+    around it only easy sessions of up to an hour and no leg strength. No other session of a race's sports goes on
+    its day."""
+    here = [r for r in tune_ups.planned(settings) if monday_of(r.day) == schedule.week_start]
+    events = {f.activity: f for f in schedule.fixed if f.race}
+    assert set(events) == {r.id for r in here}
+    placed = [p for p in schedule.placements if p.session.id not in locked]
+    for race in here:
+        event = events[race.id]
+        assert event.day == race.day.weekday() and event.kind is FixedKind.ACTIVITY and event.race == race.priority
+        for p in (p for p in placed if p.day == event.day):
+            assert race.priority == "C", f"{p.session.name} is on {race.name}'s day, a B race's"
+            sports = {"bike", "run"} if p.session.sport is Sport.BRICK else {p.session.sport.value}
+            assert not sports & set(event.by_sport), f"{p.session.name} doubles a sport of {race.name}"
+    for race in tune_ups.planned(settings):
+        if race.priority != "B" or schedule.week_start >= monday_of(settings.race_date):
+            continue
+        before, after = tune_ups.around(settings, race)
+        assert before >= 2 and after >= 2
+        for p in placed:
+            gap = (schedule.week_start + timedelta(days=p.day) - race.day).days
+            if gap and -before <= gap <= after:
+                name = (
+                    f"{p.session.name} on day {p.day}, {abs(gap)} days {'before' if gap < 0 else 'after'} {race.name}"
+                )
+                if p.session.sport is Sport.STRENGTH:
+                    assert not p.session.legs, f"{name} works the legs"
+                else:
+                    assert p.session.intensity is Intensity.EASY and not p.session.long and not p.session.test, name
+                    assert p.total_minutes <= 60, f"{name} takes {p.total_minutes} min"
 
 
 def assert_commute_rules(

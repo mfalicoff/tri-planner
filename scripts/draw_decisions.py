@@ -41,7 +41,9 @@ KEPT_STYLE = "  /* Settings, Rules: When to ask you open"
 OVER_PAGE = """/* Design only: a sheet or dialog over the whole page, as the parity capture shows it (its screen
    as tall as the page), rather than over the first screen. */
 .state { position: relative; }
-.state .sheet-layer { position: absolute; bottom: auto; height: round(nearest, 100%, 1px); }"""
+.state .sheet-layer { position: absolute; bottom: auto; height: round(nearest, 100%, 1px); }
+/* Design only: a sticky Save where it rests, at the end of its section. */
+html.single-state .save-bar { position: static; }"""
 # The page under a sheet doesn't scroll on a phone (week.css): here the state is drawn whole instead.
 NO_SCROLL = "@media (max-width: 899px) { html:has(.sheet-layer) body { overflow: hidden; } }"
 BODY = """() => { const b = document.body.cloneNode(true);

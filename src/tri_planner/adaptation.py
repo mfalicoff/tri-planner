@@ -159,10 +159,11 @@ def carried_tests(
     week: Week, schedule: Schedule, edits: WeekEdits, next_week: Week | None, next_edits: WeekEdits | None
 ) -> list[Action]:
     """A test postponed for low readiness that no later day of its week fits (dropped) goes into next week, in place
-    of its sport's hard session, unless next week tests anyway or keeps fresh for the race (`CARRY_PHASES`)."""
+    of its sport's hard session, unless next week tests anyway or keeps fresh for the race (`CARRY_PHASES`) or for a
+    B race."""
     if next_week is None or next_edits is None or next_week.test or next_week.race_week or next_week.paused:
         return []
-    if next_week.phase.value not in CARRY_PHASES:
+    if next_week.phase.value not in CARRY_PHASES or next_week.lighter is not None:  # lighter for a B race
         return []
     dropped = {s.id: s for s in schedule.dropped if s.test}
     actions = []
