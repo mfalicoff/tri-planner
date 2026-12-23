@@ -28,7 +28,8 @@ from .planner import ChangeKind, Rule, WeekEdits
 from .readiness import Level
 from .scheduler import FixedKind, Placement, Schedule
 from .sessions import Phase, Session, Sport, Week
-from .settings import DAY_FULL, DAY_NAMES, AdaptationThresholds, format_clock
+from .settings import DAY_FULL, DAY_NAMES, AdaptationThresholds
+from .wording import format_clock
 
 # Nights short or poor, and days yellow or red, from which they stood out; one red day does alone.
 BAD_NIGHTS = 2

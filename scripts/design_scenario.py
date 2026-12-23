@@ -101,12 +101,12 @@ from tri_planner.settings import (
     SlotName,
     TuneUpRace,
     Window,
-    format_clock,
     parse_clock,
     parse_ranges,
 )
 from tri_planner.store import Feel, HealthDay, JobRun, Store
 from tri_planner.web import review_view
+from tri_planner.wording import format_clock
 
 TZ = ZoneInfo("America/Toronto")
 PASSWORD = "design-parity-only"  # signs the capture browser in; the instance is thrown away

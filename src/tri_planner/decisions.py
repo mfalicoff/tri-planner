@@ -20,8 +20,9 @@ from datetime import time
 from .planner_details import Explainer, labels, rule_words
 from .scheduler import Schedule, ScheduleRequest, clock, leg_lift, minute_of, version_of
 from .sessions import Session, Sport
-from .settings import ASK_LABELS, DAY_FULL, DAY_NAMES, Settings, format_clock
+from .settings import ASK_LABELS, DAY_FULL, DAY_NAMES, Settings
 from .solver import solve
+from .wording import format_clock
 
 # The most other places a decision offers.
 MOVES = 3

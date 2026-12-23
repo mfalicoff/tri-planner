@@ -14,7 +14,7 @@ SOURCE = Path(__file__).parents[1] / "src" / "tri_planner"
 
 # In order: each may import only itself and the ones before it. A name ending in `.*` is everything in that folder.
 PACKAGES = {
-    "core": "__init__ breaks logs pool routine secret_box settings version zones",
+    "core": "__init__ breaks logs pool routine secret_box settings version wording zones",
     "planning": """
         activity actuals calendar_event calendars commute_view conditions course daylight decisions easier open_water
         places plan planner planner_details races scheduler sessions solver tune_up_week tune_ups workouts

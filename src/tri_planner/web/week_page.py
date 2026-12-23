@@ -42,11 +42,8 @@ from ..scheduler import (
 )
 from ..service import athlete_zone, reset_edits, resettable, season_with, week_schedule
 from ..sessions import Sport, Week, monday_of
-from ..settings import (
-    DAY_NAMES,
-    Settings,
-    format_clock,
-)
+from ..settings import DAY_NAMES, Settings
+from ..wording import format_clock
 from . import break_view
 from .away_form import AWAY_ICONS, away_editor, away_line, away_there, no_window_days, trip_clocks
 from .review_view import review, seen

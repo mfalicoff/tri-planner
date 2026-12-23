@@ -9,8 +9,9 @@ from . import breaks
 from .calendars import Item, SourceStatus
 from .planner import WeekEdits, held_calendar
 from .scheduler import FixedEvent, FixedKind, Schedule, minute_of
-from .settings import OtherActivity, Settings, format_clock
+from .settings import OtherActivity, Settings
 from .sync_status import when
+from .wording import format_clock
 
 DAY = 24 * 60
 

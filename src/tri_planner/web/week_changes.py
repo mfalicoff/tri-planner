@@ -19,11 +19,8 @@ from ..scheduler import (
     Placement,
 )
 from ..sessions import Sport
-from ..settings import (
-    DAY_NAMES,
-    Settings,
-    format_clock,
-)
+from ..settings import DAY_NAMES, Settings
+from ..wording import format_clock
 from .away_form import _away_undo_words, _windows_text, away_days_name, away_there, no_window_days
 from .windows_form import describe_same
 from .words import DAY_FULL_NAMES, days_name, duration, lower_first

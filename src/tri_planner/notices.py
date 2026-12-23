@@ -28,8 +28,8 @@ from .readiness import stored
 from .scheduler import Placement, Schedule
 from .service import _solving, extend_break
 from .sessions import monday_of
-from .settings import format_clock
 from .store import Store
+from .wording import format_clock
 
 log = logging.getLogger(__name__)
 

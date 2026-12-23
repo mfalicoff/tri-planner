@@ -16,9 +16,10 @@ from tri_planner.planner import plan_week
 from tri_planner.planner_details import Explainer, _no_option, rule_words, text, weights
 from tri_planner.scheduler import ScheduleRequest, _options
 from tri_planner.sessions import Intensity, Sport
-from tri_planner.settings import DAY_FULL, Commute, Facility, Penalties, Settings, TrainingBreak, Window, format_clock
+from tri_planner.settings import DAY_FULL, Commute, Facility, Penalties, Settings, TrainingBreak, Window
 from tri_planner.solver import solve
 from tri_planner.store import Store
+from tri_planner.wording import format_clock
 
 
 def _with_request(settings: Settings, week, previous=None):

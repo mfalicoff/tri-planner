@@ -39,8 +39,9 @@ from .planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week
 from .readiness import Level, stored
 from .scheduler import MUSCLE_WORDS, Placement, Schedule, leg_test, swim_test
 from .sessions import Sport, Week
-from .settings import AdaptationThresholds, Settings, format_clock
+from .settings import AdaptationThresholds, Settings
 from .store import Store
+from .wording import format_clock
 
 # Why a missed session stays missed.
 DROPPED = "It was missed and no other window fits."

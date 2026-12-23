@@ -46,19 +46,11 @@ from .races import race_type
 from .readiness import Level, stored
 from .scheduler import FixedEvent, Pin, Placement, Schedule, minute_of, version_of
 from .sessions import Phase, Week, monday_of
-from .settings import (
-    ActivityIntensity,
-    BreakKind,
-    PostRace,
-    Settings,
-    StartingVolume,
-    TrainingBreak,
-    format_clock,
-    parse_clock,
-)
+from .settings import ActivityIntensity, BreakKind, PostRace, Settings, StartingVolume, TrainingBreak, parse_clock
 from .store import KEEPS_CLEANED, Store, _schedule_from_json, _schedule_to_json
 from .tune_ups import light_days
 from .weather import current_forecast
+from .wording import format_clock
 from .workouts import brick_run
 
 log = logging.getLogger(__name__)

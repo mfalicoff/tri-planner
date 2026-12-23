@@ -71,19 +71,9 @@ from .scheduler import (
 from .service import athlete_zone, season_with, week_schedule
 from .sessions import Intensity, Sport, Week, monday_of
 from .settings import DAY_FULL as DAY_NAMES_FULL
-from .settings import (
-    DAY_NAMES,
-    STRENGTH_MINUTES,
-    Direction,
-    Facility,
-    Settings,
-    TimeRange,
-    Window,
-    duration,
-    format_clock,
-    window_at,
-)
+from .settings import DAY_NAMES, STRENGTH_MINUTES, Direction, Facility, Settings, TimeRange, Window, window_at
 from .store import Feel, Store
+from .wording import duration, format_clock
 from .workouts import (
     RED_DAY_STRENGTH,
     Described,

@@ -18,13 +18,8 @@ from ..planner import (
 from ..scheduler import (
     Schedule,
 )
-from ..settings import (
-    DAY_NAMES,
-    FieldError,
-    Settings,
-    Window,
-    format_clock,
-)
+from ..settings import DAY_NAMES, FieldError, Settings, Window
+from ..wording import format_clock
 from .windows_form import _undo_day_windows, set_day_windows
 from .words import DAY_FULL_NAMES
 

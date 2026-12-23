@@ -12,17 +12,9 @@ from ..races import detrained
 from ..scheduler import FixedKind, Schedule
 from ..service import not_easy_ahead
 from ..sessions import monday_of
-from ..settings import (
-    BREAK_SPORTS,
-    DAY_FULL,
-    DAY_NAMES,
-    ActivityIntensity,
-    BreakKind,
-    Settings,
-    TrainingBreak,
-    format_clock,
-)
+from ..settings import BREAK_SPORTS, DAY_FULL, DAY_NAMES, ActivityIntensity, BreakKind, Settings, TrainingBreak
 from ..store import Store
+from ..wording import format_clock
 from .words import join_words, lower_first
 
 # Information, not medical advice: the signs a consensus statement on infections in athletes says to stop and see a

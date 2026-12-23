@@ -43,10 +43,10 @@ from .settings import (
     TimeRange,
     Window,
     default_slot_times,
-    format_clock,
     format_ranges,
     window_at,
 )
+from .wording import format_clock
 from .workouts import brick_run, fast_running
 
 SHORT_FACTOR = 0.8

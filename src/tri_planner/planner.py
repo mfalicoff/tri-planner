@@ -77,10 +77,10 @@ from .settings import (
     Window,
     check_windows,
     default_slot_times,
-    format_clock,
     window_at,
 )
 from .solver import solve
+from .wording import format_clock
 from .workouts import variant_count
 
 

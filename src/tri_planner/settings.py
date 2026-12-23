@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .pool import Pool
+from .wording import format_clock
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -52,19 +53,6 @@ class TimeRange(BaseModel):
 
 def _minutes(t: time) -> int:
     return t.hour * 60 + t.minute
-
-
-def format_clock(t: time) -> str:
-    """6:00, 13:30."""
-    return f"{t.hour}:{t.minute:02d}"
-
-
-def duration(minutes: int) -> str:
-    """As the cards show it: 40 min, 3 h, 2 h 15."""
-    if minutes < 120:
-        return f"{minutes} min"
-    h, m = divmod(minutes, 60)
-    return f"{h} h {m:02d}" if m else f"{h} h"
 
 
 def format_ranges(ranges: list[TimeRange]) -> str:

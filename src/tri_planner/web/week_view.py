@@ -24,12 +24,8 @@ from ..scheduler import (
     race_eve_events,
 )
 from ..sessions import Intensity, Sport, Week
-from ..settings import (
-    DAY_FULL,
-    Settings,
-    format_clock,
-    window_at,
-)
+from ..settings import DAY_FULL, Settings, window_at
+from ..wording import format_clock
 from .words import DAY_FULL_NAMES, duration, join_words, lower_first
 
 

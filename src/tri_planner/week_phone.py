@@ -10,7 +10,8 @@ from datetime import date
 from .actuals import WeekActuals
 from .draft import Movable, Target
 from .scheduler import FixedEvent, FixedKind, Placement, Schedule
-from .settings import DAY_FULL, DAY_NAMES, format_clock
+from .settings import DAY_FULL, DAY_NAMES
+from .wording import format_clock
 
 # Each day's anchor on the page: "#tue", and "#draft-tue" for the draft's days.
 DAY_IDS = [d.lower() for d in DAY_NAMES]

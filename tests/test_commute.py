@@ -26,9 +26,10 @@ from tri_planner.scheduler import (
     minute_of,
 )
 from tri_planner.sessions import Intensity, Session, Sport
-from tri_planner.settings import Commute, CommuteLegs, Direction, Routine, Settings, Window, format_clock, parse_clock
+from tri_planner.settings import Commute, CommuteLegs, Direction, Routine, Settings, Window, parse_clock
 from tri_planner.solver import solve
 from tri_planner.store import Store
+from tri_planner.wording import format_clock
 
 MONDAY = date(2027, 2, 15)  # February: rides stay indoors
 

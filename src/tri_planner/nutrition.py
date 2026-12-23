@@ -48,8 +48,9 @@ from .health_import import NutritionDay
 from .planner import ChangeKind, Rule
 from .scheduler import FixedKind, Schedule
 from .sessions import Intensity, Sport, monday_of
-from .settings import AdaptationThresholds, FieldError, Settings, SweatTest, duration
+from .settings import AdaptationThresholds, FieldError, Settings, SweatTest
 from .store import Store
+from .wording import duration
 
 # --- The table: every figure in one place (docs/training-science.md, Nutrition) -------------------------------
 

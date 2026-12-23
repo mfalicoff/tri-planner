@@ -63,7 +63,6 @@ from .settings import (
     RunLimit,
     Settings,
     StrengthSplit,
-    format_clock,
     parse_clock,
 )
 from .store import Store
@@ -77,6 +76,7 @@ from .web.settings_form import (
     weaker_from_form,
 )
 from .web.words import error_message, phase_rows
+from .wording import format_clock
 from .workouts import Part, run_walk
 
 DRAFT = "setup_draft"

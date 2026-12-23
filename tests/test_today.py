@@ -14,19 +14,10 @@ from tri_planner.plan import week_for
 from tri_planner.scheduler import times_of
 from tri_planner.service import adapt, after_settings_change, week_schedule
 from tri_planner.sessions import Sport, monday_of
-from tri_planner.settings import (
-    Facility,
-    Location,
-    Routine,
-    Settings,
-    TimeRange,
-    Window,
-    duration,
-    format_clock,
-    parse_clock,
-)
+from tri_planner.settings import Facility, Location, Routine, Settings, TimeRange, Window, parse_clock
 from tri_planner.store import HealthDay
 from tri_planner.today import today_view
+from tri_planner.wording import duration, format_clock
 from tri_planner.workouts import describe, for_session
 
 PLACE = Location(name="Testville", latitude=10.0, longitude=20.0)

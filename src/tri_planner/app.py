@@ -42,15 +42,7 @@ from .secret_box import SecretBox, secret_box_from_env
 from .service import (
     athlete_zone,
 )
-from .settings import (
-    ACTIVITY_SPORTS,
-    COUNTS_AS,
-    COUNTS_AS_HINT,
-    DAY_FULL,
-    DAY_NAMES,
-    duration,
-    format_clock,
-)
+from .settings import ACTIVITY_SPORTS, COUNTS_AS, COUNTS_AS_HINT, DAY_FULL, DAY_NAMES
 from .store import Store, default_db_path
 from .web import (
     activity_routes,
@@ -66,6 +58,7 @@ from .web import (
 )
 from .web.units import leg_shown
 from .web.words import days_name
+from .wording import duration, format_clock
 
 HERE = Path(__file__).parent
 

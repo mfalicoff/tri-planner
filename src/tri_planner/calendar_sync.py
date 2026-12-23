@@ -36,8 +36,9 @@ from .scheduler import FixedEvent, FixedKind, Placement, Schedule, explain, minu
 from .secret_box import SecretBox, SecretError, last4
 from .service import REPLAN_NOW_WEEKS, _solving, solve_week
 from .sessions import Week
-from .settings import DAY_NAMES, Settings, format_clock
+from .settings import DAY_NAMES, Settings
 from .store import SavedSecret, Store
+from .wording import format_clock
 
 log = logging.getLogger(__name__)
 

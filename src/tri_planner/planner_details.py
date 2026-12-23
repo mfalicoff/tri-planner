@@ -62,9 +62,9 @@ from .settings import (
     Penalties,
     Settings,
     WeatherThresholds,
-    format_clock,
     format_ranges,
 )
+from .wording import format_clock
 
 # Bump when the stored explanation's shape changes: an older one is shown as missing until the week is re-planned.
 VERSION = 1

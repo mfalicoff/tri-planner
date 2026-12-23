@@ -18,7 +18,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 
-from .settings import DistanceUnit, Settings, TemperatureUnit, TimeRange, Window, format_clock
+from .settings import DistanceUnit, Settings, TemperatureUnit, TimeRange, Window
+from .wording import format_clock
 
 # A forecast older than this is not used: a stale forecast would move sessions for weather that has passed.
 MAX_AGE = timedelta(hours=24)

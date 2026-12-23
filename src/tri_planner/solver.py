@@ -63,7 +63,8 @@ from .scheduler import (
     version_of,
 )
 from .sessions import ALL_MUSCLES, Session, Sport
-from .settings import DAY_FULL, Facility, Settings, format_clock
+from .settings import DAY_FULL, Facility, Settings
+from .wording import format_clock
 
 
 def solve(

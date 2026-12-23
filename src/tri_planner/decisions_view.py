@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from .decisions import Decision
 from .planner import WeekEdits
-from .settings import DAY_FULL, format_clock
+from .settings import DAY_FULL
+from .wording import format_clock
 
 
 def chosen(edits: WeekEdits) -> dict[str, str]:

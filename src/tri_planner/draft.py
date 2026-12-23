@@ -77,18 +77,9 @@ from .scheduler import (
 )
 from .service import after_week_edit, places_of, plan, solve_week
 from .sessions import Session, Sport, Week
-from .settings import (
-    DAY_FULL,
-    DAY_NAMES,
-    FACILITY_LABELS,
-    Facility,
-    Settings,
-    TimeRange,
-    Window,
-    format_clock,
-    format_ranges,
-)
+from .settings import DAY_FULL, DAY_NAMES, FACILITY_LABELS, Facility, Settings, TimeRange, Window, format_ranges
 from .store import Store, _schedule_to_json, placement_from_dict, placement_to_dict
+from .wording import format_clock
 
 Item = Placement | FixedEvent
 
