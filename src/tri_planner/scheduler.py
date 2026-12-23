@@ -543,6 +543,10 @@ class ScheduleRequest:
     weather: dict[tuple[int, int], int] = field(default_factory=dict)
     # Where the last solve put each session (day, window), to keep the week stable.
     previous: dict[str, tuple[int, str]] = field(default_factory=dict)
+    # Where the last solve had each session, start included: of weeks that cost the same, the one with the most
+    # sessions still there wins, so a re-plan doesn't trade starts for nothing. Only in a week with open water
+    # (``water``), whose hours leave many more such weeks.
+    last_places: dict[str, Pin] = field(default_factory=dict)
     # Sessions already done, pinned to where and when they happened.
     locked: dict[str, Pin] = field(default_factory=dict)
     # Sessions the athlete kept where they were by undoing a change the app made. A kept session goes only
@@ -1811,7 +1815,19 @@ def solve(
         model.add_implication(here, x[i])
         model.add(start[i] == at).only_enforce_if(here)
         objective.append(-hold_cost * here)
-    model.minimize(sum(objective))
+    unmoved = []
+    for i, o in enumerate(options):
+        was = req.last_places.get(o.session.id)
+        if was is None or (o.day, o.window, o.indoor, o.legs) != (was.day, was.window, was.indoor, tuple(was.legs)):
+            continue
+        if minute_of(was.start) in o.starts:
+            stays = model.new_bool_var(f"u{i}")
+            model.add_implication(stays, x[i])
+            model.add(start[i] == minute_of(was.start)).only_enforce_if(stays)
+            unmoved.append(stays)
+    # The cost counts this many times, so that all the sessions still in place together are worth less than 1 of it.
+    scale = len(unmoved) + 1
+    model.minimize(scale * sum(objective) - sum(unmoved))
     if force is not None:
         for i in range(len(options)):
             model.add(x[i] == (1 if i in force else 0))
@@ -1855,7 +1871,7 @@ def solve(
         dropped=dropped,
         tradeoffs=[],
         # The solver's is a float a hair off the integer (21.9999…).
-        cost=round(solver.objective_value) + hold_cost * len(held),
+        cost=(round(solver.objective_value) + sum(solver.value(u) for u in unmoved)) // scale + hold_cost * len(held),
         optimal=status == cp_model.OPTIMAL,
         before=req.before,
     )

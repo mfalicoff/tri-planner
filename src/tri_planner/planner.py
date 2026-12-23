@@ -1553,6 +1553,7 @@ def plan_week(
     if movable is not None and no_hard_days:
         own = {solved[sid][0] for sid in movable if sid in solved}
         easy |= set(no_hard_days) - own
+    water = _open_water(settings, week, sessions, edits, locked, elsewhere, water_shut or {})
     request = ScheduleRequest(
         week_start=week.start,
         sessions=sessions,
@@ -1561,6 +1562,9 @@ def plan_week(
         # Home's forecast isn't the weather on a day away in another time zone.
         weather={k: v for k, v in weather.items() if k[0] not in elsewhere},
         previous=stable,
+        last_places={p.session.id: p.pin for p in last_solve.placements if p.session.id not in (previous or {})}
+        if water and last_solve and not afresh
+        else {},
         locked=locked,
         first_open_day=first_open,
         opens=opens,
@@ -1591,7 +1595,7 @@ def plan_week(
         as_planned=set(edits.as_planned) if edits else set(),
         runs_apart=settings.run_limit is not None,
         elsewhere=elsewhere,
-        water=_open_water(settings, week, sessions, edits, locked, elsewhere, water_shut or {}),
+        water=water,
     )
     schedule = solve(settings, request, hold={i: p for i, p in (hold or {}).items() if i not in locked | kept | drags})
     schedule.dropped += left_out
