@@ -491,8 +491,8 @@ class Schedule:
     # Sessions the athlete put somewhere in a draft (`ScheduleRequest.pinned`) that the solve couldn't keep there:
     # why, in plain words, by session id.
     not_kept: dict[str, str] = field(default_factory=dict)
-    # Strength sessions dropped because a threshold test took the day they fit (`_test_drops`): the test's day, by
-    # session id.
+    # Strength sessions dropped because a threshold test took the day they fit (`solver._test_drops`): the test's day,
+    # by session id.
     test_drops: dict[str, int] = field(default_factory=dict)
     # Long sessions dropped because an other activity left no day for them (`blocked_by`): the activity's day and
     # start ("5@06:00"), by session id. The week says so and offers to skip that activity this week.
@@ -572,7 +572,7 @@ class ScheduleRequest:
     # Where the last solve put each session (day, window), to keep the week stable.
     previous: dict[str, tuple[int, str]] = field(default_factory=dict)
     # Where, when and how exactly the last solve had each session: among weeks that cost the same, it stays so
-    # (`_nothing_moves`). Only a tie-breaker, never a cost.
+    # (`solver._nothing_moves`). Only a tie-breaker, never a cost.
     stood: dict[str, Pin] = field(default_factory=dict)
     # What moving a session from its ``previous`` place costs, when more than `Penalties.moved` (a steady re-plan).
     move_cost: int = 0
@@ -632,7 +632,7 @@ class ScheduleRequest:
     # on a test's day or the day before, at `Penalties.test_day_switch`, instead of the session itself.
     switches: dict[str, list[Session]] = field(default_factory=dict)
     # Strength sessions the athlete kept as they were on a test's day (Undo of a switch or a drop): the test-day rule
-    # (`_test_day_strength`) doesn't hold them.
+    # (`solver._test_day_strength`) doesn't hold them.
     as_planned: set[str] = field(default_factory=set)
     # Running limited after an injury (`Settings.run_limit`): no runs on days in a row, a rest day between them.
     runs_apart: bool = False
@@ -1655,12 +1655,12 @@ def _placed_minutes(o: _Option) -> int:
 
 
 def leg_lift(session: Session) -> bool:
-    """Leg strength: what tires the legs a long session or a bike or run test needs (`_tired_legs`)."""
+    """Leg strength: what tires the legs a long session or a bike or run test needs (`solver._tired_legs`)."""
     return session.sport is Sport.STRENGTH and session.legs
 
 
 def tired_target(session: Session) -> bool:
-    """A session that wants rested legs: a long one, or a bike or run test (`_tired_legs`)."""
+    """A session that wants rested legs: a long one, or a bike or run test (`solver._tired_legs`)."""
     return session.long or leg_test(session)
 
 
@@ -1938,8 +1938,9 @@ def _day_reason(
 
 
 def test_first(test: Session, other: Session) -> bool:
-    """Whether ``test`` goes before ``other`` the same day by the hard rule (`_fresh_legs`): a long session, or leg
-    strength before a swim test. Leg strength before a bike or run test is tired legs (`_tired_legs`), soft."""
+    """Whether ``test`` goes before ``other`` the same day by the hard rule (`solver._fresh_legs`): a long session, or
+    leg strength before a swim test. Leg strength before a bike or run test is tired legs
+    (`solver._tired_legs`), soft."""
     return test.test and test.endurance and tires_legs(other) and not (leg_test(test) and leg_lift(other))
 
 
@@ -1949,7 +1950,7 @@ def across_days(
     """The hard rule across days a session would break on ``day`` next to ``others`` (the week's other placements),
     the week's ``fixed`` events and the last day of the week ``before``: strength doesn't go next to strength that
     works the same muscles. Leg strength the day before a long session or a test is tired legs, a soft cost the
-    athlete decides (`_tired_legs`, MAZ-474). None when it fits."""
+    athlete decides (`solver._tired_legs`, MAZ-474). None when it fits."""
     before = before or DayBefore()
 
     def placed(d: int, pred) -> Placement | None:

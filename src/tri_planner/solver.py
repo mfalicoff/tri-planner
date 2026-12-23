@@ -581,7 +581,7 @@ def _fresh_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
                     model.add(start[j] < start[i]).only_enforce_if([x[i], x[j], after_strength.Not()])
 
         # A bike or run test before any other run, ride or strength session the same day (soft, `test_not_fresh`; a
-        # swim is fine): it goes first, or Trade-offs says why not (`test_after`).
+        # swim is fine): it goes first, or Trade-offs says why not (`scheduler.test_after`).
         second = None
         for j in idx:
             sj = options[j].session

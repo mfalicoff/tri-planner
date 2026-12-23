@@ -4,8 +4,8 @@ Every target comes from the thresholds, so a threshold that no longer fits shows
 `gather` reads the hard key sessions of the last weeks, each interval against its target (`intervals.compare`), and says
 for each whether it was too slow, too fast or held, and what else would explain it: heat, a bad night, low readiness,
 under-fuelling, hills. `review` turns that into a `Suggestion` (a new threshold), an `Explained` (misses the conditions
-explain, so nothing changes) or nothing, per sport. Nothing changes until the athlete says so (`use`, `keep`,
-`ask_for_test`), and an answered suggestion comes back only after `QUIET_DAYS`, on new sessions alone.
+explain, so nothing changes) or nothing, per sport. Nothing changes until the athlete says so
+(`pace_answers.py`), and an answered suggestion comes back only after `QUIET_DAYS`, on new sessions alone.
 
 The rule, its figures and their evidence are in docs/training-science.md ("When key sessions keep missing or beating
 their targets").

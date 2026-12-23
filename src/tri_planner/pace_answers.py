@@ -33,7 +33,7 @@ def keep(store: Store, sport: Sport, today: date) -> None:
 
 
 def seen(store: Store, sport: Sport, today: date) -> None:
-    """The athlete has read an `Explained`: it is shown again only for another session left out."""
+    """The athlete has read a `pace_check.Explained`: it is shown again only for another session left out."""
     _save_answer(store, sport, seen=today.isoformat())
 
 

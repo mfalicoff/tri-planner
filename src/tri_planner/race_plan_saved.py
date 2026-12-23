@@ -20,7 +20,7 @@ class Saved(BaseModel):
     race: date | None = None  # the race the start time and the ticks are for
     start: time | None = None
     lists: dict[str, list[str]] = Field(default_factory=dict)  # only the sections the athlete changed
-    ticked: list[str] = Field(default_factory=list)  # `tick_key` of each item
+    ticked: list[str] = Field(default_factory=list)  # `race_plan.tick_key` of each item
 
 
 def load(store: Store, race: date) -> Saved:
