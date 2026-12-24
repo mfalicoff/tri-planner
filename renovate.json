@@ -1,0 +1,32 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Once a month, on the 1st (UTC): one pull request for minor and patch updates, one for the lock file, one for a new Python version and one per major update. A person merges them.",
+  "extends": ["config:recommended", ":semanticCommits", ":semanticCommitTypeAll(chore)"],
+  "schedule": ["* * 1 * *"],
+  "prHourlyLimit": 0,
+  "automerge": false,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["* * 1 * *"]
+  },
+  "packageRules": [
+    {
+      "description": "Python dependencies keep their lower bounds in pyproject.toml: only uv.lock moves",
+      "matchManagers": ["pep621"],
+      "rangeStrategy": "update-lockfile"
+    },
+    {
+      "description": "Everything that isn't a major update comes in one pull request",
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "minor and patch updates",
+      "groupSlug": "minor-and-patch"
+    },
+    {
+      "description": "A new Python version is its own pull request, the Dockerfile and .python-version together",
+      "matchPackageNames": ["python"],
+      "matchManagers": ["dockerfile", "pyenv"],
+      "groupName": "Python version",
+      "groupSlug": "python-version"
+    }
+  ]
+}
