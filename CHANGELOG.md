@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/mfalicoff/tri-planner/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### Features
+
+* **today:** suggest a bigger set when hard sessions feel easy ([#246](https://github.com/mfalicoff/tri-planner/issues/246)) ([ff6fefa](https://github.com/mfalicoff/tri-planner/commit/ff6fefac9b103bb843a99af0b8dab91a97ea7934))
+* **web:** explain fitness, fatigue and form on the Season page ([#247](https://github.com/mfalicoff/tri-planner/issues/247)) ([83e4891](https://github.com/mfalicoff/tri-planner/commit/83e4891e3b2c20d23c5a4f719fdb2ea025d52a20))
+
 ## [0.6.0](https://github.com/mfalicoff/tri-planner/compare/v0.5.0...v0.6.0) (2026-12-23)
 
 
