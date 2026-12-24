@@ -28,6 +28,7 @@ import random
 import statistics
 import sys
 from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from html.parser import HTMLParser
@@ -256,6 +257,10 @@ SCENARIOS: dict[str, Scenario] = {
     "new-paces": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "paces-explained": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "paces-used": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The design date after a good night, well fuelled, with two hard rides on target that felt easy (Today: step-up);
+    # and once the athlete took the bigger set (step-up-used).
+    "step-up": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "step-up-used": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The design date with what the season's runs and rides say about the aerobic base (Health, aerobic); and with too
     # few runs to say, and rides without power (Health, aerobic-few).
     "aerobic": Scenario(_at(date(2027, 2, 23), 7, 30)),
@@ -1265,7 +1270,7 @@ def _solve_season(
                 if week.start < WEEK_13:
                     schedule = _as_drawn(schedule, week.index)
             store.save_schedule(schedule)
-            solved.append(schedule)
+            solved.append(deepcopy(schedule))  # as solved: the scenario may change its own week after this
             previous = schedule
 
 
@@ -1785,6 +1790,33 @@ def _threshold_swims(store: Store, swims: dict[date, int]) -> None:
         store.save_schedule(schedule)
 
 
+# The easy hard rides before the design date, each by its day and the effort the athlete gave it.
+STEP_UP = ("step-up", "step-up-used")
+EASY_RIDES = {date(2027, 2, 10): 5, date(2027, 2, 19): 6}
+
+
+def _easy_rides(store: Store) -> None:
+    """Weeks 11 and 12 with these sweet-spot rides in place of their hard rides and bike test, each on target and
+    rated easy. The thresholds then date from week 8's tests, as in `_threshold_swims`."""
+    s, tests = store.settings(), date(2027, 1, 24)
+    store.save_settings(
+        s.model_copy(update={"thresholds_updated": tests, "threshold_dates": {}, "threshold_history": []})
+    )
+    for day, effort in EASY_RIDES.items():
+        monday = monday_of(day)
+        schedule = store.schedule(monday)
+        schedule.placements = [p for p in schedule.placements if p.session.sport is not BIKE or not p.session.hard]
+        session = _s(f"sweet-{day.day}", BIKE, "Sweet-spot intervals", 75, HARD, key=True)
+        placed = _p(session, day.weekday(), ("Evening", "18:00"), True)
+        schedule.placements.append(placed)
+        store.save_schedule(schedule)
+        ride = _activity(BIKE, f"sweet-{day.isoformat()}", "Indoor cycling", day, time(18), 75)
+        store.save_activity(ride)
+        store.save_activity_laps(ride.source, ride.source_id, _followed(placed, s, missed=False))
+        store.save_feel(ride.source, ride.source_id, Feel(effort), now=_at(day, 20))
+        store.link(ride, monday, session.id, now=_at(day, 20))
+
+
 def _activity(sport: Sport, sid: str, name: str, day: date, at: time, minutes: int) -> Activity:
     hour, minute = at.hour, at.minute
     return Activity(
@@ -1972,6 +2004,8 @@ def _health(today: date, variant: str) -> list[HealthDay]:
             hrv, sleep, rhr, battery = 44, 7 * 3600 + 10 * 60, 58, 31
         if variant == "long-day" and day == WEEK_13 + timedelta(days=5):
             hrv, sleep, rhr, battery = 66, 7 * 3600 + 40 * 60, 49, 84
+        if variant in STEP_UP and day == today:
+            days[day] |= {"sleep_seconds": 460 * 60, "sleep_score": 84, "body_battery_high": 81}
         if variant == "key-expiring" and day == today:
             hrv, sleep, rhr, battery = 64, 7 * 3600 + 30 * 60, 50, 80
         if variant in ("overfull", "no-place") and day == WEEK_15:
@@ -2326,6 +2360,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         return scenario
     w13, e13 = week_13()
     w15, e15 = week_15()
+    if variant in STEP_UP:
+        e13.changes = []  # readiness was fine: the run was planned as an easy one
     if scenario.example:
         e13 = example_edits()
     store.save_edits(WEEK_13, e13)
@@ -2404,6 +2440,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         _intensity(store, few=variant == "intensity-few")
     if variant in SLOW_SWIMS:
         _threshold_swims(store, SLOW_SWIMS[variant])
+    if variant in STEP_UP:
+        _easy_rides(store)
     if variant == "paces-used":
         store.save_settings(store.settings().model_copy(update={"swim_css_s_per_100m": 114}))
     if variant == "felt":
@@ -2461,6 +2499,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
 
     if variant not in ("no-nutrition", "patterns-few"):
         days = _nutrition(today, store)
+        if variant in STEP_UP:  # eating enough: no day far under what was burned
+            days = [replace(d, calories_kcal=d.calories_kcal + 700) if d.calories_kcal else d for d in days]
         if variant == "nutrition":
             days = [d for d in days if d.source != health_import.SOURCE or d.day != NOT_LOGGED]
             eaten = {"calories_kcal": 1240, "carbohydrate_g": 165, "protein_g": 58, "fat_g": 38}
@@ -2546,6 +2586,12 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         # The solve's times as the mockup draws them: measured, they change with the machine's load.
         schedule.details["solver"].update(seconds=0.9, solver_seconds=0.5, explain_seconds=0.4)
         store.save_schedule(schedule)
+    if variant == "step-up-used":
+        from tri_planner.replanning import step_up_answers
+
+        with _one_worker():
+            asked = step_up_answers.suggestion(store, today)
+            assert asked is not None and step_up_answers.accept(store, asked, today, now)
     if scenario.example and WEEK_13 <= today < WEEK_14:
         # The morning's sync re-plans the week around what was done, as the app does: the week the example shows.
         week = next(w for w in season(store.settings()) if w.start == WEEK_13)

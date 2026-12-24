@@ -1,7 +1,8 @@
 """Training load: a training stress score (TSS) per activity, and fitness, fatigue and form per day.
 
 TSS puts every session on one scale: 100 is one hour at threshold. Each activity is scored with the best data it
-has (see ``activity_stress``); a planned session is scored from its duration and intensity. Fitness is the
+has (see ``activity_stress``); a planned session is scored as it will be once done to its targets (``session_tss``), or
+from its duration and intensity when it will be logged by hand. Fitness is the
 exponentially weighted average of daily TSS over 42 days, fatigue over 7 days, and form is fitness minus fatigue
 (the fitness–fatigue model). The backing and evidence level of each formula is in docs/training-science.md; keep the
 two in step.
@@ -38,9 +39,11 @@ import fitdecode
 from ..core.settings import ActivityIntensity, Settings
 from ..planning.activity import PLANNED_EFFORT, Activity, SessionLog, is_multisport, log_day
 from ..planning.course import FLAT_COST, running_cost
-from ..planning.plan import starting_hours
-from ..planning.sessions import Intensity, Week
-from ..planning.week_types import FixedEvent, FixedKind, Schedule
+from ..planning.plan import race_pace, starting_hours
+from ..planning.races import RaceEffort
+from ..planning.sessions import Intensity, Session, Sport, Week
+from ..planning.week_types import FixedEvent, FixedKind, Placement, Schedule
+from ..planning.workouts import SWIM_ZONE_PACE_S, ZONE_IF, Step, Target, for_session, zones_of
 from ..sources.hr_zones import HeartRateZones, _number, _positive, heart_rate_zones
 from ..sources.macrofactor import without_duplicates
 from ..storage.jobs import Job
@@ -53,7 +56,8 @@ FATIGUE_DAYS = 7
 FORM_FLOOR = -30  # the red line on the chart: form below it is a sign of too much fatigue
 
 # Intensity factor (fraction of threshold) for a planned session, and the perceived effort of an activity
-# scored without data. TSS per hour is IF² × 100: easy 42, moderate 64, hard 81.
+# scored without data. TSS per hour is IF² × 100: easy 42, moderate 64, hard 81. Planned sessions of a synced sport go
+# by their workout instead (`session_tss`).
 INTENSITY_FACTOR = {"easy": 0.65, "moderate": 0.8, "hard": 0.9}
 
 # An effort this many points over the plan's is well above what the session is for (docs/training-science.md).
@@ -520,10 +524,77 @@ def activity_effort(activity: Activity, settings: Settings) -> str:
 
 # Planned load
 
+# A run's speed in each zone as a share of threshold speed: the middle of zones 2 to 4 (`zones.RUN_PACE_BOUNDS`), and
+# a little past the edge of the open ones. Swims have theirs in `workouts.SWIM_ZONE_PACE_S`, rides in `ZONE_IF`.
+RUN_ZONE_SPEED = {1: 1 / 1.35, 2: 1 / 1.215, 3: 1 / 1.10, 4: 1 / 1.025, 5: 1 / 0.96}
+
 
 def placement_tss(minutes: int, intensity: Intensity | str) -> float:
-    """Projected TSS for a planned session: duration × IF² × 100."""
+    """TSS of a session logged by hand as planned, or without targets (strength): duration × IF² × 100."""
     return effort_tss(minutes * 60, str(intensity))
+
+
+def _step_factor(sport: Sport, target: Target, settings: Settings, race: RaceEffort, by_zone: bool) -> float:
+    """What a target asks for, as a share of threshold power or speed; ``by_zone``: of threshold by its zone alone."""
+    zone = zones_of(sport, target, race)[1]
+    if sport is Sport.BIKE:
+        return race.bike_ftp if target.race else sum(target.ftp) / 2 if target.ftp else ZONE_IF[zone]
+    if by_zone:
+        return ZONE_IF[zone]
+    if sport is Sport.RUN:
+        return race.run_threshold if target.race else RUN_ZONE_SPEED[zone]
+    css = settings.swim_css_s_per_100m or 0
+    return css / (css + (race.swim_css_plus_s if target.race else SWIM_ZONE_PACE_S[zone]))
+
+
+def _legs_tss(sport: Sport, steps: Sequence[Step], settings: Settings, race: RaceEffort, by_feel: bool) -> float:
+    paced = settings.run_threshold_s_per_km if sport is Sport.RUN else settings.swim_css_s_per_100m
+    by_zone = sport is not Sport.BIKE and (by_feel or not paced)
+    blocks: list[tuple[int, float]] = []  # (seconds, factor)
+    for s in steps:
+        if s.target is not None:
+            blocks.append((s.repeats * s.seconds, _step_factor(sport, s.target, settings, race, by_zone)))
+        rest = _step_factor(sport, s.rest, settings, race, by_zone) if s.rest else 0.0
+        blocks.append(((s.repeats - 1) * s.rest_seconds, rest))
+    seconds = sum(t for t, _ in blocks)
+    if not seconds:
+        return 0.0
+    if sport is Sport.BIKE and settings.ftp_w:  # normalised power, for blocks much longer than its 30 seconds
+        return tss(seconds, (sum(t * f**4 for t, f in blocks) / seconds) ** 0.25)
+    average = sum(t * f for t, f in blocks) / seconds
+    if sport is Sport.SWIM and not by_zone:
+        return seconds / 3600 * average**3 * 100
+    return tss(seconds, average)
+
+
+def session_tss(session: Session, minutes: int, settings: Settings, race: RaceEffort) -> float:
+    """TSS a session is expected to score when done to its targets, by the formulas `activity_stress` scores it with:
+    normalised power for a ride, the average pace of a run or a swim (rests included), and the average intensity by
+    zone without that threshold. So planned and done compare, and one done as asked is neither under nor over."""
+    workout = for_session(session, minutes, settings.swim_css_s_per_100m, settings.pool)
+    sports = {s.sport for s in workout.steps if s.target is not None}
+    if not sports or not sports <= {Sport.SWIM, Sport.BIKE, Sport.RUN}:
+        return placement_tss(minutes, session.intensity)
+    return sum(
+        _legs_tss(sport, [s for s in workout.steps if s.sport is sport], settings, race, workout.by_feel)
+        for sport in sports
+    )
+
+
+def synced_sports(store: Store) -> frozenset[str]:
+    """The sports with any synced activity: their planned sessions are expected to be synced, not logged by hand."""
+    return frozenset(sport for _, sport in store.first_days())
+
+
+def planned_tss(p: Placement, day: date, settings: Settings, synced: frozenset[str]) -> float:
+    """What a planned session is expected to score: `session_tss` when its sport is ``synced``, else what logging it
+    by hand as planned gives."""
+    sports = {"bike", "run"} if p.session.sport is Sport.BRICK else {p.session.sport.value}
+    if not sports <= synced:
+        return placement_tss(p.total_minutes, p.session.intensity)
+    if p.session.sport is Sport.STRENGTH:  # as `activity_effort` scores one that wasn't rated
+        return placement_tss(p.total_minutes, Intensity.MODERATE)
+    return session_tss(p.session, p.total_minutes, settings, race_pace(settings, day))
 
 
 def fixed_tss(event: FixedEvent) -> float:
@@ -534,11 +605,15 @@ def fixed_tss(event: FixedEvent) -> float:
     return 0.0
 
 
-def planned_by_day(schedules: Iterable[Schedule]) -> dict[date, float]:
+def planned_by_day(
+    schedules: Iterable[Schedule], settings: Settings, synced: frozenset[str] = frozenset()
+) -> dict[date, float]:
+    """The planned TSS per day; ``synced`` as `planned_tss` reads it."""
     days: dict[date, float] = defaultdict(float)
     for s in schedules:
         for p in s.placements:
-            days[s.week_start + timedelta(days=p.day)] += placement_tss(p.total_minutes, p.session.intensity)
+            day = s.week_start + timedelta(days=p.day)
+            days[day] += planned_tss(p, day, settings, synced)
         for f in s.fixed:
             days[s.week_start + timedelta(days=f.day)] += fixed_tss(f)
     return dict(days)
@@ -646,7 +721,9 @@ def seed_load(store: Store, settings: Settings, plan_start: date) -> float:
     (`plan.starting_hours`) at the load per hour of the plan's first week, as if trained steadily before it."""
     first = store.schedules().get(plan_start)
     minutes = sum(p.total_minutes for p in first.placements) if first else 0
-    per_hour = sum(planned_by_day([first]).values()) / (minutes / 60) if first and minutes else tss(3600, 0.65)
+    per_hour = (
+        sum(planned_by_day([first], settings).values()) / (minutes / 60) if first and minutes else tss(3600, 0.65)
+    )
     return starting_hours(settings) * per_hour / 7
 
 
@@ -676,7 +753,7 @@ def season_load(store: Store, settings: Settings, weeks: list[Week], today: date
         daily, start = no_source_days(store, settings.zone()), plan_start
     else:
         seed = 0.0
-        planned = planned_by_day(store.schedules().values())
+        planned = planned_by_day(store.schedules().values(), settings, synced_sports(store))
         daily = {d: v for d, v in actual.items() if d < today or (d == today and v > 0)}
         for d, v in planned.items():
             if d > today or (d == today and today not in daily):

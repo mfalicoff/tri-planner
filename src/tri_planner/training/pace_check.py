@@ -27,6 +27,7 @@ from ..core import breaks
 from ..core.settings import Settings, threshold_update
 from ..core.zones import HEART_RATE_BOUNDS
 from ..planning.activity import Activity, is_multisport, is_open_water
+from ..planning.actuals import Result
 from ..planning.plan import race_pace, season
 from ..planning.planner import carried_test, week_sessions
 from ..planning.races import RaceEffort, race_type
@@ -259,9 +260,10 @@ def _weeks(store: Store, first: date, last: date, today: date) -> Iterator[tuple
         monday += timedelta(days=7)
 
 
-def gather(store: Store, settings: Settings, today: date) -> dict[Sport, list[Evidence]]:
-    """The hard key sessions of the last `WINDOW_DAYS` by sport, oldest first: those done since the sport's threshold
-    last changed and since its last test, so a miss against an old threshold never counts again."""
+def key_sessions(store: Store, settings: Settings, today: date) -> Iterator[tuple[date, Placement, Result, Activity]]:
+    """The hard key sessions of the last `WINDOW_DAYS`, oldest first, each with the one activity that did it: those done
+    since the sport's threshold last changed and since its last test, so a miss against an old threshold never counts
+    again. ``step_up`` reads them too."""
     first = today - timedelta(days=WINDOW_DAYS)
     since = {s: changed_on(settings, s) for s in FIELDS}
     done = []
@@ -273,19 +275,25 @@ def gather(store: Store, settings: Settings, today: date) -> dict[Sport, list[Ev
             since[sport] = max(filter(None, (since[sport], day)))
         elif p.session.key and p.session.hard and day >= first and getattr(settings, FIELDS[sport]):
             done.append((day, p, result))
-    zones = hr_zones.heart_rate_zones(store)
-    out: dict[Sport, list[Evidence]] = {s: [] for s in FIELDS}
     for day, p, result in done:
         sport = p.session.sport
         if since[sport] is not None and day <= since[sport]:
             continue
         acts = [a for a in result.activities if a.sport == sport.value and not is_multisport(a)]
         # A pool set is judged against the wall; open water has currents and a wetsuit.
-        if len(acts) != 1 or is_open_water(acts[0]):
-            continue
+        if len(acts) == 1 and not is_open_water(acts[0]):
+            yield day, p, result, acts[0]
+
+
+def gather(store: Store, settings: Settings, today: date) -> dict[Sport, list[Evidence]]:
+    """What each of the `key_sessions` with a verdict says about its sport's threshold, by sport, oldest first."""
+    zones = hr_zones.heart_rate_zones(store)
+    out: dict[Sport, list[Evidence]] = {s: [] for s in FIELDS}
+    for day, p, _, activity in key_sessions(store, settings, today):
+        sport = p.session.sport
         # A watch's heart rate in water isn't one to judge an effort by.
         hr = load.thresholds_for(sport.value, zones, None, settings).threshold_hr if sport is not Sport.SWIM else None
-        if (e := _evidence(store, settings, day, p, acts[0], hr)) is not None:
+        if (e := _evidence(store, settings, day, p, activity, hr)) is not None:
             out[sport].append(e)
     return out
 

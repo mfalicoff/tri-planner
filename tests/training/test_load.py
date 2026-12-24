@@ -11,9 +11,11 @@ from signin import sign_in
 
 from tri_planner.core.settings import ActivityIntensity, OtherActivity, Settings
 from tri_planner.planning.activity import Activity
-from tri_planner.planning.plan import season
-from tri_planner.planning.sessions import Intensity
-from tri_planner.planning.week_types import FixedEvent, FixedKind
+from tri_planner.planning.plan import race_pace, season
+from tri_planner.planning.planner import week_sessions
+from tri_planner.planning.sessions import Intensity, Session, Sport
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Placement
+from tri_planner.planning.workouts import for_session
 from tri_planner.sources import hr_zones
 from tri_planner.sources.hr_zones import HeartRateZones, parse_heart_rate_zones
 from tri_planner.storage.store import HealthDay, Store
@@ -87,6 +89,70 @@ def test_effort_and_planned_sessions_use_the_intensity_factors():
     assert effort_tss(3600, "moderate") == pytest.approx(64)
     assert effort_tss(3600, "hard") == pytest.approx(81)
     assert placement_tss(90, Intensity.MODERATE) == pytest.approx(96)
+
+
+PACED = Settings(ftp_w=230, run_threshold_s_per_km=300, swim_css_s_per_100m=115)
+
+
+def done_as_planned(s: Session, settings: Settings) -> float:
+    """What the session scores as a synced activity, done second by second at the middle of its targets."""
+    race = race_pace(settings, date(2027, 1, 4))
+    total = 0.0
+    steps = for_session(s, s.minutes, settings.swim_css_s_per_100m, settings.pool).steps
+    for sport in {x.sport for x in steps}:
+        rates: list[float] = []  # the share of threshold, each second
+        for x in (x for x in steps if x.sport is sport):
+            for i in range(x.repeats):
+                if i:
+                    rest = load._step_factor(sport, x.rest, settings, race, False) if x.rest else 0.0
+                    rates += [rest] * x.rest_seconds
+                rates += [load._step_factor(sport, x.target, settings, race, False)] * x.seconds
+        minutes = len(rates) / 60
+        if sport is Sport.BIKE:
+            watts = normalized_power([(float(t), r * settings.ftp_w) for t, r in enumerate(rates)])
+            a, fit = activity("bike", minutes), FitSummary(normalized_power=watts)
+        else:
+            threshold = 1000 / settings.run_threshold_s_per_km if sport is Sport.RUN else 100 / 115
+            a, fit = activity(sport.value, minutes, distance_m=sum(rates) * threshold), None
+        total += activity_stress(a, thresholds_for(sport.value, {}, None, settings), fit).tss
+    return total
+
+
+def test_a_session_done_as_planned_scores_its_planned_load():
+    seen = set()
+    for week in season(PACED):
+        for s in week_sessions(PACED, week, None):
+            if s.sport is Sport.STRENGTH or s.name in seen:
+                continue
+            seen.add(s.name)
+            planned = load.session_tss(s, s.minutes, PACED, race_pace(PACED, date(2027, 1, 4)))
+            assert planned == pytest.approx(done_as_planned(s, PACED), rel=0.06, abs=1), s.name
+    assert len(seen) > 10
+
+
+def test_planned_load_counts_the_easy_parts_of_a_hard_session():
+    tempo = next(
+        s for w in season(PACED) for s in week_sessions(PACED, w, None) if s.name == "Tempo or hills" and s.hard
+    )
+    race = race_pace(PACED, date(2027, 1, 4))
+    whole = placement_tss(tempo.minutes, tempo.intensity)
+    assert load.session_tss(tempo, tempo.minutes, PACED, race) < whole * 0.95
+    assert load.session_tss(tempo, tempo.minutes, Settings(), race) < whole * 0.95  # no thresholds: by zone
+
+
+def test_planned_load_is_on_the_scale_the_done_session_will_be():
+    easy = Session("s", Sport.RUN, "Easy run", 40, Intensity.EASY)
+    run = Placement(easy, 0, "Morning", time(7), 40, False, False)
+    day = date(2027, 1, 4)
+    by_hand = load.planned_tss(run, day, PACED, frozenset())
+    assert by_hand == load.planned_tss(run, day, PACED, frozenset({"strength"})) == placement_tss(40, Intensity.EASY)
+    assert load.planned_tss(run, day, PACED, frozenset({"run"})) > by_hand * 1.3  # by pace, an easy run scores more
+    lift = Placement(
+        Session("g", Sport.STRENGTH, "Strength", 60, Intensity.EASY), 0, "Morning", time(7), 60, False, False
+    )
+    assert load.planned_tss(lift, day, PACED, frozenset({"strength"})) == activity_stress(
+        activity("strength"), Thresholds()
+    ).tss  # fmt: skip
 
 
 def test_race_tss_falls_with_duration():
@@ -319,7 +385,7 @@ def test_today_counts_the_plan_until_something_is_done(tmp_path):
     store, settings = synthetic_store(tmp_path, today, with_activities=False)
     ensure_solved(store, today)
     weeks = season(settings)
-    planned = load.planned_by_day(store.schedules().values()).get(today, 0)
+    planned = load.planned_by_day(store.schedules().values(), settings).get(today, 0)
     assert load.season_load(store, settings, weeks, today).today.tss == pytest.approx(planned)
     noon = datetime.combine(today, datetime.min.time(), UTC) + timedelta(hours=12)
     store.save_activity(activity("strength", 30, source_id="x", start=noon))
