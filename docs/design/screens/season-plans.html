@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Season with several plans · Tri Planner design</title>
+<link rel="stylesheet" href="../tokens.css">
+<style>
+  /* Five main tabs with Health; the build moves this into tokens.css. */
+  .tabs { grid-template-columns: repeat(5, 1fr); }
+  .banner-slot, .page > .banner { margin-bottom: var(--s4); }
+  /* The app's season.css, which these states are drawn with. */
+  /* The Season page (docs/design/screens/season.html), on tokens.css: the race head and countdown, the phases card,
+     the weekly hours, fitness, fatigue and form, and the race estimate. */
+
+  .race-head { display: flex; flex-wrap: wrap; gap: var(--s4); justify-content: space-between; align-items: flex-end; margin-bottom: var(--s4); }
+  .countdown { text-align: right; }
+  .countdown .value { font-size: var(--text-3xl); font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
+  .countdown .value .unit { font-size: var(--text-md); font-weight: 500; }
+  @media (max-width: 899px) { .countdown { text-align: left; } }
+  .season-phases, .season-weeks, .load-card, .race-estimate { margin-bottom: var(--s4); }
+
+  /* Phases */
+  .timeline { position: relative; display: flex; gap: 3px; margin: var(--s2) 0 var(--s1); }
+  .timeline .ph { display: flex; flex-direction: column; gap: 2px; padding: var(--s2); min-width: 0; border-radius: var(--radius-sm); background: var(--surface-2); font-size: var(--text-sm); overflow: hidden; }
+  .timeline .ph strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .timeline .ph span { color: var(--muted); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .timeline .ph.current { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .timeline .ph.current strong { color: var(--accent-ink); }
+  .timeline-weeks { position: relative; height: 18px; margin-top: 4px; }
+  .timeline-weeks .tick { position: absolute; top: 0; transform: translateX(-50%); font-size: var(--text-xs); color: var(--muted); display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+  .timeline-weeks .tick.today { color: var(--accent-ink); font-weight: 700; }
+  .timeline-weeks .tick.test::before { content: ""; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid var(--ink); }
+  .phase-list li.current, .phase-list li.current strong { color: var(--accent-ink); }
+  .next-test, .start-note { margin-top: var(--s2); }
+
+  /* Weekly hours: stacked by sport, planned and done; each column a link to its week */
+  .chart .planned { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 1; }
+  .chart .planned.future { fill: none; stroke-dasharray: 3 2; }
+  .chart .seg:not(.s-strength) { fill: var(--c); }
+  .chart .seg.ahead:not(.s-strength) { fill: color-mix(in srgb, var(--c) 35%, var(--surface)); }
+  .chart .stripes .bg { fill: color-mix(in srgb, var(--strength) 35%, var(--surface)); }
+  .chart .stripes .ln { fill: var(--strength); }
+  .chart .stripes.light .bg { fill: var(--surface-2); }
+  .chart .stripes.light .ln { fill: color-mix(in srgb, var(--strength) 45%, var(--surface)); }
+  .chart .test { fill: var(--ink); }
+  .chart.hours .hit { fill: transparent; }
+  .chart.hours a:hover .planned, .chart.hours a:focus-visible .planned { stroke: var(--accent); }
+  .chart.hours a:focus-visible { outline: none; }
+  .chart.hours a:focus-visible .hit { fill: var(--accent-soft); }
+  .key .sw.s-swim, .key .sw.s-bike, .key .sw.s-run { background: var(--c); }
+  .key .sw.s-strength { background: repeating-linear-gradient(45deg, var(--strength) 0 1.5px, color-mix(in srgb, var(--strength) 35%, var(--surface)) 1.5px 3px); }
+  .key .sw.planned { background: var(--surface-2); border: 1px solid var(--line-strong); }
+  .key .sw.ahead { background: linear-gradient(90deg, color-mix(in srgb, var(--bike) 35%, var(--surface)) 0 33.3%, color-mix(in srgb, var(--swim) 35%, var(--surface)) 33.3% 66.6%, color-mix(in srgb, var(--run) 35%, var(--surface)) 66.6%); }
+  .key .tri { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 8px solid var(--ink); }
+  .hours-note { margin-top: var(--s2); }
+
+  /* Fitness, fatigue and form */
+  .load-now { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s3); max-width: 480px; margin-bottom: var(--s3); }
+  .load-now .value.fitness { color: var(--chart-fitness); }
+  .load-now .value.fatigue { color: var(--chart-fatigue); }
+  .chart { display: block; width: 100%; height: auto; font-family: var(--font); }
+  .chart .grid { stroke: var(--chart-grid); stroke-width: 1; }
+  .chart .limit { stroke: var(--bad); stroke-width: 1; stroke-dasharray: 3 3; }
+  .chart .axis { fill: var(--muted); font-size: 11px; }
+  .chart .axis.strong { fill: var(--ink); font-weight: 650; }
+  .chart .today { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; }
+  .chart .fitness { fill: none; stroke: var(--chart-fitness); stroke-width: 2.5; }
+  .chart .fatigue { fill: none; stroke: var(--chart-fatigue); stroke-width: 1.75; }
+  .chart .future { stroke-dasharray: 5 4; opacity: 0.85; }
+  .chart .form { fill: var(--chart-form); }
+  .chart .form.future { fill: color-mix(in srgb, var(--chart-form) 40%, transparent); }
+  .chart .form.low { fill: var(--bad); }
+  .key { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); font-size: var(--text-xs); color: var(--muted); margin-top: var(--s2); }
+  .key > span { display: inline-flex; align-items: center; gap: 6px; }
+  .key .sw { width: 16px; height: 10px; border-radius: 2px; background: var(--chart-form); }
+  .key .ln { width: 18px; height: 0; border-top: 2.5px solid var(--muted); }
+  .key .ln.fitness { border-color: var(--chart-fitness); }
+  .key .ln.fatigue { border-color: var(--chart-fatigue); }
+  .key .ln.dash { border-top-style: dashed; }
+  .load-note { margin-top: var(--s2); }
+
+  /* What a score means: each figure is a button, its card opens on hover, focus and tap */
+  .load-now { position: relative; }
+  .explain { font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: var(--s2); margin: calc(-1 * var(--s2)); border-radius: var(--radius); cursor: help; }
+  .explain .label { display: inline-flex; align-items: center; gap: 4px; }
+  .explain .label .i { --icon: 14px; }
+  .explain:hover, .explain:focus-visible, .explain[aria-expanded="true"] { background: var(--surface-2); }
+  .explain-card { position: absolute; z-index: 5; top: calc(100% + var(--s3)); left: calc(-1 * var(--s2)); width: 360px; max-width: calc(100% + 2 * var(--s2)); padding: var(--s4); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: var(--text-sm); }
+  .explain-card[hidden] { display: none; }
+  .explain-card h4 { margin-bottom: var(--s2); }
+  .explain-card p + p, .explain-card ul, .explain-card ul + p { margin-top: var(--s2); }
+  .explain-card ul { list-style: none; padding: 0; margin-bottom: 0; display: grid; gap: var(--s1); }
+  .explain-card li { display: grid; grid-template-columns: 84px 1fr; gap: var(--s2); }
+  .explain-card li .num { font-weight: 650; }
+  .explain-card .now { padding-top: var(--s2); border-top: 1px solid var(--line); }
+  .explain-card .load-def { color: var(--muted); }
+  @media (min-width: 900px) { .explain-card.at-fatigue { left: 156px; } .explain-card.at-form { left: 320px; } }
+
+  /* Race estimate */
+  .estimate-grid { display: grid; gap: var(--s5); }
+  @media (min-width: 900px) { .estimate-grid { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; } }
+  .estimate-notes { display: flex; flex-direction: column; gap: var(--s2); }
+  .estimate-notes strong { color: var(--ink); }
+  .split td.num, .split th.num { white-space: nowrap; }
+  .split td:first-child { font-weight: 600; }
+  .split tfoot td { font-weight: 700; border-top: 2px solid var(--line-strong); border-bottom: 0; }
+  @media (max-width: 899px) { .split .dist { display: none; } }
+  /* Goal time: each leg's goal, the realism check and the estimate at each test week */
+  .split .goal-col { color: var(--muted); }
+  .split .goal-col.behind { color: var(--warn); }
+  .split tfoot .goal-col { color: var(--ink); }
+  .split tfoot .goal-label.with-column { display: none; }
+  .goal-warn { border-left: 3px solid var(--warn-dot); padding-left: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
+  .goal-trend { margin-top: var(--s4); }
+  .goal-trend h4 { margin: 0 0 var(--s2); color: var(--muted); font-weight: 600; }
+  .goal-trend li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; }
+  /* Phone: each leg's goal goes under its estimate. */
+  .split .goal-sub { font-size: var(--text-xs); font-weight: 400; color: var(--muted); }
+  .split .goal-sub.behind { color: var(--warn); }
+  @media (max-width: 899px) {
+    .split .goal-col { display: none; }
+    .split .goal-sub { display: block; }
+  }
+
+  /* How easy was your training: easy, moderate and hard as one ramp, light to ink */
+  .easy-share { margin-bottom: var(--s4); display: grid; gap: var(--s4); }
+  .easy-share > *, .easy-cols > * { min-width: 0; }
+  .easy-share .card-head, .easy-share .key { margin: 0; }
+  .easy-share h4 { margin-bottom: var(--s2); font-size: var(--text-sm); font-weight: 650; }
+  .easy-share ul { list-style: none; margin: 0; padding: 0; }
+  .easy-note { border-left: 3px solid var(--warn-dot); padding-left: var(--s3); display: grid; gap: var(--s1); }
+  .easy-share .split-bar .easy, .easy-share .sw.easy { background: color-mix(in srgb, var(--ink) 18%, var(--surface)); }
+  .easy-share .split-bar .moderate, .easy-share .sw.moderate { background: color-mix(in srgb, var(--ink) 50%, var(--surface)); }
+  .easy-share .split-bar .hard, .easy-share .sw.hard { background: var(--ink); }
+  .split-bar { display: flex; flex: 1; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; }
+  .split-bar.none { background: var(--surface-2); }
+  .split-box { position: relative; display: flex; flex: 1; }
+  .plan-tick { width: 3px; height: 18px; border-radius: 2px; background: var(--accent); }
+  .split-box .plan-tick { position: absolute; top: -3px; margin-left: -2px; box-shadow: 0 0 0 1.5px var(--surface); }
+  .easy-cols { display: grid; gap: var(--s5); }
+  @media (min-width: 900px) { .easy-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6); } }
+  .easy-sports, .easy-weeks { display: grid; gap: var(--s4); }
+  .easy-weeks { gap: var(--s3); }
+  .easy-sports li, .easy-weeks li { display: grid; gap: var(--s1); }
+  .easy-name { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s3); }
+  .easy-line { display: flex; align-items: center; gap: var(--s2); }
+  .easy-line > .xsmall { width: 34px; }
+  .easy-weeks a, .easy-note a { font-size: var(--text-sm); }
+  .easy-weeks strong { color: var(--ink); }
+  .easy-more summary { padding: var(--s2) 0; cursor: pointer; }
+  /* end how easy */
+</style>
+<style>
+  /* Several plans on one timeline. Each plan is a row on the same weeks: its name, Primary or Secondary and its goal,
+     then its phases from the week it starts to its goal's week. Each row ends with a flag and its goal's date; today is one tick under them. */
+  .badge-primary { color: var(--ink); background: color-mix(in srgb, var(--ink) 9%, var(--surface)); }
+  .race-head h1 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+  .plan-rows { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: var(--s2) var(--s4); align-items: center; }
+  .plan-rows .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .plan-rows .who .n { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); font-weight: 650; }
+  .plan-rows .who .g { font-size: var(--text-xs); color: var(--muted); }
+  .plan-rows .timeline { margin: 0; }
+  .plan-rows .timeline .gap { background: none; padding: 0; }
+  .plan-rows .timeline .ph.goal { background: none; justify-content: center; padding-left: var(--s1); font-size: var(--text-xs); font-weight: 650; color: var(--ink); white-space: nowrap; overflow: visible; }
+  .plan-rows .timeline .ph.goal span { display: inline-flex; align-items: center; gap: 3px; color: var(--ink); overflow: visible; --icon: 12px; }
+  .plan-rows .timeline-weeks { grid-column: 2; margin-top: 0; }
+  .timeline-weeks .tick.goal { color: var(--ink); font-weight: 650; --icon: 12px; }
+  .plan-block + .plan-block { margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--line); }
+  .plan-block .n { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); font-weight: 650; }
+  .plan-block .g { font-size: var(--text-sm); color: var(--muted); margin: 2px 0 var(--s1); }
+  .key .sw.ahead { background: linear-gradient(90deg, color-mix(in srgb, var(--bike) 35%, var(--surface)) 0 50%, color-mix(in srgb, var(--run) 35%, var(--surface)) 50%); }
+  .goals td .sub { display: block; font-size: var(--text-xs); color: var(--muted); }
+  .goals .table td, .goals .table th { vertical-align: top; }
+</style>
+</head>
+<body>
+
+<section class="state" data-state="two-plans" data-title="A season of two plans: each plan's phases and goal on one timeline, the primary marked, hours and load for both, and each goal's estimate">
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="today.html"><span class="brand-mark" aria-hidden="true"></span>Tri Planner</a>
+  <a class="icon-button" href="settings.html" aria-label="Settings"><i class="i i-settings"></i><span class="label">Settings</span></a>
+</header>
+<nav class="tabs" aria-label="Main">
+  <a class="tab" href="today.html"><i class="i i-today"></i>Today</a>
+  <a class="tab" href="week.html"><i class="i i-week"></i>Week</a>
+  <a class="tab" href="season.html" aria-current="page"><i class="i i-season"></i>Season</a>
+  <a class="tab" href="nutrition.html"><i class="i i-nutrition"></i>Nutrition</a>
+  <a class="tab" href="health.html"><i class="i i-heart"></i>Health</a>
+</nav>
+<main class="page">
+<div class="race-head">
+  <div>
+    <h1>Harbour 10K <span class="badge badge-primary">Primary</span></h1>
+    <p class="muted">Sunday, April 18, 2027 · 10 km · goal 46:00</p>
+  </div>
+  <div class="countdown">
+    <div class="value">54 <span class="muted unit">days</span></div>
+    <p class="small muted">Week 5 of 12 · 2 plans</p>
+  </div>
+</div>
+<section class="card season-phases" aria-labelledby="plans-h">
+  <div class="card-head"><h3 id="plans-h">Plans</h3><a class="small" href="plans.html">Manage plans</a></div>
+  <div class="plan-rows desktop-only">
+    <div class="who"><span class="n"><span class="sport s-run"><i class="i i-run" aria-hidden="true"></i>Harbour 10K</span><span class="badge badge-primary">Primary</span></span><span class="g">Running · 10 km in 46:00 · Sun, Apr 18</span></div>
+    <div class="timeline">
+      <div class="ph gap" style="flex: 2"></div>
+      <div class="ph" style="flex: 4"><strong>Base</strong><span>4 wk · from Jan 25</span></div>
+      <div class="ph current" style="flex: 5"><strong>Build</strong><span>5 wk · Feb 22 – Mar 28</span></div>
+      <div class="ph" style="flex: 1"><strong>Peak</strong><span>1 wk</span></div>
+      <div class="ph" style="flex: 2"><strong>Taper</strong><span>2 wk</span></div>
+      <div class="ph goal" style="flex: 3.5"><span><i class="i i-race" aria-hidden="true"></i>Apr 18</span></div>
+    </div>
+    <div class="who"><span class="n"><span class="sport s-bike"><i class="i i-bike" aria-hidden="true"></i>Valley sportive</span><span class="badge badge-outline">Secondary</span></span><span class="g">Cycling · 90 km · Sat, May 1</span></div>
+    <div class="timeline">
+      <div class="ph current" style="flex: 7"><strong>Base</strong><span>7 wk · Jan 11 – Feb 28</span></div>
+      <div class="ph" style="flex: 6"><strong>Build</strong><span>6 wk · Mar 1 – Apr 11</span></div>
+      <div class="ph" style="flex: 2"><strong>Peak</strong><span>2 wk</span></div>
+      <div class="ph" style="flex: 1"><strong>Taper</strong><span>1 wk</span></div>
+      <div class="ph goal" style="flex: 1.5"><span><i class="i i-race" aria-hidden="true"></i>May 1</span></div>
+    </div>
+    <div class="timeline-weeks">
+      <span class="tick today" style="left: 35.5%">Today</span>
+    </div>
+  </div>
+  <div class="phone-only">
+    <div class="plan-block">
+      <div class="n"><span class="sport s-run"><i class="i i-run" aria-hidden="true"></i>Harbour 10K</span><span class="badge badge-primary">Primary</span></div>
+      <p class="g">Running · 10 km in 46:00 · Sunday, April 18 · week 5 of 12</p>
+      <ul class="rows phase-list">
+        <li><span><strong>Base</strong> <span class="muted">· 4 weeks</span></span><span class="muted small">Jan 25 – Feb 21</span></li>
+        <li class="current"><span><strong>Build</strong> <span class="muted">· 5 weeks · now</span></span><span class="muted small">Feb 22 – Mar 28</span></li>
+        <li><span><strong>Peak</strong> <span class="muted">· 1 week</span></span><span class="muted small">Mar 29 – Apr 4</span></li>
+        <li><span><strong>Taper</strong> <span class="muted">· 2 weeks</span></span><span class="muted small">Apr 5 – 18</span></li>
+      </ul>
+    </div>
+    <div class="plan-block">
+      <div class="n"><span class="sport s-bike"><i class="i i-bike" aria-hidden="true"></i>Valley sportive</span><span class="badge badge-outline">Secondary</span></div>
+      <p class="g">Cycling · 90 km · Saturday, May 1 · week 7 of 16</p>
+      <ul class="rows phase-list">
+        <li class="current"><span><strong>Base</strong> <span class="muted">· 7 weeks · now</span></span><span class="muted small">Jan 11 – Feb 28</span></li>
+        <li><span><strong>Build</strong> <span class="muted">· 6 weeks</span></span><span class="muted small">Mar 1 – Apr 11</span></li>
+        <li><span><strong>Peak</strong> <span class="muted">· 2 weeks</span></span><span class="muted small">Apr 12 – 25</span></li>
+        <li><span><strong>Taper</strong> <span class="muted">· 1 week</span></span><span class="muted small">Apr 26 – May 1</span></li>
+      </ul>
+    </div>
+  </div>
+  <p class="small muted" style="margin-top: var(--s3)">While Harbour 10K tapers and races (April 5–18), Valley sportive's rides are all easy and its long ride is shorter. In a lighter week of Harbour 10K, its easy rides are shorter too.</p>
+</section>
+<section class="card season-weeks" aria-labelledby="hours-h">
+  <div class="card-head"><h3 id="hours-h">Weekly hours</h3><span class="muted small num">46 of 49 h done in past weeks</span></div>
+  <div class="desktop-only">
+<svg class="chart hours" viewBox="0 0 1100 240" role="img" aria-label="Weekly hours by sport: planned and done, 16 weeks. Bike and run are the weekly hours; strength is striped and not counted">
+<defs><pattern id="plans-strength-d" class="stripes" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><rect class="bg" width="4" height="4"/><rect class="ln" width="2" height="4"/></pattern><pattern id="plans-strength-d-light" class="stripes light" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><rect class="bg" width="4" height="4"/><rect class="ln" width="1.5" height="4"/></pattern></defs>
+<line class="grid" x1="36" x2="1092" y1="218" y2="218"/><text class="axis" x="30" y="222" text-anchor="end">0</text>
+<line class="grid" x1="36" x2="1092" y1="166" y2="166"/><text class="axis" x="30" y="170" text-anchor="end">4</text>
+<line class="grid" x1="36" x2="1092" y1="114" y2="114"/><text class="axis" x="30" y="118" text-anchor="end">8</text>
+<line class="grid" x1="36" x2="1092" y1="62" y2="62"/><text class="axis" x="30" y="66" text-anchor="end">12</text>
+<line class="grid" x1="36" x2="1092" y1="10" y2="10"/><text class="axis" x="30" y="14" text-anchor="end">16 h</text>
+<a href="week-plans.html"><title>Week 1, Jan 11: planned 4 h 30: bike 4 h 30; strength 3 h, not counted. Done 4 h 08: bike 4 h 08; strength 2 h 12, not counted</title><rect class="hit" x="36" y="10" width="66" height="230"/><rect class="planned" x="38" y="120.5" width="62" height="97.5" rx="2"/><rect class="planned-strength" x="38" y="120.5" width="62" height="39" rx="2" fill="url(#plans-strength-d-light)"/><rect class="seg done s-bike" x="40" y="166.2" width="58" height="51.8" rx="1.5"/><rect class="seg done s-strength" x="40" y="137.5" width="58" height="26.7" rx="1.5" fill="url(#plans-strength-d)"/><text class="axis" x="69" y="234" text-anchor="middle">1</text></a>
+<a href="week-plans.html"><title>Week 2, Jan 18: planned 5 h: bike 5 h; strength 3 h, not counted. Done 4 h 48: bike 4 h 48; strength 2 h 18, not counted</title><rect class="hit" x="102" y="10" width="66" height="230"/><rect class="planned" x="104" y="114" width="62" height="104" rx="2"/><rect class="planned-strength" x="104" y="114" width="62" height="39" rx="2" fill="url(#plans-strength-d-light)"/><rect class="seg done s-bike" x="106" y="157.6" width="58" height="60.4" rx="1.5"/><rect class="seg done s-strength" x="106" y="127.6" width="58" height="28" rx="1.5" fill="url(#plans-strength-d)"/><text class="axis" x="135" y="234" text-anchor="middle">2</text></a>
+<a href="week-plans.html"><title>Week 3, Jan 25: planned 8 h 06: bike 4 h 30, run 3 h 36; strength 3 h, not counted. Done 7 h 17: bike 4 h 03, run 3 h 14; strength 2 h 10, not counted</title><rect class="hit" x="168" y="10" width="66" height="230"/><rect class="planned" x="170" y="73.7" width="62" height="144.3" rx="2"/><rect class="planned-strength" x="170" y="73.7" width="62" height="39" rx="2" fill="url(#plans-strength-d-light)"/><rect class="seg done s-bike" x="172" y="167.3" width="58" height="50.6" rx="1.5"/><rect class="seg done s-run" x="172" y="125.2" width="58" height="40.1" rx="1.5"/><rect class="seg done s-strength" x="172" y="97.1" width="58" height="26.1" rx="1.5" fill="url(#plans-strength-d)"/><text class="axis" x="201" y="234" text-anchor="middle">3</text></a>
+<a href="week-plans.html"><title>Week 4, Feb 1: planned 6 h 48: bike 3 h 48, run 3 h; strength 2 h, not counted. Done 6 h 48: bike 3 h 48, run 3 h; strength 1 h 36, not counted</title><rect class="hit" x="234" y="10" width="66" height="230"/><rect class="planned" x="236" y="103.6" width="62" height="114.4" rx="2"/><rect class="planned-strength" x="236" y="103.6" width="62" height="26" rx="2" fill="url(#plans-strength-d-light)"/><rect class="seg done s-bike" x="238" y="170.6" width="58" height="47.4" rx="1.5"/><rect class="seg done s-run" x="238" y="131.6" width="58" height="37" rx="1.5"/><rect class="seg done s-strength" x="238" y="110.8" width="58" height="18.8" rx="1.5" fill="url(#plans-strength-d)"/><text class="axis" x="267" y="234" text-anchor="middle">4</text></a>
+<a href="week-plans.html"><title>Week 5, Feb 8: planned 9 h: bike 5 h, run 4 h; strength 3 h, not counted. Done 8 h 28: bike 4 h 42, run 3 h 46; strength 2 h 15, not counted</title><rect class="hit" x="300" y="10" width="66" height="230"/><rect class="planned" x="302" y="62" width="62" height="156" rx="2"/><rect class="planned-strength" x="302" y="62" width="62" height="39" rx="2" fill="url(#plans-strength-d-light)"/><rect class="seg done s-bike" x="304" y="158.9" width="58" height="59.1" rx="1.5"/><rect class="seg done s-run" x="304" y="110" width="58" height="46.9" rx="1.5"/><rect class="seg done s-strength" x="304" y="80.7" width="58" height="27.3" rx="1.5" fill="url(#plans-strength-d)"/><text class="axis" x="333" y="234" text-anchor="middle">5</text></a>
+<a href="week-plans.html"><title>Week 6, Feb 15: planned 8 h 30: bike 5 h 30, run 3 h; strength 3 h, not counted. Done 8 h 15: bike 5 h 20, run 2 h 55; strength 2 h 20, not counted</title><rect class="hit" x="366" y="10" width="66" height="230"/><rect class="planned" x="368" y="68.5" width="62" height="149.5" rx="2"/><rect class="planned-strength" x="368" y="68.5" width="62" height="39" rx="2" fill="url(#plans-strength-d-light)"/><rect class="seg done s-bike" x="370" y="150.6" width="58" height="67.4" rx="1.5"/><rect class="seg done s-run" x="370" y="112.8" width="58" height="35.8" rx="1.5"/><rect class="seg done s-strength" x="370" y="82.6" width="58" height="28.3" rx="1.5" fill="url(#plans-strength-d)"/><text class="axis" x="399" y="234" text-anchor="middle">6</text></a>
+<a href="week-plans.html"><title>Week 7, Feb 22: planned 10 h 05: bike 6 h 20, run 3 h 45; strength 3 h, not counted. Done 1 h 50: bike 35 min, run 1 h 15</title><rect class="hit" x="432" y="10" width="66" height="230"/><rect class="planned" x="434" y="48" width="62" height="170" rx="2"/><rect class="planned-strength" x="434" y="48" width="62" height="39" rx="2" fill="url(#plans-strength-d-light)"/><rect class="seg done s-bike" x="436" y="212.5" width="58" height="5.5" rx="1.5"/><rect class="seg done s-run" x="436" y="196.2" width="58" height="14.2" rx="1.5"/><text class="axis" x="465" y="234" text-anchor="middle">7</text></a>
+<a href="week-plans.html"><title>Week 8, Mar 1: planned 8 h 42: bike 4 h 30, run 4 h 12; strength 2 h, not counted</title><rect class="hit" x="498" y="10" width="66" height="230"/><rect class="seg ahead s-bike" x="500" y="161.5" width="62" height="56.5" rx="1.5"/><rect class="seg ahead s-run" x="500" y="106.9" width="62" height="52.6" rx="1.5"/><rect class="seg ahead s-strength" x="500" y="80.9" width="62" height="24" rx="1.5" fill="url(#plans-strength-d-light)"/><text class="axis" x="531" y="234" text-anchor="middle">8</text></a>
+<a href="week-plans.html"><title>Week 9, Mar 8: planned 11 h: bike 6 h 30, run 4 h 30; strength 3 h, not counted</title><rect class="hit" x="564" y="10" width="66" height="230"/><rect class="seg ahead s-bike" x="566" y="135.5" width="62" height="82.5" rx="1.5"/><rect class="seg ahead s-run" x="566" y="77" width="62" height="56.5" rx="1.5"/><rect class="seg ahead s-strength" x="566" y="38" width="62" height="37" rx="1.5" fill="url(#plans-strength-d-light)"/><text class="axis" x="597" y="234" text-anchor="middle">9</text></a>
+<a href="week-plans.html"><title>Week 10, Mar 15: planned 10 h 12: bike 6 h 48, run 3 h 24; strength 3 h, not counted</title><rect class="hit" x="630" y="10" width="66" height="230"/><rect class="seg ahead s-bike" x="632" y="131.6" width="62" height="86.4" rx="1.5"/><rect class="seg ahead s-run" x="632" y="87.4" width="62" height="42.2" rx="1.5"/><rect class="seg ahead s-strength" x="632" y="48.4" width="62" height="37" rx="1.5" fill="url(#plans-strength-d-light)"/><text class="axis" x="663" y="234" text-anchor="middle">10</text></a>
+<a href="week-plans.html"><title>Week 11, Mar 22: planned 11 h 36: bike 7 h, run 4 h 36; strength 3 h, not counted</title><rect class="hit" x="696" y="10" width="66" height="230"/><rect class="seg ahead s-bike" x="698" y="129" width="62" height="89" rx="1.5"/><rect class="seg ahead s-run" x="698" y="69.2" width="62" height="57.8" rx="1.5"/><rect class="seg ahead s-strength" x="698" y="30.2" width="62" height="37" rx="1.5" fill="url(#plans-strength-d-light)"/><text class="axis" x="729" y="234" text-anchor="middle">11</text></a>
+<a href="week-plans.html"><title>Week 12, Mar 29: planned 9 h 48: bike 5 h, run 4 h 48; strength 2 h, not counted</title><rect class="hit" x="762" y="10" width="66" height="230"/><rect class="seg ahead s-bike" x="764" y="155" width="62" height="63" rx="1.5"/><rect class="seg ahead s-run" x="764" y="92.6" width="62" height="60.4" rx="1.5"/><rect class="seg ahead s-strength" x="764" y="66.6" width="62" height="24" rx="1.5" fill="url(#plans-strength-d-light)"/><text class="axis" x="795" y="234" text-anchor="middle">12</text></a>
+<a href="week-plans.html"><title>Week 13, Apr 5: planned 9 h: bike 5 h 30, run 3 h 30; strength 2 h, not counted</title><rect class="hit" x="828" y="10" width="66" height="230"/><rect class="seg ahead s-bike" x="830" y="148.5" width="62" height="69.5" rx="1.5"/><rect class="seg ahead s-run" x="830" y="103" width="62" height="43.5" rx="1.5"/><rect class="seg ahead s-strength" x="830" y="77" width="62" height="24" rx="1.5" fill="url(#plans-strength-d-light)"/><text class="axis" x="861" y="234" text-anchor="middle">13</text></a>
+<a href="week-plans.html"><title>Week 14, Apr 12: planned 6 h 42: bike 4 h 30, run 2 h 12; strength 1 h, not counted</title><rect class="hit" x="894" y="10" width="66" height="230"/><rect class="seg ahead s-bike" x="896" y="161.5" width="62" height="56.5" rx="1.5"/><rect class="seg ahead s-run" x="896" y="132.9" width="62" height="26.6" rx="1.5"/><rect class="seg ahead s-strength" x="896" y="119.9" width="62" height="11" rx="1.5" fill="url(#plans-strength-d-light)"/><text class="axis" x="927" y="234" text-anchor="middle">14</text></a>
+<a href="week-plans.html"><title>Week 15, Apr 19: planned 7 h: bike 7 h; strength 2 h, not counted</title><rect class="hit" x="960" y="10" width="66" height="230"/><rect class="seg ahead s-bike" x="962" y="129" width="62" height="89" rx="1.5"/><rect class="seg ahead s-strength" x="962" y="103" width="62" height="24" rx="1.5" fill="url(#plans-strength-d-light)"/><text class="axis" x="993" y="234" text-anchor="middle">15</text></a>
+<a href="week-plans.html"><title>Week 16, Apr 26: planned 3 h 30: bike 3 h 30; strength 30 min, not counted</title><rect class="hit" x="1026" y="10" width="66" height="230"/><rect class="seg ahead s-bike" x="1028" y="174.5" width="62" height="43.5" rx="1.5"/><rect class="seg ahead s-strength" x="1028" y="168" width="62" height="4.5" rx="1.5" fill="url(#plans-strength-d-light)"/><text class="axis" x="1059" y="234" text-anchor="middle">16</text></a>
+<line class="today" x1="446.1" x2="446.1" y1="10" y2="218"/>
+</svg>
+</div>
+  <div class="phone-only">
+<svg class="chart hours" viewBox="0 0 358 190" role="img" aria-label="Weekly hours by sport: planned and done, 16 weeks. Bike and run are the weekly hours; strength is striped and not counted">
+<defs><pattern id="plans-strength-p" class="stripes" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><rect class="bg" width="4" height="4"/><rect class="ln" width="2" height="4"/></pattern><pattern id="plans-strength-p-light" class="stripes light" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)"><rect class="bg" width="4" height="4"/><rect class="ln" width="1.5" height="4"/></pattern></defs>
+<line class="grid" x1="26" x2="350" y1="168" y2="168"/><text class="axis" x="20" y="172" text-anchor="end">0</text>
+<line class="grid" x1="26" x2="350" y1="128.5" y2="128.5"/><text class="axis" x="20" y="132.5" text-anchor="end">4</text>
+<line class="grid" x1="26" x2="350" y1="89" y2="89"/><text class="axis" x="20" y="93" text-anchor="end">8</text>
+<line class="grid" x1="26" x2="350" y1="49.5" y2="49.5"/><text class="axis" x="20" y="53.5" text-anchor="end">12</text>
+<line class="grid" x1="26" x2="350" y1="10" y2="10"/><text class="axis" x="20" y="14" text-anchor="end">16 h</text>
+<a href="week-plans.html"><title>Week 1, Jan 11: planned 4 h 30: bike 4 h 30; strength 3 h, not counted. Done 4 h 08: bike 4 h 08; strength 2 h 12, not counted</title><rect class="hit" x="26" y="10" width="20.2" height="180"/><rect class="planned" x="27" y="93.9" width="18.2" height="74.1" rx="2"/><rect class="planned-strength" x="27" y="93.9" width="18.2" height="29.6" rx="2" fill="url(#plans-strength-p-light)"/><rect class="seg done s-bike" x="28" y="129.1" width="16.2" height="38.9" rx="1.5"/><rect class="seg done s-strength" x="28" y="107.3" width="16.2" height="19.8" rx="1.5" fill="url(#plans-strength-p)"/><text class="axis" x="36.1" y="184" text-anchor="middle">1</text></a>
+<a href="week-plans.html"><title>Week 2, Jan 18: planned 5 h: bike 5 h; strength 3 h, not counted. Done 4 h 48: bike 4 h 48; strength 2 h 18, not counted</title><rect class="hit" x="46.2" y="10" width="20.2" height="180"/><rect class="planned" x="47.2" y="89" width="18.2" height="79" rx="2"/><rect class="planned-strength" x="47.2" y="89" width="18.2" height="29.6" rx="2" fill="url(#plans-strength-p-light)"/><rect class="seg done s-bike" x="48.2" y="122.6" width="16.2" height="45.4" rx="1.5"/><rect class="seg done s-strength" x="48.2" y="99.8" width="16.2" height="20.8" rx="1.5" fill="url(#plans-strength-p)"/><text class="axis" x="56.4" y="184" text-anchor="middle">2</text></a>
+<a href="week-plans.html"><title>Week 3, Jan 25: planned 8 h 06: bike 4 h 30, run 3 h 36; strength 3 h, not counted. Done 7 h 17: bike 4 h 03, run 3 h 14; strength 2 h 10, not counted</title><rect class="hit" x="66.5" y="10" width="20.2" height="180"/><rect class="planned" x="67.5" y="58.4" width="18.2" height="109.6" rx="2"/><rect class="planned-strength" x="67.5" y="58.4" width="18.2" height="29.6" rx="2" fill="url(#plans-strength-p-light)"/><rect class="seg done s-bike" x="68.5" y="130" width="16.2" height="38" rx="1.5"/><rect class="seg done s-run" x="68.5" y="98" width="16.2" height="30" rx="1.5"/><rect class="seg done s-strength" x="68.5" y="76.7" width="16.2" height="19.3" rx="1.5" fill="url(#plans-strength-p)"/><text class="axis" x="76.6" y="184" text-anchor="middle">3</text></a>
+<a href="week-plans.html"><title>Week 4, Feb 1: planned 6 h 48: bike 3 h 48, run 3 h; strength 2 h, not counted. Done 6 h 48: bike 3 h 48, run 3 h; strength 1 h 36, not counted</title><rect class="hit" x="86.8" y="10" width="20.2" height="180"/><rect class="planned" x="87.8" y="81.1" width="18.2" height="86.9" rx="2"/><rect class="planned-strength" x="87.8" y="81.1" width="18.2" height="19.8" rx="2" fill="url(#plans-strength-p-light)"/><rect class="seg done s-bike" x="88.8" y="132.5" width="16.2" height="35.5" rx="1.5"/><rect class="seg done s-run" x="88.8" y="102.8" width="16.2" height="27.6" rx="1.5"/><rect class="seg done s-strength" x="88.8" y="87" width="16.2" height="13.8" rx="1.5" fill="url(#plans-strength-p)"/><text class="axis" x="96.9" y="184" text-anchor="middle">4</text></a>
+<a href="week-plans.html"><title>Week 5, Feb 8: planned 9 h: bike 5 h, run 4 h; strength 3 h, not counted. Done 8 h 28: bike 4 h 42, run 3 h 46; strength 2 h 15, not counted</title><rect class="hit" x="107" y="10" width="20.2" height="180"/><rect class="planned" x="108" y="49.5" width="18.2" height="118.5" rx="2"/><rect class="planned-strength" x="108" y="49.5" width="18.2" height="29.6" rx="2" fill="url(#plans-strength-p-light)"/><rect class="seg done s-bike" x="109" y="123.6" width="16.2" height="44.4" rx="1.5"/><rect class="seg done s-run" x="109" y="86.5" width="16.2" height="35.1" rx="1.5"/><rect class="seg done s-strength" x="109" y="64.2" width="16.2" height="20.3" rx="1.5" fill="url(#plans-strength-p)"/><text class="axis" x="117.1" y="184" text-anchor="middle">5</text></a>
+<a href="week-plans.html"><title>Week 6, Feb 15: planned 8 h 30: bike 5 h 30, run 3 h; strength 3 h, not counted. Done 8 h 15: bike 5 h 20, run 2 h 55; strength 2 h 20, not counted</title><rect class="hit" x="127.2" y="10" width="20.2" height="180"/><rect class="planned" x="128.2" y="54.4" width="18.2" height="113.6" rx="2"/><rect class="planned-strength" x="128.2" y="54.4" width="18.2" height="29.6" rx="2" fill="url(#plans-strength-p-light)"/><rect class="seg done s-bike" x="129.2" y="117.3" width="16.2" height="50.7" rx="1.5"/><rect class="seg done s-run" x="129.2" y="88.6" width="16.2" height="26.7" rx="1.5"/><rect class="seg done s-strength" x="129.2" y="65.6" width="16.2" height="21" rx="1.5" fill="url(#plans-strength-p)"/><text class="axis" x="137.4" y="184" text-anchor="middle">6</text></a>
+<a href="week-plans.html"><title>Week 7, Feb 22: planned 10 h 05: bike 6 h 20, run 3 h 45; strength 3 h, not counted. Done 1 h 50: bike 35 min, run 1 h 15</title><rect class="hit" x="147.5" y="10" width="20.2" height="180"/><rect class="planned" x="148.5" y="38.8" width="18.2" height="129.2" rx="2"/><rect class="planned-strength" x="148.5" y="38.8" width="18.2" height="29.6" rx="2" fill="url(#plans-strength-p-light)"/><rect class="seg done s-bike" x="149.5" y="164.3" width="16.2" height="3.7" rx="1.5"/><rect class="seg done s-run" x="149.5" y="151.9" width="16.2" height="10.3" rx="1.5"/><text class="axis" x="157.6" y="184" text-anchor="middle">7</text></a>
+<a href="week-plans.html"><title>Week 8, Mar 1: planned 8 h 42: bike 4 h 30, run 4 h 12; strength 2 h, not counted</title><rect class="hit" x="167.8" y="10" width="20.2" height="180"/><rect class="seg ahead s-bike" x="168.8" y="125.6" width="18.2" height="42.4" rx="1.5"/><rect class="seg ahead s-run" x="168.8" y="84.1" width="18.2" height="39.5" rx="1.5"/><rect class="seg ahead s-strength" x="168.8" y="64.3" width="18.2" height="17.8" rx="1.5" fill="url(#plans-strength-p-light)"/><text class="axis" x="177.9" y="184" text-anchor="middle">8</text></a>
+<a href="week-plans.html"><title>Week 9, Mar 8: planned 11 h: bike 6 h 30, run 4 h 30; strength 3 h, not counted</title><rect class="hit" x="188" y="10" width="20.2" height="180"/><rect class="seg ahead s-bike" x="189" y="105.8" width="18.2" height="62.2" rx="1.5"/><rect class="seg ahead s-run" x="189" y="61.4" width="18.2" height="42.4" rx="1.5"/><rect class="seg ahead s-strength" x="189" y="31.8" width="18.2" height="27.6" rx="1.5" fill="url(#plans-strength-p-light)"/><text class="axis" x="198.1" y="184" text-anchor="middle">9</text></a>
+<a href="week-plans.html"><title>Week 10, Mar 15: planned 10 h 12: bike 6 h 48, run 3 h 24; strength 3 h, not counted</title><rect class="hit" x="208.2" y="10" width="20.2" height="180"/><rect class="seg ahead s-bike" x="209.2" y="102.9" width="18.2" height="65.1" rx="1.5"/><rect class="seg ahead s-run" x="209.2" y="69.3" width="18.2" height="31.6" rx="1.5"/><rect class="seg ahead s-strength" x="209.2" y="39.7" width="18.2" height="27.6" rx="1.5" fill="url(#plans-strength-p-light)"/><text class="axis" x="218.4" y="184" text-anchor="middle">10</text></a>
+<a href="week-plans.html"><title>Week 11, Mar 22: planned 11 h 36: bike 7 h, run 4 h 36; strength 3 h, not counted</title><rect class="hit" x="228.5" y="10" width="20.2" height="180"/><rect class="seg ahead s-bike" x="229.5" y="100.9" width="18.2" height="67.1" rx="1.5"/><rect class="seg ahead s-run" x="229.5" y="55.5" width="18.2" height="43.4" rx="1.5"/><rect class="seg ahead s-strength" x="229.5" y="25.8" width="18.2" height="27.6" rx="1.5" fill="url(#plans-strength-p-light)"/><text class="axis" x="238.6" y="184" text-anchor="middle">11</text></a>
+<a href="week-plans.html"><title>Week 12, Mar 29: planned 9 h 48: bike 5 h, run 4 h 48; strength 2 h, not counted</title><rect class="hit" x="248.8" y="10" width="20.2" height="180"/><rect class="seg ahead s-bike" x="249.8" y="120.6" width="18.2" height="47.4" rx="1.5"/><rect class="seg ahead s-run" x="249.8" y="73.2" width="18.2" height="45.4" rx="1.5"/><rect class="seg ahead s-strength" x="249.8" y="53.5" width="18.2" height="17.8" rx="1.5" fill="url(#plans-strength-p-light)"/><text class="axis" x="258.9" y="184" text-anchor="middle">12</text></a>
+<a href="week-plans.html"><title>Week 13, Apr 5: planned 9 h: bike 5 h 30, run 3 h 30; strength 2 h, not counted</title><rect class="hit" x="269" y="10" width="20.2" height="180"/><rect class="seg ahead s-bike" x="270" y="115.7" width="18.2" height="52.3" rx="1.5"/><rect class="seg ahead s-run" x="270" y="81.1" width="18.2" height="32.6" rx="1.5"/><rect class="seg ahead s-strength" x="270" y="61.4" width="18.2" height="17.8" rx="1.5" fill="url(#plans-strength-p-light)"/><text class="axis" x="279.1" y="184" text-anchor="middle">13</text></a>
+<a href="week-plans.html"><title>Week 14, Apr 12: planned 6 h 42: bike 4 h 30, run 2 h 12; strength 1 h, not counted</title><rect class="hit" x="289.2" y="10" width="20.2" height="180"/><rect class="seg ahead s-bike" x="290.2" y="125.6" width="18.2" height="42.4" rx="1.5"/><rect class="seg ahead s-run" x="290.2" y="103.8" width="18.2" height="19.7" rx="1.5"/><rect class="seg ahead s-strength" x="290.2" y="94" width="18.2" height="7.9" rx="1.5" fill="url(#plans-strength-p-light)"/><text class="axis" x="299.4" y="184" text-anchor="middle">14</text></a>
+<a href="week-plans.html"><title>Week 15, Apr 19: planned 7 h: bike 7 h; strength 2 h, not counted</title><rect class="hit" x="309.5" y="10" width="20.2" height="180"/><rect class="seg ahead s-bike" x="310.5" y="100.9" width="18.2" height="67.1" rx="1.5"/><rect class="seg ahead s-strength" x="310.5" y="81.1" width="18.2" height="17.8" rx="1.5" fill="url(#plans-strength-p-light)"/><text class="axis" x="319.6" y="184" text-anchor="middle">15</text></a>
+<a href="week-plans.html"><title>Week 16, Apr 26: planned 3 h 30: bike 3 h 30; strength 30 min, not counted</title><rect class="hit" x="329.8" y="10" width="20.2" height="180"/><rect class="seg ahead s-bike" x="330.8" y="135.4" width="18.2" height="32.6" rx="1.5"/><rect class="seg ahead s-strength" x="330.8" y="130.5" width="18.2" height="2.9" rx="1.5" fill="url(#plans-strength-p-light)"/><text class="axis" x="339.9" y="184" text-anchor="middle">16</text></a>
+<line class="today" x1="151.8" x2="151.8" y1="10" y2="168"/>
+</svg>
+</div>
+  <div class="key">
+    <span><span class="sw s-bike"></span>Bike, Valley sportive</span><span><span class="sw s-run"></span>Run, Harbour 10K</span>
+    <span><span class="sw s-strength"></span>Strength, not counted</span>
+    <span><span class="sw planned"></span>Planned</span>
+    <span><span class="sw ahead"></span>Ahead</span>
+  </div>
+  <p class="small muted hours-note">The weekly hours are every plan's sessions together, with the other activities that count as a sport. Strength is drawn on top and isn't counted in them. Harbour 10K starts in week 3 and ends in week 14.</p>
+</section>
+<section class="card load-card" aria-labelledby="load-h">
+  <div class="card-head"><h3 id="load-h">Fitness, fatigue and form</h3><span class="muted small">Training stress, daily, both plans together</span></div>
+  <div class="load-now">
+    <button type="button" class="stat explain" aria-expanded="false"><span class="label">Fitness<i class="i i-info" aria-hidden="true"></i></span><span class="value num fitness">57</span></button>
+    <button type="button" class="stat explain" aria-expanded="false"><span class="label">Fatigue<i class="i i-info" aria-hidden="true"></i></span><span class="value num fatigue">73</span></button>
+    <button type="button" class="stat explain" aria-expanded="false"><span class="label">Form<i class="i i-info" aria-hidden="true"></i></span><span class="value num">−14</span></button>
+  </div>
+  <div class="desktop-only">
+<svg class="chart" viewBox="0 0 1100 300" role="img" aria-label="Fitness, fatigue and form: actual to today, projected to the last goal's day">
+<line class="grid" x1="48" x2="1092" y1="120.7" y2="120.7"/><text class="axis" x="42" y="124.7" text-anchor="end">60</text>
+<line class="grid" x1="48" x2="1092" y1="65.4" y2="65.4"/><text class="axis" x="42" y="69.4" text-anchor="end">120</text>
+<line class="grid" x1="48" x2="1092" y1="10" y2="10"/><text class="axis" x="42" y="14" text-anchor="end">180</text>
+<line class="grid" x1="48" x2="1092" y1="234.1" y2="234.1"/><text class="axis" x="42" y="238.1" text-anchor="end">form 0</text>
+<line class="limit" x1="48" x2="1092" y1="267" y2="267"/><text class="axis" x="42" y="271" text-anchor="end">−30</text>
+<rect class="form" x="45.4" y="234.1" width="5.2" height="2.2"/>
+<rect class="form" x="54.8" y="233.4" width="5.2" height="0.7"/>
+<rect class="form" x="64.2" y="234" width="5.2" height="0.5"/>
+<rect class="form" x="73.6" y="231.2" width="5.2" height="2.9"/>
+<rect class="form" x="83" y="229.1" width="5.2" height="5"/>
+<rect class="form" x="92.4" y="225.9" width="5.2" height="8.2"/>
+<rect class="form" x="101.8" y="228.1" width="5.2" height="6"/>
+<rect class="form" x="111.3" y="228.2" width="5.2" height="5.9"/>
+<rect class="form" x="120.7" y="227.3" width="5.2" height="6.8"/>
+<rect class="form" x="130.1" y="229.5" width="5.2" height="4.6"/>
+<rect class="form" x="139.5" y="228" width="5.2" height="6.1"/>
+<rect class="form" x="148.9" y="227.2" width="5.2" height="6.9"/>
+<rect class="form" x="158.3" y="224.8" width="5.2" height="9.3"/>
+<rect class="form" x="167.7" y="228.4" width="5.2" height="5.7"/>
+<rect class="form" x="177.1" y="229.3" width="5.2" height="4.8"/>
+<rect class="form" x="186.5" y="230.8" width="5.2" height="3.3"/>
+<rect class="form" x="195.9" y="234.1" width="5.2" height="0.6"/>
+<rect class="form" x="205.3" y="234.1" width="5.2" height="0.7"/>
+<rect class="form" x="214.7" y="234.1" width="5.2" height="1.2"/>
+<rect class="form" x="224.1" y="233.1" width="5.2" height="1"/>
+<rect class="form" x="233.5" y="234.1" width="5.2" height="5.7"/>
+<rect class="form" x="242.9" y="234.1" width="5.2" height="8.1"/>
+<rect class="form" x="252.3" y="234.1" width="5.2" height="6.8"/>
+<rect class="form" x="261.7" y="234.1" width="5.2" height="8.5"/>
+<rect class="form" x="271.1" y="234.1" width="5.2" height="6.6"/>
+<rect class="form" x="280.5" y="234.1" width="5.2" height="5.5"/>
+<rect class="form" x="290" y="234.1" width="5.2" height="2.1"/>
+<rect class="form" x="299.4" y="234.1" width="5.2" height="7"/>
+<rect class="form" x="308.8" y="234.1" width="5.2" height="8.2"/>
+<rect class="form" x="318.2" y="234.1" width="5.2" height="8.4"/>
+<rect class="form" x="327.6" y="234.1" width="5.2" height="11.1"/>
+<rect class="form" x="337" y="234.1" width="5.2" height="10.1"/>
+<rect class="form" x="346.4" y="234.1" width="5.2" height="9.9"/>
+<rect class="form" x="355.8" y="234.1" width="5.2" height="6.6"/>
+<rect class="form" x="365.2" y="234.1" width="5.2" height="13.6"/>
+<rect class="form" x="374.6" y="234.1" width="5.2" height="15.7"/>
+<rect class="form" x="384" y="234.1" width="5.2" height="14.1"/>
+<rect class="form" x="393.4" y="234.1" width="5.2" height="15.4"/>
+<rect class="form" x="402.8" y="234.1" width="5.2" height="13.2"/>
+<rect class="form" x="412.2" y="234.1" width="5.2" height="11.9"/>
+<rect class="form" x="421.6" y="234.1" width="5.2" height="7.8"/>
+<rect class="form" x="431" y="234.1" width="5.2" height="13.8"/>
+<rect class="form" x="440.4" y="234.1" width="5.2" height="15.2"/>
+<rect class="form" x="449.8" y="234.1" width="5.2" height="15"/>
+<rect class="form future" x="459.3" y="234.1" width="5.2" height="17.3"/>
+<rect class="form future" x="468.7" y="234.1" width="5.2" height="15.9"/>
+<rect class="form future" x="478.1" y="234.1" width="5.2" height="15.4"/>
+<rect class="form future" x="487.5" y="234.1" width="5.2" height="11.4"/>
+<rect class="form future" x="496.9" y="234.1" width="5.2" height="19.4"/>
+<rect class="form future" x="506.3" y="234.1" width="5.2" height="21.7"/>
+<rect class="form future" x="515.7" y="234.1" width="5.2" height="18.8"/>
+<rect class="form future" x="525.1" y="234.1" width="5.2" height="18.9"/>
+<rect class="form future" x="534.5" y="234.1" width="5.2" height="15.7"/>
+<rect class="form future" x="543.9" y="234.1" width="5.2" height="13.5"/>
+<rect class="form future" x="553.3" y="234.1" width="5.2" height="8.6"/>
+<rect class="form future" x="562.7" y="234.1" width="5.2" height="14.3"/>
+<rect class="form future" x="572.1" y="234.1" width="5.2" height="15.3"/>
+<rect class="form future" x="581.5" y="234.1" width="5.2" height="15.2"/>
+<rect class="form future" x="590.9" y="234.1" width="5.2" height="17.5"/>
+<rect class="form future" x="600.3" y="234.1" width="5.2" height="16.1"/>
+<rect class="form future" x="609.7" y="234.1" width="5.2" height="15.7"/>
+<rect class="form future" x="619.1" y="234.1" width="5.2" height="11.3"/>
+<rect class="form future" x="628.5" y="234.1" width="5.2" height="20.1"/>
+<rect class="form future" x="638" y="234.1" width="5.2" height="22.8"/>
+<rect class="form future" x="647.4" y="234.1" width="5.2" height="20.2"/>
+<rect class="form future" x="656.8" y="234.1" width="5.2" height="20.5"/>
+<rect class="form future" x="666.2" y="234.1" width="5.2" height="17.5"/>
+<rect class="form future" x="675.6" y="234.1" width="5.2" height="15.6"/>
+<rect class="form future" x="685" y="234.1" width="5.2" height="10.4"/>
+<rect class="form future" x="694.4" y="234.1" width="5.2" height="17.4"/>
+<rect class="form future" x="703.8" y="234.1" width="5.2" height="19"/>
+<rect class="form future" x="713.2" y="234.1" width="5.2" height="17.9"/>
+<rect class="form future" x="722.6" y="234.1" width="5.2" height="19.4"/>
+<rect class="form future" x="732" y="234.1" width="5.2" height="17.3"/>
+<rect class="form future" x="741.4" y="234.1" width="5.2" height="16.3"/>
+<rect class="form future" x="750.8" y="234.1" width="5.2" height="11.4"/>
+<rect class="form future" x="760.2" y="234.1" width="5.2" height="20.2"/>
+<rect class="form future" x="769.6" y="234.1" width="5.2" height="22.7"/>
+<rect class="form future" x="779" y="234.1" width="5.2" height="18.9"/>
+<rect class="form future" x="788.4" y="234.1" width="5.2" height="18.3"/>
+<rect class="form future" x="797.8" y="234.1" width="5.2" height="14.5"/>
+<rect class="form future" x="807.3" y="234.1" width="5.2" height="11.9"/>
+<rect class="form future" x="816.7" y="234.1" width="5.2" height="6.3"/>
+<rect class="form future" x="826.1" y="234.1" width="5.2" height="12.5"/>
+<rect class="form future" x="835.5" y="234.1" width="5.2" height="13.6"/>
+<rect class="form future" x="844.9" y="234.1" width="5.2" height="10.2"/>
+<rect class="form future" x="854.3" y="234.1" width="5.2" height="9.9"/>
+<rect class="form future" x="863.7" y="234.1" width="5.2" height="6.4"/>
+<rect class="form future" x="873.1" y="234.1" width="5.2" height="4.1"/>
+<rect class="form future" x="882.5" y="233.1" width="5.2" height="1"/>
+<rect class="form future" x="891.9" y="234.1" width="5.2" height="4.8"/>
+<rect class="form future" x="901.3" y="234.1" width="5.2" height="5.8"/>
+<rect class="form future" x="910.7" y="234.1" width="5.2" height="1.3"/>
+<rect class="form future" x="920.1" y="234.1" width="5.2" height="0.5"/>
+<rect class="form future" x="929.5" y="230.3" width="5.2" height="3.8"/>
+<rect class="form future" x="938.9" y="227.4" width="5.2" height="6.7"/>
+<rect class="form future" x="948.3" y="222.7" width="5.2" height="11.4"/>
+<rect class="form future" x="957.7" y="226" width="5.2" height="8.1"/>
+<rect class="form future" x="967.1" y="226.1" width="5.2" height="8"/>
+<rect class="form future" x="976.5" y="224.2" width="5.2" height="9.9"/>
+<rect class="form future" x="986" y="225.4" width="5.2" height="8.7"/>
+<rect class="form future" x="995.4" y="223.1" width="5.2" height="11"/>
+<rect class="form future" x="1004.8" y="221.7" width="5.2" height="12.4"/>
+<rect class="form future" x="1014.2" y="218.3" width="5.2" height="15.8"/>
+<rect class="form future" x="1023.6" y="222.9" width="5.2" height="11.2"/>
+<rect class="form future" x="1033" y="224.1" width="5.2" height="10"/>
+<rect class="form future" x="1042.4" y="219.5" width="5.2" height="14.6"/>
+<rect class="form future" x="1051.8" y="218.9" width="5.2" height="15.2"/>
+<rect class="form future" x="1061.2" y="215.1" width="5.2" height="19"/>
+<rect class="form future" x="1070.6" y="212.2" width="5.2" height="21.9"/>
+<rect class="form future" x="1080" y="208.8" width="5.2" height="25.3"/>
+<rect class="form future" x="1089.4" y="209.5" width="5.2" height="24.6"/>
+<path class="fitness" d="M48 130.4 L57.4 130.3 L66.8 130.8 L76.2 131.2 L85.6 131.9 L95 131.7 L104.4 131.8 L113.8 132.1 L123.2 131.9 L132.6 132.3 L142.1 132.5 L151.5 133.1 L160.9 132.7 L170.3 132.7 L179.7 132.6 L189.1 132 L198.5 132 L207.9 131.9 L217.3 132.2 L226.7 131.1 L236.1 130.6 L245.5 130.6 L254.9 130.2 L264.3 130.3 L273.7 130.3 L283.1 130.7 L292.5 129.9 L301.9 129.5 L311.4 129.3 L320.8 128.6 L330.2 128.5 L339.6 128.3 L349 128.6 L358.4 127.3 L367.8 126.6 L377.2 126.5 L386.6 125.9 L396 125.9 L405.4 125.8 L414.8 126.2 L424.2 125 L433.6 124.5 L443 124.1 L452.4 123.4"/>
+<path class="fitness future" d="M452.4 123.4 L461.8 123.2 L471.2 122.9 L480.6 123.2 L490.1 121.6 L499.5 120.7 L508.9 120.7 L518.3 120.2 L527.7 120.3 L537.1 120.3 L546.5 120.8 L555.9 119.7 L565.3 119.1 L574.7 118.8 L584.1 118 L593.5 117.9 L602.9 117.5 L612.3 117.9 L621.7 116.1 L631.1 115.2 L640.5 115.1 L649.9 114.6 L659.4 114.6 L668.8 114.5 L678.2 115 L687.6 113.5 L697 112.9 L706.4 112.6 L715.8 111.9 L725.2 111.8 L734.6 111.5 L744 112 L753.4 110.2 L762.8 109.3 L772.2 109.4 L781.6 109 L791 109.2 L800.4 109.3 L809.8 110 L819.2 108.8 L828.6 108.3 L838.1 108.6 L847.5 108.4 L856.9 108.7 L866.3 108.9 L875.7 109.7 L885.1 108.8 L894.5 108.5 L903.9 109.1 L913.3 109.2 L922.7 109.9 L932.1 110.5 L941.5 111.4 L950.9 111.1 L960.3 111.3 L969.7 111.8 L979.1 111.9 L988.5 112.5 L997.9 113 L1007.4 113.8 L1016.8 113.4 L1026.2 113.5 L1035.6 114.5 L1045 115 L1054.4 116 L1063.8 116.9 L1073.2 118 L1082.6 118.5 L1092 119.2"/>
+<path class="fatigue" d="M48 131 L57.4 130.4 L66.8 133.3 L76.2 135.4 L85.6 138.7 L95 136.7 L104.4 136.8 L113.8 137.9 L123.2 135.8 L132.6 137.4 L142.1 138.3 L151.5 140.9 L160.9 137.5 L170.3 136.7 L179.7 135.4 L189.1 131.5 L198.5 131.4 L207.9 130.9 L217.3 133 L226.7 126.3 L236.1 123.8 L245.5 124.9 L254.9 123 L264.3 124.7 L273.7 125.7 L283.1 129 L292.5 124 L301.9 122.6 L311.4 122.2 L320.8 119.2 L330.2 120 L339.6 120 L349 123.1 L358.4 115.9 L367.8 113.4 L377.2 114.6 L386.6 113 L396 114.8 L405.4 115.8 L414.8 119.7 L424.2 113.5 L433.6 111.7 L443 111.5 L452.4 108.8"/>
+<path class="fatigue future" d="M452.4 108.8 L461.8 109.8 L471.2 109.9 L480.6 113.6 L490.1 105.3 L499.5 102.5 L508.9 104.9 L518.3 104.3 L527.7 107.1 L537.1 108.9 L546.5 113.6 L555.9 107.6 L565.3 106.2 L574.7 106 L584.1 103.3 L593.5 104.3 L602.9 104.4 L612.3 108.3 L621.7 99.2 L631.1 96.1 L640.5 98.1 L649.9 97.3 L659.4 99.8 L668.8 101.3 L678.2 106.2 L687.6 98.9 L697 96.9 L706.4 97.5 L715.8 95.6 L725.2 97.2 L734.6 97.8 L744 102.4 L753.4 93.2 L762.8 90.2 L772.2 93.5 L781.6 93.6 L791 97.1 L800.4 99.3 L809.8 104.7 L819.2 98.3 L828.6 96.9 L838.1 100 L847.5 100 L856.9 103.3 L866.3 105.5 L875.7 110.5 L885.1 104.7 L894.5 103.6 L903.9 108 L913.3 108.9 L922.7 113.1 L932.1 116.1 L941.5 121 L950.9 117.9 L960.3 118 L969.7 120.2 L979.1 119.2 L988.5 121.7 L997.9 123.4 L1007.4 127.1 L1016.8 122.8 L1026.2 122 L1035.6 126.8 L1045 127.8 L1054.4 132 L1063.8 135.4 L1073.2 139.4 L1082.6 139.2 L1092 140.4"/>
+<line class="today" x1="452.4" x2="452.4" y1="10" y2="278"/><text class="axis strong" x="456.4" y="20">Today</text>
+<line class="grid" x1="960.3" x2="960.3" y1="26" y2="278"/><text class="axis strong" x="960.3" y="20" text-anchor="middle">10 km</text>
+<line class="grid" x1="1082.6" x2="1082.6" y1="26" y2="278"/><text class="axis strong" x="1082.6" y="20" text-anchor="end">Sportive</text>
+<text class="axis" x="85.6" y="294" text-anchor="middle">Jan</text>
+<text class="axis" x="377.2" y="294" text-anchor="middle">Feb</text>
+<text class="axis" x="640.5" y="294" text-anchor="middle">Mar</text>
+<text class="axis" x="932.1" y="294" text-anchor="middle">Apr</text>
+</svg>
+</div>
+  <div class="phone-only">
+<svg class="chart" viewBox="0 0 358 260" role="img" aria-label="Fitness, fatigue and form: actual to today, projected to the last goal's day">
+<line class="grid" x1="40" x2="350" y1="99.1" y2="99.1"/><text class="axis" x="34" y="103.1" text-anchor="end">60</text>
+<line class="grid" x1="40" x2="350" y1="54.6" y2="54.6"/><text class="axis" x="34" y="58.6" text-anchor="end">120</text>
+<line class="grid" x1="40" x2="350" y1="10" y2="10"/><text class="axis" x="34" y="14" text-anchor="end">180</text>
+<line class="grid" x1="40" x2="350" y1="201.7" y2="201.7"/><text class="axis" x="34" y="205.7" text-anchor="end">form 0</text>
+<line class="limit" x1="40" x2="350" y1="228.9" y2="228.9"/><text class="axis" x="34" y="232.9" text-anchor="end">−30</text>
+<rect class="form" x="39.2" y="201.7" width="1.5" height="1.8"/>
+<rect class="form" x="42" y="201.1" width="1.5" height="0.6"/>
+<rect class="form" x="44.8" y="201.6" width="1.5" height="0.5"/>
+<rect class="form" x="47.6" y="199.3" width="1.5" height="2.4"/>
+<rect class="form" x="50.4" y="197.6" width="1.5" height="4.1"/>
+<rect class="form" x="53.2" y="194.9" width="1.5" height="6.8"/>
+<rect class="form" x="56" y="196.8" width="1.5" height="4.9"/>
+<rect class="form" x="58.8" y="196.8" width="1.5" height="4.9"/>
+<rect class="form" x="61.6" y="196.1" width="1.5" height="5.6"/>
+<rect class="form" x="64.4" y="197.9" width="1.5" height="3.8"/>
+<rect class="form" x="67.2" y="196.7" width="1.5" height="5"/>
+<rect class="form" x="70" y="196" width="1.5" height="5.7"/>
+<rect class="form" x="72.7" y="194" width="1.5" height="7.7"/>
+<rect class="form" x="75.5" y="197" width="1.5" height="4.7"/>
+<rect class="form" x="78.3" y="197.8" width="1.5" height="3.9"/>
+<rect class="form" x="81.1" y="198.9" width="1.5" height="2.8"/>
+<rect class="form" x="83.9" y="201.7" width="1.5" height="0.5"/>
+<rect class="form" x="86.7" y="201.7" width="1.5" height="0.5"/>
+<rect class="form" x="89.5" y="201.7" width="1.5" height="1"/>
+<rect class="form" x="92.3" y="200.9" width="1.5" height="0.8"/>
+<rect class="form" x="95.1" y="201.7" width="1.5" height="4.7"/>
+<rect class="form" x="97.9" y="201.7" width="1.5" height="6.7"/>
+<rect class="form" x="100.7" y="201.7" width="1.5" height="5.6"/>
+<rect class="form" x="103.5" y="201.7" width="1.5" height="7"/>
+<rect class="form" x="106.3" y="201.7" width="1.5" height="5.4"/>
+<rect class="form" x="109.1" y="201.7" width="1.5" height="4.5"/>
+<rect class="form" x="111.8" y="201.7" width="1.5" height="1.7"/>
+<rect class="form" x="114.6" y="201.7" width="1.5" height="5.8"/>
+<rect class="form" x="117.4" y="201.7" width="1.5" height="6.8"/>
+<rect class="form" x="120.2" y="201.7" width="1.5" height="6.9"/>
+<rect class="form" x="123" y="201.7" width="1.5" height="9.2"/>
+<rect class="form" x="125.8" y="201.7" width="1.5" height="8.4"/>
+<rect class="form" x="128.6" y="201.7" width="1.5" height="8.2"/>
+<rect class="form" x="131.4" y="201.7" width="1.5" height="5.4"/>
+<rect class="form" x="134.2" y="201.7" width="1.5" height="11.2"/>
+<rect class="form" x="137" y="201.7" width="1.5" height="13"/>
+<rect class="form" x="139.8" y="201.7" width="1.5" height="11.7"/>
+<rect class="form" x="142.6" y="201.7" width="1.5" height="12.7"/>
+<rect class="form" x="145.4" y="201.7" width="1.5" height="10.9"/>
+<rect class="form" x="148.2" y="201.7" width="1.5" height="9.8"/>
+<rect class="form" x="150.9" y="201.7" width="1.5" height="6.4"/>
+<rect class="form" x="153.7" y="201.7" width="1.5" height="11.4"/>
+<rect class="form" x="156.5" y="201.7" width="1.5" height="12.6"/>
+<rect class="form" x="159.3" y="201.7" width="1.5" height="12.4"/>
+<rect class="form future" x="162.1" y="201.7" width="1.5" height="14.3"/>
+<rect class="form future" x="164.9" y="201.7" width="1.5" height="13.2"/>
+<rect class="form future" x="167.7" y="201.7" width="1.5" height="12.8"/>
+<rect class="form future" x="170.5" y="201.7" width="1.5" height="9.4"/>
+<rect class="form future" x="173.3" y="201.7" width="1.5" height="16"/>
+<rect class="form future" x="176.1" y="201.7" width="1.5" height="18"/>
+<rect class="form future" x="178.9" y="201.7" width="1.5" height="15.5"/>
+<rect class="form future" x="181.7" y="201.7" width="1.5" height="15.6"/>
+<rect class="form future" x="184.5" y="201.7" width="1.5" height="13"/>
+<rect class="form future" x="187.2" y="201.7" width="1.5" height="11.2"/>
+<rect class="form future" x="190" y="201.7" width="1.5" height="7.1"/>
+<rect class="form future" x="192.8" y="201.7" width="1.5" height="11.8"/>
+<rect class="form future" x="195.6" y="201.7" width="1.5" height="12.7"/>
+<rect class="form future" x="198.4" y="201.7" width="1.5" height="12.5"/>
+<rect class="form future" x="201.2" y="201.7" width="1.5" height="14.5"/>
+<rect class="form future" x="204" y="201.7" width="1.5" height="13.3"/>
+<rect class="form future" x="206.8" y="201.7" width="1.5" height="12.9"/>
+<rect class="form future" x="209.6" y="201.7" width="1.5" height="9.4"/>
+<rect class="form future" x="212.4" y="201.7" width="1.5" height="16.6"/>
+<rect class="form future" x="215.2" y="201.7" width="1.5" height="18.8"/>
+<rect class="form future" x="218" y="201.7" width="1.5" height="16.7"/>
+<rect class="form future" x="220.8" y="201.7" width="1.5" height="17"/>
+<rect class="form future" x="223.6" y="201.7" width="1.5" height="14.5"/>
+<rect class="form future" x="226.3" y="201.7" width="1.5" height="12.9"/>
+<rect class="form future" x="229.1" y="201.7" width="1.5" height="8.6"/>
+<rect class="form future" x="231.9" y="201.7" width="1.5" height="14.4"/>
+<rect class="form future" x="234.7" y="201.7" width="1.5" height="15.7"/>
+<rect class="form future" x="237.5" y="201.7" width="1.5" height="14.8"/>
+<rect class="form future" x="240.3" y="201.7" width="1.5" height="16"/>
+<rect class="form future" x="243.1" y="201.7" width="1.5" height="14.3"/>
+<rect class="form future" x="245.9" y="201.7" width="1.5" height="13.5"/>
+<rect class="form future" x="248.7" y="201.7" width="1.5" height="9.4"/>
+<rect class="form future" x="251.5" y="201.7" width="1.5" height="16.7"/>
+<rect class="form future" x="254.3" y="201.7" width="1.5" height="18.8"/>
+<rect class="form future" x="257.1" y="201.7" width="1.5" height="15.7"/>
+<rect class="form future" x="259.9" y="201.7" width="1.5" height="15.1"/>
+<rect class="form future" x="262.7" y="201.7" width="1.5" height="12"/>
+<rect class="form future" x="265.4" y="201.7" width="1.5" height="9.8"/>
+<rect class="form future" x="268.2" y="201.7" width="1.5" height="5.2"/>
+<rect class="form future" x="271" y="201.7" width="1.5" height="10.3"/>
+<rect class="form future" x="273.8" y="201.7" width="1.5" height="11.2"/>
+<rect class="form future" x="276.6" y="201.7" width="1.5" height="8.4"/>
+<rect class="form future" x="279.4" y="201.7" width="1.5" height="8.2"/>
+<rect class="form future" x="282.2" y="201.7" width="1.5" height="5.3"/>
+<rect class="form future" x="285" y="201.7" width="1.5" height="3.4"/>
+<rect class="form future" x="287.8" y="200.9" width="1.5" height="0.8"/>
+<rect class="form future" x="290.6" y="201.7" width="1.5" height="4"/>
+<rect class="form future" x="293.4" y="201.7" width="1.5" height="4.8"/>
+<rect class="form future" x="296.2" y="201.7" width="1.5" height="1.1"/>
+<rect class="form future" x="299" y="201.7" width="1.5" height="0.5"/>
+<rect class="form future" x="301.8" y="198.6" width="1.5" height="3.1"/>
+<rect class="form future" x="304.5" y="196.2" width="1.5" height="5.5"/>
+<rect class="form future" x="307.3" y="192.3" width="1.5" height="9.4"/>
+<rect class="form future" x="310.1" y="195" width="1.5" height="6.7"/>
+<rect class="form future" x="312.9" y="195.1" width="1.5" height="6.6"/>
+<rect class="form future" x="315.7" y="193.5" width="1.5" height="8.2"/>
+<rect class="form future" x="318.5" y="194.5" width="1.5" height="7.2"/>
+<rect class="form future" x="321.3" y="192.6" width="1.5" height="9.1"/>
+<rect class="form future" x="324.1" y="191.5" width="1.5" height="10.2"/>
+<rect class="form future" x="326.9" y="188.6" width="1.5" height="13.1"/>
+<rect class="form future" x="329.7" y="192.5" width="1.5" height="9.2"/>
+<rect class="form future" x="332.5" y="193.4" width="1.5" height="8.3"/>
+<rect class="form future" x="335.3" y="189.7" width="1.5" height="12"/>
+<rect class="form future" x="338.1" y="189.1" width="1.5" height="12.6"/>
+<rect class="form future" x="340.9" y="186" width="1.5" height="15.7"/>
+<rect class="form future" x="343.6" y="183.6" width="1.5" height="18.1"/>
+<rect class="form future" x="346.4" y="180.7" width="1.5" height="21"/>
+<rect class="form future" x="349.2" y="181.4" width="1.5" height="20.3"/>
+<path class="fitness" d="M40 106.9 L42.8 106.8 L45.6 107.2 L48.4 107.6 L51.2 108.1 L54 108 L56.8 108.1 L59.5 108.3 L62.3 108.1 L65.1 108.4 L67.9 108.6 L70.7 109.1 L73.5 108.8 L76.3 108.8 L79.1 108.7 L81.9 108.2 L84.7 108.2 L87.5 108.1 L90.3 108.4 L93.1 107.5 L95.9 107.1 L98.6 107.1 L101.4 106.7 L104.2 106.8 L107 106.8 L109.8 107.2 L112.6 106.5 L115.4 106.2 L118.2 106 L121 105.5 L123.8 105.4 L126.6 105.2 L129.4 105.5 L132.2 104.4 L135 103.9 L137.7 103.8 L140.5 103.3 L143.3 103.3 L146.1 103.2 L148.9 103.6 L151.7 102.6 L154.5 102.1 L157.3 101.9 L160.1 101.3"/>
+<path class="fitness future" d="M160.1 101.3 L162.9 101.1 L165.7 100.9 L168.5 101.1 L171.3 99.8 L174.1 99.1 L176.8 99.1 L179.6 98.7 L182.4 98.8 L185.2 98.8 L188 99.2 L190.8 98.3 L193.6 97.8 L196.4 97.6 L199.2 97 L202 96.8 L204.8 96.6 L207.6 96.8 L210.4 95.4 L213.2 94.7 L215.9 94.6 L218.7 94.2 L221.5 94.2 L224.3 94.1 L227.1 94.5 L229.9 93.3 L232.7 92.8 L235.5 92.6 L238.3 92 L241.1 91.9 L243.9 91.7 L246.7 92.1 L249.5 90.7 L252.3 89.9 L255 90 L257.8 89.7 L260.6 89.9 L263.4 90 L266.2 90.5 L269 89.5 L271.8 89.1 L274.6 89.3 L277.4 89.2 L280.2 89.5 L283 89.6 L285.8 90.3 L288.6 89.5 L291.4 89.3 L294.1 89.8 L296.9 89.9 L299.7 90.4 L302.5 90.9 L305.3 91.6 L308.1 91.4 L310.9 91.6 L313.7 92 L316.5 92 L319.3 92.5 L322.1 92.9 L324.9 93.6 L327.7 93.3 L330.5 93.3 L333.2 94.1 L336 94.5 L338.8 95.3 L341.6 96.1 L344.4 97 L347.2 97.4 L350 97.9"/>
+<path class="fatigue" d="M40 107.4 L42.8 106.9 L45.6 109.2 L48.4 110.9 L51.2 113.6 L54 112 L56.8 112.1 L59.5 112.9 L62.3 111.3 L65.1 112.5 L67.9 113.3 L70.7 115.4 L73.5 112.7 L76.3 112 L79.1 110.9 L81.9 107.8 L84.7 107.7 L87.5 107.3 L90.3 109 L93.1 103.6 L95.9 101.6 L98.6 102.5 L101.4 101 L104.2 102.4 L107 103.1 L109.8 105.8 L112.6 101.7 L115.4 100.6 L118.2 100.3 L121 97.9 L123.8 98.5 L126.6 98.5 L129.4 101 L132.2 95.2 L135 93.2 L137.7 94.2 L140.5 92.9 L143.3 94.4 L146.1 95.2 L148.9 98.3 L151.7 93.3 L154.5 91.9 L157.3 91.7 L160.1 89.6"/>
+<path class="fatigue future" d="M160.1 89.6 L162.9 90.3 L165.7 90.4 L168.5 93.4 L171.3 86.7 L174.1 84.4 L176.8 86.4 L179.6 85.9 L182.4 88.2 L185.2 89.6 L188 93.4 L190.8 88.6 L193.6 87.5 L196.4 87.3 L199.2 85.1 L202 85.9 L204.8 86 L207.6 89.2 L210.4 81.8 L213.2 79.3 L215.9 80.9 L218.7 80.2 L221.5 82.3 L224.3 83.5 L227.1 87.5 L229.9 81.5 L232.7 79.9 L235.5 80.4 L238.3 78.9 L241.1 80.2 L243.9 80.7 L246.7 84.4 L249.5 76.9 L252.3 74.6 L255 77.2 L257.8 77.3 L260.6 80.1 L263.4 81.9 L266.2 86.3 L269 81 L271.8 79.9 L274.6 82.4 L277.4 82.4 L280.2 85.1 L283 86.9 L285.8 90.9 L288.6 86.2 L291.4 85.3 L294.1 88.9 L296.9 89.6 L299.7 92.9 L302.5 95.4 L305.3 99.4 L308.1 96.9 L310.9 97 L313.7 98.7 L316.5 97.9 L319.3 99.9 L322.1 101.3 L324.9 104.3 L327.7 100.8 L330.5 100.1 L333.2 104 L336 104.8 L338.8 108.2 L341.6 110.9 L344.4 114.1 L347.2 114 L350 115"/>
+<line class="today" x1="160.1" x2="160.1" y1="10" y2="239.9"/><text class="axis strong" x="164.1" y="20">Today</text>
+<line class="grid" x1="310.9" x2="310.9" y1="40" y2="239.9"/><text class="axis strong" x="307.9" y="34" text-anchor="end">10 km</text>
+<line class="grid" x1="347.2" x2="347.2" y1="26" y2="239.9"/><text class="axis strong" x="344.2" y="20" text-anchor="end">Sportive</text>
+<text class="axis" x="51.2" y="254" text-anchor="middle">Jan</text>
+<text class="axis" x="137.7" y="254" text-anchor="middle">Feb</text>
+<text class="axis" x="215.9" y="254" text-anchor="middle">Mar</text>
+<text class="axis" x="302.5" y="254" text-anchor="middle">Apr</text>
+</svg>
+</div>
+  <div class="key">
+    <span><span class="ln fitness"></span>Fitness (42-day)</span>
+    <span><span class="ln fatigue"></span>Fatigue (7-day)</span>
+    <span><span class="sw"></span>Form</span>
+    <span><span class="ln dash"></span>Projected from the plans</span>
+  </div>
+  <p class="small muted load-note">Projected form +7 on Harbour 10K's day and +23 on Valley sportive's. Your plans share one load: a week adds no more than is safe, and the secondary plan's easy sessions give way first.</p>
+</section>
+<section class="card race-estimate goals" aria-labelledby="goals-h">
+  <div class="card-head"><h3 id="goals-h">Goals</h3><span class="badge badge-good">Harbour 10K within reach</span></div>
+  <div class="estimate-grid">
+    <div class="table-wrap">
+      <table class="table split">
+        <thead><tr><th>Plan and goal</th><th class="num">Today</th><th class="num">On its day</th></tr></thead>
+        <tbody>
+          <tr><td><span class="sport s-run"><span class="sport-dot"></span>Harbour 10K</span><span class="sub">10 km in 46:00 · Apr 18</span></td><td class="num">46:50<span class="sub">4:41 /km</span></td><td class="num">45:50<span class="sub">4:35 /km</span></td></tr>
+          <tr><td><span class="sport s-bike"><span class="sport-dot"></span>Valley sportive</span><span class="sub">90 km, no goal time · May 1</span></td><td class="num">2:58:00<span class="sub">180 W</span></td><td class="num">2:52:00<span class="sub">190 W</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="small muted estimate-notes">
+      <p><strong>From your thresholds:</strong> run threshold 4:45 /km, bike FTP 245 W.</p>
+      <p>Assumes the 10 km a little faster than threshold pace, and the sportive at 74% of FTP on its 900 m of climbing. Hills, heat and wind will change them.</p>
+      <p>Updated after every test or time trial.</p>
+    </div>
+  </div>
+</section>
+</main>
+</div>
+</section>
+
+<script>
+  // Design only: ?state=<name> shows one state (the render script uses it); without it every state shows.
+  const only = new URLSearchParams(location.search).get("state");
+  if (only) {
+    document.documentElement.classList.add("single-state");
+    for (const s of document.querySelectorAll(".state")) s.hidden = s.dataset.state !== only;
+  }
+</script>
+</body>
+</html>
