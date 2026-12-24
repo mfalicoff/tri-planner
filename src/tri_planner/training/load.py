@@ -590,6 +590,8 @@ class SeasonLoad:
     # No synced activity: the past is what was logged, and the plan for the rest (`no_source_days`).
     from_logs: bool = False
     seed_hours: float = 0.0  # the weekly hours fitness starts from then
+    # Whether fitness has had its 42 days: from zero it says little before (`adaptation.signals` waits for them too).
+    settled: bool = True
 
 
 def actual_by_day(
@@ -688,4 +690,5 @@ def season_load(store: Store, settings: Settings, weeks: list[Week], today: date
     race = next((d for d in reversed(series) if d.day < race_day), series[0])
     from_logs = store.tracked_from() is None
     hours = starting_hours(settings) if from_logs else 0.0
-    return SeasonLoad(shown, now, race, bool(actual), methods, from_logs, hours)
+    settled = bool(seed) or (today - start).days >= FITNESS_DAYS
+    return SeasonLoad(shown, now, race, bool(actual), methods, from_logs, hours, settled)

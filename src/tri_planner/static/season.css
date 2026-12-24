@@ -74,6 +74,24 @@
 .load-now { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s3); max-width: 480px; margin-bottom: var(--s3); }
 .load-now .value.fitness { color: var(--chart-fitness); }
 .load-now .value.fatigue { color: var(--chart-fatigue); }
+
+/* What a score means: each figure is a button, its card opens on hover, focus and tap */
+.load-now { position: relative; }
+.explain { font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: var(--s2); margin: calc(-1 * var(--s2)); border-radius: var(--radius); cursor: help; }
+.explain .label { display: inline-flex; align-items: center; gap: 4px; }
+.explain .label .i { --icon: 14px; }
+.explain:hover, .explain:focus-visible, .explain[aria-expanded="true"] { background: var(--surface-2); }
+.explain-card { position: absolute; z-index: 5; top: calc(100% + var(--s3)); left: calc(-1 * var(--s2)); width: 360px; max-width: calc(100% + 2 * var(--s2)); padding: var(--s4); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: var(--text-sm); }
+.explain-card[hidden] { display: none; }
+.explain-card h4 { margin-bottom: var(--s2); }
+.explain-card p + p, .explain-card ul, .explain-card ul + p { margin-top: var(--s2); }
+.explain-card ul { list-style: none; padding: 0; margin-bottom: 0; display: grid; gap: var(--s1); }
+.explain-card li { display: grid; grid-template-columns: 84px 1fr; gap: var(--s2); }
+.explain-card li .num { font-weight: 650; }
+.explain-card .now { padding-top: var(--s2); border-top: 1px solid var(--line); }
+.explain-card .load-def { color: var(--muted); }
+@media (min-width: 900px) { .explain-card.at-fatigue { left: 156px; } .explain-card.at-form { left: 320px; } }
+
 .chart { display: block; width: 100%; height: auto; font-family: var(--font); }
 .chart .grid { stroke: var(--chart-grid); stroke-width: 1; }
 .chart .limit { stroke: var(--bad); stroke-width: 1; stroke-dasharray: 3 3; }

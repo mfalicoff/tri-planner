@@ -35,6 +35,7 @@ from .hours_chart import PHONE as HOURS_PHONE
 from .hours_chart import WeekHours, counted, hours_row
 from .hours_chart import chart as hours_chart
 from .load_chart import DESKTOP, PHONE, chart, signed
+from .score_cards import score_cards
 from .site import Site
 from .starting_view import starting_note
 from .tune_up_view import tune_up_rows
@@ -114,6 +115,7 @@ def install(app: FastAPI, site: Site) -> None:
                 "load_desktop": chart(load.days, now, DESKTOP),
                 "load_phone": chart(load.days, now, PHONE),
                 "signed": signed,
+                "scores": score_cards(load, now, settings.adaptation.form_floor),
                 # A test week's tick; this week's says "Test · Today" in place of a separate Today tick.
                 "tests": [(tick(w.index, len(weeks)), w.index == today_index) for w in weeks if w.test],
                 "today_tested": today_index is not None and weeks[today_index].test,

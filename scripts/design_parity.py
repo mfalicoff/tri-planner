@@ -291,6 +291,11 @@ def _open_long_run(page) -> None:
     )
 
 
+def _explain(score: str):
+    """The card on what a score means, open. Without moving the mouse, which would hover on the next page too."""
+    return lambda page: page.locator(f"#score-{score}").dispatch_event("click")
+
+
 def _week_menu(page) -> None:
     page.click(".week-more > summary")
 
@@ -416,6 +421,9 @@ STATES = [
     State("workout", "ride-heart", "workout", "/activity/garmin/w13-hills", _by_heart_rate),
     State("workout", "run-heart", "workout", "/activity/garmin/w12-trail", _by_heart_rate),
     State("season", "default", "base", "/season"),
+    State("season", "explain-fitness", "base", "/season", _explain("fitness")),
+    State("season", "explain-fatigue", "base", "/season", _explain("fatigue")),
+    State("season", "explain-form", "base", "/season", _explain("form")),
     State("season", "course", "course", "/season"),
     State("season", "no-data", "logged", "/season"),
     State("season", "intensity", "intensity", "/season"),

@@ -80,9 +80,16 @@
   <div class="card-head"><h3 id="load-h" aria-level="2">Fitness, fatigue and form</h3><span class="muted small">Training stress, daily</span></div>
   {% if load.today %}
   <div class="load-now">
-    <div class="stat"><span class="label">Fitness</span><span class="value num fitness">{{ load.today.fitness|round|int }}</span></div>
-    <div class="stat"><span class="label">Fatigue</span><span class="value num fatigue">{{ load.today.fatigue|round|int }}</span></div>
-    <div class="stat"><span class="label">Form</span><span class="value num">{{ signed(load.today.form) }}</span></div>
+    {% for c in scores %}
+    <button type="button" class="stat explain" id="score-{{ c.key }}" aria-expanded="false" aria-controls="about-{{ c.key }}"><span class="label">{{ c.name }}<i class="i i-info" aria-hidden="true"></i></span><span class="value num {{ c.key }}">{{ c.value }}</span></button>
+    <div class="explain-card at-{{ c.key }}" id="about-{{ c.key }}" role="region" aria-labelledby="about-{{ c.key }}-h" hidden>
+      <h4 id="about-{{ c.key }}-h" aria-level="3">How to read {{ c.key }}: {{ c.value }}</h4>
+      {% for p in c.meaning %}<p>{{ p }}</p>{% endfor %}
+      {% if c.scale %}<ul>{% for range, means in c.scale %}<li><span class="num">{{ range }}</span>{{ means }}</li>{% endfor %}</ul>{% endif %}
+      {% if c.load %}<p class="load-def">Load is how long and how hard you trained: an hour at threshold is 100.</p>{% endif %}
+      {% if c.now %}<p class="now"><strong>Now:</strong> {{ c.now }}</p>{% endif %}
+    </div>
+    {% endfor %}
   </div>
   {% endif %}
   <div class="desktop-only">{% with c = load_desktop %}{% include "_load_chart.html" %}{% endwith %}</div>
@@ -149,4 +156,5 @@
   </div>
   {% endif %}
 </section>
+<script src="/static/score-cards.js" defer></script>
 {% endblock %}
