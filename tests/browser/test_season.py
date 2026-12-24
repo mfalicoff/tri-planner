@@ -53,3 +53,47 @@ def test_the_weekly_hours_are_stacked_by_sport(target, own_page, fresh, capture)
     row = table.locator("tbody tr").first
     assert row.locator("td").nth(0).inner_text().startswith("0.7 of ")  # this week's swim: 40 minutes done
     assert table.locator("thead th").all_inner_texts() == ["Week", "Swim", "Bike", "Run", "Weekly hours", "Strength"]
+
+
+def test_each_score_says_what_it_means(target, own_page, fresh, capture):
+    page = own_page
+    page.goto(f"{fresh.base}/season")
+    fitness, form = page.locator("#score-fitness"), page.locator("#score-form")
+    about_fitness, about_form = page.locator("#about-fitness"), page.locator("#about-form")
+    assert not about_fitness.is_visible() and not about_form.is_visible()
+    # A tap or click opens it, another closes it, and one is open at a time.
+    fitness.click()
+    assert about_fitness.is_visible() and fitness.get_attribute("aria-expanded") == "true"
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    capture(page, "season-score")
+    form.click()
+    assert about_form.is_visible() and not about_fitness.is_visible()
+    form.click()
+    assert not about_form.is_visible()
+    form.click()
+    page.locator("h1").click()  # elsewhere
+    assert not about_form.is_visible()
+    # From the keyboard: focus opens it, Escape closes it with focus still on the figure.
+    page.locator("#score-fatigue").focus()
+    page.keyboard.press("Alt+Shift+Tab" if target.engine == "webkit" else "Shift+Tab")
+    focused = "e => e === document.activeElement"
+    if target.engine == "webkit" and not fitness.evaluate(focused):
+        return  # WebKit's Tab passes over buttons, by the platform's settings
+    assert fitness.evaluate(focused) and about_fitness.is_visible()
+    page.keyboard.press("Escape")
+    assert not about_fitness.is_visible() and fitness.evaluate(focused)
+
+
+def test_hovering_opens_a_score_and_its_card_can_be_reached(target, own_page, fresh):
+    if target.device == "phone":
+        return  # no pointer to hover with
+    page = own_page
+    page.goto(f"{fresh.base}/season")
+    card = page.locator("#about-fatigue")
+    page.hover("#score-fatigue")
+    assert card.is_visible()
+    card.hover()
+    page.wait_for_timeout(300)
+    assert card.is_visible()  # the pointer moved onto it
+    page.hover("h1")
+    card.wait_for(state="hidden")
