@@ -42,7 +42,7 @@ from .daylight import dark, sun_times
 from .races import shortest
 from .sessions import Session, Sport
 from .venues import brick_run_outdoors, closed, session_place, session_ranges, trip_minutes
-from .week_rules import break_refusal, race_closes
+from .week_rules import break_refusal, race_closes, several_plans
 from .week_types import (
     COMMUTE,
     FixedKind,
@@ -126,15 +126,28 @@ class _Option:
 def drop_cost(req: ScheduleRequest, s: Session) -> int:
     """What leaving a session out of the week costs: `DROP` and its priority. A key session costs more than all the
     sessions that aren't key together, so none is dropped to make room for them, however many they are. One the
-    athlete put somewhere in a draft is as safe as the week's most important key session, and a little more."""
+    athlete put somewhere in a draft is as safe as the week's most important key session, and a little more.
 
+    In a week of several plans (`several_plans`) the primary plan goes first: each plan's sessions are weighed like
+    that among their own (the secondary plans' together), and a primary plan's session costs more than every secondary
+    one together, so a secondary plan gives up first, however many of its sessions that takes."""
+    if not several_plans(req.sessions):
+        return _drop_cost(req, s, req.sessions)
+    secondary = [o for o in req.sessions if o.plan]
+    if s.plan:
+        return _drop_cost(req, s, secondary)
+    primary = [o for o in req.sessions if not o.plan]
+    return _drop_cost(req, s, primary) + sum(_drop_cost(req, o, secondary) for o in secondary)
+
+
+def _drop_cost(req: ScheduleRequest, s: Session, among: list[Session]) -> int:
     def by_priority(priority: int) -> int:
         return DROP + DROP_PRIORITY * priority
 
     pinned = s.id in req.pinned
     if not (s.key or pinned):
         return by_priority(s.priority)
-    others = sum(by_priority(o.priority) for o in req.sessions if not o.key and o.id not in req.pinned)
+    others = sum(by_priority(o.priority) for o in among if not o.key and o.id not in req.pinned)
     return others + (by_priority(max(s.priority, TOP_PRIORITY)) + DRAG_PIN if pinned else by_priority(s.priority))
 
 

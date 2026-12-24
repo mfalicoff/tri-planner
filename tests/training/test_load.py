@@ -12,6 +12,7 @@ from signin import sign_in
 from tri_planner.core.settings import ActivityIntensity, OtherActivity, Settings
 from tri_planner.planning.activity import Activity
 from tri_planner.planning.plan import race_pace, season
+from tri_planner.planning.planned_load import race_tss
 from tri_planner.planning.planner import week_sessions
 from tri_planner.planning.sessions import Intensity, Session, Sport
 from tri_planner.planning.week_types import FixedEvent, FixedKind, Placement
@@ -32,7 +33,6 @@ from tri_planner.training.load import (
     normalized_power,
     placement_tss,
     power_tss,
-    race_tss,
     read_fit,
     run_pace_tss,
     swim_tss,

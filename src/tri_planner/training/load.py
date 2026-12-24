@@ -19,13 +19,13 @@ and fitness and fatigue start from the training they did before the plan instead
 
 The load of a few days reads only their activities (`actual_by_day` with a date range), and the FIT summaries in one
 query (`fit_summaries`). Days ahead are projected from the solved weeks (`seed_load` is where they start without a
-data source).
+data source). What a planned session scores from its length and intensity alone, and the factors behind it, are in
+`planning/planned_load.py` (the plan needs them too) and keep their names here.
 """
 
 from __future__ import annotations
 
 import io
-import math
 import time
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -36,13 +36,20 @@ from statistics import median
 
 import fitdecode
 
-from ..core.settings import ActivityIntensity, Settings
+from ..core.settings import Settings
 from ..planning.activity import PLANNED_EFFORT, Activity, SessionLog, is_multisport, log_day
 from ..planning.course import FLAT_COST, running_cost
 from ..planning.plan import race_pace, starting_hours
+from ..planning.planned_load import (
+    FITNESS_DAYS,
+    effort_tss,
+    fixed_tss,
+    placement_tss,
+    tss,
+)
 from ..planning.races import RaceEffort
 from ..planning.sessions import Intensity, Session, Sport, Week
-from ..planning.week_types import FixedEvent, FixedKind, Placement, Schedule
+from ..planning.week_types import Placement, Schedule
 from ..planning.workouts import SWIM_ZONE_PACE_S, ZONE_IF, Step, Target, for_session, zones_of
 from ..sources.hr_zones import HeartRateZones, _number, _positive, heart_rate_zones
 from ..sources.macrofactor import without_duplicates
@@ -51,20 +58,11 @@ from ..storage.store import Store
 from .feel import NO_FEEL, feels
 from .matching import kept_logs
 
-FITNESS_DAYS = 42
 FATIGUE_DAYS = 7
 FORM_FLOOR = -30  # the red line on the chart: form below it is a sign of too much fatigue
 
-# Intensity factor (fraction of threshold) for a planned session, and the perceived effort of an activity
-# scored without data. TSS per hour is IF² × 100: easy 42, moderate 64, hard 81. Planned sessions of a synced sport go
-# by their workout instead (`session_tss`).
-INTENSITY_FACTOR = {"easy": 0.65, "moderate": 0.8, "hard": 0.9}
-
 # An effort this many points over the plan's is well above what the session is for (docs/training-science.md).
 EFFORT_ABOVE = 2
-
-# A race is held at a lower fraction of threshold the longer it lasts: (up to this many minutes, IF).
-RACE_FACTOR = ((90, 0.95), (180, 0.88), (360, 0.8), (math.inf, 0.7))
 
 # The 30-second rolling average behind normalised power.
 NP_WINDOW_S = 30
@@ -126,11 +124,6 @@ def recent_resting_hr(store: Store, today: date, days: int = 14) -> float | None
 # Formulas
 
 
-def tss(seconds: float, intensity_factor: float) -> float:
-    """Training stress: hours × IF² × 100, so an hour at threshold (IF 1) is 100."""
-    return seconds / 3600 * intensity_factor**2 * 100
-
-
 def power_tss(seconds: float, normalized_power: float, ftp_w: float) -> float:
     """Coggan's TSS from normalised power: IF = NP / FTP."""
     return tss(seconds, normalized_power / ftp_w)
@@ -153,11 +146,6 @@ def heart_rate_tss(seconds: float, avg_hr: float, threshold_hr: float, resting_h
         raise ValueError("Threshold heart rate must be above resting heart rate.")
     intensity_factor = min(max((avg_hr - resting_hr) / (threshold_hr - resting_hr), 0.0), 1.5)
     return tss(seconds, intensity_factor)
-
-
-def effort_tss(seconds: float, intensity: str) -> float:
-    """TSS from duration times a perceived effort (easy, moderate or hard)."""
-    return tss(seconds, INTENSITY_FACTOR[str(intensity)])
 
 
 def effort_factor(effort: int) -> float:
@@ -185,11 +173,6 @@ def effort_felt(effort: int | None, intensity: Intensity | str | None, all_out: 
 def logged_tss(log: SessionLog) -> float:
     """TSS of a session logged done: its minutes at its effort (moderate when none was given)."""
     return tss(log.minutes * 60, effort_factor(log.effort or PLANNED_EFFORT["moderate"]))
-
-
-def race_tss(minutes: float) -> float:
-    factor = next(f for limit, f in RACE_FACTOR if minutes <= limit)
-    return tss(minutes * 60, factor)
 
 
 def graded_distance(points: Sequence[tuple[float, float]]) -> float | None:
@@ -529,11 +512,6 @@ def activity_effort(activity: Activity, settings: Settings) -> str:
 RUN_ZONE_SPEED = {1: 1 / 1.35, 2: 1 / 1.215, 3: 1 / 1.10, 4: 1 / 1.025, 5: 1 / 0.96}
 
 
-def placement_tss(minutes: int, intensity: Intensity | str) -> float:
-    """TSS of a session logged by hand as planned, or without targets (strength): duration × IF² × 100."""
-    return effort_tss(minutes * 60, str(intensity))
-
-
 def _step_factor(sport: Sport, target: Target, settings: Settings, race: RaceEffort, by_zone: bool) -> float:
     """What a target asks for, as a share of threshold power or speed; ``by_zone``: of threshold by its zone alone."""
     zone = zones_of(sport, target, race)[1]
@@ -595,14 +573,6 @@ def planned_tss(p: Placement, day: date, settings: Settings, synced: frozenset[s
     if p.session.sport is Sport.STRENGTH:  # as `activity_effort` scores one that wasn't rated
         return placement_tss(p.total_minutes, Intensity.MODERATE)
     return session_tss(p.session, p.total_minutes, settings, race_pace(settings, day))
-
-
-def fixed_tss(event: FixedEvent) -> float:
-    if event.kind is FixedKind.RACE or event.race:
-        return race_tss(event.minutes)
-    if event.kind is FixedKind.ACTIVITY and event.minutes:
-        return effort_tss(event.minutes * 60, (event.intensity or ActivityIntensity.MODERATE).value)
-    return 0.0
 
 
 def planned_by_day(

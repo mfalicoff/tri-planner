@@ -49,7 +49,19 @@ from .options import _Option, _Span, _spans, commute_eligible, commute_misfit, d
 from .races import BODY_WEIGHT
 from .sessions import ALL_MUSCLES, Session, Sport
 from .venues import closed
-from .week_rules import SPORT_WORDS, leg_lift, leg_test, race_closes, swim_test, tired_target, tires_legs
+from .week_rules import (
+    SPORT_WORDS,
+    leg_lift,
+    leg_test,
+    race_closes,
+    several_plans,
+    swim_test,
+    tired_target,
+    tires_for,
+    tires_legs,
+    tiring,
+    wants_rested_legs,
+)
 from .week_types import COMMUTE, FixedEvent, FixedKind, Schedule, ScheduleRequest, _uses, busy_spans, clock, minute_of
 
 # Bump when the stored explanation's shape changes: an older one is shown as missing until the week is re-planned.
@@ -770,30 +782,35 @@ class _Evaluator:
     def _tired(self, v: Verdict, chosen, by_day, day: int, label) -> None:
         """Tired legs (`solver._tired_legs`): one cost on ``day`` when its long session or bike or run test follows
         leg strength, imported leg sets or a leg-loading activity, earlier the same day or the day before, said the
-        same either way. Imported leg sets are named first: they are what was really done."""
+        same either way. Imported leg sets are named first: they are what was really done. In a
+        week of several plans, a hard ride, run or brick of one plan before a key one of another is the same cost
+        (`week_rules.across_plans`)."""
         opts, done, name = self.options, self.done, DAY_FULL[day]
+        several = several_plans(self.req.sessions)
         idx = by_day.get(day, [])
         prev = by_day.get(day - 1, []) if day else []
-        lifts = [i for i in idx if leg_lift(opts[i].session)]
-        lifts_before = [i for i in prev if leg_lift(opts[i].session)]
+        lifts = [i for i in idx if tiring(opts[i].session, several)]
+        lifts_before = [i for i in prev if tiring(opts[i].session, several)]
         loads = [f for f in self.fixed_by_day[day] if f.legs]
         loads_before = [f for f in self.fixed_by_day[day - 1] if f.legs] if day else []
         found: tuple[tuple[str, ...], str] | None = None
         # The other activity that tired them, when it is what ``found`` names.
         event: FixedEvent | None = None
-        for j in [i for i in idx if tired_target(opts[i].session)]:
+        for j in [i for i in idx if wants_rested_legs(opts[i].session, several)]:
             sj = opts[j].session
-            for d in (day, day - 1):
+            for d in (day, day - 1) if tired_target(sj) else ():
                 if (sets := self.req.leg_sets.get(d)) and sj.id not in done:
                     when = f"earlier on {name}, before" if d == day else f"on {DAY_FULL[d]}, the day before"
                     found = found or ((sj.id,), f"{sets:g} leg sets done {when} {label(j)}")
             for i in lifts_before:
-                if not {sj.id, opts[i].session.id} <= done:
+                if tires_for(opts[i].session, sj) and not {sj.id, opts[i].session.id} <= done:
                     found = found or (
                         (opts[i].session.id, sj.id),
                         f"{label(i)} on {DAY_FULL[day - 1]}, the day before {label(j)}",
                     )
             for i in lifts:
+                if not tires_for(opts[i].session, sj) or opts[i].session.id == sj.id:
+                    continue
                 if {sj.id, opts[i].session.id} <= done or not (opts[i].minutes and opts[j].minutes):
                     continue
                 if chosen[i] < chosen[j]:
@@ -820,13 +837,18 @@ class _Evaluator:
                     found = found or ((sj.id,), f"{f.label} earlier on {name} loads the legs, before {label(j)}")
         for f in (f for f in self.fixed_by_day[day] if f.long):
             for i in lifts_before:
-                if opts[i].session.id not in done:
+                if leg_lift(opts[i].session) and opts[i].session.id not in done:
                     found = found or (
                         (opts[i].session.id,),
                         f"{label(i)} on {DAY_FULL[day - 1]}, the day before {f.label}, the long session",
                     )
             for i in lifts:
-                if opts[i].session.id not in done and opts[i].minutes and chosen[i] < minute_of(f.start):
+                if (
+                    leg_lift(opts[i].session)
+                    and opts[i].session.id not in done
+                    and opts[i].minutes
+                    and chosen[i] < minute_of(f.start)
+                ):
                     found = found or (
                         (opts[i].session.id,),
                         f"{label(i)} earlier on {name}, before {f.label}, the long session",

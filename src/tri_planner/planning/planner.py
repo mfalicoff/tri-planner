@@ -10,6 +10,8 @@
 - **Other activities that count as a sport** (a club ride, a swim squad) take the place of the planned session of that
   sport they are closest to (`count_activities`). What was done or over when a week's races or those activities last
   changed stays as it was (`Raced`, kept in `Schedule.raced`, chosen again only when `race_key` changes).
+- **Several plans**: `plan_week` solves one plan's week; with ``several`` it takes every plan's sessions for one
+  solve (`several_plans.plan_weeks`), and `edited` is what the week's edits say of a plan's sessions by their ids.
 """
 
 from __future__ import annotations
@@ -1314,7 +1316,12 @@ def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> li
     """The week's sessions after the rules' changes: hours capped, hard sessions made easy, each with the version of
     its workout this week. Strength is body weight without a gym, and runs are run-walk while running is limited
     (`races.home_versions`)."""
-    sessions = _with_activities(settings, week, edits)[0]
+    return edited(settings, week, _with_activities(settings, week, edits)[0], edits)
+
+
+def edited(settings: Settings, week: Week, sessions: list[Session], edits: WeekEdits | None) -> list[Session]:
+    """A plan's sessions for ``week`` with what the week's edits say of each by its id (`week_sessions`; a secondary
+    plan's ids carry its plan's, `several_plans.secondary_sessions`)."""
     weeks = season(settings)
     sessions = [replace(s, variant=variant_of(weeks, week, s, edits)) for s in sessions]
     easier = {c.session for c in edits.active(ChangeKind.EASIER)} if edits else set()
@@ -1554,6 +1561,7 @@ def plan_week(
     leg_sets: dict[date, float] | None = None,
     water_shut: dict | None = None,
     move_cost: int = 0,
+    several: Callable[[WeekEdits | None], tuple[list[Session], list[FixedEvent]]] | None = None,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
@@ -1598,6 +1606,10 @@ def plan_week(
     ``water_shut`` are the forecast hours that keep a swim out of open water (`open_water.shut_hours`).
 
     ``move_cost`` is what moving a session costs when more than `Penalties.moved` (a steady re-plan, `service.plan`).
+
+    ``several`` (a week solved over several plans, `several_plans.plan_weeks`) gives, from the week's edits, every
+    plan's sessions in place of this plan's own (`week_sessions`) and the other plans' race days. ``settings`` and
+    ``week`` are the primary plan's.
     """
     if now is not None and now.tzinfo is not None:
         now = local_now(settings, week, edits, today, now)
@@ -1612,7 +1624,7 @@ def plan_week(
     raced = _races_changed(settings, week, edits, last_solve, actuals, first_open, opens)
     if raced is not None or (edits is not None and edits.raced is not None):
         edits = (edits or WeekEdits()).model_copy(update={"raced": raced})
-    sessions = week_sessions(settings, week, edits)
+    sessions, others_fixed = several(edits) if several is not None else (week_sessions(settings, week, edits), [])
     # Where the athlete put a session that started earlier today and isn't done (Move… offers it, `draft.movables`):
     # a draft's pin, or the keep an applied draft left, at a place still ahead. It goes there instead of staying.
     put_ahead = {
@@ -1693,7 +1705,9 @@ def plan_week(
         week_start=week.start,
         sessions=sessions,
         windows=week_windows(settings, edits),
-        fixed=fixed_events(settings, week, edits),
+        fixed=sorted([*fixed_events(settings, week, edits), *others_fixed], key=lambda e: (e.day, e.start))
+        if others_fixed
+        else fixed_events(settings, week, edits),
         # Home's forecast isn't the weather on a day away in another time zone.
         weather={k: v for k, v in weather.items() if k[0] not in elsewhere},
         previous=stable,
