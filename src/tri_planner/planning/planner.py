@@ -164,6 +164,7 @@ class Rule(StrEnum):
     FATIGUE = "fatigue"
     RAMP = "ramp"
     FUELLING = "fuelling"
+    STEP_UP = "step-up"  # a longer hard set the athlete took on when theirs felt easy (`step_up.py`)
     PACES = "paces"  # a threshold test the athlete asked for when a new threshold was suggested (`pace_check.py`)
 
 
@@ -175,6 +176,7 @@ class ChangeKind(StrEnum):
     # A test postponed past the end of last week, or one the athlete asked for, takes the place of this week's hard
     # session of its sport.
     TEST = "test"
+    HARDER = "harder"  # a hard session gets more work at the same intensity, and the minutes it takes
 
 
 class Change(BaseModel):
@@ -195,6 +197,8 @@ class Change(BaseModel):
     # (`nutrition.raised_carbs`).
     hours: float | None = None
     carbs: bool = False
+    # HARDER: the minutes the session gets longer by.
+    extra: int = Field(default=0, ge=0, le=30)
     # TEST: the sport whose test came from last week ("run").
     sport: str | None = None
     undone: bool = False
@@ -1301,6 +1305,11 @@ def _fewer(pool: list[Session], days: float, share: float, harder: bool) -> list
     return [_scaled(s, factor) for s in chosen]
 
 
+def longer(s: Session, extra: int) -> Session:
+    """A hard session ``extra`` minutes longer, all of them for its hard set."""
+    return replace(s, minutes=s.minutes + extra, work=s.work + extra if s.work else 0)
+
+
 def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> list[Session]:
     """The week's sessions after the rules' changes: hours capped, hard sessions made easy, each with the version of
     its workout this week. Strength is body weight without a gym, and runs are run-walk while running is limited
@@ -1310,6 +1319,10 @@ def week_sessions(settings: Settings, week: Week, edits: WeekEdits | None) -> li
     sessions = [replace(s, variant=variant_of(weeks, week, s, edits)) for s in sessions]
     easier = {c.session for c in edits.active(ChangeKind.EASIER)} if edits else set()
     sessions = [easy_version(s) if s.id in easier and s.hard else s for s in sessions]
+    # Never one a rule made easy, nor in a week that got lighter since (its hours held or cut).
+    extra = {c.session: c.extra for c in edits.active(ChangeKind.HARDER)} if edits else {}
+    if extra and not edits.active(ChangeKind.HOURS):
+        sessions = [longer(s, extra[s.id]) if s.id in extra and s.hard and not s.test else s for s in sessions]
     for c in edits.active(ChangeKind.TEST) if edits else []:
         sessions = carried_test(
             settings, sessions, Sport(c.sport), {s.id for s in edits.raced.sessions} if edits.raced else ()

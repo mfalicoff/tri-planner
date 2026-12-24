@@ -384,6 +384,9 @@ def rows(
                 why = "as you asked" if c.rule is Rule.PACES else "postponed from last week"
                 what = f"{_day(week_start, p.day)}: {_lower(p.session.name)}, {why}"
                 out.append(Row("refresh", what, c.reason, c.key))
+        elif c.kind is ChangeKind.HARDER and p is not None and p.session.hard and not edits.active(ChangeKind.HOURS):
+            what = f"{_day(week_start, p.day)}: {_lower(p.session.name)} {c.extra} min longer, as you asked"
+            out.append(Row("refresh", what, c.reason, c.key))
         elif c.kind is ChangeKind.EASIER and p is not None and c.weekday is not None:
             was = (c.was or "").split(" (")[0]
             now = _lower(p.session.name)

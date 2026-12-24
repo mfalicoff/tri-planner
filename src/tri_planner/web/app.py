@@ -54,6 +54,7 @@ from . import (
     season_routes,
     settings_routes,
     site,
+    step_up_routes,
     today_routes,
     week_routes,
 )
@@ -180,6 +181,7 @@ def create_app(
     render_today = today_routes.install(app, pages)
     break_routes.install(app, pages, render_today)
     pace_routes.install(app, pages)
+    step_up_routes.install(app, pages)
     activity_routes.install(app, pages)
     season_routes.install(app, pages)
     race_routes.install(app, pages)

@@ -47,7 +47,7 @@ from ..planning.workouts import (
     swim_metres,
     variant_count,
 )
-from ..replanning import forecast_replan
+from ..replanning import forecast_replan, step_up_answers
 from ..replanning.service import athlete_zone, season_with, week_schedule
 from ..sending import send_workouts
 from ..sources import (
@@ -73,10 +73,9 @@ from ..training import (
 )
 from ..training.feel import NO_FEEL, NOTE_LENGTH, feels, session_feel
 from ..training.intervals import Interval, Reason, SetResult, Verdict
-from ..training.load import placement_tss
 from ..training.matching import STEP_DONE, actuals_for, step_completion, week_activities
 from ..training.nutrition import body_weight
-from . import pace_check_view
+from . import pace_check_view, step_up_view
 from .decisions_view import for_days
 
 SPORT_ICONS = {
@@ -543,6 +542,7 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         "trained_off": False,
         "decisions": [],
         "paces": [],
+        "step_up": None,
     }
     if found is None:
         return view
@@ -552,6 +552,8 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
 
     view["decisions"] = for_days(open_decisions(schedule, today.weekday()), {today.weekday(), today.weekday() + 1})
     view["paces"] = pace_views(store, settings, weeks, today, now)
+    if (bigger := step_up_answers.suggestion(store, today)) is not None:
+        view["step_up"] = step_up_view.suggestion_view(settings, bigger)
     weight = body_weight(store, settings, today)
     actuals = actuals_for(store, schedule, today)
     weekday = today.weekday()
@@ -1417,7 +1419,10 @@ def session_view(
     # On the clock where it was done, the same as the planned times of that day (`matching`).
     first = min(c.result.activities, key=lambda a: a.start, default=None)
     done_at = first.local_start(settings.zone()) if first is not None else None
-    planned_tss = round(placement_tss(p.total_minutes, p.session.intensity))
+    # Against a log by hand, on the scale the log is scored on.
+    by_hand = c.result.log is not None and c.result.log.done
+    synced = frozenset() if by_hand else load.synced_sports(store)
+    planned_tss = round(load.planned_tss(p, c.day, settings, synced))
     # Linked to another sport's activity: its pace and distance don't compare with the plan's.
     other_sport = c.result.linked and any(
         a.sport not in _session_sports(p) and not is_multisport(a) for a in c.result.activities

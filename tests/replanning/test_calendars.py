@@ -435,7 +435,7 @@ def test_a_hidden_hard_activity_has_no_effect_around_it(tmp_path):
     with_game = store.schedule(MONDAY)
     settings = store.settings()
     friday = MONDAY + timedelta(days=4)
-    assert load.planned_by_day([with_game]).get(friday, 0) > 0
+    assert load.planned_by_day([with_game], settings).get(friday, 0) > 0
     tired = [f for f in with_game.fixed if f.legs]
     assert tired
     calendar_sync.hide(store, week(store), key(store, "Hockey"), False, TODAY, NOW)
@@ -443,7 +443,7 @@ def test_a_hidden_hard_activity_has_no_effect_around_it(tmp_path):
     assert after.fixed == before.fixed  # no event: no load, no hard day, no tired legs, no hours
     assert fixed_events(settings, week(store), store.edits(MONDAY)) == before.fixed
     assert not any("Hockey" in t for t in after.tradeoffs)
-    total = {d: load.planned_by_day([after]).get(d, 0) for d in (friday,)}
+    total = {d: load.planned_by_day([after], settings).get(d, 0) for d in (friday,)}
     assert total[friday] == sum(
         load.placement_tss(p.total_minutes, p.session.intensity) for p in after.placements if p.day == 4
     )

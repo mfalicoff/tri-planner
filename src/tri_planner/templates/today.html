@@ -143,6 +143,25 @@
 </div>
 {% endif %}
 {% endfor %}
+{% if step_answered %}
+<div class="banner banner-info" role="status" style="margin-bottom: var(--s4)">
+  <i class="i i-info" aria-hidden="true"></i>
+  <div class="banner-body"><strong>{{ step_answered.title }}</strong><span>{{ step_answered.text }}{% if step_answered.week %} <a href="/week/{{ step_answered.week }}">Undo it on the Week page</a>{% endif %}</span></div>
+</div>
+{% endif %}
+{% if step_up %}
+<section class="card today-ask" aria-labelledby="step-up-{{ step_up.sport }}">
+  <span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>Your call on next week</span>
+  <h3 id="step-up-{{ step_up.sport }}" aria-level="2">{{ step_up.question }}</h3>
+  <p class="small">{{ step_up.reason }}</p>
+  <p class="small">{{ step_up.effect }}</p>
+  <form class="acts" method="post" action="/today/step-up/{{ step_up.sport }}">
+    <input type="hidden" name="value" value="{{ step_up.value }}">
+    <button class="btn btn-primary btn-sm" name="answer" value="use">{{ step_up.use }}</button>
+    <button class="btn btn-sm" name="answer" value="keep">{{ step_up.keep }}</button>
+  </form>
+</section>
+{% endif %}
 {% set red = readiness and readiness.level and readiness.level.value == "red" %}
 <div class="today-layout">
   {% if not week %}

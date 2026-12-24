@@ -166,6 +166,8 @@
   "today/new-paces": {"verdict": "matches", "difference": {"phone-light": 0.04, "phone-dark": 0.04, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "today/paces-explained": {"verdict": "matches", "difference": {"phone-light": 0.04, "phone-dark": 0.04, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "today/paces-used": {"verdict": "matches", "difference": {"phone-light": 0.05, "phone-dark": 0.04, "desktop-light": 0.01, "desktop-dark": 0.01}},
+  "today/step-up": {"verdict": "matches", "difference": {"phone-light": 0.05, "phone-dark": 0.04, "desktop-light": 0.01, "desktop-dark": 0.01}},
+  "today/step-up-used": {"verdict": "matches", "difference": {"phone-light": 0.05, "phone-dark": 0.05, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "session/log": {"verdict": "matches", "difference": {"phone-light": 0.04, "phone-dark": 0.04, "desktop-light": 0.01, "desktop-dark": 0.01}},
   "session/logged": {"verdict": "matches", "difference": {"phone-light": 0.05, "phone-dark": 0.05, "desktop-light": 0.02, "desktop-dark": 0.01}},
   "session/after-dark": {"verdict": "matches", "difference": {"phone-light": 0.25, "phone-dark": 0.24, "desktop-light": 0.02, "desktop-dark": 0.01}},
