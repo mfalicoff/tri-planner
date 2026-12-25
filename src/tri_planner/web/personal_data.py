@@ -51,6 +51,7 @@ class Table:
 TABLES: dict[str, Table] = {
     # Plan and settings
     "settings": Table(),
+    "plans": Table(),  # the athlete's plans: what each is for, which comes first, its own settings
     "week_edits": Table(),
     "drafts": Table(),  # draft weeks: moves and the week solved around them
     "schedules": Table(),

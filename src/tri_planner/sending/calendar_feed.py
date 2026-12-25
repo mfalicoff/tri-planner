@@ -41,12 +41,12 @@ from ..core.secret_box import SecretBox, SecretError
 from ..core.settings import Settings
 from ..planning import commute_view, places
 from ..planning.places import place
-from ..planning.plan import is_past, race_pace, season
+from ..planning.plan import is_past, race_pace
 from ..planning.planner import week_settings
 from ..planning.sessions import Session, Sport
 from ..planning.week_types import Placement
 from ..planning.workouts import describe, for_session
-from ..replanning.service import week_schedule
+from ..replanning.service import all_weeks, week_schedule
 from ..storage.store import Store
 from .send_workouts import when
 
@@ -284,7 +284,7 @@ def events(store: Store, today: date) -> list[Event]:
     home = settings.zone()
     first = today - timedelta(days=PAST_DAYS)
     out: list[Event] = []
-    for week in season(settings):
+    for week in all_weeks(store):
         if week.start + timedelta(days=7) <= first:
             continue
         schedule = store.schedule(week.start) if is_past(week, today) else week_schedule(store, week, today)

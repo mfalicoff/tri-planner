@@ -40,6 +40,12 @@ OPEN_WATER_SWIM = "Open-water swim"
 # Between a secondary plan's id and its own session id ("plan-2/run-1"), in a week solved over several plans
 # (`several_plans`).
 PLAN_SEP = "/"
+# What every stored plan's id starts with (`plans.next_id`): a URL tells a session's plan from the rest of its path by
+# it (`sending/session_path.py`).
+PLAN_PREFIX = "plan-"
+# The id of an instance's first plan (`plans.Plan`): the plan of every week stored before plans had ids, and the plan
+# a stored week belongs to when it names none (`week_types.Schedule.plan`).
+FIRST_PLAN = f"{PLAN_PREFIX}1"
 
 
 @dataclass(frozen=True)
@@ -126,8 +132,9 @@ class Session:
 
     @property
     def plan(self) -> str:
-        """The plan it belongs to in a week solved over several plans (`several_plans`): a secondary plan's sessions
-        carry its id before `PLAN_SEP` in theirs; the primary plan's, and every session of a single plan, are ""."""
+        """The plan it belongs to in a week solved over several plans (`several_plans`): another plan's sessions
+        carry its id before `PLAN_SEP` in theirs; those of the week's own plan (`week_types.Schedule.plan`), and every
+        session of a single plan, are ""."""
         return self.id.split(PLAN_SEP, 1)[0] if PLAN_SEP in self.id else ""
 
 

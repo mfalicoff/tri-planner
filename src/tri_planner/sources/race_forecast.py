@@ -18,7 +18,7 @@ from urllib.request import Request, urlopen
 
 from ..core.settings import RaceCourse, Settings
 from ..planning.conditions import MAX_AGE
-from ..planning.races import race_type
+from ..planning.races import has_race, race_type
 from ..storage import race_plan_saved
 from ..storage.jobs import Job
 from .weather import FORECAST_URL, ForecastError
@@ -88,8 +88,10 @@ def open_meteo_fetch(latitude: float, longitude: float, day: date, timeout: floa
 
 
 def _wanted(settings: Settings, today: date) -> bool:
-    """Whether the race has a place and is close enough to forecast."""
-    return bool(settings.course and settings.course.place) and 0 <= (settings.race_date - today).days <= DAYS
+    """Whether there is a race, with a place, close enough to forecast. A plan that only ends on its last day has
+    none (`races.has_race`)."""
+    near = 0 <= (settings.race_date - today).days <= DAYS
+    return has_race(settings) and bool(settings.course and settings.course.place) and near
 
 
 def refresh(store, fetch: Fetch, today: date, now: datetime | None = None) -> RaceForecast | None:

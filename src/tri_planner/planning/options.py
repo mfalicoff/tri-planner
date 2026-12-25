@@ -150,7 +150,8 @@ def _rank(req: ScheduleRequest, s: Session) -> int:
     (`drop_cost`)."""
     if s.id in req.pinned:
         return 3
-    return 2 * s.key + (not s.plan)
+    # Strength is the athlete's routine, not a plan's: it stands with the primary plan's sessions.
+    return 2 * s.key + (s.plan == req.primary or s.sport is Sport.STRENGTH)
 
 
 def _drop_cost(req: ScheduleRequest, s: Session, among: list[Session]) -> int:

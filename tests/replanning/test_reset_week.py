@@ -53,7 +53,7 @@ def _places(client):
 
 
 def _week(client):
-    return service.week_for(_store(client).settings(), MONDAY)
+    return service.week_at(_store(client), MONDAY)
 
 
 def _move(client) -> str:

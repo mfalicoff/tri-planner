@@ -5,12 +5,19 @@ solve, not one solve per plan. `plan_weeks` solves it: `planner.plan_week` puts 
 plan and asks `Shared` (a `planner.Several`) for the other plans' part, and `report` says what each plan gave up.
 `combine` is the same sessions for a week nothing has happened in yet.
 
-- **Ids.** The primary plan's sessions keep their ids; a secondary plan's carry its id before `PLAN_SEP`
-  ("plan-2/run-1", `Session.plan`), so the plans' sessions never collide and the week's edits name either. A
-  secondary plan's sessions are made as a week of that plan alone makes them (`planner.week_sessions`), from the
-  edits that name them and what stood when its own races last changed (`own_edits`, `Schedule.plans_raced`).
-- **Strength** is the athlete's routine, not a plan's: it comes with the primary plan and is left out of the others,
-  so it is in the week once.
+- **Ids.** The sessions of the week's own plan (``parts[0]``, `Schedule.plan`) keep their ids; another plan's carry
+  its id before `PLAN_SEP` ("plan-2/run-1", `Session.plan`), so the plans' sessions never collide and the week's
+  edits name either. Another plan's sessions are made as a week of that plan alone makes them
+  (`planner.week_sessions`), from the edits that name them and what stood when its own races last changed
+  (`own_edits`, `Schedule.plans_raced`).
+- **The week's own plan and the primary plan.** The week's own plan is the one the week was first solved around, and
+  it stays that through every re-solve, so no session's id changes when the athlete changes which plan comes first.
+  The primary plan is the one that comes first now (``primary``: "" for the week's own, else that plan's id): until
+  the priorities change they are the same plan.
+- **A plan that stopped** (paused or ended, `PlanPart.until`): what it had before that day, and what was done, stays
+  as it was; the rest of its week is gone, with its race and lighter days from then on.
+- **Strength** is the athlete's routine, not a plan's: it comes with the week's own plan and is left out of the
+  others, so it is in the week once, and it stands with the primary plan's sessions when the week is short.
 - **Races.** A secondary plan's race, and its races on the way with the lighter days around a B race, are in the week
   like the primary's (`Shared.fixed`, `Shared.light`). Two plans racing the same day: the week holds the primary's,
   and says so.
@@ -68,12 +75,15 @@ MIN_HISTORY_DAYS = 28
 
 @dataclass(frozen=True)
 class PlanPart:
-    """One plan's week, with the settings its goal gives. ``plan_id`` has no `PLAN_SEP` in it."""
+    """One plan's week, with the settings its goal gives. ``plan_id`` has no `PLAN_SEP` in it. ``until``: the plan
+    stopped (it was paused or ended) on that day of the week, 0 for Monday or before: only what was placed before it,
+    or done, is still in the week."""
 
     plan_id: str
     name: str
     settings: Settings
     week: Week
+    until: int | None = None
 
     def __post_init__(self) -> None:
         if not self.plan_id or PLAN_SEP in self.plan_id:
@@ -93,13 +103,14 @@ class Combined:
     """The sessions of every plan for one solve, and what was decided before it."""
 
     primary: PlanPart
-    parts: dict[str, PlanPart]  # by `Session.plan`: "" is the primary plan
+    parts: dict[str, PlanPart]  # by `Session.plan`: "" is the week's own plan
     sessions: list[Session]
     fixed: list[FixedEvent] = field(default_factory=list)  # the secondary plans' races
     # Left out before the solve (the load budget), with why.
     given_up: list[Session] = field(default_factory=list)
     reasons: dict[str, str] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    first: str = ""  # the primary plan's key in ``parts``
 
     def part(self, s: Session) -> PlanPart:
         return self.parts.get(s.plan, self.primary)
@@ -148,7 +159,7 @@ def _shortest(s: Session) -> int | None:
 
 
 def _cuttable(s: Session) -> bool:
-    return not (s.key or s.test or s.long or s.rehearsal or s.eve)
+    return not (s.key or s.test or s.long or s.rehearsal or s.eve or s.sport is Sport.STRENGTH)
 
 
 def own_edits(edits: WeekEdits | None, plan_id: str, raced: Raced | None = None) -> WeekEdits | None:
@@ -277,7 +288,7 @@ def fit_budget(combined: Combined, found: Budget, fixed: float, held: set[str] |
     over = _tss(combined.sessions) + fixed - found.tss
     if over <= 0:
         return
-    order = [p for k, p in combined.parts.items() if k][::-1]
+    order = [(k, p) for k, p in combined.parts.items() if k != combined.first][::-1]
     by_id = {s.id: s for s in combined.sessions}
 
     def room(s: Session) -> float:
@@ -285,11 +296,11 @@ def fit_budget(combined: Combined, found: Budget, fixed: float, held: set[str] |
         floor = _shortest(s)
         return 0.0 if floor is None or s.minutes <= floor else placement_tss(s.minutes - floor, s.intensity)
 
-    for part in order:
+    for key, part in order:
         if over <= 0:
             break
         rest = sorted(
-            (s for s in combined.sessions if s.plan == part.plan_id and _cuttable(s) and s.id not in held),
+            (s for s in combined.sessions if s.plan == key and _cuttable(s) and s.id not in held),
             key=lambda s: s.priority,
         )
         left_out: list[Session] = []
@@ -327,16 +338,23 @@ def fit_budget(combined: Combined, found: Budget, fixed: float, held: set[str] |
 
 class Shared:
     """The other plans of one week's solve (`planner.Several`): what `planner.plan_week` asks for while it puts the
-    week together around the primary plan, ``parts[0]``. ``combined`` is what came of it, for `report`."""
+    week together around its own plan, ``parts[0]``. ``primary`` says which plan comes first: "" for the week's own,
+    else the id of one of the others. ``combined`` is what came of it, for `report`."""
 
-    def __init__(self, parts: list[PlanPart], recent: dict[date, float] | None = None) -> None:
+    def __init__(self, parts: list[PlanPart], recent: dict[date, float] | None = None, primary: str = "") -> None:
         if len({p.plan_id for p in parts}) != len(parts):
             raise ValueError("two plans have the same id")
         if len({p.week.start for p in parts}) != 1:
             raise ValueError("the plans' weeks start on different days")
-        self.primary, self.others = parts[0], parts[1:]
+        self.own, self.others = parts[0], parts[1:]
+        keyed = {"": self.own, **{p.plan_id: p for p in self.others}}
+        if primary not in keyed:
+            raise ValueError(f"the primary plan is not in the week: {primary!r}")
+        if primary == self.own.plan_id:
+            primary = ""
+        self.first, self.primary = primary, keyed[primary]
         self.recent = recent or {}
-        self.combined = Combined(self.primary, {"": self.primary, **{p.plan_id: p for p in self.others}}, [])
+        self.combined = Combined(self.primary, keyed, [], first=primary)
         self._edits: dict[str, WeekEdits | None] = {}
 
     def sessions(
@@ -348,66 +366,103 @@ class Shared:
         first_open: int = 0,
         opens: int = 0,
     ) -> list[Session]:
-        combined = self.combined = replace(
-            self.combined, sessions=list(own), fixed=[], given_up=[], reasons={}, notes=[]
-        )
-        why = held_by(self.primary.week)
+        combined = self.combined = replace(self.combined, sessions=[], fixed=[], given_up=[], reasons={}, notes=[])
+        why = held_by(self.primary.week) if self.primary.until is None else None
         peak = self.primary.week.race_week or self.primary.week.phase is Phase.TAPER
-        for part in self.others:
-            sessions, self._edits[part.plan_id] = secondary_sessions(
-                part, edits, last=last, actuals=actuals, first_open=first_open, opens=opens
-            )
-            if why is not None:
+        was = {p.session.id: p for p in last.placements} if last is not None else {}
+        done = {sid for sid, p in was.items() if actuals is not None and actuals.session(p).done}
+        live = any(p.until is None for p in combined.parts.values())
+        for key, part in combined.parts.items():
+            if key:
+                sessions, self._edits[key] = secondary_sessions(
+                    part, edits, last=last, actuals=actuals, first_open=first_open, opens=opens
+                )
+            else:
+                sessions = list(own)
+            if part.until is not None:
+                # What it had before it stopped, and what was done, as it stood; strength, the athlete's routine,
+                # stays while another plan trains this week.
+                stood = [
+                    p.session
+                    for p in was.values()
+                    if p.session.plan == key and (p.session.id in done or p.day < part.until)
+                ]
+                kept = {s.id for s in stood}
+                routine = [s for s in sessions if s.sport is Sport.STRENGTH and s.id not in kept] if live else []
+                sessions = stood + routine
+            elif why is not None and key != self.first:
                 # What is done or over stays as it was done.
-                was = {p.session.id: p for p in last.placements} if last is not None else {}
-                over = {
-                    sid
-                    for sid, p in was.items()
-                    if (actuals is not None and actuals.session(p).done) or p.day < first_open
-                }
-                held = hold([s for s in sessions if s.id not in over], peak)
-                sessions = [was[s.id].session if s.id in over else held.pop(0) for s in sessions]
+                over = {sid for sid, p in was.items() if sid in done or p.day < first_open}
+                held = hold([s for s in sessions if s.id not in over and s.sport is not Sport.STRENGTH], peak)
+                sessions = [
+                    was[s.id].session if s.id in over else s if s.sport is Sport.STRENGTH else held.pop(0)
+                    for s in sessions
+                ]
                 note = f"{_cap(part.name)} holds its volume: {self.primary.name} is in {why}"
                 combined.notes.append(note + (", and its hard sessions are easy." if peak else "."))
             combined.sessions += sessions
         return combined.sessions
 
     def fixed(self, own: list[FixedEvent], edits: WeekEdits | None) -> list[FixedEvent]:
-        """The week's events with each secondary plan's race and races on the way. A race day holds the race and
-        nothing else, as the primary's does; a plan that races on a day another plan already does is left out, and
-        the week says so. An other activity that stands for a secondary plan's session says which."""
-        events = list(own)
-        taken = {e.day: self.primary.name for e in own if e.kind is FixedKind.RACE}
-        races: list[FixedEvent] = []
-        for part in self.others:
-            theirs = fixed_events(
-                week_settings(part.settings, edits),
-                part.week,
-                self._edits.get(part.plan_id, own_edits(edits, part.plan_id)),
+        """The week's events with every other plan's race and races on the way. A race day holds the race and
+        nothing else, as the week's own plan's does; of two plans racing the same day the week holds the primary's,
+        else the one that came first, and says so. An other activity that stands for another plan's session says
+        which. A plan that stopped keeps only the races before it did."""
+
+        def is_race(e: FixedEvent) -> bool:
+            return e.kind is FixedKind.RACE or e.race
+
+        def left(part: PlanPart, found: list[FixedEvent]) -> list[FixedEvent]:
+            return [e for e in found if not is_race(e) or part.until is None or e.day < part.until]
+
+        events = left(self.own, list(own))
+        theirs = {
+            part.plan_id: left(
+                part,
+                fixed_events(
+                    week_settings(part.settings, edits),
+                    part.week,
+                    self._edits.get(part.plan_id, own_edits(edits, part.plan_id)),
+                ),
             )
-            for e in theirs:
-                if e.kind is FixedKind.RACE or e.race:
-                    if e.day in taken:
-                        self.combined.notes.append(
-                            f"{_cap(e.label)} is on {DAY_FULL[e.day]}, the day of {taken[e.day]}'s race: the week is "
-                            f"planned for {taken[e.day]}'s."
-                        )
+            for part in self.others
+        }
+        taken: dict[int, str] = {}  # each race day's plan, as `Combined.parts` names it
+        name = {key: part.name for key, part in self.combined.parts.items()}
+        if self.first:
+            # The primary plan's race days are its own, the week's own plan's race there or not.
+            taken = {e.day: self.first for e in theirs[self.first] if e.kind is FixedKind.RACE}
+            for e in [e for e in events if is_race(e) and e.day in taken]:
+                self.combined.notes.append(_same_day(e, name[self.first]))
+            events = [e for e in events if not (is_race(e) and e.day in taken)]
+        for e in events:
+            if e.kind is FixedKind.RACE:
+                taken.setdefault(e.day, "")
+        races: list[FixedEvent] = []
+        for part in sorted(self.others, key=lambda p: p.plan_id != self.first):
+            for e in theirs[part.plan_id]:
+                if is_race(e):
+                    if taken.get(e.day, part.plan_id) != part.plan_id:
+                        self.combined.notes.append(_same_day(e, name[taken[e.day]]))
                         continue
                     if e.kind is FixedKind.RACE:
-                        taken[e.day] = part.name
+                        taken[e.day] = part.plan_id
                         events = [x for x in events if x.day != e.day or x.race]
                     races.append(e)
-                elif e.counts_as:
+                elif e.counts_as and part.until is None:
                     events = [e if _same(x, e) and not x.counts_as else x for x in events]
         self.combined.fixed = races
         unique = {(e.day, e.start, e.kind, e.label): e for e in [*events, *races]}
         return sorted(unique.values(), key=lambda e: (e.day, e.start))
 
     def light(self, own: dict[int, tune_ups.LightDay]) -> dict[int, tune_ups.LightDay]:
-        """The primary plan's lighter days and those around each secondary plan's B races; a race's own day wins."""
-        out = dict(own)
+        """The lighter days of the week's own plan and those around every other plan's B races; a race's own day
+        wins. A plan that stopped keeps only those before it did."""
+        out = {day: d for day, d in own.items() if self.own.until is None or day < self.own.until}
         for part in self.others:
             for day, d in tune_ups.light_days(part.settings, part.week.start).items():
+                if part.until is not None and day >= part.until:
+                    continue
                 if day not in out or (d.when == "race" and out[day].when != "race"):
                     out[day] = d
         return out
@@ -427,19 +482,26 @@ class Shared:
         }
 
 
+def _same_day(e: FixedEvent, plan: str) -> str:
+    return f"{_cap(e.label)} is on {DAY_FULL[e.day]}, the day of {plan}'s race: the week is planned for {plan}'s."
+
+
 def _same(a: FixedEvent, b: FixedEvent) -> bool:
     return (a.day, a.start, a.kind, a.label) == (b.day, b.start, b.kind, b.label)
 
 
-def combine(parts: list[PlanPart], edits: WeekEdits | None, recent: dict[date, float] | None = None) -> Combined:
+def combine(
+    parts: list[PlanPart], edits: WeekEdits | None, recent: dict[date, float] | None = None, primary: str = ""
+) -> Combined:
     """The sessions of every plan's week for one solve, for a week nothing has happened in yet: ``parts[0]`` is the
-    primary plan. ``recent`` is each day's training stress up to the eve of the week, for the load budget; without it
-    there is none. `plan_weeks` is the same in a week under way."""
-    shared = Shared(parts, recent)
-    primary = parts[0]
-    settings = week_settings(primary.settings, edits)
-    sessions = shared.sessions(week_sessions(settings, primary.week, edits), edits)
-    shared.fit(sessions, set(), shared.fixed(fixed_events(settings, primary.week, edits), edits))
+    week's own plan and ``primary`` the one that comes first (`Shared`). ``recent`` is each day's training stress up
+    to the eve of the week, for the load budget; without it there is none. `plan_weeks` is the same in a week under
+    way."""
+    shared = Shared(parts, recent, primary)
+    own = parts[0]
+    settings = week_settings(own.settings, edits)
+    sessions = shared.sessions(week_sessions(settings, own.week, edits), edits)
+    shared.fit(sessions, set(), shared.fixed(fixed_events(settings, own.week, edits), edits))
     return shared.combined
 
 
@@ -448,7 +510,7 @@ def report(schedule: Schedule, combined: Combined) -> None:
     secondary plan's dropped session says the plan gave it up, and a line under Trade-offs names each plan's dropped
     sessions."""
     for s in schedule.dropped:
-        if s.plan:
+        if s.plan != combined.first and s.sport is not Sport.STRENGTH:
             name = _cap(combined.part(s).name)
             why = schedule.drop_reasons.get(s.id)
             schedule.drop_reasons[s.id] = f"{name} gave this up. {_cap(why)}" if why else f"{name} gave this up"
@@ -467,18 +529,22 @@ def plan_weeks(
     edits: WeekEdits | None = None,
     *,
     recent: dict[date, float] | None = None,
+    primary: str = "",
     **solve: Any,
 ) -> Schedule:
-    """Solve one week over every plan in ``parts``, the primary plan first: one solve of every plan's sessions, with
-    what each plan gave up (`report`). ``solve`` is what `planner.plan_week` takes for the week (the last solve,
-    today, the forecast, …), read with the primary plan's settings. One plan is solved exactly as `planner.plan_week`
-    solves it."""
-    primary = parts[0]
-    if len(parts) == 1:
-        return plan_week(primary.settings, primary.week, edits, **solve)
-    shared = Shared(parts, recent)
-    schedule = plan_week(primary.settings, primary.week, edits, several=shared, **solve)
-    report(schedule, shared.combined)
+    """Solve one week over every plan in ``parts``, the week's own plan first and ``primary`` the one that comes
+    first (`Shared`): one solve of every plan's sessions, with what each plan gave up (`report`). ``solve`` is what
+    `planner.plan_week` takes for the week (the last solve, today, the forecast, …), read with the settings of the
+    week's own plan. One plan that hasn't stopped is solved exactly as `planner.plan_week` solves it. The week is the
+    own plan's (`Schedule.plan`)."""
+    own = parts[0]
+    if len(parts) == 1 and own.until is None:
+        schedule = plan_week(own.settings, own.week, edits, **solve)
+    else:
+        shared = Shared(parts, recent, primary)
+        schedule = plan_week(own.settings, own.week, edits, several=shared, **solve)
+        report(schedule, shared.combined)
+    schedule.plan = own.plan_id
     return schedule
 
 

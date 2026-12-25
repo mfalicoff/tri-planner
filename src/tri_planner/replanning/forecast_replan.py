@@ -11,11 +11,11 @@ from datetime import UTC, date, datetime, time, timedelta
 from ..core.settings import Settings
 from ..planning.conditions import REPLAN_DAYS, hour_weather, span_weather
 from ..planning.open_water import shut_hours
-from ..planning.plan import is_past, week_for
+from ..planning.plan import is_past
 from ..sources.weather import current_forecast
 from ..storage.jobs import Job
 from .notices import watching
-from .service import extend_break, water_shut, weather_replan
+from .service import extend_break, water_shut, weather_replan, week_at
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ def evening_replan(store, today: date, now: datetime | None = None) -> list[date
     mondays = sorted({today - timedelta(days=today.weekday()), last - timedelta(days=last.weekday())})
     solved = []
     for monday in mondays:
-        week = week_for(settings, monday)
+        week = week_at(store, monday)
         schedule = store.schedule(monday)
         if week is None or schedule is None or is_past(week, today):
             continue

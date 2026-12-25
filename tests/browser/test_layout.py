@@ -38,7 +38,7 @@ PAGES = {
         f"/week/{MONDAY}?break=start",
         f"/week/{MONDAY}?hours=1",
     ],
-    "/session/{monday}/{session_id}": [],  # the first session on the week page
+    "/session/{monday}/{session_id:sid}": [],  # the first session on the week page
     # Needs a finished activity: test_a_finished_workouts_stats_fit_the_screen.
     "/activity/{source}/{source_id:path}": [],
     "/season": ["/season"],

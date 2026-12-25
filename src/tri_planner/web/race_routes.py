@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..core.settings import parse_clock
 from ..planning.plan import season
-from ..planning.races import race_type
+from ..planning.races import has_race, race_type
 from ..replanning.service import ensure_solved
 from ..storage import race_plan_saved
 from ..training import race_plan
@@ -27,6 +27,9 @@ def install(app: FastAPI, site: Site) -> None:
     ) -> HTMLResponse:
         """The page; ``edit`` is the part whose lists are open, and ``typed`` what a refused form held."""
         settings, today = site.store.settings(), site.today()
+        if not has_race(settings):
+            # A plan for a habit or a time ends on its last day without a race: there is no race day to plan.
+            raise HTTPException(status_code=404)
         opens = race_plan.opens_on(settings.race_date)
         if today < opens:
             context = {"settings": settings, "opens": long_date(opens), "race_day": long_date(settings.race_date)}

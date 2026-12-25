@@ -18,7 +18,7 @@ from datetime import date, timedelta
 
 from ..core import breaks
 from ..core.settings import DAY_FULL, RacePriority, Settings, TuneUpRace
-from .races import REGISTRY, RaceType, custom_triathlon, estimate, format_km
+from .races import REGISTRY, RaceType, custom_triathlon, estimate, format_km, has_race
 from .sessions import Intensity, Phase, Session, Sport, Week, monday_of
 
 # The lighter days before a B race and after it, by its expected minutes (up to each limit).
@@ -93,7 +93,13 @@ def distances(race: TuneUpRace, miles: bool = False) -> str:
 
 
 def left_out(settings: Settings, race: TuneUpRace) -> str | None:
-    """Why the plan doesn't count a race; None when it does. The main race may have moved since it was added."""
+    """Why the plan doesn't count a race; None when it does. The main race may have moved since it was added. A plan
+    that ends without a race (`races.has_race`) says its last day, not a race's."""
+    if not has_race(settings):
+        if race.day > settings.race_date:
+            return "Not planned: it's after your plan's last day."
+        if race.day >= monday_of(settings.race_date):
+            return "Not planned: it's in your plan's last week."
     if race.day == settings.race_date:
         return f"Not planned: it's on {settings.race_name}'s day."
     if race.day > settings.race_date:

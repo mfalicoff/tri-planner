@@ -12,7 +12,8 @@ are its own. `settings_for` puts a running plan's settings together and `check` 
 - **Volume in minutes, from the runner's inputs.** A running plan doesn't read the triathlon hours range: the week's
   running grows from the runner's recent running (`StartingVolume.run_hours`, else a share of the plan's peak) to the
   peak its template, distance and runs a week set (`peak_minutes`), or the weekly distance the runner asked for at
-  their easy pace.
+  their easy pace. Beside a plan that comes before it, it peaks at what that plan leaves of the athlete's weekly
+  hours at most (`Settings.hours_left`).
 - **A week is the runs it holds.** `season` builds each week's runs (`_settle`, `_build`) and the week's hours are
   their minutes; `sessions` builds the same runs from the week. The next week grows from what was handed out, so no
   floor, shortest session or template peak takes the runner past the ramp: a week too small for a hard session, a
@@ -427,7 +428,16 @@ def default_weeks(template: Template, plan: RunPlan) -> int:
 
 def peak_minutes(settings: Settings, template: Template, plan: RunPlan) -> int:
     """The week's running at the plan's peak, in minutes: the runner's weekly distance at their easy pace for the
-    marathon and base building when they give one, else the template's for the distance and runs a week."""
+    marathon and base building when they give one, else the template's for the distance and runs a week. A plan that
+    shares the athlete's weekly hours with the plans before it peaks at what they leave at most
+    (`Settings.hours_left`, `plans.hours_left`)."""
+    peak = _own_peak(settings, template, plan)
+    if settings.hours_left is not None:
+        peak = min(peak, _five(settings.hours_left * 60))
+    return peak
+
+
+def _own_peak(settings: Settings, template: Template, plan: RunPlan) -> int:
     km = distance(template, plan)
     scale = DAYS_SCALE[runs_a_week(plan)]
     if plan.weekly_km is not None and template in (MARATHON, BASE):

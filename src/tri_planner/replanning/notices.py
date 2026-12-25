@@ -21,7 +21,6 @@ from pydantic import BaseModel
 
 from ..core.logs import describe_failure
 from ..core.wording import format_clock
-from ..planning.plan import week_for
 from ..planning.planner import ChangeKind, Rule, WeekEdits, first_minute
 from ..planning.sessions import monday_of
 from ..planning.week_types import Placement, Schedule
@@ -29,7 +28,7 @@ from ..storage.store import Store
 from ..training.matching import actuals_for
 from ..training.readiness import stored
 from .adaptation import low_reason
-from .service import _solving, extend_break
+from .service import _solving, extend_break, week_at
 
 log = logging.getLogger(__name__)
 
@@ -163,7 +162,7 @@ def _weeks(store: Store, today: date) -> dict[date, _Week]:
     out = {}
     for monday in sorted({monday_of(today), monday_of(today + timedelta(days=AHEAD_DAYS - 1))}):
         schedule = store.schedule(monday)
-        if schedule is not None and week_for(store.settings(), monday) is not None:
+        if schedule is not None and week_at(store, monday) is not None:
             places = {p.session.id: _place(monday, p) for p in schedule.placements}
             out[monday] = _Week(schedule, store.edits(monday), places)
     return out

@@ -43,12 +43,21 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 
 from ..core import breaks
-from ..core.settings import DAY_FULL, DAY_NAMES, FACILITY_LABELS, Facility, Settings, TimeRange, Window, format_ranges
+from ..core.settings import (
+    DAY_FULL,
+    DAY_NAMES,
+    FACILITY_LABELS,
+    Facility,
+    Settings,
+    TimeRange,
+    Window,
+    basis_json,
+    format_ranges,
+)
 from ..core.wording import format_clock
 from ..planning import tune_ups
 from ..planning.decisions import skip_words
 from ..planning.options import GRID, LATE, _grid_starts, dark_cost, day_light, ways
-from ..planning.plan import week_for
 from ..planning.planner import (
     AppliedDraft,
     ChangeKind,
@@ -75,7 +84,7 @@ from ..planning.week_rules import across_days, break_refusal, day_conflict, hard
 from ..planning.week_types import FixedEvent, FixedKind, Placement, Schedule, _uses, clock, minute_of
 from ..storage.store import Store, _schedule_to_json, placement_from_dict, placement_to_dict
 from ..training.matching import actuals_for
-from .service import after_week_edit, places_of, plan, solve_week
+from .service import after_week_edit, places_of, plan, solve_week, week_at
 
 Item = Placement | FixedEvent
 
@@ -910,18 +919,28 @@ def targets(
 
 def basis(store: Store, week: Week, today: date) -> str:
     """What a draft's solve started from: the week as stored, its edits and the day. A draft whose basis changed
-    (a sync re-planned the week, a day went by) is solved again."""
+    (a sync re-planned the week, a day went by) is solved again. A field added to the settings or the edits since
+    drafts kept a basis is left out while it says nothing (`settings.basis_json`, `_edits_json`), so an upgrade alone
+    changes no draft's basis."""
     schedule = store.schedule(week.start)
     text = "|".join(
         [
             _schedule_to_json(schedule) if schedule else "",
-            store.edits(week.start).model_dump_json(),
+            _edits_json(store.edits(week.start)),
             *(i.model_dump_json() for i in store.edits(week.start).calendar),
-            store.settings().model_dump_json(),
+            basis_json(store.settings()),
             today.isoformat(),
         ]
     )
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+# The week's edits added since drafts kept a basis: left out of it while empty (`basis`). A new one goes here.
+EDITS_ADDED = ("hours", "hours_before")
+
+
+def _edits_json(edits: WeekEdits) -> str:
+    return edits.model_dump_json(exclude={name for name in EDITS_ADDED if not getattr(edits, name)})
 
 
 def draft_edits(settings: Settings, edits: WeekEdits, draft: Draft) -> WeekEdits:
@@ -1268,7 +1287,7 @@ def apply(store: Store, week: Week, today: date, now: datetime | None = None, dr
     edits.applied.append(record)
     store.save_edits(week.start, edits)
     store.save_schedule(schedule)
-    following = week_for(settings, week.start + timedelta(days=7))
+    following = week_at(store, week.start + timedelta(days=7))
     if following is not None and store.schedule(following.start) is not None:
         solve_week(store, following, today, now=now)
     store.delete_draft(week.start)
@@ -1440,7 +1459,7 @@ def undo_apply(
         )
     store.save_edits(week.start, edits)
     store.save_schedule(trial)
-    following = week_for(settings, week.start + timedelta(days=7))
+    following = week_at(store, week.start + timedelta(days=7))
     if following is not None and store.schedule(following.start) is not None:
         solve_week(store, following, today, now=now)
     return trial

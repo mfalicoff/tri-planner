@@ -6,7 +6,8 @@ building (`travel_to`, `building`), running limited after an injury (`RunLimit`)
 (`easy_runs_after_dark`), the outdoor riding months by hemisphere (`outdoor_months_for`) and body weight in pounds
 with miles (`weight_shown`). Settings saved with three fixed slots a day are read into training windows. A plan that
 isn't a triathlon has its own inputs here too: a running plan's (`RunPlan`, with `GoalType`), and how fast a plan
-builds (`TrainingCurve`).
+builds (`TrainingCurve`). What the athlete has for each sport is `Equipment`, and `ADDED_SINCE_DRAFTS` names the fields
+a draft's basis leaves out while they say nothing.
 """
 
 from __future__ import annotations
@@ -1190,6 +1191,46 @@ class TrainingCurve(StrEnum):
     FAST = "fast"
 
 
+class FtpTest(StrEnum):
+    TWENTY_MINUTES = "20-minute"
+    RAMP = "ramp"
+
+
+class CssTest(StrEnum):
+    TIME_TRIALS = "400-200"  # a 400 m and a 200 m time trial
+    THIRTY_MINUTES = "30-minute"
+
+
+class Equipment(BaseModel):
+    """What the athlete has for each sport (docs/training-science.md, "Cycling: what Settings asks" and "Swimming:
+    equipment"). A plan uses it only where its rules say, and every plan is complete without any of it, so all of it
+    is off until the athlete says otherwise. The indoor trainer itself is `Settings.home_trainer`. No plan reads these
+    yet: the cycling and swimming catalogues will, and their Settings page waits for its design."""
+
+    # Cycling.
+    power_meter: bool = False
+    trainer_power: bool = False  # the indoor trainer measures power
+    heart_rate: bool = False  # a heart rate strap or watch
+    aero_bars: bool = False  # aero bars or a time trial bike
+    climb: bool = False  # a climb of 5 minutes or more in reach
+    ftp_test: FtpTest = FtpTest.TWENTY_MINUTES
+    # Swimming. Paddles are used in sets only with ``paddle_sets`` on too.
+    fins: bool = False
+    snorkel: bool = False
+    pull_buoy: bool = False
+    paddles: bool = False
+    paddle_sets: bool = False
+    css_test: CssTest = CssTest.TIME_TRIALS
+
+    @model_validator(mode="after")
+    def _paddle_sets_need_paddles(self) -> Equipment:
+        if self.paddle_sets and not self.paddles:
+            raise ValueError("Paddles in sets need paddles.")
+        if self.ftp_test is FtpTest.RAMP and not self.trainer_power:
+            raise ValueError("The ramp test needs a trainer that measures power.")
+        return self
+
+
 class RecentRace(BaseModel):
     """A recent race or time trial: its distance and finish time. A running plan reads its paces from it when no
     threshold pace is set (`running.threshold_from`)."""
@@ -1345,6 +1386,10 @@ class Settings(BaseModel):
     # How fast the plan builds. Running plans read it (`running.CURVES`); the triathlon builds at Standard whatever
     # it says, until it adopts the curve.
     training_curve: TrainingCurve = TrainingCurve.STANDARD
+    # The most this plan's biggest week may hold, in hours, when it shares the athlete's weekly hours with the plans
+    # that come before it (`plans.settings_of`, docs/training-science.md, "Several plans"); None for a plan alone and
+    # for the primary plan. Never stored: it follows the other plans.
+    hours_left: float | None = Field(default=None, ge=0, le=30)
     custom_legs_km: dict[str, float] = Field(default_factory=lambda: {"swim": 1.9, "bike": 90.0, "run": 21.1})
     # Other races on the way to it, by date (`tune_ups.py`).
     tune_ups: list[TuneUpRace] = Field(default_factory=list)
@@ -1386,6 +1431,8 @@ class Settings(BaseModel):
     # in any slot; without one they need an indoor track or a gym with treadmills.
     home_trainer: bool = True
     home_treadmill: bool = False
+    # What the athlete has for each sport beside that (`Equipment`).
+    equipment: Equipment = Field(default_factory=Equipment)
     # What the gym has for indoor rides and runs: never assumed (MAZ-465), so a ride outside the home training hours
     # doesn't go to a gym with no bike for it. The indoor track is a place to run whatever these say.
     gym_bikes: bool = False
@@ -1742,6 +1789,23 @@ class Settings(BaseModel):
 
 
 # The thresholds: the swim, bike and run ones, kept in `Settings.threshold_history`, and threshold heart rate.
+# Settings fields added since drafts kept a basis (`draft.basis`, a hash of the settings among others): one that still
+# says nothing (its default) is left out of it, so a draft open during an upgrade is not solved again for a field
+# nobody set. A new field goes here.
+ADDED_SINCE_DRAFTS = ("run_plan", "training_curve", "hours_left", "equipment")
+
+
+def basis_json(settings: Settings) -> str:
+    """The settings as a draft's basis reads them: their JSON, without the `ADDED_SINCE_DRAFTS` at their defaults."""
+    fields = type(settings).model_fields
+    quiet = {
+        name
+        for name in ADDED_SINCE_DRAFTS
+        if getattr(settings, name) == fields[name].get_default(call_default_factory=True)
+    }
+    return settings.model_dump_json(exclude=quiet)
+
+
 RECORDED_THRESHOLDS = ("ftp_w", "run_threshold_s_per_km", "swim_css_s_per_100m")
 THRESHOLDS = (*RECORDED_THRESHOLDS, "threshold_hr")
 
