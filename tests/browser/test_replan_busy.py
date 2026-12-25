@@ -9,6 +9,7 @@ pending, a browser test can't ask the page anything: Playwright waits for the pa
 from end to end the solve itself waits for the test (``slow_solve``), and the page reports what it shows."""
 
 import threading
+import time
 from datetime import date, timedelta
 
 import pytest
@@ -25,10 +26,12 @@ PARTS = ".skip-link, .topbar, nav.tabs, .settings-link, #main"
 def unanswered(page) -> list[str]:
     """From here on the forms the page posts get no answer: what was sent, one entry a request."""
     sent: list[str] = []
+    page.answered = 0
 
     def handler(route) -> None:
         if route.request.method == "POST":
             route.fulfill(status=204)
+            page.answered += 1
         else:
             route.continue_()
 
@@ -38,11 +41,22 @@ def unanswered(page) -> list[str]:
 
 
 def press(page, selector: str):
-    """Presses a button from the keyboard, as Enter on it does, and waits until its form is sent."""
+    """Presses a button from the keyboard, as Enter on it does, and waits until its form is sent and the browser
+    has its "no content": only then does the page answer again and its clock run (an answer still on its way holds
+    whatever a test asks the page)."""
     button = page.locator(selector).filter(visible=True).first
     button.focus()
+    before = page.answered
     with page.expect_request(lambda r: r.method == "POST"):
         page.keyboard.press("Enter")
+    deadline = time.monotonic() + 30
+    while page.answered == before and time.monotonic() < deadline:
+        page.context.cookies()  # anything that lets the request's handler run
+    assert page.answered > before, "the form's request never came"
+    # The page says it is held, asked until it answers: the browser has dropped the page load by then.
+    while not page.evaluate("document.querySelector('[aria-busy=true]') !== null"):
+        assert time.monotonic() < deadline, "the page isn't held"
+        time.sleep(0.05)
     return button
 
 
