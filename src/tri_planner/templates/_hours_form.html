@@ -1,0 +1,27 @@
+{#- Opening hours for this week (docs/design/screens/week-hours.html): each day of the week with every place's hours
+    in force, in the text Settings reads. From `hours_form.hours_form`; posted to `/week/<monday>/hours`. A table on a
+    desktop, a day after another on a phone. -#}
+<section class="card hours-card" id="hours" aria-labelledby="hours-h">
+  <div class="card-head"><h3 id="hours-h" aria-level="2"><i class="i i-clock" aria-hidden="true"></i>Opening hours for week {{ week.number }}</h3><span class="small muted">This week only</span></div>
+  <p class="small muted hours-lead">Change the days that differ this week: a pool closed for a gala, a gym on holiday hours. Saving plans the week again around them. Your usual hours stay in <a href="/settings/facilities">Settings</a>.</p>
+  <form id="hours-form" method="post" action="/week/{{ week.start.isoformat() }}/hours">
+    <div class="hours-grid" style="--places: {{ hours.places|length }}">
+      <div class="hours-head" aria-hidden="true"><span></span>{% for p in hours.places %}<span class="pn"><i class="i i-{{ p.icon }}"></i>{{ p.name }}</span>{% endfor %}</div>
+      {% for d in hours.days %}
+      <div class="hours-day{% if d.over %} over{% endif %}{% if d.full == today %} today{% endif %}" role="group" aria-labelledby="hours-d{{ d.day }}">
+        <span class="dn" id="hours-d{{ d.day }}"><b>{{ d.name }}</b> {{ d.full.strftime("%b %-d") }}{% if d.full == today %}<span class="today-tag">Today</span>{% endif %}<span class="sr-only">{% if d.over %}, over{% endif %}</span></span>
+        {% for x in d.cells %}
+        <span class="hours-cell{% if x.changed %} changed{% endif %}">
+          <label class="pn" for="{{ x.field }}">{{ x.name }}</label>
+          {% if d.over %}<span class="was" id="{{ x.field }}">{{ x.value }}</span>
+          {% else %}<input class="input" id="{{ x.field }}" name="{{ x.field }}" value="{{ x.value }}" placeholder="{{ x.usual }}" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="{{ x.label }}"{% if x.changed %} aria-describedby="{{ x.field }}-usual"{% endif %}>{% endif %}
+          {% if x.changed %}<span class="usual" id="{{ x.field }}-usual"><i class="i i-edit" aria-hidden="true"></i>Usually {{ x.usual if x.usual[0].isdigit() else x.usual|lower }}</span>{% endif %}
+        </span>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+    <p class="hint">Write hours like 6:00–8:30, 11:30–13:30, or Closed{% if hours.home %} (at home: Off, or Any time){% endif %}. Empty a day to go back to its usual hours. Days that are over stay as they were.</p>
+    <div class="panel-actions"><button class="btn btn-primary"><i class="i i-check" aria-hidden="true"></i>Save and re-plan the week</button>{% if hours.changed %}<button class="btn" name="usual" value="1"><i class="i i-undo" aria-hidden="true"></i>Back to the usual hours</button>{% endif %}<a class="btn btn-quiet" href="/week/{{ week.start.isoformat() }}">Cancel</a></div>
+  </form>
+</section>

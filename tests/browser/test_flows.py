@@ -518,6 +518,38 @@ def test_days_away(target, own_page, fresh, capture):
     assert not fresh.store.edits(date.fromisoformat(MONDAY)).away_days()
 
 
+def test_opening_hours_for_one_week(target, own_page, fresh, capture):
+    """Opening hours this week… from the week's menu: the pool closed on a swim's day, typed and saved from the
+    keyboard, the week planned again around it, the day and the change saying so, and Undo putting the hours back."""
+    page = own_page
+    # The week's last swim: its day is still ahead whatever the instance's clock says.
+    swim = max(
+        (p for p in fresh.store.schedule(WEEK).placements if p.session.sport.value == "swim"), key=lambda p: p.day
+    )
+    page.goto(f"{fresh.base}/week/{MONDAY}")
+    page.locator(".week-more > summary").click()
+    go(page, page.locator('.week-more [role="menuitem"]', has_text="Opening hours this week…"))
+    field = page.locator(f"#hours-form #h_pool_{swim.day}")
+    assert field.input_value() != "Closed"
+    field.focus()
+    field.fill("Closed")
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    capture(page, "hours")
+    with slow(page), page.expect_navigation():
+        field.press("Enter")
+    assert fresh.store.edits(WEEK).hours == {"pool": {swim.day: []}}
+    assert not [
+        p for p in fresh.store.schedule(WEEK).placements if p.session.sport.value == "swim" and p.day == swim.day
+    ]
+    assert page.locator(".hours-tag, .hours-note").filter(visible=True).first.inner_text().startswith("Pool closed")
+    capture(page, "hours changed")
+    row = page.locator(".change-item", has_text="Pool closed on")
+    with slow(page):
+        go(page, row.locator("button", has_text="Undo"))
+    assert fresh.store.edits(WEEK).hours == {}
+    assert page.locator(".hours-tag, .hours-note").count() == 0
+
+
 def test_your_call_keep_a_decision_then_undo(target, own_page, fresh, capture):
     """Your call: the week's decisions grouped, the sheet (a dialog on a desktop) with Keep it here chosen, Use this,
     then the answer under Changes the app made with Undo."""

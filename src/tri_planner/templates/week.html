@@ -24,10 +24,11 @@
     {% if prev %}<a class="btn btn-sm" href="/week/{{ prev.isoformat() }}" aria-label="Week {{ week.number - 1 }}"><i class="i i-chevron-left" aria-hidden="true"></i><span class="desktop-only">Week {{ week.number - 1 }}</span></a>{% endif %}
     <a class="btn btn-sm desktop-only" href="/week"{% if week.start == this_week %} aria-current="page"{% endif %}>This week</a>
     {% if next %}<a class="btn btn-sm" href="/week/{{ next.isoformat() }}" aria-label="Week {{ week.number + 1 }}"><span class="desktop-only">Week {{ week.number + 1 }}</span><i class="i i-chevron-right" aria-hidden="true"></i></a>{% endif %}
-    {% if show_planner_details or can_rearrange or can_reset or breaking.can_start %}<details class="week-more"><summary class="btn btn-sm" aria-label="Menu for week {{ week.number }}"><i class="i i-more" aria-hidden="true"></i></summary>
+    {% if show_planner_details or can_rearrange or can_reset or breaking.can_start or can_hours %}<details class="week-more"><summary class="btn btn-sm" aria-label="Menu for week {{ week.number }}"><i class="i i-more" aria-hidden="true"></i></summary>
       <div class="menu" role="menu">
         {%- if show_planner_details %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}/details"><i class="i i-info" aria-hidden="true"></i>Planner details</a>{% endif %}
         {%- if can_rearrange %}<form method="post" action="/week/{{ week.start.isoformat() }}/rearrange"><button role="menuitem"><i class="i i-refresh" aria-hidden="true"></i>Let the planner rearrange this week</button></form>{% endif %}
+        {%- if can_hours %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?hours=1#hours"><i class="i i-clock" aria-hidden="true"></i>Opening hours this week…</a>{% endif %}
         {%- if can_reset %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?confirm=reset#reset"><i class="i i-undo" aria-hidden="true"></i>Reset this week…</a>{% endif %}
         {%- if breaking.can_start %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?break=start#break"><i class="i i-rest" aria-hidden="true"></i>Ill or injured…</a>{% endif -%}
       </div>
@@ -60,6 +61,7 @@
   <div class="panel-actions"><form method="post" action="/week/{{ week.start.isoformat() }}/reset"><button class="btn btn-danger"><i class="i i-undo" aria-hidden="true"></i>Reset this week</button></form><a class="btn" href="/week/{{ week.start.isoformat() }}">Keep my changes</a></div>
 </section>
 {% endif %}
+{% if hours and not phone_sheet %}{% include "_hours_form.html" %}{% endif %}
 {% if decisions and not draft and not phone_sheet and not editor %}
 <a class="ask-row" href="#your-call"><i class="i i-ask" aria-hidden="true"></i><span class="body"><strong>{{ decisions|length }} decision{{ "s are" if decisions|length != 1 else " is" }} yours</strong>Keep, move or skip {{ "each" if decisions|length != 1 else "it" }}{% if decisions|length != 1 %}, or accept all as planned{% endif %}.</span><span class="btn btn-sm">Review</span></a>
 {% endif %}

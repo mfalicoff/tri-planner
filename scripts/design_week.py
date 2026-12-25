@@ -11,6 +11,9 @@ render the screen and update its parity verdicts:
     nix develop --command uv run scripts/design_week.py
     nix develop --command uv run docs/design/render.py week
     nix develop --command uv run scripts/design_parity.py update --only week
+
+The Week states drawn in a screen file of their own, so week.html's renders stay as they are, are drawn the same way:
+name the screen (`uv run scripts/design_week.py week-hours`). Its file holds each state's section with its title first.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from __future__ import annotations
 import html as markup
 import os
 import re
+import sys
 import tempfile
 from pathlib import Path
 
@@ -27,7 +31,7 @@ import time_machine
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-SCREEN = ROOT / "docs/design/screens/week.html"
+SCREENS = ROOT / "docs/design/screens"
 STYLESHEETS = ("app.css", "week.css")
 
 # The page as shown: what was typed or picked written into the markup, the scripts left out.
@@ -55,16 +59,16 @@ BY_WIDTH = """
 """
 
 
-def titles() -> dict[str, str]:
-    """Each state's title as week.html has it."""
-    text = SCREEN.read_text(encoding="utf-8")
+def titles(screen: str) -> dict[str, str]:
+    """Each state's title as the screen's file has it."""
+    text = (SCREENS / f"{screen}.html").read_text(encoding="utf-8")
     found = re.findall(r'<section class="state" data-state="([a-z0-9-]+)"[^>]*?data-title="([^"]*)"', text)
     return {name: markup.unescape(title) for name, title in found}
 
 
-def capture() -> dict[str, dict[str, str]]:
+def capture(screen: str) -> dict[str, dict[str, str]]:
     """{state: {"desktop": body, "phone": body}}, each the page after its action at that width."""
-    states = [s for s in dp.STATES if s.screen == "week"]
+    states = [s for s in dp.STATES if s.screen == screen]
     by_scenario: dict[str, list] = {}
     for s in states:
         by_scenario.setdefault(s.scenario, []).append(s)
@@ -101,7 +105,7 @@ def capture() -> dict[str, dict[str, str]]:
                             dp._fit_viewport_to_page(page, size)
                             page.wait_for_timeout(200)
                             shown.setdefault(s.state, {})[width] = clean(page.evaluate(AS_SHOWN))
-                            print(f"drew week/{s.state} {width}")
+                            print(f"drew {screen}/{s.state} {width}")
                         context.close()
         browser.close()
     return shown
@@ -113,14 +117,16 @@ def clean(body: str) -> str:
     return body.strip()
 
 
-def write(shown: dict[str, dict[str, str]]) -> None:
+def write(screen: str, shown: dict[str, dict[str, str]]) -> None:
+    path = SCREENS / f"{screen}.html"
+    page_title = re.search(r"<title>(.*?)</title>", path.read_text(encoding="utf-8")).group(1)
     static = ROOT / "src/tri_planner/static"
     css = "\n".join(f"/* {name} (the app's static/{name}) */\n" + (static / name).read_text() for name in STYLESHEETS)
-    named = titles()
+    named = titles(screen)
     out = [
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        '<title>Week · Tri Planner design</title>\n<link rel="stylesheet" href="../tokens.css">\n<style>\n'
+        f'<title>{page_title}</title>\n<link rel="stylesheet" href="../tokens.css">\n<style>\n'
         "/* Drawn from the app's Week page by scripts/design_week.py, showing the design scenario's example week.\n"
         "   From here to the end marker: the app's own stylesheets. */\n",
         css,
@@ -151,8 +157,9 @@ def write(shown: dict[str, dict[str, str]]) -> None:
 </body>
 </html>
 """)
-    SCREEN.write_text("".join(out), encoding="utf-8")
+    path.write_text("".join(out), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    write(capture())
+    name = sys.argv[1] if len(sys.argv) > 1 else "week"
+    write(name, capture(name))

@@ -62,6 +62,7 @@ from ..planning.planner import (
     first_minute,
     occurrences_for,
     open_from,
+    week_settings,
     week_windows,
 )
 from ..planning.planner import (
@@ -1001,7 +1002,7 @@ def movable_now(
     store: Store, week: Week, today: date, now: datetime | None = None
 ) -> tuple[Schedule, dict[str, Movable]]:
     """The schedule moves start from (the draft's, or the week's) and what can be moved in it."""
-    settings = store.settings()
+    settings = week_settings(store.settings(), store.edits(week.start))
     found = current(store, week, today, now)
     draft, schedule = found if found else (None, store.schedule(week.start))
     if schedule is None:
@@ -1014,7 +1015,8 @@ def movable_now(
 def target_list(
     store: Store, week: Week, today: date, key: str, opens: int = 0, now: datetime | None = None
 ) -> tuple[Movable, list[Target]]:
-    settings = store.settings()
+    # Where a session can go is checked against this week's own opening hours (`WeekEdits.hours`).
+    settings = week_settings(store.settings(), store.edits(week.start))
     schedule, things = movable_now(store, week, today, now)
     thing = things.get(key)
     if thing is None:

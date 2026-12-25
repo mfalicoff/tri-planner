@@ -299,6 +299,8 @@ SCENARIOS: dict[str, Scenario] = {
     # commute skipped, and a draft (Week's windows-changed, away-week, commute, commute-off, draft and not-kept).
     "example-windows-changed": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
     "example-away-week": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
+    # The pool closed on Friday and the gym on holiday hours on Sunday, this week only (Week's opening hours).
+    "example-hours": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
     "example-commute": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
     "example-commute-off": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
     "example-draft": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
@@ -647,6 +649,13 @@ def example_away(client) -> None:
     _post_form(client, f"{week}?edit=2&away=1", f"{week}/away/2", change)
 
 
+def example_hours(client) -> None:
+    """The pool closed on Friday and the gym open 14:00–18:00 on Sunday, for this week only, in one save (Week's
+    opening hours, changed)."""
+    week = f"/week/{WEEK_13.isoformat()}"
+    _post_form(client, f"{week}?hours=1", f"{week}/hours", {"h_pool_4": "Closed", "h_gym_6": "14:00–18:00"})
+
+
 def example_skip_commute(client) -> None:
     """Wednesday's commute skipped from the Week page (Week, commute-off)."""
     r = client.post(f"/week/{WEEK_13.isoformat()}/commute/2/skip", data={})
@@ -715,6 +724,7 @@ EXAMPLE_CHANGES = {
     "example-ill-back": example_ill_back,
     "example-windows-changed": example_thursday_windows,
     "example-away-week": example_away,
+    "example-hours": example_hours,
     "example-commute-off": example_skip_commute,
     "example-draft": example_draft,
     "example-not-kept": example_not_kept,

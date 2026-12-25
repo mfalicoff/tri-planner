@@ -2,7 +2,7 @@
     `time_grid.build`: `hour_grid` is the desktop's seven days, `hour_days` the phone's Calendar, one day at a time.
     `marks` are a draft's (none on the week itself); `drop` makes the sessions draggable onto the grid (week-drag.js);
     `menus` gives them their "…". Needs the Week page's context. -#}
-{% from "_week_grid.html" import card_menu, card_more, event_menu, link_href, unlink_href, day_menu with context %}
+{% from "_week_grid.html" import card_menu, card_more, event_menu, link_href, unlink_href, day_menu, hours_note with context %}
 {% set watch_marker = watch_markers() %}
 
 {% macro icon(name, cls="", title="") -%}
@@ -125,6 +125,7 @@
   {%- elif i in away_days %}<span class="wx">{{ away_tag() }}</span>
   {%- endif %}
   {%- if i in changed_days %}<span class="day-tag">{{ icon("edit") }}Windows this week</span>{% endif %}
+  {%- for words in hours_tags.get(i, []) %}<span class="day-tag hours-tag">{{ icon("clock") }}{{ words }}</span>{% endfor %}
   {%- if mine and editor and not editor.away and editor.day != i %}<span class="day-tag also-tag">{{ icon("edit") }}Same as {{ DAY_NAMES[editor.day] }}</span>{% endif %}
   {%- if mine and editor and editor.away and i not in away_days %}<span class="day-tag preview-tag">{{ icon("away") }}Away</span>{% endif %}
   {%- if i >= first_open and mine and not finished %}{{ day_menu(i, "#editor") }}{% endif %}</div>
@@ -154,6 +155,7 @@
   {%- if r %}<span class="readiness" title="{{ r.title }}. {{ r.reason }}"><span class="dot dot-{{ r.level.value }}" aria-hidden="true"></span>{{ r.level.value|capitalize }}</span>
   {%- elif f %}<span class="forecast">{{ icon(f.icon, "bad" if f.bad else "") }}{{ f.text }}</span>{% endif %}
   {%- if d >= first_open and marks is none and menus and not finished %}{{ day_menu(d, "#sheet-editor") }}{% endif %}</span></div>
+{% if marks is none %}{{ hours_note(d) }}{% endif %}
 {% for b in banners if b.day == d %}
 <div class="banner banner-warn">{{ icon("alert") }}<div class="banner-body"><strong>{{ b.title }}</strong><span>{{ b.text }}</span>
   <div class="banner-actions"><form method="post" action="/week/{{ week.start.isoformat() }}/draft/moves/{{ b.undo }}/undo"><input type="hidden" name="draft" value="{{ draft.draft.id }}"><input type="hidden" name="key" value="{{ b.key }}"><button class="btn btn-sm">{{ icon("undo") }}Undo this move</button></form>{% if b.went_day is not none and b.went_day != d %}<a class="btn btn-sm" href="/week/{{ week.start.isoformat() }}?view=calendar&amp;on={{ b.went_day }}" data-show-day="{{ b.went_day }}">Show {{ day_full[b.went_day] }}</a>{% endif %}</div></div></div>

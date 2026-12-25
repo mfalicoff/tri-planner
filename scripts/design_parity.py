@@ -300,6 +300,21 @@ def _week_menu(page) -> None:
     page.click(".week-more > summary")
 
 
+def _hours_typed(page) -> None:
+    """Opening hours this week, with Friday's pool closed and Sunday's gym on holiday hours typed, before Save."""
+    page.fill("#h_pool_4", "Closed")
+    page.fill("#h_gym_6", "14:00–18:00")
+    page.evaluate("document.activeElement.blur()")
+
+
+def _hours_refused(page) -> None:
+    """Hours that can't be read, saved: the form comes back with what was typed and the reason at its field."""
+    page.fill("#h_pool_4", "until noon")
+    page.click("#hours-form button.btn-primary")
+    page.wait_for_load_state("networkidle")
+    page.evaluate("document.activeElement.blur(); window.scrollTo(0, 0)")
+
+
 def _calendar_event(page) -> None:
     """The hockey's menu on the grid open; on a phone its sheet is the page's own (``?act=``)."""
     page.evaluate("document.querySelector('.tg .ev.s-other .card-more').open = true")
@@ -349,6 +364,12 @@ STATES = [
     State("today", "ill-end", "example-ill", "/today?break=end"),
     State("today", "easing-back", "example-ill-back", "/today"),
     State("week-days-off", "ill", "example-ill", W13),
+    # A place's opening hours for single days of one week: where it opens from, the form, the week after.
+    State("week-hours", "menu", "example", W13, _week_menu),
+    State("week-hours", "form", "example", f"{W13}?hours=1", _hours_typed),
+    State("week-hours", "refused", "example", f"{W13}?hours=1", _hours_refused),
+    State("week-hours", "changed", "example-hours", W13),
+    State("week-hours", "form-changed", "example-hours", f"{W13}?hours=1"),
     State("today", "new-paces", "new-paces", "/today"),
     State("today", "paces-explained", "paces-explained", "/today"),
     State("today", "paces-used", "paces-used", "/today?pace=used-swim"),

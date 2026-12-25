@@ -186,6 +186,8 @@ def test_every_kind_of_edit_ahead_comes_off_and_what_is_over_stays():
         commute_skipped={1: ["over"], 5: ["ahead"]},
         commute_kept=[1, 5],
         away=[Away(days=[2, 3, 4])],
+        hours={"pool": {1: [], 5: []}},
+        hours_before=[_keep("over", 1)],
         unswapped=["over", "ahead"],
         as_planned=["over", "ahead"],
         paused=[Paused(break_id="b", week={})],
@@ -207,12 +209,13 @@ def test_every_kind_of_edit_ahead_comes_off_and_what_is_over_stays():
     assert after.commute_off == [1] and after.commute_skipped == {1: ["over"]} and after.commute_kept == [1]
     assert [a.days for a in after.away] == [[2]] and not after.before_away
     assert after.unswapped == after.as_planned == ["over"]
+    assert after.hours == {"pool": {1: []}} and [k.session for k in after.hours_before] == ["over"]
     assert [c.session for c in after.choices] == ["over"] and not after.applied
     # What days off ill or injured took off stays with the break, for its own Undo.
     assert [p.break_id for p in after.paused] == ["b"]
     known = {"activities", "blocked", "windows", "replaced_blocked", "window_groups", "changes", "keep", "variants",
              "applied", "commute_off", "commute_skipped", "commute_kept", "away", "before_away", "unswapped",
-             "as_planned", "choices", "lengths", "places", "paused",
+             "as_planned", "choices", "lengths", "places", "paused", "hours", "hours_before",
              # What the athlete's calendars have, theirs and not the week's: a reset leaves it.
              "calendar", "calendar_hidden", "calendar_from", "calendar_stood", "calendar_notes",
              # What stood when the week's races on the way last changed, from the solved week: it still stood.
