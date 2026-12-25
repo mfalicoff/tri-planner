@@ -8,8 +8,9 @@
 // A finger picks a session up by holding it still for a moment, so the page still scrolls under a swipe. On a phone's
 // Calendar, which shows one day, the seven days then take the tabs' place at the bottom: held over one, it opens.
 //
-// The block stays where it was dropped while the week is re-planned around it, without leaving the page: the server's
-// page (the draft, in the week's place) replaces this one with the grid where it was on the screen.
+// The block stays where it was dropped while the week is re-planned around it, without leaving the page, which is held
+// meanwhile (replan-busy.js): the server's page (the draft, in the week's place) replaces this one with the grid where
+// it was on the screen.
 (() => {
   const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const STEP = 15;
@@ -440,11 +441,10 @@
 
   async function replan(action, body, moved, grid, back) {
     busy = true;
-    grid.setAttribute("aria-busy", "true");
-    const slow = setTimeout(() => note("Re-planning the rest of the week around it…"), 400);
+    // The page is held as for every form that re-plans (replan-busy.js): veiled after a moment, with a note.
+    const done = window.replanBusy?.hold("Re-planning the rest of the week around it…") || (() => {});
     const undo = (text) => {
       back();
-      grid.removeAttribute("aria-busy");
       note(text);
     };
     try {
@@ -465,7 +465,7 @@
     } catch {
       undo("Not saved: the app didn't answer. The week is as it was.");
     } finally {
-      clearTimeout(slow);
+      done();
       busy = false;
     }
   }

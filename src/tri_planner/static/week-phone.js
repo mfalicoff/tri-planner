@@ -104,7 +104,8 @@
     // Everything but the sheet: the header, the tabs and the page under it.
     for (let at = layer(); at && at !== document.body; at = at.parentElement) {
       for (const e of at.parentElement.children) {
-        if (e !== at && !e.inert && e.tagName !== "SCRIPT") {
+        // Not the note of a re-plan or its veil (replan-busy.js): a re-plan sent from the sheet says so in them.
+        if (e !== at && !e.inert && e.tagName !== "SCRIPT" && !e.matches(".replan-note, .replan-veil")) {
           e.inert = true;
           inerted.push(e);
         }
@@ -186,7 +187,10 @@
     }
     if (e.key !== "Tab") return;
     // Focus stays inside the sheet: Tab past its last control goes back to its first, Shift+Tab the other way.
-    const items = [...l.querySelectorAll(".sheet " + FOCUSABLE.split(", ").join(", .sheet "))].filter(shown);
+    // The note of a re-plan that took too long (replan-busy.js) is over the sheet: its Reload and Close come after
+    // the sheet's controls.
+    const noted = document.querySelectorAll(".replan-note a, .replan-note button");
+    const items = [...l.querySelectorAll(".sheet " + FOCUSABLE.split(", ").join(", .sheet ")), ...noted].filter(shown);
     if (!items.length) return;
     const at = items.indexOf(document.activeElement);
     if (e.shiftKey && (at <= 0)) {

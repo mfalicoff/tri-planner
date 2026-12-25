@@ -1,0 +1,35 @@
+/* A re-plan is running (replan-busy.js; docs/design/screens/replanning.html): the pressed control, the veil over the
+   page and the note that says what is happening. Loaded by every page with a form that re-plans (base.html and the
+   setup), beside the script. */
+
+/* The mark that something is running: a ring with an arc that turns, still for those who asked for less motion. */
+.replan-spin { flex: none; display: inline-block; box-sizing: border-box; width: 1em; height: 1em; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 28%, transparent); border-top-color: currentColor; vertical-align: -0.15em; animation: replan-turn 0.8s linear infinite; }
+@keyframes replan-turn { to { transform: rotate(360deg); } }
+
+/* The control that was pressed: its words say what is happening, and it takes no second press. */
+.is-working { cursor: progress; pointer-events: none; }
+.is-working > .replan-spin { margin-right: 0.5em; }
+.btn.is-working { justify-content: center; }
+
+/* Over the whole page, the header and the tabs: nothing under it can be pressed (they are inert too). */
+.replan-veil { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 62%, transparent); cursor: progress; animation: replan-in 0.2s ease-out; }
+@keyframes replan-in { from { opacity: 0; } }
+
+.replan-note { position: fixed; z-index: 51; top: 76px; left: 50%; transform: translateX(-50%); display: flex; align-items: flex-start; gap: var(--s3); width: max-content; max-width: min(460px, calc(100vw - 32px)); padding: var(--s3) var(--s4); border-radius: var(--radius); border: 1px solid var(--card-border, transparent); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--text-sm); line-height: 1.4; }
+.replan-note:empty { display: none; }
+.replan-note > .replan-spin { width: 18px; height: 18px; margin-top: 1px; color: var(--accent); }
+.replan-note > .i { margin-top: 1px; color: var(--warn); --icon: 18px; }
+.replan-says { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.replan-says strong { font-weight: 650; }
+.replan-more { color: var(--muted); }
+.replan-note .btn { flex: none; align-self: center; }
+.replan-close { flex: none; align-self: center; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 calc(-1 * var(--s2)) 0 calc(-1 * var(--s1)); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; --icon: 18px; }
+/* Given back: where a dragged session's note sits (week.css), over no menu and no week navigation: the bottom of the
+   screen, and on a phone over the tabs and the draft's bar. */
+.replan-note.is-given-back { top: auto; bottom: var(--s5); }
+@media (max-width: 899px) { .replan-note.is-given-back { bottom: calc(var(--tabbar) + 84px); } }
+.replan-close:hover { background: var(--surface-2); color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .replan-spin, .replan-veil { animation: none; }
+}

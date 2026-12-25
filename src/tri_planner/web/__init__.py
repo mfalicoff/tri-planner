@@ -11,5 +11,6 @@ The HTML is in `templates/` and the styles and scripts in `static/`, both beside
 is the app chrome every signed-in page extends (the header, the main tabs, then Settings: Tab reaches the tabs first).
 `static/tokens.css` and `static/fonts/` are copies of the design system in docs/design (a test keeps them the same)
 and the stylesheet of every page; `static/app.css` adds the few shared extras, and most pages have a stylesheet of
-their own.
+their own. A form that re-plans before its page comes back holds the page meanwhile (`static/replan-busy.js`, which
+lists those routes: a new one gets a line there).
 """
