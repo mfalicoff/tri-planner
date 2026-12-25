@@ -41,7 +41,7 @@ def press(page, selector: str):
     """Presses a button from the keyboard, as Enter on it does, and waits until its form is sent."""
     button = page.locator(selector).filter(visible=True).first
     button.focus()
-    with page.expect_response(lambda r: r.request.method == "POST"):
+    with page.expect_request(lambda r: r.method == "POST"):
         page.keyboard.press("Enter")
     return button
 
