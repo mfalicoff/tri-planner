@@ -42,7 +42,7 @@ from .daylight import dark, sun_times
 from .races import shortest
 from .sessions import Session, Sport
 from .venues import brick_run_outdoors, closed, session_place, session_ranges, trip_minutes
-from .week_rules import break_refusal, race_closes, several_plans
+from .week_rules import break_refusal, plan_over, race_closes, several_plans
 from .week_types import (
     COMMUTE,
     FixedKind,
@@ -578,7 +578,7 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
             # The start the athlete chose that day, a valid start even off the quarter hour.
             chosen = minute_of(mine.start) if mine is not None and mine.day == day else None
             if kept is None or day != kept.day:
-                if day < req.first_open_day or race_closes(req.fixed, day):
+                if day < req.first_open_day or race_closes(req.fixed, day) or plan_over(s, day):
                     continue
                 if day in req.easy_days and s.endurance and s.hard:
                     continue

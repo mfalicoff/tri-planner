@@ -1,8 +1,9 @@
 """Running plans (`running.py`, docs/training-science.md, "Running plans"): the seven templates, their weeks and
 sessions, the progression rules (the week and the long run by the training curve, a lighter week every 3rd or 4th,
-about 80/20), the run-walk plans, the long-run day, paces from a recent race, the goal time's realism check, days off
-and a race on the way, every hard rule on every solved week, and a running plan's week in the shared solve. Synthetic
-data only."""
+about 80/20) measured on the runs a week holds, the run-walk plans, the long-run day, paces from a recent race, the
+goal time's realism check, days off and a race on the way, a plan from little running, race week by the race's weekday,
+a plan that ends in the middle of a week, every hard rule on every solved week with no run dropped, and a running
+plan's week in the shared solve. Synthetic data only."""
 
 import time
 from datetime import date, timedelta
@@ -24,9 +25,9 @@ from tri_planner.core.settings import (
     TrainingCurve,
     TuneUpRace,
 )
-from tri_planner.planning import catalogue
+from tri_planner.planning import catalogue, tune_ups
 from tri_planner.planning.plan import season, sessions_for
-from tri_planner.planning.planner import WeekEdits, plan_week
+from tri_planner.planning.planner import BlockedTime, WeekEdits, plan_week
 from tri_planner.planning.races import goal_check, has_race, race_type
 from tri_planner.planning.running import (
     BASE,
@@ -34,13 +35,15 @@ from tri_planner.planning.running import (
     CURVES,
     FIRST,
     HALF,
-    LONG_RAMP,
+    HALF_KM,
+    LONG_RUN,
     MARATHON,
-    RAMP,
+    MARATHON_KM,
     RAMP_MOST,
     RETURN,
     START,
     TEMPLATES,
+    TEST_EVERY,
     curve_note,
     effort_share,
     last_day,
@@ -111,6 +114,21 @@ DEFAULTS = {
 
 def runs(settings: Settings, week: Week):
     return [s for s in sessions_for(settings, week) if s.sport is Sport.RUN]
+
+
+def minutes(settings: Settings, week: Week) -> int:
+    """The minutes of the runs a week holds."""
+    return sum(s.minutes for s in runs(settings, week))
+
+
+# The runner with two strength sessions a week.
+LIFTS = RUNNER.model_copy(update={"strength_sessions": 2})
+
+
+def measured(run_hours: float) -> Settings:
+    """The runner with this much running a week measured before the plan."""
+    volume = StartingVolume(hours=run_hours, weeks=6, run_hours=run_hours, before=START_DAY)
+    return RUNNER.model_copy(update={"starting_volume": volume})
 
 
 # --- The catalogue -------------------------------------------------------------------------------------------------
@@ -222,15 +240,16 @@ def test_every_run_has_a_workout_that_fills_it(name):
 
 
 @pytest.mark.parametrize("name", PLANS)
-def test_the_week_and_the_long_run_grow_10_percent_at_most(name):
+def test_the_runs_of_a_week_and_the_long_run_grow_10_percent_at_most(name):
     settings = PLANS[name]()
     weeks = season(settings)
     loading = [w for w in weeks if not (w.recovery or w.phase is Phase.TAPER or w.race_week)]
     for before, after in zip(loading, loading[1:], strict=False):
-        # Each week's hours are rounded to 5 minutes.
-        assert after.hours * 60 <= before.hours * 60 * (1 + RAMP) + 5, (before.index, after.index)
-        if before.longest_run and after.longest_run:
-            assert after.longest_run <= int(before.longest_run * (1 + LONG_RAMP)) or after.longest_run <= 30
+        # What the runner is handed, to the minute: not the week's hours alone.
+        assert minutes(settings, after) <= minutes(settings, before) * 1.10, (before.index, after.index)
+        assert minutes(settings, after) == round(after.hours * 60)
+        was = max(s.minutes for s in runs(settings, before))
+        assert max(s.minutes for s in runs(settings, after) if not s.test) <= max(was, 20) * 1.10 + 1
 
 
 @pytest.mark.parametrize("name", ["first-5k-race", "pb-10k-race", "half", "marathon", "base"])
@@ -300,6 +319,9 @@ def test_race_week_has_the_race_and_sharpening_before_it():
     assert last.race_week and last.phase is Phase.TAPER and weeks[-2].phase is Phase.TAPER
     names = [s.name for s in runs(settings, last)]
     assert names == ["Race-pace run", "Easy run with strides", "Short shakeout run"]
+    # 45% of the peak the plan reached, the race aside: no session of it longer than 45 minutes.
+    assert max(minutes(settings, w) for w in weeks) == 280 and last.hours * 60 <= 280 * 0.45
+    assert [s.minutes for s in runs(settings, last)] == [45, 45, 20]
     marathon = season(PLANS["marathon"]())
     assert [w.phase for w in marathon[-3:]] == [Phase.TAPER] * 3
 
@@ -316,12 +338,29 @@ def test_test_weeks_measure_the_paces_every_4th_week():
     assert not season(known)[0].test
 
 
+@pytest.mark.parametrize("curve", [TrainingCurve.STANDARD, TrainingCurve.GENTLE])
+def test_run_tests_are_four_weeks_apart_at_least(curve):
+    """A first-week test (no threshold pace yet) counts: the lighter week three weeks later has none."""
+    settings = run_settings(HALF.key, race=race_day(16), curve=curve)
+    weeks = season(settings)
+    tests = [w.index for w in weeks if w.test]
+    assert tests[0] == 0 and len(tests) >= 3
+    assert all(b - a >= TEST_EVERY for a, b in zip(tests, tests[1:], strict=False)), tests
+    lighter = [w.index for w in weeks if w.recovery]
+    assert lighter[0] - tests[0] < TEST_EVERY and not weeks[lighter[0]].test
+
+
 def test_paces_from_a_recent_race():
     settings = run_settings(HALF.key, race=race_day(14), recent_race={"distance_km": 10, "seconds": 2880})
     assert threshold_from(settings) == 288
     # Until a threshold pace is set, the plan's settings hold the one the race gives, so its workouts have paces.
     assert settings.run_threshold_s_per_km == 288
     assert effort_share(5) > effort_share(10) > effort_share(21.0975) > effort_share(42.195)
+    # A race shorter or longer than threshold effort lasts: its pace times its distance's share of threshold speed.
+    five_k = run_settings(HALF.key, race=race_day(14), recent_race={"distance_km": 5, "seconds": 1500})
+    assert threshold_from(five_k) == 315  # 5:00 per km over 5 km is faster than threshold
+    half = run_settings(HALF.key, race=race_day(14), recent_race={"distance_km": HALF_KM, "seconds": 6330})
+    assert threshold_from(half) == 285  # 5:00 per km over a half marathon is slower than threshold
     # A threshold pace in Settings wins.
     known = RUNNER.model_copy(update={"run_threshold_s_per_km": 300})
     settings = run_settings(HALF.key, race=race_day(14), recent_race={"distance_km": 10, "seconds": 2880}, base=known)
@@ -353,6 +392,16 @@ def test_the_marathon_builds_to_the_peak_weekly_distance():
     assert max(w.hours for w in season(settings)) == pytest.approx(60 * 390 / 3600, abs=0.1)
 
 
+def test_the_long_run_stops_at_its_cap():
+    """More running a week than four runs hold: the long run takes what the others can't, up to the distance's cap."""
+    settings = run_settings(MARATHON.key, race=race_day(20), weekly_km=100)
+    weeks = season(settings)
+    cap = LONG_RUN[MARATHON_KM][1]
+    longest = [max(s.minutes for s in runs(settings, w)) for w in weeks if not w.race_week]
+    assert cap == 180 and max(longest) == cap and longest.count(cap) >= 3
+    assert_running_plan_rules(settings, weeks)
+
+
 def test_the_plan_starts_from_the_runners_recent_running():
     volume = StartingVolume(hours=4, weeks=6, run_hours=2.0, before=START_DAY)
     settings = PLANS["half"](base=RUNNER.model_copy(update={"starting_volume": volume}))
@@ -375,7 +424,7 @@ def test_finished_weeks_stay_and_the_weeks_after_ramp_on():
     again = season(settings.model_copy(update={"finished_weeks": Settings(finished_weeks=done).finished_weeks}))
     assert [w.hours for w in again[:3]] == [d["hours"] for d in done]
     loading = again[4]
-    assert loading.hours * 60 <= done[2]["hours"] * 60 * (1 + RAMP) + 5
+    assert loading.hours * 60 <= done[2]["hours"] * 60 * 1.10
     assert all(w.longest_run for w in again[:-1])
 
 
@@ -388,8 +437,8 @@ def test_standard_and_fast_build_alike_and_gentle_more_slowly():
     # Gentle: 5% a week at most, the long run too, and every 3rd week of Base and Build lighter.
     loading = [w for w in gentle if not (w.recovery or w.phase is Phase.TAPER or w.race_week)]
     for before, after in zip(loading, loading[1:], strict=False):
-        assert after.hours * 60 <= before.hours * 60 * 1.05 + 5
-        assert after.longest_run <= max(int(before.longest_run * 1.05), 75)
+        assert after.hours * 60 <= before.hours * 60 * 1.05 + 1
+        assert after.longest_run <= before.longest_run * 1.05 + 1
     block = [w for w in gentle if w.phase in (Phase.BASE, Phase.BUILD)]
     assert [w.index for w in block if w.recovery] == list(range(2, len(block), 3))
     assert max(w.hours for w in gentle) < max(w.hours for w in standard)
@@ -400,10 +449,11 @@ def test_standard_and_fast_build_alike_and_gentle_more_slowly():
 def test_the_curve_changes_the_rate_only():
     for name in ("half", "pb-10k-race", "pb-5k", "start"):
         standard, gentle = season(PLANS[name]()), season(PLANS[name](curve=TrainingCurve.GENTLE))
-        # The same phases and the same start; a race week or a time trial week is sized from the plan's peak.
+        # The same phases and the same start; a race week or a time trial week is sized from the running the plan
+        # reached, so a slower curve's is no bigger.
         assert [w.phase for w in gentle] == [w.phase for w in standard]
         assert gentle[0].hours == standard[0].hours
-        assert gentle[-1].hours == standard[-1].hours or name == "start"
+        assert gentle[-1].hours <= standard[-1].hours
     # The run-walk steps are the plan's own, whatever the curve.
     walk = [
         [s.name for s in runs(PLANS["start"](curve=c), w)]
@@ -420,7 +470,7 @@ def test_the_curve_changes_the_rate_only():
 def test_a_curve_that_cant_reach_the_peak_week_says_so():
     assert curve_note(PLANS["half"]()) is None
     note = curve_note(PLANS["half"](curve=TrainingCurve.GENTLE))
-    assert note.startswith("On the Gentle curve this plan builds to 250 minutes of running a week, short of its 280.")
+    assert note.startswith("On the Gentle curve this plan builds to 236 minutes of running a week, short of its 280.")
     assert note.endswith("The Standard curve reaches it.")
     # The plan keeps the curve it was given.
     assert PLANS["half"](curve=TrainingCurve.GENTLE).training_curve is TrainingCurve.GENTLE
@@ -435,6 +485,11 @@ def test_what_the_catalogues_share():
         catalogue.long_session(200, 90, curve, 60, 240) == 120
         and catalogue.long_session(20, None, curve, 60, 240) == 60
     )
+    # The floor gives way to the ramp: a long session below it grows up to it, a step at a time.
+    assert catalogue.long_session(20, 30, catalogue.Curve(0.10, 0.10, 4), 60, 240) == 33
+    # Minutes over sessions alike, in whole fives of the most at most; the odd minutes on the first when exact.
+    assert catalogue.alike(68, 3, 75) == [25, 20, 20] and catalogue.alike(68, 3, 75, exact=True) == [28, 20, 20]
+    assert catalogue.alike(200, 2, 75) == [75, 75] and catalogue.alike(40, 0, 75) == []
     assert [catalogue.lighter(i, curve) for i in range(8)] == [False, False, False, True] * 2
     # Counted back from the end: the last week, the taper, Peak, then Build and Base from what is left.
     counted = catalogue.phases(12, last=1, taper=1, build_most=8, build_least=3)
@@ -474,13 +529,152 @@ def test_a_b_race_on_the_way_makes_its_days_lighter():
     assert_running_plan_rules(settings, weeks)
 
 
+def test_a_b_race_in_a_plan_without_a_race_has_no_taper_to_run_into():
+    day = START_DAY + timedelta(weeks=5, days=6)
+    race = TuneUpRace(name="Invented 10 km", day=day, type="run", legs_km={"run": 10}, priority=RacePriority.B)
+    settings = PLANS["base"]().model_copy(update={"tune_ups": [race]})
+    weeks = season(settings)
+    assert weeks[5].lighter is not None and tune_ups.taper_start(weeks) is None
+    assert tune_ups.warnings(settings, race, weeks) == []
+    # A plan with a race still says when the B race runs into its taper.
+    late = race.model_copy(update={"day": race_day(13)})
+    half = PLANS["half"]().model_copy(update={"tune_ups": [late]})
+    assert "taper" in tune_ups.warnings(half, late, season(half))[0]
+
+
+# --- From little running -------------------------------------------------------------------------------------------
+
+
+def test_a_plan_from_little_running_hands_out_the_weeks_minutes_and_no_more():
+    """A half marathon in 12 weeks with 4 runs a week, from an hour of running a week: the long run's floor (60),
+    a hard session's shortest (30) and the peak the template would like (280) all give way to the ramp."""
+    settings = run_settings(HALF.key, race=race_day(12), days=4, base=measured(1.0))
+    weeks = season(settings)
+    assert_running_plan_rules(settings, weeks)
+    handed = [minutes(settings, w) for w in weeks]
+    assert handed == [round(w.hours * 60) for w in weeks] and handed[0] == 60
+    first = runs(settings, weeks[0])
+    assert [(s.name, s.minutes) for s in first] == [("Long run", 30), ("Easy run with strides", 30)]
+    # What the week had no room for, in words.
+    assert "2 runs fewer than your 4" in first[0].trade_off
+    assert "The long run is 30 minutes, short of the 60 a Half marathon plan builds from" in first[0].trade_off
+    assert "no room for a hard session yet" in first[0].trade_off
+    # No hard session until the week holds one with easy running around it, and then at most 40% of it.
+    for w in weeks[:-1]:
+        hard = [s for s in runs(settings, w) if s.hard]
+        assert sum(s.minutes for s in hard) <= minutes(settings, w) * 0.4
+        assert any(not s.hard and not s.long for s in runs(settings, w))
+    # The taper and race week come down from what was reached, not from the template's peak.
+    assert max(handed) == handed[9] == 99 and handed[10] < handed[9] and handed[11] < handed[10]
+    assert handed[11] == 40  # 45% of 99 minutes, in whole fives
+    assert curve_note(settings) == (
+        "On the Standard curve this plan builds to 99 minutes of running a week, short of its 280. More weeks, or "
+        "starting from more running, would reach it."
+    )
+
+
+def test_race_week_is_sized_from_the_running_reached():
+    """A marathon in 14 weeks with 7 runs a week, from an hour a week: race week is under the biggest week."""
+    settings = run_settings(MARATHON.key, race=race_day(14), days=7, base=measured(1.0))
+    weeks = season(settings)
+    assert_running_plan_rules(settings, weeks)
+    handed = [minutes(settings, w) for w in weeks]
+    assert handed[-1] <= max(handed) * 0.45 and max(s.minutes for s in runs(settings, weeks[-1])) <= 30
+    assert handed[-1] < handed[-2] < handed[-3] < max(handed)
+
+
+@pytest.mark.parametrize("key", TEMPLATES)
+@pytest.mark.parametrize("hours", [0.5, 1.0, 3.0, 8.0])
+def test_the_rules_hold_from_any_recent_running(key, hours):
+    template = TEMPLATES[key]
+    for days in range(template.days_range[0], template.days_range[1] + 1):
+        for curve in (TrainingCurve.GENTLE, TrainingCurve.STANDARD):
+            race = race_day(template.weeks[0]) if template.needs_race else None
+            settings = run_settings(key, race=race, days=days, curve=curve, base=measured(hours))
+            assert_running_plan_rules(settings, season(settings))
+
+
+def test_start_running_from_measured_running_holds_its_weeks_minutes():
+    settings = run_settings(START.key, run_minutes=1, base=measured(0.5))
+    weeks = season(settings)
+    # A run-walk session is 20 minutes at least, walking included: three of them are the week.
+    assert weeks[0].hours == 1.0 and [s.minutes for s in runs(settings, weeks[0])] == [20, 20, 20]
+    assert all(minutes(settings, w) == round(w.hours * 60) for w in weeks)
+    assert_running_plan_rules(settings, weeks)
+
+
+# --- The race's weekday, and a plan that ends in the middle of a week ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "weekday, names",
+    [
+        (0, []),
+        (1, ["Short shakeout run"]),
+        (2, ["Easy run with strides", "Short shakeout run"]),
+        (3, ["Race-pace run", "Easy run with strides", "Short shakeout run"]),
+        (6, ["Race-pace run", "Easy run with strides", "Short shakeout run"]),
+    ],
+)
+def test_race_week_is_for_the_days_before_the_race(weekday, names):
+    settings = run_settings(HALF.key, race=race_day(14) - timedelta(days=6 - weekday))
+    week = season(settings)[-1]
+    assert week.race_week and [s.name for s in runs(settings, week)] == names
+    assert minutes(settings, week) == round(week.hours * 60)
+    schedule = plan_week(settings, week)
+    assert schedule.optimal and not schedule.dropped
+    assert_hard_rules(settings, schedule)
+    assert all(p.day < weekday for p in schedule.placements)
+    # The race-pace session is early: not in the two days before the race.
+    assert all(p.day < weekday - 2 for p in schedule.placements if p.session.key)
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        lambda last: run_settings(BEST.key, distance_km=5, last=last, base=LIFTS),
+        lambda last: run_settings(BASE.key, last=last, long_run_day=5),
+        lambda last: run_settings(START.key, last=last),
+    ],
+    ids=["a personal best by Wednesday", "base building to Wednesday", "start running to Wednesday"],
+)
+def test_a_plan_without_a_race_ends_on_its_last_day(plan):
+    wednesday = race_day(10) - timedelta(days=4)
+    settings = plan(wednesday)
+    weeks = season(settings)
+    last = weeks[-1]
+    assert not last.race_week and has_race(settings) is False
+    made = sessions_for(settings, last)
+    assert made and all(s.until == 2 for s in made)
+    # Three days of the week are in the plan: fewer runs, and less running, than the week ending on a Sunday.
+    sunday = plan(race_day(10))
+    assert len(runs(settings, last)) < len(runs(sunday, season(sunday)[-1]))
+    schedule = plan_week(settings, last)
+    assert schedule.optimal and not [s for s in schedule.dropped if s.sport is Sport.RUN]
+    assert_hard_rules(settings, schedule)
+    assert schedule.placements and all(p.day <= 2 for p in schedule.placements)
+    # The weeks before it are whole.
+    assert all(s.until is None for s in sessions_for(settings, weeks[-2]))
+    assert_running_plan_rules(settings, weeks)
+
+
+def test_a_session_dropped_for_the_plans_last_day_says_so():
+    """Every window from Monday to Wednesday closed: the last week's runs have nowhere to go, and say why."""
+    settings = run_settings(BASE.key, last=race_day(10) - timedelta(days=4))
+    last = season(settings)[-1]
+    edits = WeekEdits(blocked=[BlockedTime(weekday=day, start="00:00", end="23:59") for day in range(3)])
+    schedule = plan_week(settings, last, edits=edits)
+    assert schedule.dropped and not schedule.placements
+    assert all("the plan ends on Wednesday" in schedule.drop_reasons[s.id] for s in schedule.dropped)
+
+
 # --- Solved weeks --------------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("key", TEMPLATES)
 def test_hard_rules_on_every_week_of_a_default_season(key):
     """Every week of a default season of each template, with the default week around it (strength, the other
-    activities): every hard rule, and each solve proven best on one worker."""
+    activities): every hard rule, each solve proven best on one worker, and every run of the week placed."""
     settings = DEFAULTS[key](base=Settings())
     weeks = season(settings)
     assert_running_plan_rules(settings, weeks)
@@ -488,8 +682,24 @@ def test_hard_rules_on_every_week_of_a_default_season(key):
         schedule = plan_week(settings, week)
         assert schedule.optimal, week.index
         assert_hard_rules(settings, schedule)
-        placed = {p.session.id for p in schedule.placements} | {s.id for s in schedule.dropped}
-        assert {s.id for s in sessions_for(settings, week)} <= placed | {f.activity for f in schedule.fixed}
+        placed = {p.session.id for p in schedule.placements}
+        assert {s.id for s in runs(settings, week)} <= placed, (week.index, [s.name for s in schedule.dropped])
+
+
+@pytest.mark.parametrize("key", TEMPLATES)
+@pytest.mark.parametrize("most", [False, True], ids=["usual runs a week", "most runs a week"])
+def test_nothing_is_dropped_for_a_runner_with_nothing_else_in_the_week(key, most):
+    """A runner with no strength and no other activity: every session of every week of each template's default
+    season is placed. No run is longer than the week's long run, which the solver would refuse
+    (`solver._long_run_longest`)."""
+    template = TEMPLATES[key]
+    settings = DEFAULTS[key](days=template.days_range[1] if most else None)
+    for week in season(settings):
+        schedule = plan_week(settings, week)
+        assert schedule.optimal, week.index
+        assert not schedule.dropped, (week.index, [(s.name, s.minutes) for s in schedule.dropped])
+        assert {p.session.id for p in schedule.placements} == {s.id for s in sessions_for(settings, week)}
+        assert_hard_rules(settings, schedule)
 
 
 @pytest.mark.parametrize("name", ["start", "pb-10k-race", "half", "marathon-6-runs"])
@@ -527,16 +737,22 @@ def test_a_long_run_off_its_day_says_so_and_asks():
     assert any(d["session"] == long.session.id for d in schedule.decisions)
 
 
-def test_a_stored_week_holds_a_day_only_for_a_session_that_has_one():
+def test_a_stored_week_holds_a_day_and_a_last_day_only_for_a_session_that_has_one():
     triathlon = Settings()
     week = season(triathlon)[3]
     stored = _schedule_to_json(plan_week(triathlon, week))
-    assert '"day": null' not in stored and '"switched_from"' in stored
+    assert '"day": null' not in stored and '"until"' not in stored and '"switched_from"' in stored
     settings = run_settings(HALF.key, race=race_day(14), long_run_day=5)
     schedule = plan_week(settings, season(settings)[5])
     back = _schedule_from_json(_schedule_to_json(schedule))
     assert back.placements == schedule.placements
     assert [p.session.day for p in back.placements if p.session.long] == [5]
+    assert '"until"' not in _schedule_to_json(schedule)
+    # The last week of a plan that ends on a Wednesday holds each session's last day.
+    ending = run_settings(BASE.key, last=race_day(10) - timedelta(days=4))
+    schedule = plan_week(ending, season(ending)[-1])
+    back = _schedule_from_json(_schedule_to_json(schedule))
+    assert back.placements == schedule.placements and {p.session.until for p in back.placements} == {2}
 
 
 # --- Beside another plan -------------------------------------------------------------------------------------------

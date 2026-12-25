@@ -113,6 +113,7 @@ RULE_WORDS = {
 HARD_WORDS = {
     "past": "the day or time is already over",
     "race_day": "race day and the days after it take no training",
+    "plan_over": "the plan ends before this day",
     "readiness": "low readiness: no hard session",
     "race_on_the_way": "the days around a B race: easy and short, no leg strength; nothing else on its day",
     "training_break": "days off ill or injured: nothing, then easy sessions only",
@@ -1031,6 +1032,8 @@ def _no_option(settings: Settings, req: ScheduleRequest, s: Session, day: int, w
         return "past", f"{name} is over"
     if closes := race_closes(req.fixed, day):
         return "race_day", f"{name} is {closes}"
+    if over := week_rules.plan_over(s, day):
+        return "plan_over", f"{name} is after the plan's last day: {over}"
     if day in req.easy_days and s.endurance and s.hard:
         return "readiness", f"{name} takes no hard session: readiness is low"
     if reason := week_rules.break_refusal(req.off, req.gentle, s, day):

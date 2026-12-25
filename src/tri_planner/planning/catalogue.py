@@ -11,7 +11,7 @@ sport, and its own module has only the figures and the sessions:
 - **The training curve** (`Curve`, docs/training-science.md, "Training curve"): how fast the week and the long
   session grow (`grown`, `long_session`) and how often a week is lighter (`lighter`). A catalogue has one `Curve` for
   each `TrainingCurve`; what no curve changes is the catalogue's to keep (`running.RAMP_MOST`).
-- **Minutes** are whole fives (`five`), as every planned session is.
+- **Minutes** are whole fives where the length is the plan's to choose (`five`, `alike`).
 
 Nothing here knows a sport or a race. Pure.
 """
@@ -144,11 +144,28 @@ def grown(before: float, curve: Curve, peak: float) -> float:
     return min(most, max(peak, before))
 
 
-def long_session(want: float, before: int | None, curve: Curve, floor: int, cap: int) -> int:
-    """The week's long session in whole minutes: ``want`` within ``floor`` and ``cap``, and at most the curve's
-    ramp over the last one (``before``), which may always be the floor."""
+def long_session(want: float, before: float | None, curve: Curve, floor: int, cap: int) -> int:
+    """The week's long session in whole minutes: ``want`` within ``floor`` and ``cap``, and never more than the
+    curve's ramp over the last one (``before``). The floor gives way to the ramp: a plan that starts below it grows
+    up to it, a step at a time."""
     want = min(max(want, floor), cap)
     if before is not None:
-        most = max(before * (1 + curve.long_ramp), before + curve.long_least)
-        want = min(want, max(most, floor))
+        want = min(want, max(before * (1 + curve.long_ramp), before + curve.long_least))
     return int(want)
+
+
+def alike(minutes: int, count: int, most: int, exact: bool = False) -> list[int]:
+    """``minutes`` over ``count`` sessions alike, the longest first: whole fives of ``most`` at most each, the odd
+    minutes left out, or on the first one when ``exact``."""
+    if count <= 0:
+        return []
+    each = min(minutes // count, most) // 5 * 5
+    out = [each] * count
+    spare = min(minutes, most * count) - each * count
+    for i in range(count):
+        if spare >= 5 and out[i] + 5 <= most:
+            out[i] += 5
+            spare -= 5
+    if exact:
+        out[0] += min(spare, most - out[0])
+    return out

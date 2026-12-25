@@ -20,8 +20,9 @@ costs of the model, and `draft.py` asks them while a session is dragged. A reaso
   never on the long-session day or after red readiness (`recover_days`), and nothing is added to a red readiness day
   (`red_days`). Runs have a rest day between them while running is limited (`runs_apart`).
 - **Days off and the race**: no sport that is off, and only easy sessions on the return's easy days
-  (`break_refusal`); no training on race day or after it that week (`race_closes`); an activity that is hard the day
-  before the race is named, with how to skip it this week (`race_eve_events`).
+  (`break_refusal`); no training on race day or after it that week (`race_closes`), and nothing of a plan without a
+  race after its last day (`plan_over`, `Session.until`); an activity that is hard the day before the race is named,
+  with how to skip it this week (`race_eve_events`).
 
 Pure.
 """
@@ -60,6 +61,14 @@ def race_closes(fixed: list[FixedEvent], day: int) -> str | None:
     if race is None or day < race:
         return None
     return "race day" if day == race else "after the race"
+
+
+def plan_over(s: Session, day: int) -> str | None:
+    """Why a session can't go on a day after its plan's last day (`Session.until`): a plan without a race ends on
+    that day, and nothing of it goes after. None when it can."""
+    if s.until is None or day <= s.until:
+        return None
+    return f"the plan ends on {DAY_FULL[s.until]}"
 
 
 def hard_effort(session: Session) -> bool:

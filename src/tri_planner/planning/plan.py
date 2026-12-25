@@ -714,6 +714,7 @@ def sessions_for(settings: Settings, week: Week) -> list[Session]:
     sessions = race.library(race, settings, week)
     if week.race_week:
         return sessions
+    until = running.last_weekday(settings, week) if settings.run_plan is not None else None
     minutes = strength_minutes(settings, week)
     note = strength_note(settings, week)
     count = strength_count(settings, week)
@@ -734,6 +735,7 @@ def sessions_for(settings: Settings, week: Week) -> list[Session]:
                 legs=part in LEG_PARTS,
                 priority=35,
                 trade_off=note if i == 0 else "",
+                until=until,
             )
         )
     return sessions

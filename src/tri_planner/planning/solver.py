@@ -44,6 +44,7 @@ from .week_rules import (
     leg_lift,
     leg_test,
     loads_test,
+    plan_over,
     race_closes,
     several_plans,
     swim_test,
@@ -771,6 +772,8 @@ def why_not(settings: Settings, req: ScheduleRequest, schedule: Schedule, sessio
         return f"{format_clock(pin.start)} on {name} is already over"
     if closes := race_closes(req.fixed, day):
         return f"{name} is {closes}"
+    if over := plan_over(session, day):
+        return f"{name} is after the plan's last day: {over}"
     if day in req.easy_days and session.endurance and session.hard:
         return f"{name} takes no hard session: readiness is low"
     if reason := break_refusal(req.off, req.gentle, session, day, req.light):

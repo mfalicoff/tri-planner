@@ -82,6 +82,9 @@ class Session:
     # long-run day (`running.py`, the `long_off_day` cost in `options.py`). None: no day of its own, and a stored
     # week doesn't hold it (`store._schedule_to_json`).
     day: int | None = None
+    # The last day of the week it may go on (0 Monday to 6 Sunday): the last day of a plan without a race, in its
+    # last week (`running.last_weekday`, `week_rules.plan_over`). None: any day, and a stored week doesn't hold it.
+    until: int | None = None
     # The saved place the athlete picked for it this week (`settings.SavedPlace.id`); empty: the usual one.
     place: str = ""
     # A swim's open-water version (`open_water.version`): when the water can be swum in this week, as (day, start, end)
@@ -179,11 +182,11 @@ class Week:
 
 def without_no_day(data):
     """A session as a dict, or anything that holds some (a solved week, what stood when its races changed), without
-    the day of a session that has none (`Session.day`): only a running plan's long run has one, and every other
-    session is kept as it was before sessions had a day."""
+    the day of a session that has none (`Session.day`) and the last day of one that has none (`Session.until`):
+    only a running plan's sessions have them, and every other session is kept as it was before sessions had either."""
     if isinstance(data, dict):
-        if "switched_from" in data and data.get("day") is None:
-            data = {k: v for k, v in data.items() if k != "day"}
+        if "switched_from" in data:
+            data = {k: v for k, v in data.items() if k not in ("day", "until") or v is not None}
         return {k: without_no_day(v) for k, v in data.items()}
     if isinstance(data, list | tuple):
         return [without_no_day(v) for v in data]
