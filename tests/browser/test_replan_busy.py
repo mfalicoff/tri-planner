@@ -28,11 +28,11 @@ def unanswered(page) -> list[str]:
 
     def handler(route) -> None:
         if route.request.method == "POST":
-            sent.append(route.request.post_data or "")
             route.fulfill(status=204)
         else:
             route.continue_()
 
+    page.on("request", lambda r: sent.append(r.post_data or "") if r.method == "POST" else None)
     page.route("**/*", handler)
     return sent
 
