@@ -79,6 +79,7 @@ def test_a_session_knows_its_plan():
 def test_one_solve_over_both_plans_keeps_every_hard_rule():
     found = parts(BASE)
     schedule = plan_weeks(found)
+    assert schedule.optimal
     assert_hard_rules(PRIMARY, schedule)
     assert_plan_rules(PRIMARY, schedule, {"plan-2"})
     assert_asks_the_athlete(PRIMARY, schedule.solved[0], schedule)
@@ -100,6 +101,7 @@ def test_shared_weeks_keep_the_hard_rules_and_the_rules_between_plans():
     # weeks take long to prove best, so not every week is solved here.
     for start in SHARED[1::4]:
         schedule = plan_weeks(parts(start))
+        assert schedule.optimal
         assert_hard_rules(PRIMARY, schedule)
         assert_plan_rules(PRIMARY, schedule, {"plan-2"})
         assert all(s.plan for s in schedule.dropped), (start, [s.id for s in schedule.dropped])
@@ -109,6 +111,7 @@ def test_a_week_of_one_plan_solves_exactly_as_it_does_alone():
     week = week_of(PRIMARY, BASE)
     alone = plan_week(PRIMARY, week)
     one = plan_weeks([PlanPart("plan-1", "Half Ironman", PRIMARY, week)], recent={BASE - timedelta(1): 500.0})
+    assert one.optimal
     assert (one.placements, one.dropped, one.tradeoffs, one.cost) == (
         alone.placements,
         alone.dropped,
@@ -159,6 +162,7 @@ def test_the_solver_drops_a_primary_plans_easy_session_before_a_secondary_plans_
     one_day = [[_w("Morning", "6:00", "12:00")]] + [[] for _ in range(6)]
     req = ScheduleRequest(week_start=WEEK, sessions=[easy, long_ride], windows=one_day, fixed=[], changeover=0)
     schedule = solve(NO_STRENGTH, req)
+    assert schedule.optimal
     assert [p.session.id for p in schedule.placements] == [long_ride.id]  # one ride a day: the key one stays
     assert [s.id for s in schedule.dropped] == [easy.id]
     assert_plan_rules(NO_STRENGTH, schedule, {"b"})
@@ -309,6 +313,7 @@ def test_the_primary_plans_recovery_week_and_taper_hold_the_secondary_plan_in_on
     assert not any(s.hard or s.test for s in held.sessions if s.plan)
     assert any("holds its volume" in n and "hard sessions are easy" in n for n in held.notes)
     schedule = plan_weeks([taper, found[1]])
+    assert schedule.optimal
     assert_hard_rules(PRIMARY, schedule)
     assert_plan_rules(PRIMARY, schedule, {"plan-2"})
     assert not any(p.session.hard for p in schedule.placements if p.session.plan)
@@ -324,6 +329,7 @@ def test_the_budget_applies_in_one_solve_from_recent_load():
     assert {s.id for s in unlimited.sessions if not s.plan} <= {s.id for s in combined.sessions}
     assert {s.id for s in unlimited.sessions if s.key} <= {s.id for s in combined.sessions}
     schedule = plan_weeks(found, recent=recent)
+    assert schedule.optimal
     assert_hard_rules(PRIMARY, schedule)
     assert_plan_rules(PRIMARY, schedule, {"plan-2"})
     # What the budget left out is in the week's dropped sessions, with the plan that gave it up and why.
@@ -342,6 +348,7 @@ def test_a_secondary_plans_race_day_is_in_the_week():
     combined = combine(found, None)
     assert [(e.kind, e.label, e.day) for e in combined.fixed] == [(FixedKind.RACE, "Harbour Sprint", 6)]
     schedule = plan_weeks(found)
+    assert schedule.optimal
     assert any(f.kind is FixedKind.RACE and f.label == "Harbour Sprint" for f in schedule.fixed)
     assert not [p for p in schedule.placements if p.day == 6]  # race day holds the race
     assert_plan_rules(PRIMARY, schedule, {"plan-2"})
@@ -389,6 +396,7 @@ def test_a_secondary_plans_race_on_the_way_is_in_the_week():
     assert {s.id.split("/", 1)[1] for s in combined.sessions if s.plan} == alone
     assert [(e.label, e.day, e.race) for e in combined.fixed] == [("Park Sprint", 5, "C")]
     schedule = plan_weeks(found)
+    assert schedule.optimal
     race = next(f for f in schedule.fixed if f.label == "Park Sprint")
     assert race.race == "C" and race.counts_as  # it says which sessions it stands for
     assert_hard_rules(_racing(own), schedule)
@@ -401,6 +409,7 @@ def test_a_secondary_plans_b_race_makes_its_days_lighter_for_every_plan():
     own = _with_race(RacePriority.B)
     found = [parts(BASE)[0], PlanPart("plan-2", "Harbour Sprint", own, week_of(own, BASE))]
     schedule = plan_weeks(found)
+    assert schedule.optimal
     light = schedule.solved[0].light
     assert light[5].when == "race" and light[4].when == "before"
     assert not [p for p in schedule.placements if p.day == 5]  # the race's day holds nothing else
@@ -444,8 +453,10 @@ def _past(schedule, before: int) -> dict[str, tuple]:
 def test_a_week_under_way_keeps_what_is_done_whichever_plan_it_is_of():
     found = parts(BASE)
     first = plan_weeks(found)
+    assert first.optimal
     today = BASE + timedelta(3)
     again = plan_weeks(found, last_solve=first, today=today, actuals=_done(first, 3))
+    assert again.optimal
     past = _past(first, 3)
     assert {p.session.plan for p in first.placements if p.day < 3} == {"", "plan-2"}
     assert _past(again, 3) == past
@@ -459,12 +470,14 @@ def test_a_week_under_way_keeps_what_is_done_whichever_plan_it_is_of():
 def test_the_primary_plans_race_change_mid_week_holds_only_its_own_sessions():
     found = parts(BASE)
     first = plan_weeks(found)
+    assert first.optimal
     assert first.raced is None and not first.plans_raced
     # A C race enters the primary plan on Saturday, on Thursday: what is done stands, each plan's as its own.
     race = TuneUpRace(id="t1", name="Park Sprint", day=BASE + timedelta(5), type="sprint")
     racing = PRIMARY.model_copy(update={"tune_ups": [race]})
     changed = [PlanPart("plan-1", "Half Ironman", racing, week_of(racing, BASE)), found[1]]
     again = plan_weeks(changed, last_solve=first, today=BASE + timedelta(3), actuals=_done(first, 3))
+    assert again.optimal
     ids = [s.id for s in again.solved[0].sessions]
     assert len(set(ids)) == len(ids)
     stood = {s["id"] for s in again.raced["sessions"]}
@@ -479,9 +492,11 @@ def test_the_primary_plans_race_change_mid_week_holds_only_its_own_sessions():
 def test_a_secondary_plans_race_change_mid_week_holds_its_own_done_sessions():
     found = parts(BASE)
     first = plan_weeks(found)
+    assert first.optimal
     own = _with_race(RacePriority.C)
     changed = [found[0], PlanPart("plan-2", "Harbour Sprint", own, week_of(own, BASE))]
     again = plan_weeks(changed, last_solve=first, today=BASE + timedelta(3), actuals=_done(first, 3))
+    assert again.optimal
     # What stood for the secondary plan is kept with the week, in the plan's own ids, and the primary has none.
     assert again.raced is None
     stood = {s["id"] for s in again.plans_raced["plan-2"]["sessions"]}
@@ -492,6 +507,7 @@ def test_a_secondary_plans_race_change_mid_week_holds_its_own_done_sessions():
     assert len(set(ids)) == len(ids)
     # One more session done changes nothing: the next solve chooses from the same.
     later = plan_weeks(changed, last_solve=again, today=BASE + timedelta(4), actuals=_done(again, 4))
+    assert later.optimal
     assert later.plans_raced == again.plans_raced
     assert _past(later, 3) == _past(first, 3)
     locked = set(later.solved[0].locked)
@@ -499,11 +515,40 @@ def test_a_secondary_plans_race_change_mid_week_holds_its_own_done_sessions():
     assert_plan_rules(PRIMARY, later, {"plan-2"}, locked=locked)
 
 
+def test_a_session_done_keeps_its_version_when_the_primary_plan_holds_the_others():
+    found = parts(BASE)
+    first = plan_weeks(found)
+    assert first.optimal
+    done = {p.session.id: p for p in first.placements if p.day < 3 and p.session.plan}
+    assert any(p.session.hard for p in done.values())
+    actuals, today = _done(first, 3), BASE + timedelta(3)
+    usual = {s.id: s for s in first.solved[0].sessions if s.plan}
+    for week in (replace(found[0].week, recovery=True), replace(found[0].week, phase=Phase.TAPER)):
+        held = [replace(found[0], week=week), found[1]]
+        again = plan_weeks(held, last_solve=first, today=today, actuals=actuals)
+        assert again.optimal
+        now = {s.id: s for s in again.solved[0].sessions if s.plan}
+        # What is done stays the version it was done as: as hard and as long, where it was.
+        assert {sid: now[sid] for sid in done} == {sid: p.session for sid, p in done.items()}
+        was = {sid: at for sid, at in _past(first, 3).items() if sid in done}
+        assert {sid: at for sid, at in _past(again, 3).items() if sid in done} == was
+        # The sessions still open are held: none longer, the easy ones shorter, and in a taper none hard.
+        open_ids = set(now) - set(done)
+        assert all(now[sid].minutes <= usual[sid].minutes for sid in open_ids)
+        assert any(now[sid].minutes < usual[sid].minutes for sid in open_ids)
+        if week.phase is Phase.TAPER:
+            assert not any(now[sid].hard or now[sid].test for sid in open_ids)
+        assert any("holds its volume" in t for t in again.tradeoffs)
+        locked = set(again.solved[0].locked)
+        assert_plan_rules(PRIMARY, again, {"plan-2"}, locked=locked)
+
+
 def test_the_budget_never_takes_a_session_done_or_over():
     found = parts(BASE)
     thin = {BASE - timedelta(d): 60.0 for d in range(1, 20)}  # too little history: no budget yet
     full = {BASE - timedelta(d): 60.0 for d in range(1, 43)}  # older days arrive in a later import
     first = plan_weeks(found, recent=thin)
+    assert first.optimal
     cut = {s.id for s in combine(found, None, full).given_up}
     # The budget would now leave out a session that is already over.
     over = min((p for p in first.placements if p.session.id in cut), key=lambda p: p.day)
@@ -511,6 +556,7 @@ def test_the_budget_never_takes_a_session_done_or_over():
     past = _past(first, days)
     assert days < 7 and cut - set(past)
     again = plan_weeks(found, recent=full, last_solve=first, today=BASE + timedelta(days), actuals=_done(first, days))
+    assert again.optimal
     assert _past(again, days) == past
     gone = {s.id for s in again.dropped}
     assert not gone & set(past) and cut - set(past) <= gone  # it takes only from what is still open
@@ -523,11 +569,13 @@ def test_the_budget_never_takes_a_session_the_athlete_put_somewhere():
     found = parts(BASE)
     full = {BASE - timedelta(d): 60.0 for d in range(1, 43)}
     first = plan_weeks(found, recent=full)
+    assert first.optimal
     gone = combine(found, None, full).given_up[0]
     assert gone.id in {s.id for s in first.dropped}
     at = next(p for p in first.placements if p.day == 5)
     pin = Pin(5, at.window, at.start, None, False, ())
     again = plan_weeks(found, recent=full, last_solve=first, pinned={gone.id: pin})
+    assert again.optimal
     # It is in the week (there, or with why not there): never lost without a word.
     assert gone.id in {s.id for s in again.solved[0].sessions}
     assert gone.id in {p.session.id for p in again.placements} or gone.id in again.not_kept
@@ -571,6 +619,7 @@ def test_a_hard_ride_of_one_plan_the_day_before_a_key_run_of_another_is_tired_le
     kept = {RIDE.id: _pin(2, "Evening", "17:00"), KEY_RUN.id: _pin(3, "Evening", "17:00")}
     req = _req([RIDE, KEY_RUN], kept)
     schedule = solve(settings, req)
+    assert schedule.optimal
     found = _tired(settings, req, schedule)
     assert [t.cost for t in found] == [settings.penalties.tired_legs]
     assert "VO2max intervals" in found[0].words and "Threshold run" in found[0].words
@@ -582,6 +631,7 @@ def test_a_hard_ride_of_one_plan_the_day_before_a_key_run_of_another_is_tired_le
     # Free to place them, the planner keeps the hard ride off the day before the key run.
     req = _req([RIDE, KEY_RUN], {})
     schedule = solve(settings, req)
+    assert schedule.optimal
     assert not _tired(settings, req, schedule)
     days = {p.session.id: p.day for p in schedule.placements}
     assert abs(days[RIDE.id] - days[KEY_RUN.id]) > 1
@@ -594,6 +644,7 @@ def test_a_hard_ride_of_one_plan_earlier_the_same_day_as_a_key_long_run_of_anoth
     kept = {RIDE.id: _pin(5, "Morning", "6:00"), long_run.id: _pin(5, "Evening", "17:00")}
     req = _req([RIDE, long_run], kept)
     schedule = solve(settings, req)
+    assert schedule.optimal
     found = _tired(settings, req, schedule)
     assert [t.cost for t in found] == [settings.penalties.tired_legs]
     assert "earlier on Saturday" in found[0].words
@@ -612,10 +663,12 @@ def test_hard_days_and_long_sessions_count_every_plan():
     # One open day: it holds one hard session and one long one, and the primary plan's are the ones that stay.
     req = ScheduleRequest(week_start=WEEK, sessions=[RIDE, KEY_RUN], windows=one_day, fixed=[], changeover=0)
     schedule = solve(settings, req)
+    assert schedule.optimal
     assert [p.session.id for p in schedule.placements] == [KEY_RUN.id]
     assert [s.id for s in schedule.dropped] == [RIDE.id]
     req = ScheduleRequest(week_start=WEEK, sessions=[long_ride, long_run], windows=one_day, fixed=[], changeover=0)
     schedule = solve(settings, req)
+    assert schedule.optimal
     assert [p.session.id for p in schedule.placements] == [long_run.id]
     assert [s.id for s in schedule.dropped] == [long_ride.id]
     assert_plan_rules(settings, schedule, {"b"})

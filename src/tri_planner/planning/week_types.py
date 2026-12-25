@@ -454,7 +454,7 @@ class Schedule:
     # (`planner.Raced`), JSON-ready; None for a week without any.
     raced: dict | None = None
     # The same for each secondary plan of a week solved over several, by plan id (`several_plans`); its session ids
-    # are the plan's own, without the plan's id.
+    # are the plan's own, without the plan's id. Stored only when there is any (`store._schedule_to_json`).
     plans_raced: dict[str, dict] = field(default_factory=dict)
     # The request and the options this week was solved from (`solve`), for explaining it without making the options
     # again (`planner_details.Explainer.for_schedule`). Never stored.

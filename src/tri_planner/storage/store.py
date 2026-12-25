@@ -1326,6 +1326,10 @@ def _dt(value: str | None) -> datetime | None:
 def _schedule_to_json(schedule: Schedule) -> str:
     data = asdict(replace(schedule, details=None, solved=None))
     data.pop("details", None)  # saved on its own (`Store.planner_details`)
+    if not data["plans_raced"]:
+        # Only a week of several plans has it: a week of one plan is stored exactly as before there were several, so
+        # a draft's basis (`draft.basis`, a hash of this text) is the same before and after an upgrade.
+        del data["plans_raced"]
     data["week_start"] = schedule.week_start.isoformat()
     return json.dumps(data, default=_json_default)
 
@@ -1361,6 +1365,7 @@ def _schedule_from_json(text: str) -> Schedule:
         drop_reasons=d.get("drop_reasons") or {},
         decisions=d.get("decisions") or [],
         raced=d.get("raced"),
+        plans_raced=d.get("plans_raced") or {},
     )
 
 
