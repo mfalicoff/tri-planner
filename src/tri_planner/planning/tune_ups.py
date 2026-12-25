@@ -208,9 +208,10 @@ def week_notes(settings: Settings, monday: date, first_open: int = 0) -> list[st
     return out
 
 
-def taper_start(weeks: list[Week]) -> date:
-    """The first day of the main race's taper, race week when it has no other."""
-    return next(w.start for w in weeks if w.phase is Phase.TAPER or w.race_week)
+def taper_start(weeks: list[Week]) -> date | None:
+    """The first day of the main race's taper, race week when it has no other; None for a plan with neither (a
+    running plan without a race or a time to run)."""
+    return next((w.start for w in weeks if w.phase is Phase.TAPER or w.race_week), None)
 
 
 def warnings(settings: Settings, race: TuneUpRace, weeks: list[Week]) -> list[str]:
@@ -219,7 +220,7 @@ def warnings(settings: Settings, race: TuneUpRace, weeks: list[Week]) -> list[st
     out = []
     before, after = around(settings, race)
     taper = taper_start(weeks)
-    if race.day + timedelta(days=after) >= taper:
+    if taper is not None and race.day + timedelta(days=after) >= taper:
         needs = f"a race this long needs about {after} easier days after it"
         last = _date(taper - timedelta(days=after + 1))
         where = "It's in" if race.day >= taper else "Too close to"

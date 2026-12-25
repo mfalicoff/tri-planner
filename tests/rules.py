@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from tri_planner.core import breaks
 from tri_planner.core.settings import DAY_NAMES, Facility, Settings, TimeRange, Window
-from tri_planner.planning import tune_ups
+from tri_planner.planning import running, tune_ups
 from tri_planner.planning.daylight import dark
 from tri_planner.planning.options import (
     COMMUTE_OVER,
@@ -18,10 +18,10 @@ from tri_planner.planning.options import (
     run_in_dark,
     trimmable,
 )
-from tri_planner.planning.plan import BLOCK_WEEKS
+from tri_planner.planning.plan import BLOCK_WEEKS, sessions_for
 from tri_planner.planning.planner import WeekEdits, week_settings
 from tri_planner.planning.races import BODY_WEIGHT, race_type, shortest
-from tri_planner.planning.sessions import PLAN_SEP, Intensity, Phase, Sport, Week, monday_of
+from tri_planner.planning.sessions import PLAN_SEP, Intensity, Phase, Session, Sport, Week, monday_of
 from tri_planner.planning.venues import (
     at_home,
     brick_run_outdoors,
@@ -91,6 +91,96 @@ def assert_phase_rules(settings: Settings, weeks: list[Week]) -> None:
     assert weeks[0].days >= 5 or not weeks[0].test, "three tests in a first week of a few days"
 
 
+def assert_running_plan_rules(settings: Settings, weeks: list[Week]) -> None:
+    """A running plan's weeks and the runs they hold (`running.season`, `running.sessions`;
+    docs/training-science.md, "Running plans" and "Training curve"), whatever its training curve. Every figure is
+    of the runs the runner is handed, not of the week's hours alone:
+
+    - **A week is its runs.** The minutes of a week's runs are the week's hours, and no run is shorter than
+      `running.SHORTEST_RUN`.
+    - **The ramp.** The runs of a loading week come to at most `running.RAMP_MOST` more than those of the loading
+      week before. No run is more than that longer than the longest run of the four weeks before it (a run test and
+      the plan's own goal run aside; the shortest run there is stands for a shorter one).
+    - **The long run.** A week marks one long run at most, the one the season sized (`Week.longest_run`), and no
+      run of the week is longer than it.
+    - **The taper.** A taper week and race week hold less than the last loading week (a time trial aside), and
+      race week no more than the week before it.
+    - **Lighter weeks.** Never rarer than every `running.LIGHTER_RAREST`-th week of Base and Build; the run-walk
+      plans (start running, return to running), whose steps are a few minutes, have none.
+    - **Hard and easy.** At most two hard runs a week, one with three runs a week or fewer, a test aside; none in a
+      lighter week; and the hard sessions, warm-ups included, are at most `running.HARD_SESSIONS_MOST` of the
+      week's running.
+    - **Run tests** are `running.TEST_EVERY` weeks apart at least.
+    - **The last day.** In the last week of a plan without a race, every session ends with the plan
+      (`Session.until`).
+
+    A week with days off ill or injured or a B race on the way counts as it would be without them (`Week.sized`,
+    as `plan.sessions_for` builds it); a first week of fewer than seven days isn't a step of the ramp; finished
+    weeks stand as they were; and days off may move a run test (`plan._tests_after_breaks`), so a plan with days off
+    holds its hours at most and its tests where they went."""
+    template = running.template_of(settings)
+    asked = running.runs_a_week(settings.run_plan)
+    finished = {f.start for f in settings.finished_weeks}
+    days_off = bool(settings.breaks)
+    made = {w.index: [s for s in sessions_for(settings, w) if s.sport is Sport.RUN] for w in weeks}
+    hours = {w.index: round((w.sized or w.hours) * 60) for w in weeks}
+    # A finished week stands for its hours, whatever runs it would hold now.
+    minutes = {w.index: hours[w.index] if w.start in finished else sum(s.minutes for s in made[w.index]) for w in weeks}
+
+    def goal_run(s: Session) -> bool:
+        return s.test or s.name == running.FIRST_RUN
+
+    load = None  # the last loading week's minutes
+    before: Week | None = None
+    in_a_row = 0
+    tested = None
+    for w in weeks:
+        runs, total, number = made[w.index], minutes[w.index], f"week {w.number}"
+        whole = w.days == 7 and running.last_weekday(settings, w) is None
+        if w.start not in finished:
+            assert total <= hours[w.index] + 1, f"{number} holds {total} min of running, its hours {hours[w.index]}"
+            assert days_off or total >= hours[w.index] - 1, f"{number} holds {total} min, its hours {hours[w.index]}"
+            assert all(s.minutes >= running.SHORTEST_RUN for s in runs), f"{number} has a run of a few minutes"
+        long = [s for s in runs if s.long]
+        assert len(long) <= 1, f"{number} has {len(long)} long runs"
+        if long:
+            assert long[0].minutes == w.longest_run or w.start in finished, f"{number}'s long run isn't the season's"
+            longer = [s.name for s in runs if s.minutes > long[0].minutes]
+            assert not longer, f"{number}: {longer} longer than the long run"
+        recent = [x for x in weeks[max(w.index - 4, 0) : w.index] if x.start not in finished]
+        if recent and before is not None and before.days == 7 and w.start not in finished and not w.race_week:
+            longest = max([s.minutes for x in recent for s in made[x.index]] + [running.SHORTEST])
+            for s in runs:
+                jump = f"{number}'s {s.name} is {s.minutes} min, the longest run before it {longest}"
+                assert goal_run(s) or s.minutes <= longest * (1 + running.RAMP_MOST) + 1, jump
+        loading = not (w.recovery or w.phase is Phase.TAPER or w.race_week)
+        if loading and whole:
+            if load is not None and w.start not in finished:
+                assert total <= load * (1 + running.RAMP_MOST) + 1, f"{number} runs {total} min after {load}"
+            load = total
+        elif not loading and load is not None and w.start not in finished and not w.recovery:
+            rest = sum(s.minutes for s in runs if not goal_run(s))
+            assert rest <= load, f"{number} (taper) runs {rest} min, the last loading week {load}"
+            if w.race_week and before is not None and before.start not in finished:
+                assert total <= minutes[before.index], f"race week runs {total} min, the week before it less"
+        if template not in (running.START, running.RETURN):
+            in_a_row = in_a_row + 1 if w.phase in (Phase.BASE, Phase.BUILD) and not w.recovery else 0
+            assert in_a_row < running.LIGHTER_RAREST, f"no lighter week in the {in_a_row} weeks to {number}"
+        hard = [s for s in runs if s.hard and not s.test]
+        assert len(hard) <= (1 if asked <= 3 else 2), f"{number} has {len(hard)} hard runs"
+        assert not (w.recovery and hard), f"{number} is a lighter week with a hard run"
+        sessions = sum(s.minutes for s in runs if s.key and not s.long and not s.test)
+        if not w.race_week and w.start not in finished:
+            share = f"{number}: {sessions} min of hard sessions in {total} min of running"
+            assert sessions <= total * running.HARD_SESSIONS_MOST + 1, share
+        if w.test and not days_off:
+            assert tested is None or w.index - tested >= running.TEST_EVERY, f"{number} tests again after {tested}"
+            tested = w.index
+        if (until := running.last_weekday(settings, w)) is not None:
+            assert all(s.until == until for s in sessions_for(settings, w)), f"{number} goes on after the plan"
+        before = w
+
+
 def assert_season_start(week: Week, schedule: Schedule) -> None:
     """Nothing goes before the plan's start date: a first week that starts after its Monday leaves those days
     empty."""
@@ -123,6 +213,8 @@ def assert_hard_rules(
     for p in schedule.placements:
         if p.session.id in locked:
             continue
+        # A plan without a race ends on its last day: nothing of it goes after (`week_rules.plan_over`).
+        assert p.session.until is None or p.day <= p.session.until, f"{p.session.name} is after its plan's last day"
         name = f"{p.session.name} on day {p.day}"
         if away and p.day in away:
             assert not p.legs, f"{name} is on the commute on a day away"

@@ -4,7 +4,9 @@ Among them: the training windows (`Routine`), the commute (`Commute`), facility 
 (`parse_hours`), the home training hours (`home_on`), the travel from home to each place and the places in one
 building (`travel_to`, `building`), running limited after an injury (`RunLimit`), easy runs outdoors after dark
 (`easy_runs_after_dark`), the outdoor riding months by hemisphere (`outdoor_months_for`) and body weight in pounds
-with miles (`weight_shown`). Settings saved with three fixed slots a day are read into training windows.
+with miles (`weight_shown`). Settings saved with three fixed slots a day are read into training windows. A plan that
+isn't a triathlon has its own inputs here too: a running plan's (`RunPlan`, with `GoalType`), and how fast a plan
+builds (`TrainingCurve`).
 """
 
 from __future__ import annotations
@@ -792,7 +794,7 @@ ASK_RULES: dict[str, tuple[str, ...]] = {
     "hard_back_to_back": ("hard_back_to_back",),
     "hard_activity": ("key_after_game", "hard_on_activity_day"),
     "hard_with_long": ("hard_with_long",),
-    "long_on_weekday": ("long_on_weekday",),
+    "long_on_weekday": ("long_on_weekday", "long_off_day"),
     "test": ("test_not_fresh", "test_day_full"),
     "tired_legs": ("tired_legs",),
     "dark": ("fast_run_after_dark", "outdoors_after_dark"),
@@ -1171,6 +1173,64 @@ class PostRace(BaseModel):
     weeks: int = Field(default=1, ge=0, le=2)
 
 
+class GoalType(StrEnum):
+    """What a plan from a catalogue is for (`catalogue.Template.goals`)."""
+
+    EVENT = "event"  # a race on a date
+    PERFORMANCE = "performance"  # a time, or a threshold, by a date
+    HABIT = "habit"  # the training itself, to an end date or open-ended
+
+
+class TrainingCurve(StrEnum):
+    """How fast a plan builds (docs/training-science.md, "Training curve"): the athlete's choice for each plan. What
+    each changes for a plan type is with that type (`catalogue.Curve`, `running.CURVES`)."""
+
+    GENTLE = "gentle"
+    STANDARD = "standard"
+    FAST = "fast"
+
+
+class RecentRace(BaseModel):
+    """A recent race or time trial: its distance and finish time. A running plan reads its paces from it when no
+    threshold pace is set (`running.threshold_from`)."""
+
+    distance_km: float = Field(gt=0, le=100)
+    seconds: int = Field(ge=60, le=24 * 3600)
+
+
+class RunPlan(BaseModel):
+    """A running plan's template and what it asks the runner (docs/training-science.md, "Running plans";
+    `running.py`). Its dates are the settings': `Settings.plan_start`, and `Settings.race_date` for its last day, the
+    race's day when it ends with one (`running.settings_for` puts them together)."""
+
+    # One of `RUN_TEMPLATES`.
+    template: str
+    # What it is for, or None: the template's first goal type. An event ends with a race on `Settings.race_date`; a
+    # performance or a habit ends that day without one.
+    goal: GoalType | None = None
+    # Runs a week, or None: the template's usual (`catalogue.Template.days`).
+    days: int | None = Field(default=None, ge=2, le=7)
+    # The day the long run goes on (0 Monday to 6 Sunday), or None: a weekend day.
+    long_run_day: int | None = Field(default=None, ge=0, le=6)
+    # The race or time trial distance of a first 5 km or 10 km, or a personal best.
+    distance_km: float | None = Field(default=None, gt=0, le=100)
+    # Marathon: the biggest week's distance. Base building: the weekly distance to reach.
+    weekly_km: float | None = Field(default=None, gt=0, le=250)
+    # Start running: how many minutes the runner can run without stopping now (0: none yet).
+    run_minutes: int | None = Field(default=None, ge=0, le=60)
+    # Return to running: weeks without running.
+    weeks_off: int | None = Field(default=None, ge=0, le=104)
+    # A recent race or time trial.
+    recent_race: RecentRace | None = None
+
+    @field_validator("template")
+    @classmethod
+    def _known_template(cls, value: str) -> str:
+        if value not in RUN_TEMPLATES:
+            raise ValueError("Unknown running plan.")
+        return value
+
+
 class StartingVolume(BaseModel):
     """The athlete's recent training when the plan was made or its dates last changed: average weekly swim, bike and
     run hours over the last weeks of synced activities, plus other cardio at a reduced weight (`service.recent_volume`).
@@ -1223,6 +1283,17 @@ class RacePriority(StrEnum):
 # `CUSTOM` with its own distances.
 RACE_TYPES = ("sprint", "olympic", "70.3", "ironman")
 CUSTOM = "custom"
+# The running plans a plan can be instead (`RunPlan.template`): the keys of `running.TEMPLATES`, which has what the
+# plan reads for each. A running plan's `Settings.race_type` is its template.
+RUN_TEMPLATES = (
+    "start-running",
+    "5k-10k",
+    "personal-best",
+    "half-marathon",
+    "marathon",
+    "base-building",
+    "return-to-running",
+)
 # What a race on the way can be: a `races.REGISTRY` triathlon, one sport, or any mix of the three.
 TUNE_UP_TYPES = {
     "sprint": "Sprint triathlon",
@@ -1265,9 +1336,15 @@ class TuneUpRace(BaseModel):
 
 class Settings(BaseModel):
     race_name: str = "Half Ironman"
+    # Race day. A running plan without a race (`RunPlan.goal`) ends on this day.
     race_date: date = date(2027, 6, 20)
-    # A key of `races.REGISTRY`, or "custom" with `custom_legs_km` (sport value to km).
+    # A key of `races.REGISTRY`, or "custom" with `custom_legs_km` (sport value to km); a running plan's template.
     race_type: str = "70.3"
+    # A running plan's template and inputs, or None for a triathlon (`RunPlan`).
+    run_plan: RunPlan | None = None
+    # How fast the plan builds. Running plans read it (`running.CURVES`); the triathlon builds at Standard whatever
+    # it says, until it adopts the curve.
+    training_curve: TrainingCurve = TrainingCurve.STANDARD
     custom_legs_km: dict[str, float] = Field(default_factory=lambda: {"swim": 1.9, "bike": 90.0, "run": 21.1})
     # Other races on the way to it, by date (`tune_ups.py`).
     tune_ups: list[TuneUpRace] = Field(default_factory=list)
@@ -1589,9 +1666,18 @@ class Settings(BaseModel):
     @field_validator("race_type")
     @classmethod
     def _known_race_type(cls, value: str) -> str:
-        if value != CUSTOM and value not in RACE_TYPES:
+        if value != CUSTOM and value not in RACE_TYPES and value not in RUN_TEMPLATES:
             raise ValueError(f"Unknown race distance: {value}")
         return value
+
+    @model_validator(mode="after")
+    def _running_plan(self) -> Settings:
+        """A running template is the race type of a running plan, and a running plan's race type is its template."""
+        if self.run_plan is None and self.race_type in RUN_TEMPLATES:
+            raise ValueError(f"Unknown race distance: {self.race_type}")
+        if self.run_plan is not None and self.race_type != self.run_plan.template:
+            raise ValueError("A running plan's race type is its template.")
+        return self
 
     @field_validator("custom_legs_km")
     @classmethod

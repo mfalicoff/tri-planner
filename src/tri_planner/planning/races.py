@@ -4,10 +4,12 @@ A race type says which sports a race has, how its time splits into legs, how a b
 athlete's week splits between its sports (weaker sports get more), how long its phases
 and taper are, the caps on its long sessions, and which sessions each phase holds (its session
 library). `plan.season` and `plan.sessions_for` read everything race-specific from here, so a
-new kind of race (a running race, say) is a new `RaceType`, not a change to the plan.
+new kind of race is a new `RaceType`, not a change to the plan.
 
-Only the triathlon distances are defined now: Sprint, Olympic, 70.3, Ironman, and Custom, whose
-caps, taper and hours are interpolated from its leg distances between the standard ones.
+The triathlon distances are defined here: Sprint, Olympic, 70.3, Ironman, and Custom, whose
+caps, taper and hours are interpolated from its leg distances between the standard ones. A running plan
+(`Settings.run_plan`) is a race type with one run leg, built from its template in `running.py` (`running_type`);
+whether a plan ends with a race at all is `has_race`.
 
 A race type also has the minimum long run and the shortest useful length of each session. One too short is folded into
 the rest of its sport (`fit_sport`), its minutes easy in a key session (`Session.work`), and a test or recovery week
@@ -31,9 +33,20 @@ from enum import StrEnum
 
 from ..core import breaks
 from ..core.settings import CUSTOM, RunLimit, Settings
-from . import course
+from . import course, running
 from .course import bike_watts, flat_speed_mps
-from .sessions import Intensity, Phase, Session, Sport, Week, _Builder
+from .sessions import (
+    RUN_TEST,
+    RUN_WALK_PREFIX,
+    SHORTEST_EASY,
+    TEST_MINUTES,
+    Intensity,
+    Phase,
+    Session,
+    Sport,
+    Week,
+    _Builder,
+)
 
 # Reference paces for a race's typical duration, used to split a goal time into legs.
 # Minutes per km: swim 2:00 /100 m, bike 31 km/h, run 5:15 /km; a 70.3 comes to 5:30.
@@ -471,10 +484,10 @@ def race_week_sessions(race: RaceType, swim: float, bike: float, run: float, tot
 # The shortest length each kind of session is worth doing (docs/training-science.md, "Shortest sessions"). A pool
 # session under half an hour is mostly getting there, warming up and cooling down; a key run or ride needs room for
 # a warm-up, about 20 minutes of work and a cool-down; an easy run or ride under these is hardly worth changing for.
-# Long sessions and tests keep their own lengths (`Caps.min_long_run`, `TEST_MINUTES`).
+# Long sessions and tests keep their own lengths (`Caps.min_long_run`, `TEST_MINUTES`). The shortest easy run and ride
+# are `sessions.SHORTEST_EASY`.
 SHORTEST_SWIM = 30
 SHORTEST_KEY = {Sport.RUN: 40, Sport.BIKE: 45}
-SHORTEST_EASY = {Sport.RUN: 20, Sport.BIKE: 30}
 _SPORT_WORDS = {Sport.SWIM: "swimming", Sport.BIKE: "cycling", Sport.RUN: "running"}
 _SPORT_NOUNS = {Sport.SWIM: "swims", Sport.BIKE: "rides", Sport.RUN: "runs"}
 
@@ -700,11 +713,9 @@ def _sports(s: Session) -> set[Sport]:
 # and at least long enough for a warm-up, the test and a cool-down.
 SWIM_TEST = "Swim test: 400 m and 200 m time trials (CSS)"
 BIKE_TEST = "Bike test: 20-minute time trial (FTP)"
-RUN_TEST = "Run test: 30-minute time trial (threshold pace)"
 # In a yard pool the time trials are 400 and 200 yards (`pool.Pool.test_distances`).
 SWIM_TEST_YARDS = "Swim test: 400 yd and 200 yd time trials (CSS)"
 TESTS = {Sport.SWIM: SWIM_TEST, Sport.BIKE: BIKE_TEST, Sport.RUN: RUN_TEST}
-TEST_MINUTES = {Sport.SWIM: 45, Sport.BIKE: 60, Sport.RUN: 50}
 _TEST = {"intensity": Intensity.HARD, "key": True, "priority": 60, "test": True}
 
 
@@ -913,8 +924,40 @@ def custom_triathlon(swim: float, bike: float, run: float) -> RaceType:
 REGISTRY: dict[str, RaceType] = {r.key: r for r in TRIATHLONS}
 
 
+def _running_library(race: RaceType, settings: Settings, week: Week) -> list[Session]:
+    return running.sessions(settings, week)
+
+
+def running_type(settings: Settings) -> RaceType:
+    """A running plan as a race type with one run leg (`running.py`): its template's name and taper, the long run's
+    floor and cap for its distance, race effort by the distance, and the week's runs as its library."""
+    template = running.template_of(settings)
+    km = running.distance(template, settings.run_plan)
+    floor, cap = running.long_run_range(km)
+    return RaceType(
+        key=template.key,
+        label=template.label,
+        legs=(Leg("Run", Sport.RUN, km),),
+        hours=(0.0, 0.0),
+        library=_running_library,
+        caps=Caps(long_run=cap, min_long_run=floor, brick_run=0),
+        taper_weeks=template.taper,
+        summary=template.summary,
+        effort=RaceEffort(run_threshold=round(running.effort_share(km or running.FIVE_K), 3)),
+    )
+
+
+def has_race(settings: Settings) -> bool:
+    """Whether the plan ends with a race on `Settings.race_date`: every triathlon, and a running plan that is for an
+    event. A running plan for a time or a habit only ends that day."""
+    return settings.run_plan is None or running.has_race(settings)
+
+
 def race_type(settings: Settings) -> RaceType:
-    """The race type the settings describe."""
+    """The race type the settings describe: a running plan's (`running_type`), a custom triathlon or one of
+    `REGISTRY`."""
+    if settings.run_plan is not None:
+        return running_type(settings)
     if settings.race_type == CUSTOM:
         legs = settings.custom_legs_km
         return custom_triathlon(legs.get("swim", 1.9), legs.get("bike", 90.0), legs.get("run", 21.1))
@@ -1321,8 +1364,7 @@ def body_weight(s: Session, **changes) -> Session:
 
 
 # Running limited after an injury (`Settings.run_limit`): every run is easy run-walk, named with its ratio so the
-# workout (`workouts.run_walk`) and the watch know it.
-RUN_WALK_PREFIX = "Run-walk: "
+# workout (`workouts.run_walk`) and the watch know it (`sessions.RUN_WALK_PREFIX`).
 
 
 def run_walk_name(limit: RunLimit) -> str:

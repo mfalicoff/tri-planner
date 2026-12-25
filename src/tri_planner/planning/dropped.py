@@ -15,7 +15,7 @@ from ..core.wording import format_clock
 from .options import SHORT_FACTOR, _grid_starts
 from .sessions import Session
 from .venues import closed, session_ranges, trip_minutes
-from .week_rules import _and, across_days, break_refusal, day_conflict, race_closes
+from .week_rules import _and, across_days, break_refusal, day_conflict, plan_over, race_closes
 from .week_types import (
     FixedEvent,
     FixedKind,
@@ -153,6 +153,8 @@ def _day_reason(
     name = DAY_FULL[day]
     if closes := race_closes(req.fixed, day):
         return closes
+    if over := plan_over(s, day):
+        return over
     if reason := break_refusal(req.off, req.gentle, s, day, req.light):
         return reason.split(": ", 1)[-1]
     others = [p for p in schedule.placements if p.session.id != s.id]

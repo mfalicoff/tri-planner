@@ -5,7 +5,8 @@ Prep, Base, Build, Peak and Taper, three loading weeks then a recovery week, and
 80% of the time at easy intensity.
 
 Everything that depends on the race (its sports, phase and taper lengths, caps on long
-sessions, and the sessions each phase holds) comes from its race type in `races.py`.
+sessions, and the sessions each phase holds) comes from its race type in `races.py`. A running plan
+(`Settings.run_plan`) has its own weeks, from `running.py`; `season` is where they come in.
 
 **Weekly hours.** A late start ramps up from the athlete's recent training, measured by `service.recent_volume` with
 other cardio at a weight, or from their own figure in Settings. Running ramps from their own measured running, more
@@ -31,7 +32,7 @@ from datetime import date, timedelta
 
 from ..core import breaks
 from ..core.settings import BreakKind, FinishedWeek, Settings, StrengthSplit, TrainingBreak
-from . import tune_ups
+from . import running, tune_ups
 from .races import RaceEffort, RaceType, race_pace_effort, race_type
 from .sessions import LEG_PARTS, STRENGTH_PREFIX, Phase, Session, Sport, Week, monday_of
 
@@ -161,8 +162,11 @@ def season(settings: Settings) -> list[Week]:
     """Weeks from the plan start to race week, with phase, hours and recovery flags.
 
     Weeks in `settings.finished_weeks` keep their phase, hours and recovery flag; the weeks after
-    the last of them are planned from there to race day.
+    the last of them are planned from there to race day. A running plan's weeks are its own (`running.season`), with
+    what every plan shares added here (`_catalogue_weeks`).
     """
+    if settings.run_plan is not None:
+        return _catalogue_weeks(settings, running.season(settings))
     total = check_length(settings)
     first = monday_of(settings.plan_start)
     race_monday = monday_of(settings.race_date)
@@ -374,6 +378,31 @@ def season(settings: Settings) -> list[Week]:
     tests = _tests_after_breaks(settings, weeks, tested_weeks(weeks))
     weeks = [replace(w, test=True) if w.index in tests else w for w in weeks]
     return _taper_caps(settings, race, weeks)
+
+
+def _catalogue_weeks(settings: Settings, weeks: list[Week]) -> list[Week]:
+    """A catalogue plan's weeks (`running.season`) with what a triathlon season's weeks have too: the lighter days
+    around a B race on the way (`Week.lighter`, with the race in the week's hours), and no test on days off ill or
+    injured (`_tests_after_breaks`)."""
+    out = []
+    load = None  # the last loading week's hours
+    for w in weeks:
+        if not w.recovery and not w.paused and w.phase is not Phase.TAPER:
+            load = w.hours
+        if not w.race_week and (light := tune_ups.light_days(settings, w.start)):
+            # As in a triathlon season: only this week's own hours, and a recovery week gives up only what goes
+            # under the loading week's lighter days.
+            sized = w.hours if w.sized is None else w.sized
+            loading = load if w.recovery and load and not w.paused else w.hours
+            training = min(w.hours, tune_ups.lighter_hours(loading, light, w.first_day))
+            raced = tune_ups.raced_minutes(settings, w.start) / 60
+            w = replace(w, sized=sized, lighter=training / sized, hours=round(training + raced, 2))
+        out.append(w)
+    # Only days off from the plan's own sports move its tests.
+    sports = {s.value for s in race_type(settings).sports}
+    own = settings.model_copy(update={"breaks": [b for b in settings.breaks if sports & set(b.sports)]})
+    tests = _tests_after_breaks(own, out, {w.index for w in out if w.test})
+    return [replace(w, test=w.index in tests) for w in out]
 
 
 def _tests_after_breaks(settings: Settings, weeks: list[Week], tests: set[int]) -> set[int]:
@@ -685,6 +714,7 @@ def sessions_for(settings: Settings, week: Week) -> list[Session]:
     sessions = race.library(race, settings, week)
     if week.race_week:
         return sessions
+    until = running.last_weekday(settings, week) if settings.run_plan is not None else None
     minutes = strength_minutes(settings, week)
     note = strength_note(settings, week)
     count = strength_count(settings, week)
@@ -705,6 +735,7 @@ def sessions_for(settings: Settings, week: Week) -> list[Session]:
                 legs=part in LEG_PARTS,
                 priority=35,
                 trade_off=note if i == 0 else "",
+                until=until,
             )
         )
     return sessions

@@ -421,7 +421,7 @@ class Shared:
 
     def raced(self) -> dict[str, dict]:
         return {
-            plan_id: own.raced.model_dump(mode="json")
+            plan_id: own.raced.stored()
             for plan_id, own in self._edits.items()
             if own is not None and own.raced is not None
         }

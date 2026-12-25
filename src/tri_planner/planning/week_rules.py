@@ -20,8 +20,9 @@ costs of the model, and `draft.py` asks them while a session is dragged. A reaso
   never on the long-session day or after red readiness (`recover_days`), and nothing is added to a red readiness day
   (`red_days`). Runs have a rest day between them while running is limited (`runs_apart`).
 - **Days off and the race**: no sport that is off, and only easy sessions on the return's easy days
-  (`break_refusal`); no training on race day or after it that week (`race_closes`); an activity that is hard the day
-  before the race is named, with how to skip it this week (`race_eve_events`).
+  (`break_refusal`); no training on race day or after it that week (`race_closes`), and nothing of a plan without a
+  race after its last day (`plan_over`, `Session.until`); an activity that is hard the day before the race is named,
+  with how to skip it this week (`race_eve_events`).
 
 Pure.
 """
@@ -33,6 +34,7 @@ from datetime import timedelta
 
 from ..core.settings import COUNTS_AS, DAY_FULL, RacePriority, Settings
 from . import tune_ups
+from .races import has_race
 from .sessions import Session, Sport
 from .week_types import DayBefore, FixedEvent, FixedKind, Placement, Schedule, _uses, minute_of
 
@@ -59,6 +61,14 @@ def race_closes(fixed: list[FixedEvent], day: int) -> str | None:
     if race is None or day < race:
         return None
     return "race day" if day == race else "after the race"
+
+
+def plan_over(s: Session, day: int) -> str | None:
+    """Why a session can't go on a day after its plan's last day (`Session.until`): a plan without a race ends on
+    that day, and nothing of it goes after. None when it can."""
+    if s.until is None or day <= s.until:
+        return None
+    return f"the plan ends on {DAY_FULL[s.until]}"
 
 
 def hard_effort(session: Session) -> bool:
@@ -319,7 +329,9 @@ def race_eve_events(settings: Settings, schedule: Schedule) -> list[FixedEvent]:
     """Other activities the day before the race, or a B race on the way to it, that are hard or tire the legs
     (MAZ-433): the week says so and offers to skip them, so the race starts on fresh legs (docs/training-science.md,
     "Taper")."""
-    races = [settings.race_date, *(r.day for r in tune_ups.planned(settings) if r.priority is RacePriority.B)]
+    races = [r.day for r in tune_ups.planned(settings) if r.priority is RacePriority.B]
+    if has_race(settings):  # a running plan for a time or a habit ends without one
+        races.append(settings.race_date)
     eves = {(day - timedelta(days=1) - schedule.week_start).days for day in races}
     return [
         f

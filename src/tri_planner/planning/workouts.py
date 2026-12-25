@@ -640,6 +640,125 @@ def race_pace_run(minutes: int) -> Workout:
     return _steady(Sport.RUN, minutes, RACE, "at race pace")
 
 
+# The running plans' sessions (`running.py`, docs/training-science.md, "Running plans").
+
+# The longest continuous tempo block: past it a tempo run is a threshold session, not a comfortably hard one.
+TEMPO_MOST = 30
+
+
+def tempo_run(minutes: int) -> Workout:
+    """A continuous tempo block between a 15-minute warm-up and a cool-down of 10 minutes at least: comfortably hard,
+    a few words at a time, at most `TEMPO_MOST` minutes."""
+    warm, cool, _ = _shrink(minutes, 15, 10)
+    block = min(minutes - warm - cool, TEMPO_MOST)
+    cool = minutes - warm - block
+    return Workout(
+        (
+            *_warm_up(Sport.RUN, warm * 60),
+            Step(Part.MAIN, Sport.RUN, block * 60, TEMPO, "tempo", cue="Comfortably hard, a few words at a time"),
+            *_cool_down(Sport.RUN, cool * 60),
+        )
+    )
+
+
+def threshold_run(
+    minutes: int, rep: float = 6, rest: float = 1, work: int | None = None, count: int | None = None
+) -> Workout:
+    """Cruise intervals: repeats at threshold pace with a short jog between."""
+    return _intervals(
+        Sport.RUN, minutes, warm=15, rep=rep, rest=rest, target=THRESHOLD, label="threshold", cool_least=10, most=6,
+        work=work, count=count,
+    )  # fmt: skip
+
+
+def vo2max_run(
+    minutes: int, rep: float = 3, rest: float = 2, work: int | None = None, count: int | None = None
+) -> Workout:
+    """Repeats at about 3 to 5 km race effort with an equal-ish jog between."""
+    return _intervals(
+        Sport.RUN, minutes, warm=15, rep=rep, rest=rest, target=HARD, label="hard", cool_least=10, most=6,
+        note="Even repeats: the last as fast as the first.", work=work, count=count,
+    )  # fmt: skip
+
+
+def hill_repeats(
+    minutes: int, rep: float = 1.5, rest: float = 2, work: int | None = None, count: int | None = None
+) -> Workout:
+    """Hard efforts up a steady hill, jogging back down."""
+    return _intervals(
+        Sport.RUN, minutes, warm=15, rep=rep, rest=rest, target=HARD, label="uphill", cool_least=10, most=10,
+        note="Up a steady hill, tall and quick; jog back down. A treadmill at 5–6% does the same.", work=work,
+        count=count,
+    )  # fmt: skip
+
+
+def race_pace_repeats(
+    minutes: int, rep: float = 4, rest: float = 2, work: int | None = None, count: int | None = None
+) -> Workout:
+    """Repeats at the goal race's pace, with a jog between: the 5 km and 10 km plans' race-specific session."""
+    return _intervals(
+        Sport.RUN, minutes, warm=15, rep=rep, rest=rest, target=RACE, label="at race pace", cool_least=10, most=8,
+        work=work, count=count,
+    )  # fmt: skip
+
+
+def progression_run(minutes: int) -> Workout:
+    """Easy, then steady, then the last part at tempo: about half, a third and a sixth of the main part."""
+    warm = _clamp(minutes * 0.1, 5, 10)
+    cool = 5
+    main = minutes - warm - cool
+    last = max(5, main // 6)
+    middle = main // 3
+    first = main - middle - last
+    return Workout(
+        (
+            Step(Part.WARM_UP, Sport.RUN, warm * 60, EASY, "easy"),
+            Step(Part.MAIN, Sport.RUN, first * 60, EASY_2, "easy"),
+            Step(Part.MAIN, Sport.RUN, middle * 60, STEADY, "steady"),
+            Step(Part.MAIN, Sport.RUN, last * 60, TEMPO, "tempo", cue="Build to it, smooth"),
+            *_cool_down(Sport.RUN, cool * 60),
+        )
+    )
+
+
+# The share of a long run with a race-pace finish run at race pace, and its most minutes.
+RACE_FINISH_SHARE = 0.25
+RACE_FINISH_MOST = 45
+
+
+def long_run_race_finish(minutes: int) -> Workout:
+    """A long run whose last quarter (45 minutes at most) is at the goal race's pace, then a short cool-down."""
+    warm = _clamp(minutes * 0.1, 10, 15)
+    cool = 5
+    finish = min(int(minutes * RACE_FINISH_SHARE) // 5 * 5, RACE_FINISH_MOST)
+    steady = minutes - warm - cool - finish
+    return Workout(
+        (
+            Step(Part.WARM_UP, Sport.RUN, warm * 60, EASY, "easy"),
+            Step(Part.MAIN, Sport.RUN, steady * 60, STEADY, "steady"),
+            Step(Part.MAIN, Sport.RUN, finish * 60, RACE, "at race pace"),
+            *_cool_down(Sport.RUN, cool * 60),
+        )
+    )
+
+
+def time_trial(minutes: int, km: float) -> Workout:
+    """A time trial over the plan's distance: a warm-up with strides, the distance at an even best effort, a jog."""
+    warm, cool = 15, 10
+    if minutes < warm + cool + 10:
+        return _too_short_for_test(Sport.RUN, minutes)
+    return Workout(
+        (
+            Step(Part.WARM_UP, Sport.RUN, warm * 60, EASY_2, "easy, with 3 strides"),
+            Step(
+                Part.MAIN, Sport.RUN, (minutes - warm - cool) * 60, HARD, f"{km:g} km time trial",
+                note="Your best even effort over the distance. Your time sets your paces.",
+            ),
+            Step(Part.COOL_DOWN, Sport.RUN, cool * 60, EASY, "easy", cue=RELAXED_STRETCH),
+        )
+    )  # fmt: skip
+
+
 def run_test(minutes: int) -> Workout:
     test = 30
     if minutes < test + 10:
@@ -851,8 +970,8 @@ ENDURANCE_SWIMS = (
 )
 STRIDES = (lambda m: strides(m, "hill strides"), lambda m: strides(m, "progression"))
 
-# Session name → its structure. Names are the ones `races.py` gives sessions, and the easy versions the rules swap
-# in (`easier.EASY_NAMES`); tests check every name has an entry.
+# Session name → its structure. Names are the ones `races.py` and `running.py` give sessions, and the easy versions
+# the rules swap in (`easier.EASY_NAMES`); tests check every name has an entry.
 LIBRARY: dict[str, Entry] = {
     # Swim
     OPEN_WATER_SWIM: Entry(
@@ -915,6 +1034,40 @@ LIBRARY: dict[str, Entry] = {
     ),
     "Race-pace run": Entry(race_pace_run, hard=True, purpose="race pace"),
     "Run test: 30-minute time trial (threshold pace)": Entry(run_test, hard=True, purpose="sets your zones"),
+    # The running plans' sessions (`running.py`).
+    "Recovery run": Entry(_easy(Sport.RUN, LEGS_HEAVY), purpose="recovery"),
+    "Continuous 5 km run": Entry(
+        _easy(Sport.RUN, "All of it running, no walk breaks: slow down rather than stop."), purpose="your first 5 km"
+    ),
+    "Tempo run": Entry(tempo_run, hard=True, purpose="builds threshold"),
+    "Threshold intervals": Entry(
+        threshold_run,
+        hard=True,
+        purpose="builds threshold",
+        variants=(_same_work(threshold_run, 10, 2, more=False), _same_work(threshold_run, 4, 1, more=True)),
+    ),
+    "VO2max intervals": Entry(
+        vo2max_run,
+        hard=True,
+        purpose="builds speed and VO2max",
+        variants=(_same_work(vo2max_run, 5, 3, more=False), _same_work(vo2max_run, 2, 1.5, more=True)),
+    ),
+    "Hill repeats": Entry(
+        hill_repeats,
+        hard=True,
+        purpose="builds strength and speed",
+        variants=(_same_work(hill_repeats, 3, 3, more=False), _same_work(hill_repeats, 1, 1.5, more=True)),
+    ),
+    "Race-pace repeats": Entry(
+        race_pace_repeats,
+        hard=True,
+        purpose="race pace",
+        variants=(_same_work(race_pace_repeats, 8, 3, more=False), _same_work(race_pace_repeats, 2, 1, more=True)),
+    ),
+    "Progression run": Entry(progression_run, purpose="builds endurance and pace control"),
+    "Long run with race-pace finish": Entry(long_run_race_finish, purpose="race-specific endurance"),
+    "5 km time trial": Entry(lambda m: time_trial(m, 5), hard=True, purpose="sets your paces"),
+    "10 km time trial": Entry(lambda m: time_trial(m, 10), hard=True, purpose="sets your paces"),
     # Brick
     "Brick: long ride then run": Entry(brick, purpose="running off the bike"),
     "Race rehearsal brick": Entry(lambda m: brick(m, race=True), purpose="race rehearsal"),

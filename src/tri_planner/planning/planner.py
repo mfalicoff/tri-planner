@@ -68,6 +68,7 @@ from .races import (
     BODY_WEIGHT,
     TEST_MINUTES,
     body_weight,
+    has_race,
     home_versions,
     race_type,
     test_name,
@@ -82,6 +83,7 @@ from .sessions import (
     Session,
     Sport,
     Week,
+    without_no_day,
 )
 from .solver import solve
 from .trade_offs import explain
@@ -499,6 +501,11 @@ class Raced(BaseModel):
     sessions: list[Session] = Field(default_factory=list)
     # The planned session each activity over by then had taken the place of, by the activity's key (`_counted`).
     counted: dict[str, Session] = Field(default_factory=dict)
+
+    def stored(self) -> dict:
+        """As a solved week keeps it (`Schedule.raced`): a session without a day of its own has none there either
+        (`sessions.without_no_day`)."""
+        return without_no_day(self.model_dump(mode="json"))
 
 
 class Several(Protocol):
@@ -1335,7 +1342,9 @@ def _started(
 
 def _returning(settings: Settings, b: TrainingBreak, week: Week, sessions: list[Session]) -> list[Session]:
     off = set(b.sports)
-    days = [d for d in breaks.week_days(week.start)[week.first_day :] if d < settings.race_date]
+    # Race day holds the race alone; a plan that only ends that day (`races.has_race`) trains on it.
+    last = settings.race_date if has_race(settings) else settings.race_date + timedelta(days=1)
+    days = [d for d in breaks.week_days(week.start)[week.first_day :] if d < last]
     if not days:
         return sessions
     levels = [breaks.level(settings, b, d) for d in days]
@@ -1845,7 +1854,7 @@ def plan_week(
         off=off,
         gentle=gentle,
         light=light,
-        raced=raced.model_dump(mode="json") if raced is not None else None,
+        raced=raced.stored() if raced is not None else None,
         switches=strength_versions(settings, [s for s in sessions if s.id not in locked], edits),
         as_planned=set(edits.as_planned) if edits else set(),
         runs_apart=settings.run_limit is not None,
