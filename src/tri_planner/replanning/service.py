@@ -865,22 +865,29 @@ def roll_open_plans(store: Store, today: date, now: datetime | None = None) -> b
 
 def _planned_ahead_again(store: Store, plan: plans.Plan, old: Settings, today: date) -> Settings | None:
     """An open-ended plan's settings planned `OPEN_WEEKS` ahead again, its finished weeks kept: its weeks start over
-    `OPEN_KEPT_WEEKS` before this week, or up to `OPEN_JOIN_WEEKS` earlier, at the first start that leaves the
-    lighter weeks still to come where they were, so the join never puts one loading week more in a row. None when
-    the plan started too recently to start over."""
+    `OPEN_KEPT_WEEKS` before this week, or up to `OPEN_JOIN_WEEKS` earlier (or, for a plan too young for that, later),
+    at the first start that leaves this week and the lighter weeks still to come where they were, so the join puts
+    no more loading weeks in a row than the plan had. Where no start does, the one that moves the fewest of those
+    weeks. None when the plan started too recently to start over."""
     first, this = monday_of(plan.start), monday_of(today)
-    ahead = {w.start: w.recovery for w in season(old) if w.start > this}
-    found = None
-    for back in range(OPEN_KEPT_WEEKS, OPEN_KEPT_WEEKS + OPEN_JOIN_WEEKS + 1):
+    ahead = {w.start: w.recovery for w in season(old) if w.start >= this}
+    best = None
+    # `OPEN_JOIN_WEEKS` + 1 starts in a row give every place a lighter week can have in its four weeks.
+    backs = [*range(OPEN_KEPT_WEEKS, OPEN_KEPT_WEEKS + OPEN_JOIN_WEEKS + 1), *range(OPEN_KEPT_WEEKS - 1, 4, -1)]
+    for back in backs:
         start = this - timedelta(weeks=back)
         if start <= first:
-            break
+            if back == OPEN_KEPT_WEEKS:
+                return None
+            continue
         new = old.model_copy(update={"plan_start": start, "race_date": start + timedelta(weeks=OPEN_WEEKS, days=-1)})
         kept = keep_finished_weeks(old, new, today, store.schedules().keys())
-        found = found or kept
-        if all(w.recovery == ahead[w.start] for w in season(kept) if w.start in ahead):
+        moved = sum(w.recovery != ahead[w.start] for w in season(kept) if w.start in ahead)
+        if moved == 0:
             return kept
-    return found
+        if best is None or moved < best[0]:
+            best = (moved, kept)
+    return best[1] if best else None
 
 
 def _built_from(store: Store, monday: date) -> list[tuple] | None:
@@ -1145,22 +1152,23 @@ class NotApplied(Exception):
 def settings_refusal(store: Store, new: Settings) -> str | None:
     """Why the settings can't be saved as ``new``, or None: with several plans, they would leave a plan after the
     primary without room in the athlete's weekly hours (`plans.room_refusal`: the top of the hours range lowered,
-    the primary plan's dates or size changed). A save that changes nothing about that is never refused for it."""
+    the primary plan's dates or size changed). Where a plan already has no room, only a save that leaves it fewer
+    hours than it had is refused (`plans.room`): one that changes nothing about that, or gives it more, never is."""
     found = store.plans()
     mine = store.settings_plan(found)
     if len(plans.active(found)) < 2 or mine is None or not mine.active:
         return None
     changed = [plans.with_settings(p, new) if p.id == mine.id else p for p in found]
-    why = plans.room_refusal(changed, new)
-    return why if why != plans.room_refusal(found, store.settings()) else None
+    return plans.room_refusal(changed, new, was=plans.room(found, store.settings()))
 
 
 def fits(store: Store, changed: list[plans.Plan], athlete: Settings, what: str) -> bool:
     """Whether a change nobody asked for (``what``: a figure measured again after a sync, an open-ended plan planned
-    ahead again) leaves every plan room in the athlete's hours (`plans.room_refusal`). One that doesn't is left
-    out, and the log says why, in the words a refused change of the athlete's own gets."""
-    why = plans.room_refusal(changed, athlete)
-    if why is None or why == plans.room_refusal(store.plans(), store.settings()):
+    ahead again) leaves every plan room in the athlete's hours (`plans.room_refusal`), or, where one already has
+    none, at least the hours it had. One that doesn't is left out, and the log says why, in the words a refused
+    change of the athlete's own gets."""
+    why = plans.room_refusal(changed, athlete, was=plans.room(store.plans(), store.settings()))
+    if why is None:
         return True
     log.warning("%s is left as it was: %s", what, why)
     return False

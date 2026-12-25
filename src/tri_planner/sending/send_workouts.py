@@ -759,6 +759,7 @@ def session_card(
         updated = [s.updated_at for s in ok if s.updated_at]
         if p.legs:
             # A session on the commute is one workout per part.
+            # Only the parts' names are read here, never a target: the stored settings do for any plan's session.
             works = commute_workouts(store.settings(), p, day)
             names = " and ".join(f'"{w.name}"' for w in works)
             title = f"On your watch as {NUMBER_WORDS.get(len(works), len(works))} workouts"

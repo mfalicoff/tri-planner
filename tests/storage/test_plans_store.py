@@ -175,6 +175,14 @@ def test_an_ended_plan_never_changes_and_no_save_starts_a_plan(store):
         assert store.plans() == [ended], update
         assert plans.own_of(store.settings()) == ended.own, update
     assert store.settings().ftp_w == 250 and store.settings_plan() == ended
+    # Nor does storing the plans, whatever the settings row holds (written by an older release, say).
+    other = store.settings().model_copy(update={"race_name": "Written elsewhere"})
+    store.db.execute("update settings set json = ? where id = 1", (other.model_dump_json(exclude={"hours_left"}),))
+    store.db.commit()
+    store.save_plans(plans.rename(store.plans(), "plan-1", "A name"))
+    assert store.plans() == [ended.model_copy(update={"name": "A name"})]
+    store.save_plans([ended])
+    store.save_settings(plans.settings_of(ended, store.settings()))
     # Starting the next plan is its own step (`plan_changes.start_plan`): then the settings are the new plan's.
     after = store.settings().model_copy(update={"race_name": "Next race", "race_date": date(2028, 6, 18)})
     store.save_plans(plans.add(store.plans(), plans.from_settings("plan-2", after)))
@@ -255,3 +263,19 @@ def test_the_lines_between_plans_are_stored_with_the_week_only_when_there_are_an
     schedule.plan_notes = ["Invented Ride gave up endurance ride: the week couldn't hold every plan's sessions."]
     again = _schedule_from_json(_schedule_to_json(schedule))
     assert again.plan_notes == schedule.plan_notes
+
+
+def test_opening_a_store_whose_plan_and_settings_agree_writes_neither(tmp_path, monkeypatch):
+    path = tmp_path / "agree.db"
+    store = Store(path)
+    store.save_settings(half(Settings()))
+    before = _stored(path)
+    store.close()
+
+    def written(*args, **kwargs):
+        raise AssertionError("opening the store wrote the plans or the settings")
+
+    monkeypatch.setattr(Store, "_write_plans", written)
+    monkeypatch.setattr(Store, "_write_settings", written)
+    Store(path).close()
+    assert _stored(path) == before

@@ -583,3 +583,92 @@ def test_the_next_id_is_past_every_id_used_whatever_plans_are_left():
     found = [plan("plan-1", PlanKind.RUNNING), plan("plan-3", PlanKind.RUNNING)]
     assert plans.next_id(found) == "plan-4" and plans.next_id(found[:1]) == "plan-2" and plans.next_id([]) == "plan-1"
     assert plans.next_id([*found, plan("plan-x", PlanKind.RUNNING)]) == "plan-4"
+
+
+def small_pair() -> tuple[Settings, list[Plan]]:
+    """A 5K plan first and a range-sized plan beside it, in hours that leave the second between 2 and 3 a week."""
+    small = ATHLETE.model_copy(update={"max_hours": 4.5, "min_hours": 3.0})
+    first = settings_for(small, RunPlan(template="5k-10k"), START, sunday(8), name="Invented 10K")
+    athlete = plans.settings_of(plans.from_settings("plan-1", first), small)
+    tri = Settings.model_validate(
+        {
+            **small.model_dump(),
+            "race_type": "sprint",
+            "race_name": "Invented Ride",
+            "race_date": sunday(8),
+            "plan_start": START,
+        }
+    )
+    found = [
+        plans.from_settings("plan-1", first),
+        plan("plan-2", PlanKind.CYCLING, tri).model_copy(update={"priority": Priority.SECONDARY}),
+    ]
+    return athlete, found
+
+
+def test_a_held_plan_keeps_its_finished_weeks_and_holds_the_hours_a_week_is_sized_from():
+    from tri_planner.core.settings import RacePriority, TuneUpRace
+    from tri_planner.planning.plan import keep_finished_weeks
+
+    athlete, found = small_pair()
+    alone = plans.settings_of(found[1], athlete)
+    left = plans.all_settings(found, athlete)["plan-2"].hours_left
+    # Its first two weeks are over, planned while it had the hours to itself: they stay as they were.
+    today = START + timedelta(weeks=2, days=1)
+    done = [START, START + timedelta(weeks=1)]
+    kept = keep_finished_weeks(alone, alone, today, done)
+    was = {w.start: w.hours for w in season(alone)}
+    assert was[done[1]] > left
+    held = plans.settings_of(found[1].model_copy(update={"own": plans.own_of(kept)}), athlete, left)
+    weeks = {w.start: w for w in season(held)}
+    assert [weeks[m].hours for m in done] == [was[m] for m in done]
+    assert max(w.hours for m, w in weeks.items() if m not in done) == left
+    # A week with a race on the way is made from its hours without the race (`Week.sized`): those are held too.
+    race = TuneUpRace(name="Invented Sprint", day=START + timedelta(weeks=4, days=6), priority=RacePriority.B)
+    with_race = found[1].model_copy(update={"own": {**found[1].own, "tune_ups": [race.model_dump(mode="json")]}})
+    raced = plans.settings_of(with_race, athlete, left)
+    week = next(w for w in season(raced) if w.start == START + timedelta(weeks=4))
+    assert week.sized is not None and week.sized <= left and week.hours <= left
+    unheld = next(w for w in season(plans.settings_of(with_race, athlete)) if w.start == week.start)
+    assert unheld.sized > left
+
+
+def test_a_plan_already_without_room_is_refused_only_when_it_is_left_with_less():
+    athlete, found = small_pair()
+    tight = athlete.model_copy(update={"max_hours": 3.5})
+    was = plans.room(found, tight)
+    left, alone = was["plan-2"]
+    assert not plans.has_room(left, alone) and plans.room_refusal(found, tight) is not None
+    # Nothing about its room changes (a rename), or it gets more, still short: not refused.
+    renamed = [p.model_copy(update={"name": "Another name"}) if p.id == "plan-1" else p for p in found]
+    assert plans.room_refusal(renamed, tight, was=was) is None
+    more = athlete.model_copy(update={"max_hours": 3.6})
+    assert plans.room(found, more)["plan-2"][0] > left and plans.room_refusal(found, more) is not None
+    assert plans.room_refusal(found, more, was=was) is None
+    # Left with less, it is refused, in the words it always is.
+    less = athlete.model_copy(update={"max_hours": 3.2})
+    said = plans.room_refusal(found, less, was=was)
+    assert said == plans.room_refusal(found, less) and said.startswith("Your weeks hold up to 3.2 h")
+    # A plan that had room, or wasn't there to measure, is refused as ever.
+    assert plans.room_refusal(found, tight, was=plans.room(found, athlete)) is not None
+    assert plans.room_refusal(found, tight, was={}) is not None
+    assert plans.has_room(left, left) and plans.room_refusal(found, tight, was={"plan-2": (left, left)}) is not None
+    with pytest.raises(Refused):
+        plans.check_room(found, tight)
+
+
+def test_a_plans_room_is_what_the_plans_before_it_leave_not_those_after(every_kind):
+    first, second, third = running(), running("5k-10k", 8, "Invented 10K"), running("5k-10k", 8, "Invented 5K")
+    found = [
+        plans.from_settings("plan-1", first),
+        plan("plan-2", PlanKind.CYCLING, second).model_copy(update={"priority": Priority.SECONDARY}),
+        plan("plan-3", PlanKind.SWIMMING, third).model_copy(update={"priority": Priority.SECONDARY}),
+    ]
+    athlete = plans.settings_of(found[0], ATHLETE)
+    sized = plans.all_settings(found, athlete)
+    measured = plans.room(found, athlete)
+    top = max(w.hours for w in season(athlete) if START <= w.start <= sunday(8))
+    assert set(measured) == {"plan-2", "plan-3"}
+    assert measured["plan-2"][0] == pytest.approx(10 - top) and measured["plan-3"][0] < measured["plan-2"][0]
+    assert measured["plan-2"][1] == max(w.hours for w in season(plans.settings_of(found[1], athlete)))
+    assert sized["plan-2"].hours_left == pytest.approx(max(measured["plan-2"][0], plans.LEAST_HOURS), abs=0.01)

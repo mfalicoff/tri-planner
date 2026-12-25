@@ -17,10 +17,10 @@ from two_plans import ATHLETE, MONDAY, RIDE_ENDS, RUN_ENDS, START, TODAY, build,
 from tri_planner.core.settings import RunPlan, TrainingCurve
 from tri_planner.planning import planner_details, plans, running, solver
 from tri_planner.planning.activity import Activity, SessionLog
-from tri_planner.planning.plan import is_past, season
+from tri_planner.planning.plan import is_past, keep_finished_weeks, season
 from tri_planner.planning.planner import BlockedTime
 from tri_planner.planning.plans import PlanKind, Refused, Status
-from tri_planner.planning.sessions import PLAN_SEP, Sport
+from tri_planner.planning.sessions import PLAN_SEP, Sport, monday_of
 from tri_planner.replanning import calendar_sync, plan_changes, service
 from tri_planner.replanning import draft as drafts
 from tri_planner.storage.store import Store, _schedule_to_json
@@ -485,7 +485,7 @@ def test_a_plans_curve_changes_for_the_weeks_it_still_has_to_plan(two, monkeypat
 # --- An open-ended plan --------------------------------------------------------------------------------------------
 
 
-def test_an_open_ended_plan_is_planned_ahead_again_before_it_runs_out(tmp_path):
+def test_an_open_ended_plan_is_planned_ahead_again_before_it_runs_out(tmp_path, monkeypatch, caplog):
     store = Store(tmp_path / "open.db")
     base = running.settings_for(ATHLETE, RunPlan(template="base-building"), START, name="Invented Base")
     plan = plan_changes.start_plan(store, base, START, open_ended=True)
@@ -495,6 +495,12 @@ def test_an_open_ended_plan_is_planned_ahead_again_before_it_runs_out(tmp_path):
     late = START + timedelta(weeks=41, days=2)
     before = store.schedules()
     was = store.plans()[0]
+    # Planned ahead again, it would leave a plan without room: it is left as it was, and the log says why.
+    with monkeypatch.context() as m, caplog.at_level(logging.WARNING):
+        m.setattr(plans, "room_refusal", lambda *args, **kwargs: "no room")
+        assert not service.roll_open_plans(store, late)
+    assert store.plans() == [was] and store.schedules() == before
+    assert "Invented Base, due to be planned further ahead, is left as it was: no room" in caplog.text
     assert service.roll_open_plans(store, late)
     (plan,) = store.plans()
     # A year ahead again, from eight weeks back or a few more; what it was before is kept to read.
@@ -703,8 +709,15 @@ def test_a_settings_save_that_leaves_a_plan_no_room_is_refused_with_the_reason(t
     two.db.execute("update settings set json = ? where id = 1", (lower.model_dump_json(exclude={"hours_left"}),))
     two.db.commit()
     assert plans.room_refusal(two.plans(), two.settings()) is not None
-    assert service.settings_refusal(two, two.settings().model_copy(update={"ftp_w": 260})) is None
-    # Raising the hours again is taken.
+    unfit = two.settings()
+    assert service.settings_refusal(two, unfit.model_copy(update={"ftp_w": 260})) is None
+    # Nor is one that leaves the plan what it had (a rename) or more, still short of half (6 h to 7).
+    assert service.settings_refusal(two, unfit.model_copy(update={"race_name": "Renamed Half"})) is None
+    more = unfit.model_copy(update={"max_hours": 7.0})
+    assert plans.room_refusal(two.plans(), more) is not None and service.settings_refusal(two, more) is None
+    # One that leaves it less is refused, and raising the hours to where it fits is taken.
+    less = service.settings_refusal(two, unfit.model_copy(update={"max_hours": 5.0}))
+    assert less is not None and less.startswith("Your weeks hold up to 5 h")
     assert service.settings_refusal(two, old) is None
 
 
@@ -715,6 +728,120 @@ def test_a_change_nobody_asked_for_that_leaves_a_plan_no_room_is_left_out(two, c
     with caplog.at_level(logging.WARNING):
         assert not service.fits(two, found, tight, "The recent training measured again after a sync")
     assert "is left as it was: Your weeks hold up to 6 h" in caplog.text
+    # Where the plans already don't fit, a change that leaves each what it had is taken; one that leaves less isn't.
+    two.db.execute("update settings set json = ? where id = 1", (tight.model_dump_json(exclude={"hours_left"}),))
+    two.db.commit()
+    assert plans.room_refusal(two.plans(), two.settings()) is not None
+    assert service.fits(two, two.plans(), two.settings(), "Nothing")
+    assert not service.fits(two, two.plans(), two.settings().model_copy(update={"max_hours": 5.0}), "Less")
+
+
+def rides_arrive(store: Store, sport: str = "bike") -> None:
+    for n in range(1, 8):
+        when = datetime.combine(MONDAY - timedelta(weeks=n, days=-2), time(7), UTC)
+        kind = "cycling" if sport == "bike" else "running"
+        store.save_activity(Activity("garmin", f"h{n}", sport, kind, "Synthetic", when, 3 * 3600.0, 30000.0))
+
+
+def test_a_sync_that_would_leave_a_plan_without_room_measures_nothing_for_the_second_plan(two, monkeypatch, caplog):
+    rides_arrive(two)
+    before = (plans.find(two.plans(), "plan-2"), two.schedules())
+    with monkeypatch.context() as m, caplog.at_level(logging.WARNING):
+        m.setattr(plans, "room_refusal", lambda *args, **kwargs: "no room")
+        service.remeasure_after_sync(two, TODAY)
+    assert (plans.find(two.plans(), "plan-2"), two.schedules()) == before
+    assert "A plan's recent training measured again is left as it was: no room" in caplog.text
+    # With room it is measured, as ever.
+    assert service.remeasure_after_sync(two, TODAY)
+    assert plans.find(two.plans(), "plan-2").own["starting_volume"] is not None
+
+
+def test_a_sync_that_would_leave_a_plan_without_room_measures_nothing_for_the_primary_plan(
+    tmp_path, monkeypatch, caplog
+):
+    store = Store(tmp_path / "new.db")
+    day = MONDAY + timedelta(days=1)
+    first = half(start=MONDAY, last=MONDAY + timedelta(weeks=12, days=-1))
+    # Two plans in their first week, stored as starting them does; no week needs to be solved for this.
+    store.save_settings(first)
+    second = plans.from_settings("plan-2", ride(store.settings()), kind=PlanKind.CYCLING)
+    store.save_plans(plans.add(store.plans(), second))
+    assert [p.id for p in plans.active(store.plans())] == ["plan-1", "plan-2"]
+    store.mark_set_up()
+    rides_arrive(store, "run")
+    before = (store.plans(), store.settings(), store.schedules())
+    with monkeypatch.context() as m, caplog.at_level(logging.WARNING):
+        m.setattr(plans, "room_refusal", lambda *args, **kwargs: "no room")
+        assert not service.remeasure_after_sync(store, day)
+    assert (store.plans(), store.settings(), store.schedules()) == before
+    assert "The recent training measured again after a sync is left as it was: no room" in caplog.text
+    # With room it is measured, and the weeks are planned again.
+    replanned = []
+    monkeypatch.setattr(service, "after_settings_change", lambda *args, **kwargs: replanned.append(args[1]))
+    assert service.remeasure_after_sync(store, day) and replanned
+    assert store.settings().starting_volume != before[1].starting_volume
+    assert season(store.settings()) != season(before[1])
+
+
+def pattern(weeks, first: date, last: date) -> str:
+    return "".join("r" if w.recovery else "L" for w in weeks if first <= w.start <= last)
+
+
+@pytest.mark.parametrize("weekday", [0, 3, 6])
+def test_an_open_ended_plan_planned_ahead_again_late_keeps_its_lighter_weeks(tmp_path, weekday):
+    """Planned ahead again in any of its last weeks, also its last one and after it: never more loading weeks in a
+    row than it had, and this week stays what it was."""
+    store = Store(tmp_path / "late.db")
+    base = running.settings_for(ATHLETE, RunPlan(template="base-building"), START, name="Invented Base")
+    store.save_settings(base)
+    (plan,) = store.plans()
+    old = season(base)
+    most = max(len(run) for run in pattern(old, START, date.max).split("r"))
+    for k in range(40, 54):
+        today = START + timedelta(weeks=k, days=weekday)
+        this = today - timedelta(days=weekday)
+        mondays = [START + timedelta(weeks=n) for n in range(k + 1)]
+        kept = keep_finished_weeks(base, base, today, mondays)
+        new = service._planned_ahead_again(store_with(store, mondays), plan, kept, today)
+        weeks = season(new)
+        join = pattern(weeks, this - timedelta(weeks=8), this + timedelta(weeks=16))
+        assert max(len(run) for run in join.split("r")) <= most, (k, join)
+        was = {w.start: w.recovery for w in old}
+        assert all(w.recovery == was[w.start] for w in weeks if w.start in was and w.start >= this), (k, join)
+        assert monday_of(new.plan_start) <= this - timedelta(weeks=service.OPEN_KEPT_WEEKS)
+
+
+def store_with(store: Store, mondays: list[date]):
+    """The store, as if those weeks were planned."""
+
+    class Planned:
+        def schedules(self):
+            return dict.fromkeys(mondays)
+
+    return Planned()
+
+
+@pytest.mark.parametrize("age", [9, 10, 11])
+def test_a_young_open_ended_plan_planned_ahead_again_keeps_its_lighter_weeks(tmp_path, age):
+    """With too few weeks behind it to start over further back, it starts over later instead: the lighter weeks
+    still stay where they were."""
+    store = Store(tmp_path / "young.db")
+    today = START + timedelta(weeks=age, days=2)
+    base = running.settings_for(ATHLETE, RunPlan(template="base-building"), START, name="Invented Base")
+    short = base.model_copy(update={"race_date": today + timedelta(weeks=10)})
+    store.save_settings(short)
+    (plan,) = store.plans()
+    this = monday_of(today)
+    mondays = [START + timedelta(weeks=n) for n in range(age + 1)]
+    kept = keep_finished_weeks(short, short, today, mondays)
+    new = service._planned_ahead_again(store_with(store, mondays), plan, kept, today)
+    was = {w.start: w.recovery for w in season(short)}
+    weeks = season(new)
+    assert all(w.recovery == was[w.start] for w in weeks if w.start in was and w.start >= this)
+    assert "LLLL" not in pattern(weeks, this - timedelta(weeks=4), this + timedelta(weeks=16))
+    # Under nine weeks old it isn't planned ahead again yet.
+    early = START + timedelta(weeks=8, days=2)
+    assert service._planned_ahead_again(store_with(store, mondays[:9]), plan, short, early) is None
 
 
 def test_the_training_curve_is_checked_for_room_too(two, monkeypatch):
@@ -904,3 +1031,168 @@ def test_the_only_plan_resumed_in_the_week_it_paused_in_keeps_what_was_done(tmp_
     assert following.plan == "plan-1" and not of_plan(following, "plan-1~1") and of_plan(following, "")
     assert service.season_with(store, START)[0].plan_start == START
     check_rules(store, friday)
+
+
+def test_pausing_and_resuming_on_the_monday_keeps_what_was_done_that_day(two):
+    stored = two.schedule(MONDAY)
+    first = min((p for p in stored.placements if p.session.plan == "plan-2"), key=lambda p: (p.day, p.start))
+    moved = [replace(p, day=0) if p is first else p for p in stored.placements]
+    two.save_schedule(replace(stored, placements=moved))
+    log_done(two, MONDAY, replace(first, day=0))
+    plan_changes.pause_plan(two, "plan-2", MONDAY)
+    paused = two.schedule(MONDAY)
+    assert first.session.id in ids(paused)
+    plan_changes.resume_plan(two, "plan-2", MONDAY)
+    week = two.schedule(MONDAY)
+    kept = next(p for p in week.placements if p.session.id == first.session.id)
+    # The session done on Monday is the one that was planned, on its day, still done; nothing else has its id.
+    assert (kept.day, kept.session.name, kept.minutes) == (0, first.session.name, first.minutes)
+    assert actuals_for(two, week, MONDAY).session(kept).done
+    everything = [p.session.id for p in week.placements] + [s.id for s in week.dropped]
+    assert len(everything) == len(set(everything))
+    assert {log.session_id for log in two.logs(MONDAY)} <= set(everything)
+    # The plan's weeks started over that Monday: the whole week is the plan's as it is now, under its plain ids.
+    assert plans.find(two.plans(), "plan-2").start == MONDAY
+    assert not [x for x in everything if plans.RESTART_SEP in x]
+    parts, _ = service.week_plans(two, service.week_at(two, MONDAY), week.plan)
+    assert [(part.plan_id, part.until) for part in parts] == [("plan-1", None), ("plan-2", None)]
+    assert [p for p in week.placements if plans.plan_of(p.session.plan) == "plan-2" and p.day > 0]
+    check_rules(two, MONDAY)
+
+
+def test_a_plan_resumed_before_the_pause_day_was_kept_has_its_week_as_it_was_stored(two):
+    """A resume made by the release that stored no day for it (`plans.STOPPED_ON`): the week it resumed in is
+    stored under the plan's plain ids, and stays so."""
+    friday = MONDAY + timedelta(days=4)
+    plan_changes.pause_plan(two, "plan-2", friday)
+    found = two.plans()
+    plan = plans.find(found, "plan-2")
+    new = plan_changes.restart_settings(two, plan, friday, friday)
+    then = [plans.restarted(p, new) if p.id == "plan-2" else p for p in plans.resume(found, "plan-2")]
+    assert plans.STOPPED_ON not in plans.find(then, "plan-2").earlier[0]
+    service.change_plans(two, then, friday)
+    week = service.week_at(two, MONDAY)
+    stored = two.schedule(MONDAY)
+    parts, _ = service.week_plans(two, week, stored.plan)
+    assert [(p.plan_id, p.until) for p in parts] == [("plan-1", None), ("plan-2", None)]
+    assert not [p for p in stored.placements if plans.RESTART_SEP in p.session.id]
+    assert of_plan(stored, "plan-2")
+    # Solving the week again renames nothing.
+    again = service.solve_week(two, week, friday)
+    assert not [p for p in again.placements if plans.RESTART_SEP in p.session.id]
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("race_name", "Another Half"),
+        ("race_date", date(2027, 5, 9)),
+        ("race_type", "marathon"),
+        ("run_plan", RunPlan(template="5k-10k")),
+        ("custom_legs_km", {"run": 15.0}),
+        ("goal_seconds", 2 * 3600),
+        ("plan_start", date(2027, 3, 1)),
+    ],
+)
+def test_each_thing_that_says_what_comes_next_starts_the_next_plan(alone, field, value):
+    old = alone.settings()
+    new = old.model_copy(update={field: value})
+    assert getattr(old, field) != value
+    # While the plan is active, nothing starts another; once it has ended, this alone does.
+    assert not plan_changes.starts_next(alone, old, new) and plan_changes.not_kept(alone, old, new) is None
+    plan_changes.end_plan(alone, "plan-1", TODAY)
+    assert plan_changes.starts_next(alone, old, new) and plan_changes.not_kept(alone, old, new) is None
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("training_curve", TrainingCurve.GENTLE),
+        ("weaker_sports", ["run"]),
+        ("starting_hours_override", 4.0),
+        ("split_base", (0.2, 0.4, 0.4)),
+    ],
+)
+def test_a_change_to_an_ended_plan_that_says_nothing_of_the_next_is_refused(alone, field, value):
+    old = alone.settings()
+    new = old.model_copy(update={field: value})
+    assert getattr(old, field) != value
+    assert plan_changes.not_kept(alone, old, new) is None  # an active plan takes it
+    plan_changes.end_plan(alone, "plan-1", TODAY)
+    said = plan_changes.not_kept(alone, old, new)
+    assert not plan_changes.starts_next(alone, old, new)
+    assert said.startswith("Invented Half has ended, so this change to it can't be saved.")
+    # The athlete's own settings, and what the app keeps of a plan itself, are never refused.
+    assert plan_changes.not_kept(alone, old, old.model_copy(update={"ftp_w": 250, "max_hours": 12.0})) is None
+    assert plan_changes.not_kept(alone, old, old.model_copy(update={"finished_weeks": []})) is None
+    # With what comes next said too, it goes with the next plan.
+    assert plan_changes.not_kept(alone, old, new.model_copy(update={"race_name": "Another"})) is None
+
+
+def test_the_next_plan_starts_clean_of_the_one_before():
+    from tri_planner.core.settings import LegCourse, PostRace, RaceCourse, StartingVolume, TuneUpRace
+
+    after = PostRace(race_name="Invented Sprint", race_date=START - timedelta(days=7), weeks=1)
+    early, late = TODAY - timedelta(days=3), TODAY + timedelta(days=30)
+    races = [TuneUpRace(name="Before", day=early), TuneUpRace(name="After", day=late)]
+    volume = StartingVolume(hours=5, weeks=6, before=START)
+    was = {"post_race": after, "tune_ups": races, "course": RaceCourse(run=LegCourse(climb_m=120))}
+    old = half().model_copy(update={**was, "starting_volume": volume, "starting_hours_override": 4.0})
+    new = old.model_copy(update={"race_name": "Another Half", "race_date": date(2027, 5, 9)})
+    made = plan_changes.next_settings(old, new, TODAY)
+    # From today, without the recovery after the race before, its finished weeks, its figure, its course, or the
+    # races on the way that are over.
+    assert (made.plan_start, made.post_race, made.finished_weeks, made.starting_volume) == (TODAY, None, [], None)
+    assert made.course is None and [r.name for r in made.tune_ups] == ["After"]
+    # Nor the hours the athlete typed for the plan before, unless they type them now.
+    assert made.starting_hours_override is None
+    typed = plan_changes.next_settings(old, new.model_copy(update={"starting_hours_override": 5.0}), TODAY)
+    assert typed.starting_hours_override == 5.0
+    # A course the athlete set for the next race is kept, and so is a start date they set, if it is still to come.
+    hilly = new.model_copy(
+        update={"course": RaceCourse(run=LegCourse(climb_m=300)), "plan_start": TODAY + timedelta(days=12)}
+    )
+    made = plan_changes.next_settings(old, hilly, TODAY)
+    assert made.course == RaceCourse(run=LegCourse(climb_m=300)) and made.plan_start == TODAY + timedelta(days=12)
+    over = new.model_copy(update={"plan_start": TODAY - timedelta(days=12)})
+    assert plan_changes.next_settings(old, over, TODAY).plan_start == TODAY
+
+
+def test_the_plan_after_an_open_ended_one_is_open_ended_too(tmp_path):
+    store = Store(tmp_path / "open.db")
+    base = running.settings_for(ATHLETE, RunPlan(template="base-building"), START, name="Invented Base")
+    plan_changes.start_plan(store, base, START, open_ended=True, later=lambda *call: None)
+    plan_changes.end_plan(store, "plan-1", TODAY)
+    old = store.settings()
+    form = old.model_copy(update={"race_name": "Invented Base Again"})
+    assert plan_changes.starts_next(store, old, form)
+    started = plan_changes.start_next(store, plan_changes.next_settings(old, form, TODAY), TODAY, later=lambda *c: None)
+    assert started.open_ended and started.end is None and started.start == TODAY
+    assert not store.plans()[0].active
+
+
+def test_where_no_start_keeps_every_lighter_week_the_one_that_moves_the_fewest_is_taken(tmp_path, monkeypatch):
+    """No plan there is has such a rhythm: an invented one, a lighter week every ninth, that none of the starts
+    tried can keep in its fortieth week."""
+    real = service.season
+
+    def every_ninth(settings):
+        return [replace(w, recovery=w.index % 9 == 8) for w in real(settings)]
+
+    monkeypatch.setattr(service, "season", every_ninth)
+    store = Store(tmp_path / "ninth.db")
+    base = running.settings_for(ATHLETE, RunPlan(template="base-building"), START, name="Invented Base")
+    store.save_settings(base)
+    (plan,) = store.plans()
+    today = START + timedelta(weeks=40, days=2)
+    this = monday_of(today)
+    mondays = [START + timedelta(weeks=n) for n in range(41)]
+    new = service._planned_ahead_again(store_with(store, mondays), plan, base, today)
+    was = {w.start: w.recovery for w in every_ninth(base) if w.start >= this}
+
+    def moved(settings) -> int:
+        return sum(w.recovery != was[w.start] for w in every_ninth(settings) if w.start in was)
+
+    eight_back = base.model_copy(update={"plan_start": this - timedelta(weeks=8)})
+    # Eight weeks back moves three of them; nine weeks back, the next start tried, moves two, and none moves fewer.
+    assert (moved(eight_back), moved(new)) == (3, 2) and new.plan_start == this - timedelta(weeks=9)

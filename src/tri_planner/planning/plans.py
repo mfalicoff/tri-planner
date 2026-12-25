@@ -17,7 +17,8 @@ as it should be stored, or raise `Refused` with the reason in words for the athl
   plan after it gets what the range's top leaves beside the biggest week of the plans before it, and has no week
   over that. A plan left under `LEAST_SHARE` of what it would hold alone, or under `LEAST_HOURS`, is refused
   (`check_room`, `room_refusal`) wherever a size can change: a plan added, resumed, made primary or secondary, its
-  curve changed, or the settings saved.
+  curve changed, or the settings saved. Where the plans already don't fit, a settings save is refused only when it
+  leaves a plan fewer hours than it had (`room`, by what the check measures, never by its words).
 - **Priorities** (`settle`): while any plan is active exactly one active plan is primary. A new plan is primary when
   it asks to be or no other is active. Pausing, ending or demoting the primary makes the active plan whose goal
   comes first the primary (open-ended last, `goal_order`); the only active plan can't be made secondary. A paused or
@@ -418,19 +419,43 @@ def hours_left(athlete: Settings, before: list[Settings], plan: Plan) -> float:
     return athlete.max_hours - taken
 
 
-def room_refusal(plans: list[Plan], athlete: Settings, only: str | None = None) -> str | None:
+def room(plans: list[Plan], athlete: Settings) -> dict[str, tuple[float, float]]:
+    """What the room check measures, for each active plan after the primary, by its id: the hours a week the plans
+    before it leave it (`hours_left`), and the hours its biggest week would hold alone."""
+    order = active(plans)
+    sized = all_settings(plans, athlete)
+    out = {}
+    for at, plan in enumerate(order[1:], 1):
+        left = hours_left(athlete, [sized[p.id] for p in order[:at]], plan)
+        out[plan.id] = (left, biggest_week(settings_of(plan, athlete), plan.start, plan.last_day))
+    return out
+
+
+def has_room(left: float, alone: float) -> bool:
+    """Whether a plan left ``left`` hours a week has room: at least `LEAST_SHARE` of the hours its biggest week
+    would hold ``alone``, and at least `LEAST_HOURS` (or all of what it needs, if that is less)."""
+    return left >= LEAST_SHARE * alone and left >= min(alone, LEAST_HOURS)
+
+
+def room_refusal(
+    plans: list[Plan], athlete: Settings, only: str | None = None, was: dict[str, tuple[float, float]] | None = None
+) -> str | None:
     """Why the plans don't fit the athlete's weekly hours together, or None: a plan after the primary is left under
     `LEAST_SHARE` of the hours its biggest week would hold alone, or under `LEAST_HOURS` (no plan is sized under
     that, so the plans would add up to more than the top of the range). ``only`` checks that plan alone.
-    ``athlete`` holds the primary plan's fields, as the stored settings do."""
+    ``athlete`` holds the primary plan's fields, as the stored settings do.
+
+    ``was``: what the check measured before the change (`room`), for a change to an instance whose plans may
+    already not fit. A plan that had no room before is then refused only when it is left with fewer hours than it
+    was: a change that leaves it the same or more (a rename, the hours raised but not far enough) is never refused.
+    A plan that had room, or wasn't measured, is refused as ever."""
     order = active(plans)
-    sized = all_settings(plans, athlete)
-    for at, plan in enumerate(order):
-        if at == 0 or (only is not None and plan.id != only):
+    measured = room(plans, athlete)
+    for plan in order[1:]:
+        left, alone = measured[plan.id]
+        if has_room(left, alone) or (only is not None and plan.id != only):
             continue
-        left = hours_left(athlete, [sized[p.id] for p in order[:at]], plan)
-        alone = biggest_week(settings_of(plan, athlete), plan.start, plan.last_day)
-        if left >= LEAST_SHARE * alone and left >= min(alone, LEAST_HOURS):
+        if was is not None and plan.id in was and not has_room(*was[plan.id]) and left >= was[plan.id][0]:
             continue
         short = (
             f"less than half of the {alone:.1f} h its biggest week needs"
@@ -573,7 +598,15 @@ def _plan_parts(
 
     starts = [*(date.fromisoformat(str(o["plan_start"])) for o in plan.earlier), plan.start][1:]
     for n, (was_own, again) in enumerate(zip(plan.earlier, starts, strict=True)):
-        stopped = date.fromisoformat(str(was_own[STOPPED_ON])) if was_own.get(STOPPED_ON) else again
+        if was_own.get(STOPPED_ON):
+            stopped = date.fromisoformat(str(was_own[STOPPED_ON]))
+        elif again < monday + timedelta(days=7):
+            # Started over without the day it stopped being kept (an open-ended plan planned ahead again, or a
+            # resume before that day was kept): the week it started over in is the later weeks' alone, as it was
+            # stored, under the plan's plain id.
+            continue
+        else:
+            stopped = again
         if again <= monday or stopped < monday:
             continue
         was = settings_of(plan.model_copy(update={"own": was_own}), athlete)

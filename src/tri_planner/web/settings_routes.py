@@ -56,7 +56,6 @@ from ..replanning.service import (
     NotApplied,
     next_season,
     save_and_replan,
-    settings_refusal,
     with_starting_volume,
 )
 from ..sending import (
@@ -608,6 +607,8 @@ def install(
             # (`plan_changes.starts_next`). Ending is final, so nothing else changes an ended plan.
             starts = plan_changes.starts_next(site.store, current, settings)
             finished_season = None
+            if (why := plan_changes.not_kept(site.store, current, settings)) is not None:
+                raise plans.Refused(why)
             if starts:
                 settings = plan_changes.next_settings(current, settings, site.today())
             else:
@@ -618,9 +619,6 @@ def install(
                     settings = keep_finished_weeks(current, settings, site.today(), site.store.schedules().keys())
                 settings = with_starting_volume(site.store, current, settings, site.today())
             season(settings)
-            # With several plans: a change that leaves one without room in the weekly hours is refused, saying why.
-            if not starts and (why := settings_refusal(site.store, settings)) is not None:
-                raise plans.Refused(why)
         except Rejected as e:
             # Shown again as it was posted, with the error next to its field; nothing is saved.
             return render_settings(request, shown_on(e.section), error=str(e), posted=form, problem=e.problem())
@@ -642,6 +640,8 @@ def install(
             problem = form_refill.Problem(NOT_APPLIED, section=to.section)
             return render_settings(request, to, error=NOT_APPLIED, posted=form, problem=problem)
         except plans.Refused as e:
+            # With several plans, a change that leaves one without room in the weekly hours is refused before
+            # anything is stored, saying why (`service.settings_refusal`); so is a next plan that can't start.
             to = shown_on(None)
             problem = form_refill.Problem(error_message(e), section=to.section)
             return render_settings(request, to, error=error_message(e), posted=form, problem=problem)

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from ..core.settings import RacePriority, Settings
-from ..planning import workouts
+from ..planning import plans, workouts
 from ..planning.activity import Activity, is_open_water, local_day
 from ..planning.plan import is_past, race_pace
 from ..planning.planner import stand_ins
@@ -102,8 +102,30 @@ def _planned(session: Session, minutes: int, settings: Settings, effort: RaceEff
     return intensity.planned(w.steps, effort)
 
 
+class _Efforts:
+    """The race effort each session's planned steps are scored against: its own plan's (`plans.SessionSettings`),
+    not the primary plan's. ``effort`` is the stored settings' own."""
+
+    def __init__(self, targets: plans.SessionSettings, settings: Settings, today: date, effort: RaceEffort) -> None:
+        self.targets, self.settings, self.today, self.effort = targets, settings, today, effort
+        self._made: dict[int, RaceEffort] = {}
+
+    def of(self, session: Session, own: str) -> RaceEffort:
+        mine = self.targets.of(session, own, self.settings)
+        if mine is self.settings:
+            return self.effort
+        if id(mine) not in self._made:
+            self._made[id(mine)] = race_pace(mine, self.today)
+        return self._made[id(mine)]
+
+
 def _planned_week(
-    store: Store, week: Week, schedule: Schedule | None, settings: Settings, effort: RaceEffort
+    store: Store,
+    week: Week,
+    schedule: Schedule | None,
+    settings: Settings,
+    effort: RaceEffort,
+    efforts: _Efforts | None = None,
 ) -> dict[str, Split]:
     """The week's sessions, and each other activity that counts as a sport (a club ride) as the session it took the
     place of: its recording is in what was done."""
@@ -115,13 +137,20 @@ def _planned_week(
         parts += [part for f in counted for part in stand_ins(settings, week, edits, f)]
     out: dict[str, Split] = {}
     for session, minutes in parts:
-        for sport, split in _planned(session, minutes, settings, effort).items():
+        mine = efforts.of(session, schedule.plan) if efforts is not None else effort
+        for sport, split in _planned(session, minutes, settings, mine).items():
             out[sport] = out.get(sport, Split()) + split
     return out
 
 
 def week_splits(
-    store: Store, settings: Settings, weeks: Sequence[Week], today: date, measure: _Measure, effort: RaceEffort
+    store: Store,
+    settings: Settings,
+    weeks: Sequence[Week],
+    today: date,
+    measure: _Measure,
+    effort: RaceEffort,
+    efforts: _Efforts | None = None,
 ) -> list[WeekSplit]:
     """Every week that has started, in order. The race itself isn't training, so its day is left out, and so is a B
     race's, which holds nothing else."""
@@ -143,7 +172,7 @@ def week_splits(
     return [
         WeekSplit(
             week=w,
-            plan=_planned_week(store, w, schedules.get(w.start), settings, effort),
+            plan=_planned_week(store, w, schedules.get(w.start), settings, effort, efforts),
             done=done.get(w.start, {}),
             minutes={s: m for s, m in minutes.get(w.start, {}).items() if s in SPORTS},
             measured=dict(measured.get(w.start, {})),
@@ -170,6 +199,7 @@ def easy_sessions(
             acts = actuals.session(p).activities
             if not acts or sport not in SPORTS or p.session.intensity is not Intensity.EASY or p.session.test:
                 continue
+            # An easy session has no step at race pace: the stored settings' effort does for any plan's.
             plan = _planned(p.session, p.total_minutes, settings, effort).get(sport, Split())
             if not first <= day <= today or plan.easy_share < intensity.EASY_SESSION:
                 continue
@@ -247,7 +277,9 @@ def panel(store: Store, settings: Settings, weeks: Sequence[Week], today: date, 
     if not any(r.get("effort") for r in measure.readings.values()):
         return None
     effort = race_pace(settings, today)
-    every = week_splits(store, settings, weeks, today, measure, effort)
+    # Each plan's sessions against its own goal's effort, not the primary plan's.
+    efforts = _Efforts(store.session_settings(), settings, today, effort)
+    every = week_splits(store, settings, weeks, today, measure, effort, efforts)
     if not every:
         return None
     finished = [w for w in every if not w.current and w.plan]

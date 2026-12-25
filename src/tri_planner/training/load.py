@@ -700,9 +700,8 @@ def seed_load(store: Store, settings: Settings, plan_start: date) -> float:
     first = store.schedules().get(plan_start)
     minutes = sum(p.total_minutes for p in first.placements) if first else 0
     per_hour = (
-        sum(planned_by_day([first], settings, targets=store.session_settings()).values()) / (minutes / 60)
-        if first and minutes
-        else tss(3600, 0.65)
+        # No sport is synced here, so each session scores by its minutes and intensity, whatever its plan's goal.
+        sum(planned_by_day([first], settings).values()) / (minutes / 60) if first and minutes else tss(3600, 0.65)
     )
     return starting_hours(settings) * per_hour / 7
 

@@ -797,6 +797,7 @@ def leg_slots(
             continue
         leg = next(leg for leg in p.legs if leg.direction is direction)
         part = commute_view.part_at(p, leg)
+        # A session on the commute is easy: its card has no goal pace, so the stored settings do for any plan's.
         c = card(settings, monday, p, actuals.session(p), "today", forecast, today, weight)
         day = monday + timedelta(days=weekday)
         leg_forecast = (

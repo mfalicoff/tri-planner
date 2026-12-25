@@ -16,13 +16,17 @@ from two_plans import ATHLETE, MONDAY, RUN_ENDS, START, TODAY, build
 
 from tri_planner.core.settings import RunPlan
 from tri_planner.planning import plans, running, solver
-from tri_planner.planning.plan import race_pace
+from tri_planner.planning.activity import Activity
+from tri_planner.planning.plan import race_pace, season
 from tri_planner.planning.plans import PlanKind, Status
 from tri_planner.replanning import plan_changes, service
 from tri_planner.sending import calendar_feed, send_workouts
 from tri_planner.sending.watch_workouts import intervals_text
 from tri_planner.storage.store import Store
-from tri_planner.training import load
+from tri_planner.training import intervals, load, pace_check, step_up
+from tri_planner.training.matching import actuals_for
+from tri_planner.web import intensity_page, patterns_page, review_view
+from tri_planner.web import today as today_page
 from tri_planner.web.app import create_app
 
 LATER = date(2027, 3, 22)  # a week the second plan runs at its race pace in
@@ -90,7 +94,7 @@ def test_a_second_plans_session_is_at_its_own_goals_pace_wherever_it_is_read(goa
     primary, own = store.settings(), plans.all_settings(store.plans(), store.settings())["plan-2"]
     # The two goals ask for different paces: 21.1 km in 2:00, and 10 km in 42:00.
     assert race_pace(primary, day) != race_pace(own, day)
-    theirs, ours = "4:21–4:31 /km", "4:49–5:01 /km"
+    theirs, ours = THEIRS, OURS
     # Its page.
     DAY[0] = LATER
     page = goals.get(f"/session/{LATER.isoformat()}/{p.session.id}")
@@ -181,3 +185,166 @@ def test_planner_details_says_a_week_was_planned_at_the_solvers_limit(alone, mon
     assert "stopped at its 10 s limit: a valid week, not proven the best one" in page.text
     # Nothing else says it: the week is the week.
     assert "limit" not in alone.get(f"/week/{MONDAY.isoformat()}").text.lower()
+
+
+THEIRS, OURS = "4:21–4:31 /km", "4:49–5:01 /km"  # the 10 km in 42:00's race pace, and the half in 2:00's
+
+
+def as_the_primary(monkeypatch):
+    """Every session read at the primary plan's settings: what each reader did before plans had their own."""
+    monkeypatch.setattr(Store, "session_settings", lambda self: plans.SessionSettings([], self.settings()))
+
+
+def test_todays_and_tomorrows_cards_show_a_second_plans_session_at_its_own_goals_pace(goals):
+    store = goals.app.state.store
+    p = at_race_pace(store)
+    day = LATER + timedelta(days=p.day)
+    DAY[0] = day
+    page = goals.get("/today")
+    assert page.status_code == 200 and THEIRS in page.text and OURS not in page.text
+    # Tomorrow's card is short on the page; what it is built from holds the session's workout.
+    (card,) = [
+        c
+        for c in today_page.today_view(store, day - timedelta(days=1))["tomorrow"]
+        if c.placement.session.id == p.session.id
+    ]
+    assert THEIRS in str(card.workout) and OURS not in str(card.workout)
+
+
+def test_the_planned_load_scores_a_second_plans_session_at_its_own_goal(goals, monkeypatch):
+    store = goals.app.state.store
+    p = at_race_pace(store)
+    day = LATER + timedelta(days=p.day)
+    primary, own = store.settings(), plans.all_settings(store.plans(), store.settings())["plan-2"]
+    # One synced run, long before: the planned load of the days ahead is read from the stored weeks.
+    early = datetime.combine(START - timedelta(days=30), datetime.min.time(), UTC)
+    store.save_activity(Activity("garmin", "synthetic-1", "run", "running", "Synthetic", early, 1800.0, 5000.0))
+    synced = load.synced_sports(store)
+    more = load.planned_tss(p, day, own, synced) - load.planned_tss(p, day, primary, synced)
+    assert abs(more) > 1
+    weeks = season(primary)
+
+    def read():
+        chart = {d.day: d.tss for d in load.season_load(store, primary, weeks, TODAY).days}
+        budget = load.recent_load(store, primary, LATER + timedelta(days=7), TODAY)
+        return chart[day], budget[day]
+
+    chart, budget = read()
+    as_the_primary(monkeypatch)
+    chart_was, budget_was = read()
+    # The load chart's day, and the day in the load before a week's shared budget.
+    assert chart - chart_was == pytest.approx(more, abs=0.1)
+    assert budget - budget_was == pytest.approx(more, abs=0.1)
+
+
+def test_a_done_session_of_a_second_plan_is_held_against_its_own_goal(goals, monkeypatch):
+    store = goals.app.state.store
+    p = at_race_pace(store)
+    day = LATER + timedelta(days=p.day)
+    own = plans.all_settings(store.plans(), store.settings())["plan-2"]
+    began = datetime.combine(day, p.start, UTC)
+    store.save_activity(Activity("garmin", "synthetic-2", "run", "running", "Synthetic", began, 1800.0, 6000.0))
+    after = day + timedelta(days=1)
+    DAY[0] = after
+    asked: dict[str, list] = {"sets": [], "evidence": [], "compare": []}
+    sets, evidence, compare = today_page.main_sets, pace_check._evidence, intervals.compare
+
+    def main_sets(settings, placed, *rest):
+        if placed.session.id == p.session.id:
+            asked["sets"].append(settings.goal_seconds)
+        return sets(settings, placed, *rest)
+
+    def _evidence(store, settings, on, placed, *rest):
+        if placed.session.id == p.session.id:
+            asked["evidence"].append(settings.goal_seconds)
+        return evidence(store, settings, on, placed, *rest)
+
+    def compared(sport, steps, laps, settings, effort):
+        asked["compare"].append((settings.goal_seconds, effort))
+        return compare(sport, steps, laps, settings, effort)
+
+    monkeypatch.setattr(today_page, "main_sets", main_sets)
+    monkeypatch.setattr(pace_check, "_evidence", _evidence)
+    monkeypatch.setattr(intervals, "compare", compared)
+    # The week's review and the patterns hold its main set against its own targets.
+    schedule = store.schedule(LATER)
+    actuals = actuals_for(store, schedule, after)
+    assert actuals.session(p).done
+    review_view._on_target(store, store.settings(), schedule, actuals)
+    assert asked["sets"] == [own.goal_seconds]
+    patterns_page._verdict(store, store.settings(), p, day, actuals.session(p))
+    assert asked["sets"] == [own.goal_seconds] * 2
+    # The pace check and the step-up check read its race pace from its own goal.
+    pace_check.gather(store, store.settings(), after)
+    assert asked["evidence"] == [own.goal_seconds]
+    asked["compare"].clear()
+    step_up.gather(store, store.settings(), after)
+    assert asked["compare"] == [(own.goal_seconds, race_pace(own, day))]
+    assert race_pace(own, day) != race_pace(store.settings(), day)
+
+
+def test_the_intensity_page_scores_a_second_plans_session_against_its_own_goal(goals, monkeypatch):
+    store = goals.app.state.store
+    p = at_race_pace(store)
+    monkeypatch.setattr(Store, "aerobic_readings", lambda self, version: {("synthetic", "1"): {"effort": {"x": 1}}})
+    settings = store.settings()
+    own = plans.all_settings(store.plans(), settings)["plan-2"]
+    today = LATER + timedelta(days=7)
+    scored = {}
+    real = intensity_page._planned
+
+    def _planned(session, minutes, base, effort):
+        scored[session.id] = effort
+        return real(session, minutes, base, effort)
+
+    monkeypatch.setattr(intensity_page, "_planned", _planned)
+    assert intensity_page.panel(store, settings, season(settings), today) is not None
+    mine = next(q for q in store.schedule(LATER).placements if not q.session.plan and q.session.sport.value == "run")
+    assert race_pace(own, today) != race_pace(settings, today)
+    assert scored[p.session.id] == race_pace(own, today) and scored[mine.session.id] == race_pace(settings, today)
+
+
+def test_where_the_plans_already_dont_fit_only_a_save_that_leaves_less_is_refused(two):
+    store = two.app.state.store
+    tight = store.settings().model_copy(update={"max_hours": 6.0, "min_hours": 4.0})
+    store.db.execute("update settings set json = ? where id = 1", (tight.model_dump_json(exclude={"hours_left"}),))
+    store.db.commit()
+    assert plans.room_refusal(store.plans(), store.settings()) is not None
+
+    def post(path: str, **values):
+        return two.post("/settings", data=_multi(changed(page_form(two, path), **values)), follow_redirects=False)
+
+    # The name of the race, and hours that leave the second plan more but still under half: saved.
+    assert post("/settings/race", race_name="Renamed Half").status_code == 303
+    assert store.settings().race_name == "Renamed Half"
+    assert post("/settings/hours", max_hours="7").status_code == 303
+    assert store.settings().max_hours == 7 and plans.room_refusal(store.plans(), store.settings()) is not None
+    # Hours that leave it less: refused, saying why.
+    r = post("/settings/hours", max_hours="5", min_hours="4")
+    assert r.status_code == 400 and "Your weeks hold up to 5 h, and beside Renamed Half that leaves" in r.text
+    assert store.settings().max_hours == 7
+
+
+def test_a_change_to_an_ended_plan_alone_is_refused_and_a_start_date_is_the_next_plans(alone):
+    store = alone.app.state.store
+    plan_changes.end_plan(store, "plan-1", TODAY)
+    before = (store.plans(), store.settings())
+
+    def post(path: str, **values):
+        return alone.post("/settings", data=_multi(changed(page_form(alone, path), **values)), follow_redirects=False)
+
+    # Saved as it is shown, nothing changes and nothing is refused.
+    assert post("/settings/race").status_code == 303 and post("/settings/hours").status_code == 303
+    assert (store.plans(), store.settings()) == before
+    # The ended plan's course, or the sports it leans on: the athlete is told it can't be saved.
+    for path, values in (("/settings/race", {"course_run_climb": "120"}), ("/settings/hours", {"weaker": "run"})):
+        r = post(path, **values)
+        assert r.status_code == 400 and "Not saved" in r.text, (path, r.status_code)
+        assert "Invented Half has ended, so this change to it can" in r.text
+        assert "that starts a new plan" in r.text
+        assert (store.plans(), store.settings()) == before
+    # A start date says when what comes next begins: it is read as the next plan's (here one too short to plan).
+    r = post("/settings/hours", plan_start=(TODAY + timedelta(days=5)).isoformat())
+    assert r.status_code == 400 and "has ended" not in r.text
+    assert "A Half marathon plan runs 10 to 16 weeks, its last included. This plan would be 8 weeks." in r.text
+    assert (store.plans(), store.settings()) == before
