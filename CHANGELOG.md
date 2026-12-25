@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.8.0](https://github.com/mfalicoff/tri-planner/compare/v0.7.0...v0.8.0) (2026-12-25)
+
+
+### Features
+
+* **planning:** add the running plan catalogue and the training curve ([#255](https://github.com/mfalicoff/tri-planner/issues/255)) ([e6080b8](https://github.com/mfalicoff/tri-planner/commit/e6080b8edf6f97d67822fbc123c8e8955f4bdeb8))
+* **planning:** solve one week over several plans ([#251](https://github.com/mfalicoff/tri-planner/issues/251)) ([2d4daaa](https://github.com/mfalicoff/tri-planner/commit/2d4daaaead4acbd47f3c5561aee60c02753c5dad))
+* **planning:** store the athlete's plans, with today's race as the first plan ([#257](https://github.com/mfalicoff/tri-planner/issues/257)) ([2f014cc](https://github.com/mfalicoff/tri-planner/commit/2f014ccc68ed47877abbf91fe35a9ab096f1676d))
+* **web:** show that a re-plan is running and hold the page until its answer ([#256](https://github.com/mfalicoff/tri-planner/issues/256)) ([7248cf5](https://github.com/mfalicoff/tri-planner/commit/7248cf5eb63693e35e1221477b224bc1454502e3))
+* **week:** change a place's opening hours for single days of one week ([#253](https://github.com/mfalicoff/tri-planner/issues/253)) ([c6ced0f](https://github.com/mfalicoff/tri-planner/commit/c6ced0f6437da480ee8909fa162d1c9b12c090ed))
+
+
+### Bug Fixes
+
+* **planning:** make the plan model hold its own rules ([#258](https://github.com/mfalicoff/tri-planner/issues/258)) ([ffb3a30](https://github.com/mfalicoff/tri-planner/commit/ffb3a30acff76ae2f2e0160d7d8dcbca3a5ba449))
+
+
+### Documentation
+
+* **design:** draw cycling and swimming plan questions, the training curve, equipment and the two tests ([#254](https://github.com/mfalicoff/tri-planner/issues/254)) ([482abc6](https://github.com/mfalicoff/tri-planner/commit/482abc6626bb61d568c6c3aceeb5da3ea1fc3e44))
+* **design:** draw the plans list, Add a plan and several plans on Week, Today and Season ([#250](https://github.com/mfalicoff/tri-planner/issues/250)) ([306bf3c](https://github.com/mfalicoff/tri-planner/commit/306bf3ce43842c4ca730fc7e0bd9e25ed1cea3ab))
+* **science:** write the rules for cycling plans and swimming plans ([#249](https://github.com/mfalicoff/tri-planner/issues/249)) ([197ff81](https://github.com/mfalicoff/tri-planner/commit/197ff8159bae85b8a7266ac54de87ed335319a5e))
+
 ## [0.7.0](https://github.com/mfalicoff/tri-planner/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 
