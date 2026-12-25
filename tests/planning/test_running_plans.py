@@ -16,6 +16,8 @@ from tri_planner.core.settings import (
     DAY_NAMES,
     RUN_TEMPLATES,
     BreakKind,
+    Facility,
+    FacilityHours,
     GoalType,
     RacePriority,
     RunPlan,
@@ -24,10 +26,11 @@ from tri_planner.core.settings import (
     TrainingBreak,
     TrainingCurve,
     TuneUpRace,
+    parse_ranges,
 )
 from tri_planner.planning import catalogue, tune_ups
 from tri_planner.planning.plan import season, sessions_for
-from tri_planner.planning.planner import BlockedTime, WeekEdits, plan_week
+from tri_planner.planning.planner import HOME, BlockedTime, WeekEdits, plan_week
 from tri_planner.planning.races import goal_check, has_race, race_type
 from tri_planner.planning.running import (
     BASE,
@@ -753,6 +756,33 @@ def test_a_stored_week_holds_a_day_and_a_last_day_only_for_a_session_that_has_on
     schedule = plan_week(ending, season(ending)[-1])
     back = _schedule_from_json(_schedule_to_json(schedule))
     assert back.placements == schedule.placements and {p.session.until for p in back.placements} == {2}
+
+
+OPEN = FacilityHours(weekdays=parse_ranges("6:00–22:00"), weekends=parse_ranges("6:00–22:00"))
+INDOORS = {
+    "track": RUNNER.model_copy(
+        update={"home_treadmill": False, "gym_treadmills": False, "facilities": {Facility.TRACK: OPEN}}
+    ),
+    HOME: RUNNER.model_copy(update={"home_treadmill": True, "gym_treadmills": False}),
+}
+
+
+@pytest.mark.parametrize("place", INDOORS, ids=["the track", "the treadmill at home"])
+def test_a_running_plans_week_reads_a_days_own_opening_hours(place):
+    """A week of weather that sends every run indoors, to the one place the runner has: closed on two of its days
+    this week only (`WeekEdits.hours`), the runs go indoors on the other days."""
+    settings = run_settings(HALF.key, race=race_day(14), days=5, base=INDOORS[place])
+    week = season(settings)[5]
+    storm = {(day, hour): 500 for day in range(7) for hour in range(24)}
+    usual = plan_week(settings, week, weather=storm)
+    assert len(usual.placements) == 5 and all(p.indoor for p in usual.placements)
+    shut = sorted({p.day for p in usual.placements})[:2]
+    edits = WeekEdits(hours={place: dict.fromkeys(shut, [])})
+    after = plan_week(settings, week, edits, weather=storm)
+    assert not after.dropped and all(p.indoor and p.day not in shut for p in after.placements)
+    assert_hard_rules(settings, after, hours=edits.hours)
+    # Settings keep the usual hours, and the week without the change is as it was.
+    assert plan_week(settings, week, weather=storm).placements == usual.placements
 
 
 # --- Beside another plan -------------------------------------------------------------------------------------------
