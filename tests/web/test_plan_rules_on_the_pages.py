@@ -6,26 +6,31 @@ built yet; the second plan here is synthetic (a running plan's settings under a 
 only."""
 
 import shutil
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import replace
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from signin import sign_in
 from test_settings_rejected import Page, _multi, changed, page_form
-from two_plans import ATHLETE, MONDAY, RUN_ENDS, START, TODAY, build
+from two_plans import ATHLETE, MONDAY, RUN_ENDS, START, TODAY, build, ride
+from two_plans import half as half_marathon
 
-from tri_planner.core.settings import RunPlan
+from tri_planner.core import breaks
+from tri_planner.core.settings import RunPlan, Settings, TrainingBreak, TuneUpRace
 from tri_planner.planning import plans, running, solver
 from tri_planner.planning.activity import Activity
-from tri_planner.planning.plan import race_pace, season
+from tri_planner.planning.plan import race_pace, season, sessions_for
 from tri_planner.planning.plans import PlanKind, Status
+from tri_planner.planning.sessions import PLAN_SEP, Sport
+from tri_planner.planning.week_types import Placement, Schedule
 from tri_planner.replanning import plan_changes, service
 from tri_planner.sending import calendar_feed, send_workouts
 from tri_planner.sending.watch_workouts import intervals_text
 from tri_planner.storage.store import Store
-from tri_planner.training import intervals, load, pace_check, step_up
+from tri_planner.training import intensity, intervals, load, pace_check, step_up
 from tri_planner.training.matching import actuals_for
-from tri_planner.web import intensity_page, patterns_page, review_view
+from tri_planner.web import intensity_page, pace_check_view, patterns_page, review_view, settings_routes
 from tri_planner.web import today as today_page
 from tri_planner.web.app import create_app
 
@@ -348,3 +353,171 @@ def test_a_change_to_an_ended_plan_alone_is_refused_and_a_start_date_is_the_next
     assert r.status_code == 400 and "has ended" not in r.text
     assert "A Half marathon plan runs 10 to 16 weeks, its last included. This plan would be 8 weeks." in r.text
     assert (store.plans(), store.settings()) == before
+
+
+def test_a_race_on_the_way_keeps_its_distance_when_the_page_is_saved_as_shown_in_miles(alone):
+    """A 10.05 km leg is shown as 6.24 mi, which is 10.042 km: saved as shown, it stays 10.05 km, for a plan that
+    goes on and for one that has ended (where a changed distance is refused)."""
+    store = alone.app.state.store
+    race = TuneUpRace(name="Invented 10K", day=date(2027, 3, 14), type="custom", legs_km={"run": 10.05}, minutes=55)
+    store.save_settings(store.settings().model_copy(update={"tune_ups": [race], "distance_unit": "mi"}))
+
+    def post(**values):
+        form = changed(page_form(alone, "/settings/race"), **values)
+        assert dict(form)["tune_0_run_km"] == values.get("tune_0_run_km", "6.24")
+        return alone.post("/settings", data=_multi(form), follow_redirects=False)
+
+    before = (store.settings(), store.schedules())
+    assert post().status_code == 303
+    assert store.settings().tune_ups == [race] and (store.settings(), store.schedules()) == before
+    plan_changes.end_plan(store, "plan-1", TODAY)
+    before = (store.plans(), store.settings())
+    assert post().status_code == 303 and (store.plans(), store.settings()) == before
+    # A distance typed is read as typed: 6.5 mi is 10.461 km, a change the ended plan doesn't take.
+    r = post(tune_0_run_km="6.5")
+    assert r.status_code == 400 and "Invented Half has ended, so this change to it can" in r.text
+    assert (store.plans(), store.settings()) == before
+
+
+class Measured:
+    """Every recording read as all easy by pace."""
+
+    open_water = False
+    readings = {("garmin", "swim-done"): {"effort": {"x": 1}}}
+
+    def __init__(self, *args) -> None:
+        pass
+
+    def reading(self, a) -> dict:
+        return {}
+
+    def hilly(self, a) -> bool:
+        return False
+
+    def __call__(self, a):
+        return intensity_page.Basis.PACE, intensity.Split(a.duration_s)
+
+
+def test_an_easy_session_with_race_pace_efforts_is_read_at_its_own_plans_goal(tmp_path, monkeypatch):
+    """A sprint triathlon in 1:20 beside a half marathon in 1:30: its "Easy swim with race-pace efforts" is 58% easy
+    at its own goal, and would be 90% easy at the half marathon's, enough to be held to easy on the Intensity page."""
+    store = Store(tmp_path / "easy.db")
+    base = Settings(timezone="UTC", ftp_w=220, run_threshold_s_per_km=290, swim_css_s_per_100m=115)
+    by_time = RunPlan(template="half-marathon")
+    last = START + timedelta(weeks=14, days=-1)
+    store.save_settings(running.settings_for(base, by_time, START, last, name="Invented Half", goal_seconds=5400))
+    tri = Settings.model_validate(
+        {**base.model_dump(), "race_type": "sprint", "race_name": "Invented Tri", "plan_start": START}
+        | {"race_date": last, "goal_seconds": 4800}
+    )
+    store.save_plans(plans.add(store.plans(), plans.from_settings("plan-2", tri, kind=PlanKind.CYCLING)))
+    settings = store.settings()
+    own = plans.all_settings(store.plans(), settings)["plan-2"]
+    monday = date(2027, 4, 19)
+    week = next(w for w in season(own) if w.start == monday)
+    swim = next(s for s in sessions_for(own, week) if s.name == "Easy swim with race-pace efforts")
+    today = monday + timedelta(days=3)
+    share = {
+        who: intensity_page._planned(swim, swim.minutes, settings, race_pace(s, today))["swim"].easy_share
+        for who, s in (("own", own), ("primary", settings))
+    }
+    assert share["own"] == pytest.approx(0.58, abs=0.01) and share["primary"] == pytest.approx(0.90, abs=0.01)
+    assert share["own"] < intensity.EASY_SESSION <= share["primary"]
+    placed = Placement(replace(swim, id=f"plan-2{PLAN_SEP}{swim.id}"), 1, "Morning", time(7), swim.minutes, True, False)
+    store.save_schedule(Schedule(monday, [placed], [], [], [], 0, True))
+    began = datetime.combine(monday + timedelta(days=1), time(7), UTC)
+    store.save_activity(Activity("garmin", "swim-done", "swim", "lap_swimming", "Synthetic", began, 3300.0, 2500.0))
+    assert actuals_for(store, store.schedule(monday), today).session(placed).done
+    monkeypatch.setattr(intensity_page, "_Measure", Measured)
+    held = []
+    monkeypatch.setattr(intensity, "easy_too_hard", lambda easy: held.extend(easy) or [])
+    assert intensity_page.panel(store, settings, season(settings), today) is not None
+    assert held == []
+    # At the primary plan's goal it would be one of the easy sessions.
+    effort = race_pace(settings, today)
+    assert [e.name for e in intensity_page.easy_sessions(store, settings, today, Measured(), effort)] == [swim.name]
+
+
+@pytest.fixture
+def marathon(tmp_path):
+    """A marathon plan by weekly distance (60 km) beside a ride, in weeks of up to 10 h: at a threshold of 4:30 /km
+    its biggest week leaves the ride 4.25 h of the 8 h it would hold alone."""
+    with TestClient(create_app(tmp_path / "thr.db", today=lambda: TODAY, run_jobs=False)) as c:
+        store = c.app.state.store
+        base = Settings(timezone="UTC", max_hours=10.0, min_hours=4.0, run_threshold_s_per_km=270)
+        by_km = RunPlan(template="marathon", weekly_km=60)
+        last = START + timedelta(weeks=18, days=-1)
+        store.save_settings(running.settings_for(base, by_km, START, last, name="Invented Marathon"))
+        second = plans.from_settings("plan-2", ride(store.settings()), kind=PlanKind.CYCLING)
+        store.save_plans(plans.add(store.plans(), second))
+        store.mark_set_up()
+        assert plans.room(store.plans(), store.settings()) == {"plan-2": (4.25, 8.0)}
+        yield sign_in(c)
+
+
+SLOWER = "Your weeks hold up to 10 h, and beside Invented Marathon that leaves 3.4 h a week for Invented Ride"
+
+
+def test_test_results_that_leave_a_plan_no_room_are_refused_with_the_reason(marathon, monkeypatch):
+    """At 5:30 /km the same 60 km a week take longer: the ride would be left 3.42 h, under half."""
+    store = marathon.app.state.store
+
+    class Offered:
+        def new_for(self, current):
+            return {"run_threshold_s_per_km": 330}
+
+    once = iter([Offered()])
+    monkeypatch.setattr(settings_routes.threshold_tests, "offered", lambda *args: next(once, None))
+    before = (store.plans(), store.settings())
+    r = marathon.post("/settings/thresholds/tests", follow_redirects=False)
+    assert r.status_code == 200 and SLOWER in r.text and "less than half of the 8.0 h" in r.text
+    assert (store.plans(), store.settings()) == before
+
+
+def test_a_suggested_threshold_that_leaves_a_plan_no_room_is_refused_with_the_reason(marathon, monkeypatch):
+    store = marathon.app.state.store
+    found = pace_check.Suggestion(Sport.RUN, 270, 330, False, 0.1, False, ())
+    monkeypatch.setattr(pace_check, "suggestion", lambda *args: found)
+    before = (store.plans(), store.settings())
+    r = marathon.post("/today/pace/run", data={"answer": "use", "value": "330"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/today?pace=refused-run"
+    assert (store.plans(), store.settings()) == before
+    said = pace_check_view.answered_view(
+        store.settings(), "refused-run", TODAY, store.state(pace_check_view.REFUSED_STATE)
+    )
+    assert said["title"] == "Your run threshold is still 4:30 /km" and said["text"].startswith(SLOWER)
+    assert not said["settings"]
+    page = marathon.get("/today?pace=refused-run")
+    assert page.status_code == 200 and SLOWER in page.text
+
+
+def test_days_off_undone_that_would_leave_a_plan_no_room_say_why(tmp_path, monkeypatch, caplog):
+    """A half marathon plan whose biggest week is 4.67 h, 4.42 h with a week off ill in it, and a 10 km plan beside
+    it in weeks of up to 5.5 h: with the days off it is left 1.08 h, without them 0.83 h, under the hour a plan
+    needs."""
+    day = START + timedelta(weeks=8, days=2)
+    with TestClient(create_app(tmp_path / "off.db", today=lambda: day, run_jobs=False)) as c:
+        store = c.app.state.store
+        base = Settings(timezone="UTC", max_hours=5.5, min_hours=3.5)
+        off = TrainingBreak(kind="ill", start=day, through=breaks.horizon(day))
+        store.save_settings(half_marathon(base).model_copy(update={"breaks": [off]}))
+        ten = RunPlan(template="5k-10k")
+        last = MONDAY + timedelta(weeks=12, days=-1)
+        second = running.settings_for(store.settings(), ten, MONDAY + timedelta(weeks=2), last, name="Invented 10K")
+        store.save_plans(plans.add(store.plans(), plans.from_settings("plan-2", second, kind=PlanKind.CYCLING)))
+        store.mark_set_up()
+        assert plans.room(store.plans(), store.settings()) == {"plan-2": (pytest.approx(1.08), 2.0)}
+        before = (store.plans(), store.settings())
+        r = sign_in(c).post("/break/undo", data={"back": "today"})
+        assert r.status_code == 400
+        assert (
+            "Your weeks hold up to 5.5 h, and beside Invented Half that leaves 0.8 h a week for Invented 10K" in r.text
+        )
+        assert (store.plans(), store.settings()) == before
+        # Taking the days off through another week is a change nobody asked for: refused, a page still opens.
+        monkeypatch.setattr(service, "settings_refusal", lambda *args: "no room")
+        later = day + timedelta(days=7)
+        with caplog.at_level("WARNING"):
+            assert not service.extend_break(store, later)
+        assert "The days off aren't taken through next week yet: no room" in caplog.text
+        assert store.settings().breaks == [off]

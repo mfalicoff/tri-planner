@@ -184,7 +184,12 @@ def week_splits(
 
 
 def easy_sessions(
-    store: Store, settings: Settings, today: date, measure: _Measure, effort: RaceEffort
+    store: Store,
+    settings: Settings,
+    today: date,
+    measure: _Measure,
+    effort: RaceEffort,
+    efforts: _Efforts | None = None,
 ) -> list[EasySession]:
     """The easy swims, rides and runs done in the last four weeks: planned easy, and matched or linked to a recording
     of the same sport."""
@@ -199,8 +204,10 @@ def easy_sessions(
             acts = actuals.session(p).activities
             if not acts or sport not in SPORTS or p.session.intensity is not Intensity.EASY or p.session.test:
                 continue
-            # An easy session has no step at race pace: the stored settings' effort does for any plan's.
-            plan = _planned(p.session, p.total_minutes, settings, effort).get(sport, Split())
+            # An easy session can hold efforts at race pace (an easy swim with race-pace efforts): how easy the plan
+            # means it to be is read at its own plan's goal.
+            mine = efforts.of(p.session, schedule.plan) if efforts is not None else effort
+            plan = _planned(p.session, p.total_minutes, settings, mine).get(sport, Split())
             if not first <= day <= today or plan.easy_share < intensity.EASY_SESSION:
                 continue
             if any(a.sport != sport for a in acts):
@@ -285,7 +292,7 @@ def panel(store: Store, settings: Settings, weeks: Sequence[Week], today: date, 
     finished = [w for w in every if not w.current and w.plan]
     recent = finished if over else finished[-RECENT_WEEKS:]
     title, detail = _headline(recent)
-    easy = [] if over else easy_sessions(store, settings, today, measure, effort)
+    easy = [] if over else easy_sessions(store, settings, today, measure, effort, efforts)
     notes = [_note(t) for t in intensity.easy_too_hard(easy)]
     return Panel(
         title=title,

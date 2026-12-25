@@ -1298,7 +1298,8 @@ def undo_break(store: Store, today: date, now: datetime | None = None, later=Non
 
 
 def extend_break(store: Store, today: date, now: datetime | None = None, later=None) -> bool:
-    """A break still on takes off next week too once a new week starts (`breaks.horizon`). Whether it did."""
+    """A break still on takes off next week too once a new week starts (`breaks.horizon`). Whether it did: not where
+    that would leave a plan without room in the weekly hours (`settings_refusal`), which the log says."""
     settings = store.settings()
     b = breaks.current(settings, today) if store.is_set_up() else None
     if b is None or b.end is not None or b.through >= breaks.horizon(today):
@@ -1306,7 +1307,12 @@ def extend_break(store: Store, today: date, now: datetime | None = None, later=N
     longer = b.model_copy(update={"through": breaks.horizon(today)})
     since = b.through + timedelta(days=1)
     kept = [longer if x.id == b.id else x for x in settings.breaks]
-    _change_breaks(store, kept, today, now, later, opened=longer, since=since)
+    try:
+        _change_breaks(store, kept, today, now, later, opened=longer, since=since)
+    except plans.Refused as e:
+        # Nobody asked for this change, and it runs as a page opens: one the plans' rules don't take is left out.
+        log.warning("The days off aren't taken through next week yet: %s", e)
+        return False
     return True
 
 
@@ -1475,8 +1481,8 @@ def remeasure_after_sync(store: Store, today: date, now: datetime | None = None)
     replan = season(measured) != season(current)
     if replan:
         measured = keep_finished_weeks(current, measured, today, store.schedules().keys())
-        with_mine = [plans.with_settings(p, measured) if mine is not None and p.id == mine.id else p for p in found]
-        if not fits(store, with_mine, measured, "The recent training measured again after a sync"):
+        # The settings' plan, when active, is the primary one, which is sized from the settings: the measured ones.
+        if not fits(store, found, measured, "The recent training measured again after a sync"):
             return _remeasure_other_plans(store, today, now)
     store.save_settings(measured)
     log.info("Recent training measured again after a sync: %s", measured.starting_volume)

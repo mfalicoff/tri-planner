@@ -22,7 +22,8 @@ def _save_answer(store: Store, sport: Sport, **values: str) -> None:
 
 
 def use(store: Store, s: Suggestion, today: date, now: datetime | None = None, later=None) -> None:
-    """Use the suggested threshold from today on. Raises `service.NotApplied` when the plan can't be made with it."""
+    """Use the suggested threshold from today on. Raises `service.NotApplied` when the plan can't be made with it,
+    and `plans.Refused` when it would leave a plan without room in the weekly hours."""
     settings = store.settings()
     save_and_replan(store, settings, with_value(settings, s, today), today, now, later=later)
     _save_answer(store, s.sport, answered=today.isoformat())

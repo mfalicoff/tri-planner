@@ -129,11 +129,14 @@ def explained_view(settings: Settings, e: Explained) -> dict:
 
 
 # What Today says after an answer: the query value, by what the athlete chose.
-ANSWERED = ("used", "kept", "test", "no-test", "failed")
+ANSWERED = ("used", "kept", "test", "no-test", "failed", "refused")
+# Why the last suggested threshold the athlete chose to use was refused (`plans.Refused`), for Today to say.
+REFUSED_STATE = "pace_refused"
 
 
-def answered_view(settings: Settings, answer: str | None, today: date) -> dict | None:
-    """The note after an answer (``answer`` is "used-swim"); None for anything else."""
+def answered_view(settings: Settings, answer: str | None, today: date, refused: str | None = None) -> dict | None:
+    """The note after an answer (``answer`` is "used-swim"); None for anything else. ``refused``: why the save was
+    refused, for "refused"."""
     how, _, name = (answer or "").rpartition("-")
     sport = next((s for s in FIELDS if s.value == name), None)
     value = getattr(settings, FIELDS[sport]) if sport else None
@@ -151,6 +154,9 @@ def answered_view(settings: Settings, answer: str | None, today: date) -> dict |
         text = f"It takes the place of that week's hard {sport.value} session. Until then your {name} stays at {shown}."
     elif how == "no-test":
         title, text = "The test doesn't fit next week", f"Nothing changed: your {name} is still {shown}."
+    elif how == "refused":
+        title = f"Your {name} is still {shown}"
+        text = refused or "The new one can't be used with your plans as they are, so nothing changed."
     else:
         title = f"Your {name} is still {shown}"
         text = "The plan couldn't be made with the new one, so nothing changed. Try again in a moment."

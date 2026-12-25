@@ -431,6 +431,11 @@ def room(plans: list[Plan], athlete: Settings) -> dict[str, tuple[float, float]]
     return out
 
 
+def _no_less(now: float, was: float) -> bool:
+    """Whether ``now`` hours a week are no less than ``was``, to the 2 decimals the hours left are stored at."""
+    return round(now, 2) >= round(was, 2)
+
+
 def has_room(left: float, alone: float) -> bool:
     """Whether a plan left ``left`` hours a week has room: at least `LEAST_SHARE` of the hours its biggest week
     would hold ``alone``, and at least `LEAST_HOURS` (or all of what it needs, if that is less)."""
@@ -455,7 +460,8 @@ def room_refusal(
         left, alone = measured[plan.id]
         if has_room(left, alone) or (only is not None and plan.id != only):
             continue
-        if was is not None and plan.id in was and not has_room(*was[plan.id]) and left >= was[plan.id][0]:
+        # To the 2 decimals the hours left are stored at: sums of weeks' hours differ in their last bits.
+        if was is not None and plan.id in was and not has_room(*was[plan.id]) and _no_less(left, was[plan.id][0]):
             continue
         short = (
             f"less than half of the {alone:.1f} h its biggest week needs"

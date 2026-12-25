@@ -14,7 +14,7 @@ import pytest
 from rules import assert_hard_rules, assert_plan_rules
 from two_plans import ATHLETE, MONDAY, RIDE_ENDS, RUN_ENDS, START, TODAY, build, half, ride
 
-from tri_planner.core.settings import RunPlan, TrainingCurve
+from tri_planner.core.settings import RunPlan, Settings, TrainingCurve
 from tri_planner.planning import planner_details, plans, running, solver
 from tri_planner.planning.activity import Activity, SessionLog
 from tri_planner.planning.plan import is_past, keep_finished_weeks, season
@@ -734,6 +734,150 @@ def test_a_change_nobody_asked_for_that_leaves_a_plan_no_room_is_left_out(two, c
     assert plans.room_refusal(two.plans(), two.settings()) is not None
     assert service.fits(two, two.plans(), two.settings(), "Nothing")
     assert not service.fits(two, two.plans(), two.settings().model_copy(update={"max_hours": 5.0}), "Less")
+
+
+def test_raising_the_hours_is_never_refused_for_the_last_bits_of_a_sum(tmp_path):
+    """Three plans that don't fit at 6.7 h: the third is left 6.7 less 4.67 less 2.03, which is 8.9e-16 and not 0.
+    Raised to 6.8 h the second is left 2.13 and takes it, so the third is left 0 again: no less, to the 2 decimals
+    the hours are stored at."""
+    store = Store(tmp_path / "three.db")
+    store.save_settings(half(Settings(timezone="UTC", max_hours=6.7, min_hours=3.0)))
+    swim = ride(store.settings()).model_copy(
+        update={"race_name": "Invented Swim", "race_date": RIDE_ENDS + timedelta(weeks=2)}
+    )
+    for plan_id, own, kind in (
+        ("plan-2", ride(store.settings()), PlanKind.CYCLING),
+        ("plan-3", swim, PlanKind.SWIMMING),
+    ):
+        # Stored as an instance whose hours were lowered since holds them: `plans.add` wouldn't take them.
+        new = plans.from_settings(plan_id, own, kind=kind).model_copy(update={"priority": plans.Priority.SECONDARY})
+        store.save_plans([*store.plans(), new])
+    now = store.settings()
+    was = plans.room(store.plans(), now)
+    assert was["plan-2"] == (pytest.approx(2.03), 6.5) and 0 < was["plan-3"][0] < 1e-9
+    assert plans.room_refusal(store.plans(), now) is not None
+    for top in (6.7, 6.8, 7.0, 8.2):
+        raised = now.model_copy(update={"max_hours": top})
+        assert plans.room(store.plans(), raised)["plan-3"][0] <= was["plan-3"][0]
+        assert service.settings_refusal(store, raised) is None, top
+    # Left a hundredth less, it is refused.
+    lower = service.settings_refusal(store, now.model_copy(update={"max_hours": 6.69}))
+    assert lower is not None and "for Invented Ride" in lower
+    assert plans.room_refusal(store.plans(), now, was={**was, "plan-3": (0.01, 6.7)}) is not None
+
+
+def run_plan_10k(base: Settings) -> Settings:
+    return running.settings_for(
+        base, RunPlan(template="5k-10k"), MONDAY, MONDAY + timedelta(weeks=8, days=-1), name="Invented Run"
+    )
+
+
+def sprint(base: Settings, name: str, weeks: int, start: date = MONDAY) -> Settings:
+    own = {**ride(base).model_dump(), "race_name": name, "plan_start": start}
+    return Settings.model_validate({**own, "race_date": start + timedelta(weeks=weeks, days=-1)})
+
+
+def hours_arrive(store: Store, hours: float, source: str, weekday: int = 2) -> None:
+    """A ride of that many hours in each of the seven weeks before this one."""
+    for n in range(1, 8):
+        when = datetime.combine(MONDAY - timedelta(weeks=n, days=-weekday), time(7), UTC)
+        store.save_activity(Activity(source, f"{source}{n}", "bike", "cycling", "Synthetic", when, hours * 3600, 3e4))
+
+
+def test_a_sync_that_measures_more_for_the_primary_plan_and_leaves_the_second_too_little_changes_nothing(
+    tmp_path, monkeypatch, caplog
+):
+    """A sprint plan in its first week, measured at 2.9 h a week: its first eight weeks reach 5.5 h, which leaves a
+    10 km plan beside it 9.5 of the 15 h. Then 9 h a week more arrive: measured at 11.9 h, those weeks would reach
+    15 h and leave the 10 km plan nothing."""
+    replanned = []
+    monkeypatch.setattr(service, "after_settings_change", lambda *args, **kwargs: replanned.append(args[1]))
+    store = Store(tmp_path / "mine.db")
+    day = MONDAY + timedelta(days=1)
+    store.save_settings(sprint(ATHLETE, "Invented Ride", 12))
+    store.save_plans([p.model_copy(update={"kind": PlanKind.CYCLING}) for p in store.plans()])
+    hours_arrive(store, 2, "garmin")
+    assert service.remeasure_after_sync(store, day) and store.settings().starting_volume.hours == 2.9
+    store.save_plans(plans.add(store.plans(), plans.from_settings("plan-2", run_plan_10k(store.settings()))))
+    store.mark_set_up()
+    assert plans.room(store.plans(), store.settings()) == {"plan-2": (9.5, 1.82)}
+    hours_arrive(store, 9, "import", weekday=4)
+    measured = service.with_starting_volume(store, store.settings(), store.settings(), day)
+    assert measured.starting_volume.hours == 11.9
+    assert plans.room(store.plans(), measured)["plan-2"][0] == 0
+    before = (store.settings(), plans.find(store.plans(), "plan-1"))
+    replanned.clear()
+    with caplog.at_level(logging.WARNING):
+        service.remeasure_after_sync(store, day)
+    assert (store.settings(), plans.find(store.plans(), "plan-1")) == before
+    assert (
+        "The recent training measured again after a sync is left as it was: Your weeks hold up to 15 h, and beside "
+        "Invented Ride that leaves 0.0 h a week for Invented Run" in caplog.text
+    )
+
+
+def test_a_sync_that_measures_more_for_a_second_plan_and_leaves_the_third_too_little_changes_nothing(
+    tmp_path, monkeypatch, caplog
+):
+    """A 10 km plan first, a sprint plan second, measured at 2.9 h a week, and a third plan over the same eight
+    weeks, left 7.68 of the 15 h. Then 6 h a week more arrive: measured at 8.9 h the second plan's weeks would grow,
+    and leave the third nothing."""
+    monkeypatch.setattr(service, "after_settings_change", lambda *args, **kwargs: None)
+    monkeypatch.setattr(plans, "BUILT", (*plans.BUILT, PlanKind.SWIMMING))
+    store = Store(tmp_path / "others.db")
+    day = MONDAY + timedelta(days=1)
+    store.save_settings(run_plan_10k(ATHLETE))
+    second = plans.from_settings("plan-2", sprint(store.settings(), "Invented Ride", 12), kind=PlanKind.CYCLING)
+    store.save_plans(plans.add(store.plans(), second))
+    store.mark_set_up()
+    hours_arrive(store, 2, "garmin")
+    assert service.remeasure_after_sync(store, day)
+    assert plans.find(store.plans(), "plan-2").own["starting_volume"]["hours"] == 2.9
+    third = plans.from_settings("plan-3", sprint(store.settings(), "Invented Swim", 8), kind=PlanKind.SWIMMING)
+    store.save_plans(plans.add(store.plans(), third))
+    assert plans.room(store.plans(), store.settings())["plan-3"] == (pytest.approx(7.68), 15.0)
+    hours_arrive(store, 6, "import", weekday=4)
+    before = store.plans()[1:]
+    with caplog.at_level(logging.WARNING):
+        service.remeasure_after_sync(store, day)
+    assert store.plans()[1:] == before
+    assert (
+        "A plan's recent training measured again is left as it was: Your weeks hold up to 15 h, and beside "
+        "Invented Run that leaves 0.0 h a week for Invented Swim" in caplog.text
+    )
+    # Measured a little more, the third plan keeps its room: taken.
+    store.db.execute("delete from activities where source = 'import'")
+    store.db.commit()
+    hours_arrive(store, 2, "import", weekday=4)
+    assert service.remeasure_after_sync(store, day)
+    assert plans.find(store.plans(), "plan-2").own["starting_volume"]["hours"] == 4.9
+    assert plans.room_refusal(store.plans(), store.settings()) is None
+
+
+def test_an_open_ended_plan_isnt_planned_ahead_into_a_plan_that_leaves_it_nothing(tmp_path, caplog):
+    """A base-building plan with no last day, 2.5 h a week, and a sprint plan made the primary for when its year is
+    up, in weeks of up to 4.5 h. Planned a year ahead again, the base plan would run beside the sprint plan and be
+    left nothing."""
+    store = Store(tmp_path / "roll.db")
+    athlete = ATHLETE.model_copy(update={"max_hours": 4.5, "min_hours": 3.0})
+    next_year = START + timedelta(weeks=52)
+    store.save_settings(sprint(athlete, "Invented Ride", 12, next_year))
+    store.save_plans([p.model_copy(update={"kind": PlanKind.CYCLING}) for p in store.plans()])
+    base = running.settings_for(athlete, RunPlan(template="base-building"), START, name="Invented Base")
+    store.save_plans(plans.add(store.plans(), plans.from_settings("plan-2", base, open_ended=True)))
+    assert plans.room(store.plans(), store.settings()) == {"plan-2": (4.5, 2.5)}
+    before = store.plans()
+    late = START + timedelta(weeks=41, days=2)
+    kept = service._planned_ahead_again(store, before[1], plans.settings_of(before[1], store.settings()), late)
+    ahead = [plans.restarted(p, kept) if p.id == "plan-2" else p for p in before]
+    assert plans.room(ahead, store.settings()) == {"plan-2": (0.0, 2.5)}
+    with caplog.at_level(logging.WARNING):
+        assert not service.roll_open_plans(store, late)
+    assert store.plans() == before
+    assert (
+        "Invented Base, due to be planned further ahead, is left as it was: Your weeks hold up to 4.5 h, and beside "
+        "Invented Ride that leaves 0.0 h a week for Invented Base" in caplog.text
+    )
 
 
 def rides_arrive(store: Store, sport: str = "bike") -> None:

@@ -571,6 +571,9 @@ def install(
                 )
             except NotApplied:
                 return render_settings(request, settings_view.PAGES["thresholds"], error=NOT_APPLIED)
+            except plans.Refused as e:
+                # With several plans, thresholds that leave one without room in the weekly hours: the reason.
+                return render_settings(request, settings_view.PAGES["thresholds"], error=str(e))
             return RedirectResponse(
                 f"/settings/thresholds?saved=true{'' if n else '&replanned=0'}#saved", status_code=303
             )
