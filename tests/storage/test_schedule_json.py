@@ -39,6 +39,9 @@ def _as_before(schedule) -> str:
     """The text the store wrote for a week before `Schedule.plans_raced` existed."""
     data = asdict(replace(schedule, details=None, solved=None))
     del data["details"], data["plans_raced"]
+    # Sessions had no day of their own then (`Session.day`); none of a triathlon's has one now.
+    for session in [*(p["session"] for p in data["placements"]), *data["dropped"]]:
+        assert session.pop("day") is None
     data["week_start"] = schedule.week_start.isoformat()
     return json.dumps(data, default=storage._json_default)
 

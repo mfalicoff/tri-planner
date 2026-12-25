@@ -33,6 +33,7 @@ from datetime import timedelta
 
 from ..core.settings import COUNTS_AS, DAY_FULL, RacePriority, Settings
 from . import tune_ups
+from .races import has_race
 from .sessions import Session, Sport
 from .week_types import DayBefore, FixedEvent, FixedKind, Placement, Schedule, _uses, minute_of
 
@@ -319,7 +320,9 @@ def race_eve_events(settings: Settings, schedule: Schedule) -> list[FixedEvent]:
     """Other activities the day before the race, or a B race on the way to it, that are hard or tire the legs
     (MAZ-433): the week says so and offers to skip them, so the race starts on fresh legs (docs/training-science.md,
     "Taper")."""
-    races = [settings.race_date, *(r.day for r in tune_ups.planned(settings) if r.priority is RacePriority.B)]
+    races = [r.day for r in tune_ups.planned(settings) if r.priority is RacePriority.B]
+    if has_race(settings):  # a running plan for a time or a habit ends without one
+        races.append(settings.race_date)
     eves = {(day - timedelta(days=1) - schedule.week_start).days for day in races}
     return [
         f

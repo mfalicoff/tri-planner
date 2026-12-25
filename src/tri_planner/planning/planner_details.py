@@ -81,6 +81,7 @@ RULE_WORDS = {
     "hard_with_long": "a hard session on the long-session day",
     "strength_on_easy_day": "strength on an easy day",
     "long_on_weekday": "a long session on a weekday",
+    "long_off_day": "the long run off its day",
     "third_session": "a third thing in one day",
     "shortened": "a session shortened",
     "indoor": "indoors rather than outdoors",

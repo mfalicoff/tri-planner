@@ -27,7 +27,7 @@ from ..planning.activity import PLANNED_EFFORT, Activity, SessionLog, distinct, 
 from ..planning.calendar_event import Occurrence as CalendarEvent
 from ..planning.calendars import CalendarSource, Hide, SourceStatus
 from ..planning.planner import Draft, Raced, WeekEdits
-from ..planning.sessions import Intensity, Session, Sport
+from ..planning.sessions import Intensity, Session, Sport, without_no_day
 from ..planning.week_types import LEGACY_WINDOW_NAMES, DayBefore, FixedEvent, Placement, Schedule
 
 SCHEMA = """
@@ -1331,7 +1331,9 @@ def _schedule_to_json(schedule: Schedule) -> str:
         # a draft's basis (`draft.basis`, a hash of this text) is the same before and after an upgrade.
         del data["plans_raced"]
     data["week_start"] = schedule.week_start.isoformat()
-    return json.dumps(data, default=_json_default)
+    # A session without a day of its own is stored exactly as before sessions had one (`sessions.without_no_day`),
+    # so a draft's basis is the same before and after an upgrade.
+    return json.dumps(without_no_day(data), default=_json_default)
 
 
 def _session(d: dict) -> Session:
@@ -1341,7 +1343,7 @@ def _session(d: dict) -> Session:
 
 def placement_to_dict(p: Placement) -> dict:
     """A placement on its own as JSON holds it, as in a stored week."""
-    return json.loads(json.dumps(asdict(p), default=_json_default))
+    return json.loads(json.dumps(without_no_day(asdict(p)), default=_json_default))
 
 
 def placement_from_dict(d: dict) -> Placement:

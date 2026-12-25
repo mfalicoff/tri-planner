@@ -596,7 +596,13 @@ def _options(settings: Settings, req: ScheduleRequest) -> list[_Option]:
                     if shortened:
                         cost += p.shortened
                         parts.append(("shortened", p.shortened))
-                    if s.long and day < 5:
+                    if s.long and s.day is not None:
+                        # A long run with a day of its own (`Session.day`): off it costs what a long session on a
+                        # weekday does, whichever day it is, and on it nothing, a weekday included.
+                        if day != s.day:
+                            cost += p.long_on_weekday
+                            parts.append(("long_off_day", p.long_on_weekday))
+                    elif s.long and day < 5:
                         cost += p.long_on_weekday
                         parts.append(("long_on_weekday", p.long_on_weekday))
                     cost += race_week_cost(s, day, race_days)

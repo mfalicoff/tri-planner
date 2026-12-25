@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from tri_planner.core import breaks
 from tri_planner.core.settings import DAY_NAMES, Facility, Settings, TimeRange, Window
-from tri_planner.planning import tune_ups
+from tri_planner.planning import running, tune_ups
 from tri_planner.planning.daylight import dark
 from tri_planner.planning.options import (
     COMMUTE_OVER,
@@ -18,7 +18,7 @@ from tri_planner.planning.options import (
     run_in_dark,
     trimmable,
 )
-from tri_planner.planning.plan import BLOCK_WEEKS
+from tri_planner.planning.plan import BLOCK_WEEKS, sessions_for
 from tri_planner.planning.planner import WeekEdits, week_settings
 from tri_planner.planning.races import BODY_WEIGHT, race_type, shortest
 from tri_planner.planning.sessions import PLAN_SEP, Intensity, Phase, Sport, Week, monday_of
@@ -89,6 +89,56 @@ def assert_phase_rules(settings: Settings, weeks: list[Week]) -> None:
             assert w.hours <= settings.min_hours, f"week {w.number} after the race holds {w.hours} h"
     # A first week that starts too late in its week holds no tests.
     assert weeks[0].days >= 5 or not weeks[0].test, "three tests in a first week of a few days"
+
+
+def assert_running_plan_rules(settings: Settings, weeks: list[Week]) -> None:
+    """A running plan's weeks (`running.season`, docs/training-science.md, "Running plans" and "Training curve"),
+    whatever its training curve:
+
+    - Running never grows by more than `running.RAMP_MOST` from one loading week to the next (each week is rounded to
+      5 minutes), nor the long run over the last loading week's, unless it is at its floor.
+    - A lighter week is never rarer than every `running.LIGHTER_RAREST`-th week of Base and Build; the run-walk
+      plans (start running, return to running), whose steps are a few minutes, have none.
+    - A week holds one long run at most, the one the season sized (`Week.longest_run`), and a taper's is never
+      longer than the long runs before it.
+    - At most two hard runs a week, one with three runs a week or fewer, a test aside; none in a lighter week.
+
+    A week with days off ill or injured or a B race on the way counts as it would be without them; a first week of
+    fewer than seven days isn't a step of the ramp, and finished weeks stand as they were."""
+    template = running.template_of(settings)
+    runs = running.runs_a_week(settings.run_plan)
+    floor, _ = running.long_run_range(running.distance(template, settings.run_plan))
+    finished = {f.start for f in settings.finished_weeks}
+    whole = [w for w in weeks if w.days == 7]
+    loading = [w for w in whole if not (w.recovery or w.phase is Phase.TAPER or w.race_week)]
+    for before, after in zip(loading, loading[1:], strict=False):
+        if after.start in finished:
+            continue
+        # A week with days off or a B race is a step of the ramp as it would be without them (`Week.sized`).
+        was, now = before.sized or before.hours, after.sized or after.hours
+        assert now * 60 <= was * 60 * (1 + running.RAMP_MOST) + 5, f"week {after.number} runs {now} h after {was} h"
+        if before.longest_run and after.longest_run:
+            grown = after.longest_run <= int(before.longest_run * (1 + running.RAMP_MOST))
+            assert grown or after.longest_run <= floor, f"week {after.number}'s long run is {after.longest_run} min"
+    if template not in (running.START, running.RETURN):
+        in_a_row = 0
+        for w in weeks:
+            in_a_row = in_a_row + 1 if w.phase in (Phase.BASE, Phase.BUILD) and not w.recovery else 0
+            assert in_a_row < running.LIGHTER_RAREST, f"no lighter week in the {in_a_row} weeks to week {w.number}"
+    longest = 0
+    for w in weeks:
+        made = [s for s in sessions_for(settings, w) if s.sport is Sport.RUN]
+        long = [s for s in made if s.long]
+        assert len(long) <= 1, f"week {w.number} has {len(long)} long runs"
+        if long and w.longest_run and not w.paused and w.lighter is None:
+            assert long[0].minutes == w.longest_run, f"week {w.number}'s long run isn't the season's"
+        if w.phase is Phase.TAPER and long:
+            assert long[0].minutes <= longest, f"week {w.number}'s long run is longer than those before the taper"
+        elif long:
+            longest = max(longest, long[0].minutes)
+        hard = [s for s in made if s.hard and not s.test]
+        assert len(hard) <= (1 if runs <= 3 else 2), f"week {w.number} has {len(hard)} hard runs"
+        assert not (w.recovery and hard), f"week {w.number} is a lighter week with a hard run"
 
 
 def assert_season_start(week: Week, schedule: Schedule) -> None:

@@ -2,13 +2,15 @@ from datetime import date, timedelta
 
 import pytest
 
-from tri_planner.core.settings import DistanceUnit, Settings, StrengthSplit
+from tri_planner.core.settings import DistanceUnit, RunPlan, Settings, StrengthSplit
 from tri_planner.planning.plan import season, sessions_for
 from tri_planner.planning.races import CUSTOM, REGISTRY, RaceEffort
+from tri_planner.planning.running import TEMPLATES, settings_for
 from tri_planner.planning.sessions import Intensity, Sport
 from tri_planner.planning.workouts import (
     LIBRARY,
     RECOVERY_NOTE,
+    RUN_WALK,
     Part,
     Target,
     describe,
@@ -37,14 +39,32 @@ def _all_sessions():
             for week in season(settings):
                 for s in sessions_for(settings, week):
                     seen[(s.name, s.sport, s.intensity, s.minutes)] = s
+    # Every running plan's runs, at every number of runs a week (`running.py`).
+    for settings in running_settings():
+        for week in season(settings):
+            for s in sessions_for(settings, week):
+                seen[(s.name, s.sport, s.intensity, s.minutes)] = s
     return list(seen.values())
+
+
+def running_settings():
+    start = date(2027, 2, 1)
+    runner = Settings(strength_sessions=0)
+    for key, template in TEMPLATES.items():
+        # A race on the Sunday of the template's longest plan.
+        race = start + timedelta(weeks=template.weeks[1] - 1, days=6) if template.needs_race else None
+        for days in range(template.days_range[0], template.days_range[1] + 1):
+            for km in template.distances or (None,):
+                plan = RunPlan(template=key, days=days, distance_km=km, weeks_off=10, weekly_km=50)
+                yield settings_for(runner, plan, start, race)
 
 
 SESSIONS = _all_sessions()
 
 
 def test_every_session_in_the_plan_has_a_structure():
-    names = {s.name for s in SESSIONS if s.sport is not Sport.STRENGTH}
+    # Run-walk is built from its name's minutes (`RUN_WALK`).
+    names = {s.name for s in SESSIONS if s.sport is not Sport.STRENGTH and not RUN_WALK.match(s.name)}
     assert names <= set(LIBRARY), names - set(LIBRARY)
 
 

@@ -1,7 +1,7 @@
 """What a plan is made of: phases, sports, a planned session, a week, and the muscles a strength session works.
 
-`races.py` builds each phase's sessions from these and `plan.py` the season; nothing here knows a race or the athlete's
-settings. Pure.
+`races.py` builds each phase's sessions from these, `running.py` a running plan's, and `plan.py` the season; nothing
+here knows a race or the athlete's settings. Pure.
 """
 
 from __future__ import annotations
@@ -78,6 +78,10 @@ class Session:
     # A test-day version of a strength session (`planner.strength_versions`): the muscles it trained instead ("full
     # body"). A row under "Changes the app made", with Undo.
     switched_from: str = ""
+    # The day it goes on when that day has room (0 Monday to 6 Sunday): a running plan's long run on the runner's
+    # long-run day (`running.py`, the `long_off_day` cost in `options.py`). None: no day of its own, and a stored
+    # week doesn't hold it (`store._schedule_to_json`).
+    day: int | None = None
     # The saved place the athlete picked for it this week (`settings.SavedPlace.id`); empty: the usual one.
     place: str = ""
     # A swim's open-water version (`open_water.version`): when the water can be swum in this week, as (day, start, end)
@@ -171,6 +175,27 @@ class Week:
     @property
     def first_date(self) -> date:
         return self.start + timedelta(days=self.first_day)
+
+
+def without_no_day(data):
+    """A session as a dict, or anything that holds some (a solved week, what stood when its races changed), without
+    the day of a session that has none (`Session.day`): only a running plan's long run has one, and every other
+    session is kept as it was before sessions had a day."""
+    if isinstance(data, dict):
+        if "switched_from" in data and data.get("day") is None:
+            data = {k: v for k, v in data.items() if k != "day"}
+        return {k: without_no_day(v) for k, v in data.items()}
+    if isinstance(data, list | tuple):
+        return [without_no_day(v) for v in data]
+    return data
+
+
+# A run test's name, each test's shortest length, the shortest easy run and ride, and what a run-walk session's name
+# starts with: `races.py` builds the triathlon's sessions with them and `running.py` a running plan's.
+RUN_TEST = "Run test: 30-minute time trial (threshold pace)"
+TEST_MINUTES = {Sport.SWIM: 45, Sport.BIKE: 60, Sport.RUN: 50}
+SHORTEST_EASY = {Sport.RUN: 20, Sport.BIKE: 30}
+RUN_WALK_PREFIX = "Run-walk: "
 
 
 def monday_of(day: date) -> date:

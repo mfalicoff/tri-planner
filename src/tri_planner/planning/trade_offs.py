@@ -163,7 +163,10 @@ def explain(
         day = DAY_NAMES[p.day]
         if p.shortened:
             notes.append(f"Shortened: {p.session.name} on {day} to {p.minutes} min to fit the window.")
-        if p.session.long and p.day < 5:
+        if p.session.long and p.session.day is not None:
+            if p.day != p.session.day:
+                notes.append(f"{p.session.name} is on {day}, not your long-run day ({DAY_NAMES[p.session.day]}).")
+        elif p.session.long and p.day < 5:
             notes.append(f"{p.session.name} is on a weekday ({day}).")
         if p.weather_penalty and p.run_outdoors:
             notes.append(
