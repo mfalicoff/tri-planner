@@ -50,6 +50,7 @@
   let held = null; // what is running: {timers, inerted, pressed, focus}
   let veil = null;
   let note = null;
+  let given = null; // the hold whose "taking too long" is on the page
 
   function make(tag, cls, ...inside) {
     const e = document.createElement(tag);
@@ -110,6 +111,8 @@
 
   function hold(text, control, label) {
     if (held) return () => {};
+    // An earlier hold's "taking too long", still on the page, isn't this one's: it goes.
+    done();
     const mine = (held = { timers: [], inerted: [], pressed: null, focus: document.activeElement });
     const later = (ms, f) => mine.timers.push(setTimeout(() => held === mine && f(), ms));
     scope().setAttribute("aria-busy", "true");
@@ -134,6 +137,7 @@
     });
     later(LIMIT, () => {
       free(mine);
+      given = mine;
       const reload = make("a", "btn btn-sm", "Reload");
       reload.href = location.href;
       const icon = make("i", "i i-alert");
@@ -153,7 +157,9 @@
       region().replaceChildren(icon, says, reload, close);
       region().classList.add("is-given-back");
     });
-    return () => held === mine && done();
+    // Answered after the limit too: its "taking too long" goes, so it isn't over what the caller says next
+    // (week-drag.js's own note, a refused move's among them).
+    return () => (held === mine || given === mine) && done();
   }
 
   // The page as it was, the note apart.
@@ -174,6 +180,7 @@
     if (held) free(held);
     note?.remove();
     note = null;
+    given = null;
   }
 
   function action(form, submitter) {
@@ -186,11 +193,11 @@
     return ACTIONS.find(([path]) => path.test(to.pathname)) || null;
   }
 
-  // A press with Ctrl, Cmd or Shift, or with the middle button, sends the form to another tab or window: this page
-  // gets no answer, so it isn't held.
+  // A press with Ctrl, Cmd or Shift, or with the middle button, sends the form to another tab or window, and one
+  // with Alt saves its answer as a file: this page gets no answer, so it isn't held.
   let elsewhere = -Infinity; // when such a press was made
   const pressed = (e) => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) elsewhere = performance.now();
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button === 1) elsewhere = performance.now();
   };
   document.addEventListener("click", pressed, true);
   document.addEventListener("auxclick", pressed, true);

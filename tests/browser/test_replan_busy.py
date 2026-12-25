@@ -212,13 +212,14 @@ def test_saving_settings_says_saving_and_replanning(request, target, fresh, capt
 
 
 def test_a_press_that_opens_another_tab_holds_nothing(target, fresh, week_page):
-    """Ctrl, Cmd or Shift with the press sends the form to another tab or window: this page gets no answer."""
+    """Ctrl, Cmd or Shift with the press sends the form to another tab or window, Alt saves its answer as a file:
+    this page gets no answer."""
     page = week_page
     unanswered(page)
     page.context.route(
         "**/*", lambda route: route.fulfill(status=204) if route.request.method == "POST" else route.continue_()
     )
-    for keys in (["ControlOrMeta"], ["Shift"]):
+    for keys in (["ControlOrMeta"], ["Shift"], ["Alt"]):
         page.locator(REMOVE).filter(visible=True).first.click(modifiers=keys, no_wait_after=True)
         page.clock.run_for(600)
         now = state(page)
@@ -257,6 +258,29 @@ def test_a_replan_from_a_phones_sheet_after_a_drop_says_so_and_gives_the_page_ba
     assert any("replan-note" in r for r in reached) and any("sheet" in r for r in reached), reached
     page.get_by_role("button", name="Close").click()
     assert page.locator(".replan-note").count() == 0
+
+
+DROP = "Re-planning the rest of the week around it…"
+
+
+def test_a_hold_answered_after_the_limit_takes_its_note_away(target, fresh, week_page):
+    """A dragged session's answer that comes after the page was given back (week-drag.js): "taking too long" goes,
+    so it isn't over the drag's own note. And one left by a form goes when the next hold starts."""
+    page = week_page
+    page.evaluate(f"() => {{ window.answered = window.replanBusy.hold('{DROP}'); }}")
+    page.clock.run_for(61000)
+    assert "taking too long" in page.locator(".replan-note").inner_text()
+    page.evaluate("() => { window.answered(); }")
+    assert page.locator(".replan-note").count() == 0
+
+    unanswered(page)
+    press(page, REMOVE)
+    page.clock.run_for(61000)
+    assert "taking too long" in page.locator(".replan-note").inner_text()
+    page.evaluate(f"() => {{ window.answered = window.replanBusy.hold('{DROP}'); }}")
+    assert page.locator(".replan-note.is-given-back").count() == 0
+    page.evaluate("() => { window.answered(); }")
+    assert page.locator(".replan-note").count() == 0 and state(page)["busy"] is None
 
 
 def test_an_upload_given_back_is_no_longer_busy(request, target, fresh, capture):
