@@ -4,7 +4,7 @@
    the form (the Rules page's data and setup rows). A rejected save refills this form (`form_refill`). #}
 {% extends "settings/_layout.html" %}
 {% block title %}{{ page.title }} · Settings · Tri Planner{% endblock %}
-{% block more_scripts %}{% for src in scripts %}<script src="/static/{{ src }}" defer></script>{% endfor %}<script src="/static/save-progress.js" defer></script>{% endblock %}
+{% block more_scripts %}{% for src in scripts %}<script src="/static/{{ src }}" defer></script>{% endfor %}{% endblock %}
 {% block head %}{% endblock %}
 {% block settings %}
 <a class="back" href="/settings"><i class="i i-chevron-left" aria-hidden="true"></i>Settings</a>

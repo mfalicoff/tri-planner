@@ -1,5 +1,6 @@
 """Draw docs/design/screens/decisions.html (Your call) from the app, so the drawing and the page are one. Your
-calendars (calendars.html), Notifications (notifications.html) and Nutrition (nutrition.html) are drawn the same way.
+calendars (calendars.html), Notifications (notifications.html), Nutrition (nutrition.html) and A re-plan is running
+(replanning.html) are drawn the same way.
 
     uv run scripts/draw_decisions.py            # in the Nix dev shell; then: uv run docs/design/render.py decisions
     uv run scripts/draw_decisions.py calendars  # Your calendars, its states' names and titles taken from the file
@@ -45,6 +46,13 @@ OVER_PAGE = """/* Design only: a sheet or dialog over the whole page, as the par
 /* Design only: a sticky Save where it rests, at the end of its section. */
 html.single-state .save-bar { position: static; }"""
 # The page under a sheet doesn't scroll on a phone (week.css): here the state is drawn whole instead.
+# Design only, for one screen: what the app keeps on the screen, drawn over the whole page and at its top.
+EXTRA = {
+    "replanning": """/* Design only: the veil over the whole page and the note at its top, as the parity capture
+   shows them (its screen as tall as the page), rather than over the first screen. */
+.state .replan-veil { position: absolute; }
+.state .replan-note { position: absolute; }"""
+}
 NO_SCROLL = "@media (max-width: 899px) { html:has(.sheet-layer) body { overflow: hidden; } }"
 BODY = """() => { const b = document.body.cloneNode(true);
   b.querySelectorAll('script').forEach((x) => x.remove());
@@ -114,6 +122,8 @@ def main() -> int:
         text = (STATIC / name).read_text(encoding="utf-8").strip().replace(NO_SCROLL, "")
         style.append(f"/* {name} */\n@scope ({roots}) {{\n{text}\n}}")
     style.append(OVER_PAGE)
+    if NAME in EXTRA:
+        style.append(EXTRA[NAME])
     css = old[old.index("<style>") + len("<style>") : old.index("</style>")]
     if KEPT:
         style.append(css[css.index(KEPT_STYLE) :].rstrip())

@@ -1327,6 +1327,86 @@
   "source": "ce298c63a4df99a61d3e88bb72a42392e0c9dec917cfaea50147ca68d49f94da",
   "png": "5da90481db362077b8929bd24857fb0f99c9d7abca81bc5ee19a8e8954f9ee2d"
  },
+ "replanning/given-back-desktop-dark.png": {
+  "source": "34e3d0220df21489c5666beb1abc4223915c0f0485033e37eaca61d4c975477b",
+  "png": "0e6e502152c0adf33bb4d5c283633bcd39207b2aab8b00854c5d49411284305d"
+ },
+ "replanning/given-back-desktop-light.png": {
+  "source": "42abc9eceb42738b063057d92ec99922a8b661a8e5013254449b1b0fbeb48a33",
+  "png": "8885ba8f2953ccaf772d814d3a9f091b56fa59f91aacd99e5e96fb895df51074"
+ },
+ "replanning/given-back-phone-dark.png": {
+  "source": "0f8b62239e1c9f9ab224c3f7cf40f6ef2148f870a1677355c1cc882c50c02f4c",
+  "png": "dce6bb79ee3d5891afa0dacc118ac2e5ae6409cd62c48c19de20222bd3ee04a0"
+ },
+ "replanning/given-back-phone-light.png": {
+  "source": "09f7713b91db4ce55b42a03f2a13e3af02812a2f02bb2b1431ae547e6cdcb587",
+  "png": "52e32fd97356813c655150067e73eedfd4cbcc023d4c011749011bb80ffa2f0c"
+ },
+ "replanning/longer-desktop-dark.png": {
+  "source": "884479fe8af670262797083628f66d9fee063d04585df4ac1bb5d0e8f950cc47",
+  "png": "85593fefae8bde97625af2e4f735cbc1cecf5ce84e2eb55508ce4e8c57786481"
+ },
+ "replanning/longer-desktop-light.png": {
+  "source": "227f5886651ddbbddaa690fc2f73df24b650794101618ba72c1538120f6d4dc0",
+  "png": "92bec974467e24c5413da00ef608e605e63446a4cf45c60649aacd5bc385e155"
+ },
+ "replanning/longer-phone-dark.png": {
+  "source": "390ccd656ffc2e420b2ed3dbedb28c16a58696ce6f52fb89485671ec6dfb1507",
+  "png": "27b44558dba464bcec943c655d3a826518e5aad049f4165cb07583385626c49d"
+ },
+ "replanning/longer-phone-light.png": {
+  "source": "963b80472b3cee4a652e12436bb6cb8443fc21866914fc8c13f1de35537a3713",
+  "png": "81dbd012dc9a6ec2fc31a1dbda1e41d024c1b274c58ab214989449537a2a9618"
+ },
+ "replanning/pressed-desktop-dark.png": {
+  "source": "2b098aa009d06d71aeb97189d1975cce0223421e8f496cd81369c6482956de70",
+  "png": "ed2d31d4d7cd02c961347d3b2b6559e03c4dbffae3899a3cf05be3df0baca86b"
+ },
+ "replanning/pressed-desktop-light.png": {
+  "source": "58d4d60ba79f70e8b91c19824f8952b3d57affb667dc6af4acd5aa61b79adfc5",
+  "png": "eda30ab043f029ebc6b3482d8b95161ab1b37d93c381c858b769e1c7ce41ad1b"
+ },
+ "replanning/pressed-phone-dark.png": {
+  "source": "1a9d072087a321a8d81b09dce88ccf45d600005b7edcad5680813bcb3f25a4f4",
+  "png": "85a79d8c05d64275e27f27fa88243ebd704b195c5e4ea3b54a7f1c9fa50e5e7d"
+ },
+ "replanning/pressed-phone-light.png": {
+  "source": "d9037c7f700cd3e6f6d5c428c9eb369a44b4d32542c68e36c65b2c0b20d7caf7",
+  "png": "6327cc1515a3f1057152093fb5851ca8098ad9feb5fddfa5af969300b6ae131c"
+ },
+ "replanning/settings-desktop-dark.png": {
+  "source": "257e00586d057f5baa87b6eb03685c1c928daefe4c5da80aa361352d201a9e93",
+  "png": "9ba20e84368ace4dcef44b09261f1949a88ba08c7cae3db9e4e4601ac3ba45b8"
+ },
+ "replanning/settings-desktop-light.png": {
+  "source": "75232bb46d6b3c2acdf6c28e89027beb8613fff8980aa4c07f8d6e3376b208f3",
+  "png": "ae78f7f247f3ef22e1e33322012e2c7f56d4c139bac7a1523156048f40f49b27"
+ },
+ "replanning/settings-phone-dark.png": {
+  "source": "6d53097d5e4488cd4fc7a265202494945ade9064f2d95175050a2487b991052f",
+  "png": "70a4ce2c9bd874fa3d3fc1b68eaf77cf85ea833587fc8cb2a5f0deafe930056d"
+ },
+ "replanning/settings-phone-light.png": {
+  "source": "ccfd7d5e6ce02b02388d5de2742b8f2f562a25a356bac807d2ca3996861b4428",
+  "png": "2d0bb4033337e88e85ad7e7ed6175794998baa96dbb6763e6d341a9e03ffbdb2"
+ },
+ "replanning/week-desktop-dark.png": {
+  "source": "a4de69880e21d85d92a000f6cd2993ab576a14690a3e0d049a8c43974d95aee7",
+  "png": "ddf6309c805a36325bd29a120e4ab4b7e51e6ffee72c64d8cf49fcfa875b8601"
+ },
+ "replanning/week-desktop-light.png": {
+  "source": "cad15e499e4041552fac34fad417c8ded999f7b81d1f9b53d12677fc0a821e61",
+  "png": "8053e00353ab7704b58e0a2b65c71f716933e60e055528a05c4ec2e2a00865f6"
+ },
+ "replanning/week-phone-dark.png": {
+  "source": "2bbeac2ecebe575584a8ee4c7154d81a66b2ad761da6f1f91263b9ac005c004c",
+  "png": "6b82c735e255190e9c4f79cbebee2b550b923deaf733132f87888864535d7db7"
+ },
+ "replanning/week-phone-light.png": {
+  "source": "51c1822f0595ad0904115d30f5320d590002d718e5f56c9555f4991fe6f28a6e",
+  "png": "5a6b54ea903284dee65e18c684eca0640154887000c4a866d41bc88fa3c32346"
+ },
  "season-plans/two-plans-desktop-dark.png": {
   "source": "e297ac982545404821b5f31a77a5c5b55919e2cd1d7902e2f28486c7573ed513",
   "png": "efa519b9df4e8f7f097f3731db00af32c24e4643fe6cb2f347bf81a6cdafaf69"

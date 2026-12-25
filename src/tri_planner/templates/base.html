@@ -10,6 +10,9 @@
   <title>{% block title %}Tri Planner{% endblock %}</title>
   <link rel="stylesheet" href="/static/tokens.css">
   <link rel="stylesheet" href="/static/app.css">
+  {# A form that re-plans holds the page until its answer is there (docs/design/screens/replanning.html). #}
+  <link rel="stylesheet" href="/static/replan-busy.css">
+  <script src="/static/replan-busy.js" defer></script>
   {% block styles %}{% endblock %}
 </head>
 <body>

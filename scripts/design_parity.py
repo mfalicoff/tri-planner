@@ -315,6 +315,59 @@ def _hours_refused(page) -> None:
     page.evaluate("document.activeElement.blur(); window.scrollTo(0, 0)")
 
 
+# The page's timers set while `f` runs are kept instead of started, and those due in the next `ms` then run in order,
+# as if that long had passed; the rest never run. The page's real timers are back afterwards (a capture uses them).
+AFTER = """(f, ms) => {
+  const real = [window.setTimeout, window.clearTimeout];
+  const waiting = [];
+  const FIRST = 1e9;  // their ids, clear of the real timers'
+  let now = 0;
+  window.setTimeout = (g, wait = 0) => waiting.push({ at: now + wait, g }) - 1 + FIRST;
+  window.clearTimeout = (id) => (waiting[id - FIRST] ? void (waiting[id - FIRST].g = null) : real[1](id));
+  f();
+  for (;;) {
+    const due = waiting.filter((t) => t.g && t.at <= ms).sort((a, b) => a.at - b.at)[0];
+    if (!due) break;
+    now = due.at;
+    const g = due.g;
+    due.g = null;
+    g();
+  }
+  [window.setTimeout, window.clearTimeout] = real;
+}"""
+
+
+ACCEPT_ALL = 'form[action$="/decide/accept-all"] button'
+
+
+def _replanning(button: str, after: int) -> Callable:
+    """A form that re-plans, sent ``after`` ms ago and still without its answer (static/replan-busy.js). The
+    page's timers run by hand, so the capture is the state at that moment whatever the machine's speed."""
+
+    def action(page) -> None:
+        def unanswered(route) -> None:
+            # "No content" leaves the browser on the page, as while it waits (a capture can't be taken with a page
+            # load pending), and the app never sees the request, so nothing is stored.
+            if route.request.method == "POST":
+                route.fulfill(status=204)
+            else:
+                route.continue_()
+
+        page.route("**/*", unanswered)
+        with page.expect_response(lambda r: r.request.method == "POST"):
+            page.evaluate(
+                f"""(selector) => {{
+                  const button = [...document.querySelectorAll(selector)].find((b) => b.getClientRects().length);
+                  ({AFTER})(() => button.click(), {after});
+                  window.scrollTo(0, 0);
+                }}""",
+                button,
+            )
+        page.unroute("**/*", unanswered)
+
+    return action
+
+
 def _calendar_event(page) -> None:
     """The hockey's menu on the grid open; on a phone its sheet is the page's own (``?act=``)."""
     page.evaluate("document.querySelector('.tg .ev.s-other .card-more').open = true")
@@ -370,6 +423,12 @@ STATES = [
     State("week-hours", "refused", "example", f"{W13}?hours=1", _hours_refused),
     State("week-hours", "changed", "example-hours", W13),
     State("week-hours", "form-changed", "example-hours", f"{W13}?hours=1"),
+    # A re-plan is running: the pressed control, the veil and the note, and what a long one says.
+    State("replanning", "pressed", "example", W13, _replanning(ACCEPT_ALL, 1)),
+    State("replanning", "week", "example", W13, _replanning(ACCEPT_ALL, 500)),
+    State("replanning", "settings", "base", "/settings/hours", _replanning(".save-bar .btn-primary", 500)),
+    State("replanning", "longer", "example", W13, _replanning(ACCEPT_ALL, 9000)),
+    State("replanning", "given-back", "example", W13, _replanning(ACCEPT_ALL, 61000)),
     State("today", "new-paces", "new-paces", "/today"),
     State("today", "paces-explained", "paces-explained", "/today"),
     State("today", "paces-used", "paces-used", "/today?pace=used-swim"),

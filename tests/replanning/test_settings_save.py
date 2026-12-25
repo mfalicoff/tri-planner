@@ -124,7 +124,7 @@ def test_the_page_says_whether_the_weeks_were_re_planned(client):
     assert r.headers["location"] == "/settings/routine?saved=true#saved"
     page = client.get(r.headers["location"]).text
     assert "The remaining weeks were re-solved." in page
-    assert '<script src="/static/save-progress.js" defer></script>' in page
+    assert '<script src="/static/replan-busy.js" defer></script>' in page  # the save holds the page while it re-plans
 
 
 def test_a_save_comes_back_to_its_page_with_saved_beside_its_save(client):

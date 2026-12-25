@@ -152,7 +152,6 @@ body.dragging, body.dragging * { cursor: grabbing; user-select: none; -webkit-us
 .hg.is-refusing .axis .flag { background: var(--bad); color: var(--surface); }
 /* Dropped: it stays where it was put while the week is re-planned around it. */
 .hg .ev.is-pending { box-shadow: 0 0 0 2px var(--ink); }
-.hg[aria-busy="true"] .ev:not(.is-pending) { opacity: 0.6; transition: opacity 0.2s 0.15s; }
 /* What the time costs, or why it can't be */
 .hg .says { position: absolute; left: 0; bottom: calc(100% + 8px); width: 100%; padding: 6px 9px; border-radius: 9px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); border: 1px solid var(--card-border); font-size: var(--text-xs); line-height: 1.35; white-space: normal; }
 .hg .says.below { bottom: auto; top: calc(100% + 8px); }
