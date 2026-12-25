@@ -212,6 +212,6 @@ def _minutes(seconds: float) -> int:
 
 
 # A session logged by hand: its effort out of 10 (session RPE) as an intensity factor, 0.5 + 0.05 × effort, so 3, 6
-# and 8 give the easy, moderate and hard ones (`load.INTENSITY_FACTOR`). "Done as planned" logs the plan's
+# and 8 give the easy, moderate and hard ones (`planned_load.INTENSITY_FACTOR`). "Done as planned" logs the plan's
 # effort for the session.
 PLANNED_EFFORT = {"easy": 3, "moderate": 6, "hard": 8}

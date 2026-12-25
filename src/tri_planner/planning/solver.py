@@ -45,10 +45,14 @@ from .week_rules import (
     leg_test,
     loads_test,
     race_closes,
+    several_plans,
     swim_test,
     test_first,
     tired_target,
+    tires_for,
     tires_legs,
+    tiring,
+    wants_rested_legs,
 )
 from .week_types import (
     DayBefore,
@@ -694,17 +698,19 @@ def _tired_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
     before an activity that is the long session (a club ride). A leg-loading activity before a test is
     `test_not_fresh`. Leg sets done and imported (`ScheduleRequest.leg_sets`) count like leg strength, planned or
     not, on the day of a session still to do or the day before it. Sessions already done don't bind each other; a
-    kept one pays it, and it asks (Your call)."""
+    kept one pays it, and it asks (Your call). In a week of several plans, a hard ride, run or brick of one plan
+    before a key one of another costs the same (`week_rules.across_plans`)."""
     done = set(req.locked)
     before = req.before or DayBefore()
+    several = several_plans(req.sessions)
     for day in range(7):
         idx = by_day.get(day, [])
-        targets = [i for i in idx if tired_target(options[i].session)]
+        targets = [i for i in idx if wants_rested_legs(options[i].session, several)]
         long_events = [f for f in fixed_by_day[day] if f.long]
         if not targets and not long_events:
             continue
-        lifts = [i for i in idx if leg_lift(options[i].session)]
-        lifts_before = [i for i in by_day.get(day - 1, []) if leg_lift(options[i].session)] if day else []
+        lifts = [i for i in idx if tiring(options[i].session, several)]
+        lifts_before = [i for i in by_day.get(day - 1, []) if tiring(options[i].session, several)] if day else []
         loads = [f for f in fixed_by_day[day] if f.legs]
         loaded_before = (day > 0 and any(f.legs for f in fixed_by_day[day - 1])) or (day == 0 and before.legs)
         leg_sets_done = day in req.leg_sets or day - 1 in req.leg_sets
@@ -713,12 +719,17 @@ def _tired_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
         objective.append(settings.penalties.tired_legs * tired)
         for j in targets:
             oj = options[j]
-            if leg_sets_done and oj.session.id not in done:
+            rested = tired_target(oj.session)  # else only another plan's hard session tires it
+            if rested and leg_sets_done and oj.session.id not in done:
                 model.add(tired >= x[j])
             for i in lifts_before:
+                if not tires_for(options[i].session, oj.session):
+                    continue
                 if not (oj.session.id in done and options[i].session.id in done):
                     model.add(tired >= x[i] + x[j] - 1)
             for i in lifts:
+                if not tires_for(options[i].session, oj.session) or options[i].session.id == oj.session.id:
+                    continue
                 if (oj.session.id in done and options[i].session.id in done) or not (oj.minutes and options[i].minutes):
                     continue
                 # The long session or test goes first, or its legs are tired.
@@ -738,11 +749,11 @@ def _tired_legs(settings, req, model, options, x, start, by_day, fixed_by_day, o
         for f in long_events:
             at = minute_of(f.start)
             for i in lifts_before:
-                if options[i].session.id not in done:
+                if leg_lift(options[i].session) and options[i].session.id not in done:
                     model.add(tired >= x[i])
             for i in lifts:
                 o = options[i]
-                if o.session.id in done or not o.minutes or min(o.starts) > at:
+                if not leg_lift(o.session) or o.session.id in done or not o.minutes or min(o.starts) > at:
                     continue
                 if max(o.starts) < at:
                     model.add(tired >= x[i])

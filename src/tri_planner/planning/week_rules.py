@@ -11,7 +11,8 @@ costs of the model, and `draft.py` asks them while a session is dragged. A reaso
   `Schedule.test_drops`). Tired legs is one soft rule the athlete decides: leg strength or a leg-loading activity
   earlier the same day or the day before a long session or a bike or run test, the leg sets an import says were done
   included, planned or not (`solver._tired_legs`, `leg_lift`, `tired_target`, `Penalties.tired_legs`,
-  `week_types.LEG_SETS`).
+  `week_types.LEG_SETS`). In a week of several plans a hard ride, run or brick of one plan before a key one of
+  another is tired legs too (`across_plans`, `tires_for`, `several_plans`).
 - **Long sessions**: in the morning and before upper-body strength (`solver._long_first`); the long run is the
   week's longest run (`solver._long_run_longest`); nothing hard or long the day before the race rehearsal brick.
 - **Hard days**: no hard session or race rehearsal on a hard other activity's day unless no other day has room
@@ -27,6 +28,7 @@ Pure.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import timedelta
 
 from ..core.settings import COUNTS_AS, DAY_FULL, RacePriority, Settings
@@ -90,6 +92,44 @@ def leg_lift(session: Session) -> bool:
 def tired_target(session: Session) -> bool:
     """A session that wants rested legs: a long one, or a bike or run test (`solver._tired_legs`)."""
     return session.long or leg_test(session)
+
+
+LEG_SPORTS = frozenset({Sport.BIKE, Sport.RUN})
+
+
+def leg_session(session: Session) -> bool:
+    """A ride, a run or a brick: what loads the legs that plans share."""
+    return bool(_uses(session) & LEG_SPORTS)
+
+
+def across_plans(lift: Session, target: Session) -> bool:
+    """Legs shared between plans (docs/training-science.md, "Several plans"): a hard ride, run or brick of one plan
+    tires the legs a key ride, run or brick of another needs, exactly as leg strength tires a long session."""
+    return lift.plan != target.plan and lift.hard and target.key and leg_session(lift) and leg_session(target)
+
+
+def tires_for(lift: Session, target: Session) -> bool:
+    """Whether ``lift``, earlier the same day or the day before, tires the legs ``target`` needs rested
+    (`solver._tired_legs`): leg strength before a long session or a bike or run test, or a hard ride or run of another
+    plan before a key one (`across_plans`)."""
+    return (leg_lift(lift) and tired_target(target)) or across_plans(lift, target)
+
+
+def several_plans(sessions: Iterable[Session]) -> bool:
+    """A week solved over several plans (`several_plans.combine`): only then do the rules between plans apply."""
+    return len({s.plan for s in sessions}) > 1
+
+
+def tiring(session: Session, several: bool) -> bool:
+    """What can tire the legs another session needs (`tires_for`): leg strength, and in a week of several plans a
+    hard ride, run or brick."""
+    return leg_lift(session) or (several and session.hard and leg_session(session))
+
+
+def wants_rested_legs(session: Session, several: bool) -> bool:
+    """What tired legs can cost (`tires_for`): a long session or a bike or run test, and in a week of several plans a
+    key ride, run or brick."""
+    return tired_target(session) or (several and session.key and leg_session(session))
 
 
 def before_test(session: Session) -> bool:

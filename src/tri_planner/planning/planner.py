@@ -10,6 +10,8 @@
 - **Other activities that count as a sport** (a club ride, a swim squad) take the place of the planned session of that
   sport they are closest to (`count_activities`). What was done or over when a week's races or those activities last
   changed stays as it was (`Raced`, kept in `Schedule.raced`, chosen again only when `race_key` changes).
+- **Several plans**: `plan_week` solves one plan's week; with ``several`` (`Several`, `several_plans.plan_weeks`) it
+  solves every plan's sessions at once, the other plans' joining this one's where the week is put together.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from collections.abc import Callable, Collection
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
+from typing import Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -492,6 +495,40 @@ class Raced(BaseModel):
     sessions: list[Session] = Field(default_factory=list)
     # The planned session each activity over by then had taken the place of, by the activity's key (`_counted`).
     counted: dict[str, Session] = Field(default_factory=dict)
+
+
+class Several(Protocol):
+    """The other plans of a week solved over several (`several_plans.Shared`): what `plan_week` asks of them while it
+    puts the week together around the primary plan's own sessions."""
+
+    def sessions(
+        self,
+        own: list[Session],
+        edits: WeekEdits | None,
+        last: Schedule | None,
+        actuals: WeekActuals | None,
+        first_open: int,
+        opens: int,
+    ) -> list[Session]:
+        """Every plan's sessions: the primary plan's ``own`` and the others', as the week stands."""
+        ...
+
+    def fixed(self, own: list[FixedEvent], edits: WeekEdits | None) -> list[FixedEvent]:
+        """The week's fixed events with the other plans' races."""
+        ...
+
+    def light(self, own: dict[int, tune_ups.LightDay]) -> dict[int, tune_ups.LightDay]:
+        """The week's lighter days with those around the other plans' B races."""
+        ...
+
+    def fit(self, sessions: list[Session], held: set[str], fixed: list[FixedEvent]) -> list[Session]:
+        """The sessions the week's load budget leaves; those in ``held`` (done, over, or where the athlete put them)
+        stay as they are."""
+        ...
+
+    def raced(self) -> dict[str, dict]:
+        """What stood when each other plan's races or counted activities last changed (`Schedule.plans_raced`)."""
+        ...
 
 
 class WeekEdits(BaseModel):
@@ -1554,6 +1591,7 @@ def plan_week(
     leg_sets: dict[date, float] | None = None,
     water_shut: dict | None = None,
     move_cost: int = 0,
+    several: Several | None = None,
 ) -> Schedule:
     """Solve one week. Days before `today` are locked to what happened; so is a session already done today.
 
@@ -1598,6 +1636,10 @@ def plan_week(
     ``water_shut`` are the forecast hours that keep a swim out of open water (`open_water.shut_hours`).
 
     ``move_cost`` is what moving a session costs when more than `Penalties.moved` (a steady re-plan, `service.plan`).
+
+    ``several`` (a week solved over several plans, `several_plans.plan_weeks`) adds the other plans' sessions, races
+    and lighter days to this plan's own, and applies the load budget to the sessions still open. ``settings`` and
+    ``week`` are the primary plan's; in ``last_solve`` each plan keeps what is its own.
     """
     if now is not None and now.tzinfo is not None:
         now = local_now(settings, week, edits, today, now)
@@ -1609,10 +1651,16 @@ def plan_week(
     retried: dict[str, Placement] = {}
     if edits is not None:
         edits = edits.with_past(last_solve, first_open, opens)
-    raced = _races_changed(settings, week, edits, last_solve, actuals, first_open, opens)
+    # What stood when this plan's races last changed is its own sessions: another plan's are that plan's.
+    own_last = last_solve
+    if several is not None and last_solve is not None:
+        own_last = replace(last_solve, placements=[p for p in last_solve.placements if not p.session.plan])
+    raced = _races_changed(settings, week, edits, own_last, actuals, first_open, opens)
     if raced is not None or (edits is not None and edits.raced is not None):
         edits = (edits or WeekEdits()).model_copy(update={"raced": raced})
     sessions = week_sessions(settings, week, edits)
+    if several is not None:
+        sessions = several.sessions(sessions, edits, last_solve, actuals, first_open, opens)
     # Where the athlete put a session that started earlier today and isn't done (Move… offers it, `draft.movables`):
     # a draft's pin, or the keep an applied draft left, at a place still ahead. It goes there instead of staying.
     put_ahead = {
@@ -1664,6 +1712,8 @@ def plan_week(
     drags = {sid: pin for sid, pin in (pinned or {}).items() if sid not in locked}
     off, gentle = breaks.sports_off(settings, week.start), breaks.sports_easy(settings, week.start)
     light = tune_ups.light_days(settings, week.start)
+    if several is not None:
+        light = several.light(light)
     if off or gentle or light:
         # A session kept on a day that is off or easy only now goes elsewhere.
         named = {s.id: s for s in sessions}
@@ -1674,6 +1724,13 @@ def plan_week(
         }
     kept = {sid: pin for sid, pin in pins.items() if sid not in locked and sid not in retried and sid not in drags}
     solved = {p.session.id: (p.day, p.window) for p in last_solve.placements} if last_solve else {}
+    fixed = fixed_events(settings, week, edits)
+    if several is not None:
+        fixed = several.fixed(fixed, edits)
+        # The load budget takes only what is still open and the planner's to place: never a session done or over,
+        # one the athlete put or kept somewhere, nor, in the evening re-plan, one the last solve placed.
+        mine = {*locked, *retries, *retried, *kept, *drags, *(hold or {}), *(solved if movable is not None else ())}
+        sessions = several.fit(sessions, mine, fixed)
     # Afresh, only a session already on a red readiness day counts as there: nothing else may be added to that day.
     settled = {sid: at for sid, at in solved.items() if at[0] in (red_days or set())} if afresh else solved
     stable = {**settled, **(previous or {})}
@@ -1693,7 +1750,7 @@ def plan_week(
         week_start=week.start,
         sessions=sessions,
         windows=week_windows(settings, edits),
-        fixed=fixed_events(settings, week, edits),
+        fixed=fixed,
         # Home's forecast isn't the weather on a day away in another time zone.
         weather={k: v for k, v in weather.items() if k[0] not in elsewhere},
         previous=stable,
@@ -1740,6 +1797,8 @@ def plan_week(
     )
     schedule = solve(settings, request, hold={i: p for i, p in (hold or {}).items() if i not in locked | kept | drags})
     schedule.dropped += left_out
+    if several is not None:
+        schedule.plans_raced = several.raced()
     # A draft's pin on a session that has to stay (done, or started where the pin is already over) is never silently
     # lost: Review says it wasn't kept, and why.
     for sid in (pinned or {}).keys() & locked.keys():

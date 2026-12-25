@@ -14,12 +14,13 @@ from tri_planner.planning.options import (
     commute_eligible,
     commute_slack,
     day_light,
+    drop_cost,
     run_in_dark,
     trimmable,
 )
 from tri_planner.planning.plan import BLOCK_WEEKS
 from tri_planner.planning.races import BODY_WEIGHT, race_type, shortest
-from tri_planner.planning.sessions import Intensity, Phase, Sport, Week, monday_of
+from tri_planner.planning.sessions import PLAN_SEP, Intensity, Phase, Sport, Week, monday_of
 from tri_planner.planning.venues import (
     at_home,
     brick_run_outdoors,
@@ -28,7 +29,7 @@ from tri_planner.planning.venues import (
     session_ranges,
     trip_minutes,
 )
-from tri_planner.planning.week_rules import hard_effort
+from tri_planner.planning.week_rules import across_plans, hard_effort
 from tri_planner.planning.week_types import (
     COMMUTE,
     NIGHT_REST,
@@ -632,6 +633,58 @@ def assert_weather_replan_rules(schedule: Schedule, before: Schedule, forced: se
                 assert "run off the bike still outdoors" in p.weather_change, p.weather_change
         if p.day != last.day and p.session.endurance and p.session.hard:
             assert p.day not in recover, f"{p.session.name} moved onto day {p.day}, after red readiness"
+
+
+def assert_plan_rules(settings: Settings, schedule: Schedule, plans: set[str], locked: set[str] = frozenset()) -> None:
+    """The rules between plans in a week solved over several (`several_plans`, docs/training-science.md, "Several
+    plans"); ``plans`` are the secondary plans' ids, and ``schedule`` comes from the solve (`Schedule.solved`).
+
+    - Every session is the primary plan's (no plan in its id) or one of the secondary plans', its id under the
+      plan's; strength is in the week once, with the primary plan.
+    - Hard days and long sessions count every plan: a day holds one hard session and one long session, whichever
+      plans they come from.
+    - Key sessions before the others, and within each the primary plan first: leaving out a primary plan's key
+      session costs more than a secondary plan's key session, that more than a primary plan's other session, and
+      that more than a secondary plan's other session; each more than all those below it together.
+    - Legs are shared: a hard ride, run or brick of one plan earlier the same day or the day before a key one of
+      another is tired legs, priced as the solver's cost of that day (the athlete's call, `assert_asks_the_athlete`).
+    """
+    from tri_planner.planning.planner_details import Explainer
+
+    sessions = [p.session for p in schedule.placements] + schedule.dropped
+    for s in sessions:
+        assert s.plan in plans | {""}, f"{s.name} ({s.id}) is of no plan of the week"
+        assert s.id.startswith(f"{s.plan}{PLAN_SEP}") == bool(s.plan), f"{s.id} doesn't carry its plan's id"
+        assert not (s.plan and s.sport is Sport.STRENGTH), f"{s.name} ({s.id}): strength from a secondary plan"
+    for day in range(7):
+        todays = [p.session for p in schedule.placements if p.day == day]
+        hard = [s for s in todays if s.endurance and s.hard]
+        assert len(hard) <= 1, f"two hard sessions on day {day}: {[s.id for s in hard]}"
+        long = [s for s in todays if s.long]
+        assert len(long) <= 1, f"two long sessions on day {day}: {[s.id for s in long]}"
+    assert schedule.solved is not None, "a week of several plans is checked from its solve"
+    req = schedule.solved[0]
+
+    def rank(s) -> int:
+        return 2 * s.key + (not s.plan)
+
+    ranked = [s for s in req.sessions if s.id not in req.pinned]
+    for s in ranked:
+        below = sum(drop_cost(req, o) for o in ranked if rank(o) < rank(s))
+        assert drop_cost(req, s) > below, f"{s.name} ({s.id}) costs less to drop than the sessions that go before it"
+    ex = Explainer.for_schedule(settings, req, schedule)
+    assert ex.cost == schedule.cost, "Planner details' total is not the solver's cost"
+    tired = {t.day for t in ex.base.terms if t.rule == "tired_legs"}
+    for p in schedule.placements:
+        for q in schedule.placements:
+            if not across_plans(q.session, p.session) or {p.session.id, q.session.id} <= locked:
+                continue
+            earlier = q.day == p.day and q.minutes and p.minutes and minute_of(q.start) < minute_of(p.start)
+            if q.day == p.day - 1 or earlier:
+                assert p.day in tired, (
+                    f"{q.session.name} ({q.session.id}) before {p.session.name} ({p.session.id}) on day {p.day} "
+                    "costs no tired legs"
+                )
 
 
 def assert_asks_the_athlete(
