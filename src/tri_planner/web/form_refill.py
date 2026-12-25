@@ -313,7 +313,7 @@ class _Refill(HTMLParser):
             if {"win-row", "row", "switch-row"} & classes:
                 el.slot = "after"
                 return
-            if "we-win" in classes:  # a window in the Week page's day editor
+            if {"we-win", "hours-cell"} & classes:  # a window in the Week page's day editor, a day's hours
                 el.slot = "inside"
                 return
         for el in reversed(self.stack):

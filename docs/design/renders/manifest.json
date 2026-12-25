@@ -2255,6 +2255,86 @@
   "source": "fc2a720476e3d7fbc92e0d969762b9ed74cea516cb863468c570ed4c17e0f9cc",
   "png": "f39ae7fdf4d327e5bf6b17875f6bd19cb7a552e3bf66dc64eaf7629a10293634"
  },
+ "week-hours/changed-desktop-dark.png": {
+  "source": "748df2649f1e5a5a27ecc410c0e6339af940474119bb872536ee3baa9a9b60bb",
+  "png": "0a5dbc839caf1c9a2affff56fb14aa4ba383d281072251136cbeb0bdbbd78482"
+ },
+ "week-hours/changed-desktop-light.png": {
+  "source": "e747c8c3d225e10d3b099d48a0dd260006b30212c22e1d1b2b082961a2c51cdc",
+  "png": "6174720c723010bb301521fd259d75046a5b92ea8e99cb14801457cfa99139df"
+ },
+ "week-hours/changed-phone-dark.png": {
+  "source": "1c2df5c1a7c9f6a7c06489131930af181cb93378b4693c0a13e7f1a278200d64",
+  "png": "9ee0494f7b623dd479a74fb763478b16d626108717a83bff3d3ea4cc0e73fbcb"
+ },
+ "week-hours/changed-phone-light.png": {
+  "source": "d0174bf61dae7f6f53799e93eac6ca07cb2e64c40e0da76cc376138b882a8941",
+  "png": "343f651a7623143ebd685acdcc812264402e2d7d31899e87ca6926700677dd63"
+ },
+ "week-hours/form-changed-desktop-dark.png": {
+  "source": "3542024983a9d8429b223cf5de2c90ad9352a5764d106c50842c8630e94d676c",
+  "png": "1801c042116d04047dcac372a45c816e62317c36284743b574aa70a7981a07a0"
+ },
+ "week-hours/form-changed-desktop-light.png": {
+  "source": "375866aa9d6562cf6461aa63148785e41b8f0fb79e1f1378e0ef94d798b1b62b",
+  "png": "b77a0dd74262226b17634861145e13139662768952c7fd5d9e831143b3cb6301"
+ },
+ "week-hours/form-changed-phone-dark.png": {
+  "source": "e7a490b210b5a19becdc03e9096ece07abbabba8015bec98fb858df4e1aa62dc",
+  "png": "391fb6f810cfe0ce104015f7396b0b5cd339c3f0185aef1234ecd33b5ba58157"
+ },
+ "week-hours/form-changed-phone-light.png": {
+  "source": "4b92e7f3f00d1aea63f48fbeede6d2f0256911a620f173589749e322db31e757",
+  "png": "682943440ee4042c0af43fef8ad6ab26a4cac647a3d63bac6d5fdf1c09bcbcc2"
+ },
+ "week-hours/form-desktop-dark.png": {
+  "source": "40deccfc292bb0f29ddda746f4f391dda94d6d28cf1a16edea04c46415b3e5e2",
+  "png": "9aa533df7fcb3ac4bda9eb263816edf4448fb87eaa3ca856843d6ef7c2e082cb"
+ },
+ "week-hours/form-desktop-light.png": {
+  "source": "6ee34c8ac73ac0d22ccff97de50c5f49467d483885487c631d2de1406f8827bb",
+  "png": "6d2977e3a2b9d99b80040dd556133de8a86fe058010f6f13b76e5d456a03d7ca"
+ },
+ "week-hours/form-phone-dark.png": {
+  "source": "83dbf7ca23512b92fdef67be2fe15995ae560e437243847b7d6bd0461a6341d4",
+  "png": "85ced820eac98c95716db9e28836f2df0af18c98e787d8dbdce4fe70c0c33b61"
+ },
+ "week-hours/form-phone-light.png": {
+  "source": "9e2ed627755a3fadef743d1b2a2235f2765bcfec6e891e9f874039b2feb9f295",
+  "png": "a06eac781f3cc9227ccd57ae6e3eb45ba527bdcbda9d80bcadd3262f626ddc75"
+ },
+ "week-hours/menu-desktop-dark.png": {
+  "source": "a9fad5a049a511629ff0cb82e459cde57bcc214829d896ed8e5b6458e28a0005",
+  "png": "a886e5f1967e1298bebc8c1e636c060de209ccafda2066a04dd4b19bf695aa2d"
+ },
+ "week-hours/menu-desktop-light.png": {
+  "source": "1bd90c0cd3dd9d578facc6d70e0a6660014886dacaf3caefce53a2d5b9e593b5",
+  "png": "20ba438f05ba4172feaa075f434e40385f703c21875ac69b9bb2c23d47a92566"
+ },
+ "week-hours/menu-phone-dark.png": {
+  "source": "5bef465153638a852f1d9853a581a4db1b5767b7ceea29aa9d7076c274718f5e",
+  "png": "5c4a1769f12989834639a85497d37ccbca45986ad678c84cffbd9febc10af009"
+ },
+ "week-hours/menu-phone-light.png": {
+  "source": "a1d8eedd863887be43a35daea0c1bb53135cd66a1296591aef023072d225b6f8",
+  "png": "a332abffc2f96162b31325f0e3f43b4097eb70999d0c4ad74bfe2f34f02fdbad"
+ },
+ "week-hours/refused-desktop-dark.png": {
+  "source": "781bb6a8a4905536e2839b35f087d341a86ef337b7308260e16ff2eb61f7542d",
+  "png": "d5b6662331ac19c050d92e9ea0071965822888fe3c79c18ddf13decc06f44584"
+ },
+ "week-hours/refused-desktop-light.png": {
+  "source": "0ef7b0b7d46499d2d07994af5860e22d652bffe70cea048d72bb69968abfebb0",
+  "png": "10b383d6955d122b9f58d38980c2deba4296dde74468a133e8f1e138ad499937"
+ },
+ "week-hours/refused-phone-dark.png": {
+  "source": "5367cc8c2860fdf682db8761a400409899280e33307e49776c4408ec01379fdb",
+  "png": "52aa88786cc2edae95b71390317ebf1c9a227a31c2d6e42bf32a7bb557d0d090"
+ },
+ "week-hours/refused-phone-light.png": {
+  "source": "6543379ce00c406f2ca1af79a99e099259be001dc54760ffb7708044c6b87562",
+  "png": "d71991b2c0c3afef1486a63690426b8b840fa6e638537697f1fdff12cc07f037"
+ },
  "week-phone-time-grid/day-phone-dark.png": {
   "source": "05e56cb9a2a1a9407a401396e51342445ad55444f3c8dbaa4116dc07728bc310",
   "png": "4bb74fc431f5dae28a8d0ea460cca31b30c0177b14cef7d7812c495129cd73cb"

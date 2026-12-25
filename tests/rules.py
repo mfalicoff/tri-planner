@@ -19,6 +19,7 @@ from tri_planner.planning.options import (
     trimmable,
 )
 from tri_planner.planning.plan import BLOCK_WEEKS
+from tri_planner.planning.planner import WeekEdits, week_settings
 from tri_planner.planning.races import BODY_WEIGHT, race_type, shortest
 from tri_planner.planning.sessions import PLAN_SEP, Intensity, Phase, Sport, Week, monday_of
 from tri_planner.planning.venues import (
@@ -106,12 +107,17 @@ def assert_hard_rules(
     away: dict[int, frozenset[str]] | None = None,
     no_commute: set[int] = frozenset(),
     as_planned: set[str] = frozenset(),
+    hours: dict[str, dict[int, list[TimeRange]]] | None = None,
 ) -> None:
-    """``windows`` are the week's windows (the usual routine when not given); sessions in ``locked`` were done
-    where they happened, so the placement rules don't apply to them. ``away`` are the week's days away from home
-    with what is there (`ScheduleRequest.away`); ``no_commute`` the days without a commute this week
+    """``hours`` are the places' opening hours on single days of this week (`WeekEdits.hours`): every check that reads
+    opening hours, the facility-hours one first, reads a day's own.
+
+    ``windows`` are the week's windows (the usual routine when not given); sessions in ``locked`` were done where they
+    happened, so the placement rules don't apply to them. ``away`` are the week's days away from home with what is
+    there (`ScheduleRequest.away`); ``no_commute`` the days without a commute this week
     (`ScheduleRequest.commute_off`); ``as_planned`` the strength sessions the athlete kept as planned on a test's day
     (`ScheduleRequest.as_planned`)."""
+    settings = week_settings(settings, WeekEdits(hours=hours or {}))
     windows = windows or settings.routine.week()
     gap = settings.changeover_minutes
     for p in schedule.placements:

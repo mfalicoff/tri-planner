@@ -43,6 +43,7 @@ from ..replanning.service import (
 from ..training import links
 from ..training.matching import actuals_for
 from .away_form import remove_away, set_away
+from .hours_form import HOURS_FORM, set_week_hours, undo_place
 from .site import Site, to_week
 from .week_page import WEEK_VIEW, opens_at, render_week
 from .windows_form import EDITOR_FORMS, WeekRejected, _undo_day_windows, field_named, same_days, set_day_windows
@@ -339,6 +340,33 @@ def install(app: FastAPI, site: Site) -> None:
             edits.ungroup(set(group))
 
         return await edit_week(monday, change, request)
+
+    @app.post("/week/{monday}/hours")
+    async def change_hours(request: Request, monday: date):
+        """A place's opening hours on single days of this week, any number of days and places in one save
+        (`hours_form.set_week_hours`); the week is planned again around them."""
+
+        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
+            first_open = max(0, (site.today() - monday).days)
+            set_week_hours(settings, edits, form, first_open, site.store.schedule(monday))
+
+        return await edit_week(monday, change, request, forms=(HOURS_FORM,), params={"hours": "1"})
+
+    @app.post("/week/{monday}/hours/{place}/undo")
+    async def undo_hours(request: Request, monday: date, place: str):
+        """A place's usual hours back. With no place's hours changed any more, the week is solved around where each
+        session was before the first change, so what it moved goes back."""
+        week = site.open_week_of(monday)
+        edits = site.store.edits(monday)
+        first_open = max(0, (site.today() - monday).days)
+        try:
+            was = undo_place(edits, place, first_open)
+        except ValueError:  # undone already, in another tab
+            return to_week(monday, "undone")
+        site.store.save_edits(monday, edits)
+        before = {k.session: k.pin for k in was or [] if k.weekday >= first_open}
+        after_week_edit(site.store, week, site.today(), site.now(), previous=places_of(before), hold=before)
+        return to_week(monday)
 
     @app.post("/week/{monday}/commute/{day}/keep")
     async def keep_commute(request: Request, monday: date, day: int):

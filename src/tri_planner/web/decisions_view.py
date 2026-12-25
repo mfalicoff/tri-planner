@@ -80,6 +80,8 @@ def reset_lines(edits: WeekEdits, after: WeekEdits, moves: int) -> list[str]:
         lines.append(f"Days away from home: {days(away)}")
     if windows := set(edits.windows) - set(after.windows) - away:
         lines.append(f"Changed training windows: {days(windows)}")
+    if hours := edits.hours_days() - after.hours_days():
+        lines.append(f"Changed opening hours: {days(hours)}")
     if off := set(edits.commute_off) - set(after.commute_off):
         lines.append(f"Skipped commutes: {days(off)}")
     if n := len(set(edits.variants) - set(after.variants)):

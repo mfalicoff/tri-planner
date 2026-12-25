@@ -6,6 +6,7 @@
     <div class="change-item"><i class="i i-{{ c.icon }}" aria-hidden="true"></i><div class="change-body"><div class="what">{{ c.what }}</div><div class="muted">{{ c.why }}</div></div>
       {%- if finished %}
       {%- elif c.swap %}<form method="post" action="/week/{{ week.start.isoformat() }}/away/swap/{{ c.swap }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>
+      {%- elif c.hours is defined %}<form method="post" action="/week/{{ week.start.isoformat() }}/hours/{{ c.hours }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>
       {%- elif c.keep_commute is defined %}<form method="post" action="/week/{{ week.start.isoformat() }}/commute/{{ c.keep_commute }}/keep"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>
       {%- elif c.day is defined %}<form method="post" action="/week/{{ week.start.isoformat() }}/{{ 'away' if c.away else 'windows' }}/{{ c.day }}/undo"><button class="btn btn-sm"><i class="i i-undo" aria-hidden="true"></i>Undo</button></form>{% endif %}</div>
   {% endfor %}
@@ -83,7 +84,11 @@
       {% endif %}
     </div>
   {% else %}
-    {% if not (calendar_events.activities or calendar_events.busy) %}<p class="small muted">Nothing else this week.</p>{% endif %}
+    {% if not (calendar_events.activities or calendar_events.busy or hours_rows) %}<p class="small muted">Nothing else this week.</p>{% endif %}
+  {% endfor %}
+  {% for r in hours_rows %}
+    <div class="activity-row"><div><div class="name strong">{{ r.name }}</div><div class="muted">{{ r.meta }}</div></div>
+      {% if not finished %}<a class="btn btn-sm" href="{{ base }}?hours=1#hours" aria-label="Change {{ r.name|lower }} this week">Change</a>{% endif %}</div>
   {% endfor %}
   {% for r in calendar_events.activities %}{{ calendar_row(r) }}{% endfor %}
   {% if calendar_events.busy %}<details class="calendar-busy"><summary><i class="i i-chevron-right" aria-hidden="true"></i>{{ calendar_events.busy|length }} busy time{{ "s" if calendar_events.busy|length != 1 }} from your calendars</summary>

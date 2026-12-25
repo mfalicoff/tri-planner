@@ -17,6 +17,7 @@ from ..planning.plan import is_past, season
 from ..planning.planner import (
     ChangeKind,
     adjusted_week,
+    week_settings,
     week_windows,
 )
 from ..planning.sessions import Sport, Week, monday_of
@@ -33,6 +34,7 @@ from . import (
     calendar_view,
     decisions_view,
     form_refill,
+    hours_form,
     time_grid,
     week_phone,
 )
@@ -107,10 +109,12 @@ def render_week(
     was refused, nothing saved), the forms it names show what was `posted`, with the error next to its field, or
     the error at the top of the page when no field is known (`form_refill`). ``breaking`` is a break ill or injured
     that was refused (`break_routes`)."""
-    settings = site.store.settings()
+    usual = site.store.settings()
     week = site.plan_week_of(monday)
     schedule = week_schedule(site.store, week, site.today(), site.now())
     edits = site.store.edits(monday)
+    # The settings with this week's own opening hours: what the cards, the checks while dragging and Move… read.
+    settings = week_settings(usual, edits)
     actuals = actuals_for(site.store, schedule, site.today())
     windows = week_windows(settings, edits)
     first_open = max(0, (site.today() - monday).days)
@@ -198,7 +202,18 @@ def render_week(
             "breaking": break_card(site, settings, week, edits, schedule, actuals, params, breaking),
             "break_back": monday.isoformat(),
             "break_page": f"/week/{monday.isoformat()}",
-            "window_changes": window_changes(settings, monday, edits, schedule),
+            "window_changes": [
+                *window_changes(settings, monday, edits, schedule),
+                *hours_form.change_rows(usual, edits, schedule),
+            ],
+            # Opening hours for this week (docs/design/screens/week-hours.html): the form (?hours=1), whether the
+            # week's ⋯ offers it, what each changed day says, and the rows under Other activities this week.
+            "hours": hours_form.hours_form(usual, edits, monday, first_open)
+            if params.get("hours") == "1" and planned and not is_past(week, site.today())
+            else None,
+            "can_hours": planned and not is_past(week, site.today()) and bool(hours_form.places(usual)),
+            "hours_tags": hours_form.day_tags(usual, edits),
+            "hours_rows": hours_form.other_rows(usual, edits),
             "editor": editor,
             "changed_days": set(edits.windows) - away_days,
             "away_days": away_days,

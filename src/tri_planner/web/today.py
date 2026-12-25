@@ -31,7 +31,7 @@ from ..planning.decisions import open_decisions
 from ..planning.options import day_light
 from ..planning.places import place, run_in_the_dark
 from ..planning.plan import is_past, race_pace, season, week_for
-from ..planning.planner import ChangeKind, Rule, first_minute, fixed_week, week_windows
+from ..planning.planner import ChangeKind, Rule, first_minute, fixed_week, week_settings, week_windows
 from ..planning.sessions import Intensity, Sport, Week, monday_of
 from ..planning.trade_offs import explain, times_of
 from ..planning.venues import at_home, brick_run_outdoors, indoor_place, session_ranges
@@ -548,6 +548,8 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         return view
     week, schedule = found
     view["week"] = week
+    # With this week's own opening hours, where a place has some (`WeekEdits.hours`).
+    settings = week_settings(settings, store.edits(week.start))
     # Your call about today's or tomorrow's sessions (docs/design/screens/decisions.html, today).
 
     view["decisions"] = for_days(open_decisions(schedule, today.weekday()), {today.weekday(), today.weekday() + 1})
@@ -1392,6 +1394,8 @@ def session_view(
     week = next((w for w in found[1] if w.start == monday), None) if found else None
     if week is None:
         return None
+    # With this week's own opening hours, where a place has some (`WeekEdits.hours`).
+    settings = week_settings(settings, store.edits(monday))
     schedule = week_schedule(store, week, today, now)
     p = next((p for p in schedule.placements if p.session.id == session_id), None)
     if p is None:

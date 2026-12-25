@@ -42,6 +42,7 @@ from ..core.settings import Settings
 from ..planning import commute_view, places
 from ..planning.places import place
 from ..planning.plan import is_past, race_pace, season
+from ..planning.planner import week_settings
 from ..planning.sessions import Session, Sport
 from ..planning.week_types import Placement
 from ..planning.workouts import describe, for_session
@@ -293,7 +294,7 @@ def events(store: Store, today: date) -> list[Event]:
         for p in schedule.placements:
             if week.start + timedelta(days=p.day) < first:
                 continue
-            out.extend(placement_events(settings, week.start, p, edits.zone_on(p.day, home)))
+            out.extend(placement_events(week_settings(settings, edits), week.start, p, edits.zone_on(p.day, home)))
     return sorted(out, key=lambda e: (e.start, e.uid))
 
 

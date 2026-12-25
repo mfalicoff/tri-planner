@@ -55,6 +55,11 @@
 {% macro link_href(item, d) -%}{% if tracked and dates[d] <= today %}/session/{{ week.start.isoformat() }}/{{ item.session.id }}?link=1&from=week#link{% endif %}{%- endmacro %}
 {% macro unlink_href(item, r) -%}{% if r.linked %}/session/{{ week.start.isoformat() }}/{{ item.session.id }}/unlink{% endif %}{%- endmacro %}
 
+{#- A day whose places have hours of their own this week says so: "Pool closed · this week only". -#}
+{% macro hours_note(d) -%}
+{% if hours_tags.get(d) %}<p class="hours-note"><i class="i i-clock" aria-hidden="true"></i><span>{{ hours_tags[d]|join(" · ") }} <span class="muted">· this week only</span></span></p>{% endif %}
+{%- endmacro %}
+
 {#- A day's "…": its windows, blocked time and days away for this week; `at` is the editor's place on the page. -#}
 {% macro day_menu(d, at) -%}
 {% set base = "/week/" ~ week.start.isoformat() %}<details class="day-more"><summary class="more" aria-label="Menu for {{ day_full[d] }}"><i class="i i-more" aria-hidden="true"></i></summary>
@@ -93,6 +98,7 @@
     {% set folded = folds and d < first_open %}
     {% if folded %}{% set line = fold(d) %}<details class="fold"><summary class="folded"><span class="what">{% for x in line %}{% if x.status %}<span class="status status-{{ x.status }}"><i class="i i-{{ 'x' if x.status == 'missed' else 'partial' if x.status == 'partial' else 'check' }}" aria-hidden="true"></i>{{ x.text }}</span>{% else %}<span>{{ x.text }}</span>{% endif %}{% else %}<span>Nothing planned</span>{% endfor %}</span><i class="i i-chevron-down" aria-hidden="true"></i></summary>{% endif %}
     <div class="stack">
+    {% if marks is none %}{{ hours_note(d) }}{% endif %}
     {% if d in away_days and marks is none %}<p class="no-window">{{ away_line(d) }}</p>{% endif %}
     {% for row in grid %}{% set cell = row.cells[d] %}
       {% if row.leg %}

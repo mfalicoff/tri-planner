@@ -38,12 +38,16 @@ from ..core.settings import (
     LEGACY_HOCKEY,
     ActivityIntensity,
     ActivitySport,
+    Facility,
+    FacilityHours,
     Settings,
     SlotName,
+    TimeRange,
     TrainingBreak,
     Window,
     check_windows,
     default_slot_times,
+    merge_ranges,
     window_at,
 )
 from ..core.wording import format_clock
@@ -81,7 +85,7 @@ from .sessions import (
 )
 from .solver import solve
 from .trade_offs import explain
-from .venues import closed, indoor_place
+from .venues import closed, indoor_place, session_ranges
 from .week_rules import break_refusal, hard_effort, leg_lift
 from .week_types import (
     LEG_SETS,
@@ -531,6 +535,13 @@ class Several(Protocol):
         ...
 
 
+# The home trainer and treadmill among the places of `WeekEdits.hours`: the home training hours (`Settings.home_hours`).
+HOME = "home"
+HOURS_PLACES = (*(f.value for f in Facility), HOME)
+# "Any time" at home on one day, as hours.
+ALL_DAY = TimeRange(start=time(0), end=time(23, 59))
+
+
 class WeekEdits(BaseModel):
     """Changes to one week. `activities` replaces the usual week's other activities when set.
 
@@ -539,6 +550,13 @@ class WeekEdits(BaseModel):
 
     activities: list[Occurrence] | None = None
     blocked: list[BlockedTime] = Field(default_factory=list)
+    # A place's opening hours on single days of this week, by place (a `Facility` value, or `HOME` for the home
+    # training hours) and weekday; no hours: closed that day. The hours in Settings stay as they are, and every reader
+    # of opening hours gets these through `week_settings`.
+    hours: dict[str, dict[int, list[TimeRange]]] = Field(default_factory=dict)
+    # Where each session was just before the week's hours first changed: Undo of the last change puts the week back
+    # as it was (`plan_week`'s ``previous`` and ``hold``), as Undo of days away does.
+    hours_before: list[Keep] = Field(default_factory=list)
     # A day's windows this week only, by weekday; the usual routine in Settings stays as it is.
     windows: dict[int, list[Window]] = Field(default_factory=dict)
     # The blocked time a day had before its windows changed, so Undo puts it back.
@@ -635,6 +653,20 @@ class WeekEdits(BaseModel):
         for c in self.choices:
             out.setdefault(c.session, set()).update(c.rules)
         return out
+
+    @field_validator("hours")
+    @classmethod
+    def _day_hours(cls, value: dict[str, dict[int, list[TimeRange]]]) -> dict[str, dict[int, list[TimeRange]]]:
+        out = {}
+        for place in HOURS_PLACES:
+            days = {d: merge_ranges(r) for d, r in sorted(value.get(place, {}).items()) if 0 <= d <= 6}
+            if days:
+                out[place] = days
+        return out
+
+    def hours_days(self) -> set[int]:
+        """The days some place's opening hours change on this week."""
+        return {d for days in self.hours.values() for d in days}
 
     @field_validator("windows")
     @classmethod
@@ -761,7 +793,7 @@ class WeekEdits(BaseModel):
 
     def reset(self, settings: Settings, first_open: int, opens: int, over: set[str], done: set[str]) -> WeekEdits:
         """These edits without anything the athlete changed that is still ahead (Week ⋯ → Reset this week): moves and
-        keeps, answers and skips, other activities, blocked time, windows, days away, commutes, workout versions,
+        keeps, answers and skips, other activities, blocked time, windows, places' hours, days away, commutes, versions,
         and the Undo of a rule's change where it can still act (the change counts again). The rules' own changes stay.
         Days before ``first_open``, what started today before ``opens`` and the sessions in ``over`` (done, under way,
         or on a day that is over) stay as they were. ``done`` are the sessions done."""
@@ -793,9 +825,12 @@ class WeekEdits(BaseModel):
                 dropped = [o for o in a.dropped if o.weekday < first_open]
                 away.append(a.model_copy(update={"days": days, "dropped": dropped}))
         groups = [[d for d in g if d < first_open] for g in self.window_groups]
+        hours = {place: {d: r for d, r in days.items() if d < first_open} for place, days in self.hours.items()}
         return WeekEdits(
             activities=activities,
             blocked=[b for b in self.blocked if past(b.weekday, b.start)],
+            hours={place: days for place, days in hours.items() if days},
+            hours_before=self.hours_before if any(hours.values()) else [],
             windows={d: w for d, w in self.windows.items() if d < first_open},
             replaced_blocked={d: b for d, b in self.replaced_blocked.items() if d < first_open},
             window_groups=[g for g in groups if len(g) > 1],
@@ -872,6 +907,24 @@ def entered_by_hand(settings: Settings, edits: WeekEdits | None) -> list[Occurre
         )
 
     return [o for o in out if not doubled(o)]
+
+
+def week_settings(settings: Settings, edits: WeekEdits | None) -> Settings:
+    """The settings as this week has them: each place's opening hours, and the home training hours, with the days this
+    week changes (`WeekEdits.hours`) as those days' own hours. A day's own hours win over its group's, as a day named
+    in Settings does (`FacilityHours.days`); nothing else differs, and the settings given aren't touched."""
+    if edits is None or not edits.hours:
+        return settings
+    facilities = dict(settings.facilities)
+    home = settings.home_hours
+    for place, days in edits.hours.items():
+        if place == HOME:
+            home = home.model_copy(update={"days": dict(sorted({**home.days, **days}.items()))})
+        else:
+            usual = facilities.get(Facility(place), FacilityHours())
+            update = {"days": dict(sorted({**usual.days, **days}.items()))}
+            facilities[Facility(place)] = usual.model_copy(update=update)
+    return settings.model_copy(update={"facilities": facilities, "home_hours": home})
 
 
 def week_windows(settings: Settings, edits: WeekEdits | None) -> list[list[Window]]:
@@ -1640,7 +1693,11 @@ def plan_week(
     ``several`` (a week solved over several plans, `several_plans.plan_weeks`) adds the other plans' sessions, races
     and lighter days to this plan's own, and applies the load budget to the sessions still open. ``settings`` and
     ``week`` are the primary plan's; in ``last_solve`` each plan keeps what is its own.
+
+    A place's opening hours on single days of this week (`WeekEdits.hours`) are the hours the week is solved with
+    (`week_settings`).
     """
+    settings = week_settings(settings, edits)
     if now is not None and now.tzinfo is not None:
         now = local_now(settings, week, edits, today, now)
     first_open, opens = open_from(settings, week, edits, today, now)
@@ -1823,10 +1880,17 @@ def plan_week(
             for p in schedule.placements
         ]
     if last_solve is not None:
-        changed = (set(edits.windows) | edits.away_days()) if edits else set()
+        changed = (set(edits.windows) | edits.away_days() | edits.hours_days()) if edits else set()
+        hours_days = edits.hours_days() if edits else set()
 
         def fits(p: Placement, w: Window) -> bool:
-            return closed(settings, p.session, p.day, w, request.away) is None
+            if closed(settings, p.session, p.day, w, request.away) is not None:
+                return False
+            if p.day not in hours_days:
+                return True
+            # Where a place's hours changed this week, the session's own time has to be inside them still.
+            ranges = session_ranges(settings, request.away, p.session, p.day, p.span, p.indoor)
+            return any(r.start <= p.start and p.end <= r.end for r in ranges)
 
         schedule.placements = _window_marks(schedule.placements, last_solve, changed, request.windows, fits)
     if request.away:

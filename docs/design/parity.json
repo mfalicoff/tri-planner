@@ -230,6 +230,11 @@
   "week-plans/two-plans": {"verdict": "not-built", "note": "Plans aren't built yet: the app holds one triathlon plan."},
   "today-plans/two-plans": {"verdict": "not-built", "note": "Plans aren't built yet: the app holds one triathlon plan."},
   "season-plans/two-plans": {"verdict": "not-built", "note": "Plans aren't built yet: the app holds one triathlon plan."},
+  "week-hours/menu": {"verdict": "matches", "note": "Drawn from the app's Week page on the example week (scripts/design_week.py week-hours).", "difference": {"phone-light": 0.07, "phone-dark": 0.07, "desktop-light": 0.0, "desktop-dark": 0.0}},
+  "week-hours/form": {"verdict": "matches", "note": "Drawn from the app's Week page on the example week (scripts/design_week.py week-hours).", "difference": {"phone-light": 0.0, "phone-dark": 0.02, "desktop-light": 0.0, "desktop-dark": 0.0}},
+  "week-hours/refused": {"verdict": "matches", "note": "Drawn from the app's Week page on the example week (scripts/design_week.py week-hours).", "difference": {"phone-light": 0.29, "phone-dark": 0.29, "desktop-light": 0.06, "desktop-dark": 0.05}},
+  "week-hours/changed": {"verdict": "matches", "note": "Drawn from the app's Week page on the example week (scripts/design_week.py week-hours).", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
+  "week-hours/form-changed": {"verdict": "matches", "note": "Drawn from the app's Week page on the example week (scripts/design_week.py week-hours).", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "tune-ups/settings": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "tune-ups/season": {"verdict": "matches", "difference": {"phone-light": 0.15, "phone-dark": 0.14, "desktop-light": 0.0, "desktop-dark": 0.0}},
   "tune-ups/week": {"verdict": "matches", "difference": {"phone-light": 0.0, "phone-dark": 0.0, "desktop-light": 0.0, "desktop-dark": 0.0}}

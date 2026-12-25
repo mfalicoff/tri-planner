@@ -34,7 +34,7 @@ from ..planning.calendars import (
     wall,
 )
 from ..planning.plan import is_past, season, week_for
-from ..planning.planner import WeekEdits, day_before, fixed_events, open_from, week_windows
+from ..planning.planner import WeekEdits, day_before, fixed_events, open_from, week_settings, week_windows
 from ..planning.sessions import Week
 from ..planning.trade_offs import explain
 from ..planning.week_types import FixedEvent, FixedKind, Placement, Schedule, minute_of
@@ -265,7 +265,8 @@ def _relabelled(settings: Settings, edits: WeekEdits, last: Schedule, fixed: lis
         # An event's name is in the trade-offs too.
         home = settings.zone()
         kept = {k.session for k in edits.keep}
-        schedule.tradeoffs = explain(settings, schedule, elsewhere=edits.elsewhere(home, last.week_start), kept=kept)
+        hours = week_settings(settings, edits)
+        schedule.tradeoffs = explain(hours, schedule, elsewhere=edits.elsewhere(home, last.week_start), kept=kept)
     return schedule
 
 
