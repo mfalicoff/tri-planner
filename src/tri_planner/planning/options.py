@@ -128,16 +128,29 @@ def drop_cost(req: ScheduleRequest, s: Session) -> int:
     sessions that aren't key together, so none is dropped to make room for them, however many they are. One the
     athlete put somewhere in a draft is as safe as the week's most important key session, and a little more.
 
-    In a week of several plans (`several_plans`) the primary plan goes first: each plan's sessions are weighed like
-    that among their own (the secondary plans' together), and a primary plan's session costs more than every secondary
-    one together, so a secondary plan gives up first, however many of its sessions that takes."""
+    In a week of several plans (`several_plans`) key sessions still come before the others, and within each the
+    primary plan before a secondary one: a primary plan's key session, a secondary plan's key session, a primary
+    plan's other session, a secondary plan's other session (`_rank`). A session costs more than all those of the
+    ranks below it together; one the athlete put somewhere ranks with the primary plan's key sessions."""
     if not several_plans(req.sessions):
         return _drop_cost(req, s, req.sessions)
-    secondary = [o for o in req.sessions if o.plan]
-    if s.plan:
-        return _drop_cost(req, s, secondary)
-    primary = [o for o in req.sessions if not o.plan]
-    return _drop_cost(req, s, primary) + sum(_drop_cost(req, o, secondary) for o in secondary)
+
+    def own(o: Session) -> int:
+        pinned = o.id in req.pinned
+        return DROP + DROP_PRIORITY * (max(o.priority, TOP_PRIORITY) if pinned else o.priority) + DRAG_PIN * pinned
+
+    below = 0  # what every session of the ranks below costs together
+    for rank in range(_rank(req, s)):
+        below += sum(below + own(o) for o in req.sessions if _rank(req, o) == rank)
+    return below + own(s)
+
+
+def _rank(req: ScheduleRequest, s: Session) -> int:
+    """Where a session stands when a week of several plans can't hold everything, the first to go lowest
+    (`drop_cost`)."""
+    if s.id in req.pinned:
+        return 3
+    return 2 * s.key + (not s.plan)
 
 
 def _drop_cost(req: ScheduleRequest, s: Session, among: list[Session]) -> int:

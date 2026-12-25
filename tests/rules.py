@@ -643,8 +643,9 @@ def assert_plan_rules(settings: Settings, schedule: Schedule, plans: set[str], l
       plan's; strength is in the week once, with the primary plan.
     - Hard days and long sessions count every plan: a day holds one hard session and one long session, whichever
       plans they come from.
-    - The primary plan goes first: leaving out one of its sessions costs more than leaving out every secondary
-      plan's session together, so no primary session is dropped to make room for a secondary one.
+    - Key sessions before the others, and within each the primary plan first: leaving out a primary plan's key
+      session costs more than a secondary plan's key session, that more than a primary plan's other session, and
+      that more than a secondary plan's other session; each more than all those below it together.
     - Legs are shared: a hard ride, run or brick of one plan earlier the same day or the day before a key one of
       another is tired legs, priced as the solver's cost of that day (the athlete's call, `assert_asks_the_athlete`).
     """
@@ -663,10 +664,14 @@ def assert_plan_rules(settings: Settings, schedule: Schedule, plans: set[str], l
         assert len(long) <= 1, f"two long sessions on day {day}: {[s.id for s in long]}"
     assert schedule.solved is not None, "a week of several plans is checked from its solve"
     req = schedule.solved[0]
-    secondary = sum(drop_cost(req, s) for s in req.sessions if s.plan)
-    for s in req.sessions:
-        if not s.plan and secondary:
-            assert drop_cost(req, s) > secondary, f"{s.name} costs less to drop than the secondary plans' sessions"
+
+    def rank(s) -> int:
+        return 2 * s.key + (not s.plan)
+
+    ranked = [s for s in req.sessions if s.id not in req.pinned]
+    for s in ranked:
+        below = sum(drop_cost(req, o) for o in ranked if rank(o) < rank(s))
+        assert drop_cost(req, s) > below, f"{s.name} ({s.id}) costs less to drop than the sessions that go before it"
     ex = Explainer.for_schedule(settings, req, schedule)
     assert ex.cost == schedule.cost, "Planner details' total is not the solver's cost"
     tired = {t.day for t in ex.base.terms if t.rule == "tired_legs"}
