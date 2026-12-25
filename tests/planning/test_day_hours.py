@@ -1,7 +1,7 @@
 """A place's opening hours on single days of one week (`WeekEdits.hours`): the pool closed on a day, shorter hours,
 extra hours, home training off, and the weeks around it untouched (synthetic data only)."""
 
-from datetime import time
+from datetime import date, time
 
 import pytest
 from rules import assert_hard_rules
@@ -10,6 +10,7 @@ from tri_planner.core.settings import Facility, FacilityHours, Settings, TimeRan
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import HOME, WeekEdits, plan_week, week_settings
 from tri_planner.planning.sessions import Sport
+from tri_planner.planning.several_plans import PlanPart, plan_weeks, secondary_sessions
 from tri_planner.planning.venues import closed
 from tri_planner.planning.week_types import minute_of
 
@@ -137,3 +138,29 @@ def test_the_hard_rules_hold_across_the_season_with_hours_changed(settings, numb
     edits = WeekEdits(hours={"pool": {1: [], 4: hours("11:30–13:30")}, "gym": {3: hours("12:00–16:00")}, HOME: {6: []}})
     schedule = plan_week(settings, week, edits)
     assert_hard_rules(settings, schedule, hours=edits.hours)
+
+
+def test_a_days_own_hours_hold_for_every_plan_of_a_week_solved_over_several(one_worker):
+    """Two invented plans in one solve: the pool closed on two days this week moves the swims of both off them."""
+    one_worker(0)
+    primary = Settings()
+    other = Settings(
+        race_type="sprint", race_name="Harbour Sprint", race_date=date(2027, 5, 9), plan_start=date(2027, 2, 1)
+    )
+    start = season(other)[1].start
+    parts = [
+        PlanPart("plan-1", "Half Ironman", primary, next(w for w in season(primary) if w.start == start)),
+        PlanPart("plan-2", "Harbour Sprint", other, next(w for w in season(other) if w.start == start)),
+    ]
+    usual = plan_weeks(parts)
+    swims = on_day(usual, Sport.SWIM)
+    assert {p.session.plan for ps in swims.values() for p in ps} == {"", "plan-2"}
+    shut = sorted(swims)[:2]
+    edits = WeekEdits(hours={"pool": dict.fromkeys(shut, [])})
+    with pytest.raises(AssertionError):
+        assert_hard_rules(primary, usual, hours=edits.hours)
+    after = plan_weeks(parts, edits)
+    assert not set(on_day(after, Sport.SWIM)) & set(shut)
+    assert_hard_rules(primary, after, hours=edits.hours)
+    # A closed day changes where a plan's sessions go, not which sessions it has.
+    assert secondary_sessions(parts[1], edits)[0] == secondary_sessions(parts[1], None)[0]

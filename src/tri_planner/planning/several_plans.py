@@ -49,7 +49,7 @@ from . import tune_ups
 from .actuals import WeekActuals
 from .easier import easy_version
 from .planned_load import FITNESS_DAYS, fitness_after, fixed_tss, placement_tss
-from .planner import Raced, WeekEdits, _races_changed, fixed_events, plan_week, week_sessions
+from .planner import Raced, WeekEdits, _races_changed, fixed_events, plan_week, week_sessions, week_settings
 from .races import SHORTEST_EASY, SHORTEST_SWIM
 from .sessions import PLAN_SEP, Phase, Session, Sport, Week
 from .week_types import FixedEvent, FixedKind, Schedule
@@ -220,7 +220,8 @@ def secondary_sessions(
     (`own_edits`, with what stood when the plan's races or counted activities last changed, `planner.Raced`). They are
     what a week of that plan alone has (`planner.week_sessions`), without strength, which is the athlete's routine
     and comes with the primary plan."""
-    settings, week = part.settings, part.week
+    # With the week's own opening hours (`WeekEdits.hours`), as the primary plan's sessions are.
+    settings, week = week_settings(part.settings, edits), part.week
     own = own_edits(edits, part.plan_id)
     raced = _races_changed(
         settings, week, own, _own_last(last, part.plan_id), _own_actuals(actuals, part.plan_id), first_open, opens
@@ -380,7 +381,9 @@ class Shared:
         races: list[FixedEvent] = []
         for part in self.others:
             theirs = fixed_events(
-                part.settings, part.week, self._edits.get(part.plan_id, own_edits(edits, part.plan_id))
+                week_settings(part.settings, edits),
+                part.week,
+                self._edits.get(part.plan_id, own_edits(edits, part.plan_id)),
             )
             for e in theirs:
                 if e.kind is FixedKind.RACE or e.race:
@@ -434,8 +437,9 @@ def combine(parts: list[PlanPart], edits: WeekEdits | None, recent: dict[date, f
     there is none. `plan_weeks` is the same in a week under way."""
     shared = Shared(parts, recent)
     primary = parts[0]
-    sessions = shared.sessions(week_sessions(primary.settings, primary.week, edits), edits)
-    shared.fit(sessions, set(), shared.fixed(fixed_events(primary.settings, primary.week, edits), edits))
+    settings = week_settings(primary.settings, edits)
+    sessions = shared.sessions(week_sessions(settings, primary.week, edits), edits)
+    shared.fit(sessions, set(), shared.fixed(fixed_events(settings, primary.week, edits), edits))
     return shared.combined
 
 
