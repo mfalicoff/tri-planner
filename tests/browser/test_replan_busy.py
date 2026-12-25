@@ -78,7 +78,7 @@ class SlowSolve:
 @pytest.fixture
 def slow_solve(monkeypatch):
     slow = SlowSolve()
-    solve = service.plan_week
+    solve = service.plan_weeks
 
     def waiting(*args, **kwargs):
         if slow.armed:
@@ -86,7 +86,7 @@ def slow_solve(monkeypatch):
             slow.go.wait(60)
         return solve(*args, **kwargs)
 
-    monkeypatch.setattr(service, "plan_week", waiting)
+    monkeypatch.setattr(service, "plan_weeks", waiting)
     yield slow
     slow.go.set()
 
@@ -171,6 +171,11 @@ def test_a_long_replan_says_so_then_gives_the_page_back(target, fresh, week_page
     assert page.evaluate("document.activeElement.textContent.trim()") == "Remove", "focus is back on the control"
     reload = page.locator(".replan-note a", has_text="Reload")
     assert reload.get_attribute("href").endswith(f"/week/{MONDAY}")
+    # The note is at the bottom of the screen, over none of the week's head: its title, weeks and menu.
+    page.evaluate("window.scrollTo(0, 0)")
+    note, head = page.locator(".replan-note").bounding_box(), page.locator(".week-head").bounding_box()
+    assert note["y"] > head["y"] + head["height"], (note, head)
+    assert note["y"] + note["height"] <= page.viewport_size["height"]
     page.get_by_role("button", name="Close").click()
     assert state(page)["note"] == "", "the note can be put away"
 
@@ -202,6 +207,74 @@ def test_saving_settings_says_saving_and_replanning(request, target, fresh, capt
         page.clock.run_for(450)
         assert state(page)["note"] == "Saving and re-planning your weeks…"
         assert len(sent) == 1 and "section" in sent[0], "the pressed button's value goes with the form"
+    finally:
+        close(request, page, capture)
+
+
+def test_a_press_that_opens_another_tab_holds_nothing(target, fresh, week_page):
+    """Ctrl, Cmd or Shift with the press sends the form to another tab or window: this page gets no answer."""
+    page = week_page
+    unanswered(page)
+    page.context.route(
+        "**/*", lambda route: route.fulfill(status=204) if route.request.method == "POST" else route.continue_()
+    )
+    for keys in (["ControlOrMeta"], ["Shift"]):
+        page.locator(REMOVE).filter(visible=True).first.click(modifiers=keys, no_wait_after=True)
+        page.clock.run_for(600)
+        now = state(page)
+        assert now["veil"] == 0 and now["note"] == "" and now["busy"] is None and not any(now["inert"]), (keys, now)
+    assert page.url.endswith(f"/week/{MONDAY}")
+
+
+@pytest.mark.devices("phone")
+def test_a_replan_from_a_phones_sheet_after_a_drop_says_so_and_gives_the_page_back(target, fresh, week_page):
+    """A drop holds the page and lets go of it without leaving (week-drag.js). The sheet opened next makes the page
+    under it inert, but not the re-plan's note: a re-plan sent from the sheet says so, and its Reload and Close work,
+    from the keyboard too."""
+    page = week_page
+    unanswered(page)
+    page.evaluate("window.replanBusy.hold('Re-planning the rest of the week around it…')()")  # held, then let go
+    assert page.locator(".replan-note").count() == 0, "nothing of it stays on the page"
+    page.locator("a.card-more[data-key]").filter(visible=True).last.click()
+    skip = page.locator('#sheet form[action$="/skip"] button')
+    skip.wait_for()
+    with page.expect_request(lambda r: r.method == "POST"):
+        skip.click()
+    while not page.evaluate("document.querySelector('[aria-busy=true]') !== null"):
+        time.sleep(0.05)
+    page.clock.run_for(500)
+    said = page.locator(".replan-note")
+    assert said.inner_text().strip() == "Re-planning this week…"
+    assert said.evaluate("e => !e.closest('[inert]')"), "the note is said: it isn't inert"
+    page.clock.run_for(60000)
+    assert "taking too long" in said.inner_text() and page.locator("#sheet .sheet").is_visible()
+    assert said.evaluate("e => !e.closest('[inert]')")
+    # Tab goes from the sheet's controls to the note's, and back.
+    reached = set()
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        reached.add(page.evaluate("document.activeElement.closest('.replan-note, .sheet')?.className || ''"))
+    assert any("replan-note" in r for r in reached) and any("sheet" in r for r in reached), reached
+    page.get_by_role("button", name="Close").click()
+    assert page.locator(".replan-note").count() == 0
+
+
+def test_an_upload_given_back_is_no_longer_busy(request, target, fresh, capture):
+    page = open_page(target, fresh.base)
+    try:
+        by_hand(page, f"{fresh.base}/settings/connections/macrofactor")
+        unanswered(page)
+        label = page.locator("form[data-upload] label")
+        with page.expect_request(lambda r: r.method == "POST"):
+            label.locator("input").set_input_files({"name": "a.csv", "mimeType": "text/csv", "buffer": b"a,b\n"})
+        while not page.evaluate("document.querySelector('#main[aria-busy=true]') !== null"):
+            time.sleep(0.05)
+        page.clock.run_for(500)
+        assert label.inner_text().strip() == "Importing…" and label.get_attribute("aria-busy") == "true"
+        assert state(page)["note"] == "Importing and updating your plan…"
+        page.clock.run_for(60000)
+        assert label.inner_text().strip() == "Upload file" and label.get_attribute("aria-busy") is None
+        assert label.locator("input").count() == 1, "its file field is back"
     finally:
         close(request, page, capture)
 

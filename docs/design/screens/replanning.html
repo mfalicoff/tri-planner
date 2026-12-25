@@ -184,6 +184,10 @@ main#main:focus { outline: none; }
 .replan-more { color: var(--muted); }
 .replan-note .btn { flex: none; align-self: center; }
 .replan-close { flex: none; align-self: center; display: grid; place-items: center; width: 36px; height: 36px; margin: 0 calc(-1 * var(--s2)) 0 calc(-1 * var(--s1)); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; --icon: 18px; }
+/* Given back: where a dragged session's note sits (week.css), over no menu and no week navigation: the bottom of the
+   screen, and on a phone over the tabs and the draft's bar. */
+.replan-note.is-given-back { top: auto; bottom: var(--s5); }
+@media (max-width: 899px) { .replan-note.is-given-back { bottom: calc(var(--tabbar) + 84px); } }
 .replan-close:hover { background: var(--surface-2); color: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) {

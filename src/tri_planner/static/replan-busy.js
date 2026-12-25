@@ -6,7 +6,8 @@
 // - after DELAY, so a fast solve doesn't flash, the page is veiled and a note says in words what is happening
 //   (role="status"; the page is aria-busy from the start);
 // - after LONG the note says it is taking longer than usual;
-// - after LIMIT the page is given back, with a note that says so and a Reload: the page never stays frozen;
+// - after LIMIT the page is given back, with a note that says so, a Reload and a Close, where a dragged session's
+//   note sits (the bottom of the screen, over no menu or week navigation): the page never stays frozen;
 // - when the page comes back from the browser's back/forward cache, all of it is gone.
 //
 // Why the page is held: the re-plan runs on the server whether or not the page stays, so leaving loses nothing that
@@ -32,8 +33,9 @@
   // [the form's action, what the pressed control says, what the note says]
   const ACTIONS = [
     [/^\/week\/[^/]+\/.+$/, "Re-planning…", WEEK],
-    [/^\/session\/[^/]+\/[^/]+\/(change|version)$/, "Re-planning…", WEEK],
-    [/^\/session\/[^/]+\/[^/]+\/(log|link|unlink)$/, "Saving…", PLAN],
+    // A session's id can hold its plan's ("plan-2/run-1"): everything up to the last part.
+    [/^\/session\/[^/]+\/.+\/(change|version)$/, "Re-planning…", WEEK],
+    [/^\/session\/[^/]+\/.+\/(log|link|unlink)$/, "Saving…", PLAN],
     [/^\/break\/(start|end|undo|skip-activity|hide-event)$/, "Re-planning…", WEEKS],
     [/^\/today\/(pace|step-up)\/[^/]+$/, "Saving…", PLAN],
     [/^\/settings$/, "Saving…", SAVE],
@@ -82,6 +84,8 @@
     if (!control) return null;
     const name = control.getAttribute("aria-label");
     const was = { control, nodes: [...control.childNodes], width: control.style.minWidth, name };
+    // An upload's label says it is busy itself (upload.js): that goes when the page is given back.
+    was.busy = control.getAttribute("aria-busy") === "true";
     control.classList.add("is-working");
     control.setAttribute("aria-disabled", "true");
     // A control that is only an icon keeps it, and its name.
@@ -101,6 +105,7 @@
     control.style.minWidth = width;
     if (control.querySelector(":scope > .replan-spin")) control.replaceChildren(...nodes);
     if (name !== null) control.setAttribute("aria-label", name);
+    if (was.busy) control.removeAttribute("aria-busy");
   }
 
   function hold(text, control, label) {
@@ -139,7 +144,7 @@
         make("strong", "", "This is taking too long."),
         make("span", "replan-more", "It may still finish. Reload to see where your plan stands."),
       );
-      // The note is over the top of the page: it can be put away.
+      // The note can be put away. With a phone's sheet open, Tab reaches it from the sheet (week-phone.js).
       const close = make("button", "replan-close", make("i", "i i-x"));
       close.type = "button";
       close.setAttribute("aria-label", "Close");
@@ -163,12 +168,12 @@
     if (mine.focus?.isConnected && document.activeElement === document.body) mine.focus.focus({ preventScroll: true });
   }
 
+  // Nothing of it stays on the page: an empty note left behind would go inert with the page under a phone's sheet
+  // (week-phone.js), and the next re-plan's words with it.
   function done() {
     if (held) free(held);
-    if (note) {
-      note.replaceChildren();
-      note.classList.remove("is-given-back");
-    }
+    note?.remove();
+    note = null;
   }
 
   function action(form, submitter) {
@@ -181,6 +186,15 @@
     return ACTIONS.find(([path]) => path.test(to.pathname)) || null;
   }
 
+  // A press with Ctrl, Cmd or Shift, or with the middle button, sends the form to another tab or window: this page
+  // gets no answer, so it isn't held.
+  let elsewhere = -Infinity; // when such a press was made
+  const pressed = (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) elsewhere = performance.now();
+  };
+  document.addEventListener("click", pressed, true);
+  document.addEventListener("auxclick", pressed, true);
+
   // On the document, after a form's own listeners: one they stopped isn't sent, so nothing is held.
   document.addEventListener("submit", (e) => {
     if (e.defaultPrevented) return;
@@ -189,7 +203,8 @@
       e.preventDefault(); // a second press, or Enter again: one re-plan at a time
       return;
     }
-    if (form.target && form.target !== "_self") return;
+    const target = e.submitter?.getAttribute("formtarget") || form.target;
+    if ((target && target !== "_self") || performance.now() - elsewhere < 200) return;
     const found = action(form, e.submitter);
     if (!found) return;
     // A file sent as soon as it is chosen (upload.js) has no button: its label is what was pressed.
