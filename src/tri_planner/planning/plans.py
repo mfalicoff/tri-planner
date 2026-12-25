@@ -14,8 +14,10 @@ as it should be stored, or raise `Refused` with the reason in words for the athl
   the primary plan's. The stored settings always hold the primary plan's fields (`Store.save_settings` keeps the two
   the same), so everything that read the race from Settings reads the primary plan.
 - **Plans share the athlete's weekly hours** (`hours_left`): the primary plan is sized as if it were alone, and each
-  plan after it gets what the range's top leaves beside the biggest week of the plans before it. A plan left under
-  `LEAST_SHARE` of what it would hold alone is refused (`check_room`): when it is added, resumed, or made secondary.
+  plan after it gets what the range's top leaves beside the biggest week of the plans before it, and has no week
+  over that. A plan left under `LEAST_SHARE` of what it would hold alone, or under `LEAST_HOURS`, is refused
+  (`check_room`, `room_refusal`) wherever a size can change: a plan added, resumed, made primary or secondary, its
+  curve changed, or the settings saved.
 - **Priorities** (`settle`): while any plan is active exactly one active plan is primary. A new plan is primary when
   it asks to be or no other is active. Pausing, ending or demoting the primary makes the active plan whose goal
   comes first the primary (open-ended last, `goal_order`); the only active plan can't be made secondary. A paused or
@@ -27,13 +29,18 @@ as it should be stored, or raise `Refused` with the reason in words for the athl
   resumed (`pause`, `resume`).
 - **In a week** (`in_week`): the plans a week is solved over, the week's own plan first (`Schedule.plan`, the one
   whose sessions carry no plan's id), each with its week; a plan that stopped in the week stays for what it had
-  before it did (`several_plans.PlanPart.until`).
+  before it did (`several_plans.PlanPart.until`). A stored week keeps its own plan for good, also when that plan's
+  dates leave the week. A plan whose weeks started over (`restarted`, `Plan.earlier`) keeps what it had before
+  under its ids, and in the week it started over in its sessions from then on carry `RESTART_SEP`
+  ("plan-2~1/bike-1"; `plan_of` gives the plan).
+- **Each session's targets** (`SessionSettings`): read from its own plan's settings, never the primary plan's.
 
 Pure.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
@@ -43,7 +50,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from ..core.settings import SPORTS, Settings, TrainingCurve
 from .plan import season
-from .sessions import FIRST_PLAN, PLAN_PREFIX, PLAN_SEP, Week, monday_of
+from .sessions import FIRST_PLAN, PLAN_PREFIX, PLAN_SEP, Session, Week, monday_of
 from .several_plans import PlanPart
 
 
@@ -103,6 +110,12 @@ PLAN_FIELDS = (
 # alone, and is never sized under `LEAST_HOURS` a week (docs/training-science.md, "Several plans").
 LEAST_SHARE = 0.5
 LEAST_HOURS = 1.0
+# In the week a plan's weeks started over in (a resume), the sessions it has from then on carry its id, this and
+# how many times it has started over ("plan-2~1/bike-1"): they never collide with what it had before that day,
+# which keeps its ids (`in_week`, `plan_of`).
+RESTART_SEP = "~"
+# In an entry of `Plan.earlier`: the day the plan was paused before that resume.
+STOPPED_ON = "stopped_on"
 
 
 class Refused(ValueError):
@@ -124,8 +137,9 @@ class Plan(BaseModel):
     paused_on: date | None = None
     ended_on: date | None = None
     own: dict[str, Any] = Field(default_factory=dict)
-    # Its own fields as they were before each resume started its weeks over, oldest first: the weeks it planned
-    # before stay readable (`service.season_with`).
+    # Its own fields as they were before each time its weeks started over (a resume, an open-ended plan planned
+    # ahead again), oldest first: the weeks it planned before stay readable (`service.season_with`) and what it had
+    # in them stays (`in_week`). A resume's entry also holds the day the plan was paused (`STOPPED_ON`).
     earlier: list[dict[str, Any]] = Field(default_factory=list)
 
     @field_validator("id")
@@ -133,8 +147,8 @@ class Plan(BaseModel):
     def _plain_id(cls, value: str) -> str:
         # "plan-" then a name without a slash: a session's id carries it before one, and a URL tells the two apart
         # by it (`sending/session_path.py`).
-        if not value.startswith(PLAN_PREFIX) or value == PLAN_PREFIX or PLAN_SEP in value:
-            raise ValueError(f"A plan's id starts with {PLAN_PREFIX!r} and has no {PLAN_SEP!r} in it.")
+        if not value.startswith(PLAN_PREFIX) or value == PLAN_PREFIX or PLAN_SEP in value or RESTART_SEP in value:
+            raise ValueError(f"A plan's id starts with {PLAN_PREFIX!r} and has no {PLAN_SEP!r} or {RESTART_SEP!r}.")
         return value
 
     @property
@@ -367,7 +381,8 @@ def settings_of(plan: Plan, athlete: Settings, left: float | None = None) -> Set
     if left is not None:
         left = max(left, LEAST_HOURS)
         data["hours_left"] = round(left, 2)
-        # The hours range is at least 3 h; a plan with less than that left is held to it by the week's load budget.
+        # The hours range is at least 3 h; a plan with less than that left has no week over what is left
+        # (`plan.season` holds its weeks to `Settings.hours_left`).
         top = min(athlete.max_hours, max(left, 3.0))
         data["max_hours"], data["min_hours"] = top, min(athlete.min_hours, top)
     return Settings.model_validate(data)
@@ -403,10 +418,11 @@ def hours_left(athlete: Settings, before: list[Settings], plan: Plan) -> float:
     return athlete.max_hours - taken
 
 
-def check_room(plans: list[Plan], athlete: Settings, only: str | None = None) -> None:
-    """`Refused` when a plan of ``plans`` as they will be stored (after `add`, `resume`, a change of which comes
-    first) is left under `LEAST_SHARE` of the hours its biggest week would hold alone; ``only`` checks that plan
-    alone. ``athlete`` holds the primary plan's fields, as the stored settings will."""
+def room_refusal(plans: list[Plan], athlete: Settings, only: str | None = None) -> str | None:
+    """Why the plans don't fit the athlete's weekly hours together, or None: a plan after the primary is left under
+    `LEAST_SHARE` of the hours its biggest week would hold alone, or under `LEAST_HOURS` (no plan is sized under
+    that, so the plans would add up to more than the top of the range). ``only`` checks that plan alone.
+    ``athlete`` holds the primary plan's fields, as the stored settings do."""
     order = active(plans)
     sized = all_settings(plans, athlete)
     for at, plan in enumerate(order):
@@ -414,13 +430,78 @@ def check_room(plans: list[Plan], athlete: Settings, only: str | None = None) ->
             continue
         left = hours_left(athlete, [sized[p.id] for p in order[:at]], plan)
         alone = biggest_week(settings_of(plan, athlete), plan.start, plan.last_day)
-        if left < LEAST_SHARE * alone:
-            raise Refused(
-                f"Your weeks hold up to {athlete.max_hours:g} h, and beside {order[0].label} that leaves "
-                f"{max(left, 0):.1f} h a week for {plan.label}, less than half of the {alone:.1f} h its biggest week "
-                f"needs. Make {plan.label} the primary plan, raise your weekly hours (Hours and sports), or make "
-                "one of the plans smaller."
-            )
+        if left >= LEAST_SHARE * alone and left >= min(alone, LEAST_HOURS):
+            continue
+        short = (
+            f"less than half of the {alone:.1f} h its biggest week needs"
+            if left < LEAST_SHARE * alone
+            else f"and no plan is planned under {LEAST_HOURS:g} h a week"
+        )
+        return (
+            f"Your weeks hold up to {athlete.max_hours:g} h, and beside {order[0].label} that leaves "
+            f"{max(left, 0):.1f} h a week for {plan.label}, {short}. Make {plan.label} the primary plan, raise your "
+            "weekly hours (Hours and sports), or make one of the plans smaller."
+        )
+    return None
+
+
+def check_room(plans: list[Plan], athlete: Settings, only: str | None = None) -> None:
+    """`Refused` when the plans as they will be stored don't fit the athlete's hours together (`room_refusal`):
+    checked wherever a plan's size can change. A plan is added, resumed, made primary or secondary, its training
+    curve changes (`plan_changes.py`); the settings are saved, the hours range or the primary plan's dates among
+    them (`service.save_and_replan`); recent training is measured again after a sync, or an open-ended plan is
+    planned ahead again (`service.fits`: a change nobody asked for is left out instead)."""
+    if (why := room_refusal(plans, athlete, only)) is not None:
+        raise Refused(why)
+
+
+def plan_of(key: str) -> str:
+    """The id of the plan a session's or a week's plan key names ("plan-2~1": plan-2, `RESTART_SEP`)."""
+    return key.split(RESTART_SEP, 1)[0]
+
+
+class SessionSettings:
+    """The settings each session's targets are read from: those of its own plan (`settings_of`), not the primary
+    plan's. A session names its plan in its id; one that names none is the week's own plan's (`Schedule.plan`).
+    Every reader of a session's targets (its race pace on its page, its workout for the watch, its line in the
+    calendar feed, its planned load, what its main set is held against) asks here (`Store.session_settings`). With
+    one plan they are the stored settings themselves."""
+
+    def __init__(
+        self,
+        plans: list[Plan],
+        athlete: Settings,
+        mine: str | None = None,
+        own_plan: Callable[[date], str] | None = None,
+    ) -> None:
+        # ``mine``: the plan whose fields ``athlete`` (the stored settings) holds. ``own_plan``: each stored week's
+        # own plan, by its Monday.
+        self.athlete = athlete
+        self._plans = {p.id: p for p in plans} if len(plans) > 1 else {}
+        self._mine = mine
+        self._own_plan = own_plan
+        self._own: dict[date, str] = {}
+        self._made: dict[str, tuple[Settings, Settings]] = {}
+
+    def of(self, session: Session, own: str = FIRST_PLAN, base: Settings | None = None) -> Settings:
+        """The settings of ``session``'s plan, in a week whose own plan is ``own`` (`Schedule.plan`): ``base`` (the
+        stored settings, or those with a week's own changes) with that plan's own fields."""
+        base = self.athlete if base is None else base
+        plan = self._plans.get(plan_of(session.plan or own))
+        if plan is None or plan.id == self._mine:
+            return base
+        made = self._made.get(plan.id)
+        if made is None or made[0] is not base:
+            made = self._made[plan.id] = (base, settings_of(plan, base))
+        return made[1]
+
+    def on(self, monday: date, session: Session, base: Settings | None = None) -> Settings:
+        """`of` for a session of the stored week starting ``monday``."""
+        if not self._plans:
+            return self.athlete if base is None else base
+        if monday not in self._own:
+            self._own[monday] = self._own_plan(monday) if self._own_plan is not None else FIRST_PLAN
+        return self.of(session, self._own[monday], base)
 
 
 @dataclass(frozen=True)
@@ -443,26 +524,72 @@ def in_week(plans: list[Plan], sized: dict[str, Settings], monday: date, own: st
     a week then, or when it stopped during the week (what it had before stays, `PlanPart.until`). A week's own plan
     that stopped before the week stays in it with nothing but strength, the athlete's routine, while another plan
     trains then.
+
+    A stored week keeps its own plan for good: when that plan has no week then any more (its dates moved), it stays
+    the week's own with nothing in it but strength and what was done, so no other plan's session changes its id.
+
+    A plan whose weeks started over (`Plan.earlier`) is in the weeks before that day as it was then, with what it
+    had there as it stood. In the week it started over in, what it had before the day it stopped keeps its ids, and
+    its sessions from then on carry the plan's id with `RESTART_SEP` ("plan-2~1/bike-1"): the two never collide.
     """
     parts: list[PlanPart] = []
     trains = False
+    # The athlete's part of the settings is the same in every plan's; one sized alone has the whole hours range.
+    athlete = next((s for s in sized.values() if s.hours_left is None), None)
     for plan in sorted(plans, key=lambda p: (not p.active, not p.primary)):
-        week = week_of(sized[plan.id], monday)
-        if week is None:
-            continue
-        until = None
-        if (stopped := plan.stopped_on) is not None and stopped < monday + timedelta(days=7):
-            if stopped < monday and plan.id != own:
-                continue  # it stopped before this week
-            until = max(0, (stopped - monday).days)
-        trains = trains or stopped is None or stopped >= monday
-        parts.append(PlanPart(plan.id, plan.label, sized[plan.id], week, until))
+        for part, here in _plan_parts(plan, sized[plan.id], athlete or sized[plan.id], monday, own):
+            parts.append(part)
+            trains = trains or here
     if not parts:
         return WeekPlans([])
     live = [p for p in parts if p.until is None]
-    first = next((p for p in parts if p.plan_id == own), None) or (live or parts)[0]
+    first = next((p for p in parts if p.plan_id == own), None)
+    if first is None and own is not None and (kept := next((p for p in plans if p.id == own), None)) is not None:
+        # The week's own plan has no week here any more: it stays the week's own, with nothing from Monday on.
+        first = PlanPart(kept.id, kept.label, sized[kept.id], (live or parts)[0].week, 0)
+        parts = [first, *parts]
+    if first is None:
+        first = (live or parts)[0]
+        # A week is a plan's own by the plan's id: what it had before it started over, when that is in the week.
+        first = next((p for p in parts if p.plan_id == plan_of(first.plan_id)), first)
     lead = live[0] if live else first
     return WeekPlans([first, *(p for p in parts if p is not first)], "" if lead is first else lead.plan_id, trains)
+
+
+def _plan_parts(
+    plan: Plan, settings: Settings, athlete: Settings, monday: date, own: str | None
+) -> list[tuple[PlanPart, bool]]:
+    """One plan's parts of the week starting ``monday``, each with whether it had sessions in the week at all.
+
+    First what it had there before its weeks started over (`Plan.earlier`), as it stood (`PlanPart.until`: up to the
+    day it was paused, in the week of the pause): nothing in a week that began on or after the day they started over
+    (that week is the later weeks' own), nor in one it had already stopped before. Then the plan as it is now. The
+    first of them has the plan's id, and each one after it the id with `RESTART_SEP` and how many times the plan had
+    started over by then."""
+    out: list[tuple[PlanPart, bool]] = []
+
+    def key(n: int) -> str:
+        return f"{plan.id}{RESTART_SEP}{n}" if out else plan.id
+
+    starts = [*(date.fromisoformat(str(o["plan_start"])) for o in plan.earlier), plan.start][1:]
+    for n, (was_own, again) in enumerate(zip(plan.earlier, starts, strict=True)):
+        stopped = date.fromisoformat(str(was_own[STOPPED_ON])) if was_own.get(STOPPED_ON) else again
+        if again <= monday or stopped < monday:
+            continue
+        was = settings_of(plan.model_copy(update={"own": was_own}), athlete)
+        if (week := week_of(was, monday)) is not None:
+            out.append((PlanPart(key(n), plan.label, was, week, min((stopped - monday).days, 7)), True))
+    if (week := week_of(settings, monday)) is None:
+        return out
+    until = None
+    if (stopped := plan.stopped_on) is not None and stopped < monday + timedelta(days=7):
+        if stopped < monday and plan.id != own:
+            return out  # it stopped before this week
+        until = max(0, (stopped - monday).days)
+    out.append(
+        (PlanPart(key(len(plan.earlier)), plan.label, settings, week, until), stopped is None or stopped >= monday)
+    )
+    return out
 
 
 def week_of(settings: Settings, monday: date) -> Week | None:
@@ -475,7 +602,9 @@ def mondays(plans: list[Plan], sized: dict[str, Settings]) -> list[date]:
     return sorted(found)
 
 
-def restarted(plan: Plan, settings: Settings) -> Plan:
+def restarted(plan: Plan, settings: Settings, stopped_on: date | None = None) -> Plan:
     """The plan with its weeks started over as ``settings`` has them (a resume, or an open-ended plan planned ahead
-    again), what it was before kept in ``earlier``."""
-    return plan.model_copy(update={"earlier": [*plan.earlier, plan.own], "own": own_of(settings)})
+    again), what it was before kept in ``earlier``. ``stopped_on``: the day it was paused, for a resume, so what it
+    had before that day stays in that week (`in_week`)."""
+    was = {**plan.own, STOPPED_ON: stopped_on.isoformat()} if stopped_on is not None else plan.own
+    return plan.model_copy(update={"earlier": [*plan.earlier, was], "own": own_of(settings)})

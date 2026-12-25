@@ -266,7 +266,9 @@ def _relabelled(settings: Settings, edits: WeekEdits, last: Schedule, fixed: lis
         home = settings.zone()
         kept = {k.session for k in edits.keep}
         hours = week_settings(settings, edits)
-        schedule.tradeoffs = explain(hours, schedule, elsewhere=edits.elsewhere(home, last.week_start), kept=kept)
+        again = explain(hours, schedule, elsewhere=edits.elsewhere(home, last.week_start), kept=kept)
+        # The lines between the plans of a week solved over several aren't `explain`'s: they stay, first.
+        schedule.tradeoffs = [*last.plan_notes, *again]
     return schedule
 
 

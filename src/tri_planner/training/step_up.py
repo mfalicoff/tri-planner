@@ -26,7 +26,7 @@ from ..planning.activity import PLANNED_EFFORT
 from ..planning.actuals import Status
 from ..planning.plan import race_pace
 from ..planning.planner import longer
-from ..planning.sessions import Session, Sport
+from ..planning.sessions import Session, Sport, monday_of
 from ..planning.workouts import Part, Step, for_session, stress
 from ..storage.store import Store
 from . import intervals, workout_stats
@@ -81,11 +81,13 @@ def gather(store: Store, settings: Settings, today: date) -> dict[Sport, list[Do
     out: dict[Sport, list[Done]] = {s: [] for s in FIELDS}
     found = list(key_sessions(store, settings, today))
     felt = feels(store, [a for *_, a in found], settings.zone())
+    targets = store.session_settings()
     for day, p, result, activity in found:
         sport = p.session.sport
         steps = for_session(p.session, p.minutes, settings.swim_css_s_per_100m, settings.pool).steps
         laps = workout_stats.kept_laps(store, activity) or []
-        done = intervals.compare(sport, steps, laps, settings, race_pace(settings, day))
+        mine = targets.on(monday_of(day), p.session, settings)  # its own plan's goal pace
+        done = intervals.compare(sport, steps, laps, mine, race_pace(mine, day))
         feel = session_feel(result, felt)
         effort = None if feel.planned else feel.effort  # the plan's own effort isn't the athlete's word
         planned = PLANNED_EFFORT[p.session.intensity.value]

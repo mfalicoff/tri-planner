@@ -83,6 +83,10 @@ def solve(
     penalty. With "Show planner details" on (`Settings.show_planner_details`), the schedule carries why each choice
     was made (`planner_details.build`).
 
+    The solver has ``time_limit`` seconds. A week it found without proving it the best by then is still the week
+    (every hard rule holds): `Schedule.optimal` is False on it, Planner details says so
+    (`planner_details.status_words`) and `service.solve_week` logs it; another run can find another such week.
+
     ``force`` (for tests of the planner details) holds the options to place, by index in `_options`, each at its
     start: every other option is left out, so the solve only checks that week and prices it.
 
@@ -414,7 +418,7 @@ def solve(
     schedule.tradeoffs = explain(settings, schedule, elsewhere=req.elsewhere, kept=set(req.kept))
     schedule.not_kept = not_kept(settings, req, schedule)
     if settings.show_planner_details and force is None:
-        solved = Solved(status_name, schedule.cost, perf_counter() - began, wall_time)
+        solved = Solved(status_name, schedule.cost, perf_counter() - began, wall_time, time_limit)
         schedule.details = build(settings, req, options, {i: starts[i] for i, _ in chosen}, schedule, solved)
     return schedule
 

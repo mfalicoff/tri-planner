@@ -289,11 +289,13 @@ def gather(store: Store, settings: Settings, today: date) -> dict[Sport, list[Ev
     """What each of the `key_sessions` with a verdict says about its sport's threshold, by sport, oldest first."""
     zones = hr_zones.heart_rate_zones(store)
     out: dict[Sport, list[Evidence]] = {s: [] for s in FIELDS}
+    targets = store.session_settings()
     for day, p, _, activity in key_sessions(store, settings, today):
         sport = p.session.sport
         # A watch's heart rate in water isn't one to judge an effort by.
         hr = load.thresholds_for(sport.value, zones, None, settings).threshold_hr if sport is not Sport.SWIM else None
-        if (e := _evidence(store, settings, day, p, activity, hr)) is not None:
+        mine = targets.on(monday_of(day), p.session, settings)  # its own plan's goal pace
+        if (e := _evidence(store, mine, day, p, activity, hr)) is not None:
             out[sport].append(e)
     return out
 

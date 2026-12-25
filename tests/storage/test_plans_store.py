@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 
-from tri_planner.core.settings import Equipment, RunPlan, Settings
+from tri_planner.core.settings import Equipment, RunPlan, Settings, StartingVolume, TrainingCurve
 from tri_planner.planning import plans
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import plan_week
@@ -109,20 +109,6 @@ def test_with_no_plan_active_the_settings_stay_the_last_primary_plans(store):
     assert store.settings().race_name == "Half Ironman" and store.settings_plan().id == "plan-1"
 
 
-def test_an_ended_plan_never_changes_and_a_goal_set_after_it_is_a_new_plan(store):
-    store.save_settings(Settings())
-    store.save_plans(plans.end(store.plans(), "plan-1", TODAY))
-    ended = store.plans()[0]
-    # The athlete's own settings change no plan.
-    store.save_settings(store.settings().model_copy(update={"strength_sessions": 1}))
-    assert store.plans() == [ended]
-    store.save_settings(store.settings().model_copy(update={"race_name": "Next race", "race_date": date(2028, 6, 18)}))
-    old, new = store.plans()
-    assert old == ended
-    assert (new.id, new.status, new.primary, new.label) == ("plan-2", Status.ACTIVE, True, "Next race")
-    assert store.settings_plan().id == "plan-2"
-
-
 def test_a_change_undone_puts_the_plans_and_the_settings_back(store):
     two(store)
     was = (store.plans(), store.settings(), store.state(SETTINGS_PLAN))
@@ -166,3 +152,106 @@ def test_equipment_is_a_setting_with_defaults():
         Equipment(paddle_sets=True)
     with pytest.raises(ValueError):
         Equipment(ftp_test="ramp")
+
+
+def test_an_ended_plan_never_changes_and_no_save_starts_a_plan(store):
+    store.save_settings(Settings())
+    store.save_plans(plans.end(store.plans(), "plan-1", TODAY))
+    ended, was = store.plans()[0], store.settings()
+    # The athlete's own settings are saved, and change no plan.
+    store.save_settings(was.model_copy(update={"strength_sessions": 1}))
+    assert store.plans() == [ended] and store.settings().strength_sessions == 1
+    # Nor does a save that holds another goal, or other bookkeeping of the plan (a sync measuring again, a failed
+    # save put back, a week finished): the plan's own fields stay its own, in the plan and in the settings.
+    volume = StartingVolume(before=date(2027, 2, 8), weeks=6, hours=5.0)
+    for update in (
+        {"race_name": "Next race", "race_date": date(2028, 6, 18)},
+        {"goal_seconds": 7000},
+        {"starting_volume": volume},
+        {"finished_weeks": []},
+        {"training_curve": TrainingCurve.GENTLE, "ftp_w": 250},
+    ):
+        store.save_settings(store.settings().model_copy(update=update))
+        assert store.plans() == [ended], update
+        assert plans.own_of(store.settings()) == ended.own, update
+    assert store.settings().ftp_w == 250 and store.settings_plan() == ended
+    # Starting the next plan is its own step (`plan_changes.start_plan`): then the settings are the new plan's.
+    after = store.settings().model_copy(update={"race_name": "Next race", "race_date": date(2028, 6, 18)})
+    store.save_plans(plans.add(store.plans(), plans.from_settings("plan-2", after)))
+    old, new = store.plans()
+    assert old == ended and (new.id, new.status, new.primary) == ("plan-2", Status.ACTIVE, True)
+    assert store.settings().race_name == "Next race" and store.settings_plan().id == "plan-2"
+
+
+def _stored(path) -> tuple[list, list]:
+    """The plans and the settings as the file holds them: what another start of the app would read."""
+    with sqlite3.connect(path) as db:
+        return db.execute("select json from plans order by position").fetchall(), db.execute(
+            "select json from settings"
+        ).fetchall()
+
+
+@pytest.mark.parametrize("fails_in", ["_write_settings", "_write_plans", "set_state"])
+def test_the_plans_and_the_settings_are_stored_together_or_not_at_all(store, monkeypatch, fails_in):
+    two(store)
+    before = _stored(store.path)
+    were = (store.plans(), store.settings(), store.state(SETTINGS_PLAN))
+    real, calls = getattr(store, fails_in), []
+
+    def fail(*args, **kwargs):
+        calls.append(args)
+        if fails_in == "_write_plans":
+            real(*args, **kwargs)  # written, and then the failure
+        raise RuntimeError("the disk is full")
+
+    changes = {
+        # The other plan becomes the primary: the plans, then the settings that take its fields.
+        "save_plans": lambda: store.save_plans(plans.make_primary(store.plans(), "plan-2")),
+        # The settings with another goal: the settings, then the plan that holds their fields.
+        "save_settings": lambda: store.save_settings(store.settings().model_copy(update={"race_name": "Changed"})),
+        "restore_plans": lambda: store.restore_plans(plans.make_primary(were[0], "plan-2"), Settings(), "plan-2"),
+    }
+    for name, change in changes.items():
+        monkeypatch.setattr(store, fails_in, fail)
+        calls.clear()
+        if (name, fails_in) in (("save_settings", "set_state"),):
+            monkeypatch.setattr(store, fails_in, real)
+            continue  # that operation doesn't make this write
+        with pytest.raises(RuntimeError, match="the disk is full"):
+            change()
+        monkeypatch.setattr(store, fails_in, real)
+        assert calls, name
+        # Nothing of it is stored: not in this process, and not in the file.
+        assert (store.plans(), store.settings(), store.state(SETTINGS_PLAN)) == were, name
+        store.db.commit()
+        assert _stored(store.path) == before, name
+
+
+def test_a_change_undone_can_leave_no_settings_at_all(store):
+    """A first plan that failed to start: the instance is as new."""
+    store.save_plans(plans.add([], plans.from_settings("plan-1", Settings())))
+    assert store.has_settings() and store.plans()
+    store.restore_plans([], None, None)
+    assert not store.has_settings() and store.plans() == [] and store.state(SETTINGS_PLAN) is None
+    assert store.settings() == Settings()
+
+
+def test_a_stored_week_says_whose_it_is_without_being_read_whole(store):
+    store.save_settings(Settings())
+    week = season(store.settings())[2]
+    schedule = plan_week(store.settings(), week, None)
+    store.save_schedule(schedule)
+    assert store.schedule_plan(week.start) == "plan-1" == store.schedule_plan(date(2030, 1, 7))
+    schedule.plan = "plan-2"
+    store.save_schedule(schedule)
+    assert store.schedule_plan(week.start) == "plan-2"
+
+
+def test_the_lines_between_plans_are_stored_with_the_week_only_when_there_are_any(store):
+    store.save_settings(Settings())
+    week = season(store.settings())[2]
+    schedule = plan_week(store.settings(), week, None)
+    assert "plan_notes" not in json.loads(_schedule_to_json(schedule))
+    schedule.plan_notes = ["Invented Ride gave up endurance ride: the week couldn't hold every plan's sessions."]
+    again = _schedule_from_json(_schedule_to_json(schedule))
+    assert again.plan_notes == schedule.plan_notes

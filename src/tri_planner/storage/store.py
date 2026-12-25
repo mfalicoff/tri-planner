@@ -2,8 +2,11 @@
 secrets and synced data (activities, daily health and what training load reads from FIT files).
 
 The athlete's plans are a list (`plans`, `planning/plans.py`): the stored settings always hold the primary plan's own
-fields, and saving either keeps the two the same (`save_settings`, `save_plans`). An instance from before plans
-existed gets its race as its first plan when opened (`_migrate_plans`): nothing else of it changes.
+fields, and saving either keeps the two the same, in one transaction (`save_settings`, `save_plans`,
+`restore_plans`, `LockedConnection`). An ended plan never changes and no save starts a plan. An instance from before
+plans existed gets its race as its first plan when opened (`_migrate_plans`): nothing else of it changes; and what
+a release from before plans wrote to the settings since (a downgrade and back) reaches the plan then
+(`_reconcile_plans`). `session_settings` gives each session's own plan's settings, for its targets.
 
 It also holds the sessions logged by hand (`activity.SessionLog`), finished seasons (`past_seasons`) and each
 activity's own clock (`Activity.utc_offset_min`, `Activity.local_start`), so a change of Settings' time zone moves no
@@ -359,12 +362,16 @@ class LockedConnection:
     several threads at once. Every statement holds one re-entrant lock until its rows are read, and ``with db:``
     holds it for the whole transaction, so another thread's statements never land inside it. One connection keeps
     ``:memory:`` stores, ``backup`` and the existing transactions working unchanged; the app is single-user, so
-    waiting on the lock costs nothing that matters.
+    waiting on the lock costs nothing that matters. A ``with db:`` inside another is part of the outer one's
+    transaction: one commit when the outermost ends, or one rollback when it fails, so an operation made of several
+    writes (the plans and the settings they go with) is stored whole or not at all.
     """
 
     def __init__(self, connection: sqlite3.Connection) -> None:
         self.connection = connection
         self.lock = threading.RLock()
+        # How many ``with`` blocks the thread holding the lock is inside: only the outermost commits or rolls back.
+        self.depth = 0
 
     def execute(self, sql: str, parameters: Iterable = ()) -> Rows:
         with self.lock:
@@ -398,14 +405,19 @@ class LockedConnection:
     def __enter__(self) -> LockedConnection:
         self.lock.acquire()
         try:
-            self.connection.__enter__()
+            if self.depth == 0:
+                self.connection.__enter__()
         except BaseException:
             self.lock.release()
             raise
+        self.depth += 1
         return self
 
     def __exit__(self, *exc) -> bool:
         try:
+            self.depth -= 1
+            if self.depth:
+                return False  # the block around this one ends the transaction
             return bool(self.connection.__exit__(*exc))
         finally:
             self.lock.release()
@@ -444,9 +456,27 @@ class Store:
     def _migrate_plans(self) -> None:
         """An instance from before plans were stored: its race, as its settings hold it, becomes its first plan, the
         primary one. The settings, the weeks and everything else stay exactly as they were."""
-        if not self.has_settings() or self.db.execute("select 1 from plans limit 1").fetchone() is not None:
+        if not self.has_settings():
             return
-        self._write_plans([plans.from_settings(plans.FIRST_PLAN, self.settings())])
+        if self.db.execute("select 1 from plans limit 1").fetchone() is None:
+            self._write_plans([plans.from_settings(plans.FIRST_PLAN, self.settings())])
+            return
+        self._reconcile_plans()
+
+    def _reconcile_plans(self) -> None:
+        """A release from before plans were stored writes only the settings (a downgrade, a change made there, and
+        back): the plan the settings hold the fields of takes them as they are now. An ended plan never changes, so
+        the settings take its fields back instead. With the two the same, as every save here leaves them, nothing
+        is written."""
+        found, settings = self.plans(), self.settings()
+        mine = self.settings_plan(found)
+        if mine is None or (now := plans.with_settings(mine, settings)) == mine:
+            return
+        with self.db:
+            if mine.status is plans.Status.ENDED:
+                self._write_settings(plans.settings_of(mine, settings))
+            else:
+                self._write_plans([now if p.id == now.id else p for p in found])
 
     def _fill_picked(self) -> None:
         """Logs saved before they kept whether the athlete picked the effort: one equal to its session's planned effort
@@ -532,26 +562,20 @@ class Store:
 
     def save_settings(self, settings: Settings) -> None:
         """Store the settings, and the plan they hold the fields of with them (`settings_plan`): the first plan, when
-        there is none yet, and a new one when that plan is ended and its fields changed."""
+        there is none yet. An ended plan never changes, and a save never starts a plan: while the settings hold an
+        ended plan's fields, only the athlete's part of ``settings`` is stored and the plan's fields stay its own
+        (the next plan is started by `plan_changes.start_plan`). One transaction."""
         with self.db:
-            self._write_settings(settings)
             found = self.plans()
+            current = self.settings_plan(found)
+            if current is not None and current.status is plans.Status.ENDED:
+                self._write_settings(plans.settings_of(current, settings))
+                return
+            self._write_settings(settings)
             if not found:
                 self._write_plans([plans.from_settings(plans.FIRST_PLAN, settings)])
-                return
-            current = self.settings_plan(found)
-            if current is None or (now := plans.with_settings(current, settings)) == current:
-                return
-            if current.status is not plans.Status.ENDED:
+            elif current is not None and (now := plans.with_settings(current, settings)) != current:
                 self._write_plans([now if p.id == now.id else p for p in found])
-                return
-            # An ended plan never changes: a race or a goal set after it is a new plan, when the rules take one.
-            try:
-                found = plans.add(found, plans.from_settings(plans.next_id(found), settings))
-            except plans.Refused:
-                return
-            self._write_plans(found)
-            self.set_state(SETTINGS_PLAN, found[-1].id)
 
     def _write_settings(self, settings: Settings) -> None:
         self.db.execute(
@@ -578,10 +602,11 @@ class Store:
     def save_plans(self, found: list[plans.Plan]) -> None:
         """Store the plans as given (`plans.settle` and the other rules made them). When another plan is the primary
         now, the settings take its own fields in place of the last one's, which that plan keeps. The own fields of
-        the plan the settings hold are the settings': they change with `save_settings`, never here."""
+        the plan the settings hold are the settings': they change with `save_settings`, never here. One
+        transaction: the plans and the settings change together or not at all."""
         with self.db:
             before = self.settings_plan()
-            if before is not None:
+            if before is not None and before.status is not plans.Status.ENDED:
                 found = [plans.with_settings(p, self.settings()) if p.id == before.id else p for p in found]
             self._write_plans(found)
             now = self.settings_plan(found)
@@ -591,16 +616,32 @@ class Store:
             if before is None or before.id != now.id:
                 self._write_settings(plans.settings_of(now, self.settings()))
 
-    def restore_plans(self, found: list[plans.Plan], settings: Settings, mine: str | None) -> None:
+    def restore_plans(self, found: list[plans.Plan], settings: Settings | None, mine: str | None) -> None:
         """The plans, the settings and the plan the settings hold exactly as they were (a change undone,
-        `service.change_plans`)."""
+        `service.change_plans`, `service.save_and_replan`); ``settings`` None: none were stored. One transaction."""
         with self.db:
             self._write_plans(found)
-            self._write_settings(settings)
+            if settings is None:
+                self.db.execute("delete from settings where id = 1")
+            else:
+                self._write_settings(settings)
             self.set_state(SETTINGS_PLAN, mine)
 
+    def session_settings(self) -> plans.SessionSettings:
+        """The settings each session's targets are read from: its own plan's (`plans.SessionSettings`)."""
+        found = self.plans()
+        mine = self.settings_plan(found) if len(found) > 1 else None
+        return plans.SessionSettings(found, self.settings(), mine.id if mine else None, self.schedule_plan)
+
+    def schedule_plan(self, week_start: date) -> str:
+        """The plan the stored week belongs to (`Schedule.plan`); the first plan for a week that isn't stored."""
+        row = self.db.execute(
+            "select json_extract(json, '$.plan') from schedules where week_start = ?", (week_start.isoformat(),)
+        ).fetchone()
+        return (row[0] if row else None) or FIRST_PLAN
+
     def _write_plans(self, found: list[plans.Plan]) -> None:
-        with self.db:
+        with self.db:  # inside its caller's transaction, when it has one (`LockedConnection`)
             self.db.execute("delete from plans")
             self.db.executemany(
                 "insert into plans (id, position, json) values (?, ?, ?)",
@@ -1416,6 +1457,8 @@ def _schedule_to_json(schedule: Schedule) -> str:
         # Only a week of several plans has it: a week of one plan is stored exactly as before there were several, so
         # a draft's basis (`draft.basis`, a hash of this text) is the same before and after an upgrade.
         del data["plans_raced"]
+    if not data["plan_notes"]:
+        del data["plan_notes"]  # the same
     if data["plan"] == FIRST_PLAN:
         del data["plan"]  # the same: a week of the first plan is stored as it was before plans had ids
     data["week_start"] = schedule.week_start.isoformat()
@@ -1456,6 +1499,7 @@ def _schedule_from_json(text: str) -> Schedule:
         decisions=d.get("decisions") or [],
         raced=d.get("raced"),
         plans_raced=d.get("plans_raced") or {},
+        plan_notes=d.get("plan_notes") or [],
         plan=d.get("plan") or FIRST_PLAN,
     )
 

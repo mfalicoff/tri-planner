@@ -377,7 +377,22 @@ def season(settings: Settings) -> list[Week]:
         )
     tests = _tests_after_breaks(settings, weeks, tested_weeks(weeks))
     weeks = [replace(w, test=True) if w.index in tests else w for w in weeks]
-    return _taper_caps(settings, race, weeks)
+    return _held_to_what_is_left(settings, _taper_caps(settings, race, weeks), kept)
+
+
+def _held_to_what_is_left(settings: Settings, weeks: list[Week], kept) -> list[Week]:
+    """A plan sharing the athlete's hours with the plans before it (`Settings.hours_left`, `plans.hours_left`) has no
+    week over what they leave: the hours range can't end under 3 h, so with less than that left its biggest weeks are
+    held there. Finished weeks stay as they were. A plan alone (no figure) is as it was."""
+    left = settings.hours_left
+    if left is None:
+        return weeks
+    return [
+        w
+        if w.start in kept or w.hours <= left
+        else replace(w, hours=left, sized=min(w.sized, left) if w.sized else None)
+        for w in weeks
+    ]
 
 
 def _catalogue_weeks(settings: Settings, weeks: list[Week]) -> list[Week]:

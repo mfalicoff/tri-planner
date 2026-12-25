@@ -1,6 +1,10 @@
 """An instance that upgrades sees no change: a database written by release 0.7.0 (`release_0_7_0.sql`, made by
 `make_release_db.py` with that release's code) is opened by this code. Its race becomes the primary plan, and every
-row it had, every week, edit, draft and finished season, is as it was. Synthetic data only."""
+row it had, every week, edit, draft and finished season, is as it was. The same for an instance that ran the first
+commit with stored plans before this code (`master_2f014cc.sql`, what that commit adds to the release's database,
+made by `make_master_db.py` with that commit's code): its plan and its settings stay as that commit stored them.
+A release from before plans writes only the settings; what it changed reaches the plan when this code opens the
+database again. Synthetic data only."""
 
 import json
 import sqlite3
@@ -21,6 +25,8 @@ from tri_planner.storage.store import Store, _schedule_to_json
 from tri_planner.web.app import create_app
 
 DUMP = Path(__file__).parent / "release_0_7_0.sql"
+# What the commit before plans held their own rules adds to it.
+MASTER = Path(__file__).parent / "master_2f014cc.sql"
 TODAY = date(2027, 2, 10)
 
 
@@ -30,12 +36,15 @@ def _rows(path: Path) -> dict[str, list[tuple]]:
         return {t: sorted(db.execute(f"select * from {t}").fetchall(), key=repr) for t in tables}
 
 
-@pytest.fixture
-def released(tmp_path) -> Path:
-    """The release's database, as a file nothing newer has opened."""
+@pytest.fixture(params=["release 0.7.0", "the commit before"])
+def released(tmp_path, request) -> Path:
+    """The database of an instance that upgrades, as a file nothing newer has opened: the release's, and the same
+    after the first commit with stored plans ran on it."""
     path = tmp_path / "released.db"
     with sqlite3.connect(path) as db:
         db.executescript(DUMP.read_text())
+        if request.param != "release 0.7.0":
+            db.executescript(MASTER.read_text())
     return path
 
 
@@ -46,7 +55,15 @@ def test_every_row_of_the_release_is_as_it_was(released):
     store.close()
     after = _rows(released)
     assert {t: after[t] for t in before} == before
-    assert set(after) - set(before) == {"plans"}
+    assert set(after) - set(before) == ({"plans"} - set(before))
+    # Opened and closed again, and after its pages were shown: still nothing.
+    client = sign_in(TestClient(create_app(released, today=lambda: TODAY)))
+    for page in ("/", "/week", "/settings", "/settings/race"):
+        assert client.get(page).status_code == 200
+    client.app.state.store.db.commit()
+    again = _rows(released)
+    planned = ("settings", "plans", "schedules", "drafts", "week_edits", "past_seasons")
+    assert {t: again[t] for t in planned} == {t: after[t] for t in planned}
 
 
 def test_the_race_is_the_primary_plan(released):
@@ -154,3 +171,39 @@ def test_a_settings_save_after_the_upgrade_keeps_the_plan_and_the_settings_the_s
     (plan,) = store.plans()
     assert plan.label == "Lakeside Half" and plan.own["goal_seconds"] == 6 * 3600
     assert store.settings() == settings and plans.settings_of(plan, settings) == settings
+
+
+def _as_the_release_saves(path: Path, **update) -> None:
+    """A save by a release from before plans were stored: it writes the settings row, and knows no plans."""
+    with sqlite3.connect(path) as db:
+        raw = json.loads(db.execute("select json from settings where id = 1").fetchone()[0])
+        db.execute("update settings set json = ? where id = 1", (json.dumps({**raw, **update}),))
+
+
+def test_a_change_made_on_the_release_after_a_downgrade_reaches_the_plan(released):
+    Store(released).close()  # this code ran on it: the plan is stored
+    _as_the_release_saves(released, race_name="Renamed On The Release", race_date="2027-07-18", ftp_w=222)
+    store = Store(released)
+    (plan,) = store.plans()
+    # The plan's own fields are the settings' again as soon as the database opens, not at the next save.
+    assert plan.label == "Renamed On The Release" and plan.last_day == date(2027, 7, 18)
+    assert plans.settings_of(plan, store.settings()) == store.settings() and store.settings().ftp_w == 222
+    assert plan.own == plans.own_of(store.settings())
+    assert (plan.id, plan.priority, plan.status) == (FIRST_PLAN, plans.Priority.PRIMARY, plans.Status.ACTIVE)
+    # And it is written once: opening again changes no row.
+    store.close()
+    before = _rows(released)
+    Store(released).close()
+    assert _rows(released) == before
+
+
+def test_an_ended_plan_stays_as_it_ended_whatever_a_release_wrote_since(released):
+    store = Store(released)
+    store.save_plans(plans.end(store.plans(), FIRST_PLAN, TODAY))
+    (ended,) = store.plans()
+    store.close()
+    _as_the_release_saves(released, race_name="Renamed On The Release", ftp_w=222)
+    store = Store(released)
+    # Ending is final: the plan is as it ended, the settings hold its fields again, and no plan was started.
+    assert store.plans() == [ended]
+    assert plans.own_of(store.settings()) == ended.own and store.settings().ftp_w == 222

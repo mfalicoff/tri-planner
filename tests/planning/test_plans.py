@@ -422,3 +422,164 @@ def test_a_week_every_plan_left_holds_no_plan(every_kind):
     # Paused on a Monday, the week it paused in holds none of its sessions, but is still its week.
     on_monday = plans.pause(plans.add([], plan("plan-1", PlanKind.RUNNING)), "plan-1", monday)
     assert plans.in_week(on_monday, sized, monday, own="plan-1").trains
+
+
+def test_a_stored_week_keeps_its_own_plan_when_that_plan_has_no_week_there_any_more(every_kind):
+    found = trio()
+    monday = START + timedelta(weeks=13)  # the running plan's last week, and its own once solved
+    # The running plan's last day moves two weeks earlier: it has no week here now.
+    shorter = [plans.with_settings(p, running("half-marathon", 12)) if p.id == "plan-1" else p for p in found]
+    sized = plans.all_settings(shorter, plans.settings_of(shorter[0], ATHLETE))
+    assert plans.week_of(sized["plan-1"], monday) is None
+    week = plans.in_week(shorter, sized, monday, own="plan-1")
+    # It stays the week's own, with nothing in it from Monday on, so the other plan's sessions keep their ids.
+    assert [(p.plan_id, p.until) for p in week.parts] == [("plan-1", 0), ("plan-2", None)]
+    assert week.primary == "plan-2" and week.trains and week.parts[0].week == week.parts[1].week
+    # A week never solved there is the other plan's own.
+    assert [p.plan_id for p in plans.in_week(shorter, sized, monday).parts] == ["plan-2"]
+
+
+def resumed(found: list[Plan], plan_id: str, paused: date, back: date) -> list[Plan]:
+    """The plan paused on ``paused`` and resumed on ``back``, its weeks started over from that day."""
+    was = plans.find(found, plan_id)
+    again = settings_for(ATHLETE, RunPlan(template="half-marathon"), back, was.last_day, name=was.label)
+    stopped = plans.find(plans.pause(found, plan_id, paused), plan_id)
+    return [
+        plans.restarted(p, again, stopped.paused_on) if p.id == plan_id else p
+        for p in plans.resume(plans.pause(found, plan_id, paused), plan_id)
+    ]
+
+
+def test_a_plan_resumed_in_the_week_it_paused_in_keeps_what_it_had_under_its_own_ids(every_kind):
+    monday = START + timedelta(weeks=2)
+    friday = monday + timedelta(days=4)
+    found = resumed(trio(), "plan-2", friday, friday)
+    again = plans.find(found, "plan-2")
+    assert again.start == friday and again.earlier[0][plans.STOPPED_ON] == friday.isoformat()
+    sized = plans.all_settings(found, plans.settings_of(found[0], ATHLETE))
+    week = plans.in_week(found, sized, monday, own="plan-1")
+    # What it had before Friday stands under the plan's id; its sessions from Friday on can't collide with them.
+    assert {p.plan_id: p.until for p in week.parts} == {"plan-1": None, "plan-2": 4, "plan-2~1": None, "plan-3": None}
+    assert plans.plan_of("plan-2~1") == "plan-2" == plans.plan_of("plan-2")
+    old, new = (next(p for p in week.parts if p.plan_id == key) for key in ("plan-2", "plan-2~1"))
+    assert old.settings.plan_start == START and new.settings.plan_start == friday and new.week.days == 3
+    # The weeks before are as it had them, as they stood; the weeks after are the plan's, under its id alone.
+    before = plans.in_week(found, sized, monday - timedelta(days=7), own="plan-1")
+    assert {p.plan_id: p.until for p in before.parts} == {"plan-1": None, "plan-2": 7, "plan-3": None}
+    after = plans.in_week(found, sized, monday + timedelta(days=7), own="plan-1")
+    assert {p.plan_id: p.until for p in after.parts} == {"plan-1": None, "plan-2": None, "plan-3": None}
+    # Paused again the same week, both stand; resumed in a later week, that week is the plan's under its id.
+    twice = plans.pause(found, "plan-2", friday + timedelta(days=1))
+    assert {p.plan_id: p.until for p in plans.in_week(twice, sized, monday, own="plan-1").parts}["plan-2~1"] == 5
+    later = resumed(trio(), "plan-2", friday, friday + timedelta(days=11))
+    sized = plans.all_settings(later, plans.settings_of(later[0], ATHLETE))
+    assert {p.plan_id: p.until for p in plans.in_week(later, sized, monday, own="plan-1").parts}["plan-2"] == 4
+    week = plans.in_week(later, sized, monday + timedelta(days=14), own="plan-1")
+    assert {p.plan_id: p.until for p in week.parts} == {"plan-1": None, "plan-2": None, "plan-3": None}
+    # The week it resumed in is the plan's own when it is the only plan: never a key that isn't a plan's id.
+    only = resumed(plans.add([], plan("plan-1", PlanKind.RUNNING, running(weeks=16))), "plan-1", friday, friday)
+    alone = plans.in_week(only, plans.all_settings(only, plans.settings_of(only[0], ATHLETE)), monday)
+    assert [(p.plan_id, p.until) for p in alone.parts] == [("plan-1", 4), ("plan-1~1", None)]
+    assert alone.primary == "plan-1~1"
+
+
+def test_a_plans_id_never_holds_what_marks_a_plan_started_over():
+    for bad in ("plan-2~1", "plan-2/1", "plan-", "race-1"):
+        with pytest.raises(ValueError):
+            Plan(id=bad, kind=PlanKind.RUNNING)
+
+
+def test_a_plan_planned_ahead_again_takes_over_from_the_monday_it_starts_over_on(every_kind):
+    was = plan("plan-1", PlanKind.RUNNING, running("base-building", 20), open_ended=True)
+    again = START + timedelta(weeks=8)
+    rolled = [plans.restarted(was, running("base-building", 20).model_copy(update={"plan_start": again}))]
+    assert plans.STOPPED_ON not in rolled[0].earlier[0]
+    sized = plans.all_settings(rolled, plans.settings_of(rolled[0], ATHLETE))
+    assert [(p.plan_id, p.until) for p in plans.in_week(rolled, sized, again, own="plan-1").parts] == [("plan-1", None)]
+    before = plans.in_week(rolled, sized, again - timedelta(days=7), own="plan-1")
+    assert [(p.plan_id, p.until) for p in before.parts] == [("plan-1", 7)]
+
+
+def test_a_plan_left_under_an_hour_is_refused_though_it_is_half_of_what_it_needs():
+    small = ATHLETE.model_copy(update={"max_hours": 3.1, "min_hours": 3.0})
+    first = settings_for(small, RunPlan(template="base-building"), START, sunday(8), name="Invented Base")
+    athlete = plans.settings_of(plans.from_settings("plan-1", first), small)
+    second = settings_for(small, RunPlan(template="start-running"), START, sunday(8), name="Invented Start")
+    found = pair(second, athlete, first)
+    left = plans.hours_left(athlete, [athlete], found[1])
+    alone = plans.biggest_week(plans.settings_of(found[1], athlete), START, sunday(8))
+    assert plans.LEAST_SHARE * alone <= left < plans.LEAST_HOURS < alone
+    with pytest.raises(Refused, match="no plan is planned under 1 h a week"):
+        plans.check_room(found, athlete)
+    assert plans.room_refusal(found, athlete, only="plan-1") is None
+
+
+def test_a_plan_sized_by_the_hours_range_has_no_week_over_what_is_left_under_three_hours():
+    small = ATHLETE.model_copy(update={"max_hours": 4.5, "min_hours": 3.0})
+    first = settings_for(small, RunPlan(template="5k-10k"), START, sunday(8), name="Invented 10K")
+    athlete = plans.settings_of(plans.from_settings("plan-1", first), small)
+    tri = Settings.model_validate(
+        {
+            **small.model_dump(),
+            "race_type": "sprint",
+            "race_name": "Invented Ride",
+            "race_date": sunday(8),
+            "plan_start": START,
+        }
+    )
+    found = [
+        plans.from_settings("plan-1", first),
+        plan("plan-2", PlanKind.CYCLING, tri).model_copy(update={"priority": Priority.SECONDARY}),
+    ]
+    plans.check_room(found, athlete)  # over half of what it holds alone
+    sized = plans.all_settings(found, athlete)["plan-2"]
+    left = sized.hours_left
+    assert 2.0 < left < 3.0 and sized.max_hours == 3.0  # the range itself can't end under 3 h
+    ours = {w.start: w.hours for w in season(athlete)}
+    theirs = season(sized)
+    assert max(w.hours for w in theirs) == left
+    for week in theirs:
+        assert week.hours + ours.get(week.start, 0.0) <= 4.5 + 0.01, week.start
+    # Alone it is as ever: nothing is held.
+    assert max(w.hours for w in season(plans.settings_of(found[1], athlete))) > left
+
+
+def test_a_sessions_targets_are_read_from_its_own_plans_settings(every_kind):
+    from tri_planner.planning.sessions import Intensity, Session, Sport
+
+    def session(sid: str) -> Session:
+        return Session(sid, Sport.RUN, "Race-pace repeats", 40, Intensity.HARD)
+
+    first = running().model_copy(update={"goal_seconds": 7200})
+    second = running("5k-10k", 8, "Invented 10K").model_copy(update={"goal_seconds": 2520})
+    found = plans.add(plans.add([], plan("plan-1", PlanKind.RUNNING, first)), plan("plan-2", PlanKind.CYCLING, second))
+    athlete = plans.settings_of(found[0], ATHLETE)
+    asked = []
+    targets = plans.SessionSettings(found, athlete, "plan-1", lambda monday: asked.append(monday) or "plan-2")
+    # A session that names its plan reads that plan's goal; one that names none, the week's own plan's.
+    assert targets.of(session("plan-2/run-2")).goal_seconds == 2520
+    assert targets.of(session("plan-2~1/run-2")).goal_seconds == 2520
+    assert targets.of(session("run-2")) is athlete and targets.of(session("run-2"), "plan-2").goal_seconds == 2520
+    assert targets.of(session("run-2"), "plan-2").race_name == "Invented 10K"
+    # A stored week is asked for its own plan once.
+    assert targets.on(START, session("run-2")).goal_seconds == 2520 and targets.on(START, session("run-3"))
+    assert asked == [START]
+    # On top of a week's own settings, only the plan's fields differ.
+    base = athlete.model_copy(update={"changeover_minutes": 25})
+    mine = targets.of(session("plan-2/run-2"), base=base)
+    assert (mine.changeover_minutes, mine.goal_seconds, mine.hours_left) == (25, 2520, None)
+    assert targets.of(session("run-2"), base=base) is base
+    # After a swap the stored settings are the other plan's: the first plan's sessions still read their own.
+    swapped = plans.make_primary(found, "plan-2")
+    theirs = plans.settings_of(swapped[1], ATHLETE)
+    targets = plans.SessionSettings(swapped, theirs, "plan-2")
+    assert targets.of(session("run-2")).goal_seconds == 7200 and targets.of(session("plan-2/run-2")) is theirs
+    # With one plan they are the stored settings themselves, whatever the session.
+    one = plans.SessionSettings(found[:1], athlete, "plan-1")
+    assert one.of(session("plan-2/run-2")) is athlete and one.on(START, session("run-1")) is athlete
+
+
+def test_the_next_id_is_past_every_id_used_whatever_plans_are_left():
+    found = [plan("plan-1", PlanKind.RUNNING), plan("plan-3", PlanKind.RUNNING)]
+    assert plans.next_id(found) == "plan-4" and plans.next_id(found[:1]) == "plan-2" and plans.next_id([]) == "plan-1"
+    assert plans.next_id([*found, plan("plan-x", PlanKind.RUNNING)]) == "plan-4"

@@ -147,6 +147,7 @@ def _verdict(store: Store, settings: Settings, p: Placement, day: date, result: 
     # A pool set is swum against the wall; open water has currents, waves and a wetsuit.
     if result.status not in (Status.DONE, Status.PARTIAL) or any(is_open_water(a) for a in result.activities):
         return None
+    settings = store.session_settings().on(monday_of(day), p.session, settings)  # its own plan's goal pace
     sets = today_page.main_sets(settings, p, day, result, lambda a: _laps(store, a))
     return reached(sets[0]) if len(sets) == 1 else None
 

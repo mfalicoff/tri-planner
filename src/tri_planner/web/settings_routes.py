@@ -35,7 +35,7 @@ from ..core.settings import (
 )
 from ..core.wording import format_clock
 from ..core.zones import zones
-from ..planning import open_water
+from ..planning import open_water, plans
 from ..planning.course import climb_m
 from ..planning.plan import (
     MAX_WEEKS,
@@ -51,11 +51,12 @@ from ..planning.races import (
     goal_emphasis,
     race_type,
 )
-from ..replanning import calendar_sync
+from ..replanning import calendar_sync, plan_changes
 from ..replanning.service import (
     NotApplied,
     next_season,
     save_and_replan,
+    settings_refusal,
     with_starting_volume,
 )
 from ..sending import (
@@ -603,13 +604,23 @@ def install(
 
         try:
             settings = settings_from_form(current, form, geocode, site.today(), sections=sections)
-            # A race after the one that is over starts a new season; the finished one stays readable.
-            settings, finished_season = next_season(site.store, current, settings, site.today())
-            if finished_season is None:
-                # Finished weeks stay as they were; the plan changes from the current week on.
-                settings = keep_finished_weeks(current, settings, site.today(), site.store.schedules().keys())
-            settings = with_starting_volume(site.store, current, settings, site.today())
+            # The plan Settings shows has ended, and this says what comes next: it starts the next plan
+            # (`plan_changes.starts_next`). Ending is final, so nothing else changes an ended plan.
+            starts = plan_changes.starts_next(site.store, current, settings)
+            finished_season = None
+            if starts:
+                settings = plan_changes.next_settings(current, settings, site.today())
+            else:
+                # A race after the one that is over starts a new season; the finished one stays readable.
+                settings, finished_season = next_season(site.store, current, settings, site.today())
+                if finished_season is None:
+                    # Finished weeks stay as they were; the plan changes from the current week on.
+                    settings = keep_finished_weeks(current, settings, site.today(), site.store.schedules().keys())
+                settings = with_starting_volume(site.store, current, settings, site.today())
             season(settings)
+            # With several plans: a change that leaves one without room in the weekly hours is refused, saying why.
+            if not starts and (why := settings_refusal(site.store, settings)) is not None:
+                raise plans.Refused(why)
         except Rejected as e:
             # Shown again as it was posted, with the error next to its field; nothing is saved.
             return render_settings(request, shown_on(e.section), error=str(e), posted=form, problem=e.problem())
@@ -621,11 +632,19 @@ def install(
         # can't, nothing is saved.
         section = str(form.get("section") or "")
         try:
-            n = save_and_replan(site.store, current, settings, site.today(), site.now(), later=background.add_task)
+            if starts:
+                plan_changes.start_next(site.store, settings, site.today(), site.now(), later=background.add_task)
+                n = 1
+            else:
+                n = save_and_replan(site.store, current, settings, site.today(), site.now(), later=background.add_task)
         except NotApplied:
             to = page or settings_view.PAGE_OF_SECTION.get(section, settings_view.PAGES["hours"])
             problem = form_refill.Problem(NOT_APPLIED, section=to.section)
             return render_settings(request, to, error=NOT_APPLIED, posted=form, problem=problem)
+        except plans.Refused as e:
+            to = shown_on(None)
+            problem = form_refill.Problem(error_message(e), section=to.section)
+            return render_settings(request, to, error=error_message(e), posted=form, problem=problem)
         # Back to the page whose Save was pressed, its Saved message beside that Save.
         back = page or settings_view.PAGE_OF_SECTION.get(section)
         path = back.path if back else "/settings"
