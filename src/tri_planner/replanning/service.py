@@ -17,6 +17,11 @@ start or race date moved, are left alone and ignored.
 - **Reset this week** (`reset_week`, over `WeekEdits.reset`): everything the athlete changed that is still ahead comes
   off and the week is planned `afresh`, with Undo.
 - **An import that changes the leg sets done** re-plans the weeks it matters to (`replan_leg_sets`).
+- **Every active plan** (`planning/plans.py`): a week is solved once over the plans that have a week then
+  (`week_plans`, `plan`), with the load of the days before it for their shared budget (`load.recent_load`); the weeks
+  to keep solved are every active plan's (`all_weeks`, `week_at`). A week no plan trains in is not solved. One plan is
+  solved exactly as before there were several. Starting, pausing, resuming and ending a plan and changing which
+  comes first are `plan_changes.py`'s, which re-plans through `change_plans` here: all of it or nothing.
 - **What the Season page counts**: the hours by sport, planned and done (`planned_by_sport`, `done_by_sport_by_week`),
   and the athlete's recent training a plan starts from (`recent_volume`).
 """
@@ -36,11 +41,13 @@ from datetime import UTC, date, datetime, timedelta, tzinfo
 from ..core import breaks
 from ..core.settings import ActivityIntensity, BreakKind, PostRace, Settings, StartingVolume, TrainingBreak, parse_clock
 from ..core.wording import format_clock
+from ..planning import plans, running
 from ..planning.activity import Activity, counts_as_training, is_multisport, local_day, log_activity, log_day
+from ..planning.catalogue import OPEN_WEEKS
 from ..planning.conditions import describe_move, hour_weather, penalties, reasons, span_weather
 from ..planning.decisions import Decision, from_dict, open_decisions
 from ..planning.open_water import shut_hours, shut_reason
-from ..planning.plan import is_past, keep_finished_weeks, recovery_weeks_after, season, week_for
+from ..planning.plan import is_past, keep_finished_weeks, recovery_weeks_after, season
 from ..planning.planner import (
     ChangeKind,
     Choice,
@@ -52,19 +59,20 @@ from ..planning.planner import (
     not_easy_while_easing,
     occurrences_for,
     opens_at,
-    plan_week,
     water_move,
     week_sessions,
     zone_now,
 )
-from ..planning.races import race_type
-from ..planning.sessions import Phase, Week, monday_of
+from ..planning.races import has_race, race_type
+from ..planning.sessions import FIRST_PLAN, Phase, Week, monday_of
+from ..planning.several_plans import PlanPart, plan_weeks
 from ..planning.tune_ups import light_days
 from ..planning.week_types import FixedEvent, Pin, Placement, Schedule, minute_of, version_of
 from ..planning.workouts import brick_run
 from ..sources.macrofactor import leg_sets_done, without_duplicates
 from ..sources.weather import current_forecast
-from ..storage.store import KEEPS_CLEANED, Store, _schedule_from_json, _schedule_to_json
+from ..storage.store import KEEPS_CLEANED, SETTINGS_PLAN, Store, _schedule_from_json, _schedule_to_json
+from ..training.load import recent_load
 from ..training.matching import actuals_for, kept_logs, tri_minutes_by_week
 from ..training.pace_check import gather
 from ..training.readiness import Level, stored
@@ -307,7 +315,8 @@ def next_season(store: Store, old: Settings, new: Settings, today: date) -> tupl
     (`plan.post_race_weeks`), with no finished weeks and no starting figure of the season before. Returns the new
     settings and the finished season to keep (`Store.save_past_season`), every planned week of it finished; or
     ``new`` as it was and None when the save doesn't start a season."""
-    if not (old.race_date < today and new.race_date > old.race_date):
+    # A plan that only ends on its last day (a running plan for a habit or a time) raced nothing: no season follows.
+    if not (has_race(old) and old.race_date < today and new.race_date > old.race_date):
         return new, None
     finished = keep_finished_weeks(old, old, today, store.schedules().keys())
     start = max(today, monday_of(old.race_date) + timedelta(days=7))
@@ -325,12 +334,65 @@ def next_season(store: Store, old: Settings, new: Settings, today: date) -> tupl
 
 
 def season_with(store: Store, monday: date) -> tuple[Settings, list[Week]] | None:
-    """The season that holds the week starting ``monday``, this one or a finished one, with its weeks."""
-    for settings in [store.settings(), *reversed(store.past_seasons())]:
+    """The season that holds the week starting ``monday``, with its weeks: the primary plan's, else another plan's
+    (an active one first), else what a plan was before it started over (`plans.Plan.earlier`), else a finished
+    season."""
+    current = store.settings()
+    found = store.plans()
+    others: list[Settings] = []
+    if len(found) > 1 or any(p.earlier or not p.active for p in found):
+        mine = store.settings_plan(found)
+        sized = plans.all_settings(found, current)
+        ranked = sorted(found, key=lambda p: (not p.active, not p.primary))
+        others = [sized[p.id] for p in ranked if mine is None or p.id != mine.id]
+        for p in ranked:
+            for own in reversed(p.earlier):
+                others.append(plans.settings_of(p.model_copy(update={"own": own}), current))
+    for settings in [current, *others, *reversed(store.past_seasons())]:
         weeks = season(settings)
         if weeks[0].start <= monday <= weeks[-1].start:
             return settings, weeks
     return None
+
+
+def _one_plan(found: list[plans.Plan]) -> bool:
+    """An instance with one plan, active: every week is that plan's, exactly as before plans were stored."""
+    return len(found) <= 1 and all(p.active for p in found)
+
+
+def all_weeks(store: Store, settings: Settings | None = None) -> list[Week]:
+    """Every week an active plan has, in order: the primary plan's week where it has one, else that of the plan that
+    comes next. With one plan, its season. ``settings``: the settings as they are about to be stored."""
+    found, settings = store.plans(), settings or store.settings()
+    if _one_plan(found):
+        return season(settings)
+    sized = plans.all_settings(found, settings)
+    out: dict[date, Week] = {}
+    for p in plans.active(found):
+        for w in season(sized[p.id]):
+            out.setdefault(w.start, w)
+    return [out[m] for m in sorted(out)]
+
+
+def week_at(store: Store, monday: date) -> Week | None:
+    """The week starting ``monday`` of the plans' weeks (`all_weeks`), or None when no active plan has one."""
+    return next((w for w in all_weeks(store) if w.start == monday), None)
+
+
+def week_plans(store: Store, week: Week, own: str | None = None) -> tuple[list[PlanPart], str]:
+    """The plans ``week`` is solved over, the week's own plan first, and which of them comes first
+    (`plans.in_week`). ``own`` is the plan the stored week belongs to. With one plan, that plan and ``week`` as
+    given."""
+    found, settings = store.plans(), store.settings()
+    if _one_plan(found):
+        plan_id, name = (found[0].id, found[0].label) if found else (FIRST_PLAN, settings.race_name)
+        return [PlanPart(plan_id, name, settings, week)], ""
+    week_plans = plans.in_week(found, plans.all_settings(found, settings), week.start, own)
+    if not week_plans.parts:
+        # No plan has this week: it is solved as the settings' own, as it always was.
+        mine = store.settings_plan(found)
+        return [PlanPart(mine.id if mine else FIRST_PLAN, mine.label if mine else "", settings, week)], ""
+    return week_plans.parts, week_plans.primary
 
 
 def unmeasured_reason(store: Store, settings: Settings, today: date) -> str:
@@ -410,11 +472,14 @@ def plan(
     only when a rule needs it or it saves more than `STEADY`: a change in the athlete's calendar (`calendar_sync`)."""
     settings = store.settings()
     last_solve = last_solve or store.schedule(week.start)
+    parts, primary = week_plans(store, week, last_solve.plan if last_solve is not None else None)
     weather = hour_weather(settings, current_forecast(store, settings, now), week.start, today)
-    return plan_week(
-        settings,
-        week,
+    return plan_weeks(
+        parts,
         edits if edits is not None else store.edits(week.start),
+        # What the plans' shared load budget goes by; a week of one plan has none.
+        recent=recent_load(store, settings, week.start, today) if len(parts) > 1 else None,
+        primary=primary,
         last_solve=last_solve,
         previous_week=store.schedule(week.start - timedelta(days=7)),
         today=today,
@@ -593,11 +658,198 @@ def week_schedule(store: Store, week: Week, today: date, now: datetime | None = 
 
 def ensure_solved(store: Store, today: date, through: date | None = None, now: datetime | None = None) -> None:
     replan_cleaned(store, today, now)
-    for week in season(store.settings()):
+    roll_open_plans(store, today, now)
+    for week in all_weeks(store):
         if through is not None and week.start > through:
             break
         if not is_past(week, today) and store.schedule(week.start) is None:
             solve_week(store, week, today, now=now)
+
+
+# Plans (`planning/plans.py`): the changes themselves are `plan_changes.py`'s
+
+
+def keep_plans_finished(store: Store, today: date) -> None:
+    """With several plans, every active plan keeps its finished weeks as they were (`plan.keep_finished_weeks`), as
+    one plan does when its settings are saved: a change to the athlete's settings, to the plans before it or to
+    which comes first then changes only the weeks it still has to plan."""
+    found = store.plans()
+    if _one_plan(found):
+        return
+    mine, planned = store.settings_plan(found), store.schedules().keys()
+    current = store.settings()
+    sized = plans.all_settings(found, current)
+    changed = []
+    for p in found:
+        if p.active and (mine is None or p.id != mine.id):
+            kept = keep_finished_weeks(sized[p.id], sized[p.id], today, planned)
+            p = p.model_copy(update={"own": {**p.own, **plans.own_of(kept)}})
+        changed.append(p)
+    if changed != found:
+        store.save_plans(changed)
+    if mine is not None and mine.active:
+        kept = keep_finished_weeks(current, current, today, planned)
+        if kept != current:
+            store.save_settings(kept)
+
+
+def change_plans(
+    store: Store,
+    changed: list[plans.Plan],
+    today: date,
+    now: datetime | None = None,
+    later=None,
+    settings: Settings | None = None,
+) -> int:
+    """Store the plans as ``changed`` (and ``settings``, the athlete's with the primary plan's own fields, when the
+    change needs them stored too) and re-plan every week that isn't over: each stored one and each an active plan
+    has, in order, the first `REPLAN_NOW_WEEKS` now and the rest in the background with ``later``. A stored week no
+    plan trains in any more loses its plan and its draft; its edits stay. All of it or nothing: if a week fails to
+    solve, the plans, the settings, the weeks and the drafts go back to how they were and `NotApplied` is raised.
+    Returns how many weeks it re-solves."""
+    with _solving:
+        keep_plans_finished(store, today)
+        plans_were, settings_were = store.plans(), store.settings()
+        mine_was = store.state(SETTINGS_PLAN)
+        schedules = store.schedules()
+        drafts = {m: row for m in schedules if (row := store.draft(m)) is not None}
+        state = _replans.setdefault(store, _Replan())
+        latest, pending = state.latest, set(state.pending)
+        try:
+            store.save_plans(changed)
+            if settings is not None:
+                store.save_settings(settings)
+            state.latest = generation = next(_generation)
+            ahead = {w.start: w for w in all_weeks(store) if not is_past(w, today)}
+            found = store.plans()
+            sized = plans.all_settings(found, store.settings())
+            for monday, stored in schedules.items():
+                if monday + timedelta(days=7) <= today or monday in ahead:
+                    continue
+                # A stored week no active plan has any more. One a plan stopped in is solved once more for what
+                # that plan leaves; one every plan left before it began holds no plan's sessions and goes. A week
+                # no plan ever had (the dates moved) is left alone, as ever.
+                left = plans.in_week(found, sized, monday, stored.plan)
+                if left.trains:
+                    ahead[monday] = left.parts[0].week
+                elif left.parts:
+                    store.delete_schedule(monday)
+                    store.delete_draft(monday)
+            todo = [ahead[m] for m in sorted(ahead)]
+            first, rest = (todo[:REPLAN_NOW_WEEKS], todo[REPLAN_NOW_WEEKS:]) if later is not None else (todo, [])
+            state.pending = {w.start for w in rest}
+            for week in first:
+                solve_week(store, week, today, now=now)
+            if rest:
+                later(replan_rest, store, [w.start for w in rest], today, now, generation)
+            return len(todo)
+        except Exception as e:
+            log.exception("Re-planning after a change to the plans failed: the change is undone")
+            store.restore_plans(plans_were, settings_were, mine_was)
+            for monday in store.schedules():
+                if monday not in schedules:
+                    store.delete_schedule(monday)
+            for monday, schedule in schedules.items():
+                if store.schedule(monday) != schedule:
+                    store.save_schedule(schedule)
+            for monday, row in drafts.items():
+                store.save_draft(monday, *row)
+            state.latest, state.pending = latest, pending
+            raise NotApplied(str(e)) from e
+
+
+def restart_settings(store: Store, plan: plans.Plan, today: date, start: date) -> Settings | None:
+    """The plan's settings with its weeks started over from ``start``: counted back from its last day again (an
+    open-ended plan, planned ahead again from there), no finished weeks, and the athlete's recent training measured
+    again as where it starts from (`with_starting_volume`). None when what is left is no plan its type takes (too
+    few weeks before its day): it then goes on as it was."""
+    athlete = store.settings()
+    old = plans.settings_of(plan, athlete)
+    try:
+        if old.run_plan is not None:
+            new = running.settings_for(
+                athlete,
+                old.run_plan,
+                start,
+                None if plan.open_ended else old.race_date,
+                name=old.race_name,
+                goal_seconds=old.goal_seconds,
+                curve=old.training_curve,
+            )
+        else:
+            update = {
+                "plan_start": start,
+                "finished_weeks": [],
+                "post_race": None,
+                "starting_hours_override": None,
+                "tune_ups": [r for r in old.tune_ups if r.day >= start],
+            }
+            new = Settings.model_validate({**old.model_dump(), **update})
+        season(new)
+    except ValueError:
+        return None
+    return with_starting_volume(store, None, new, today)
+
+
+# An open-ended plan (a habit, base building) is planned `catalogue.OPEN_WEEKS` ahead; with fewer weeks than
+# `OPEN_AHEAD_WEEKS` left it is planned that far again, from `OPEN_KEPT_WEEKS` before this week: the finished weeks
+# the new weeks ramp on from.
+OPEN_AHEAD_WEEKS = 12
+OPEN_KEPT_WEEKS = 8
+
+
+def roll_open_plans(store: Store, today: date, now: datetime | None = None) -> bool:
+    """An active open-ended plan that is running out of planned weeks is planned `OPEN_WEEKS` ahead again. Its
+    weeks start over from a few weeks back (a plan type takes only so many weeks), its finished weeks stay as they
+    were (`plan.keep_finished_weeks`) and the new weeks ramp on from them; what it was before stays readable
+    (`plans.Plan.earlier`). The stored weeks that aren't over are solved again; one that fails keeps its plan.
+    Whether any plan was."""
+    rolled = False
+    for plan_id in [p.id for p in store.plans() if p.active and p.open_ended]:
+        with _solving:
+            found, athlete = store.plans(), store.settings()
+            plan = plans.find(found, plan_id)
+            if (today + timedelta(weeks=OPEN_AHEAD_WEEKS) - plan.last_day).days <= 0 or plan.start > today:
+                continue
+            mine = store.settings_plan(found)
+            mirrored = mine is not None and mine.id == plan.id
+            old = athlete if mirrored else plans.settings_of(plan, athlete)
+            start = max(monday_of(plan.start), monday_of(today) - timedelta(weeks=OPEN_KEPT_WEEKS))
+            if start == monday_of(plan.start):
+                continue
+            last = start + timedelta(weeks=OPEN_WEEKS, days=-1)
+            new = old.model_copy(update={"plan_start": start, "race_date": last})
+            try:
+                season(new)
+            except ValueError:
+                log.exception("An open-ended plan can't be planned further ahead")
+                continue
+            kept = keep_finished_weeks(old, new, today, store.schedules().keys())
+            stored = [m for m in store.schedules() if m + timedelta(days=7) > today]
+            before = {m: _built_from(store, m) for m in stored}
+            store.save_plans([plans.restarted(p, kept) if p.id == plan.id else p for p in found])
+            if mirrored:
+                store.save_settings(kept)
+            rolled = True
+            for monday in stored:
+                week = week_at(store, monday)
+                if week is None or _built_from(store, monday) == before[monday]:
+                    continue
+                try:
+                    solve_week(store, week, today, now=now)
+                except Exception:
+                    log.exception("Re-planning a week of an open-ended plan failed: it keeps its plan")
+    return rolled
+
+
+def _built_from(store: Store, monday: date) -> list[tuple] | None:
+    """What a stored week is built from, to tell whether a change to a plan's dates changed it: each plan in it, its
+    week and its share of the hours."""
+    week, stored = week_at(store, monday), store.schedule(monday)
+    if week is None:
+        return None
+    parts, primary = week_plans(store, week, stored.plan if stored else None)
+    return [(p.plan_id, p.week, p.until, p.settings.hours_left, primary) for p in parts]
 
 
 def replan_cleaned(store: Store, today: date, now: datetime | None = None) -> None:
@@ -607,7 +859,7 @@ def replan_cleaned(store: Store, today: date, now: datetime | None = None) -> No
     if not weeks:
         return
     store.set_state(KEEPS_CLEANED, None)
-    for week in season(store.settings()):
+    for week in all_weeks(store):
         if week.start in weeks and not is_past(week, today) and store.schedule(week.start) is not None:
             try:
                 solve_week(store, week, today, now=now)
@@ -716,7 +968,7 @@ def after_week_edit(
     if is_past(week, today) and store.schedule(week.start) is None:
         return unplanned(week)
     schedule = solve_week(store, week, today, now=now, previous=previous, hold=hold, afresh=afresh)
-    following = week_for(store.settings(), week.start + timedelta(days=7))
+    following = week_at(store, week.start + timedelta(days=7))
     if following is not None and store.schedule(following.start) is not None:
         solve_week(store, following, today, now=now)
     return schedule
@@ -784,7 +1036,8 @@ def weeks_to_replan(store: Store, old: Settings | None, new: Settings, today: da
         return sorted({w.start: w for w in [*raced, *rest]}.values(), key=lambda w: w.start)
     weeks = [w for w in season(new) if not is_past(w, today)]
     if old is None or old.model_dump(exclude=SHOWN_ONLY) != new.model_dump(exclude=SHOWN_ONLY):
-        return weeks
+        # With several plans the athlete's settings are every plan's: each one's weeks.
+        return [w for w in all_weeks(store, new) if not is_past(w, today)]
     if [(w.start, w.hours, w.phase) for w in season(old)] != [(w.start, w.hours, w.phase) for w in season(new)]:
         return weeks
     for i, w in enumerate(weeks):
@@ -833,7 +1086,7 @@ def after_settings_change(
         store.set_state(TARGETS_CHANGED, (now or datetime.now(UTC)).isoformat())
     weeks = weeks_to_replan(store, old, settings, today)
     # Weeks an earlier save's background re-plan hadn't reached yet, which this one takes over.
-    left = [w for w in season(settings) if w.start in state.pending and not is_past(w, today)]
+    left = [w for w in all_weeks(store) if w.start in state.pending and not is_past(w, today)]
     weeks = sorted({w.start: w for w in [*weeks, *left]}.values(), key=lambda w: w.start)
     first, rest = (weeks[:REPLAN_NOW_WEEKS], weeks[REPLAN_NOW_WEEKS:]) if later is not None else (weeks, [])
     state.pending = {w.start for w in rest}
@@ -862,6 +1115,7 @@ def save_and_replan(
     how they were, and `NotApplied` is raised. A save never leaves settings stored with weeks solved for the old ones.
     Returns how many weeks it re-solves."""
     with _solving:
+        keep_plans_finished(store, today)
         schedules = store.schedules()
         state = _replans.setdefault(store, _Replan())
         latest, pending = state.latest, set(state.pending)
@@ -894,7 +1148,7 @@ def replan_rest(store: Store, mondays: list[date], today: date, now: datetime | 
         for monday in mondays:
             if generation != state.latest:
                 return
-            week = week_for(store.settings(), monday)
+            week = week_at(store, monday)
             if week is not None and not is_past(week, today):
                 solve_week(store, week, today, now=now)
             state.pending.discard(monday)
@@ -926,7 +1180,8 @@ def start_break(
     if start < settings.plan_start:
         raise ValueError("Your plan hadn't started yet that day.")
     if start > settings.race_date:
-        raise ValueError("The race is over, so there is no training to take off.")
+        over = "The race is over" if has_race(settings) else "Your plan is over"
+        raise ValueError(f"{over}, so there is no training to take off.")
     if latest is not None and start < breaks.back(latest):
         raise ValueError(f"You were already off until {breaks.back(latest):%B} {breaks.back(latest).day}.")
     b = TrainingBreak(kind=kind, start=start, through=breaks.horizon(today), sports=sports)
@@ -996,7 +1251,7 @@ def _change_breaks(
         edits_were = {}
         drafts_were = {}
         over: list[Week] = []
-        weeks = [w for w in season(old) if w.start >= monday_of(since)]
+        weeks = [w for w in all_weeks(store) if w.start >= monday_of(since)]
         for w in weeks:
             # A week never opened yet is planned first, as it would have been without the break.
             if opened is not None and w.start <= opened.through and not is_past(w, today):
@@ -1041,7 +1296,7 @@ def _change_breaks(
             ]
             new = new.model_copy(update={"breaks": changed, "finished_weeks": finished})
             new = _finished_with_breaks(new)
-            over = [w for w in season(new) if w.start in schedules and is_past(w, today)]
+            over = [w for w in all_weeks(store, new) if w.start in schedules and is_past(w, today)]
             save_and_replan(store, old, new, today, now, later, over=over)
         except Exception:
             for monday, edits in edits_were.items():
@@ -1078,12 +1333,12 @@ def adapt(store: Store, today: date, now: datetime | None = None) -> list[date]:
     Runs after every sync and import. Each rule acts at most once per week and session.
     """
     settings = store.settings()
-    week = week_for(settings, monday_of(today))
+    week = week_at(store, monday_of(today))
     schedule = store.schedule(week.start) if week is not None else None
     if week is None or schedule is None:
         return []
     edits = store.edits(week.start)
-    following = week_for(settings, week.start + timedelta(days=7))
+    following = week_at(store, week.start + timedelta(days=7))
     next_edits = store.edits(following.start) if following is not None else None
     actions = adaptation.evaluate(
         settings,
@@ -1133,7 +1388,7 @@ def remeasure_after_sync(store: Store, today: date, now: datetime | None = None)
     current = store.settings()
     measured = with_starting_volume(store, current, current, today)
     if measured.starting_volume == current.starting_volume:
-        return False
+        return _remeasure_other_plans(store, today, now)
     replan = season(measured) != season(current)
     if replan:
         measured = keep_finished_weeks(current, measured, today, store.schedules().keys())
@@ -1141,6 +1396,29 @@ def remeasure_after_sync(store: Store, today: date, now: datetime | None = None)
     log.info("Recent training measured again after a sync: %s", measured.starting_volume)
     if replan:
         after_settings_change(store, today, now)
+    _remeasure_other_plans(store, today, now)
+    return True
+
+
+def _remeasure_other_plans(store: Store, today: date, now: datetime | None = None) -> bool:
+    """`remeasure_after_sync` for the active plans other than the one the settings hold. Whether a figure changed."""
+    found = store.plans()
+    if _one_plan(found):
+        return False
+    mine = store.settings_plan(found)
+    sized = plans.all_settings(found, store.settings())
+    changed = []
+    for p in found:
+        if p.active and (mine is None or p.id != mine.id):
+            measured = with_starting_volume(store, sized[p.id], sized[p.id], today)
+            if measured.starting_volume != sized[p.id].starting_volume:
+                kept = keep_finished_weeks(sized[p.id], measured, today, store.schedules().keys())
+                p = p.model_copy(update={"own": {**p.own, **plans.own_of(kept)}})
+        changed.append(p)
+    if changed == found:
+        return False
+    store.save_plans(changed)
+    after_settings_change(store, today, now)
     return True
 
 
@@ -1175,7 +1453,7 @@ def replan_leg_sets(store: Store, was: dict[date, float], today: date, now: date
     so tired legs are weighed and asked about (`solver._tired_legs`). Logs instead of failing the import."""
     if recent_leg_sets(store, today) == was:
         return
-    week = week_for(store.settings(), monday_of(today))
+    week = week_at(store, monday_of(today))
     if week is None or store.schedule(week.start) is None:
         return
     try:

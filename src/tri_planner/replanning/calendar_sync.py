@@ -33,7 +33,7 @@ from ..planning.calendars import (
     moment,
     wall,
 )
-from ..planning.plan import is_past, season, week_for
+from ..planning.plan import is_past
 from ..planning.planner import WeekEdits, day_before, fixed_events, open_from, week_settings, week_windows
 from ..planning.sessions import Week
 from ..planning.trade_offs import explain
@@ -43,7 +43,7 @@ from ..sources.calendar_fetch import CalendarError
 from ..storage.jobs import Job
 from ..storage.store import SavedSecret, Store
 from .notices import watching
-from .service import REPLAN_NOW_WEEKS, _solving, solve_week
+from .service import REPLAN_NOW_WEEKS, _solving, all_weeks, solve_week, week_at
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +71,7 @@ def saved_link(store: Store, calendar: str) -> SavedSecret | None:
 def _span(store: Store, today: date) -> tuple[date, date]:
     """The days events are kept for: from this week to the season's end."""
     first = today - timedelta(days=today.weekday())
-    weeks = season(store.settings())
+    weeks = all_weeks(store)
     last = weeks[-1].start + timedelta(days=6) if weeks else first
     return first, max(last, first + timedelta(days=6))
 
@@ -124,7 +124,7 @@ def remove(store: Store, calendar: str) -> None:
     """Forget a calendar: its link, its events, what was hidden of it and the rows about it."""
     store.delete_secret(secret_name(calendar))
     store.delete_calendar(calendar)
-    for week in season(store.settings()):
+    for week in all_weeks(store):
         edits = store.edits(week.start)
         if any(calendar in n.calendars for n in edits.calendar_notes):
             edits.calendar_notes = [n for n in edits.calendar_notes if calendar not in n.calendars]
@@ -233,7 +233,7 @@ def replan(
     under Changes the app made (hiding has its own); ``lead`` starts the row ("Work was added.") instead of what
     changed in the calendar. A week that fails to solve keeps its plan, and is tried again at the next read."""
     solved = 0
-    for week in season(store.settings()):
+    for week in all_weeks(store):
         if is_past(week, today):
             continue
         with _solving:
@@ -278,7 +278,7 @@ def _solve(store: Store, week: Week, last: Schedule, today: date, now: datetime 
         note = _note(edits, last, schedule, lead)
         edits.calendar_notes = [*edits.calendar_notes, note][-MOST_NOTES:]
         store.save_edits(week.start, edits)
-    following = week_for(settings, week.start + timedelta(days=7))
+    following = week_at(store, week.start + timedelta(days=7))
     if following is not None and store.schedule(following.start) is not None:
         gap = settings.changeover_minutes
         if day_before(last, gap) != day_before(schedule, gap):

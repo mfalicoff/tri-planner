@@ -40,6 +40,7 @@ from ..replanning.service import (
     undo_choice,
     week_schedule,
 )
+from ..sending import session_path  # noqa: F401  (registers the `sid` path convertor these routes use)
 from ..training import links
 from ..training.matching import actuals_for
 from .away_form import remove_away, set_away
@@ -173,7 +174,7 @@ def install(app: FastAPI, site: Site) -> None:
             return refused(request, monday, e)
         return to_week(monday)
 
-    @app.post("/week/{monday}/decide/{session_id}")
+    @app.post("/week/{monday}/decide/{session_id:sid}")
     async def decide(request: Request, monday: date, session_id: str):
         """The athlete's answer to a decision (Your call): keep, move:<n>, free:<n> or skip (`service.choose`)."""
         week = site.open_week_of(monday)
@@ -215,7 +216,7 @@ def install(app: FastAPI, site: Site) -> None:
             return refused(request, monday, e)
         return to_week(monday)
 
-    @app.post("/week/{monday}/sessions/{session_id}/skip")
+    @app.post("/week/{monday}/sessions/{session_id:sid}/skip")
     async def skip_week_session(request: Request, monday: date, session_id: str):
         """Skip a session this week from its "…" (`draft.skip_session`); Undo is its row under Changes."""
         week = site.open_week_of(monday)
@@ -402,7 +403,7 @@ def install(app: FastAPI, site: Site) -> None:
         after_week_edit(site.store, week, site.today(), site.now(), previous=places_of(before), hold=before)
         return to_week(monday)
 
-    @app.post("/week/{monday}/away/swap/{session_id}/undo")
+    @app.post("/week/{monday}/away/swap/{session_id:sid}/undo")
     async def undo_swap(request: Request, monday: date, session_id: str):
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
             if not edits.away:
@@ -412,7 +413,7 @@ def install(app: FastAPI, site: Site) -> None:
 
         return await edit_week(monday, change, request)
 
-    @app.post("/week/{monday}/changes/{key}/undo")
+    @app.post("/week/{monday}/changes/{key:path}/undo")
     async def undo_change(request: Request, monday: date, key: str):
         week = site.open_week_of(monday)
         form = await request.form()

@@ -636,6 +636,11 @@ with `TRI_PLANNER_COMMIT`, as the published image and the command above are). Ea
 The database stays in its volume. On start, the app adds the tables and columns a new version needs. Going back to
 an older version isn't supported: to go back, restore the backup made before upgrading.
 
+**Plans.** A version that stores a list of plans (a `plans` table) turns the race in your settings into your first
+plan, the primary one, the first time it starts. Nothing else is touched: your settings, every planned and finished
+week, your edits, an open draft and your finished seasons stay as they were, and the pages show what they showed.
+An older version ignores the table, so restoring the backup is still the way back.
+
 ## Settings reference
 
 | Variable | Default | What |

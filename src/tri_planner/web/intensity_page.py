@@ -17,7 +17,7 @@ from ..planning import workouts
 from ..planning.activity import Activity, is_open_water, local_day
 from ..planning.plan import is_past, race_pace
 from ..planning.planner import stand_ins
-from ..planning.races import RaceEffort
+from ..planning.races import RaceEffort, has_race
 from ..planning.sessions import Intensity, Phase, Session, Week, monday_of
 from ..planning.tune_ups import planned
 from ..planning.week_types import Schedule
@@ -125,7 +125,9 @@ def week_splits(
 ) -> list[WeekSplit]:
     """Every week that has started, in order. The race itself isn't training, so its day is left out, and so is a B
     race's, which holds nothing else."""
-    raced = {settings.race_date, *(r.day for r in planned(settings) if r.priority is RacePriority.B)}
+    # A plan that only ends on its last day raced nothing then (`races.has_race`).
+    main = [settings.race_date] if has_race(settings) else []
+    raced = {*main, *(r.day for r in planned(settings) if r.priority is RacePriority.B)}
     tz = settings.zone()
     minutes = done_by_sport_by_week(store, leave_out=raced)
     done: dict[date, dict[str, Split]] = defaultdict(dict)

@@ -510,7 +510,10 @@ class Raced(BaseModel):
 
 class Several(Protocol):
     """The other plans of a week solved over several (`several_plans.Shared`): what `plan_week` asks of them while it
-    puts the week together around the primary plan's own sessions."""
+    puts the week together around its own plan's sessions."""
+
+    # The primary plan as the week's sessions name it (`Session.plan`): "" when it is the week's own.
+    first: str
 
     def sessions(
         self,
@@ -1701,7 +1704,7 @@ def plan_week(
 
     ``several`` (a week solved over several plans, `several_plans.plan_weeks`) adds the other plans' sessions, races
     and lighter days to this plan's own, and applies the load budget to the sessions still open. ``settings`` and
-    ``week`` are the primary plan's; in ``last_solve`` each plan keeps what is its own.
+    ``week`` are those of the week's own plan; in ``last_solve`` each plan keeps what is its own.
 
     A place's opening hours on single days of this week (`WeekEdits.hours`) are the hours the week is solved with
     (`week_settings`).
@@ -1815,6 +1818,7 @@ def plan_week(
     request = ScheduleRequest(
         week_start=week.start,
         sessions=sessions,
+        primary=several.first if several is not None else "",
         windows=week_windows(settings, edits),
         fixed=fixed,
         # Home's forecast isn't the weather on a day away in another time zone.

@@ -32,6 +32,7 @@ from ..planning.options import day_light
 from ..planning.places import place, run_in_the_dark
 from ..planning.plan import is_past, race_pace, season, week_for
 from ..planning.planner import ChangeKind, Rule, first_minute, fixed_week, week_settings, week_windows
+from ..planning.races import has_race
 from ..planning.sessions import Intensity, Sport, Week, monday_of
 from ..planning.trade_offs import explain, times_of
 from ..planning.venues import at_home, brick_run_outdoors, indoor_place, session_ranges
@@ -528,7 +529,9 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         "tomorrow_monday": monday_of(today + timedelta(days=1)),
         "first_day": weeks[0].first_date,
         "race_date": settings.race_date,
-        "race_plan": race_plan.is_open(settings.race_date, today),
+        # Whether the plan ends with a race: one for a habit or a time only ends that day (`races.has_race`).
+        "has_race": has_race(settings),
+        "race_plan": has_race(settings) and race_plan.is_open(settings.race_date, today),
         "made_easy": False,
         "during_what": "training",
         "sources_hint": no_sources(store) and store.state(SOURCES_HINT_DISMISSED) is None,

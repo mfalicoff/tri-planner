@@ -16,6 +16,7 @@ from ..planning.plan import (
 from ..planning.races import (
     format_goal,
     format_km,
+    has_race,
     race_type,
 )
 from ..replanning.service import (
@@ -100,13 +101,15 @@ def install(app: FastAPI, site: Site) -> None:
                 # Where Today and Race sit under the timeline: the middle of their week, in %.
                 "today_at": tick(today_index, len(weeks)) if today_index is not None else None,
                 "race_at": tick(len(weeks) - 1, len(weeks)),
+                # A plan for a habit or a time ends on its last day without a race (`races.has_race`).
+                "ends_with_race": has_race(settings),
                 "tracked": tracked,
                 "done_past": done_past,
                 "planned_past": planned_past,
                 "today": site.today(),
                 "race": race_type(settings),
                 # The race-day plan, from the day it opens to race day.
-                "race_plan": settings is current and race_plan.is_open(settings.race_date, now),
+                "race_plan": settings is current and has_race(settings) and race_plan.is_open(settings.race_date, now),
                 "days_to_race": (settings.race_date - site.today()).days,
                 "current": next((r["week"] for r in rows if r["current"]), None),
                 "format_goal": format_goal,

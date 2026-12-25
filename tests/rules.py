@@ -735,10 +735,12 @@ def assert_weather_replan_rules(schedule: Schedule, before: Schedule, forced: se
 
 def assert_plan_rules(settings: Settings, schedule: Schedule, plans: set[str], locked: set[str] = frozenset()) -> None:
     """The rules between plans in a week solved over several (`several_plans`, docs/training-science.md, "Several
-    plans"); ``plans`` are the secondary plans' ids, and ``schedule`` comes from the solve (`Schedule.solved`).
+    plans"); ``plans`` are the ids of the plans other than the week's own, and ``schedule`` comes from the solve
+    (`Schedule.solved`).
 
-    - Every session is the primary plan's (no plan in its id) or one of the secondary plans', its id under the
-      plan's; strength is in the week once, with the primary plan.
+    - Every session is the week's own plan's (no plan in its id; the primary plan's, unless the week was first
+      solved while another plan was, `Schedule.plan`) or one of the other plans', its id under the plan's;
+      strength is in the week once, with the week's own plan.
     - Hard days and long sessions count every plan: a day holds one hard session and one long session, whichever
       plans they come from.
     - Key sessions before the others, and within each the primary plan first: leaving out a primary plan's key
@@ -764,7 +766,7 @@ def assert_plan_rules(settings: Settings, schedule: Schedule, plans: set[str], l
     req = schedule.solved[0]
 
     def rank(s) -> int:
-        return 2 * s.key + (not s.plan)
+        return 2 * s.key + (s.plan == req.primary or s.sport is Sport.STRENGTH)
 
     ranked = [s for s in req.sessions if s.id not in req.pinned]
     for s in ranked:

@@ -30,7 +30,7 @@
     {% for at, now in tests %}<span class="tick test{% if now %} today{% endif %}" style="left: {{ at }}%">Test{% if now %} · Today{% endif %}</span>{% endfor %}
     {% if today_at is not none and not today_tested %}<span class="tick today" style="left: {{ today_at }}%">Today</span>{% endif %}
     {% for r in tune_ups if r.at is not none %}<span class="tick" style="left: {{ r.at }}%">{{ r.priority }}</span>{% endfor %}
-    <span class="tick" style="left: {{ race_at }}%">Race</span>
+    <span class="tick" style="left: {{ race_at }}%">{{ "Race" if ends_with_race else "End" }}</span>
   </div>
   <ul class="rows phone-only phase-list">
   {% for p in phases %}

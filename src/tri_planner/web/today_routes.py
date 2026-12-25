@@ -20,7 +20,11 @@ from ..replanning.service import (
     extend_break,
     week_schedule,
 )
-from ..sending import garmin_connect, send_workouts
+from ..sending import (
+    garmin_connect,
+    send_workouts,
+    session_path,  # noqa: F401  (registers the `sid` path convertor these routes use)
+)
 from ..training import links
 from ..training.feel import picked, read_note
 from . import break_view, pace_check_view, step_up_view
@@ -93,7 +97,7 @@ def install(app: FastAPI, site: Site):
         site.store.set_state(today_page.SOURCES_HINT_DISMISSED, site.today().isoformat())
         return RedirectResponse("/today", status_code=303)
 
-    @app.get("/session/{monday}/{session_id}", response_class=HTMLResponse)
+    @app.get("/session/{monday}/{session_id:sid}", response_class=HTMLResponse)
     def session_page(
         request: Request,
         monday: date,
@@ -130,7 +134,7 @@ def install(app: FastAPI, site: Site):
             return "/today"
         return back if back in (page, f"{page}?from=today") else page
 
-    @app.post("/session/{monday}/{session_id}/log")
+    @app.post("/session/{monday}/{session_id:sid}/log")
     async def log_session(request: Request, monday: date, session_id: str):
         """Log a session by hand: done as planned, done with its minutes and effort, or skipped. It counts like a
         synced activity, and the rules that change the plan run again (a skipped key session is made up)."""
@@ -194,14 +198,14 @@ def install(app: FastAPI, site: Site):
         adapt_after_log(site.store, site.today(), now)
         return RedirectResponse(back, status_code=303)
 
-    @app.post("/session/{monday}/{session_id}/log/remove")
+    @app.post("/session/{monday}/{session_id:sid}/log/remove")
     async def remove_log(request: Request, monday: date, session_id: str):
         """Remove a log by hand (Undo on Today's "You skipped" banner, Remove log on the session's page)."""
         form = await request.form()
         site.store.delete_log(monday, session_id)
         return RedirectResponse(log_back(str(form.get("back") or ""), monday, session_id), status_code=303)
 
-    @app.post("/session/{monday}/{session_id}/feel")
+    @app.post("/session/{monday}/{session_id:sid}/feel")
     async def session_felt(request: Request, monday: date, session_id: str):
         """How it felt: the effort and note of a session done with synced activities, saved with each of them (a
         brick's ride and run). A session logged by hand has its own in its log."""
@@ -239,7 +243,7 @@ def install(app: FastAPI, site: Site):
         # The rules that change the plan run again: a linked key session is no longer made up.
         adapt_after_log(site.store, site.today(), site.now())
 
-    @app.post("/session/{monday}/{session_id}/link")
+    @app.post("/session/{monday}/{session_id:sid}/link")
     async def link_activity(request: Request, monday: date, session_id: str):
         """Link an activity…: the session counts as done with the activity picked, whatever automatic matching
         would give it (`links`)."""
@@ -248,7 +252,7 @@ def install(app: FastAPI, site: Site):
         link_to(monday, session_id, linked_activity(str(form.get("activity") or ""), monday))
         return RedirectResponse(back, status_code=303)
 
-    @app.post("/session/{monday}/{session_id}/unlink")
+    @app.post("/session/{monday}/{session_id:sid}/unlink")
     async def unlink_activity(request: Request, monday: date, session_id: str):
         """Unlink: automatic matching takes the session and its activities again."""
         form = await request.form()
@@ -269,7 +273,7 @@ def install(app: FastAPI, site: Site):
             return RedirectResponse("/today", status_code=303)
         return to_week(monday)
 
-    @app.post("/session/{monday}/{session_id}/change")
+    @app.post("/session/{monday}/{session_id:sid}/change")
     async def change_session(
         request: Request, monday: date, session_id: str, back: str | None = Query(None, alias="from")
     ):
@@ -317,7 +321,7 @@ def install(app: FastAPI, site: Site):
                 return refused("room")
         return RedirectResponse(f"{page}{query}", status_code=303)
 
-    @app.post("/session/{monday}/{session_id}/version")
+    @app.post("/session/{monday}/{session_id:sid}/version")
     def another_version(monday: date, session_id: str, back: str | None = Query(None, alias="from")):
         """Try another version: the session's next workout version, kept as a week edit; the re-solve that follows
         updates the watch."""

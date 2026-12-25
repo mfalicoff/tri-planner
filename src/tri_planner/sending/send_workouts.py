@@ -36,15 +36,16 @@ from fastapi.responses import RedirectResponse, Response
 from ..core.secret_box import SecretBox, SecretError, last4
 from ..core.settings import Settings
 from ..planning import commute_view, conditions
-from ..planning.plan import race_pace, week_for
+from ..planning.plan import race_pace
 from ..planning.sessions import Sport, Week, monday_of
 from ..planning.week_types import Placement, Schedule
-from ..replanning.service import TARGETS_CHANGED, week_schedule
+from ..replanning.service import TARGETS_CHANGED, week_at, week_schedule
 from ..sources import weather
 from ..storage.jobs import AlreadyRunning, Job, JobRunner
 from ..storage.store import Store
 from ..training import nutrition
 from ..training.nutrition import body_weight
+from . import session_path  # noqa: F401  (registers the `sid` path convertor these routes use)
 from .fit_workout import file_name, fit_file
 from .watch_workouts import WatchWorkout, for_session, intervals_text, is_sent
 
@@ -413,7 +414,7 @@ def _plan(store: Store, today: date, mondays: set[date], now: datetime | None = 
     forecast = weather.current_forecast(store, settings, now)
     out: dict[str, Planned] = {}
     for monday in sorted(mondays):
-        week = week_for(settings, monday)
+        week = week_at(store, monday)
         if week is None:
             continue
         schedule = week_schedule(store, week, today)
@@ -850,7 +851,7 @@ def settings_view(store: Store, now: datetime) -> SettingsView:
 
 def find_placement(store: Store, monday: date, session_id: str, today: date) -> tuple[Week, Placement]:
     """A planned swim, ride or run by its week and id, or a 404."""
-    week = week_for(store.settings(), monday)
+    week = week_at(store, monday)
     if week is not None:
         schedule = week_schedule(store, week, today)
         p = next((p for p in schedule.placements if p.session.id == session_id), None)
@@ -924,7 +925,7 @@ def install(
         disconnect(store)
         return saved({"watch_disconnected": "true"}, done)
 
-    @app.post("/session/{monday}/{session_id}/send")
+    @app.post("/session/{monday}/{session_id:sid}/send")
     async def send_now(monday: date, session_id: str, back: str | None = Query(None, alias="from")):
         week, p = placement(monday, session_id)
         try:
@@ -936,7 +937,7 @@ def install(
         query = f"?from={back}" if back in ("today",) else ""
         return RedirectResponse(f"/session/{monday.isoformat()}/{session_id}{query}", status_code=303)
 
-    @app.get("/session/{monday}/{session_id}/workout.fit")
+    @app.get("/session/{monday}/{session_id:sid}/workout.fit")
     def download(monday: date, session_id: str) -> Response:
         week, p = placement(monday, session_id)
         settings = store.settings()

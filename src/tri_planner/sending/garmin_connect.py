@@ -33,6 +33,7 @@ from ..core.settings import Settings
 from ..planning.sessions import Sport
 from ..storage.jobs import JobRunner
 from ..storage.store import Store
+from . import session_path  # noqa: F401  (registers the `sid` path convertor these routes use)
 from .send_workouts import find_placement, key_of, session_workouts, when
 from .watch_workouts import Goal, Kind, Repeat, StepKind, WatchStep, WatchWorkout, target_words
 
@@ -558,7 +559,7 @@ def install(
             store.delete_secret(TOKEN_NAME)
         return back(connect_removed="true")
 
-    @app.post("/session/{monday}/{session_id}/garmin-connect")
+    @app.post("/session/{monday}/{session_id:sid}/garmin-connect")
     def send_session(monday: date, session_id: str, origin: str | None = Query(None, alias="from")):
         week, p = find_placement(store, monday, session_id, today())
         day = week.start + timedelta(days=p.day)

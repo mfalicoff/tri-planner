@@ -31,7 +31,7 @@ from ..core.settings import (
     window_at,
 )
 from . import tune_ups
-from .sessions import ALL_MUSCLES, Session, Sport
+from .sessions import ALL_MUSCLES, FIRST_PLAN, Session, Sport
 from .workouts import brick_run
 
 DAY_MINUTES = 24 * 60
@@ -456,6 +456,11 @@ class Schedule:
     # The same for each secondary plan of a week solved over several, by plan id (`several_plans`); its session ids
     # are the plan's own, without the plan's id. Stored only when there is any (`store._schedule_to_json`).
     plans_raced: dict[str, dict] = field(default_factory=dict)
+    # The week's own plan, by id (`plans.Plan`): the one whose sessions carry no plan's id in theirs
+    # (`sessions.Session.plan`), which is the plan that came first when the week was first solved and stays the same
+    # through every re-solve, so nothing that names a session (a log, a link, an edit, the watch) changes when the
+    # plans' priorities do. Stored only when it isn't the first plan (`store._schedule_to_json`).
+    plan: str = FIRST_PLAN
     # The request and the options this week was solved from (`solve`), for explaining it without making the options
     # again (`planner_details.Explainer.for_schedule`). Never stored.
     solved: tuple | None = field(default=None, repr=False, compare=False)
@@ -489,6 +494,8 @@ class Schedule:
 class ScheduleRequest:
     week_start: date
     sessions: list[Session]
+    # In a week of several plans, the primary plan as its sessions name it (`Session.plan`: "" is the week's own).
+    primary: str = ""
     # The week's windows, Monday first (`Settings.windows`, with the week's own changes).
     windows: list[list[Window]] = field(default_factory=list)
     fixed: list[FixedEvent] = field(default_factory=list)

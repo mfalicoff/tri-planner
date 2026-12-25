@@ -1,6 +1,10 @@
 """SQLite storage: settings, per-week edits, solved weeks, background job runs, the password hash, encrypted
 secrets and synced data (activities, daily health and what training load reads from FIT files).
 
+The athlete's plans are a list (`plans`, `planning/plans.py`): the stored settings always hold the primary plan's own
+fields, and saving either keeps the two the same (`save_settings`, `save_plans`). An instance from before plans
+existed gets its race as its first plan when opened (`_migrate_plans`): nothing else of it changes.
+
 It also holds the sessions logged by hand (`activity.SessionLog`), finished seasons (`past_seasons`) and each
 activity's own clock (`Activity.utc_offset_min`, `Activity.local_start`), so a change of Settings' time zone moves no
 finished activity.
@@ -22,17 +26,19 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from pathlib import Path
 
 from ..core.settings import Settings, SlotName, TimeRange, legacy_slot_times
-from ..planning import calendars
+from ..planning import calendars, plans
 from ..planning.activity import PLANNED_EFFORT, Activity, SessionLog, distinct, offset_minutes
 from ..planning.calendar_event import Occurrence as CalendarEvent
 from ..planning.calendars import CalendarSource, Hide, SourceStatus
 from ..planning.planner import Draft, Raced, WeekEdits
-from ..planning.sessions import Intensity, Session, Sport, without_no_day
+from ..planning.sessions import FIRST_PLAN, Intensity, Session, Sport, without_no_day
 from ..planning.week_types import LEGACY_WINDOW_NAMES, DayBefore, FixedEvent, Placement, Schedule
 
 SCHEMA = """
 create table if not exists settings (id integer primary key check (id = 1), json text not null);
 create table if not exists past_seasons (race_date text primary key, json text not null);
+-- The athlete's plans (`plans.Plan`), in the order they were made; the settings hold the primary plan's own fields.
+create table if not exists plans (id text primary key, position integer not null, json text not null);
 create table if not exists week_edits (week_start text primary key, json text not null);
 create table if not exists drafts (
     week_start text primary key,
@@ -408,6 +414,8 @@ class LockedConnection:
 # The one-time clean-up of keeps saved before #175 (`Store._clean_keeps`): done, and the weeks still to re-plan.
 KEEPS_CLEANED_ONCE = "keeps_cleaned"
 KEEPS_CLEANED = "keeps_cleaned_weeks"
+# The plan the stored settings hold the fields of while no plan is active (`Store.settings_plan`).
+SETTINGS_PLAN = "settings_plan"
 
 
 class Store:
@@ -431,6 +439,14 @@ class Store:
         self._fill_offsets()
         self._clean_keeps()
         self._fill_picked()
+        self._migrate_plans()
+
+    def _migrate_plans(self) -> None:
+        """An instance from before plans were stored: its race, as its settings hold it, becomes its first plan, the
+        primary one. The settings, the weeks and everything else stay exactly as they were."""
+        if not self.has_settings() or self.db.execute("select 1 from plans limit 1").fetchone() is not None:
+            return
+        self._write_plans([plans.from_settings(plans.FIRST_PLAN, self.settings())])
 
     def _fill_picked(self) -> None:
         """Logs saved before they kept whether the athlete picked the effort: one equal to its session's planned effort
@@ -515,10 +531,80 @@ class Store:
         return Settings.model_validate_json(row[0]) if row else Settings()
 
     def save_settings(self, settings: Settings) -> None:
+        """Store the settings, and the plan they hold the fields of with them (`settings_plan`): the first plan, when
+        there is none yet, and a new one when that plan is ended and its fields changed."""
         with self.db:
-            self.db.execute(
-                "insert into settings (id, json) values (1, ?) on conflict(id) do update set json = excluded.json",
-                (settings.model_dump_json(),),
+            self._write_settings(settings)
+            found = self.plans()
+            if not found:
+                self._write_plans([plans.from_settings(plans.FIRST_PLAN, settings)])
+                return
+            current = self.settings_plan(found)
+            if current is None or (now := plans.with_settings(current, settings)) == current:
+                return
+            if current.status is not plans.Status.ENDED:
+                self._write_plans([now if p.id == now.id else p for p in found])
+                return
+            # An ended plan never changes: a race or a goal set after it is a new plan, when the rules take one.
+            try:
+                found = plans.add(found, plans.from_settings(plans.next_id(found), settings))
+            except plans.Refused:
+                return
+            self._write_plans(found)
+            self.set_state(SETTINGS_PLAN, found[-1].id)
+
+    def _write_settings(self, settings: Settings) -> None:
+        self.db.execute(
+            "insert into settings (id, json) values (1, ?) on conflict(id) do update set json = excluded.json",
+            (settings.model_dump_json(exclude={"hours_left"}),),  # worked out from the plans, never stored
+        )
+
+    # The athlete's plans (`planning/plans.py`)
+
+    def plans(self) -> list[plans.Plan]:
+        """Every plan, in the order they were made."""
+        rows = self.db.execute("select json from plans order by position").fetchall()
+        return [plans.Plan.model_validate_json(r[0]) for r in rows]
+
+    def settings_plan(self, found: list[plans.Plan] | None = None) -> plans.Plan | None:
+        """The plan whose own fields the stored settings hold: the primary plan, or with no plan active the one that
+        was last."""
+        found = self.plans() if found is None else found
+        if (primary := plans.primary_of(found)) is not None:
+            return primary
+        last = self.state(SETTINGS_PLAN)
+        return next((p for p in found if p.id == last), found[-1] if found else None)
+
+    def save_plans(self, found: list[plans.Plan]) -> None:
+        """Store the plans as given (`plans.settle` and the other rules made them). When another plan is the primary
+        now, the settings take its own fields in place of the last one's, which that plan keeps. The own fields of
+        the plan the settings hold are the settings': they change with `save_settings`, never here."""
+        with self.db:
+            before = self.settings_plan()
+            if before is not None:
+                found = [plans.with_settings(p, self.settings()) if p.id == before.id else p for p in found]
+            self._write_plans(found)
+            now = self.settings_plan(found)
+            if now is None:
+                return
+            self.set_state(SETTINGS_PLAN, now.id)
+            if before is None or before.id != now.id:
+                self._write_settings(plans.settings_of(now, self.settings()))
+
+    def restore_plans(self, found: list[plans.Plan], settings: Settings, mine: str | None) -> None:
+        """The plans, the settings and the plan the settings hold exactly as they were (a change undone,
+        `service.change_plans`)."""
+        with self.db:
+            self._write_plans(found)
+            self._write_settings(settings)
+            self.set_state(SETTINGS_PLAN, mine)
+
+    def _write_plans(self, found: list[plans.Plan]) -> None:
+        with self.db:
+            self.db.execute("delete from plans")
+            self.db.executemany(
+                "insert into plans (id, position, json) values (?, ?, ?)",
+                [(p.id, i, p.model_dump_json()) for i, p in enumerate(found)],
             )
 
     # Finished seasons: the settings each was planned with, its finished weeks included, by its race date
@@ -1330,6 +1416,8 @@ def _schedule_to_json(schedule: Schedule) -> str:
         # Only a week of several plans has it: a week of one plan is stored exactly as before there were several, so
         # a draft's basis (`draft.basis`, a hash of this text) is the same before and after an upgrade.
         del data["plans_raced"]
+    if data["plan"] == FIRST_PLAN:
+        del data["plan"]  # the same: a week of the first plan is stored as it was before plans had ids
     data["week_start"] = schedule.week_start.isoformat()
     # A session without a day of its own is stored exactly as before sessions had one (`sessions.without_no_day`),
     # so a draft's basis is the same before and after an upgrade.
@@ -1368,6 +1456,7 @@ def _schedule_from_json(text: str) -> Schedule:
         decisions=d.get("decisions") or [],
         raced=d.get("raced"),
         plans_raced=d.get("plans_raced") or {},
+        plan=d.get("plan") or FIRST_PLAN,
     )
 
 

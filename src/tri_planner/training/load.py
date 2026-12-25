@@ -739,3 +739,37 @@ def season_load(store: Store, settings: Settings, weeks: list[Week], today: date
     hours = starting_hours(settings) if from_logs else 0.0
     settled = bool(seed) or (today - start).days >= FITNESS_DAYS
     return SeasonLoad(shown, now, race, bool(actual), methods, from_logs, hours, settled)
+
+
+# The load budget of a week of several plans reads this many days before the week (`several_plans.budget`): two
+# fitness time constants, so where the series starts no longer matters.
+RECENT_DAYS = 84
+
+
+def recent_load(store: Store, settings: Settings, before: date, today: date) -> dict[date, float]:
+    """Each day's training stress up to the eve of ``before``, for the load budget of a week of several plans
+    (`several_plans.budget`): what was done up to today, every synced activity and logged session counted (strength
+    and other activities too, as the plan counts them), and what is planned for the days still ahead, and for today
+    while nothing is done on it. Every day from the first one known has a figure, 0 for a rest day; {} with nothing
+    known. Without a data source the past is what was logged and the plan for the rest (`no_source_days`)."""
+    tz, eve = settings.zone(), before - timedelta(days=1)
+    first = before - timedelta(days=RECENT_DAYS)
+    tracked = store.tracked_from()
+    if tracked is None:
+        daily = no_source_days(store, tz)
+        known = min(daily, default=None)
+    else:
+        actual, _ = actual_by_day(store, settings, today, tz, first, min(today, eve))
+        daily = {d: v for d, v in actual.items() if d < today or (d == today and v > 0)}
+        ahead = [s for m, s in store.schedules().items() if m + timedelta(days=7) > today and m < before]
+        for d, v in planned_by_day(ahead, settings, synced_sports(store)).items():
+            if d > today or (d == today and today not in daily):
+                daily[d] = v
+        known = tracked
+    if known is None or known > eve:
+        return {}
+    start = max(first, known)
+    return {
+        start + timedelta(days=i): round(daily.get(start + timedelta(days=i), 0.0), 1)
+        for i in range((eve - start).days + 1)
+    }
