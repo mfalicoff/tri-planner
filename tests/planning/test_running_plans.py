@@ -47,8 +47,11 @@ from tri_planner.planning.running import (
     START,
     TEMPLATES,
     TEST_EVERY,
+    _runs,
     curve_note,
     effort_share,
+    goal_run,
+    goal_run_note,
     last_day,
     settings_for,
     threshold_from,
@@ -479,6 +482,59 @@ def test_a_curve_that_cant_reach_the_peak_week_says_so():
     assert PLANS["half"](curve=TrainingCurve.GENTLE).training_curve is TrainingCurve.GENTLE
 
 
+def test_what_a_plan_builds_to_is_its_biggest_loading_week():
+    """A first 10 km in six weeks with two runs from 15 minutes a week: the 80-minute time trial week isn't what
+    the plan builds to."""
+    settings = run_settings(FIRST.key, distance_km=10, last=race_day(6), days=2, base=measured(0.25))
+    weeks = season(settings)
+    assert [minutes(settings, w) for w in weeks] == [20, 22, 24, 16, 26, 80]
+    assert curve_note(settings).startswith(
+        "On the Standard curve this plan builds to 26 minutes of running a week, short of its 120."
+    )
+
+
+def test_a_goal_run_well_over_the_longest_run_before_it_says_so():
+    """The time trial and start running's 5 km are the plan's goal, so the single-run rule doesn't hold them; the
+    session and a line for setup say when one is more than 10% over the longest run of the four weeks before."""
+    little = run_settings(FIRST.key, distance_km=10, last=race_day(6), days=2, base=measured(0.25))
+    trial, before = goal_run(little)
+    assert (trial.name, trial.minutes, before) == ("10 km time trial", 80, 26)
+    said = runs(little, season(little)[-1])[0].trade_off
+    assert "about 80 minutes and your longest run in the four weeks before it is 26" in said
+    assert goal_run_note(little) == (
+        "This plan ends with a 10 km time trial of about 80 minutes, and its longest run before that is 26 minutes. "
+        "More weeks, or starting from more running, would bring them closer."
+    )
+    # The default first 10 km: 80 minutes after a longest run of 68.
+    usual = PLANS["first-10k-open"]()
+    assert goal_run(usual)[1] == 68 and "longest run before that is 68 minutes" in goal_run_note(usual)
+    # Within 10% of the longest run before it, or a plan with a race: nothing to say.
+    for name in ("pb-5k", "start", "half", "base"):
+        settings = PLANS[name]()
+        assert goal_run(settings) is None and goal_run_note(settings) is None, name
+        assert not any("longest run in the four weeks" in s.trade_off for s in runs(settings, season(settings)[-1]))
+    # Start running for a slow runner: 5 km is 50 minutes, the longest run before it 40.
+    slow = run_settings(START.key, run_minutes=1, base=RUNNER.model_copy(update={"run_threshold_s_per_km": 480}))
+    first, before = goal_run(slow)
+    assert (first.name, first.minutes, before) == ("Continuous 5 km run", 50, 40)
+    assert goal_run_note(slow).startswith("This plan ends with 5 km without stopping of about 50 minutes")
+    assert "your longest run in the four weeks before it is 40" in runs(slow, season(slow)[-1])[0].trade_off
+    # The earlier weeks say nothing of it.
+    assert not any("four weeks before" in s.trade_off for w in season(little)[:-1] for s in runs(little, w))
+
+
+def test_a_hard_session_is_never_longer_than_the_long_run():
+    """A 100-minute week of five runs asks for a 30-minute tempo run: beside a 25-minute long run it would be the
+    week's longest run, which the solver refuses, so the week holds easy running; beside 30 minutes it goes in."""
+    short = _runs(100, 5, 25, False, ["Tempo run"], 5.0, False)
+    assert short.long == 25 and short.hard == () and short.easy == (25, 25, 25)
+    room = _runs(100, 5, 30, False, ["Tempo run"], 5.0, False)
+    assert room.hard == (("Tempo run", 30),) and room.easy == (20, 20)
+    # A bigger week's hard session is as long as the long run at most, in whole fives.
+    capped = _runs(300, 4, 43, False, ["Threshold intervals"], 21.0975, False)
+    assert capped.hard == (("Threshold intervals", 40),)
+
+
 def test_what_the_catalogues_share():
     curve = catalogue.Curve(ramp=0.15, long_ramp=0.15, lighter_every=4, least=30, long_least=30)
     # A share of the week, or the least step when that is more; never past the peak.
@@ -488,6 +544,9 @@ def test_what_the_catalogues_share():
         catalogue.long_session(200, 90, curve, 60, 240) == 120
         and catalogue.long_session(20, None, curve, 60, 240) == 60
     )
+    # Never past the cap, with a long session before it or without.
+    assert catalogue.long_session(500, None, curve, 60, 240) == 240
+    assert catalogue.long_session(500, 230, curve, 60, 240) == 240
     # The floor gives way to the ramp: a long session below it grows up to it, a step at a time.
     assert catalogue.long_session(20, 30, catalogue.Curve(0.10, 0.10, 4), 60, 240) == 33
     # Minutes over sessions alike, in whole fives of the most at most; the odd minutes on the first when exact.

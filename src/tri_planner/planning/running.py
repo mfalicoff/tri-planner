@@ -17,7 +17,9 @@ are its own. `settings_for` puts a running plan's settings together and `check` 
   their minutes; `sessions` builds the same runs from the week. The next week grows from what was handed out, so no
   floor, shortest session or template peak takes the runner past the ramp: a week too small for a hard session, a
   run test, the distance's long run or the runs asked for holds what fits and says so (`_notes`), and `curve_note`
-  says when the plan can't reach its peak week by its date.
+  says when the plan can't reach its peak week by its date. The one run the ramp doesn't hold is the plan's own goal
+  run (a time trial, start running's 5 km): when it is well over the longest run before it, its session says so, and
+  `goal_run_note` has the line for setup.
 - **The training curve** (`CURVES`, `Settings.training_curve`): Standard and Fast grow the week and the long run by
   10% a week at most with every 4th week of Base and Build lighter (`RECOVERY_SHARE`); Gentle by 5% with every 3rd.
   No curve goes past `RAMP_MOST`.
@@ -687,7 +689,9 @@ def curve_note(settings: Settings) -> str | None:
     peak = peak_minutes(settings, template, plan)
 
     def top(s: Settings) -> int:
-        return max((round((w.sized or w.hours) * 60) for w in season(s) if w.days == 7), default=0)
+        # The biggest week of training: a taper, a race week or a time trial week is not what the plan builds to.
+        built = [w for w in season(s) if w.days == 7 and not (w.recovery or w.phase is Phase.TAPER or w.race_week)]
+        return max((round((w.sized or w.hours) * 60) for w in built), default=0)
 
     reached = top(settings)
     if reached >= peak * (1 - RAMP_MOST):
@@ -698,6 +702,53 @@ def curve_note(settings: Settings) -> str | None:
     if settings.training_curve is TrainingCurve.GENTLE and top(faster) >= peak:
         return f"{line} The Standard curve reaches it."
     return f"{line} More weeks, or starting from more running, would reach it."
+
+
+def goal_run(settings: Settings) -> tuple[Session, int] | None:
+    """The run a plan without a race ends with (a time trial over its distance, start running's 5 km without
+    stopping) and the longest run of the four weeks before it, in minutes, when the goal run is more than
+    `RAMP_MOST` longer: the one run the ramp doesn't hold, since it is what the plan is for
+    (docs/training-science.md, "Running plans"). None for a plan with a race or without a goal run, and when the
+    weeks before it reach it."""
+    if has_race(settings):
+        return None
+    weeks = season(settings)
+    total = len(weeks)
+
+    def built(week: Week) -> list[Session]:
+        return _build(settings, week, round(week.hours * 60), week.longest_run, _span(settings, week, total))
+
+    goal = next((r for r in built(weeks[-1]) if r.test or r.name == FIRST_RUN), None)
+    if goal is None:
+        return None
+    before = max([r.minutes for w in weeks[-5:-1] for r in built(w)] + [SHORTEST])
+    return (goal, before) if goal.minutes > before * (1 + RAMP_MOST) + 1 else None
+
+
+def goal_run_note(settings: Settings) -> str | None:
+    """Setup's line for a plan whose goal run is well over the longest run before it (`goal_run`); None when the
+    plan's weeks reach it."""
+    found = goal_run(settings)
+    if found is None:
+        return None
+    goal, before = found
+    return (
+        f"This plan ends with {_goal_words(goal)} of about {goal.minutes} minutes, and its longest run before that is "
+        f"{before} minutes. More weeks, or starting from more running, would bring them closer."
+    )
+
+
+def _goal_words(goal: Session) -> str:
+    return "5 km without stopping" if goal.name == FIRST_RUN else f"a {goal.name}"
+
+
+def _goal_trade_off(goal: Session, before: int) -> str:
+    """What the goal run's session says when it is well over the longest run before it."""
+    return (
+        f"This run is about {goal.minutes} minutes and your longest run in the four weeks before it is {before}: a "
+        "single run that much longer is where running injuries rise. It stays because it is what the plan is for; "
+        "start easier than you think you need to, and walk if you have to."
+    )
 
 
 # --- Sessions ------------------------------------------------------------------------------------------------------
@@ -727,6 +778,11 @@ def sessions(settings: Settings, week: Week) -> list[Session]:
     of a plan without a race, nothing after its last day (`Session.until`)."""
     total = plan_length(settings)
     runs = _build(settings, week, round(week.hours * 60), week.longest_run, _span(settings, week, total))
+    if week.index == total - 1 and (found := goal_run(settings)) is not None:
+        # The plan's goal run, well over the longest run before it: its session says so.
+        goal, before = found
+        note = _goal_trade_off(goal, before)
+        runs = [replace(r, trade_off=f"{r.trade_off} {note}".strip()) if r.id == goal.id else r for r in runs]
     until = last_weekday(settings, week, total)
     return [replace(s, until=until) for s in runs] if until is not None else runs
 
