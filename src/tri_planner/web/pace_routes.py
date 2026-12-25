@@ -5,10 +5,12 @@ from __future__ import annotations
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from ..planning import plans
 from ..planning.sessions import Sport
 from ..replanning import pace_answers
 from ..replanning.service import NotApplied
 from ..training import pace_check
+from . import pace_check_view
 from .site import Site
 
 
@@ -34,6 +36,10 @@ def install(app: FastAPI, site: Site) -> None:
                 how = "used"
             except NotApplied:
                 how = "failed"
+            except plans.Refused as e:
+                # With several plans, a threshold that leaves one without room in the weekly hours: Today says why.
+                site.store.set_state(pace_check_view.REFUSED_STATE, str(e))
+                how = "refused"
         elif answer == "keep":
             pace_answers.keep(site.store, which, today)
             how = "kept"

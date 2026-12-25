@@ -86,7 +86,8 @@ def install(app: FastAPI, site: Site):
             return redirect
         extend_break(site.store, site.today(), site.now(), later=background.add_task)
         shown = break_view.form(site.store.settings(), site.today(), opened)
-        answered = pace_check_view.answered_view(site.store.settings(), pace, site.today())
+        refused = site.store.state(pace_check_view.REFUSED_STATE)
+        answered = pace_check_view.answered_view(site.store.settings(), pace, site.today(), refused)
         more = {"open_log": log, "log_error": error, "pace_answered": answered}
         more["step_answered"] = step_up_view.answered_view(site.store, site.store.settings(), step, site.today())
         return render_today(request, {"form": shown} if shown else None, **more)

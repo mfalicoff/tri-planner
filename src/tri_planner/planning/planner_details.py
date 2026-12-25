@@ -239,14 +239,31 @@ def weights(settings: Settings, move_cost: int = 0) -> list[dict]:
     return out
 
 
+# CP-SAT's status for a solve that stopped at its time limit with a week in hand: the week holds every hard rule,
+# but the solver hadn't proven that no better one exists, so planning the same week again can give another.
+AT_LIMIT = "FEASIBLE"
+
+
+def status_words(status: str, limit: float | None = None) -> str:
+    """How the solve ended, as Planner details says it: CP-SAT's status, and for a solve that stopped at its time
+    limit what that means for the week. Nothing else tells the athlete: the week is valid, and is the week they
+    have (`Schedule.optimal` records it on the week; the log names the week)."""
+    if status != AT_LIMIT:
+        return status
+    within = f"its {limit:g} s limit" if limit else "its time limit"
+    return f"Stopped at {within}: a valid week, not proven the best one (planning it again can give another)"
+
+
 @dataclass(frozen=True)
 class Solved:
-    """How the solve went: CP-SAT's status, the objective, and the seconds it took (all of `solve`, and CP-SAT's)."""
+    """How the solve went: CP-SAT's status, the objective, the seconds it took (all of `solve`, and CP-SAT's), and
+    the time limit it had."""
 
     status: str
     objective: int
     seconds: float
     solver_seconds: float
+    limit: float | None = None
 
 
 @dataclass
@@ -1401,7 +1418,8 @@ def build(
         "week_start": req.week_start.isoformat(),
         "estimate": ESTIMATE,
         "solver": {
-            "status": solved.status,
+            "status": status_words(solved.status, solved.limit),
+            "at_limit": solved.status == AT_LIMIT,
             "objective": solved.objective,
             "evaluated": base.cost,
             "seconds": round(solved.seconds, 3),

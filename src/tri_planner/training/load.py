@@ -47,6 +47,7 @@ from ..planning.planned_load import (
     placement_tss,
     tss,
 )
+from ..planning.plans import SessionSettings
 from ..planning.races import RaceEffort
 from ..planning.sessions import Intensity, Session, Sport, Week
 from ..planning.week_types import Placement, Schedule
@@ -576,14 +577,19 @@ def planned_tss(p: Placement, day: date, settings: Settings, synced: frozenset[s
 
 
 def planned_by_day(
-    schedules: Iterable[Schedule], settings: Settings, synced: frozenset[str] = frozenset()
+    schedules: Iterable[Schedule],
+    settings: Settings,
+    synced: frozenset[str] = frozenset(),
+    targets: SessionSettings | None = None,
 ) -> dict[date, float]:
-    """The planned TSS per day; ``synced`` as `planned_tss` reads it."""
+    """The planned TSS per day; ``synced`` as `planned_tss` reads it. ``targets``: each session scored at its own
+    plan's goal (`Store.session_settings`), where there are several plans."""
     days: dict[date, float] = defaultdict(float)
     for s in schedules:
         for p in s.placements:
             day = s.week_start + timedelta(days=p.day)
-            days[day] += planned_tss(p, day, settings, synced)
+            mine = targets.of(p.session, s.plan, settings) if targets is not None else settings
+            days[day] += planned_tss(p, day, mine, synced)
         for f in s.fixed:
             days[s.week_start + timedelta(days=f.day)] += fixed_tss(f)
     return dict(days)
@@ -694,6 +700,7 @@ def seed_load(store: Store, settings: Settings, plan_start: date) -> float:
     first = store.schedules().get(plan_start)
     minutes = sum(p.total_minutes for p in first.placements) if first else 0
     per_hour = (
+        # No sport is synced here, so each session scores by its minutes and intensity, whatever its plan's goal.
         sum(planned_by_day([first], settings).values()) / (minutes / 60) if first and minutes else tss(3600, 0.65)
     )
     return starting_hours(settings) * per_hour / 7
@@ -725,7 +732,7 @@ def season_load(store: Store, settings: Settings, weeks: list[Week], today: date
         daily, start = no_source_days(store, settings.zone()), plan_start
     else:
         seed = 0.0
-        planned = planned_by_day(store.schedules().values(), settings, synced_sports(store))
+        planned = planned_by_day(store.schedules().values(), settings, synced_sports(store), store.session_settings())
         daily = {d: v for d, v in actual.items() if d < today or (d == today and v > 0)}
         for d, v in planned.items():
             if d > today or (d == today and today not in daily):
@@ -762,7 +769,7 @@ def recent_load(store: Store, settings: Settings, before: date, today: date) -> 
         actual, _ = actual_by_day(store, settings, today, tz, first, min(today, eve))
         daily = {d: v for d, v in actual.items() if d < today or (d == today and v > 0)}
         ahead = [s for m, s in store.schedules().items() if m + timedelta(days=7) > today and m < before]
-        for d, v in planned_by_day(ahead, settings, synced_sports(store)).items():
+        for d, v in planned_by_day(ahead, settings, synced_sports(store), store.session_settings()).items():
             if d > today or (d == today and today not in daily):
                 daily[d] = v
         known = tracked

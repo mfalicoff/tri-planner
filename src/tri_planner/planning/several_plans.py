@@ -15,7 +15,9 @@ plan and asks `Shared` (a `planner.Several`) for the other plans' part, and `rep
   The primary plan is the one that comes first now (``primary``: "" for the week's own, else that plan's id): until
   the priorities change they are the same plan.
 - **A plan that stopped** (paused or ended, `PlanPart.until`): what it had before that day, and what was done, stays
-  as it was; the rest of its week is gone, with its race and lighter days from then on.
+  as it was; the rest of its week is gone, with its race and lighter days from then on. A plan resumed in that week
+  is in it twice: as it was, up to the day it stopped, and as it is from the day it started over, under an id of
+  its own (`plans.in_week`, `plans.RESTART_SEP`).
 - **Strength** is the athlete's routine, not a plan's: it comes with the week's own plan and is left out of the
   others, so it is in the week once, and it stands with the primary plan's sessions when the week is short.
 - **Races.** A secondary plan's race, and its races on the way with the lighter days around a B race, are in the week
@@ -33,7 +35,8 @@ plan and asks `Shared` (a `planner.Several`) for the other plans' part, and `rep
   stops before the eve of the week, sets no budget (`MIN_HISTORY_DAYS`, `MIN_FITNESS`).
 - **Conflicts.** When the week can't hold every plan's sessions, key sessions stay before easy ones and the primary
   plan's before a secondary's: primary key, secondary key, primary easy, secondary easy (`options.drop_cost`).
-  `report` names the plan that gave something up, in the drop's reason and under Trade-offs.
+  `report` names the plan that gave something up, in the drop's reason and under Trade-offs; those lines are kept
+  on the week on their own too (`Schedule.plan_notes`).
 
 The rules between plans inside the solve read `Session.plan`: hard days and long sessions count every plan (one hard
 and one long session a day, `week_rules.day_conflict`), and a hard ride, run or brick of one plan the same day or the
@@ -75,9 +78,11 @@ MIN_HISTORY_DAYS = 28
 
 @dataclass(frozen=True)
 class PlanPart:
-    """One plan's week, with the settings its goal gives. ``plan_id`` has no `PLAN_SEP` in it. ``until``: the plan
-    stopped (it was paused or ended) on that day of the week, 0 for Monday or before: only what was placed before it,
-    or done, is still in the week."""
+    """One plan's week, with the settings its goal gives. ``plan_id`` has no `PLAN_SEP` in it: the plan's id, or in
+    the week a plan's weeks started over in, the id with `plans.RESTART_SEP` for its sessions from then on.
+    ``until``: the plan stopped (it was paused or ended, or its weeks started over) on that day of the week, 0 for
+    Monday or before, 7 for after the week: only what was placed before it, or done, is still in the week, as it
+    stood."""
 
     plan_id: str
     name: str
@@ -521,7 +526,8 @@ def report(schedule: Schedule, combined: Combined) -> None:
             lines.append(f"{_cap(part.name)} gave up {_names(gave)}: the week couldn't hold every plan's sessions.")
     schedule.dropped += combined.given_up
     schedule.drop_reasons.update(combined.reasons)
-    schedule.tradeoffs = [*combined.notes, *lines, *schedule.tradeoffs]
+    schedule.plan_notes = [*combined.notes, *lines]
+    schedule.tradeoffs = [*schedule.plan_notes, *schedule.tradeoffs]
 
 
 def plan_weeks(

@@ -553,6 +553,7 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
     view["week"] = week
     # With this week's own opening hours, where a place has some (`WeekEdits.hours`).
     settings = week_settings(settings, store.edits(week.start))
+    targets = store.session_settings()  # each session's targets at its own plan's goal
     # Your call about today's or tomorrow's sessions (docs/design/screens/decisions.html, today).
 
     view["decisions"] = for_days(open_decisions(schedule, today.weekday()), {today.weekday(), today.weekday() + 1})
@@ -569,7 +570,16 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
     items += [f for f in schedule.fixed if f.day == weekday and f.kind is not FixedKind.BLOCKED]
     for window, inside in by_window(day_windows(store, settings, week.start, weekday), items):
         cards = [
-            card(settings, week.start, p, actuals.session(p), "today", forecast, today, weight)
+            card(
+                targets.of(p.session, schedule.plan, settings),
+                week.start,
+                p,
+                actuals.session(p),
+                "today",
+                forecast,
+                today,
+                weight,
+            )
             for p in inside
             if isinstance(p, Placement)
         ]
@@ -698,7 +708,10 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         placements = sorted(
             (p for p in next_schedule.placements if p.day == tomorrow.weekday()), key=lambda p: minute_of(p.start)
         )
-        view["tomorrow"] = [card(settings, next_week.start, p, Result(None)) for p in placements]
+        view["tomorrow"] = [
+            card(targets.of(p.session, next_schedule.plan, settings), next_week.start, p, Result(None))
+            for p in placements
+        ]
         commute = settings.commute
         if (
             commute is not None
@@ -784,6 +797,7 @@ def leg_slots(
             continue
         leg = next(leg for leg in p.legs if leg.direction is direction)
         part = commute_view.part_at(p, leg)
+        # A session on the commute is easy: its card has no goal pace, so the stored settings do for any plan's.
         c = card(settings, monday, p, actuals.session(p), "today", forecast, today, weight)
         day = monday + timedelta(days=weekday)
         leg_forecast = (
@@ -1403,6 +1417,8 @@ def session_view(
     p = next((p for p in schedule.placements if p.session.id == session_id), None)
     if p is None:
         return None
+    # The session's own plan's goal: its race pace, its targets and its planned load (`plans.SessionSettings`).
+    settings = store.session_settings().of(p.session, schedule.plan, settings)
     actuals = actuals_for(store, schedule, today)
     weight = body_weight(store, settings, today)
     forecast = weather.current_forecast(store, settings, now)

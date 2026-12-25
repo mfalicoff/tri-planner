@@ -281,6 +281,7 @@ def _text(lines: list[str]) -> str:
 def events(store: Store, today: date) -> list[Event]:
     """Every planned session from two weeks before ``today`` to the end of the season, in time order."""
     settings = store.settings()
+    targets = store.session_settings()
     home = settings.zone()
     first = today - timedelta(days=PAST_DAYS)
     out: list[Event] = []
@@ -294,7 +295,9 @@ def events(store: Store, today: date) -> list[Event]:
         for p in schedule.placements:
             if week.start + timedelta(days=p.day) < first:
                 continue
-            out.extend(placement_events(week_settings(settings, edits), week.start, p, edits.zone_on(p.day, home)))
+            # Each session's summary at its own plan's goal (`plans.SessionSettings`).
+            mine = targets.of(p.session, schedule.plan, week_settings(settings, edits))
+            out.extend(placement_events(mine, week.start, p, edits.zone_on(p.day, home)))
     return sorted(out, key=lambda e: (e.start, e.uid))
 
 

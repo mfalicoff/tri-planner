@@ -36,9 +36,11 @@ def store(tmp_path):
 
 
 def _as_before(schedule) -> str:
-    """The text the store wrote for a week before `Schedule.plans_raced` and `Schedule.plan` existed."""
+    """The text the store wrote for a week before `Schedule.plans_raced`, `Schedule.plan_notes` and `Schedule.plan`
+    existed."""
     data = asdict(replace(schedule, details=None, solved=None))
     del data["details"], data["plans_raced"]
+    assert data.pop("plan_notes") == []  # a week of one plan has none
     assert data.pop("plan") == "plan-1"  # the first plan's week names no plan
     # Sessions had no day of their own then, nor a last day (`Session.day`, `Session.until`); none of a triathlon's
     # has either now.

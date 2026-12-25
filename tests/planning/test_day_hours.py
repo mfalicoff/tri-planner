@@ -111,7 +111,9 @@ def test_no_home_training_on_a_day_sends_the_ride_elsewhere(settings, week):
     assert_hard_rules(settings, after, hours=edits.hours)
 
 
-def test_the_next_week_is_planned_with_the_usual_hours(settings):
+def test_the_next_week_is_planned_with_the_usual_hours(settings, one_worker):
+    # Two solves of the same week are compared: pinned, the solver returns the same one of the equally good weeks.
+    one_worker(0)
     weeks = season(settings)
     this, following = weeks[5], weeks[6]
     edits = WeekEdits(hours={"pool": dict.fromkeys(range(7), [])})

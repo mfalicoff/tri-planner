@@ -410,6 +410,7 @@ class SendResult:
 def _plan(store: Store, today: date, mondays: set[date], now: datetime | None = None) -> dict[str, Planned]:
     """Every watch workout from today on in the weeks starting on ``mondays``, by key."""
     settings = store.settings()
+    targets = store.session_settings()
     weight = body_weight(store, settings, today)
     forecast = weather.current_forecast(store, settings, now)
     out: dict[str, Planned] = {}
@@ -422,7 +423,8 @@ def _plan(store: Store, today: date, mondays: set[date], now: datetime | None = 
             day = week.start + timedelta(days=p.day)
             if day >= today and is_sent(p.session):
                 hot = is_hot(settings, forecast, p, day, today)
-                out.update((x.key, x) for x in planned(settings, week, schedule, p, weight, hot))
+                mine = targets.of(p.session, schedule.plan)  # its own plan's goal pace
+                out.update((x.key, x) for x in planned(mine, week, schedule, p, weight, hot))
     return out
 
 
@@ -757,6 +759,7 @@ def session_card(
         updated = [s.updated_at for s in ok if s.updated_at]
         if p.legs:
             # A session on the commute is one workout per part.
+            # Only the parts' names are read here, never a target: the stored settings do for any plan's session.
             works = commute_workouts(store.settings(), p, day)
             names = " and ".join(f'"{w.name}"' for w in works)
             title = f"On your watch as {NUMBER_WORDS.get(len(works), len(works))} workouts"
@@ -861,8 +864,9 @@ def find_placement(store: Store, monday: date, session_id: str, today: date) -> 
 
 
 def session_workouts(store: Store, week: Week, p: Placement, today: date, now: datetime) -> list[WatchWorkout]:
-    """One planned session's watch workouts, with the athlete's weight and the forecast."""
-    settings = store.settings()
+    """One planned session's watch workouts, with the athlete's weight and the forecast, its race-pace steps at its
+    own plan's goal (`plans.SessionSettings`)."""
+    settings = store.session_settings().on(week.start, p.session)
     day = week.start + timedelta(days=p.day)
     hot = is_hot(settings, weather.current_forecast(store, settings, now), p, day, today)
     return workouts_for(settings, p, day, body_weight(store, settings, today), hot)

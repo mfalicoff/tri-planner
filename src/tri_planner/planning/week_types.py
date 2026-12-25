@@ -456,6 +456,11 @@ class Schedule:
     # The same for each secondary plan of a week solved over several, by plan id (`several_plans`); its session ids
     # are the plan's own, without the plan's id. Stored only when there is any (`store._schedule_to_json`).
     plans_raced: dict[str, dict] = field(default_factory=dict)
+    # The lines under Trade-offs that are between the plans of a week solved over several (`several_plans.report`:
+    # which plan holds its volume, the load budget, which gave something up), first among ``tradeoffs``. Kept on
+    # their own so trade-offs made again from the stored week keep them (`calendar_sync._relabelled`). Stored only
+    # when there is any.
+    plan_notes: list[str] = field(default_factory=list)
     # The week's own plan, by id (`plans.Plan`): the one whose sessions carry no plan's id in theirs
     # (`sessions.Session.plan`), which is the plan that came first when the week was first solved and stays the same
     # through every re-solve, so nothing that names a session (a log, a link, an edit, the watch) changes when the

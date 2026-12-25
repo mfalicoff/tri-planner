@@ -1,5 +1,6 @@
 """The races on the way to the main one (`Settings.tune_ups`) as Settings and Season show them, and reading them from
-the Settings form."""
+the Settings form. In miles a distance is shown to 2 decimals: one left as shown keeps the km it is stored at
+(`_read`), so a save that changes nothing changes no race."""
 
 from __future__ import annotations
 
@@ -110,9 +111,15 @@ def _read(current: Settings, form, p: str, name: str, day: str) -> TuneUpRace:
     if kind not in TUNE_UP_TYPES:
         raise FieldError("Pick the kind of race.", f"{p}_type")
     km: dict[str, float] = {}
+    was = next((r for r in current.tune_ups if p != "tune_new" and r.id == str(form.get(f"{p}_id"))), None)
     for sport in SPORTS if kind == "custom" else (kind,) if kind in SPORTS else ():
         text = str(form.get(f"{p}_{sport}_km") or "").strip().replace(",", ".")
         if not text:
+            continue
+        if was is not None and text == _shown(current, was, sport):
+            # Left as it was shown: the stored distance, not the shown one turned back into km (in miles it is
+            # shown to 2 decimals, so an unchanged save would move it).
+            km[sport] = was.legs_km[sport]
             continue
         try:
             far = float(text) * (KM_PER_MILE if current.miles else 1)

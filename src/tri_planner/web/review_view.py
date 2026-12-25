@@ -103,13 +103,18 @@ def _days_off(settings: Settings, monday: date) -> list[DaysOff]:
 def _on_target(store: Store, settings: Settings, schedule: Schedule, actuals: WeekActuals) -> dict[str, OnTarget]:
     """Each done key session's main sets against their targets, as its own page says it, once its laps are read."""
     out = {}
+    targets = store.session_settings()
     for p in schedule.placements:
         result = actuals.session(p)
         if not p.session.key or not result.done:
             continue
         day = schedule.week_start + timedelta(days=p.day)
         sets = today_page.main_sets(
-            settings, p, day, result, lambda activity: workout_stats.kept_laps(store, activity, read=False)
+            targets.of(p.session, schedule.plan, settings),
+            p,
+            day,
+            result,
+            lambda activity: workout_stats.kept_laps(store, activity, read=False),
         )
         judged = [r for r in sets if r.reason is None]
         if judged:
