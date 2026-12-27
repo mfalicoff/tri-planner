@@ -1,13 +1,14 @@
 """What a plan is made of: phases, sports, a planned session, a week, and the muscles a strength session works.
 
 `races.py` builds each phase's sessions from these, `running.py` a running plan's, and `plan.py` the season; nothing
-here knows a race or the athlete's settings. Pure.
+here knows a race or the athlete's settings. A week's turn in its phase (`Week.turn`, `turn_of`) says which of the
+phase's hard sessions it takes (`rotated`). Pure.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from enum import StrEnum
 
@@ -172,6 +173,9 @@ class Week:
     # A B race on the way makes some of this week's days lighter (`tune_ups.py`): the share of ``sized`` its training
     # keeps. ``hours`` are that training and the race.
     lighter: float | None = None
+    # How many loading weeks of its phase came before it (`turn_of`): which of the phase's hard sessions it takes
+    # (`rotated`), so a phase doesn't hold the same hard session every week.
+    turn: int = 0
 
     @property
     def number(self) -> int:
@@ -185,6 +189,26 @@ class Week:
     @property
     def first_date(self) -> date:
         return self.start + timedelta(days=self.first_day)
+
+
+def turn_of(before: list[Week], phase: Phase) -> int:
+    """A week's turn in ``phase``: the weeks of that phase ``before`` it that weren't recovery weeks. Days off, a
+    test moved or a race on the way change no week's turn, so a re-plan never reshuffles the hard sessions."""
+    return sum(1 for w in before if w.phase is phase and not w.recovery)
+
+
+def with_turns(weeks: list[Week]) -> list[Week]:
+    """``weeks`` each with its turn in its phase (`turn_of`)."""
+    return [replace(w, turn=turn_of(weeks[:i], w.phase)) for i, w in enumerate(weeks)]
+
+
+def rotated(names: tuple[str, ...], turn: int) -> tuple[str, ...]:
+    """A phase's hard sessions in the order a week at ``turn`` takes them: each loading week starts one further
+    along, so the session a week holds isn't the one the loading week before it held."""
+    if not names:
+        return names
+    start = turn % len(names)
+    return names[start:] + names[:start]
 
 
 def without_no_day(data):
@@ -203,6 +227,10 @@ def without_no_day(data):
 # A run test's name, each test's shortest length, the shortest easy run and ride, and what a run-walk session's name
 # starts with: `races.py` builds the triathlon's sessions with them and `running.py` a running plan's.
 RUN_TEST = "Run test: 30-minute time trial (threshold pace)"
+# The bike's threshold and VO2max sessions: the run has "Threshold intervals" and "VO2max intervals" of its own, and a
+# name is one session (`workouts.LIBRARY`).
+BIKE_THRESHOLD = "Threshold intervals (FTP)"
+BIKE_VO2MAX = "VO2max intervals (bike)"
 TEST_MINUTES = {Sport.SWIM: 45, Sport.BIKE: 60, Sport.RUN: 50}
 SHORTEST_EASY = {Sport.RUN: 20, Sport.BIKE: 30}
 RUN_WALK_PREFIX = "Run-walk: "

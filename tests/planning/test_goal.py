@@ -401,5 +401,7 @@ def test_settings_offer_the_synced_test_results_and_use_them(tmp_path):
 def _build_sessions(settings: Settings):
     from tri_planner.planning.plan import sessions_for
 
-    week = next(w for w in season(settings) if w.phase.value == "Build" and not w.recovery and not w.test)
-    return sessions_for(settings, week)
+    # Build's loading weeks: a phase's hard sessions take turns, so the race-pace run and the race-pace intervals
+    # are in different weeks.
+    weeks = [w for w in season(settings) if w.phase.value == "Build" and not w.recovery and not w.test]
+    return [s for w in weeks for s in sessions_for(settings, w)]

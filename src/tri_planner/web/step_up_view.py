@@ -10,7 +10,7 @@ from ..core.settings import Settings
 from ..planning.plan import race_pace, season
 from ..planning.planner import ChangeKind, Rule, week_sessions
 from ..planning.sessions import Sport, monday_of
-from ..planning.workouts import Part, Step, amount, for_session
+from ..planning.workouts import Part, Step, amount, for_session, listed, stepped
 from ..replanning.step_up_answers import StepUp
 from ..storage.store import Store
 from ..training.pace_check import quiet_until
@@ -21,16 +21,20 @@ ANSWERED = ("used", "kept", "no-fit")
 
 
 def _set(steps: Sequence[Step], settings: Settings, day: date) -> tuple[str, str]:
-    """A hard set's work and what it is at: ("5 × 12 min", "of sweet spot"), ("7 × 200 m", "at CSS")."""
+    """A hard set's work and what it is at: ("5 × 12 min", "of sweet spot"), ("7 × 200 m", "at CSS"), and a pyramid's
+    efforts one by one ("5, 6, 8, 6 and 5 min", "of threshold")."""
     step = max(steps, key=lambda s: (s.target.high if s.target else 0, s.repeats * s.seconds))
+    at = step.label if step.label.startswith("at ") else f"of {step.label}"
+    if pyramid := stepped(list(steps)):
+        return listed(pyramid[0]), at
     one = amount(step, step.seconds, step.target, settings, race_pace(settings, day))
-    work = f"{step.repeats} × {one}" if step.repeats > 1 else one
-    return work, step.label if step.label.startswith("at ") else f"of {step.label}"
+    return (f"{step.repeats} × {one}" if step.repeats > 1 else one), at
 
 
 def _short(work: str) -> str:
-    """ "5 × 12" for "5 × 12 min", as the buttons say it. A distance and a single block keep their unit."""
-    return work.removesuffix(" min") if "×" in work else work
+    """ "5 × 12" for "5 × 12 min", as the buttons say it, and "5, 6, 8, 6 and 5" for a pyramid. A distance and a
+    single block keep their unit."""
+    return work.removesuffix(" min") if "×" in work or " and " in work else work
 
 
 def suggestion_view(settings: Settings, s: StepUp) -> dict:

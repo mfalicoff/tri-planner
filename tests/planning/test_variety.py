@@ -54,10 +54,13 @@ def test_every_version_keeps_the_load_of_the_base(name, minutes):
 
 
 def _planned_lengths() -> dict[tuple[str, Sport], set[int]]:
-    """Every length the default season plans each varying session at."""
+    """Every length the default season plans each varying session at, in the weeks that vary (a taper's or race
+    week's short race-pace run is one block, and its week keeps the base version anyway)."""
     settings = Settings()
     out: dict[tuple[str, Sport], set[int]] = {}
     for week in season(settings):
+        if fixed_week(week):
+            continue
         for s in week_sessions(settings, week, None):
             if variant_count(s.name, s.sport, s.intensity) > 1:
                 out.setdefault((s.name, s.sport), set()).add(s.minutes)
@@ -117,7 +120,7 @@ def test_no_version_repeats_in_consecutive_weeks():
                 assert s.variant != before.variant, (weeks[i].number, s.name)
     # And the versions do vary over the season.
     seen = {s.variant for sessions in by_week for s in sessions.values() if s.name == "Sweet-spot intervals"}
-    assert seen == {0, 1, 2}
+    assert seen == {0, 1, 2, 3}
 
 
 def test_tests_taper_and_recovery_weeks_keep_the_base_version():

@@ -67,6 +67,8 @@ from .sessions import (
     Sport,
     Week,
     monday_of,
+    rotated,
+    turn_of,
 )
 
 HABIT, EVENT, PERFORMANCE = GoalType.HABIT, GoalType.EVENT, GoalType.PERFORMANCE
@@ -225,31 +227,35 @@ LONG_RUN = {FIVE_K: (30, 75), TEN_K: (40, 90), HALF_KM: (60, 135), MARATHON_KM: 
 # (docs/training-science.md, "Running plans").
 EFFORT = ((FIVE_K, 1.05), (TEN_K, 1.0), (HALF_KM, 0.95), (MARATHON_KM, 0.89))
 
-# The hard sessions of each phase, by template and distance, in the order a week takes them (`hard_sessions`).
+# The hard sessions of each phase, by template and distance. A week takes them in turn (`hard_sessions`): each
+# loading week of a phase starts one further along, so a week with one hard session doesn't hold the same one every
+# week, and a week with two holds a different pair from the week before when the phase has three.
+_FIRST = {Phase.BUILD: ("Tempo run", "Progression run"), Phase.PEAK: ("Race-pace repeats", "Tempo run")}
+_BASE_HARD = ("Hill repeats", "Progression run")
 HARD: dict[tuple[str, float], dict[Phase, tuple[str, ...]]] = {
-    (FIRST.key, FIVE_K): {Phase.BUILD: ("Tempo run",), Phase.PEAK: ("Race-pace repeats",)},
-    (FIRST.key, TEN_K): {Phase.BUILD: ("Tempo run",), Phase.PEAK: ("Race-pace repeats",)},
+    (FIRST.key, FIVE_K): _FIRST,
+    (FIRST.key, TEN_K): _FIRST,
     (BEST.key, FIVE_K): {
-        Phase.BASE: ("Hill repeats",),
-        Phase.BUILD: ("VO2max intervals", "Threshold intervals"),
+        Phase.BASE: _BASE_HARD,
+        Phase.BUILD: ("VO2max intervals", "Threshold intervals", "Tempo run"),
         Phase.PEAK: ("Race-pace repeats", "VO2max intervals"),
         Phase.TAPER: ("Race-pace repeats",),
     },
     (BEST.key, TEN_K): {
-        Phase.BASE: ("Hill repeats",),
-        Phase.BUILD: ("Threshold intervals", "VO2max intervals"),
+        Phase.BASE: _BASE_HARD,
+        Phase.BUILD: ("Threshold intervals", "VO2max intervals", "Tempo run"),
         Phase.PEAK: ("Race-pace repeats", "Threshold intervals"),
         Phase.TAPER: ("Race-pace repeats",),
     },
     (HALF.key, HALF_KM): {
-        Phase.BASE: ("Hill repeats",),
-        Phase.BUILD: ("Threshold intervals", "Tempo run"),
+        Phase.BASE: _BASE_HARD,
+        Phase.BUILD: ("Threshold intervals", "Tempo run", "VO2max intervals"),
         Phase.PEAK: ("Race-pace run", "Threshold intervals"),
         Phase.TAPER: ("Race-pace run",),
     },
     (MARATHON.key, MARATHON_KM): {
-        Phase.BASE: ("Hill repeats",),
-        Phase.BUILD: ("Tempo run", "Threshold intervals"),
+        Phase.BASE: _BASE_HARD,
+        Phase.BUILD: ("Tempo run", "Threshold intervals", "Progression run"),
         Phase.PEAK: ("Race-pace run", "Threshold intervals"),
         Phase.TAPER: ("Race-pace run",),
     },
@@ -549,7 +555,7 @@ def season(settings: Settings) -> list[Week]:
             weeks.append(
                 Week(
                     i, mondays[i], Phase(f.phase), f.hours, f.recovery, race_week, longest_run=long_minutes,
-                    days=f.days, sized=f.sized,
+                    days=f.days, sized=f.sized, turn=turn_of(weeks, Phase(f.phase)),
                 )
             )  # fmt: skip
             position += 1
@@ -561,7 +567,7 @@ def season(settings: Settings) -> list[Week]:
             and template not in (START, RETURN)
         )
         position += 1
-        week = Week(i, mondays[i], phase, 0.0, recovery, race_week, days=days)
+        week = Week(i, mondays[i], phase, 0.0, recovery, race_week, days=days, turn=turn_of(weeks, phase))
         span = _span(settings, week, total)
         reached = start if load is None else load
         # The long run asked for, the most it may take of the minutes the other runs can't hold, and the most a
@@ -770,14 +776,15 @@ def _session(n: int, name: str, minutes: float, **kw) -> Session:
 
 def hard_sessions(template: Template, km: float, week: Week, runs: int) -> list[str]:
     """The hard sessions a week asks for, in order: at most two, one with three runs or fewer; none in a lighter
-    week. The week holds those its minutes have room for (`_runs`)."""
+    week. They are its phase's, starting one further along each loading week (`Week.turn`). The week holds those its
+    minutes have room for (`_runs`)."""
     if week.recovery or runs < 2:
         return []
     if template is BASE:
         if week.index < 2:
             return []
-        return ["Progression run" if week.index % 2 == 0 else "Hill repeats"]
-    names = HARD.get((template.key, km), {}).get(week.phase, ())
+        return [rotated(("Progression run", "Hill repeats"), week.turn)[0]]
+    names = rotated(HARD.get((template.key, km), {}).get(week.phase, ()), week.turn)
     most = 1 if runs <= 3 or week.phase is Phase.TAPER else 2
     return list(names[:most])
 

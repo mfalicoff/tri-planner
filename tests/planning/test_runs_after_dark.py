@@ -35,6 +35,11 @@ FAR_NORTH = Location(name="Test fjord", latitude=62.0, longitude=10.0)
 FAST = {
     "Tempo or hills": True,
     "Race-pace run": True,
+    "Race-pace repeats": True,
+    "Hill repeats": True,
+    "Tempo run": True,
+    "Threshold intervals": True,
+    "VO2max intervals": True,
     RUN_TEST: True,
     "Easy run with strides": True,
     "Run with strides": True,
@@ -46,6 +51,9 @@ FAST = {
     "Easy brick": False,
 }
 _HARD = {"Tempo or hills": Intensity.HARD, RUN_TEST: Intensity.HARD, "Race-pace run": Intensity.MODERATE}
+_HARD |= dict.fromkeys(
+    ("Race-pace repeats", "Hill repeats", "Tempo run", "Threshold intervals", "VO2max intervals"), Intensity.HARD
+)
 
 
 def run(name: str, minutes: int = 50, **kw) -> Session:

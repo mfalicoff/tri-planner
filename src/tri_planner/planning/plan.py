@@ -34,7 +34,7 @@ from ..core import breaks
 from ..core.settings import BreakKind, FinishedWeek, Settings, StrengthSplit, TrainingBreak
 from . import running, tune_ups
 from .races import RaceEffort, RaceType, race_pace_effort, race_type
-from .sessions import LEG_PARTS, STRENGTH_PREFIX, Phase, Session, Sport, Week, monday_of
+from .sessions import LEG_PARTS, STRENGTH_PREFIX, Phase, Session, Sport, Week, monday_of, with_turns
 
 
 def _round_half(x: float) -> float:
@@ -377,7 +377,7 @@ def season(settings: Settings) -> list[Week]:
         )
     tests = _tests_after_breaks(settings, weeks, tested_weeks(weeks))
     weeks = [replace(w, test=True) if w.index in tests else w for w in weeks]
-    return _held_to_what_is_left(settings, _taper_caps(settings, race, weeks), kept)
+    return _held_to_what_is_left(settings, _taper_caps(settings, race, with_turns(weeks)), kept)
 
 
 def _held_to_what_is_left(settings: Settings, weeks: list[Week], kept) -> list[Week]:
