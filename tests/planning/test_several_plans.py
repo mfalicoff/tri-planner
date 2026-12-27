@@ -104,7 +104,9 @@ def test_shared_weeks_keep_the_hard_rules_and_the_rules_between_plans():
         assert schedule.optimal
         assert_hard_rules(PRIMARY, schedule)
         assert_plan_rules(PRIMARY, schedule, {"plan-2"})
-        assert all(s.plan for s in schedule.dropped), (start, [s.id for s in schedule.dropped])
+        # The secondary plan gives way first: of the primary's, only an easy session goes, in a week that still
+        # can't hold both (the secondary's race week beside a loading week).
+        assert all(s.plan or not s.key for s in schedule.dropped), (start, [s.id for s in schedule.dropped])
 
 
 def test_a_week_of_one_plan_solves_exactly_as_it_does_alone():

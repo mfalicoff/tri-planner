@@ -93,13 +93,16 @@ def test_longer_races_get_longer_long_sessions():
         assert a.hours[1] < b.hours[1]
 
 
-def test_shorter_races_do_more_race_pace_work():
+def test_shorter_races_give_more_of_the_week_to_the_hard_ride_and_run():
+    """`RaceType.race_pace`: the share of a sport's Build and Peak weeks its hard session takes, whichever of the
+    phase's sessions the week holds."""
+
     def race_pace_share(kind: str) -> float:
         settings = _for(kind)
         build = next(w for w in season(settings) if w.phase is Phase.BUILD and not w.recovery)
         sessions = [s for s in sessions_for(settings, build) if s.sport in (Sport.BIKE, Sport.RUN)]
-        race_pace = sum(s.minutes for s in sessions if s.name.startswith("Race-pace"))
-        return race_pace / sum(s.minutes for s in sessions)
+        hard = sum(s.minutes for s in sessions if s.hard and s.key and not s.long)
+        return hard / sum(s.minutes for s in sessions)
 
     assert race_pace_share("sprint") > race_pace_share("70.3") > race_pace_share("ironman")
 

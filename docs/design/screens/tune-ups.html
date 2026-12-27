@@ -1981,13 +1981,15 @@ html.single-state .save-bar { position: static; }
     <a class="btn btn-sm" href="/week/2027-04-19" aria-label="Week 21"><i class="i i-chevron-left" aria-hidden="true"></i><span class="desktop-only">Week 21</span></a>
     <a class="btn btn-sm desktop-only" href="/week">This week</a>
     <a class="btn btn-sm" href="/week/2027-05-03" aria-label="Week 23"><span class="desktop-only">Week 23</span><i class="i i-chevron-right" aria-hidden="true"></i></a>
-    
+    <details class="week-more"><summary class="btn btn-sm" aria-label="Menu for week 22" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+      <div class="menu" role="menu"><a role="menuitem" href="/week/2027-04-26?hours=1#hours"><i class="i i-clock" aria-hidden="true"></i>Opening hours this week…</a></div>
+    </details>
   </div>
 </section>
 <div class="hours phone-only" role="group" aria-label="Hours by sport">
   <div class="figures"><span><strong>9.5</strong> h planned</span><span class="muted">plan of 9.5 h</span></div>
-  <div class="hbar" aria-hidden="true"><span class="s-swim" style="flex: 1.98"></span><span class="s-bike" style="flex: 4.77"></span><span class="s-run" style="flex: 2.75"></span></div>
-  <div class="hkey"><span class="s-swim"><i class="sport-dot" aria-hidden="true"></i>Swim 1 h 59</span><span class="s-bike"><i class="sport-dot" aria-hidden="true"></i>Bike 4 h 46</span><span class="s-run"><i class="sport-dot" aria-hidden="true"></i>Run 2 h 45</span><span class="s-strength"><i class="sport-dot" aria-hidden="true"></i>Strength 45 min, not counted</span></div>
+  <div class="hbar" aria-hidden="true"><span class="s-swim" style="flex: 1.98"></span><span class="s-bike" style="flex: 4.68"></span><span class="s-run" style="flex: 2.83"></span></div>
+  <div class="hkey"><span class="s-swim"><i class="sport-dot" aria-hidden="true"></i>Swim 1 h 59</span><span class="s-bike"><i class="sport-dot" aria-hidden="true"></i>Bike 4 h 41</span><span class="s-run"><i class="sport-dot" aria-hidden="true"></i>Run 2 h 50</span><span class="s-strength"><i class="sport-dot" aria-hidden="true"></i>Strength 45 min, not counted</span></div>
 </div>
 
 
@@ -2003,7 +2005,8 @@ html.single-state .save-bar { position: static; }
 
 
 
-<a class="ask-row" href="#your-call"><i class="i i-ask" aria-hidden="true"></i><span class="body"><strong>3 decisions are yours</strong>Keep, move or skip each, or accept all as planned.</span><span class="btn btn-sm">Review</span></a>
+
+<a class="ask-row" href="#your-call"><i class="i i-ask" aria-hidden="true"></i><span class="body"><strong>2 decisions are yours</strong>Keep, move or skip each, or accept all as planned.</span><span class="btn btn-sm">Review</span></a>
 
 
 
@@ -2013,23 +2016,23 @@ html.single-state .save-bar { position: static; }
 
 
 
-<form id="drop-form" method="post" action="/week/2027-04-26/draft/move" hidden=""><input type="hidden" name="key"><input type="hidden" name="day"><input type="hidden" name="window"><input type="hidden" name="position"><input type="hidden" name="start"></form>
+<form id="drop-form" method="post" action="/week/2027-04-26/draft/move" hidden=""><input type="hidden" name="key" value=""><input type="hidden" name="day" value=""><input type="hidden" name="window" value=""><input type="hidden" name="position" value=""><input type="hidden" name="start" value=""></form>
 
 
 
 
 
 <div class="viewrow phone-only"><nav class="seg" aria-label="Show the week as"><a href="/week/2027-04-26?view=list" aria-current="true">List</a><a href="/week/2027-04-26?view=calendar">Calendar</a></nav></div><nav class="strip phone-only" aria-label="Days">
-  <a class="" href="#mon" aria-label="Monday 26: Easy swim, Easy spin, Easy run" aria-current="true"><span class="dn" aria-hidden="true">Mon</span><span class="dd" aria-hidden="true">26</span><span class="dots" aria-hidden="true"><i class="s-swim"></i><i class="s-bike"></i><i class="s-run"></i></span></a>
-  <a class="" href="#tue" aria-label="Tuesday 27: Race-pace run, Hockey game"><span class="dn" aria-hidden="true">Tue</span><span class="dd" aria-hidden="true">27</span><span class="dots" aria-hidden="true"><i class="s-run"></i><i class="s-other"></i></span></a>
-  <a class="" href="#wed" aria-label="Wednesday 28: Race-pace intervals, Strength: full body"><span class="dn" aria-hidden="true">Wed</span><span class="dd" aria-hidden="true">28</span><span class="dots" aria-hidden="true"><i class="s-bike"></i><i class="s-strength"></i></span></a>
+  <a class="" href="#mon" aria-label="Monday 26: Endurance ride, Easy swim, Tempo run" aria-current="true"><span class="dn" aria-hidden="true">Mon</span><span class="dd" aria-hidden="true">26</span><span class="dots" aria-hidden="true"><i class="s-bike"></i><i class="s-swim"></i><i class="s-run"></i></span></a>
+  <a class="" href="#tue" aria-label="Tuesday 27: Easy run, Hockey game"><span class="dn" aria-hidden="true">Tue</span><span class="dd" aria-hidden="true">27</span><span class="dots" aria-hidden="true"><i class="s-run"></i><i class="s-other"></i></span></a>
+  <a class="" href="#wed" aria-label="Wednesday 28: Threshold intervals (FTP), Strength: full body"><span class="dn" aria-hidden="true">Wed</span><span class="dd" aria-hidden="true">28</span><span class="dots" aria-hidden="true"><i class="s-bike"></i><i class="s-strength"></i></span></a>
   <a class="" href="#thu" aria-label="Thursday 29: Endurance swim, Hockey practice"><span class="dn" aria-hidden="true">Thu</span><span class="dd" aria-hidden="true">29</span><span class="dots" aria-hidden="true"><i class="s-swim"></i><i class="s-other"></i></span></a>
-  <a class="" href="#fri" aria-label="Friday 30: Endurance ride"><span class="dn" aria-hidden="true">Fri</span><span class="dd" aria-hidden="true">30</span><span class="dots" aria-hidden="true"><i class="s-bike"></i></span></a>
+  <a class="" href="#fri" aria-label="Friday 30: Easy spin"><span class="dn" aria-hidden="true">Fri</span><span class="dd" aria-hidden="true">30</span><span class="dots" aria-hidden="true"><i class="s-bike"></i></span></a>
   <a class="" href="#sat" aria-label="Saturday 1: River Sprint"><span class="dn" aria-hidden="true">Sat</span><span class="dd" aria-hidden="true">1</span><span class="dots" aria-hidden="true"><i class="s-race"></i></span></a>
-  <a class="" href="#sun" aria-label="Sunday 2: Easy run, Endurance ride"><span class="dn" aria-hidden="true">Sun</span><span class="dd" aria-hidden="true">2</span><span class="dots" aria-hidden="true"><i class="s-run"></i><i class="s-bike"></i></span></a>
+  <a class="" href="#sun" aria-label="Sunday 2: Endurance ride, Easy run"><span class="dn" aria-hidden="true">Sun</span><span class="dd" aria-hidden="true">2</span><span class="dots" aria-hidden="true"><i class="s-bike"></i><i class="s-run"></i></span></a>
 </nav>
 
-<a class="notes-row phone-only" href="#notes"><span>No changes by the app · <strong>8 trade-offs</strong> · other activities</span><i class="i i-chevron-down" aria-hidden="true"></i></a>
+<a class="notes-row phone-only" href="#notes"><span>No changes by the app · <strong>9 trade-offs</strong> · other activities</span><i class="i i-chevron-down" aria-hidden="true"></i></a>
 
 
 
@@ -2089,7 +2092,47 @@ html.single-state .save-bar { position: static; }
 
 
 
-<div class="ev s-swim t60" style="--at: 360; --len: 60" data-needs="pool" data-move="s:swim-3" data-at="360">
+<div class="ev s-bike t45" style="--at: 345; --len: 55" data-needs="bike" data-move="s:bike-2" data-at="345">
+<a class="open" href="/session/2027-04-26/bike-2" draggable="false">
+
+
+
+
+
+
+
+
+
+
+
+<span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">5:45</span></span>
+<span class="t">Endurance ride</span>
+<span class="m"><span>55 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
+
+
+
+
+
+</a>
+
+<details class="card-more" data-key="s:bike-2" style="--items: 3"><summary class="more" aria-label="Menu for Endurance ride" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/bike-2"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Abike-2#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/bike-2/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+</details>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="ev s-swim t60" style="--at: 420; --len: 60" data-needs="pool" data-move="s:swim-3" data-at="420">
 <a class="open" href="/session/2027-04-26/swim-3" draggable="false">
 
 
@@ -2102,7 +2145,7 @@ html.single-state .save-bar { position: static; }
 
 
 
-<span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">6:00</span></span>
+<span class="w"><i class="i i-swim" aria-hidden="true"></i><span class="time">7:00</span></span>
 <span class="t">Easy swim</span>
 <span class="m"><span>60 min</span><span><i class="i i-pool" aria-hidden="true"></i><span class="x">Pool</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
 
@@ -2139,7 +2182,7 @@ html.single-state .save-bar { position: static; }
 
 
 
-<div class="ev s-bike t75 is-asked" style="--at: 345; --len: 100" data-needs="bike" data-move="s:bike-1" data-at="345">
+<div class="ev s-bike t75 is-asked" style="--at: 345; --len: 80" data-needs="bike" data-move="s:bike-1" data-at="345">
 <a class="open" href="/session/2027-04-26/bike-1" draggable="false">
 
 
@@ -2153,16 +2196,16 @@ html.single-state .save-bar { position: static; }
 
 
 <span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">5:45</span></span>
-<span class="t">Race-pace intervals</span>
-<span class="m"><span>100 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
+<span class="t">Threshold intervals (FTP)</span>
+<span class="m"><span>80 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
 
 
 
 
-<span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge" title="30–60 g/h"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span><span class="badge badge-warn"><i class="i i-ask" aria-hidden="true"></i>Your call</span></span>
+<span class="b"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge badge-warn"><i class="i i-ask" aria-hidden="true"></i>Your call</span></span>
 </a>
 
-<details class="card-more" data-key="s:bike-1" style="--items: 3"><summary class="more" aria-label="Menu for Race-pace intervals" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+<details class="card-more" data-key="s:bike-1" style="--items: 3"><summary class="more" aria-label="Menu for Threshold intervals (FTP)" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
   <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/bike-1"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Abike-1#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/bike-1/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
 </details>
 </div>
@@ -2227,8 +2270,8 @@ html.single-state .save-bar { position: static; }
 
 
 
-<div class="ev s-bike t45" style="--at: 345; --len: 50" data-needs="bike" data-move="s:bike-2" data-at="345">
-<a class="open" href="/session/2027-04-26/bike-2" draggable="false">
+<div class="ev s-bike t60" style="--at: 345; --len: 60" data-needs="bike" data-move="s:brick-1" data-at="345">
+<a class="open" href="/session/2027-04-26/brick-1" draggable="false">
 
 
 
@@ -2241,8 +2284,8 @@ html.single-state .save-bar { position: static; }
 
 
 <span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">5:45</span></span>
-<span class="t">Endurance ride</span>
-<span class="m"><span>50 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
+<span class="t">Easy spin</span>
+<span class="m"><span>60 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
 
 
 
@@ -2250,8 +2293,8 @@ html.single-state .save-bar { position: static; }
 
 </a>
 
-<details class="card-more" data-key="s:bike-2" style="--items: 3"><summary class="more" aria-label="Menu for Endurance ride" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/bike-2"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Abike-2#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/bike-2/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+<details class="card-more" data-key="s:brick-1" style="--items: 3"><summary class="more" aria-label="Menu for Easy spin" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/brick-1"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Abrick-1#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/brick-1/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
 </details>
 </div>
 
@@ -2330,8 +2373,8 @@ html.single-state .save-bar { position: static; }
 
 
 
-<div class="ev s-bike t45" style="--at: 1050; --len: 50" data-needs="bike" data-move="s:brick-1" data-at="1050">
-<a class="open" href="/session/2027-04-26/brick-1" draggable="false">
+<div class="ev s-run t45 is-asked" style="--at: 1050; --len: 55" data-needs="run_outdoors" data-move="s:run-2" data-at="1050">
+<a class="open" href="/session/2027-04-26/run-2" draggable="false">
 
 
 
@@ -2343,49 +2386,9 @@ html.single-state .save-bar { position: static; }
 
 
 
-<span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">17:30</span></span>
-<span class="t">Easy spin</span>
-<span class="m"><span>50 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
-
-
-
-
-
-</a>
-
-<details class="card-more" data-key="s:brick-1" style="--items: 3"><summary class="more" aria-label="Menu for Easy spin" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/brick-1"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Abrick-1#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/brick-1/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
-</details>
-</div>
-
-
-
-
-
-
-
-
-
-
-
-
-
-<div class="ev s-run t45 is-asked" style="--at: 1110; --len: 50" data-needs="run_outdoors" data-move="s:run-1" data-at="1110">
-<a class="open" href="/session/2027-04-26/run-1" draggable="false">
-
-
-
-
-
-
-
-
-
-
-
-<span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">18:30</span><span class="marks"><span title="Your call"><i class="i i-ask ask" aria-hidden="true"></i><span class="sr-only">Your call</span></span></span></span>
-<span class="t">Easy run</span>
-<span class="m"><span>50 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
+<span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">17:30</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="Your call"><i class="i i-ask ask" aria-hidden="true"></i><span class="sr-only">Your call</span></span></span></span>
+<span class="t">Tempo run</span>
+<span class="m"><span>55 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
 
 
 
@@ -2393,8 +2396,8 @@ html.single-state .save-bar { position: static; }
 
 </a>
 
-<details class="card-more" data-key="s:run-1" style="--items: 3"><summary class="more" aria-label="Menu for Easy run" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/run-1"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Arun-1#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/run-1/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+<details class="card-more" data-key="s:run-2" style="--items: 3"><summary class="more" aria-label="Menu for Tempo run" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/run-2"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Arun-2#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/run-2/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
 </details>
 </div>
 
@@ -2414,8 +2417,8 @@ html.single-state .save-bar { position: static; }
 
 
 
-<div class="ev s-run t45 is-asked" style="--at: 1050; --len: 55" data-needs="run_outdoors" data-move="s:run-2" data-at="1050">
-<a class="open" href="/session/2027-04-26/run-2" draggable="false">
+<div class="ev s-run t45" style="--at: 1050; --len: 50" data-needs="run_outdoors" data-move="s:run-1" data-at="1050">
+<a class="open" href="/session/2027-04-26/run-1" draggable="false">
 
 
 
@@ -2427,9 +2430,9 @@ html.single-state .save-bar { position: static; }
 
 
 
-<span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">17:30</span><span class="marks"><span title="Hard"><i class="i i-hard" aria-hidden="true"></i><span class="sr-only">Hard</span></span><span title="Key"><i class="i i-key key" aria-hidden="true"></i><span class="sr-only">Key</span></span><span title="Your call"><i class="i i-ask ask" aria-hidden="true"></i><span class="sr-only">Your call</span></span></span></span>
-<span class="t">Race-pace run</span>
-<span class="m"><span>55 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
+<span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">17:30</span></span>
+<span class="t">Easy run</span>
+<span class="m"><span>50 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
 
 
 
@@ -2437,8 +2440,8 @@ html.single-state .save-bar { position: static; }
 
 </a>
 
-<details class="card-more" data-key="s:run-2" style="--items: 3"><summary class="more" aria-label="Menu for Race-pace run" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/run-2"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Arun-2#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/run-2/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+<details class="card-more" data-key="s:run-1" style="--items: 3"><summary class="more" aria-label="Menu for Easy run" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/run-1"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Arun-1#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/run-1/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
 </details>
 </div>
 
@@ -2580,8 +2583,8 @@ html.single-state .save-bar { position: static; }
 
 
 
-<div class="ev s-run t30" style="--at: 960; --len: 35" data-needs="run_outdoors" data-move="s:run-3" data-at="960">
-<a class="open" href="/session/2027-04-26/run-3" draggable="false">
+<div class="ev s-bike t45" style="--at: 960; --len: 50" data-needs="bike" data-move="s:bike-3" data-at="960">
+<a class="open" href="/session/2027-04-26/bike-3" draggable="false">
 
 
 
@@ -2592,12 +2595,19 @@ html.single-state .save-bar { position: static; }
 
 
 
-<span class="w"><span class="t">Easy run</span></span>
-<span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">16:00</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
+
+<span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">16:00</span></span>
+<span class="t">Endurance ride</span>
+<span class="m"><span>50 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
+
+
+
+
+
 </a>
 
-<details class="card-more" data-key="s:run-3" style="--items: 3"><summary class="more" aria-label="Menu for Easy run" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/run-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Arun-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/run-3/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+<details class="card-more" data-key="s:bike-3" style="--items: 3"><summary class="more" aria-label="Menu for Endurance ride" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/bike-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Abike-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/bike-3/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
 </details>
 </div>
 
@@ -2613,8 +2623,8 @@ html.single-state .save-bar { position: static; }
 
 
 
-<div class="ev s-bike t45" style="--at: 1005; --len: 50" data-needs="bike" data-move="s:bike-3" data-at="1005">
-<a class="open" href="/session/2027-04-26/bike-3" draggable="false">
+<div class="ev s-run t30" style="--at: 1020; --len: 40" data-needs="run_outdoors" data-move="s:run-3" data-at="1020">
+<a class="open" href="/session/2027-04-26/run-3" draggable="false">
 
 
 
@@ -2625,19 +2635,12 @@ html.single-state .save-bar { position: static; }
 
 
 
-
-<span class="w"><i class="i i-bike" aria-hidden="true"></i><span class="time">16:45</span></span>
-<span class="t">Endurance ride</span>
-<span class="m"><span>50 min</span><span><i class="i i-outdoor" aria-hidden="true"></i><span class="x">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
-
-
-
-
-
+<span class="w"><span class="t">Easy run</span></span>
+<span class="w"><i class="i i-run" aria-hidden="true"></i><span class="time">17:00</span><span title="Outdoors"><i class="i i-outdoor" aria-hidden="true"></i><span class="sr-only">Outdoors</span></span><span title="Not sent yet"><i class="i i-watch" aria-hidden="true"></i><span class="sr-only">Not sent yet</span></span></span>
 </a>
 
-<details class="card-more" data-key="s:bike-3" style="--items: 3"><summary class="more" aria-label="Menu for Endurance ride" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
-  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/bike-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Abike-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/bike-3/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
+<details class="card-more" data-key="s:run-3" style="--items: 3"><summary class="more" aria-label="Menu for Easy run" aria-haspopup="menu" aria-expanded="false"><i class="i i-more" aria-hidden="true"></i></summary>
+  <div class="menu" role="menu"><a role="menuitem" href="/session/2027-04-26/run-3"><i class="i i-chevron-right" aria-hidden="true"></i>Open session</a><a role="menuitem" href="/week/2027-04-26?move=s%3Arun-3#move"><i class="i i-move" aria-hidden="true"></i>Move…</a><form method="post" action="/week/2027-04-26/sessions/run-3/skip"><button role="menuitem"><i class="i i-x" aria-hidden="true"></i>Skip this week</button></form></div>
 </details>
 </div>
 
@@ -2671,6 +2674,32 @@ html.single-state .save-bar { position: static; }
     <div class="stack">
     
     
+    
+      
+      
+      
+        
+        
+        
+        
+        
+        <div class="card-slot">
+        <a class="session s-bike has-menu" href="/session/2027-04-26/bike-2">
+          <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
+          <div class="session-body">
+            <span class="slot-tag"><span class="time">5:45</span> · Morning</span>
+            <div class="session-title">Endurance ride</div>
+            
+            <div class="session-meta"><span>55 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
+            
+            
+            
+            
+          </div>
+          
+        </a>
+        <a class="card-more" href="/week/2027-04-26?act=s%3Abike-2" data-sheet="" data-key="s:bike-2" aria-label="Actions for Endurance ride"><i class="i i-more" aria-hidden="true"></i></a></div>
+        
       
       
       
@@ -2683,7 +2712,7 @@ html.single-state .save-bar { position: static; }
         <a class="session s-swim has-menu" href="/session/2027-04-26/swim-3">
           <span class="sport-icon"><i class="i i-swim" aria-hidden="true"></i></span>
           <div class="session-body">
-            <span class="slot-tag"><span class="time">6:00</span> · Morning</span>
+            <span class="slot-tag"><span class="time">7:00</span> · Morning</span>
             <div class="session-title">Easy swim</div>
             
             <div class="session-meta"><span>60 min</span><span><i class="i i-pool" aria-hidden="true"></i>Pool</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
@@ -2710,46 +2739,22 @@ html.single-state .save-bar { position: static; }
         
         
         <div class="card-slot">
-        <a class="session s-bike has-menu" href="/session/2027-04-26/brick-1">
-          <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
-          <div class="session-body">
-            <span class="slot-tag"><span class="time">17:30</span> · Evening</span>
-            <div class="session-title">Easy spin</div>
-            
-            <div class="session-meta"><span>50 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
-            
-            
-            
-            
-          </div>
-          
-        </a>
-        <a class="card-more" href="/week/2027-04-26?act=s%3Abrick-1" data-sheet="" data-key="s:brick-1" aria-label="Actions for Easy spin"><i class="i i-more" aria-hidden="true"></i></a></div>
-        
-      
-      
-      
-        
-        
-        
-        
-        
-        <div class="card-slot">
-        <a class="session s-run is-ask has-menu" href="/session/2027-04-26/run-1">
+        <a class="session s-run is-hard is-ask has-menu" href="/session/2027-04-26/run-2">
           <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
           <div class="session-body">
-            <span class="slot-tag"><span class="time">18:30</span> · Evening</span>
-            <div class="session-title">Easy run</div>
+            <span class="slot-tag"><span class="time">17:30</span> · Evening</span>
+            <div class="session-title">Tempo run</div>
             
-            <div class="session-meta"><span>50 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
+            <div class="session-meta"><span>55 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
             
             
             <div class="session-tags"><span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>Your call</span></div>
-            
+            <span class="session-tags"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span>
+</span>
           </div>
           
         </a>
-        <a class="card-more" href="/week/2027-04-26?act=s%3Arun-1" data-sheet="" data-key="s:run-1" aria-label="Actions for Easy run"><i class="i i-more" aria-hidden="true"></i></a></div>
+        <a class="card-more" href="/week/2027-04-26?act=s%3Arun-2" data-sheet="" data-key="s:run-2" aria-label="Actions for Tempo run"><i class="i i-more" aria-hidden="true"></i></a></div>
         
       
       
@@ -2772,6 +2777,7 @@ html.single-state .save-bar { position: static; }
     <div class="stack">
     
     
+    
       
       
       <div class="free-row"><span>Morning · free</span><span class="num">5:45–8:30</span></div>
@@ -2787,22 +2793,21 @@ html.single-state .save-bar { position: static; }
         
         
         <div class="card-slot">
-        <a class="session s-run is-hard is-ask has-menu" href="/session/2027-04-26/run-2">
+        <a class="session s-run has-menu" href="/session/2027-04-26/run-1">
           <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">17:30</span> · Evening</span>
-            <div class="session-title">Race-pace run</div>
+            <div class="session-title">Easy run</div>
             
-            <div class="session-meta"><span>55 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
+            <div class="session-meta"><span>50 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
             
             
-            <div class="session-tags"><span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>Your call</span></div>
-            <span class="session-tags"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span>
-</span>
+            
+            
           </div>
           
         </a>
-        <a class="card-more" href="/week/2027-04-26?act=s%3Arun-2" data-sheet="" data-key="s:run-2" aria-label="Actions for Race-pace run"><i class="i i-more" aria-hidden="true"></i></a></div>
+        <a class="card-more" href="/week/2027-04-26?act=s%3Arun-1" data-sheet="" data-key="s:run-1" aria-label="Actions for Easy run"><i class="i i-more" aria-hidden="true"></i></a></div>
         
       
       
@@ -2844,6 +2849,7 @@ html.single-state .save-bar { position: static; }
     <div class="stack">
     
     
+    
       
       
       
@@ -2857,18 +2863,18 @@ html.single-state .save-bar { position: static; }
           <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">5:45</span> · Morning</span>
-            <div class="session-title">Race-pace intervals</div>
+            <div class="session-title">Threshold intervals (FTP)</div>
             
-            <div class="session-meta"><span>100 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
+            <div class="session-meta"><span>80 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
             
             
             <div class="session-tags"><span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>Your call</span></div>
-            <span class="session-tags"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span><span class="badge"><i class="i i-fuel" aria-hidden="true"></i>Fuel</span>
+            <span class="session-tags"><span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span><span class="badge badge-key"><i class="i i-key" aria-hidden="true"></i>Key</span>
 </span>
           </div>
           
         </a>
-        <a class="card-more" href="/week/2027-04-26?act=s%3Abike-1" data-sheet="" data-key="s:bike-1" aria-label="Actions for Race-pace intervals"><i class="i i-more" aria-hidden="true"></i></a></div>
+        <a class="card-more" href="/week/2027-04-26?act=s%3Abike-1" data-sheet="" data-key="s:bike-1" aria-label="Actions for Threshold intervals (FTP)"><i class="i i-more" aria-hidden="true"></i></a></div>
         
       
       
@@ -2919,6 +2925,7 @@ html.single-state .save-bar { position: static; }
     
     
     <div class="stack">
+    
     
     
       
@@ -2991,6 +2998,7 @@ html.single-state .save-bar { position: static; }
     <div class="stack">
     
     
+    
       
       
       
@@ -3000,13 +3008,13 @@ html.single-state .save-bar { position: static; }
         
         
         <div class="card-slot">
-        <a class="session s-bike has-menu" href="/session/2027-04-26/bike-2">
+        <a class="session s-bike has-menu" href="/session/2027-04-26/brick-1">
           <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
           <div class="session-body">
             <span class="slot-tag"><span class="time">5:45</span> · Morning</span>
-            <div class="session-title">Endurance ride</div>
+            <div class="session-title">Easy spin</div>
             
-            <div class="session-meta"><span>50 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
+            <div class="session-meta"><span>60 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
             
             
             
@@ -3014,7 +3022,7 @@ html.single-state .save-bar { position: static; }
           </div>
           
         </a>
-        <a class="card-more" href="/week/2027-04-26?act=s%3Abike-2" data-sheet="" data-key="s:bike-2" aria-label="Actions for Endurance ride"><i class="i i-more" aria-hidden="true"></i></a></div>
+        <a class="card-more" href="/week/2027-04-26?act=s%3Abrick-1" data-sheet="" data-key="s:brick-1" aria-label="Actions for Easy spin"><i class="i i-more" aria-hidden="true"></i></a></div>
         
       
       
@@ -3040,6 +3048,7 @@ html.single-state .save-bar { position: static; }
     
     
     <div class="stack">
+    
     
     
       
@@ -3088,6 +3097,7 @@ html.single-state .save-bar { position: static; }
     <div class="stack">
     
     
+    
       
       
       <div class="free-row"><span>Morning · free</span><span class="num">7:00–12:00</span></div>
@@ -3103,35 +3113,10 @@ html.single-state .save-bar { position: static; }
         
         
         <div class="card-slot">
-        <a class="session s-run has-menu" href="/session/2027-04-26/run-3">
-          <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
-          <div class="session-body">
-            <span class="slot-tag"><span class="time">16:00</span> · Evening</span>
-            <div class="session-title">Easy run</div>
-            
-            <div class="session-meta"><span>35 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
-            
-            
-            
-            
-          </div>
-          
-        </a>
-        <a class="card-more" href="/week/2027-04-26?act=s%3Arun-3" data-sheet="" data-key="s:run-3" aria-label="Actions for Easy run"><i class="i i-more" aria-hidden="true"></i></a></div>
-        
-      
-      
-      
-        
-        
-        
-        
-        
-        <div class="card-slot">
         <a class="session s-bike has-menu" href="/session/2027-04-26/bike-3">
           <span class="sport-icon"><i class="i i-bike" aria-hidden="true"></i></span>
           <div class="session-body">
-            <span class="slot-tag"><span class="time">16:45</span> · Evening</span>
+            <span class="slot-tag"><span class="time">16:00</span> · Evening</span>
             <div class="session-title">Endurance ride</div>
             
             <div class="session-meta"><span>50 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
@@ -3143,6 +3128,31 @@ html.single-state .save-bar { position: static; }
           
         </a>
         <a class="card-more" href="/week/2027-04-26?act=s%3Abike-3" data-sheet="" data-key="s:bike-3" aria-label="Actions for Endurance ride"><i class="i i-more" aria-hidden="true"></i></a></div>
+        
+      
+      
+      
+        
+        
+        
+        
+        
+        <div class="card-slot">
+        <a class="session s-run has-menu" href="/session/2027-04-26/run-3">
+          <span class="sport-icon"><i class="i i-run" aria-hidden="true"></i></span>
+          <div class="session-body">
+            <span class="slot-tag"><span class="time">17:00</span> · Evening</span>
+            <div class="session-title">Easy run</div>
+            
+            <div class="session-meta"><span>40 min</span><span><i class="i i-outdoor" aria-hidden="true"></i>Outdoors</span><span class="watch "><i class="i i-watch" aria-hidden="true"></i>Not sent yet</span></div>
+            
+            
+            
+            
+          </div>
+          
+        </a>
+        <a class="card-more" href="/week/2027-04-26?act=s%3Arun-3" data-sheet="" data-key="s:run-3" aria-label="Actions for Easy run"><i class="i i-more" aria-hidden="true"></i></a></div>
         
       
       
@@ -3165,21 +3175,16 @@ html.single-state .save-bar { position: static; }
 <section class="panels" id="notes">
   
 <section class="card ask-card" id="your-call" aria-labelledby="ask-h">
-  <div class="card-head"><h3 id="ask-h" aria-level="2"><i class="i i-ask" aria-hidden="true"></i>Your call</h3><span class="small muted">3 to decide</span></div>
+  <div class="card-head"><h3 id="ask-h" aria-level="2"><i class="i i-ask" aria-hidden="true"></i>Your call</h3><span class="small muted">2 to decide</span></div>
   
     <div class="decision">
-      <div><div class="ask-q">Easy run (1), Monday 18:30</div><div class="cost">A third thing in one day: Monday has 3 things (sessions and other activities)</div></div>
-      <div class="acts"><a class="btn btn-sm" href="/week/2027-04-26?decide=run-1#decide" aria-label="Decide about Easy run (1)">Decide…</a></div>
+      <div><div class="ask-q">Tempo run, Monday 17:30</div><div class="cost">A third thing in one day: Monday has 3 things (sessions and other activities); hard days back to back: last Sunday was hard too; hard days back to back: Monday to Wednesday, 3 hard days in a row</div></div>
+      <div class="acts"><a class="btn btn-sm" href="/week/2027-04-26?decide=run-2#decide" aria-label="Decide about Tempo run">Decide…</a></div>
     </div>
   
     <div class="decision">
-      <div><div class="ask-q">Race-pace run, Tuesday 17:30</div><div class="cost">A hard session on a hard other activity's day: Race-pace run shares Tuesday with Hockey game, a hard activity</div></div>
-      <div class="acts"><a class="btn btn-sm" href="/week/2027-04-26?decide=run-2#decide" aria-label="Decide about Race-pace run">Decide…</a></div>
-    </div>
-  
-    <div class="decision">
-      <div><div class="ask-q">Race-pace intervals, Wednesday 5:45</div><div class="cost">Hard days back to back: Tuesday and Wednesday both hard; a key session the day after a hard activity: Hockey game on Tuesday</div></div>
-      <div class="acts"><a class="btn btn-sm" href="/week/2027-04-26?decide=bike-1#decide" aria-label="Decide about Race-pace intervals">Decide…</a></div>
+      <div><div class="ask-q">Threshold intervals (FTP), Wednesday 5:45</div><div class="cost">Hard days back to back: Monday to Wednesday, 3 hard days in a row; a key session the day after a hard activity: Hockey game on Tuesday</div></div>
+      <div class="acts"><a class="btn btn-sm" href="/week/2027-04-26?decide=bike-1#decide" aria-label="Decide about Threshold intervals (FTP)">Decide…</a></div>
     </div>
   
   <form class="accept-all" method="post" action="/week/2027-04-26/decide/accept-all"><span class="small muted">Each stays where it is marked until you choose.</span><button class="btn btn-primary btn-sm"><i class="i i-check" aria-hidden="true"></i>Accept all as planned</button></form>
@@ -3199,7 +3204,7 @@ html.single-state .save-bar { position: static; }
 <section class="card" aria-labelledby="trade-h">
   <div class="card-head"><h3 id="trade-h" aria-level="2">Trade-offs</h3></div>
   
-    <ul class="tradeoffs"><li>This week has no brick and no long run: the days around River Sprint are lighter, and the main plan goes on after them. 1 strength session, not 3, this week: River Sprint comes first.</li><li>Lighter days before River Sprint: Thursday and Friday take only easy sessions of up to 60 min and no leg strength.</li><li>Lighter days after River Sprint: Sunday takes only easy sessions of up to 60 min and no leg strength.</li><li>River Sprint on Sat is a B race: nothing else goes on its day.</li><li>Race-pace run on Tue shares the day with Hockey game, a hard activity: two hard efforts in one day, because Mon and Sun already have a run; Wed and Sat already have a hard session; Thu and Fri are next to a hard day.</li><li>Race-pace intervals on Wed comes the day after Hockey game, a hard activity.</li><li>Hard days back to back: Tue and Wed.</li><li>Mon has 3 sessions.</li></ul>
+    <ul class="tradeoffs"><li>This week has no brick and no long run: the days around River Sprint are lighter, and the main plan goes on after them. 1 strength session, not 3, this week: River Sprint comes first.</li><li>Lighter days before River Sprint: Thursday and Friday take only easy sessions of up to 60 min and no leg strength.</li><li>Lighter days after River Sprint: Sunday takes only easy sessions of up to 60 min and no leg strength.</li><li>River Sprint on Sat is a B race: nothing else goes on its day.</li><li>Threshold intervals (FTP) on Wed comes the day after Hockey game, a hard activity.</li><li>Hard days back to back: last Sunday and Monday.</li><li>Hard days back to back: Mon and Tue.</li><li>Hard days back to back: Tue and Wed.</li><li>Mon has 3 sessions.</li></ul>
     
   
 </section>
@@ -3225,19 +3230,20 @@ html.single-state .save-bar { position: static; }
   
   
   
+  
   <details class="add-week">
     <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add for this week</summary>
     
     <form class="add-form" id="add-activity" method="post" action="/week/2027-04-26/activities/add">
-      <select class="select" name="activity" aria-label="Activity"><option value="hockey-game">Hockey game</option><option value="hockey-practice">Hockey practice</option><option value="climbing">Climbing</option></select>
-      <select class="select" name="weekday" aria-label="Day"><option value="0">Mon</option><option value="1">Tue</option><option value="2">Wed</option><option value="3">Thu</option><option value="4">Fri</option><option value="5">Sat</option><option value="6">Sun</option></select>
+      <select class="select" name="activity" aria-label="Activity"><option value="hockey-game" selected="">Hockey game</option><option value="hockey-practice">Hockey practice</option><option value="climbing">Climbing</option></select>
+      <select class="select" name="weekday" aria-label="Day"><option value="0" selected="">Mon</option><option value="1">Tue</option><option value="2">Wed</option><option value="3">Thu</option><option value="4">Fri</option><option value="5">Sat</option><option value="6">Sun</option></select>
       <input class="input time" name="start" type="time" value="18:00" required="" aria-label="Start time">
-      <input class="input" name="minutes" type="number" min="15" max="600" step="5" placeholder="Usual" aria-label="Minutes (empty for the usual length)">
+      <input class="input" name="minutes" type="number" min="15" max="600" step="5" placeholder="Usual" aria-label="Minutes (empty for the usual length)" value="">
       <button class="btn btn-sm btn-primary">Add activity</button>
     </form>
     
     <form class="add-form" id="add-blocked" method="post" action="/week/2027-04-26/blocked/add">
-      <select class="select" name="weekday" aria-label="Day"><option value="0">Mon</option><option value="1">Tue</option><option value="2">Wed</option><option value="3">Thu</option><option value="4">Fri</option><option value="5">Sat</option><option value="6">Sun</option></select>
+      <select class="select" name="weekday" aria-label="Day"><option value="0" selected="">Mon</option><option value="1">Tue</option><option value="2">Wed</option><option value="3">Thu</option><option value="4">Fri</option><option value="5">Sat</option><option value="6">Sun</option></select>
       <input class="input time" name="start" type="time" value="17:00" required="" aria-label="From">
       <input class="input time" name="end" type="time" value="19:00" required="" aria-label="To">
       <button class="btn btn-sm">Block time</button>

@@ -130,7 +130,8 @@ def test_race_week_scales_with_the_race_and_plans_its_target(race):
     # The Week page's target is what the week plans.
     assert abs(planned - week.hours * 60) <= 5, (planned, week.hours)
     names = [s.name for s in sessions]
-    assert "Race-pace ride" in names and "Race-pace run" in names and "Ride with race-pace openers" in names
+    run = "Race-pace repeats" if race in ("sprint", "olympic") else "Race-pace run"  # a short run leg: in repeats
+    assert "Race-pace ride" in names and run in names and "Ride with race-pace openers" in names
     assert any(s.sport is Sport.SWIM for s in sessions)
 
 
@@ -141,7 +142,7 @@ def test_an_ironman_race_week_is_more_than_a_sprint_s():
         return next(s.minutes for s in sessions if s.name == name)
 
     assert minutes(ironman, "Race-pace ride") >= 60 > minutes(sprint, "Race-pace ride")
-    assert minutes(ironman, "Race-pace run") > minutes(sprint, "Race-pace run")
+    assert minutes(ironman, "Race-pace run") > minutes(sprint, "Race-pace repeats")
     assert sum(s.sport is Sport.SWIM for s in ironman) >= 2
     assert sum(s.minutes for s in ironman) > 2 * sum(s.minutes for s in sprint)
 
