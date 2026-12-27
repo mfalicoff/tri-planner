@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/mfalicoff/tri-planner/compare/v0.8.0...v0.9.0) (2026-12-27)
+
+
+### Features
+
+* **planning:** rotate the kind of hard session and add versions of each ([#259](https://github.com/mfalicoff/tri-planner/issues/259)) ([e61c696](https://github.com/mfalicoff/tri-planner/commit/e61c696a94250aa472a4d325d834f1449e13f62f))
+
 ## [0.8.0](https://github.com/mfalicoff/tri-planner/compare/v0.7.0...v0.8.0) (2026-12-25)
 
 
