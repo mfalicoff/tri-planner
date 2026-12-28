@@ -398,6 +398,161 @@ def _injured_run(page) -> None:
 
 
 W13 = "/week/2027-02-22"
+
+# Edit times (docs/design/screens/hours-drag.html): where a minute of a day is on the grid that is on the screen.
+_TIMES_POINT = """([day, minute]) => {
+  const cols = [...document.querySelectorAll(`.hg.editing .col[data-day="${day}"]`)];
+  const col = cols.find((c) => c.getClientRects().length);
+  const [band, r] = [col.closest(".band"), col.getBoundingClientRect()];
+  const px = r.height / (band.dataset.to - band.dataset.from);
+  return { x: r.left + r.width / 2, y: r.top + (minute - band.dataset.from) * px };
+}"""
+
+
+def _times_drag(page, day: int, start: int, end: int, let_go: bool = True, x: float = 0.3) -> None:
+    """Press on the editing grid at a minute of a day and drag to another, with the mouse: an edge by its grip, a
+    stretch by its middle, or an empty time to draw. The whole page is on the screen first."""
+    _fit_viewport_to_page(page, page.viewport_size)
+    a = page.evaluate(_TIMES_POINT, [day, start])
+    grip = start != end and page.evaluate(
+        """([day, minute]) => [...document.querySelectorAll(`.hg.editing .col[data-day="${day}"] > .grip`)]
+          .some((g) => g.getClientRects().length && +g.getAttribute("aria-valuenow") === minute)""",
+        [day, start],
+    )
+    dx = 0 if grip else (x - 0.5) * 80  # beside the grips, which are in the middle of the column
+    page.mouse.move(a["x"] + dx, a["y"] + (0 if grip else 2))
+    page.mouse.down()
+    if start != end:
+        # The bar above the grid gains or loses a line as the drag starts, and the grid moves with it: the pointer
+        # goes on until the stretch held ends (or starts) at the minute asked for.
+        b = page.evaluate(_TIMES_POINT, [day, end])
+        y = b["y"] + (0 if grip else -2 if end > start else 2)
+        for _ in range(6):
+            page.mouse.move(b["x"] + dx, y, steps=3)
+            page.wait_for_timeout(30)
+            off = page.evaluate(
+                """([end]) => {
+                  const sel = [...document.querySelectorAll(".hg.editing .sel")].find((s) => s.getClientRects().length);
+                  if (!sel) return 0;
+                  const band = sel.closest(".band");
+                  const px = band.getBoundingClientRect().height / (band.dataset.to - band.dataset.from);
+                  const a = +sel.style.getPropertyValue("--at");
+                  const b = a + +sel.style.getPropertyValue("--len");
+                  return (end - (Math.abs(a - end) < Math.abs(b - end) ? a : b)) * px;
+                }""",
+                [end],
+            )
+            if not off:
+                break
+            y += off
+    page.wait_for_timeout(50)
+    if let_go:
+        page.mouse.up()
+        page.wait_for_timeout(50)
+
+
+def _times_rest(page) -> None:
+    """Nothing held any more: a press on the page outside the grid."""
+    page.mouse.click(5, 5)
+    page.evaluate("document.activeElement.blur()")
+
+
+def _times(*steps: Callable) -> Callable:
+    def action(page) -> None:
+        for step in steps:
+            step(page)
+
+    return action
+
+
+def _drag(day: int, start: int, end: int, let_go: bool = True) -> Callable:
+    return lambda page: _times_drag(page, day, start, end, let_go)
+
+
+def _times_keyboard(page) -> None:
+    """Thursday's evening start reached with Tab and moved four steps later with the arrow keys."""
+    page.focus(".tm-day:not([hidden]) .tm-add")
+    page.keyboard.press("Tab")
+    for _ in range(2):
+        page.keyboard.press("Tab")
+    for _ in range(4):
+        page.keyboard.press("ArrowDown")
+
+
+def _times_typed(page) -> None:
+    """Friday's new evening typed from 6:30, over the morning."""
+    field = page.locator('.tm-day:not([hidden]) .tm[data-new] input[name$="_start"]')
+    field.fill("6:30")
+    page.evaluate("document.activeElement.blur()")
+
+
+def _times_closed(page) -> None:
+    """Friday's pool closed: both of its stretches removed in their rows."""
+    for _ in range(2):
+        page.locator(".tm-day:not([hidden]) .tm:not(.closed) .xb:visible").first.click()
+    page.evaluate("document.activeElement.blur()")
+
+
+def _times_screen(start: int, finger: tuple[int, int] | None = None) -> Callable:
+    """A phone's screen while a time is set, as the design draws it: the day's head and its hours from ``start``,
+    844 px tall, with a circle (design only) where the finger is (a minute, and how far across in percent)."""
+
+    def action(page) -> None:
+        page.evaluate(
+            """([start, finger]) => {
+              const hide = ".ph-title, .editbar, nav.strip, .save-bar, .tabs, .times-note";
+              document.head.append(Object.assign(document.createElement("style"), {
+                textContent: `${hide} { display: none !important; } .dockwrap { position: absolute !important; }`,
+              }));
+              const band = [...document.querySelectorAll(".pg.editing .band")].find((b) => b.getClientRects().length);
+              const px = band.getBoundingClientRect().height / (band.dataset.to - band.dataset.from);
+              const cut = (start - band.dataset.from) * px;
+              band.style.marginTop = `${-cut}px`;
+              band.style.clipPath = `inset(${cut}px -12px -400px -12px)`;
+              if (finger) {
+                const touch = document.createElement("span");
+                touch.style.cssText = `--at: ${finger[0]}; z-index: 9; left: ${finger[1]}%; right: auto;
+                  width: 46px; height: 46px; margin: -10px 0 0 -23px; border-radius: 50%;
+                  background: color-mix(in srgb, var(--ink) 22%, transparent);
+                  border: 2px solid color-mix(in srgb, var(--surface) 80%, transparent);`;
+                band.querySelector(".col").append(touch);
+              }
+              const head = document.querySelector(".topbar").getBoundingClientRect().height;
+              document.getElementById("main").style.cssText =
+                `flex: none; height: ${844 - head}px; min-height: 0; box-sizing: border-box; overflow: hidden`;
+              const app = document.querySelector(".app");
+              app.style.minHeight = "0";
+              app.style.position = "relative";
+              const over = document.querySelector(".dockwrap, .sheet-layer");
+              if (over) app.append(over);
+              if (over && over.classList.contains("sheet-layer")) over.style.position = "absolute";
+            }""",
+            [start, finger],
+        )
+        page.set_viewport_size({"width": page.viewport_size["width"], "height": 844})
+
+    return action
+
+
+def _times_tap(day: int, minute: int) -> Callable:
+    """A finger's tap on the editing grid."""
+
+    def action(page) -> None:
+        at = page.evaluate(_TIMES_POINT, [day, minute])
+        client = page.context.new_cdp_session(page)
+        client.send(
+            "Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": at["x"] + 40, "y": at["y"]}]}
+        )
+        client.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_selector(".times-sheet")
+
+    return action
+
+
+def _times_url(kind: str, day: int, place: str = "") -> str:
+    return f"{W13}?times={kind}&day={day}" + (f"&place={place}" if place else "")
+
+
 W14 = "2027-03-01"
 STATES = [
     State("today", "default", "base", "/today"),
@@ -453,6 +608,55 @@ STATES = [
     State("week", "commute-off", "example-commute-off", W13),
     State("week", "wide", "example", W13),
     # The same week by the hour: what is under the grid is drawn in week.html, so it is left out here.
+    State("hours-drag", "windows", "example", _times_url("windows", 4)),
+    State("hours-drag", "windows-draw", "example", _times_url("windows", 4), _drag(4, 1020, 1155, False)),
+    State("hours-drag", "windows-resize", "example", _times_url("windows", 3), _drag(3, 1050, 1140)),
+    State("hours-drag", "windows-two", "example", _times_url("windows", 4), _times(_drag(4, 1020, 1155), _times_rest)),
+    State(
+        "hours-drag",
+        "windows-remove",
+        "example",
+        _times_url("windows", 3),
+        _times(_drag(3, 1050, 1140), _drag(3, 345, 510), _times_rest),
+    ),
+    State("hours-drag", "windows-overlap", "example", _times_url("windows", 5), _drag(5, 960, 660, False)),
+    State("hours-drag", "windows-short", "example", _times_url("windows", 2), _drag(2, 720, 735, False)),
+    State("hours-drag", "keyboard", "example", _times_url("windows", 3), _times_keyboard),
+    State(
+        "hours-drag",
+        "typed-refused",
+        "example",
+        _times_url("windows", 4),
+        _times(_drag(4, 1020, 1155), _times_rest, _times_typed),
+    ),
+    State("hours-drag", "blocked", "example", _times_url("blocked", 2), _drag(2, 1080, 1140, False)),
+    State("hours-drag", "activity", "example", _times_url("activity", 5), _drag(5, 960, 960)),
+    State("hours-drag", "hours", "example", _times_url("hours", 4, "pool")),
+    State("hours-drag", "hours-cut", "example", _times_url("hours", 4, "pool"), _drag(4, 360, 405)),
+    State("hours-drag", "hours-closed", "example", _times_url("hours", 4, "pool"), _times_closed),
+    State("hours-drag", "phone-windows", "example", _times_url("windows", 3)),
+    State(
+        "hours-drag",
+        "phone-resize",
+        "example",
+        _times_url("windows", 3),
+        _times(_drag(3, 1050, 1140, False), _times_screen(900, (1147, 50))),
+    ),
+    State(
+        "hours-drag",
+        "phone-draw",
+        "example",
+        _times_url("windows", 4),
+        _times(_drag(4, 1020, 1155, False), _times_screen(900, (1148, 55))),
+    ),
+    State(
+        "hours-drag",
+        "phone-steps",
+        "example",
+        _times_url("windows", 3),
+        _times(_drag(3, 1050, 1140), _times_rest, _times_tap(3, 1230), _times_screen(1020)),
+    ),
+    State("hours-drag", "phone-hours", "example", _times_url("hours", 4, "pool"), _drag(4, 360, 405)),
     State("week-time-grid", "default", "example", W13, _undrawn),
     State("week-time-grid", "drag", "example", W13, _dragging("s:strength-3", 2, 1170)),
     State("week-time-grid", "drag-outdoors", "example", W13, _dragging("s:run-3", 2, 1080)),
