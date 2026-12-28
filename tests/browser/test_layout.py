@@ -33,10 +33,12 @@ PAGES = {
     "/today": ["/today", "/today?break=start"],
     "/week/{monday}": [
         f"/week/{MONDAY}",
-        f"/week/{MONDAY}?edit=3",
         f"/week/{MONDAY}?edit=2&away=1",
         f"/week/{MONDAY}?break=start",
-        f"/week/{MONDAY}?hours=1",
+        f"/week/{MONDAY}?times=windows&day=3",
+        f"/week/{MONDAY}?times=blocked&day=3",
+        f"/week/{MONDAY}?times=activity&day=3",
+        f"/week/{MONDAY}?times=hours&day=3",
     ],
     "/session/{monday}/{session_id:sid}": [],  # the first session on the week page
     # Needs a finished activity: test_a_finished_workouts_stats_fit_the_screen.
@@ -594,7 +596,7 @@ def test_the_header_and_tabs_are_on_screen_and_can_be_pressed(target, page, shar
 
 
 def test_the_week_sheets_are_on_screen_with_their_buttons(target, page, shared, capture):
-    """The day editor, Away from home and Move… open over the week (a page of their own on a phone): each fits the
+    """Away from home and Move… open over the week (a page of their own on a phone): each fits the
     screen, and its Save, Move or Cancel can be pressed once scrolled to."""
     width = page.viewport_size["width"]
     page.goto(f"{shared.base}/week/{MONDAY}")
@@ -603,7 +605,6 @@ def test_the_week_sheets_are_on_screen_with_their_buttons(target, page, shared, 
     # On a phone Move… is a sheet in two steps, each with its own buttons; on a desktop, the dialog.
     phone = width < 900
     sheets = {
-        "day editor": (f"/week/{MONDAY}?edit=3", ".we-save"),
         "away": (f"/week/{MONDAY}?edit=4&away=1", ".we-save"),
         "move": (move, "#sheet .sh-foot .btn" if phone else ".move-panel .panel-actions .btn"),
     }

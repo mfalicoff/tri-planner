@@ -25,6 +25,7 @@ import json
 import math
 import os
 import random
+import re
 import statistics
 import sys
 from contextlib import contextmanager
@@ -619,7 +620,8 @@ def _post_form(client, page: str, action: str, change: dict[str, str | None]) ->
     """Open ``page``, take the form posting to ``action`` as it is, apply ``change`` (None unticks or clears a
     field) and post it, as the athlete's Save does."""
     form = _Form(action)
-    form.feed(client.get(page).text)
+    # Without the rows a script adds from a <template>: they are not fields of the form as it is posted.
+    form.feed(re.sub(r"<template\b.*?</template>", "", client.get(page).text, flags=re.S))
     assert form.fields, f"no form for {action} on {page}"
     fields = {**form.fields, **change}
     r = client.post(action, data={k: v for k, v in fields.items() if v is not None})
@@ -629,7 +631,8 @@ def _post_form(client, page: str, action: str, change: dict[str, str | None]) ->
 def example_thursday_windows(client) -> None:
     """Thursday's windows for this week: no morning, the evening from 19:00 (Week, windows-changed)."""
     week = f"/week/{WEEK_13.isoformat()}"
-    _post_form(client, f"{week}?edit=3", f"{week}/windows/3", {"w_0_removed": "on", "w_1_start": "19:00"})
+    change = {"w3_0_removed": "on", "w3_1_start": "19:00", "save": "1"}
+    _post_form(client, f"{week}?times=windows&day=3", f"{week}/times", change)
 
 
 def example_away(client) -> None:
@@ -653,7 +656,8 @@ def example_hours(client) -> None:
     """The pool closed on Friday and the gym open 14:00–18:00 on Sunday, for this week only, in one save (Week's
     opening hours, changed)."""
     week = f"/week/{WEEK_13.isoformat()}"
-    _post_form(client, f"{week}?hours=1", f"{week}/hours", {"h_pool_4": "Closed", "h_gym_6": "14:00–18:00"})
+    change = {"h4_pool_0_removed": "on", "h4_pool_1_removed": "on", "h6_gym_0_start": "14:00", "h6_gym_0_end": "18:00"}
+    _post_form(client, f"{week}?times=hours&day=4", f"{week}/times", {**change, "save": "1"})
 
 
 def example_skip_commute(client) -> None:

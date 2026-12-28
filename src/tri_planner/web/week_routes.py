@@ -17,7 +17,6 @@ from ..core.settings import (
 from ..planning import planner_details
 from ..planning.plan import is_past, season
 from ..planning.planner import (
-    BlockedTime,
     Occurrence,
     WeekEdits,
     adjusted_week,
@@ -44,12 +43,12 @@ from ..sending import session_path  # noqa: F401  (registers the `sid` path conv
 from ..training import links
 from ..training.matching import actuals_for
 from .away_form import remove_away, set_away
-from .hours_form import HOURS_FORM, set_week_hours, undo_place
+from .hours_form import undo_place
 from .site import Site, to_week
 from .times_form import TIMES_FORM
 from .times_form import save as save_times
 from .week_page import WEEK_VIEW, opens_at, render_week
-from .windows_form import EDITOR_FORMS, WeekRejected, _undo_day_windows, field_named, same_days, set_day_windows
+from .windows_form import EDITOR_FORMS, WeekRejected, _undo_day_windows
 from .words import DAY_FULL_NAMES, week_dates
 
 
@@ -250,23 +249,6 @@ def install(app: FastAPI, site: Site) -> None:
             raise ValueError("no such activity")
         return activity_id
 
-    @app.post("/week/{monday}/activities/add")
-    async def add_activity(request: Request, monday: date):
-        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
-            current = occurrences_for(settings, edits)
-            with field_named("activity"):
-                activity = known_activity(settings, str(form.get("activity") or ""))
-            with field_named("weekday"):
-                weekday = int(str(form.get("weekday")))
-            with field_named("start"):
-                start = parse_clock(str(form.get("start") or ""))
-            with field_named("minutes"):
-                minutes = int(str(form["minutes"])) if form.get("minutes") else None
-                current.append(Occurrence(activity=activity, weekday=weekday, start=start, minutes=minutes))
-            edits.activities = current
-
-        return await edit_week(monday, change, request, forms=("add-activity",))
-
     @app.post("/week/{monday}/activities/{index}/remove")
     async def remove_activity(request: Request, monday: date, index: int):
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
@@ -300,19 +282,6 @@ def install(app: FastAPI, site: Site) -> None:
 
         return await edit_week(monday, change, request)
 
-    @app.post("/week/{monday}/blocked/add")
-    async def add_blocked(request: Request, monday: date):
-        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
-            with field_named("weekday"):
-                weekday = int(str(form.get("weekday")))
-            with field_named("start"):
-                start = parse_clock(str(form.get("start") or ""))
-            with field_named("end"):
-                end = parse_clock(str(form.get("end") or ""))
-                edits.blocked.append(BlockedTime(weekday=weekday, start=start, end=end))
-
-        return await edit_week(monday, change, request, forms=("add-blocked",))
-
     @app.post("/week/{monday}/blocked/{index}/remove")
     async def remove_blocked(request: Request, monday: date, index: int):
         def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
@@ -321,16 +290,6 @@ def install(app: FastAPI, site: Site) -> None:
             del edits.blocked[index]
 
         return await edit_week(monday, change, request)
-
-    @app.post("/week/{monday}/windows/{day}")
-    async def change_windows(request: Request, monday: date, day: int):
-        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
-            if not 0 <= day <= 6:
-                raise ValueError("no such day")
-            also = same_days(edits, day, form, max(0, (site.today() - monday).days))
-            set_day_windows(settings, edits, day, form, also)
-
-        return await edit_week(monday, change, request, forms=EDITOR_FORMS, params={"edit": str(day)})
 
     @app.post("/week/{monday}/windows/{day}/undo")
     async def undo_windows(request: Request, monday: date, day: int):
@@ -343,17 +302,6 @@ def install(app: FastAPI, site: Site) -> None:
             edits.ungroup(set(group))
 
         return await edit_week(monday, change, request)
-
-    @app.post("/week/{monday}/hours")
-    async def change_hours(request: Request, monday: date):
-        """A place's opening hours on single days of this week, any number of days and places in one save
-        (`hours_form.set_week_hours`); the week is planned again around them."""
-
-        def change(edits: WeekEdits, settings: Settings, form: dict) -> None:
-            first_open = max(0, (site.today() - monday).days)
-            set_week_hours(settings, edits, form, first_open, site.store.schedule(monday))
-
-        return await edit_week(monday, change, request, forms=(HOURS_FORM,), params={"hours": "1"})
 
     @app.post("/week/{monday}/hours/{place}/undo")
     async def undo_hours(request: Request, monday: date, place: str):

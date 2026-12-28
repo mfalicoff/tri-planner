@@ -111,30 +111,6 @@ def _thursday_menu(page) -> None:
     page.click('.tg summary[aria-label="Menu for Thursday"]')
 
 
-def _thursday_edit(page) -> None:
-    """Remove Thursday's morning and start its evening at 19:00: in the grid on desktop, in the sheet on phone."""
-    editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".tg .win-editor"
-    page.evaluate(f"document.querySelector('{editor} input[name=w_0_removed]').checked = true")
-    page.fill(f"{editor} input[name=w_1_start]", "19:00")
-    page.evaluate("document.activeElement.blur()")  # as drawn: what was typed, without focus
-
-
-def _wednesday_shift(page) -> None:
-    """Shift work: Wednesday's morning and evening removed, After shift 14:45–20:00 added, and the same windows on
-    Thursday and Friday, in the grid on desktop and the sheet on phone."""
-    editor = ".win-sheet" if page.viewport_size["width"] < 900 else ".tg .win-editor"
-    for name in ("w_0_removed", "w_1_removed", "same_3", "same_4"):
-        page.evaluate(
-            f"(() => {{ const i = document.querySelector('{editor} input[name={name}]'); i.checked = true;"
-            " i.dispatchEvent(new Event('change', {bubbles: true})); })()"
-        )
-    page.evaluate(f"document.querySelector('{editor} .we-add').open = true")
-    page.fill(f"{editor} input[name=new_name]", "After shift")
-    page.fill(f"{editor} input[name=new_start]", "14:45")
-    page.fill(f"{editor} input[name=new_end]", "20:00")
-    page.evaluate("document.activeElement.blur()")  # as drawn: what was typed, without focus
-
-
 def _wednesday_away(page) -> None:
     """Away from home Wednesday to Friday, with running outdoors and a treadmill: the usual windows removed and a
     Hotel window 6:00–7:00 added, in the grid on desktop and the sheet on phone."""
@@ -298,21 +274,6 @@ def _explain(score: str):
 
 def _week_menu(page) -> None:
     page.click(".week-more > summary")
-
-
-def _hours_typed(page) -> None:
-    """Opening hours this week, with Friday's pool closed and Sunday's gym on holiday hours typed, before Save."""
-    page.fill("#h_pool_4", "Closed")
-    page.fill("#h_gym_6", "14:00–18:00")
-    page.evaluate("document.activeElement.blur()")
-
-
-def _hours_refused(page) -> None:
-    """Hours that can't be read, saved: the form comes back with what was typed and the reason at its field."""
-    page.fill("#h_pool_4", "until noon")
-    page.click("#hours-form button.btn-primary")
-    page.wait_for_load_state("networkidle")
-    page.evaluate("document.activeElement.blur(); window.scrollTo(0, 0)")
 
 
 # The page's timers set while `f` runs are kept instead of started, and those due in the next `ms` then run in order,
@@ -574,10 +535,7 @@ STATES = [
     State("week-days-off", "ill", "example-ill", W13),
     # A place's opening hours for single days of one week: where it opens from, the form, the week after.
     State("week-hours", "menu", "example", W13, _week_menu),
-    State("week-hours", "form", "example", f"{W13}?hours=1", _hours_typed),
-    State("week-hours", "refused", "example", f"{W13}?hours=1", _hours_refused),
     State("week-hours", "changed", "example-hours", W13),
-    State("week-hours", "form-changed", "example-hours", f"{W13}?hours=1"),
     # A re-plan is running: the pressed control, the veil and the note, and what a long one says.
     State("replanning", "pressed", "example", W13, _replanning(ACCEPT_ALL, 1)),
     State("replanning", "week", "example", W13, _replanning(ACCEPT_ALL, 500)),
@@ -593,9 +551,7 @@ STATES = [
     State("week", "default", "example", W13),
     State("week", "overfull", "example-overfull", "/week/2027-03-08"),
     State("week", "day-menu", "example", W13, _thursday_menu),
-    State("week", "edit-windows", "example", f"{W13}?edit=3", _thursday_edit),
     State("week", "windows-changed", "example-windows-changed", W13),
-    State("week", "edit-windows-days", "example", f"{W13}?edit=2", _wednesday_shift),
     State("week", "away", "example", f"{W13}?edit=2&away=1", _wednesday_away),
     State("week", "away-week", "example-away-week", W13),
     State("week", "move", "example", f"{W13}?move=s:strength-3&day=2"),

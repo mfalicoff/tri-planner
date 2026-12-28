@@ -182,9 +182,8 @@ body.dragging, body.dragging * { cursor: grabbing; user-select: none; -webkit-us
 .dh .wx .bad { color: var(--warn); }
 .hg .away-tag { gap: 2px; margin-left: 4px; padding: 0 6px; border: 0; background: var(--accent-soft); color: var(--accent-ink); font-size: inherit; vertical-align: baseline; --icon: 12px; }
 .dh .day-tag { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; font-size: var(--text-xs); color: var(--muted); --icon: 12px; }
-.dh .preview-tag, .dh .also-tag { display: none; }
-.dh.also-day .also-tag, .dh.away-preview .preview-tag { display: inline-flex; color: var(--accent-ink); font-weight: 650; }
-.dh.also-day { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.dh .preview-tag { display: none; }
+.dh.away-preview .preview-tag { display: inline-flex; color: var(--accent-ink); font-weight: 650; }
 .dh.away-preview, .dh.editing-day { background: var(--surface-2); }
 .dh .verdict { font-weight: 650; }
 .dh .verdict span { overflow: hidden; text-overflow: ellipsis; }
@@ -311,17 +310,11 @@ body.dragging .tg summary.more { position: absolute; width: 1px; height: 1px; ov
 .activity-row.removed .name { text-decoration: line-through; color: var(--muted); }
 .activity-row form { margin: 0; }
 .add-week { margin-top: var(--s3); }
-.add-week > summary { list-style: none; width: fit-content; }
-.add-week > summary::-webkit-details-marker { display: none; }
-.add-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s2); }
-.add-form .select, .add-form .input { width: auto; font-size: var(--text-sm); }
-.add-form .input { width: 7em; }
-.add-form .error, .we-win .error { font-size: var(--text-sm); color: var(--bad); font-weight: 500; display: flex; gap: 4px; align-items: center; --icon: 16px; }
-.add-form .error { flex-basis: 100%; }
+.we-win .error { font-size: var(--text-sm); color: var(--bad); font-weight: 500; display: flex; gap: 4px; align-items: center; --icon: 16px; }
 .week-note { margin-top: var(--s2); }
 .change-item .change-body { flex: 1; }
 
-/* A day's windows for this week (docs/design/screens/week.html: day-menu, edit-windows, windows-changed). Icons local
+/* A day's windows for this week (docs/design/screens/week.html: day-menu, away, windows-changed). Icons local
    to this page, as in the design. */
 .i-move { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3'/%3E%3C/svg%3E"); }
 .i-more { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='5' cy='12' r='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Ccircle cx='19' cy='12' r='2'/%3E%3C/svg%3E"); }
@@ -522,18 +515,6 @@ body.dragging .tg summary.more { position: absolute; width: 1px; height: 1px; ov
   .tg :is(.t15, .t30, .t45) .t { font-size: var(--text-sm); }
   .legend { font-size: var(--text-sm); }
 }
-/* Same windows on (the day editor, shift work): a chip per day, the edited day fixed, days over or away off; the
-   desktop grid marks the picked days "Same as Wed" while the editor is open. */
-.we-days { display: grid; gap: var(--s2); padding-top: var(--s1); border-top: 1px solid var(--line); }
-.we-days .chips { gap: 6px; }
-.we-days .chip { min-height: 36px; min-width: 52px; justify-content: center; padding: 0 var(--s3); font-size: var(--text-xs); }
-.we-days .chip:not([aria-checked="true"]):not(:has(input:checked)) { color: var(--muted); }
-.we-days label.chip { cursor: pointer; }
-.we-days .chip:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
-.we-days .chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.we-days .chip[aria-disabled="true"] { border-style: dashed; background: transparent; opacity: 0.6; }
-.we-days .chip[aria-checked="true"][aria-disabled="true"] { border-style: solid; background: var(--accent-soft); opacity: 1; }
-.we-days .hint { font-size: var(--text-xs); color: var(--muted); }
 .we-note[hidden] { display: none; }
 /* Skip an other activity this week, under Trade-offs (the day before the race). */
 .skip-activity { margin-top: var(--s3); }
@@ -744,45 +725,13 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
 .hidden-events { margin-top: var(--s3); padding: 0 var(--s4); }
 .hidden-events[open] { padding-bottom: var(--s3); }
 
-/* Opening hours for this week (docs/design/screens/week-hours.html): the form, a day after another with every place's
-   hours (a table from 900 px), a changed day's tag on the grid and its line in the phone's days. */
-.hours-card { margin-bottom: var(--s4); scroll-margin-top: 80px; }
-.hours-card .card-head h3 { display: flex; align-items: center; gap: var(--s2); --icon: 18px; }
-.hours-card form { margin: 0; }
-.hours-lead { margin: var(--s1) 0 var(--s4); max-width: 70ch; }
-.hours-grid { display: grid; gap: var(--s4); }
-.hours-head { display: none; }
-.hours-day { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: start; padding-top: var(--s3); border-top: 1px solid var(--line); }
-.hours-day > .dn { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s2); font-size: var(--text-md); }
-.hours-day > .dn b { font-weight: 650; }
-.hours-cell { display: contents; }
-.hours-cell > .pn { align-self: center; min-height: var(--tap); display: flex; align-items: center; font-size: var(--text-sm); color: var(--muted); }
-.hours-cell .input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
-.hours-cell.changed .input { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.hours-cell .was { align-self: center; min-height: var(--tap); display: flex; align-items: center; font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
-.hours-cell .usual { grid-column: 2; display: flex; align-items: center; gap: 4px; margin-top: -4px; font-size: var(--text-xs); color: var(--accent-ink); --icon: 12px; }
-.hours-cell .error { grid-column: 2; display: flex; align-items: flex-start; gap: 4px; font-size: var(--text-sm); color: var(--bad); --icon: 15px; }
-.hours-cell .error .i { flex: none; margin-top: 2px; }
-.hours-day.over > .dn { color: var(--muted); }
-.hours-card .hint { margin: var(--s4) 0 0; font-size: var(--text-sm); color: var(--muted); }
-.hours-card .panel-actions { margin-top: var(--s4); }
+/* Opening hours for this week (docs/design/screens/week-hours.html): a changed day's tag on the grid and its line in
+   the phone's days. The hours are set in Edit times, below. */
 .dh .hours-tag { color: var(--accent-ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hours-note { display: flex; align-items: flex-start; gap: var(--s2); margin: 0; padding: 0 var(--s1); font-size: var(--text-sm); font-weight: 600; color: var(--accent-ink); --icon: 15px; }
 .hours-note .i { flex: none; margin-top: 3px; }
 .hours-note .muted { font-weight: 400; }
 .hour-day > .hours-note { margin-bottom: var(--s3); }
-@media (max-width: 899px) { .hours-card .panel-actions .btn { flex: 1 1 100%; justify-content: center; } }
-@media (min-width: 900px) {
-  .hours-grid { grid-template-columns: max-content repeat(var(--places), minmax(0, 1fr)); gap: var(--s2) var(--s3); align-items: start; }
-  .hours-head, .hours-day { display: contents; }
-  .hours-head .pn { display: flex; align-items: center; gap: var(--s2); padding-bottom: var(--s1); font-size: var(--text-label); font-weight: 650; color: var(--muted); --icon: 16px; }
-  .hours-day > .dn { grid-column: 1; min-height: 40px; font-size: var(--text-sm); white-space: nowrap; }
-  .hours-cell { display: grid; gap: 2px; }
-  .hours-cell > .pn { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
-  .hours-cell .input { min-height: 40px; }
-  .hours-cell .was { min-height: 40px; padding: 0 var(--s3); }
-  .hours-cell .usual, .hours-cell .error { grid-column: auto; margin-top: 0; }
-}
 
 /* ---------- Edit times: windows, blocked time, other activities and opening hours set on the week by the hour
    (docs/design/screens/hours-drag.html; `_times.html`, `week-times.js`) ---------- */

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from forecasts import HEAVY_SNOW, forecast_json
 from icsfile import event, ics
 from signin import sign_in
+from week_times import day_windows, save, windows
 
 from tri_planner.core.secret_box import SecretBox
 from tri_planner.core.settings import Location, Settings
@@ -536,7 +537,8 @@ def test_without_the_server_secret_it_cant_be_turned_on(client, monkeypatch):
 def test_the_athletes_own_edits_are_never_told(client, phone):
     client.post("/settings/notifications", data={**FORM, "readiness": "on"})
     client.get(f"/week/{MONDAY}")
-    r = client.post(f"/week/{MONDAY}/blocked/add", data={"weekday": "3", "start": "05:00", "end": "22:00"})
-    assert r.status_code == 200
+    gone = [(*w, True) for w in day_windows(client, MONDAY, 3)]  # no time to train on Thursday
+    r = save(client, MONDAY, windows(3, gone))
+    assert r.status_code == 200 and client.app.state.store.edits(MONDAY).windows[3] == []
     client.post("/api/jobs/notifications/run")
     assert phone.got == [] and notices.notices(client.app.state.store) == []

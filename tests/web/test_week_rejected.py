@@ -35,8 +35,9 @@ def field(form: str, name: str) -> str:
 
 
 def windows_form(client, day: int, *, removed: tuple[str, ...] = (), **extra) -> dict:
-    """The day editor's form with the day's usual windows, `removed` ticked off, and `extra` fields."""
-    form = {}
+    """The Away editor's form for a trip of that one day, with the day's usual windows, `removed` ticked off, and
+    `extra` fields."""
+    form = {"away": "1", "from": str(day), "to": str(day)}
     for i, w in enumerate(client.app.state.store.settings().windows(day)):
         form.update({f"w_{i}_name": w.name, f"w_{i}_start": str(w.start)[:5], f"w_{i}_end": str(w.end)[:5]})
         if w.name in removed:
@@ -51,7 +52,7 @@ def assert_not_saved(client) -> None:
 
 def test_a_window_that_overlaps_keeps_the_editor_open_with_the_error_by_the_new_window(client):
     data = windows_form(client, 2, new_name="Hotel", new_start="6:30", new_end="7:00")
-    r = client.post(f"/week/{MONDAY}/windows/2", data=data)
+    r = client.post(f"/week/{MONDAY}/away/2", data=data)
     assert r.status_code == 400 and "text/html" in r.headers["content-type"]
     assert "Wednesday: Morning and Hotel overlap." in r.text and '{"detail"' not in r.text
     assert_not_saved(client)
@@ -90,9 +91,9 @@ def test_a_new_away_starts_with_the_usual_windows_removed(client):
     form = form_html(client.get(f"/week/{MONDAY}?edit=2&away=1").text, "editor")
     for i in range(3):
         assert "checked" in field(form, f"w_{i}_removed")
-    # Changing the day's windows alone keeps them.
-    form = form_html(client.get(f"/week/{MONDAY}?edit=2").text, "editor")
-    assert "checked" not in field(form, "w_0_removed")
+    # A day at home has no editor of its own: its windows change in Edit times.
+    page = client.get(f"/week/{MONDAY}?edit=2").text
+    assert 'id="editor"' not in page and 'id="times-form"' in page and "Wednesday&#39;s windows" in page
     # Saved as offered, with a Hotel window, the days away have only the Hotel.
     data = windows_form(client, 2, removed=("Morning", "Midday", "Evening"), away="1")
     data.update({"from": "2", "to": "2", "new_name": "Hotel", "new_start": "6:00", "new_end": "7:00"})
@@ -111,7 +112,7 @@ def test_a_new_away_starts_with_the_usual_windows_removed(client):
     ],
 )
 def test_each_window_error_is_by_its_field(client, change, name, message):
-    r = client.post(f"/week/{MONDAY}/windows/2", data=windows_form(client, 2, **change))
+    r = client.post(f"/week/{MONDAY}/away/2", data=windows_form(client, 2, **change))
     assert r.status_code == 400 and message in r.text
     assert_not_saved(client)
     form = form_html(r.text, "editor")
@@ -122,25 +123,6 @@ def test_each_window_error_is_by_its_field(client, change, name, message):
     # The error sits in the window the field is in.
     error = form.index('id="form-error"')
     assert form.rindex('<div class="we-win', 0, error) == form.rindex('<div class="we-win', 0, form.index(tag))
-
-
-def test_another_activity_that_cant_be_added_keeps_what_was_typed(client):
-    data = {"activity": "hockey-game", "weekday": "3", "start": "20:30", "minutes": "5"}
-    r = client.post(f"/week/{MONDAY}/activities/add", data=data)
-    assert r.status_code == 400 and '{"detail"' not in r.text
-    assert_not_saved(client)
-    # The page no longer has this form (Add for this week opens Edit times): the reason is said above the week.
-    assert "Not saved" in r.text and 'id="add-activity"' not in r.text
-    # An activity that isn't in Settings.
-    r = client.post(f"/week/{MONDAY}/activities/add", data={**data, "activity": "polo", "minutes": ""})
-    assert r.status_code == 400 and "no such activity" in r.text
-
-
-def test_blocked_time_that_ends_before_it_starts_keeps_what_was_typed(client):
-    r = client.post(f"/week/{MONDAY}/blocked/add", data={"weekday": "4", "start": "19:00", "end": "18:00"})
-    assert r.status_code == 400 and "Blocked time has to end after it starts." in r.text
-    assert_not_saved(client)
-    assert 'id="add-blocked"' not in r.text
 
 
 @pytest.mark.parametrize(
@@ -193,5 +175,5 @@ def test_skipping_the_commute_without_one(client):
 
 def test_a_refused_change_to_a_day_that_is_over_says_why_at_the_top(client):
     # Monday is over: it has no editor to show the error in.
-    r = client.post(f"/week/{MONDAY}/windows/0", data=windows_form(client, 0, w_0_end="5:00"))
-    assert r.status_code == 400 and "Not saved: Monday: a window has to end after it starts." in r.text
+    r = client.post(f"/week/{MONDAY}/away/0", data=windows_form(client, 0, w_0_end="5:00"))
+    assert r.status_code == 400 and "Not saved: no such day" in r.text

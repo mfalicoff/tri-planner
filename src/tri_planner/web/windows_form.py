@@ -1,4 +1,6 @@
-"""The Week page's day editor: what it shows of a day's training windows, and reading its form into the week's edits."""
+"""A day's training windows for one week: reading them into the week's edits (`set_day_windows`, which Edit times
+and the Away editor both save through), what the Away editor shows of them (`window_editor`), and a Week page edit
+that was refused (`WeekRejected`)."""
 
 from __future__ import annotations
 
@@ -8,7 +10,6 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from ..core.settings import (
-    DAY_NAMES,
     FieldError,
     Settings,
     Window,
@@ -19,10 +20,10 @@ from ..planning.planner import (
     BlockedTime,
     WeekEdits,
 )
-from ..planning.week_types import Schedule, clock, minute_of
+from ..planning.week_types import clock, minute_of
 from .words import DAY_FULL_NAMES, error_message
 
-# The day editor's form, on desktop and in the phone's sheet.
+# The Away editor's form, on desktop and in the phone's sheet.
 EDITOR_FORMS = ("editor", "sheet-editor")
 
 
@@ -221,16 +222,10 @@ def usual_window_names(settings: Settings) -> set[str]:
     return {w.name for d in range(7) for w in settings.windows(d)}
 
 
-def window_editor(
-    settings: Settings,
-    edits: WeekEdits,
-    windows: list[list[Window]],
-    day: int,
-    first_open: int = 0,
-    schedule: Schedule | None = None,
-) -> dict:
-    """What the day's window editor shows: the day's windows this week, the usual ones it removed (to restore), and
-    the blocked time in each."""
+def window_editor(settings: Settings, edits: WeekEdits, windows: list[list[Window]], day: int) -> dict:
+    """What the Away editor shows of its day's windows, which the trip's days get: the day's windows this week, the
+    usual ones it removed (to restore), and the blocked time in each. A day at home changes its windows in Edit
+    times (`times_form.py`)."""
     current = windows[day]
     usual = settings.windows(day)
     rows = [{"window": w, "removed": False} for w in current]
@@ -242,46 +237,9 @@ def window_editor(
         r["usual"] = next((u for u in usual if u.name == w.name), None)
         r["blocked"] = [(j, b) for j, b in enumerate(blocked) if w.start <= b.start < w.end]
     inside = {j for r in rows for j, _ in r["blocked"]}
-    group = edits.window_group(day)
-    away = edits.away_days()
-    same = [
-        {
-            "day": d,
-            "short": DAY_NAMES[d],
-            "full": DAY_FULL_NAMES[d],
-            "fixed": d == day,
-            "off": "over" if d < first_open else "away" if d in away and d != day else "",
-            "picked": d in group,
-        }
-        for d in range(7)
-    ]
     return {
         "day": day,
         "name": DAY_FULL_NAMES[day],
         "rows": rows,
         "outside": [(j, b) for j, b in enumerate(blocked) if j not in inside],
-        # Same windows on: each day of the week, the edited day fixed, those over or away off.
-        "same": same,
-        "also": [d for d in group if d != day],
-        "describe": describe_same(settings, day, current) if day in edits.windows else "",
-        # The sessions in a window on each day still to come: the note names those the windows being saved leave
-        # without a place ("Thursday's threshold swim … need new times").
-        "sessions": [
-            {
-                "day": p.day,
-                "window": p.window,
-                "from": minute_of(p.start),
-                "to": minute_of(p.start) + p.minutes,
-                "name": short_name(p.session.name),
-            }
-            for p in (schedule.placements if schedule else [])
-            if p.day >= first_open and p.minutes and p.day not in away
-        ],
     }
-
-
-def short_name(name: str) -> str:
-    """A session as a note names it: "Strength: full body" is "strength", "Sweet-spot intervals" "sweet-spot
-    intervals", "Threshold swim (CSS)" "threshold swim"."""
-    name = name.split(":")[0].split(" (")[0]
-    return name[:1].lower() + name[1:]

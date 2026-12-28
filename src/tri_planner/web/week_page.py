@@ -133,13 +133,20 @@ def render_week(
     editing = params.get("edit")
     editor = None
     if editing is not None and editing.isdigit() and first_open <= int(editing) <= 6:
-        editor = window_editor(settings, edits, windows, int(editing), first_open, schedule)
-        editor["block"] = params.get("block") == "1"
-        editor["away"] = away_editor(settings, edits, int(editing), first_open, params.get("away") == "1", monday)
-        if editor["away"] is not None and edits.away_on(int(editing)) is None:
-            # A trip rarely keeps the home routine: a new away starts with the usual windows removed.
-            for r in editor["rows"]:
-                r["removed"] = r["removed"] or r["usual"] is not None
+        # The editor is the trip's: Away from home… from a day's menu, or a day away. A day at home changes its
+        # windows in Edit times (`times_form.py`), where an address of the day editor that went now leads.
+        away = away_editor(settings, edits, int(editing), first_open, params.get("away") == "1", monday)
+        if away is None:
+            params = {**params, "times": params.get("times") or "windows", "day": editing}
+        else:
+            editor = window_editor(settings, edits, windows, int(editing))
+            editor["away"] = away
+            if edits.away_on(int(editing)) is None:
+                # A trip rarely keeps the home routine: a new away starts with the usual windows removed.
+                for r in editor["rows"]:
+                    r["removed"] = r["removed"] or r["usual"] is not None
+    if params.get("hours") == "1":  # the Opening hours card that went
+        params = {**params, "times": params.get("times") or "hours"}
     found = season_with(site.store, monday)
     weeks = found[1] if found else season(settings)
     dates = [monday + timedelta(days=d) for d in range(7)]
@@ -231,11 +238,8 @@ def render_week(
                 *window_changes(settings, monday, edits, schedule),
                 *hours_form.change_rows(usual, edits, schedule),
             ],
-            # Opening hours for this week (docs/design/screens/week-hours.html): the form (?hours=1), whether the
-            # week's ⋯ offers it, what each changed day says, and the rows under Other activities this week.
-            "hours": hours_form.hours_form(usual, edits, monday, first_open)
-            if params.get("hours") == "1" and planned and not is_past(week, site.today())
-            else None,
+            # Opening hours for this week (docs/design/screens/week-hours.html): whether the week's ⋯ offers them
+            # (in Edit times), what each changed day says, and the rows under Other activities this week.
             "can_hours": planned and not is_past(week, site.today()) and bool(hours_form.places(usual)),
             "hours_tags": hours_form.day_tags(usual, edits),
             "hours_rows": hours_form.other_rows(usual, edits),

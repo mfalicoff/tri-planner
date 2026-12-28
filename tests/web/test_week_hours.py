@@ -1,5 +1,5 @@
-"""Opening hours for one week, from the Week page: the form, a save that re-plans, what the week says afterwards,
-Undo, and the weeks around it untouched (synthetic data only)."""
+"""Opening hours for one week, from the Week page: set in Edit times, a save that re-plans, what the week says
+afterwards, Undo, and the weeks around it untouched (synthetic data only)."""
 
 import re
 from datetime import date, timedelta
@@ -8,11 +8,13 @@ import pytest
 from fastapi.testclient import TestClient
 from rules import assert_hard_rules
 from signin import sign_in
+from week_times import hours, save
 
 from tri_planner.core.settings import Facility, parse_ranges
 from tri_planner.planning.plan import week_for
 from tri_planner.planning.sessions import Sport
 from tri_planner.replanning import draft as drafts
+from tri_planner.web import hours_form
 from tri_planner.web.app import create_app
 
 MONDAY = "2027-01-11"
@@ -37,6 +39,20 @@ def a_swim_ahead(client):
     return next(p for d, p in sorted(swim_days(client.app.state.store).items()) if d >= 2)
 
 
+def set_hours(client, text: dict[str, str], monday: str = MONDAY):
+    """Save a place's hours on single days in Edit times, each given as the text Settings reads
+    (``{"h_pool_3": "Closed", "h_gym_5": "9:00–12:00"}``); an empty one is the day's usual hours."""
+    settings = client.app.state.store.settings()
+    forms = []
+    for name, value in text.items():
+        _, place, day = name.split("_")
+        ranges = hours_form._read(place, value)
+        if ranges is None:
+            ranges = hours_form.usual_hours(settings, place, int(day))
+        forms.append(hours(place, int(day), *[(r.start, r.end) for r in ranges]))
+    return save(client, monday, *forms)
+
+
 def field(page: str, name: str) -> str:
     """The value the form shows in a field."""
     tag = re.search(rf'<input[^>]*\bname="{name}"[^>]*>', page)
@@ -44,20 +60,23 @@ def field(page: str, name: str) -> str:
     return re.search(r'\bvalue="([^"]*)"', tag.group(0)).group(1)
 
 
-def test_the_weeks_menu_opens_the_form_with_the_hours_in_force(client):
+def test_the_weeks_menu_opens_edit_times_with_the_hours_in_force(client):
     page = client.get(f"/week/{MONDAY}").text
     assert f'href="/week/{MONDAY}?times=hours#times-form"' in page and "Opening hours this week…" in page
-    assert 'id="hours-form"' not in page
-    page = client.get(f"/week/{MONDAY}?hours=1").text
-    assert f'<form id="hours-form" method="post" action="/week/{MONDAY}/hours">' in page
-    # Every place the athlete uses, each day with the hours in force, in the text Settings reads.
-    assert field(page, "h_pool_3") == "6:00–8:30, 11:30–13:30" and field(page, "h_pool_5") == "7:00–10:00"
-    assert field(page, "h_gym_3") == "5:30–22:00" and field(page, "h_track_6") == "11:00–14:00"
-    assert field(page, "h_home_2") == "Any time" and "Home trainer" in page
-    assert 'aria-label="Pool, Thursday"' in page
-    # Monday is over: its hours are shown, and can't change.
-    assert 'name="h_pool_0"' not in page and 'id="h_pool_0">6:00–8:30, 11:30–13:30</span>' in page
-    assert "Back to the usual hours" not in page
+    assert 'id="times-form"' not in page
+    page = client.get(f"/week/{MONDAY}?times=hours&day=3").text
+    assert f'action="/week/{MONDAY}/times"' in page and "Thursday&#39;s pool hours" in page
+    # Every place the athlete uses, each day still to come with the hours in force.
+    assert (field(page, "h3_pool_0_start"), field(page, "h3_pool_0_end")) == ("6:00", "8:30")
+    assert (field(page, "h3_pool_1_start"), field(page, "h3_pool_1_end")) == ("11:30", "13:30")
+    assert (field(page, "h5_pool_0_start"), field(page, "h5_pool_0_end")) == ("7:00", "10:00")
+    assert (field(page, "h3_gym_0_start"), field(page, "h3_gym_0_end")) == ("5:30", "22:00")
+    assert (field(page, "h6_track_0_start"), field(page, "h6_track_0_end")) == ("11:00", "14:00")
+    assert 'name="h2_home_rows"' in page and "Home trainer" in page
+    # Monday is over: its hours can't change.
+    assert 'name="h0_pool_rows"' not in page
+    # The address of the card that went leads here too.
+    assert 'id="times-form"' in client.get(f"/week/{MONDAY}?hours=1").text
 
 
 def test_only_the_places_the_athlete_uses_are_listed(client):
@@ -70,9 +89,9 @@ def test_only_the_places_the_athlete_uses_are_listed(client):
         ),
     }
     store.save_settings(settings.model_copy(update={"facilities": facilities, "home_trainer": False}))
-    page = client.get(f"/week/{MONDAY}?hours=1").text
-    assert 'name="h_pool_3"' in page and 'name="h_gym_3"' in page
-    assert 'name="h_track_3"' not in page and 'name="h_home_3"' not in page
+    page = client.get(f"/week/{MONDAY}?times=hours").text
+    assert 'name="h3_pool_rows"' in page and 'name="h3_gym_rows"' in page
+    assert 'name="h3_track_rows"' not in page and 'name="h3_home_rows"' not in page
 
 
 def test_a_closed_day_is_saved_for_that_date_only_and_the_week_is_planned_again(client):
@@ -82,7 +101,7 @@ def test_a_closed_day_is_saved_for_that_date_only_and_the_week_is_planned_again(
     client.get(f"/week/{following.isoformat()}")
     next_before = store.schedule(following)
     usual = store.settings().model_dump_json()
-    r = client.post(f"/week/{MONDAY}/hours", data={f"h_pool_{was.day}": "Closed"})
+    r = set_hours(client, {f"h_pool_{was.day}": "Closed"})
     assert r.status_code == 200 and "Not saved" not in r.text
     edits = store.edits(WEEK)
     assert edits.hours == {"pool": {was.day: []}}
@@ -108,17 +127,16 @@ def test_a_closed_day_is_saved_for_that_date_only_and_the_week_is_planned_again(
     assert f'action="/week/{MONDAY}/hours/pool/undo"' in page
     change = f'href="/week/{MONDAY}?times=hours&amp;place=pool#times-form" aria-label="Change pool hours this week"'
     assert "Pool hours" in page and change in page
-    # The form now shows the day's own hours, what they usually are, and the way back.
-    page = client.get(f"/week/{MONDAY}?hours=1").text
-    assert field(page, f"h_pool_{was.day}") == "Closed"
-    assert "Usually 6:00–8:30, 11:30–13:30" in page and "Back to the usual hours" in page
+    # Edit times now shows the day closed, and the way back.
+    page = client.get(f"/week/{MONDAY}?times=hours&day={was.day}").text
+    assert "data-closed" in page and "Back to the usual hours" in page
 
 
 def test_several_days_and_places_take_one_save(client):
     store = client.app.state.store
     client.get(f"/week/{MONDAY}")
     form = {"h_pool_2": "closed", "h_pool_3": "12:00 to 13:00", "h_gym_4": "6-9, 17:00–20:00", "h_home_5": "Off"}
-    r = client.post(f"/week/{MONDAY}/hours", data=form)
+    r = set_hours(client, form)
     assert r.status_code == 200 and "Not saved" not in r.text
     edits = store.edits(WEEK)
     assert edits.hours == {
@@ -141,39 +159,40 @@ def test_a_field_emptied_or_holding_the_usual_hours_changes_nothing(client):
     client.get(f"/week/{MONDAY}")
     before = [(p.session.id, p.day, p.start) for p in store.schedule(WEEK).placements]
     form = {"h_pool_3": "", "h_pool_4": "6:00–8:30, 11:30–13:30", "h_home_4": "any time", "h_track_5": "11-14"}
-    assert client.post(f"/week/{MONDAY}/hours", data=form).status_code == 200
+    assert set_hours(client, form).status_code == 200
     assert store.edits(WEEK).hours == {}
     assert [(p.session.id, p.day, p.start) for p in store.schedule(WEEK).placements] == before
     # And an emptied field takes a day's own hours off again.
-    client.post(f"/week/{MONDAY}/hours", data={"h_pool_3": "Closed", "h_gym_3": "Closed"})
-    client.post(f"/week/{MONDAY}/hours", data={"h_pool_3": "", "h_gym_3": "Closed"})
+    set_hours(client, {"h_pool_3": "Closed", "h_gym_3": "Closed"})
+    set_hours(client, {"h_pool_3": "", "h_gym_3": "Closed"})
     assert store.edits(WEEK).hours == {"gym": {3: []}}
 
 
 def test_days_that_are_over_cant_change(client):
     store = client.app.state.store
     client.get(f"/week/{MONDAY}")
-    client.post(f"/week/{MONDAY}/hours", data={"h_pool_0": "Closed", "h_gym_0": "Closed"})
+    set_hours(client, {"h_pool_0": "Closed", "h_gym_0": "Closed"})
     assert store.edits(WEEK).hours == {}
 
 
 def test_hours_that_cant_be_read_save_nothing_and_say_so_at_their_field(client):
     store = client.app.state.store
     client.get(f"/week/{MONDAY}")
-    r = client.post(f"/week/{MONDAY}/hours", data={"h_pool_3": "Closed", "h_gym_4": "until noon"})
+    r = save(client, MONDAY, hours("pool", 3), hours("gym", 4, ("6:00", "noon")))
     assert r.status_code == 400
     assert store.edits(WEEK).hours == {}
-    assert "Gym on Friday: Write opening hours like 6:00–8:30, not until noon." in r.text
+    assert "Gym on Friday: noon is not a time of day" in r.text
     # What was typed is still in the form, the field in error marked.
-    assert field(r.text, "h_pool_3") == "Closed" and field(r.text, "h_gym_4") == "until noon"
-    assert re.search(r'<input[^>]*name="h_gym_4"[^>]*aria-invalid="true"', r.text)
+    assert 'name="h3_pool_rows"' in r.text and 'name="h3_pool_0_start"' not in r.text
+    assert field(r.text, "h4_gym_0_end") == "noon"
+    assert re.search(r'<input[^>]*name="h4_gym_0_end"[^>]*aria-invalid="true"', r.text)
 
 
 def test_undo_puts_the_usual_hours_and_the_week_back(client):
     store = client.app.state.store
     was = a_swim_ahead(client)
     before = [(p.session.id, p.day, p.start) for p in store.schedule(WEEK).placements]
-    client.post(f"/week/{MONDAY}/hours", data={f"h_pool_{was.day}": "Closed", "h_gym_5": "Closed"})
+    set_hours(client, {f"h_pool_{was.day}": "Closed", "h_gym_5": "Closed"})
     assert [(p.session.id, p.day, p.start) for p in store.schedule(WEEK).placements] != before
     # The gym's Undo leaves the pool's change; the pool's, the last one, puts every session back where it was.
     client.post(f"/week/{MONDAY}/hours/gym/undo")
@@ -193,15 +212,16 @@ def test_undo_puts_the_usual_hours_and_the_week_back(client):
 def test_back_to_the_usual_hours_takes_every_change_off(client):
     store = client.app.state.store
     client.get(f"/week/{MONDAY}")
-    client.post(f"/week/{MONDAY}/hours", data={"h_pool_3": "Closed", "h_gym_5": "9:00–12:00"})
-    r = client.post(f"/week/{MONDAY}/hours", data={"h_pool_3": "Closed", "h_gym_5": "9:00–12:00", "usual": "1"})
+    set_hours(client, {"h_pool_3": "Closed", "h_gym_5": "9:00–12:00"})
+    # Back to the usual hours fills a day's fields with them; saved, the day has none of its own any more.
+    r = set_hours(client, {"h_pool_3": "", "h_gym_5": ""})
     assert r.status_code == 200 and store.edits(WEEK).hours == {}
 
 
 def test_reset_this_week_says_it_takes_the_hours_off(client):
     store = client.app.state.store
     client.get(f"/week/{MONDAY}")
-    client.post(f"/week/{MONDAY}/hours", data={"h_pool_3": "Closed", "h_gym_5": "9:00–12:00"})
+    set_hours(client, {"h_pool_3": "Closed", "h_gym_5": "9:00–12:00"})
     assert "Changed opening hours: Thursday, Saturday" in client.get(f"/week/{MONDAY}?confirm=reset").text
     assert client.post(f"/week/{MONDAY}/reset").status_code == 200
     assert store.edits(WEEK).hours == {}
@@ -216,7 +236,7 @@ def test_moving_a_session_is_checked_against_the_days_own_hours(client):
     assert could, "the swim can go to another day while the pool keeps its usual hours"
     # The pool closed on one of those days, this week only: Move… and dragging refuse it, saying why.
     shut = min(could)
-    client.post(f"/week/{MONDAY}/hours", data={f"h_pool_{shut}": "Closed"})
+    set_hours(client, {f"h_pool_{shut}": "Closed"})
     _, targets = drafts.target_list(store, week, TODAY, f"s:{swim.session.id}")
     there = [t for t in targets if t.day == shut]
     assert there and not any(t.ok for t in there)
@@ -238,7 +258,7 @@ def test_a_session_the_athlete_placed_stays_when_the_new_hours_allow_it(client):
     assert client.post(f"/week/{MONDAY}/draft/apply").status_code == 200
     kept = next(p for p in store.schedule(WEEK).placements if p.session.id == other.session.id)
     assert kept.day == target.day
-    client.post(f"/week/{MONDAY}/hours", data={f"h_pool_{was.day}": "Closed"})
+    set_hours(client, {f"h_pool_{was.day}": "Closed"})
     after = next(p for p in store.schedule(WEEK).placements if p.session.id == other.session.id)
     assert (after.day, after.start) == (kept.day, kept.start)
 
@@ -250,7 +270,7 @@ def test_a_finished_week_has_no_form_and_takes_no_change(tmp_path):
         sign_in(c)
         c.get(f"/week/{MONDAY}")
         clock["today"] = TODAY + timedelta(days=14)
-        page = c.get(f"/week/{MONDAY}?hours=1").text
-        assert 'id="hours-form"' not in page and "Opening hours this week…" not in page
-        c.post(f"/week/{MONDAY}/hours", data={"h_pool_3": "Closed"})
+        page = c.get(f"/week/{MONDAY}?times=hours").text
+        assert 'id="times-form"' not in page and "Opening hours this week…" not in page
+        set_hours(c, {"h_pool_3": "Closed"})
         assert app.state.store.edits(WEEK).hours == {}

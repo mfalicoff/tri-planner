@@ -272,7 +272,7 @@ def _apart(g: Group, spans: list[tuple[int, int, Row]], where: str, what: str) -
 
 
 def _save_windows(settings: Settings, edits: WeekEdits, g: Group, also: list[int]) -> None:
-    """A day's windows, through the day editor's own reading (`set_day_windows`), its refusals at this form's
+    """A day's windows, through `windows_form.set_day_windows`, its refusals at this form's
     fields."""
     where = DAY_FULL[g.day]
     sub: dict[str, str] = {}
@@ -614,7 +614,8 @@ def context(
                 "short": DAY_NAMES[d],
                 "full": DAY_FULL[d],
                 "off": "over" if d < first_open else "away" if d in away else "",
-                "picked": form is not None and f"same_{d}" in form,
+                # As posted, or the days that got this day's windows with it the last time (one change, `window_group`).
+                "picked": f"same_{d}" in form if form is not None else d != day and d in edits.window_group(day),
             }
             for d in range(7)
         ],
