@@ -8,11 +8,13 @@ from conftest import MONDAY
 
 WEEK = date.fromisoformat(MONDAY)
 
-# A point in a free stretch of a day ahead that the grid shows: the column, and where in it.
-FREE_POINT = """() => {
+# The points in the free stretches of the days ahead that the grid shows: the column's day, the quarter hour, and
+# where it is on the page.
+FREE_POINTS = """() => {
+  const out = [];
   for (const col of document.querySelectorAll(".hg .col[data-free]")) {
     const box = col.getBoundingClientRect();
-    if (!box.width || !box.height) continue;
+    if (!box.width || !box.height || box.left < 0 || box.right > innerWidth + 1) continue;
     const band = col.closest(".band"), from = +band.dataset.from, to = +band.dataset.to;
     for (const span of col.dataset.free.split(" ")) {
       const [a, b] = span.split("-").map(Number);
@@ -21,20 +23,30 @@ FREE_POINT = """() => {
       const at = b - first >= 120 ? first + 30 : first;
       if (b - at < 45 || at < from || at + 45 > to) continue;
       const y = box.top + ((at + 7 - from) / (to - from)) * box.height + scrollY;
-      return { day: +col.dataset.day, at, x: box.left + box.width / 2, y };
+      out.push({ day: +col.dataset.day, at, x: box.left + box.width / 2, y });
     }
   }
-  return null;
+  return out;
+}"""
+
+# Whether a point of the screen is the free time of a day's column itself: nothing of the page is over it.
+IS_FREE = """([x, y]) => {
+  const el = document.elementFromPoint(x, y);
+  return !!el && !!el.closest(".hg .col[data-free]") && !el.closest(".ev, .busy, a, button, summary");
 }"""
 
 
 def open_on_free_time(page, base: str, phone: bool) -> dict:
     """The dialog, opened by a click (a tap) on free time; the day and minute it was opened at."""
     page.goto(f"{base}/week/{MONDAY}?view=calendar" + ("&on=4" if phone else ""))
-    point = page.evaluate(FREE_POINT)
-    assert point, "the seeded week has free time ahead"
-    page.evaluate("y => scrollTo(0, y - innerHeight / 2)", point["y"])
-    y = point["y"] - page.evaluate("scrollY")
+    page.wait_for_load_state("networkidle")
+    for point in page.evaluate(FREE_POINTS):
+        page.evaluate("y => scrollTo(0, y - innerHeight / 2)", point["y"])
+        y = point["y"] - page.evaluate("scrollY")
+        if page.evaluate(IS_FREE, [point["x"], y]):
+            break
+    else:
+        raise AssertionError("the seeded week has free time ahead that the screen shows")
     if phone:
         page.touchscreen.tap(point["x"], y)
     else:
