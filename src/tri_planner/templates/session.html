@@ -15,6 +15,10 @@
   <div class="card-head"><h3 id="workout-h">Workout</h3>{% if c.workout.basis %}<span class="muted small num">{{ c.workout.basis }}</span>{% endif %}</div>
   {% if not c.result.status and not over %}{{ parts.profile(c.workout, c.sport) }}{% endif %}
   {{ parts.steps(c.workout, not c.result.status, marks, commute.leg_steps if commute else ()) }}
+  {% if added %}
+  <div class="cluster added-row"><span class="muted small"><i class="i i-plus" aria-hidden="true"></i> You added it on top of the plan: the plan doesn't count it.</span>
+    {% if can_remove %}<form method="post" action="/week/{{ week.start.isoformat() }}/added/{{ added }}/remove"><button class="btn btn-sm btn-quiet"><i class="i i-trash" aria-hidden="true"></i>Remove it</button></form>{% endif %}</div>
+  {% endif %}
   {% if versions %}
   <form class="cluster version-row" method="post" action="/session/{{ week.start.isoformat() }}/{{ c.placement.session.id }}/version{% if back == 'today' %}?from=today{% endif %}">
     <button class="btn btn-sm btn-quiet"><i class="i i-refresh" aria-hidden="true"></i>Try another version</button>

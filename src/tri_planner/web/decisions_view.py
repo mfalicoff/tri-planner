@@ -70,6 +70,8 @@ def reset_lines(edits: WeekEdits, after: WeekEdits, moves: int) -> list[str]:
         lines.append(f"{count(n, 'session', 'sessions')} you moved or kept in place")
     if skipped := [c.name or c.session for c in edits.choices if c.action == "skip"]:
         lines.append(f"Skipped, so back in the week: {', '.join(skipped)}")
+    if n := len(edits.added) - len(after.added):
+        lines.append(f"{count(n, 'session', 'sessions')} you added on top of the plan")
     if edits.activities != after.activities:
         lines.append("Changes to this week's other activities")
     if edits.blocked != after.blocked and len(edits.blocked) > len(after.blocked):

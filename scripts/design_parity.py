@@ -220,6 +220,43 @@ def _dragging(key: str, day: int, minute: int) -> Callable:
     return action
 
 
+def _pointing(day: int, minute: int) -> Callable:
+    """The desktop grid with the pointer over a minute of a day's free time (Add a session, free)."""
+
+    def action(page) -> None:
+        _undrawn(page)
+        _fit_viewport_to_page(page, page.viewport_size)
+        x, y = page.evaluate(
+            """([day, minute]) => {
+              for (const col of document.querySelectorAll(`.tg .col[data-day="${day}"]`)) {
+                const band = col.closest(".band"), from = +band.dataset.from, to = +band.dataset.to;
+                if (minute < from || minute >= to) continue;
+                const box = col.getBoundingClientRect();
+                return [box.left + box.width / 2, box.top + ((minute - from) / (to - from)) * box.height];
+              }
+            }""",
+            [day, minute],
+        )
+        page.mouse.move(x, y)
+        page.wait_for_selector(".hg .slot")
+
+    return action
+
+
+def _screen(page) -> None:
+    """A phone's sheet over the week, drawn as the screen: 844 px tall, the week under it cut there (the body
+    positioned, so what is placed out of the flow is cut too)."""
+    _undrawn(page)
+    page.add_style_tag(
+        content="html, body { height: 844px !important; overflow: hidden !important; } body { position: relative; }"
+    )
+    page.evaluate("scrollTo(0, 0)")
+
+
+def _no_hint(page) -> None:
+    _undrawn(page, ".hold-hint")
+
+
 def _held(day: int, minute: int) -> Callable:
     """Wednesday's swim held on a phone's Calendar, drawn as the screen a finger holds: the day's head and the hours
     from the top, 844 px tall, with a circle (design only) where the finger is."""
@@ -461,6 +498,14 @@ STATES = [
     State("week-time-grid", "not-kept", "example-not-kept", W13, _undrawn),
     State("week-time-grid", "commute", "example-commute", W13, _undrawn),
     State("week-time-grid", "away", "example-away-week", W13, _undrawn),
+    State("week-add-session", "free", "example", W13, _pointing(5, 970)),
+    State("week-add-session", "add", "example", f"{W13}?add=5@16:00", _undrawn),
+    State("week-add-session", "add-hard", "example", f"{W13}?add=5@16:00&workout=Threshold+intervals", _undrawn),
+    State("week-add-session", "build", "example", f"{W13}?add=5@16:00&go=build", _undrawn),
+    State("week-add-session", "added", "example-added", W13, _undrawn),
+    State("week-add-session", "phone-add", "example", f"{W13}?view=calendar&on=5&add=5@16:00", _screen),
+    State("week-add-session", "phone-build", "example", f"{W13}?view=calendar&on=5&add=5@16:00&go=build", _screen),
+    State("week-add-session", "phone-added", "example-added", f"{W13}?view=calendar&on=5", _no_hint),
     State("week-phone-time-grid", "day", "example", f"{W13}?view=calendar&on=1", _undrawn),
     State("week-phone-time-grid", "lift", "example", f"{W13}?view=calendar&on=2", _held(2, 360)),
     State("week-phone-time-grid", "drag-day", "example", f"{W13}?view=calendar&on=2", _held(3, 375)),

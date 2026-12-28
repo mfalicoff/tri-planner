@@ -39,6 +39,8 @@ def _items(schedule: Schedule, day: int) -> list[Placement | FixedEvent]:
 def _sport(item: Placement | FixedEvent) -> str:
     if isinstance(item, Placement):
         return item.session.sport.value
+    if item.added:  # a session the athlete added: its own sport's colour
+        return item.added_sport
     return "race" if item.kind is FixedKind.RACE or item.race else "other"
 
 

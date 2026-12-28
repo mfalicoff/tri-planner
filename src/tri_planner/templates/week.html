@@ -17,7 +17,9 @@
     <p class="muted wk-sub">{% if short %}<span class="desktop-only">{{ week_dates }}</span><span class="phone-only">{{ week_dates_short }}</span>{% else %}{{ week_dates }}{% endif %}
       {%- if unplanned %} · past, not planned
       {%- else %}<span class="desktop-only"> · {{ "%.1f"|format(schedule.planned_minutes / 60) }} h planned{% if target_hours is not none %} of {{ "%g"|format(target_hours) }} h{% endif %}</span>
-      {%- if draft %}<span class="phone-only"> · <span class="badge badge-outline">Draft</span></span>{% elif short %}<span class="phone-only"> · {{ "%.1f"|format(actuals.done_minutes / 60) }} of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done</span>{% elif week.start == this_week %}<span class="phone-only"> · this week</span>{% endif %}{% endif %}
+      {%- set added_words = (" · " ~ hm(schedule.added_minutes) ~ " added") if schedule.added_minutes else "" %}
+      {%- if added_words %}<span class="desktop-only">{{ added_words }}</span>{% endif %}
+      {%- if draft %}<span class="phone-only"> · <span class="badge badge-outline">Draft</span></span>{% elif short %}<span class="phone-only"> · {{ "%.1f"|format(actuals.done_minutes / 60) }} of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done{{ added_words }}</span>{% elif week.start == this_week %}<span class="phone-only"> · this week</span>{% endif %}{% endif %}
       {%- if trip_clocks %} · {{ trip_clocks }}{% endif %}</p>
   </div>
   <div class="pager">
@@ -71,6 +73,7 @@
 <div class="card done-summary desktop-only">
   <span><span class="hours num">{{ "%.1f"|format(actuals.done_minutes / 60) }}</span> <span class="muted">of {{ "%.1f"|format(schedule.planned_minutes / 60) }} h done</span></span>
   {% if sport_minutes %}<span class="muted">Planned</span>{% endif %}{% for sport, label, minutes in sport_minutes %}<span class="sport s-{{ sport }}"><span class="sport-dot"></span>{{ label }} {{ hm(minutes) }}{% if sport == "strength" %}, not counted{% endif %}</span>{% endfor %}
+  {% if added_sports %}<span class="extra"><span class="muted">Added by you</span>{% for sport, label, minutes in added_sports %}<span class="sport s-{{ sport }}"><span class="sport-dot"></span>{{ label }} {{ hm(minutes) }}</span>{% endfor %}</span>{% endif %}
 </div>
 {% endif %}
 {% if overfull and not draft %}
@@ -135,6 +138,7 @@
   <span><i class="i i-hard"></i>hard</span><span class="k"><i class="i i-key"></i>key, matters most</span>{% if decisions %}<span class="a"><i class="i i-ask"></i>your call</span>{% endif %}<span class="k"><i class="i i-watch"></i>on the watch</span>
   <span><i class="i i-pool"></i>pool</span><span><i class="i i-indoor"></i>indoors</span><span><i class="i i-outdoor"></i>outdoors</span>
   {% if tracked %}<span class="status status-done"><i class="i i-check"></i>done</span><span class="status status-partial"><i class="i i-partial"></i>partly done</span><span class="status status-missed"><i class="i i-x"></i>missed</span>{% endif %}
+  {% if schedule.added_minutes %}<span><span class="swatch added"></span>added by you</span>{% endif %}
   <span><span class="swatch window"></span>your training windows</span>{% if hours_grid.sun %}<span><i class="i i-sun"></i>sunrise and sunset</span>{% endif %}
   {% if commute %}<span><i class="i i-commute"></i>to work</span><span><i class="i i-home"></i>home</span><span><b>1/2</b>part of one session</span>{% endif %}
 </div>{% endif %}
@@ -169,5 +173,7 @@
 {% if moving %}{% include "_sheet_move.html" %}{% endif %}
 {% if reviewing and draft %}{% include "_sheet_review.html" %}{% endif %}
 {% if deciding and not draft %}{% include "_sheet_decide.html" %}{% endif %}
+{% if adding and not draft %}{% include "_sheet_add.html" %}{% endif %}
 <script src="/static/week-phone.js" defer></script>
+<script src="/static/week-add.js" defer></script>
 {% endblock %}
