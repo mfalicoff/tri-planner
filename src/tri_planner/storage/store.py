@@ -854,6 +854,19 @@ class Store:
         row = self.db.execute("select json from schedules where week_start = ?", (week_start.isoformat(),)).fetchone()
         return _schedule_from_json(row[0]) if row else None
 
+    def save_fixed(self, week_start: date, fixed: list[FixedEvent]) -> None:
+        """A stored week with what is already in its days changed and nothing else: a session the athlete added on
+        top of the plan, or took off again (`service.add_session`). Not a solve: when the week was solved, and the
+        planner details that explain it, stay."""
+        schedule = self.schedule(week_start)
+        if schedule is None:
+            return
+        with self.db:
+            self.db.execute(
+                "update schedules set json = ? where week_start = ?",
+                (_schedule_to_json(replace(schedule, fixed=fixed)), week_start.isoformat()),
+            )
+
     def save_schedule(self, schedule: Schedule) -> None:
         """Save a solved week, with its planner details when the solve made them; a solve without them (the switch
         off) removes the week's older ones, which no longer explain it."""

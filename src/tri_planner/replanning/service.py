@@ -17,6 +17,8 @@ start or race date moved, are left alone and ignored.
 - **Reset this week** (`reset_week`, over `WeekEdits.reset`): everything the athlete changed that is still ahead comes
   off and the week is planned `afresh`, with Undo.
 - **An import that changes the leg sets done** re-plans the weeks it matters to (`replan_leg_sets`).
+- **A session the athlete adds on top of the plan** (`add_session`, `remove_added`; `planning/added.py`) re-plans
+  nothing: it goes into the stored week as something already in the day.
 - **Every active plan** (`planning/plans.py`): a week is solved once over the plans that have a week then
   (`week_plans`, `plan`), with the load of the days before it for their shared budget (`load.recent_load`); the weeks
   to keep solved are every active plan's (`all_weeks`, `week_at`). A week no plan trains in is not solved, whatever
@@ -48,6 +50,9 @@ from ..core.settings import ActivityIntensity, BreakKind, PostRace, Settings, St
 from ..core.wording import format_clock
 from ..planning import plans, running
 from ..planning.activity import Activity, counts_as_training, is_multisport, local_day, log_activity, log_day
+from ..planning.added import Added
+from ..planning.added import event as added_event
+from ..planning.added import placements as added_placements
 from ..planning.catalogue import OPEN_WEEKS
 from ..planning.conditions import describe_move, hour_weather, penalties, reasons, span_weather
 from ..planning.decisions import Decision, from_dict, open_decisions
@@ -66,6 +71,8 @@ from ..planning.planner import (
     opens_at,
     water_move,
     week_sessions,
+    week_settings,
+    week_windows,
     zone_now,
 )
 from ..planning.races import has_race, race_type
@@ -1834,3 +1841,44 @@ def undo_choice(store: Store, week: Week, index: int, today: date, now: datetime
         _unskip_activity(edits, store.settings(), c)
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today, now)
+
+
+# Sessions the athlete adds on top of the plan (`planning/added.py`)
+
+
+def added_sessions(store: Store, monday: date, settings: Settings | None = None) -> list[Placement]:
+    """A week's sessions the athlete added, as placements with their workouts (`added.placements`): what their page,
+    Today and the watch read. ``settings``: the week's, when the caller has them."""
+    edits = store.edits(monday)
+    if not edits.added:
+        return []
+    settings = settings or week_settings(store.settings(), edits)
+    return added_placements(edits.added, week_windows(settings, edits), settings.swim_css_s_per_100m, settings.pool)
+
+
+def add_session(store: Store, week: Week, added: Added) -> None:
+    """Put a session of the athlete's own on the week, at the day and time they chose. Nothing is re-planned: it
+    goes into the week's edits and, as something already in the day, into the stored week as it stands. The next
+    re-plan, whatever asks for it, goes around it (`planner.fixed_events`)."""
+    edits = store.edits(week.start)
+    edits.added.append(added)
+    store.save_edits(week.start, edits)
+    schedule = store.schedule(week.start)
+    if schedule is not None:
+        fixed = sorted([*schedule.fixed, added_event(added)], key=lambda e: (e.day, e.start))
+        store.save_fixed(week.start, fixed)
+
+
+def remove_added(store: Store, week: Week, added_id: str) -> Added | None:
+    """Take a session the athlete added off the week again: the one removed, or None when the week has none by that
+    id. Nothing is re-planned."""
+    edits = store.edits(week.start)
+    found = next((a for a in edits.added if a.id == added_id), None)
+    if found is None:
+        return None
+    edits.added = [a for a in edits.added if a.id != added_id]
+    store.save_edits(week.start, edits)
+    schedule = store.schedule(week.start)
+    if schedule is not None:
+        store.save_fixed(week.start, [f for f in schedule.fixed if f.added != added_id])
+    return found

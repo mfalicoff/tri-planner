@@ -1436,7 +1436,10 @@ def purpose(name: str, sport: Sport, intensity: Intensity) -> str:
 def for_session(
     session: Session, minutes: int | None = None, css: int | None = None, pool: Pool = DEFAULT_POOL
 ) -> Workout:
-    """The structure of a planned session, at its placed length (a shortened session is scaled down)."""
+    """The structure of a planned session, at its placed length (a shortened session is scaled down). A session the
+    athlete built from steps is as they built it (`Session.built`)."""
+    if session.built is not None:
+        return session.built
     return workout(
         session.name,
         session.sport,

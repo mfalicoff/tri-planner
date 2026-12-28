@@ -9,7 +9,7 @@ from datetime import time
 from enum import StrEnum
 
 from .activity import Activity, SessionLog, _minutes
-from .week_types import FixedEvent, Placement
+from .week_types import ADDED_SESSION, FixedEvent, Placement
 
 
 class Status(StrEnum):
@@ -58,6 +58,8 @@ class WeekActuals:
         return self.sessions.get(placement.session.id, Result(None))
 
     def event(self, event: FixedEvent) -> Result:
+        if event.added:  # a session the athlete added is matched and logged as a session (`Schedule.added`)
+            return self.sessions.get(f"{ADDED_SESSION}{event.added}", Result(None))
         return self.fixed.get(_key(event), Result(None))
 
 

@@ -19,6 +19,7 @@ from ..core.settings import DAY_NAMES, STRENGTH_MINUTES, Direction, Facility, Se
 from ..core.wording import duration, format_clock
 from ..core.zones import format_pace, run_pace_shown, run_pace_unit
 from ..planning import (
+    added,
     commute_view,
     conditions,
     open_water,
@@ -49,7 +50,7 @@ from ..planning.workouts import (
     variant_count,
 )
 from ..replanning import forecast_replan, step_up_answers
-from ..replanning.service import athlete_zone, season_with, week_schedule
+from ..replanning.service import added_sessions, athlete_zone, season_with, week_schedule
 from ..sending import send_workouts
 from ..sources import (
     garmin,
@@ -567,7 +568,9 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
     slots = []
     # A session wholly on the commute has no part in a window: its legs are slots of their own.
     items: list = [p for p in schedule.placements if p.day == weekday and p.minutes]
-    items += [f for f in schedule.fixed if f.day == weekday and f.kind is not FixedKind.BLOCKED]
+    # A session the athlete added on top of the plan is a session here too, with its workout (`added.py`).
+    items += [p for p in added_sessions(store, week.start, settings) if p.day == weekday]
+    items += [f for f in schedule.fixed if f.day == weekday and f.kind is not FixedKind.BLOCKED and not f.added]
     for window, inside in by_window(day_windows(store, settings, week.start, weekday), items):
         cards = [
             card(
@@ -1415,6 +1418,9 @@ def session_view(
     settings = week_settings(settings, store.edits(monday))
     schedule = week_schedule(store, week, today, now)
     p = next((p for p in schedule.placements if p.session.id == session_id), None)
+    mine = p is None  # a session the athlete added on top of the plan (`added.py`)
+    if p is None:
+        p = next((p for p in added_sessions(store, monday, settings) if p.session.id == session_id), None)
     if p is None:
         return None
     # The session's own plan's goal: its race pace, its targets and its planned load (`plans.SessionSettings`).
@@ -1492,7 +1498,11 @@ def session_view(
         "usual": usual.name if usual else None,
     }
     varies = count > 1 and not fixed_week(week) and not c.result.status and c.day >= today and not loggable
+    varies, can_change = varies and not mine, can_change and not mine
     return {
+        # A session the athlete added on top of the plan: theirs to remove, while it is still ahead.
+        "added": added.added_id(session_id) if mine else None,
+        "can_remove": mine and not c.result.status and not is_past(week, today),
         "versions": (p.session.variant % count + 1, count) if varies else None,
         "change_form": change_form if can_change else None,
         "week": week,
@@ -1501,7 +1511,9 @@ def session_view(
         "marks": _step_marks(store, settings, c),
         "day": day_label(c.day),
         "starts": f"{format_clock(p.start)}, ends {format_clock(p.end)}",
-        "window_line": _window_line(settings, day_windows(store, settings, monday, p.day), schedule, p),
+        "window_line": "You added it on top of the plan."
+        if mine
+        else _window_line(settings, day_windows(store, settings, monday, p.day), schedule, p),
         "where": _where(settings, c),
         "indoors": _indoors(settings, p),
         "weather_promise": _weather_promise(store, settings, monday, p),

@@ -11,6 +11,7 @@ from signin import sign_in
 from week_times import block
 
 from tri_planner.core.settings import Settings, Window
+from tri_planner.planning.added import Added
 from tri_planner.planning.planner import (
     Away,
     BlockedTime,
@@ -24,6 +25,7 @@ from tri_planner.planning.planner import (
     WeekEdits,
     usual_occurrences,
 )
+from tri_planner.planning.sessions import Sport
 from tri_planner.replanning import draft as drafts
 from tri_planner.replanning import service
 from tri_planner.web.app import create_app
@@ -168,9 +170,14 @@ def test_every_kind_of_edit_ahead_comes_off_and_what_is_over_stays():
     usual = usual_occurrences(settings)
     extra = [Occurrence(activity=usual[0].activity, weekday=d, start=time(9)) for d in (1, 3, 5)]
     busy = [BlockedTime(weekday=d, start=time(18), end=time(19)) for d in (1, 5)]
+    mine = [
+        Added(id="1", weekday=1, start=time(18), minutes=30, sport=Sport.RUN, name="Easy run"),
+        Added(id="2", weekday=4, start=time(18), minutes=30, sport=Sport.RUN, name="Easy run"),
+    ]
     edits = WeekEdits(
         activities=extra,
         blocked=busy,
+        added=mine,
         windows={1: window, 5: window},
         replaced_blocked={5: busy},
         window_groups=[[1, 5]],
@@ -203,6 +210,8 @@ def test_every_kind_of_edit_ahead_comes_off_and_what_is_over_stays():
     assert [(o.weekday, o.start) for o in after.activities[:2]] == [(1, time(9)), (3, time(9))]
     assert after.activities[2:] == [o for o in usual if (o.weekday, o.start) >= (3, time(12))]
     assert [b.weekday for b in after.blocked] == [1] and list(after.windows) == [1]
+    # A session the athlete added: the one already over stays, the one ahead comes off.
+    assert [a.id for a in after.added] == ["1"]
     assert not after.replaced_blocked and not after.window_groups
     assert [c.undone for c in after.changes] == [False, True, False]
     assert [k.session for k in after.keep] == ["over"] and after.variants == {"over": 1}
@@ -214,9 +223,9 @@ def test_every_kind_of_edit_ahead_comes_off_and_what_is_over_stays():
     assert [c.session for c in after.choices] == ["over"] and not after.applied
     # What days off ill or injured took off stays with the break, for its own Undo.
     assert [p.break_id for p in after.paused] == ["b"]
-    known = {"activities", "blocked", "windows", "replaced_blocked", "window_groups", "changes", "keep", "variants",
-             "applied", "commute_off", "commute_skipped", "commute_kept", "away", "before_away", "unswapped",
-             "as_planned", "choices", "lengths", "places", "paused", "hours", "hours_before",
+    known = {"activities", "blocked", "added", "windows", "replaced_blocked", "window_groups", "changes", "keep",
+             "variants", "applied", "commute_off", "commute_skipped", "commute_kept", "away", "before_away",
+             "unswapped", "as_planned", "choices", "lengths", "places", "paused", "hours", "hours_before",
              # What the athlete's calendars have, theirs and not the week's: a reset leaves it.
              "calendar", "calendar_hidden", "calendar_from", "calendar_stood", "calendar_notes",
              # What stood when the week's races on the way last changed, from the solved week: it still stood.

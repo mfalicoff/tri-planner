@@ -258,6 +258,8 @@ def for_session(
     """A planned session's watch workouts at its placed length; none for strength."""
     if not is_sent(session):
         return []
+    if session.built is not None:  # built by the athlete from steps (`added.py`)
+        return from_workout(session.name, session.built, settings, effort, fuelling)
     w = workout(
         session.name,
         session.sport,

@@ -16,7 +16,7 @@
 {% set small_mark = mk and not phone and n < 90 and mk.kind != "not-kept" %}
 {% set full = n >= 90 or (n >= 75 and (phone or not small_mark)) or (phone and n >= 60 and not small_mark) %}
 {% set asks_small = f.asked and not (full or (n >= 60 and not f.hard)) %}
-{% set watch_mark = not phone and 45 <= n and not full and f.watch and f.watch.css == "sent" %}
+{% set watch_mark = f.watch and f.watch.css == "sent" and ((not phone and 45 <= n and not full) or (phone and f.added)) %}
 {% set mark_icon = "alert" if mk and mk.kind == "not-kept" else "swap" if mk and mk.label in ("Swapped", "Switched") else "grip" if mk and mk.kind == "placed" else "move" %}
 {% set place %}{% if f.place %}{{ icon(f.place_icon, title=f.place) }}{% endif %}{% endset %}
 {% set status %}{% if f.status %}<span class="status status-{{ f.status.kind }}">{{ icon({"done": "check", "partial": "partial", "missed": "x"}[f.status.kind]) }}{% if f.status.kind == "missed" %}<span class="x">Missed</span>{% else %}<span class="x">{{ "Done" if f.status.kind == "done" else "Partly" }} · </span>{{ f.status.minutes }} min{% endif %}</span>{% endif %}{% endset %}
@@ -25,6 +25,7 @@
   {%- if f.chose and n < 60 %}{{ icon("user", title=f.chose) }}{% endif %}
   {%- if f.linked and n < 90 %}{{ icon("link", title="Linked by you") }}{% endif %}
   {%- if f.fuel and not full %}{{ icon("fuel", title="Fuel") }}{% endif %}
+  {%- if f.added %}{{ icon("plus", "added", "You added it") }}{% endif %}
   {%- if watch_mark %}{{ icon("watch", "sent", f.watch.long) }}{% endif %}{% endset %}
 {% set right %}{% if f.next and n >= 45 %}<span class="status status-next">Next</span>{% endif %}{% if marks|trim %}<span class="marks">{{ marks|trim }}</span>{% endif %}{% endset %}
 {% if b.tier == "t15" %}
@@ -77,6 +78,18 @@
 {% if menus and phone and movable_here %}{{ card_more(key, s.name, "more") }}
 {% elif menus and not phone and (movable_here or lk or ul) %}{{ card_menu(key, href, s.name, movable_here, lk, ul, skip=('/week/' ~ week.start.isoformat() ~ '/sessions/' ~ s.id ~ '/skip') if marks is none and movable_here else none) }}{% endif %}
 </div>
+{% elif b.kind == "event" and b.item.added %}
+{#- A session the athlete added on top of the plan (week-add-session.html: added): theirs, in its sport's colour. #}
+{% set e = b.item %}{% set r = actuals.event(e) %}{% set status = r.status.value if r.status else none %}
+{% set f = {"name": e.label, "icon": e.added_sport, "start": format_clock(e.start), "times": b.times, "duration": duration(e.minutes),
+    "hard": e.intensity and e.intensity.value == "hard", "moderate": e.intensity and e.intensity.value == "moderate",
+    "status": {"kind": status, "minutes": r.minutes} if status else none, "added": true, "ends": false} %}
+{% set ap = added_placements.get("added-" ~ e.added) %}{% set aw = watch_marker(dates[d], ap) if ap and not status else none %}
+{% if phone %}{% set _ = f.update({"note": "Added by you", "watch": aw}) %}
+{% if ap and e.added_sport in ("run", "bike") %}{% set _ = f.update({"place": "Indoors" if ap.indoor else "Outdoors", "place_icon": "indoor" if ap.indoor else "outdoor"}) %}{% endif %}{% endif %}
+<div class="ev s-{{ e.added_sport }} {{ b.tier }} is-placed is-added{% if status %} is-{{ status }}{% endif %}" style="{{ style }}{% if status == 'partial' %}; --done: {{ [r.minutes, e.minutes]|min }}{% endif %}" data-at="{{ b.at }}">
+<a class="open" href="/session/{{ week.start.isoformat() }}/added-{{ e.added }}" draggable="false">{{ lines(b, f, phone) }}</a>
+</div>
 {% elif b.kind == "event" %}
 {% set e = b.item %}{% set r = actuals.event(e) %}{% set key = activity_keys.get((e.day, e.start, e.label)) if activity_keys else none %}
 {% set f = {"name": e.label, "icon": "race" if e.race_words else "other", "start": format_clock(e.start), "times": format_clock(e.start) ~ "–" ~ format_clock(e.real_end) if e.minutes else format_clock(e.start),
@@ -103,7 +116,7 @@
 {%- endmacro %}
 
 {% macro column(g, band, d, marks, drop, menus, phone) -%}
-<div class="col{% if not phone and editor and editor.day == d and marks is none %} editing-day{% endif %}{% if dates[d] == today %} today{% endif %}{% if d < first_open %} past{% endif %}{% if d in away_days %} away{% endif %}" data-day="{{ d }}">
+<div{% if marks is none and menus and free_time.get(d) %} data-free="{{ free_time[d] }}"{% endif %} class="col{% if not phone and editor and editor.day == d and marks is none %} editing-day{% endif %}{% if dates[d] == today %} today{% endif %}{% if d < first_open %} past{% endif %}{% if d in away_days %} away{% endif %}" data-day="{{ d }}">
 {% if not (not phone and editor and editor.day == d and marks is none) %}{% for b in g.days[d].within(band) %}{{ block(b, d, marks, drop, menus, phone) }}{% endfor %}{% endif %}
 {%- if g.now is not none and dates[d] == today and band.start <= g.now < band.end %}<div class="now" style="--at: {{ g.now }}"><span class="sr-only">Now, {{ clock_text(g.now) }}</span></div>{% endif %}
 </div>

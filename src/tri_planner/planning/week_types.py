@@ -31,7 +31,7 @@ from ..core.settings import (
     window_at,
 )
 from . import tune_ups
-from .sessions import ALL_MUSCLES, FIRST_PLAN, Session, Sport
+from .sessions import ALL_MUSCLES, FIRST_PLAN, Intensity, Session, Sport
 from .workouts import brick_run
 
 DAY_MINUTES = 24 * 60
@@ -93,6 +93,13 @@ def _time(value) -> time | None:
     return time.fromisoformat(value)
 
 
+# How a session the athlete added on top of the plan (`added.py`) names itself in its event's ``activity``:
+# "added:<sport>:<id>", which no other activity's id can be. Its session id is `added.session_id`'s.
+ADDED = "added:"
+# What an added session's id starts with as a session, where a planned one has its sport ("run-1"): "added-1".
+ADDED_SESSION = "added-"
+
+
 class FixedKind(StrEnum):
     ACTIVITY = "activity"
     RACE = "race"
@@ -131,6 +138,17 @@ class FixedEvent:
     def race_words(self) -> str:
         """ "Race" for the main one, "B race" or "C race" on the way to it; empty for anything else."""
         return f"{self.race} race" if self.race else "Race" if self.kind is FixedKind.RACE else ""
+
+    @property
+    def added(self) -> str:
+        """The id of the session the athlete added that this is (`added.Added.id`); empty for anything else. It is the
+        athlete's, on top of the plan: an other activity to the solver, a session on the pages."""
+        return self.activity.rsplit(":", 1)[-1] if self.activity.startswith(ADDED) else ""
+
+    @property
+    def added_sport(self) -> str:
+        """An added session's sport ("run"); empty for anything else."""
+        return self.activity.split(":")[1] if self.added else ""
 
     @property
     def by_sport(self) -> dict[str, int]:
@@ -486,6 +504,37 @@ class Schedule:
             for i in self.on(day)
             if (i.window == window.name if isinstance(i, Placement) else window.start <= i.start < window.end)
         ]
+
+    @property
+    def added(self) -> list[Placement]:
+        """The sessions the athlete added on top of the plan (`added.py`), each as a placement at its own time, for
+        what reads a session: what was done of it, its page, the watch. They are in ``fixed``, never among
+        ``placements``: the plan didn't place them and counts them in nothing. Without the workout of one built from
+        steps, which the week's edits hold (`added.placements`)."""
+        return [
+            Placement(
+                Session(
+                    f"{ADDED_SESSION}{f.added}",
+                    Sport(f.added_sport),
+                    f.label,
+                    f.minutes,
+                    Intensity(f.intensity.value) if f.intensity else Intensity.EASY,
+                ),
+                f.day,
+                "",
+                f.start,
+                f.minutes,
+                indoor=Sport(f.added_sport) in (Sport.SWIM, Sport.STRENGTH),
+                shortened=False,
+            )
+            for f in self.fixed
+            if f.added
+        ]
+
+    @property
+    def added_minutes(self) -> int:
+        """The minutes of the sessions the athlete added, beside the planned ones."""
+        return sum(f.minutes for f in self.fixed if f.added)
 
     @property
     def planned_minutes(self) -> int:

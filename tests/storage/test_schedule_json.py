@@ -46,6 +46,7 @@ def _as_before(schedule) -> str:
     # has either now.
     for session in [*(p["session"] for p in data["placements"]), *data["dropped"]]:
         assert session.pop("day") is None and session.pop("until") is None
+        assert session.pop("built") is None  # nor a workout of the athlete's own (`Session.built`)
     data["week_start"] = schedule.week_start.isoformat()
     return json.dumps(data, default=storage._json_default)
 

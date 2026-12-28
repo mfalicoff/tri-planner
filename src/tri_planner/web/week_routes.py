@@ -21,6 +21,8 @@ from ..planning.planner import (
     WeekEdits,
     adjusted_week,
     occurrences_for,
+    week_settings,
+    week_windows,
 )
 from ..planning.sessions import Week, monday_of
 from ..planning.week_types import Schedule
@@ -34,14 +36,19 @@ from ..replanning.service import (
     extend_break,
     places_of,
     rearrange,
+    remove_added,
     reset_week,
     undo,
     undo_choice,
     week_schedule,
 )
+from ..replanning.service import (
+    add_session as add_added,
+)
 from ..sending import session_path  # noqa: F401  (registers the `sid` path convertor these routes use)
 from ..training import links
 from ..training.matching import actuals_for
+from . import add_session
 from .away_form import remove_away, set_away
 from .hours_form import undo_place
 from .site import Site, to_week
@@ -290,6 +297,42 @@ def install(app: FastAPI, site: Site) -> None:
             del edits.blocked[index]
 
         return await edit_week(monday, change, request)
+
+    @app.post("/week/{monday}/added")
+    async def add_session_route(request: Request, monday: date):
+        """Add a session on top of the plan (the dialog `add_session.py` draws). Nothing is re-planned."""
+        week = site.open_week_of(monday)
+        form = await request.form()
+        settings = week_settings(site.store.settings(), site.store.edits(monday))
+        edits = site.store.edits(monday)
+        schedule = week_schedule(site.store, week, site.today(), site.now())
+        first_open = max(0, (site.today() - monday).days)
+        try:
+            if site.store.draft(monday) is not None:
+                raise ValueError("Apply or discard the draft first: a session is added to the week itself.")
+            session = add_session.read(
+                settings,
+                week,
+                schedule,
+                week_windows(settings, edits),
+                first_open,
+                opens_at(site, settings, week),
+                form,
+                edits.added,
+            )
+        except (ValueError, ValidationError) as e:
+            message = (
+                str(e) if isinstance(e, ValueError) and not isinstance(e, ValidationError) else "Check the workout."
+            )
+            return render_week(site, request, monday, form, add_error=message)
+        add_added(site.store, week, session)
+        return RedirectResponse(f"/week/{monday.isoformat()}?on={session.weekday}", status_code=303)
+
+    @app.post("/week/{monday}/added/{added_id}/remove")
+    async def remove_added_route(request: Request, monday: date, added_id: str):
+        week = site.open_week_of(monday)
+        remove_added(site.store, week, added_id)
+        return to_week(monday)
 
     @app.post("/week/{monday}/windows/{day}/undo")
     async def undo_windows(request: Request, monday: date, day: int):

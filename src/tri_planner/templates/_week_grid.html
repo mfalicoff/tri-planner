@@ -63,7 +63,7 @@
 {#- A day's "…": its windows, blocked time and days away for this week; `at` is the editor's place on the page. -#}
 {% macro day_menu(d, at) -%}
 {% set base = "/week/" ~ week.start.isoformat() %}<details class="day-more"><summary class="more" aria-label="Menu for {{ day_full[d] }}"><i class="i i-more" aria-hidden="true"></i></summary>
-        <div class="menu" role="menu"><a role="menuitem" href="{{ base }}?times=windows&amp;day={{ d }}#times-form"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="{{ base }}?times=blocked&amp;day={{ d }}#times-form"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="{{ base }}?edit={{ d }}&amp;away=1{{ at }}"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
+        <div class="menu" role="menu">{% if not draft and d in free_time %}<a role="menuitem" href="{{ base }}?add={{ d }}&amp;on={{ d }}" data-sheet data-key="add:{{ d }}"><i class="i i-plus" aria-hidden="true"></i>Add a session…</a>{% endif %}<a role="menuitem" href="{{ base }}?times=windows&amp;day={{ d }}#times-form"><i class="i i-edit" aria-hidden="true"></i>Change this day's windows</a><a role="menuitem" href="{{ base }}?times=blocked&amp;day={{ d }}#times-form"><i class="i i-blocked" aria-hidden="true"></i>Block time</a><a role="menuitem" href="{{ base }}?edit={{ d }}&amp;away=1{{ at }}"><i class="i i-away" aria-hidden="true"></i>Away from home…</a></div>
       </details>
 {%- endmacro %}
 
@@ -153,6 +153,19 @@
         </a>
         {% if menu %}{{ card_more(key, s.name) }}</div>{% endif %}
         {% if part %}{% set th = cv.threads(commute, item).get(part.n) %}{% if th %}<div class="thread s-{{ s.sport.value }}">{{ th }}</div>{% endif %}{% endif %}
+      {% elif is_fixed(item) and item.added %}
+        {#- A session the athlete added on top of the plan (week-add-session.html: phone-added). #}
+        {% set res = actuals.event(item) %}
+        <a class="session s-{{ item.added_sport }} is-added{% if item.intensity and item.intensity.value == 'hard' %} is-hard{% endif %}{% if res.status %} is-{{ res.status.value }} has-status{% endif %}" href="/session/{{ week.start.isoformat() }}/added-{{ item.added }}">
+          <span class="sport-icon"><i class="i i-{{ item.added_sport }}" aria-hidden="true"></i></span>
+          <div class="session-body">
+            <span class="slot-tag"><span class="time">{{ format_clock(item.start) }}</span> · {{ row.name }}</span>
+            <div class="session-title">{{ item.label }}</div>
+            <div class="session-meta"><span>{{ duration(item.minutes) }}</span><span><i class="i i-plus" aria-hidden="true"></i>Added by you</span></div>
+            {% if item.intensity and item.intensity.value != "easy" %}<div class="session-tags">{{ intensity_badge(item.intensity.value) }}</div>{% endif %}
+          </div>
+          {{ side_status(res, item.minutes) }}
+        </a>
       {% elif is_fixed(item) %}
         {% set res = actuals.event(item) %}{% set key = activity_keys.get((item.day, item.start, item.label)) if activity_keys else none %}
         {% set hide = menus and marks is none and item.calendar in hideable %}

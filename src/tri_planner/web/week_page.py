@@ -25,12 +25,13 @@ from ..planning.sessions import Sport, Week, monday_of
 from ..planning.week_types import FixedEvent, Placement, Schedule, minute_of
 from ..replanning import adaptation
 from ..replanning import draft as drafts
-from ..replanning.service import athlete_zone, reset_edits, resettable, season_with, week_schedule
+from ..replanning.service import added_sessions, athlete_zone, reset_edits, resettable, season_with, week_schedule
 from ..sending import send_workouts
 from ..sources import weather
 from ..training import links, readiness
 from ..training.matching import actuals_for
 from . import (
+    add_session,
     break_view,
     calendar_view,
     decisions_view,
@@ -56,7 +57,7 @@ from .week_view import (
     week_grid,
 )
 from .windows_form import WeekRejected, usual_window_names, window_editor
-from .words import DAY_FULL_NAMES, activity_name, duration, hours_minutes, sport_minutes, week_dates
+from .words import DAY_FULL_NAMES, SPORT_LABELS, activity_name, duration, hours_minutes, sport_minutes, week_dates
 
 # The cookie that keeps a phone's choice of List or Calendar.
 WEEK_VIEW = "week_view"
@@ -106,12 +107,19 @@ def hour_grid(site: Site, settings, edits, windows, schedule, actuals, first_ope
 
 
 def render_week(
-    site: Site, request: Request, monday: date, params, rejected: WeekRejected | None = None, posted=None, breaking=None
+    site: Site,
+    request: Request,
+    monday: date,
+    params,
+    rejected: WeekRejected | None = None,
+    posted=None,
+    breaking=None,
+    add_error: str | None = None,
 ):
     """The Week page, with `params` as its query (which editor or Move… is open). With `rejected` (an edit that
     was refused, nothing saved), the forms it names show what was `posted`, with the error next to its field, or
     the error at the top of the page when no field is known (`form_refill`). ``breaking`` is a break ill or injured
-    that was refused (`break_routes`)."""
+    that was refused (`break_routes`), ``add_error`` why the session the Add a session dialog posted wasn't added."""
     usual = site.store.settings()
     week = site.plan_week_of(monday)
     schedule = week_schedule(site.store, week, site.today(), site.now())
@@ -304,6 +312,9 @@ def render_week(
             # Your call (docs/design/screens/decisions.html): the decisions waiting, the sessions they are about,
             # the athlete's answers with Undo, and the one open in its sheet (?decide=).
             **decision_context(schedule, edits, first_open, params, is_past(week, site.today()), can_reset),
+            # Add a session on top of the plan (docs/design/screens/week-add-session.html): each open day's free
+            # time, for the calendar's targets, and the dialog (?add=).
+            **adding_context(site, settings, week, schedule, windows, first_open, params, planned, add_error),
             "draft": None,
             "drag": None,
             "light": None,
@@ -333,7 +344,7 @@ def render_week(
         response.status_code = 400 if rejected else 200
         return response
     if rejected is None:
-        if breaking is not None:
+        if breaking is not None or add_error is not None:
             response.status_code = 400
         return response
     page = response.body.decode()
@@ -565,6 +576,30 @@ def draft_page(site: Site, settings, week, schedule, edits, windows, actuals, pa
             first_open,
             active,
         )
+    return out
+
+
+def adding_context(site: Site, settings, week: Week, schedule, windows, first_open: int, params, planned, error):
+    """Add a session: where the calendar takes one (`add_session.free_by_day`), and the dialog ``?add=`` opens, with
+    why the last one posted was refused."""
+    mine = added_sessions(site.store, week.start, settings)
+    by_sport: dict[str, int] = {}
+    for p in mine:
+        by_sport[p.session.sport.value] = by_sport.get(p.session.sport.value, 0) + p.minutes
+    shown = {
+        "added_placements": {p.session.id: p for p in mine},
+        "added_sports": [(s, SPORT_LABELS[s], m) for s, m in by_sport.items()],
+    }
+    if not planned or is_past(week, site.today()) or week.paused:
+        return {**shown, "free_time": {}, "adding": None}
+    opens = opens_at(site, settings, week)
+    out = {
+        **shown,
+        "free_time": add_session.free_by_day(schedule, windows, first_open, opens),
+        "adding": add_session.context(settings, week, schedule, windows, first_open, opens, params),
+    }
+    if out["adding"] is not None:
+        out["adding"]["error"] = error
     return out
 
 

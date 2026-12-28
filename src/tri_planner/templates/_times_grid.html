@@ -21,8 +21,9 @@
 <span class="cut" hidden>{{ icon("alert") }}<span></span></span></div></div>
 {% elif b.kind in ("event", "extra") %}
 {% set e = b.item %}{% set name = e.label if b.kind == "event" else activity_name(e.activity) %}
-{% set own = b.kind == "event" and open_day and not e.calendar and not e.race_words %}
-<div class="ev s-{{ ('race' if e.race_words else 'other') if b.kind == 'event' else e.activity.sport }} {{ b.tier }}{% if b.kind == 'extra' %} is-done extra{% endif %}" style="{{ style }}"{% if own %} data-own{% endif %} data-at="{{ b.at }}"><div class="open">
+{#- A session the athlete added on top of the plan (`f.added`) is theirs to remove, not an other activity to move. -#}
+{% set own = b.kind == "event" and open_day and not e.calendar and not e.race_words and not e.added %}
+<div class="ev s-{{ (e.added_sport if e.added else 'race' if e.race_words else 'other') if b.kind == 'event' else e.activity.sport }} {{ b.tier }}{% if b.kind == 'extra' %} is-done extra{% endif %}" style="{{ style }}"{% if own %} data-own{% endif %} data-at="{{ b.at }}"><div class="open">
 {%- set times = (format_clock(e.start) ~ "–" ~ format_clock(e.real_end)) if b.kind == "event" and e.minutes else format_clock(e.start) %}
 {%- if b.tier in ("t15", "t30") %}<span class="w">{{ icon("other") }}<span class="t">{{ name }}</span><span class="time">{{ format_clock(e.start) }}</span></span>
 {%- else %}<span class="w">{{ icon("race" if b.kind == "event" and e.race_words else "other") }}<span class="time">{{ times }}</span></span><span class="t">{{ name }}</span><span class="m"><span>{{ hm(b.minutes) }}</span></span>{% endif %}

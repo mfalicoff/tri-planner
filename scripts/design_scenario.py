@@ -307,6 +307,7 @@ SCENARIOS: dict[str, Scenario] = {
     "example-draft": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
     "example-not-kept": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
     "example-swim-moved": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
+    "example-added": Scenario(_at(date(2027, 2, 23), 7, 30), example=True),
     # The example week at 9:10: Monday's technique swim rowed instead at 12:15 and the long run ridden on the trainer
     # at 7:05, nothing planned at those times (Week, link); then each linked to its session (Week, linked).
     # Notifications on, the last one sent yesterday evening; and refused by the server (Notifications, on and failing).
@@ -680,6 +681,13 @@ def example_draft(client) -> None:
     _drag(client, "s:swim-2", 3, "Morning@6:00")
 
 
+def example_added(client) -> None:
+    """An easy run of 45 minutes added on Saturday at 16:00, on top of the plan (Add a session, added)."""
+    form = {"add": "5@16:00", "sport": "run", "minutes": "45", "workout": "Easy run"}
+    r = client.post(f"/week/{WEEK_13.isoformat()}/added", data=form)
+    assert r.status_code == 200 and "banner-bad" not in r.text, r.text[:2000]
+
+
 def example_swim_moved(client) -> None:
     """A draft of one move: Wednesday's swim to Thursday morning (Week by the hour on a phone, draft)."""
     _drag(client, "s:swim-2", 3, "Morning@6:00")
@@ -733,6 +741,7 @@ EXAMPLE_CHANGES = {
     "example-draft": example_draft,
     "example-not-kept": example_not_kept,
     "example-swim-moved": example_swim_moved,
+    "example-added": example_added,
 }
 
 
