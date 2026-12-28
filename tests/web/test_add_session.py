@@ -201,3 +201,26 @@ def test_an_activity_done_at_its_time_counts_for_the_added_session(client):
 
 def test_a_day_that_is_over_opens_no_dialog(client):
     assert 'id="sheet"' not in client.get(WEEK, params={"add": "0"}).text
+
+
+def test_edit_times_offers_no_session_to_add_and_leaves_an_added_one_alone(client):
+    from week_times import save, windows
+
+    day, at = a_time(client)
+    form = {"add": at_words(day, at), "sport": "run", "minutes": "45", "workout": "Easy run"}
+    assert client.post(f"{WEEK}/added", data=form, follow_redirects=False).status_code == 303
+    for kind in ("windows", "blocked", "activity", "hours"):
+        page = client.get(f"{WEEK}?times={kind}&day={day}").text
+        assert "data-free=" not in page and 'id="sheet"' not in page
+        # The added session is drawn in its sport, and is not an other activity to drag or edit.
+        tags = re.findall(r'<div class="ev s-run [^>]*>', page[page.index('id="times-form"') :])
+        tags = [t for t in tags if "data-session" not in t]
+        assert tags and not any("data-own" in t for t in tags)
+    # With Add a session's own address too, Edit times is what opens.
+    assert 'id="sheet"' not in client.get(f"{WEEK}?times=windows&day={day}&add={at_words(day, at)}").text
+    # Windows that leave the added session outside them are saved: it stays where the athlete put it.
+    r = save(client, MONDAY, windows(day, [("Late", "20:00", "21:30")]))
+    assert r.status_code == 200 and "Not saved" not in r.text
+    (added,) = store_of(client).edits(MONDAY).added
+    assert (added.weekday, added.start) == (day, time(at // 60, at % 60))
+    assert client.get(WEEK).status_code == 200 and client.get(f"{WEEK}?times=windows&day={day}").status_code == 200

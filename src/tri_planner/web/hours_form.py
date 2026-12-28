@@ -1,18 +1,16 @@
-"""The Week page's opening hours for this week: a place's hours on single days (`WeekEdits.hours`), the form that
-changes them (docs/design/screens/week-hours.html), and what the week says of them afterwards.
+"""The Week page's opening hours for this week: a place's hours on single days (`WeekEdits.hours`), how they are
+stored, and what the week says of them afterwards (docs/design/screens/week-hours.html).
 
-- **The form** (`hours_form`, read by `set_week_hours`) has every place the athlete uses (`places`: the facilities
-  with hours in Settings, and the home trainer or treadmill) and a field for each day, holding the hours in force in
-  the text Settings reads ("6:00–8:30, 11:30–13:30", "Closed"). An emptied field goes back to the usual hours; days
-  that are over can't change. One save takes any number of days and places.
+- **Setting them** is Edit times' (`times_form.py`), which saves through `set_week_hours`: every place the athlete
+  uses (`places`: the facilities with hours in Settings, and the home trainer or treadmill) with a field for each
+  day (`field`), holding its hours in the text Settings reads ("6:00–8:30, 11:30–13:30", "Closed"). A day whose
+  hours are the usual ones has none of its own; days that are over can't change.
 - **Afterwards**: each changed day says so (`day_tags`), "Changes the app made" has a row for each place with the
   sessions its hours moved and Undo (`change_rows`, `undo_place`), and "Other activities this week" a row with Change
   (`other_rows`).
 """
 
 from __future__ import annotations
-
-from datetime import date, timedelta
 
 from ..core.settings import (
     DAY_NAMES,
@@ -29,9 +27,6 @@ from ..planning.planner import ALL_DAY, HOME, Keep, WeekEdits
 from ..planning.sessions import Sport
 from ..planning.week_types import Placement, Schedule
 from .words import DAY_FULL_NAMES, days_name, lower_first
-
-# The form on the Week page.
-HOURS_FORM = "hours-form"
 
 # The sessions a place's hours can move, by sport: what "Changes the app made" lists under it.
 _SPORTS = {
@@ -64,7 +59,7 @@ def place_name(settings: Settings, place: str) -> str:
     return "Home treadmill" if settings.home_treadmill else "Home trainer"
 
 
-def _the(settings: Settings, place: str) -> str:
+def the_place(settings: Settings, place: str) -> str:
     """The place in a sentence: "the pool", "open water", "the home trainer"."""
     name = lower_first(place_name(settings, place))
     return name if place == Facility.OPEN_WATER.value else f"the {name}"
@@ -102,38 +97,6 @@ def in_force(settings: Settings, edits: WeekEdits, place: str, day: int) -> list
 
 def field(place: str, day: int) -> str:
     return f"h_{place}_{day}"
-
-
-def hours_form(settings: Settings, edits: WeekEdits, monday: date, first_open: int) -> dict:
-    """What the form shows: the places, and for each day of the week each place's hours in force, its usual ones and
-    whether the day has its own this week; days before ``first_open`` are over."""
-    used = places(settings)
-    days = []
-    for d in range(7):
-        on = monday + timedelta(days=d)
-        cells = [
-            {
-                "place": place,
-                "name": place_name(settings, place),
-                "field": field(place, d),
-                "label": f"{place_name(settings, place)}, {DAY_FULL_NAMES[d]}",
-                "value": hours_text(place, in_force(settings, edits, place, d)),
-                "usual": hours_text(place, usual_hours(settings, place, d)),
-                "changed": d in edits.hours.get(place, {}),
-            }
-            for place in used
-        ]
-        days.append(
-            {"day": d, "name": DAY_NAMES[d], "date": on.day, "full": on, "over": d < first_open, "cells": cells}
-        )
-    return {
-        "places": [
-            {"key": place, "name": place_name(settings, place), "icon": _ICONS.get(place, "outdoor")} for place in used
-        ],
-        "days": days,
-        "changed": any(d >= first_open for place_days in edits.hours.values() for d in place_days),
-        "home": HOME in used,
-    }
 
 
 def _read(place: str, text: str) -> list[TimeRange] | None:
@@ -240,11 +203,11 @@ def change_rows(settings: Settings, edits: WeekEdits, schedule: Schedule) -> lis
             (d, ranges), usual = next(iter(days.items())), usual_hours(settings, place, next(iter(days)))
             words = _words(place, ranges)
             head = f"{name} {'open ' if words[0].isdigit() else ''}{words} on {DAY_FULL_NAMES[d]}"
-            why = f"You changed {_the(settings, place)}'s hours for this week. Usually {_words(place, usual)}."
+            why = f"You changed {the_place(settings, place)}'s hours for this week. Usually {_words(place, usual)}."
         else:
             head = f"{name} hours changed on {days_name(sorted(days))}"
             detail = _day_words(settings, place, days, DAY_FULL_NAMES)
-            why = f"You changed {_the(settings, place)}'s hours for this week: {detail}."
+            why = f"You changed {the_place(settings, place)}'s hours for this week: {detail}."
         what = f"{head}: {', '.join(moved)}" if moved else head
         rows.append({"icon": "clock", "what": what, "why": why, "hours": place})
     return rows
@@ -255,6 +218,7 @@ def other_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
     return [
         {
             "kind": "hours",
+            "place": place,
             "name": f"{place_name(settings, place)} hours",
             "meta": _day_words(settings, place, edits.hours[place], DAY_NAMES),
         }

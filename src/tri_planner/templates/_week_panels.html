@@ -78,7 +78,7 @@
       {% elif r.kind == "away" %}
         <a class="btn btn-sm" href="{{ base }}?edit={{ r.day }}&amp;away=1#editor" aria-label="Change {{ r.name }}">Change</a>
       {% elif r.kind == "windows" %}
-        <a class="btn btn-sm" href="{{ base }}?edit={{ r.day }}#editor" aria-label="Change {{ r.name }}, {{ r.meta }}">Change</a>
+        <a class="btn btn-sm" href="{{ base }}?times=windows&amp;day={{ r.day }}#times-form" aria-label="Change {{ r.name }}, {{ r.meta }}">Change</a>
       {% else %}
         <form method="post" action="{{ base }}/blocked/{{ r.index }}/remove"><button class="btn btn-sm" aria-label="Remove {{ r.name }}, {{ r.meta }}">Remove</button></form>
       {% endif %}
@@ -88,7 +88,7 @@
   {% endfor %}
   {% for r in hours_rows %}
     <div class="activity-row"><div><div class="name strong">{{ r.name }}</div><div class="muted">{{ r.meta }}</div></div>
-      {% if not finished %}<a class="btn btn-sm" href="{{ base }}?hours=1#hours" aria-label="Change {{ r.name|lower }} this week">Change</a>{% endif %}</div>
+      {% if not finished %}<a class="btn btn-sm" href="{{ base }}?times=hours&amp;place={{ r.place }}#times-form" aria-label="Change {{ r.name|lower }} this week">Change</a>{% endif %}</div>
   {% endfor %}
   {% for r in calendar_events.activities %}{{ calendar_row(r) }}{% endfor %}
   {% if calendar_events.busy %}<details class="calendar-busy"><summary><i class="i i-chevron-right" aria-hidden="true"></i>{{ calendar_events.busy|length }} busy time{{ "s" if calendar_events.busy|length != 1 }} from your calendars</summary>
@@ -97,24 +97,8 @@
   {% if finished %}
   <p class="xsmall muted week-note">This week is over. Finished weeks stay as they were.</p>
   {% else %}
-  <details class="add-week">
-    <summary class="btn btn-sm"><i class="i i-plus" aria-hidden="true"></i>Add for this week</summary>
-    {% if activities %}
-    <form class="add-form" id="add-activity" method="post" action="{{ base }}/activities/add">
-      <select class="select" name="activity" aria-label="Activity">{% for a in activities %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select>
-      <select class="select" name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
-      <input class="input time" name="start" type="time" value="18:00" required aria-label="Start time">
-      <input class="input" name="minutes" type="number" min="15" max="600" step="5" placeholder="Usual" aria-label="Minutes (empty for the usual length)">
-      <button class="btn btn-sm btn-primary">Add activity</button>
-    </form>
-    {% endif %}
-    <form class="add-form" id="add-blocked" method="post" action="{{ base }}/blocked/add">
-      <select class="select" name="weekday" aria-label="Day">{% for n in DAY_NAMES %}<option value="{{ loop.index0 }}">{{ n }}</option>{% endfor %}</select>
-      <input class="input time" name="start" type="time" value="17:00" required aria-label="From">
-      <input class="input time" name="end" type="time" value="19:00" required aria-label="To">
-      <button class="btn btn-sm">Block time</button>
-    </form>
-  </details>
+  {#- Add for this week opens Edit times on the calendar (`_times.html`): an activity is pressed onto its day. -#}
+  <a class="btn btn-sm add-week" href="{{ base }}?times={{ 'activity' if activities else 'blocked' }}#times-form"><i class="i i-plus" aria-hidden="true"></i>Add for this week</a>
   <p class="xsmall muted week-note">Changes here apply to this week only. Your usual week is in <a href="/settings/activities">Settings</a>.</p>
   {% if activities_changed %}
   <form method="post" action="{{ base }}/activities/reset"><button class="btn btn-sm btn-quiet">Go back to your usual week</button></form>

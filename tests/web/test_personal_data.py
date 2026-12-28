@@ -14,6 +14,7 @@ from signin import PASSWORD, sign_in
 from test_garmin import KEY, SERVER_SECRET, FakeGarmin, activity
 from test_health_import import metric, payload, post
 from test_macrofactor import workbook
+from week_times import block
 
 from tri_planner.core.logs import NoExceptionMessages, PathOnly
 from tri_planner.core.secret_box import SecretBox
@@ -174,7 +175,7 @@ def fill(c: TestClient) -> dict:
         aerobic_page.READ_JOB,
     ):
         assert c.post(f"/api/jobs/{job}/run").json()["result"] == "ok", job
-    r = c.post(f"/week/{MONDAY.isoformat()}/blocked/add", data={"weekday": "1", "start": "17:00", "end": "19:00"})
+    r = block(c, MONDAY, 3, "17:30", "18:30")
     assert r.status_code == 200
     # A draft week: one session moved through Move…, the first whose sheet offers a time other than where it is (a
     # drop where it already is opens no draft). Which sessions the solver puts where varies with the machine's load,

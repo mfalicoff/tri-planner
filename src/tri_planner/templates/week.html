@@ -30,7 +30,7 @@
       <div class="menu" role="menu">
         {%- if show_planner_details %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}/details"><i class="i i-info" aria-hidden="true"></i>Planner details</a>{% endif %}
         {%- if can_rearrange %}<form method="post" action="/week/{{ week.start.isoformat() }}/rearrange"><button role="menuitem"><i class="i i-refresh" aria-hidden="true"></i>Let the planner rearrange this week</button></form>{% endif %}
-        {%- if can_hours %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?hours=1#hours"><i class="i i-clock" aria-hidden="true"></i>Opening hours this week…</a>{% endif %}
+        {%- if can_hours %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?times=hours#times-form"><i class="i i-clock" aria-hidden="true"></i>Opening hours this week…</a>{% endif %}
         {%- if can_reset %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?confirm=reset#reset"><i class="i i-undo" aria-hidden="true"></i>Reset this week…</a>{% endif %}
         {%- if breaking.can_start %}<a role="menuitem" href="/week/{{ week.start.isoformat() }}?break=start#break"><i class="i i-rest" aria-hidden="true"></i>Ill or injured…</a>{% endif -%}
       </div>
@@ -63,7 +63,8 @@
   <div class="panel-actions"><form method="post" action="/week/{{ week.start.isoformat() }}/reset"><button class="btn btn-danger"><i class="i i-undo" aria-hidden="true"></i>Reset this week</button></form><a class="btn" href="/week/{{ week.start.isoformat() }}">Keep my changes</a></div>
 </section>
 {% endif %}
-{% if hours and not phone_sheet %}{% include "_hours_form.html" %}{% endif %}
+{#- Edit times takes the week's place: the bar of fields and the whole day by the hour (`_times.html`). -#}
+{% if times %}{% include "_times.html" %}{% else %}
 {% if decisions and not draft and not phone_sheet and not editor %}
 <a class="ask-row" href="#your-call"><i class="i i-ask" aria-hidden="true"></i><span class="body"><strong>{{ decisions|length }} decision{{ "s are" if decisions|length != 1 else " is" }} yours</strong>Keep, move or skip {{ "each" if decisions|length != 1 else "it" }}{% if decisions|length != 1 %}, or accept all as planned{% endif %}.</span><span class="btn btn-sm">Review</span></a>
 {% endif %}
@@ -91,11 +92,7 @@
 {% if linking %}<div class="desktop-only">{% include "_link_panel.html" %}</div>{% include "_sheet_link.html" %}{% endif %}
 {% if editor %}
 <script src="/static/week-away.js" defer></script>
-{% if editor.away %}
 <div class="banner banner-info drag-hint desktop-only away-banner"><i class="i i-away" aria-hidden="true"></i><div class="banner-body"><strong>Away from home {{ editor.away.days_name }}</strong><span>Only {{ "these days" if editor.away['from'] != editor.away.to else "this day" }} of this week change{{ "" if editor.away['from'] != editor.away.to else "s" }}. Your usual weekly routine and facilities stay in Settings.</span></div></div>
-{% else %}
-<div class="banner banner-info drag-hint desktop-only same-banner" data-name="{{ editor.name }}" data-one="Only {{ day_title(dates[editor.day]) }} changes."><i class="i i-edit" aria-hidden="true"></i><div class="banner-body"><strong>Changing {{ editor.name }}'s windows for this week{% if editor.also %}, and {{ days_name(editor.also, possessive_days, ranges=False) }}{% endif %}</strong><span>{% if editor.also %}Only these days of this week change.{% else %}Only {{ day_title(dates[editor.day]) }} changes.{% endif %} Your usual weekly routine stays in Settings.</span></div></div>
-{% endif %}
 <div class="phone-only">{% with editor_px = "sheet-" %}{% include "_window_editor.html" %}{% endwith %}</div>
 {% endif %}
 {% if drag and not unplanned %}
@@ -169,11 +166,12 @@
 </section>
 {% endif %}
 </div>
+{% endif %}
 {% if acting %}{% include "_sheet_actions.html" %}{% endif %}
 {% if moving %}{% include "_sheet_move.html" %}{% endif %}
 {% if reviewing and draft %}{% include "_sheet_review.html" %}{% endif %}
 {% if deciding and not draft %}{% include "_sheet_decide.html" %}{% endif %}
-{% if adding and not draft %}{% include "_sheet_add.html" %}{% endif %}
+{% if adding and not draft and not times %}{% include "_sheet_add.html" %}{% endif %}
 <script src="/static/week-phone.js" defer></script>
 <script src="/static/week-add.js" defer></script>
 {% endblock %}

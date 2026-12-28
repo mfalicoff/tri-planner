@@ -11,6 +11,7 @@ from rules import assert_hard_rules
 from signin import sign_in
 from test_commute import MONDAY as MONDAY_DATE
 from test_commute import design_settings
+from week_times import block, from_rows, save
 
 from tri_planner.core.settings import Window
 from tri_planner.planning.plan import season
@@ -52,9 +53,9 @@ def test_the_days_menu_opens_away_from_home(client):
     assert f'action="/week/{MONDAY}/away/2"' in r.text and "Windows Wed" in r.text
     # Days already over aren't offered: the editor's own day is the first it can start.
     assert '<option value="1"' in r.text and '<option value="0"' not in r.text
-    # Without Away from home…, the editor is the day's windows alone.
+    # Without Away from home…, a day at home has no editor: its windows change in Edit times.
     r = client.get(f"/week/{MONDAY}?edit=2")
-    assert "What's there" not in r.text and f'action="/week/{MONDAY}/windows/2"' in r.text
+    assert "What's there" not in r.text and 'id="times-form"' in r.text
 
 
 def test_days_away_with_whats_there_and_a_window_only_on_those_days(client):
@@ -86,7 +87,7 @@ def test_days_away_with_whats_there_and_a_window_only_on_those_days(client):
 
 def test_undo_brings_back_the_usual_days(client):
     store = client.app.state.store
-    client.post(f"/week/{MONDAY}/blocked/add", data={"weekday": "3", "start": "18:00", "end": "19:00"})
+    block(client, MONDAY, 3, "17:30", "18:30")
     client.post(f"/week/{MONDAY}/away/2", data=away_form(client, 2, 2, 4, "run_outdoors"))
     edits = store.edits(date(2027, 1, 11))
     assert not [b for b in edits.blocked if b.weekday == 3]  # Thursday's evening is gone while away
@@ -94,7 +95,7 @@ def test_undo_brings_back_the_usual_days(client):
     assert r.status_code == 200 and "You&#39;re away" not in r.text
     edits = store.edits(date(2027, 1, 11))
     assert not edits.away and not edits.windows
-    assert [(str(b.start), str(b.end)) for b in edits.blocked if b.weekday == 3] == [("18:00:00", "19:00:00")]
+    assert [(str(b.start), str(b.end)) for b in edits.blocked if b.weekday == 3] == [("17:30:00", "18:30:00")]
     r = client.post(f"/week/{MONDAY}/away/3/undo", follow_redirects=False)
     assert r.headers["location"] == f"/week/{MONDAY}?notice=undone"  # undone already, in another tab
 
@@ -108,7 +109,7 @@ def thursday_changed(client) -> list[Window]:
             form[f"w_{i}_removed"] = "on"
         elif w.name == "Evening":
             form[f"w_{i}_start"] = "17:30"
-    r = client.post(f"/week/{MONDAY}/windows/3", data=form)
+    r = save(client, MONDAY, from_rows(3, form))
     assert r.status_code == 200
     windows = client.app.state.store.edits(date(2027, 1, 11)).windows[3]
     assert [(w.name, str(w.start)) for w in windows] == [("Midday", "12:00:00"), ("Evening", "17:30:00")]
@@ -118,7 +119,7 @@ def thursday_changed(client) -> list[Window]:
 def test_undo_of_a_trip_brings_back_a_window_change_made_before_it(client):
     store = client.app.state.store
     changed = thursday_changed(client)
-    client.post(f"/week/{MONDAY}/blocked/add", data={"weekday": "4", "start": "18:00", "end": "19:00"})
+    block(client, MONDAY, 4, "17:30", "18:30")
     r = client.post(f"/week/{MONDAY}/away/3", data=away_form(client, 3, 3, 5, "run_outdoors", "gym"))
     assert r.status_code == 200
     edits = store.edits(date(2027, 1, 11))
@@ -131,7 +132,7 @@ def test_undo_of_a_trip_brings_back_a_window_change_made_before_it(client):
     edits = store.edits(date(2027, 1, 11))
     assert not edits.away and not edits.before_away
     assert edits.windows == {3: changed}  # Thursday as changed; Friday and Saturday usual
-    assert [(str(b.start), str(b.end)) for b in edits.blocked if b.weekday == 4] == [("18:00:00", "19:00:00")]
+    assert [(str(b.start), str(b.end)) for b in edits.blocked if b.weekday == 4] == [("17:30:00", "18:30:00")]
     assert f"/week/{MONDAY}/windows/3/undo" in r.text  # its own Undo row is back
     # Undo of the window change itself still gives the usual Thursday back.
     client.post(f"/week/{MONDAY}/windows/3/undo")
@@ -323,10 +324,6 @@ def test_undo_of_a_trip_puts_every_session_back_where_it_was_tests_too(tmp_path,
         store = client.app.state.store
         page = f"/week/{monday.isoformat()}"
         client.get(page)
-        thursday = {}
-        for i, w in enumerate(store.settings().windows(3)):
-            thursday.update({f"w_{i}_name": w.name, f"w_{i}_start": str(w.start), f"w_{i}_end": str(w.end)})
-        assert client.post(f"{page}/windows/3", data=thursday).status_code == 200
         # One session starts later than the planner would start it, a place as good: Undo goes back to the minute.
         schedule = store.schedule(monday)
         alone = next(

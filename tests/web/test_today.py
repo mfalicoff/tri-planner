@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from fastapi.testclient import TestClient
 from forecasts import FREEZING_RAIN, forecast_json
 from signin import sign_in
+from week_times import day_windows, save, windows
 
 from tri_planner.core.settings import Facility, Location, Routine, Settings, TimeRange, Window, parse_clock
 from tri_planner.core.wording import duration, format_clock
@@ -73,9 +74,8 @@ def test_today_lists_the_days_sessions_with_their_targets(tmp_path):
 def test_a_day_with_nothing_planned_is_a_rest_day(tmp_path):
     today = date(2027, 1, 6)  # a Wednesday
     with client_on(tmp_path, today) as c:
-        for w in c.app.state.store.settings().windows(2):
-            data = {"weekday": "2", "start": format_clock(w.start), "end": format_clock(w.end)}
-            assert c.post("/week/2027-01-04/blocked/add", data=data).status_code == 200
+        gone = [(*w, True) for w in day_windows(c, "2027-01-04", 2)]  # no time to train this Wednesday
+        assert save(c, "2027-01-04", windows(2, gone)).status_code == 200
         assert not todays(c.app.state.store, today)[1]
         html = c.get("/today").text
     assert "Rest day" in html and "Nothing planned. Rest is where" in html

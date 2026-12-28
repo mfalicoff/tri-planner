@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from rules import assert_hard_rules
 from signin import sign_in
+from week_times import block
 
 from tri_planner.core.settings import DAY_FULL, Location, Settings, Window
 from tri_planner.core.wording import format_clock
@@ -721,7 +722,7 @@ def test_a_finished_week_is_a_record_with_no_undo_remove_or_day_edits(tmp_path):
         sign_in(c)
         form = {"away": "1", "from": "3", "to": "4", "there_run_outdoors": "1"}
         c.post(f"{week_path}/away/3", data=form)
-        c.post(f"{week_path}/blocked/add", data={"weekday": "5", "start": "17:00", "end": "18:00"})
+        block(c, week_path, 5, "17:30", "18:30")
         live = c.get(week_path).text
         assert "/away/3/undo" in live and "/blocked/0/remove" in live
     later = create_app(tmp_path / "test.db", today=lambda: date(2027, 1, 19))
@@ -734,7 +735,7 @@ def test_a_finished_week_is_a_record_with_no_undo_remove_or_day_edits(tmp_path):
         for gone in ("/away/3/undo", "/blocked/0/remove", "/activities/", "Add for this week", 'class="day-more"'):
             assert gone not in page, gone
         assert "This week is over. Finished weeks stay as they were." in page
-        for path in ("/away/3/undo", "/blocked/0/remove", "/activities/reset", "/windows/5", "/draft/apply"):
+        for path in ("/away/3/undo", "/blocked/0/remove", "/activities/reset", "/times", "/draft/apply"):
             r = c.post(f"{week_path}{path}", follow_redirects=False)
             assert r.headers["location"] == f"{week_path}?notice=over", path
         assert store.edits(date(2027, 1, 4)) == edits

@@ -154,7 +154,7 @@ def create_app(
     templates.env.globals["activity_href"] = workout_stats.activity_href
     templates.env.globals["map_host"] = tiles.host if (tiles := route.tiles_from_env()) else None
     templates.env.globals["duration"] = duration
-    # Same windows on (the day editor): "Wed to Fri", and the banner's "Thursday's and Friday's".
+    # Days named together (Same windows on, a trip): "Wed to Fri", and "Thursday's and Friday's".
     templates.env.globals["days_name"] = days_name
     templates.env.globals["possessive_days"] = [f"{d}'s" for d in DAY_FULL]
     app.mount("/static", FreshStatic(directory=HERE / "static"), name="static")

@@ -73,7 +73,7 @@ def remove_away(edits: WeekEdits, day: int) -> Away | None:
 def set_away(
     settings: Settings, edits: WeekEdits, day: int, form: dict, first_open: int, schedule: Schedule | None = None
 ) -> None:
-    """Days away from home this week, from the day editor's Away section.
+    """Days away from home this week, from the Away editor.
 
     ``away`` on: the days ``from`` to ``to`` (a range that holds ``day``), what's there (``there_<thing>``) and the
     editor's windows (as `set_day_windows` reads them), which every away day gets; blocked time is kept per day,
@@ -122,7 +122,7 @@ def keep_name(o: Occurrence) -> str:
 def away_editor(
     settings: Settings, edits: WeekEdits, day: int, first_open: int, asked: bool, week_start: date | None = None
 ) -> dict | None:
-    """The day editor's Away section: shown on a day away, or when the day's menu asked for it (Away from home…).
+    """The Away editor: shown on a day away, or when the day's menu asked for it (Away from home…).
     Its other activities are the week's from ``first_open`` on, each kept on the trip or not (a new trip keeps
     none); only those on the days chosen show."""
     away = edits.away_on(day)

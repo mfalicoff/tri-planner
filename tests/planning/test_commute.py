@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, time, timedelta
 import pytest
 from pydantic import ValidationError
 from rules import assert_hard_rules
+from week_times import from_rows, save
 
 from tri_planner.core.settings import Commute, CommuteLegs, Direction, Routine, Settings, Window, parse_clock
 from tri_planner.core.wording import format_clock
@@ -447,7 +448,7 @@ def test_a_trip_day_has_no_commute_and_a_skipped_commute_goes_into_a_window(comm
     store = commute_client.app.state.store
     settings = store.settings()
     for day in (2, 3):
-        r = commute_client.post(f"/week/{monday}/windows/{day}", data=_trip_form(settings.windows(day)))
+        r = save(commute_client, monday, from_rows(day, _trip_form(settings.windows(day))))
         assert r.status_code == 200
     assert "Wednesday: no commute" in r.text and "Thursday: no commute" in r.text
     schedule = store.schedule(monday)

@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from itsdangerous import URLSafeTimedSerializer
 from signin import PASSWORD, sign_in
+from week_times import blocked, save
 
 from tri_planner.storage.store import Store
 from tri_planner.web import auth as signin
@@ -34,9 +35,7 @@ def test_pages_and_forms_need_a_session(client):
         assert r.status_code == 303, path
         assert r.headers["location"].startswith("/sign-in"), path
     assert client.get("/season", follow_redirects=False).headers["location"] == "/sign-in?next=%2Fseason"
-    r = client.post(
-        "/week/2027-01-11/blocked/add", data={"weekday": "6", "start": "7:00", "end": "9:00"}, follow_redirects=False
-    )
+    r = save(client, "2027-01-11", blocked(6, ("8:00", "9:00")), follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith("/sign-in")
     assert client.app.state.store.edits(date(2027, 1, 11)).blocked == []
     assert client.get("/api/jobs").status_code == 401
@@ -118,20 +117,20 @@ def test_the_password_is_stored_as_an_argon2_hash(client):
 
 def test_cross_site_form_posts_are_refused(client):
     sign_in(client)
-    form = {"weekday": "6", "start": "7:00", "end": "9:00"}
+    form = {"times_form": "1", "save": "1", **blocked(6, ("8:00", "9:00"))}
     for headers in (
         {"sec-fetch-site": "cross-site"},
         {"sec-fetch-site": "same-site"},
         {"origin": "https://evil.example"},
         {"origin": "null"},
     ):
-        r = client.post("/week/2027-01-11/blocked/add", data=form, headers=headers)
+        r = client.post("/week/2027-01-11/times", data=form, headers=headers)
         assert r.status_code == 403, headers
     assert client.app.state.store.edits(date(2027, 1, 11)).blocked == []
     # The same site, by either header, goes through.
-    r = client.post("/week/2027-01-11/blocked/add", data=form, headers={"sec-fetch-site": "same-origin"})
+    r = client.post("/week/2027-01-11/times", data=form, headers={"sec-fetch-site": "same-origin"})
     assert r.status_code == 200
-    r = client.post("/week/2027-01-11/blocked/add", data=form, headers={"origin": "http://testserver"})
+    r = client.post("/week/2027-01-11/times", data=form, headers={"origin": "http://testserver"})
     assert r.status_code == 200
     # Signing in from another site is refused too.
     r = client.post("/sign-in", data={"password": PASSWORD}, headers={"sec-fetch-site": "cross-site"})

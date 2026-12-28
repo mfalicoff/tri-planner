@@ -1,0 +1,68 @@
+{#- The week by the hour while its times are edited (docs/design/screens/hours-drag.html): the whole day, each day
+    saying what it has of the kind being set, the sessions without their marks and menus (they are dimmed and can't be
+    dragged), the days that are over hatched. `times_grid` is the desktop's seven days, `times_days` the phone's one
+    day at a time. The windows, blocked time and other activities of the days still to come are drawn here as the
+    week has them stored; `static/week-times.js` draws them from the bar's fields instead, with grips. -#}
+{% from "_time_grid.html" import icon, axis with context %}
+
+{% macro block(b, d, phone) -%}
+{% set style = b.style %}{% set open_day = d >= first_open %}
+{% if b.kind == "window" %}<div class="win" style="{{ style }}"{% if open_day and d not in away_days %} data-own{% endif %}></div>
+{% elif b.kind == "none" %}<div class="none out{{ ' ' ~ b.icon if b.icon }}" style="{{ style }}"><span>{{ b.text }}{% if b.sub %}<br>{{ b.sub }}{% endif %}</span></div>
+{% elif b.kind == "busy" %}<div class="busy" style="{{ style }}"{% if open_day and d not in away_days and b.item.label == "Blocked" and not b.item.calendar %} data-own{% endif %}>{{ icon("blocked") }}<span>{{ b.text }}{% if phone %} {% else %}<br>{% endif %}<span class="num">{{ b.sub }}</span></span></div>
+{% elif b.kind == "transit" %}<div class="transit" style="{{ style }}">{{ icon(b.icon) }}{{ b.text }}</div>
+{% elif b.kind in ("session", "leg") %}
+{% set p = b.item %}{% set s = p.session %}{% set r = actuals.session(p) %}{% set c = card_info(p) %}
+{% set status = r.status.value if r.status else none %}{% set at = format_clock(b.cell.part.start) if b.kind == "leg" else format_clock(p.start) %}
+<div class="ev s-{{ s.sport.value }} {{ b.tier }}{% if b.kind == 'leg' %} leg{% endif %}{% if status in ('done', 'missed') %} is-{{ status }}{% endif %}" style="{{ style }}" data-session="{{ s.id }}" data-at="{{ b.at }}"><div class="open">
+{%- if b.tier == "t15" %}<span class="w">{{ icon(c.sport_icon) }}<span class="t">{{ s.name }}</span><span class="time">{{ at }}</span></span>
+{%- elif b.tier == "t30" %}<span class="w"><span class="t">{{ s.name }}</span></span><span class="w">{{ icon(c.sport_icon) }}<span class="time">{{ b.times if phone else at }}</span></span>
+{%- else %}<span class="w">{{ icon(c.sport_icon) }}<span class="time">{{ b.times if phone else at }}</span></span><span class="t">{{ s.name }}</span><span class="m"><span>{{ hm(b.minutes) }}</span>{% if c.place %}<span>{{ icon(c.icon) }}<span class="x">{{ c.place }}</span></span>{% endif %}</span>{% endif %}
+<span class="cut" hidden>{{ icon("alert") }}<span></span></span></div></div>
+{% elif b.kind in ("event", "extra") %}
+{% set e = b.item %}{% set name = e.label if b.kind == "event" else activity_name(e.activity) %}
+{#- A session the athlete added on top of the plan (`f.added`) is theirs to remove, not an other activity to move. -#}
+{% set own = b.kind == "event" and open_day and not e.calendar and not e.race_words and not e.added %}
+<div class="ev s-{{ (e.added_sport if e.added else 'race' if e.race_words else 'other') if b.kind == 'event' else e.activity.sport }} {{ b.tier }}{% if b.kind == 'extra' %} is-done extra{% endif %}" style="{{ style }}"{% if own %} data-own{% endif %} data-at="{{ b.at }}"><div class="open">
+{%- set times = (format_clock(e.start) ~ "–" ~ format_clock(e.real_end)) if b.kind == "event" and e.minutes else format_clock(e.start) %}
+{%- if b.tier in ("t15", "t30") %}<span class="w">{{ icon("other") }}<span class="t">{{ name }}</span><span class="time">{{ format_clock(e.start) }}</span></span>
+{%- else %}<span class="w">{{ icon("race" if b.kind == "event" and e.race_words else "other") }}<span class="time">{{ times }}</span></span><span class="t">{{ name }}</span><span class="m"><span>{{ hm(b.minutes) }}</span></span>{% endif %}
+</div></div>
+{% endif %}
+{%- endmacro %}
+
+{% macro column(g, band, d, phone) -%}
+<div class="col{% if dates[d] == today %} today{% endif %}{% if d < first_open %} past{% endif %}{% if d in away_days %} away{% endif %}" data-day="{{ d }}">
+{% for b in g.days[d].within(band) %}{{ block(b, d, phone) }}{% endfor %}
+{%- if d < first_open %}<div class="over" style="--at: {{ band.start }}; --len: {{ band.end - band.start }}"></div>{% endif %}
+{%- if g.now is not none and dates[d] == today and band.start <= g.now < band.end %}<div class="now" style="--at: {{ g.now }}"><span class="sr-only">Now, {{ clock_text(g.now) }}</span></div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro times_grid(g) %}
+<div class="hg tg editing" role="group" aria-label="Week {{ week.number }} by the hour, times being edited">
+<div class="tg-row tg-head"><span></span>
+{% for d in dates %}{% set i = loop.index0 %}{% set h = times.heads[i] %}
+<div class="dh{% if d == today %} today{% endif %}{% if i == times.day %} picked{% endif %}" data-day="{{ i }}"><b>{{ DAY_NAMES[i] }}{% if d == today %} · Today{% endif %}</b><span class="d">{{ d.strftime("%b %-d") }}</span><span class="wx{{ ' ' ~ h.cls if h.cls }}">{% if h.icon %}{{ icon(h.icon) }}{% endif %}{{ h.text }}</span></div>
+{% endfor %}
+</div>
+<div class="tg-body"><div class="tg-hours">
+{% for band in g.bands %}<div class="tg-row band" style="--from: {{ band.start }}; --to: {{ band.end }}" data-from="{{ band.start }}" data-to="{{ band.end }}">{{ axis(g, band) }}{% for d in range(7) %}{{ column(g, band, d, false) }}{% endfor %}</div>
+{% endfor %}
+</div></div>
+</div>
+{% endmacro %}
+
+{% macro times_days(g) %}
+<div class="hour-days">
+{% for date in dates %}{% set d = loop.index0 %}
+<section class="hour-day" data-day="{{ d }}" aria-labelledby="cal-{{ d }}-h"{% if d != times.day %} hidden{% endif %}>
+<div class="day-head"><h2 id="cal-{{ d }}-h">{{ day_title(date) }}{% if date == today %}<span class="today-tag">Today</span>{% endif %}</h2><span class="day-side side">{% if d == times.day %}{{ times.side }}{% endif %}</span></div>
+<div class="hg pg editing" role="group" aria-label="{{ day_full[d] }} by the hour, times being edited">
+{% for band in g.bands %}<div class="band" style="--from: {{ band.start }}; --to: {{ band.end }}" data-from="{{ band.start }}" data-to="{{ band.end }}">{{ axis(g, band, d) }}{{ column(g, band, d, true) }}</div>
+{% endfor %}
+</div>
+</section>
+{% endfor %}
+</div>
+{% endmacro %}

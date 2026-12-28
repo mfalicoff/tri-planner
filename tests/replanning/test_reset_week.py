@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from rules import assert_hard_rules
 from signin import sign_in
+from week_times import block
 
 from tri_planner.core.settings import Settings, Window
 from tri_planner.planning.added import Added
@@ -132,7 +133,7 @@ def test_undo_is_gone_once_the_week_changed_again(client):
     store = _store(client)
     store.save_edits(MONDAY, WeekEdits(blocked=[BlockedTime(weekday=4, start=time(17), end=time(18))]))
     client.post(f"{WEEK}/reset")
-    client.post(f"{WEEK}/blocked/add", data={"weekday": "5", "start": "9:00", "end": "10:00"})
+    block(client, WEEK, 5, "9:00", "10:00")
     page = client.get(WEEK).text
     assert "The week has changed since, so this has no Undo." in page and f"{WEEK}/choices/0/undo" not in page
     assert client.post(f"{WEEK}/choices/0/undo").status_code == 400
