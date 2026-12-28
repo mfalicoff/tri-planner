@@ -783,3 +783,174 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
   .hours-cell .was { min-height: 40px; padding: 0 var(--s3); }
   .hours-cell .usual, .hours-cell .error { grid-column: auto; margin-top: 0; }
 }
+
+/* ---------- Edit times: windows, blocked time, other activities and opening hours set on the week by the hour
+   (docs/design/screens/hours-drag.html; `_times.html`, `week-times.js`) ---------- */
+
+/* The bar of fields above the grid: what a drag writes into, and the way without dragging. */
+.editbar { display: flex; flex-direction: column; gap: var(--s3); margin-bottom: var(--s4); padding: var(--s3) var(--s4); }
+.editbar .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.editbar h2 { display: flex; align-items: baseline; gap: var(--s2); font-size: var(--title-card, 1.0625rem); }
+.editbar h2 .i { align-self: center; }
+.editbar .seg > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 var(--s3); border: 0; border-radius: 9px; background: none; font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--muted); cursor: pointer; }
+.editbar .seg > button[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.editbar :is(.seg > button, .chip, .xb):focus-visible, .editbar .chip:has(:focus-visible), .editbar .tm-gone:focus-visible ~ :is(.xb, .tm-restore) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.editbar .acts { margin-left: auto; display: flex; align-items: center; gap: var(--s2); }
+.editbar .count { font-size: var(--text-sm); color: var(--muted); margin-right: var(--s2); }
+.editbar .count.bad, .save-bar .bad { color: var(--bad); font-weight: 600; }
+.editbar .btn.off, .save-bar .btn.off { opacity: 0.5; cursor: default; box-shadow: none; }
+.editbar :is(.places, .times, .same) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.editbar :is(.places, .times, .same, .tm-day, .tm, .eb-hint)[hidden] { display: none; }
+.editbar :is(.places, .same) .chip { min-height: 36px; padding: 0 var(--s3); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.editbar .same .chip:has(:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.editbar .same .chip[aria-disabled="true"] { cursor: default; }
+.editbar .rowlab { font-size: var(--text-sm); font-weight: 600; min-width: 6.5em; }
+.editbar .times .select { width: auto; min-height: 36px; font-size: var(--text-sm); font-weight: 600; }
+.editbar .tm-day { display: contents; }
+.tm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 4px 4px 10px; border-radius: 12px; background: var(--surface-2); font-size: var(--text-sm); }
+.tm b { font-weight: 650; }
+.tm .input { width: 4.4em; min-height: 34px; padding: 0 6px; text-align: center; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.tm .input.nm { width: 6.5em; text-align: left; font-weight: 600; }
+.editbar .tm .select { width: auto; min-height: 34px; font-size: var(--text-sm); font-weight: 600; padding-left: 8px; }
+.tm .unit { color: var(--muted); }
+.tm .xb { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; --icon: 16px; }
+.tm .note { flex-basis: 100%; padding: 0 6px 2px 0; font-size: var(--text-xs); color: var(--muted); }
+.tm .note[hidden] { display: none; }
+.tm.changed { background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); }
+.tm.changed .note { color: var(--accent-ink); }
+.tm.bad { background: var(--bad-soft); }
+.tm.bad .note { color: var(--bad); font-weight: 600; }
+/* Removed: its name struck through, what it was, and Restore (the same tick, so it works without a script). */
+.tm .was, .tm .tm-restore { display: none; }
+.tm:has(.tm-gone:checked) { padding-right: 4px; background: var(--surface-2); }
+.tm:has(.tm-gone:checked) b { text-decoration: line-through; color: var(--muted); }
+.tm:has(.tm-gone:checked) :is(.input, .select, .to, .xb, .note) { display: none; }
+.tm:has(.tm-gone:checked) .was { display: inline; }
+.tm:has(.tm-gone:checked) .tm-restore { display: inline-flex; }
+/* A place with no hours left on a day is Closed, with the way back; until then that chip is not there. */
+.tm-day:not([data-closed]) > .tm.closed, .tm-day[data-closed] > .tm:not(.closed) { display: none; }
+.tm.closed { padding-right: 4px; }
+.eb-hint { display: flex; align-items: flex-start; gap: 6px; font-size: var(--text-sm); color: var(--muted); --icon: 16px; }
+.eb-hint .i { flex: none; margin-top: 2px; }
+.eb-hint.warn { color: var(--ink); }
+.eb-hint.warn .i { color: var(--warn); }
+.editbar kbd, .hg .says kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 5px; border: 1px solid var(--line-strong); background: var(--surface-2); font: inherit; font-size: 0.6875rem; font-weight: 650; text-align: center; color: var(--ink); }
+
+/* The grid while times are edited: sessions step back, what is being set comes forward. */
+.editing .ev { opacity: 0.5; }
+.editing .ev:is(.keep, .is-cut, .is-new) { opacity: 1; }
+.editing .ev .cut[hidden] { display: none; }
+.editing .col:not(.past) { touch-action: pan-y; }
+.editing [hidden] { display: none; }
+.editing.is-setting { user-select: none; -webkit-user-select: none; }
+.editing.is-setting .col, .editing .grip { touch-action: none; }
+.tg.editing .dh.picked { box-shadow: inset 0 0 0 2px var(--accent); }
+.tg.editing .dh { cursor: pointer; }
+.dh .wx.chg { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0; color: var(--accent-ink); font-weight: 650; }
+.dh .wx.shut { color: var(--warn); font-weight: 650; }
+.hg .col > .over { z-index: 2; background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 10%, transparent) 6px 12px); }
+/* A stretch that can be changed: outlined, with a grip on each edge and its name. */
+.hg :is(.win, .oh).ed { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 45%, transparent), inset -2px 0 0 color-mix(in srgb, var(--accent) 45%, transparent); border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); border-width: 2px; }
+.hg .col > .grip { z-index: 5; left: 50%; right: auto; width: 30px; height: 8px; margin: -4px 0 0 -15px; border-radius: 4px; background: var(--accent); border: 2px solid var(--surface); box-sizing: content-box; cursor: ns-resize; }
+.hg .col > .grip::before { content: ""; position: absolute; inset: -8px -10px; }
+.hg .col > .grip:focus { outline: none; }
+.hg .col > .grip:focus-visible, .hg .col > .grip.focus { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.hg .col > .tag { z-index: 4; left: 4px; right: auto; height: auto; margin-top: -19px; padding: 0 6px; border-radius: 5px; background: var(--surface); border: 1px solid var(--line); font-size: 0.6875rem; line-height: 16px; font-weight: 650; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.hg .col > .tag.gone { right: 5px; left: 5px; margin-top: 4px; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 4px 2px 6px; white-space: normal; pointer-events: auto; }
+.hg .tag.gone s { text-decoration-color: var(--muted); }
+.hg .tag.gone button { border: 0; padding: 0; background: none; font: inherit; color: var(--accent-ink); cursor: pointer; }
+.hg :is(.win, .oh).gone, .hg .waswin { background: transparent; border: 1px dashed var(--line-strong); }
+.hg .waswin { z-index: 0; pointer-events: none; }
+.hg .col > .wasl { z-index: 4; left: 5px; right: auto; height: auto; margin-top: 3px; padding: 0 5px; border-radius: 5px; background: var(--surface-2); font-size: 0.6875rem; line-height: 16px; color: var(--muted); white-space: nowrap; pointer-events: none; }
+/* The one being drawn, moved or resized: accent outline, quarter-hour lines, its times on it. */
+.hg .sel { z-index: 6; border-radius: 4px; outline: 2px solid var(--accent); outline-offset: -1px; background: repeating-linear-gradient(color-mix(in srgb, var(--accent) 22%, transparent) 0 1px, transparent 1px calc(15 * var(--min))), color-mix(in srgb, var(--accent) 8%, transparent); box-shadow: var(--shadow-float); pointer-events: none; }
+.hg .sel.rest { box-shadow: none; background: none; }
+.hg .sel.bad { outline: 2px dashed var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+.hg .sel.stop { border-top: 3px solid var(--bad); }
+.hg .sel.stop.end { border-top: 0; border-bottom: 3px solid var(--bad); }
+.hg .sel.keys { outline: 0; }
+.hg .sel > .tl { position: absolute; left: 6px; bottom: 5px; padding: 1px 6px; border-radius: 5px; background: var(--accent); color: var(--on-accent); font-size: var(--text-xs); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 16px; }
+.hg .sel.bad > .tl { background: var(--bad); color: var(--surface); bottom: auto; top: 1px; line-height: 14px; }
+.hg .sel.busyfill { background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, color-mix(in srgb, var(--muted) 16%, var(--surface-2)) 6px 12px); }
+.hg .says.wide { width: 230px; }
+.hg .says.left { left: auto; right: 0; }
+.hg .says.warn b { color: var(--warn); }
+.hg .says b.plain { color: var(--ink); }
+.hg .sel.keys > .says { bottom: 14px; }
+.hg .says .keys { display: block; margin-top: 4px; color: var(--muted); line-height: 1.9; }
+.hg .axis .flag.end { background: var(--surface); color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.hg .axis .flag.bad { background: var(--bad); color: var(--surface); }
+/* Where a new stretch can be drawn. */
+.hg .col > .drawhint { z-index: 1; margin: 6px; height: calc(var(--len) * var(--min) - 12px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border-radius: 9px; border: 1.5px dashed color-mix(in srgb, var(--accent) 50%, var(--line-strong)); text-align: center; font-size: var(--text-xs); line-height: 1.35; color: var(--accent-ink); font-weight: 600; pointer-events: none; --icon: 16px; }
+.hg .drawhint span { font-weight: 400; color: var(--muted); }
+.hg .busy.ed { border: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line-strong)); z-index: 2; cursor: grab; }
+.hg .busy.out { opacity: 0.6; }
+.hg .busy.out span { text-decoration: line-through; }
+.editing .ev.ed { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); cursor: grab; }
+.editing .ev.is-new { z-index: 7; overflow: visible; box-shadow: 0 0 0 2px var(--accent), var(--shadow-float); }
+.editing .ev.is-cut { box-shadow: inset 0 0 0 2px var(--warn); }
+.editing .ev.is-cut .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editing .ev.is-cut .m { display: none; }
+.editing .ev .cut { display: flex; align-items: center; gap: 3px; color: var(--warn); font-weight: 650; }
+.hg .pop { position: absolute; z-index: 9; right: calc(100% + 10px); top: 0; width: 250px; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); border-radius: 14px; background: var(--surface); border: 1px solid var(--card-border); box-shadow: var(--shadow-float); font-size: var(--text-sm); line-height: 1.35; white-space: normal; color: var(--ink); cursor: default; }
+.hg .pop.right { right: auto; left: calc(100% + 10px); }
+.hg .pop label { font-weight: 600; }
+.hg .pop .select { min-height: 38px; font-size: var(--text-sm); }
+.hg .pop .muted { font-size: var(--text-xs); }
+.hg .pop .acts { display: flex; gap: var(--s2); }
+/* Opening hours: the place's open stretches in its colour; the athlete's windows are a bar at the day's edge. */
+.hg .oh { background: color-mix(in srgb, var(--c) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 60%, var(--line-strong)); border-left: 0; border-right: 0; }
+.hg .col > .mywin { z-index: 3; left: 0; right: auto; width: 4px; border-radius: 0 3px 3px 0; background: var(--ink); opacity: 0.55; pointer-events: none; }
+.times-legend [hidden] { display: none; }
+.times-legend .sport { font-size: inherit; font-weight: inherit; }
+.swatch.open { background: color-mix(in srgb, var(--c, var(--swim)) 12%, var(--surface)); border: 1px solid var(--c, var(--swim)); }
+.swatch.mine { width: 4px; background: var(--ink); opacity: 0.55; border-radius: 2px; }
+.swatch.edit { background: var(--surface); border: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line-strong)); }
+.gripkey { display: inline-block; width: 22px; height: 6px; border-radius: 3px; background: var(--accent); vertical-align: middle; margin-right: 4px; }
+.times-note { margin-top: var(--s3); font-size: var(--text-xs); color: var(--muted); }
+
+/* On a phone: the same stretches on one day, grips a thumb can take, Save where the draft's bar is. */
+.ph-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); }
+.ph-title h1 { font-size: var(--title-section, 1.1875rem); }
+.ph-title span { font-size: var(--text-sm); color: var(--muted); }
+.pg-hint { font-size: var(--text-sm); color: var(--muted); --icon: 16px; }
+.pg-hint[hidden] { display: none; }
+.pg-hint .i { vertical-align: -0.2em; margin-right: 4px; }
+@media (max-width: 899px) {
+  body:has(.editbar) :is(.week-head, .hours) { display: none; }
+  .editbar { gap: var(--s2); margin: var(--s3) 0 0; padding: 0; border: 0; background: none; box-shadow: none; }
+  .editbar .top h2, .editbar .top .acts, .editbar.js :is(.times, .same) { display: none; }
+  .editbar .seg { flex: 1; align-self: stretch; display: grid; grid-template-columns: repeat(4, 1fr); }
+  .editbar .seg > button { min-height: var(--tap); padding: 0 4px; }
+  .editbar :is(.places, .times, .same) { border: 0; padding: 0; }
+  .editbar .places .rowlab { display: none; }
+  .editbar .places .chip { min-height: var(--tap); }
+  .editbar > .banner { margin: 0; }
+  .editbar > .banner[hidden] { display: none; }
+  .editbar ~ .strip { margin-top: var(--s2); }
+  html:has(.save-bar) { scroll-padding-bottom: calc(var(--tabbar) + 88px); }
+}
+.pg .col > .grip { width: 56px; height: 10px; margin: -5px 0 0 -28px; border-radius: 5px; }
+.pg .col > .grip::before { inset: -17px -20px; }
+.pg .col > .tag, .pg .col > .wasl { font-size: var(--text-xs); line-height: 20px; }
+.pg .col > .drawhint { font-size: var(--text-sm); }
+.pg .sel > .tl { font-size: var(--text-sm); line-height: 20px; }
+.pg .ev .cut { font-size: 0.8125rem; }
+.pg .says.big { left: 10px; width: max-content; max-width: 280px; padding: 8px 12px; font-size: var(--text-sm); bottom: calc(100% + 10px); }
+.pg .says.big strong { display: flex; align-items: center; gap: 6px; font-size: var(--text-lg); font-variant-numeric: tabular-nums; --icon: 18px; }
+.pg .says.big.no strong { color: var(--bad); }
+.pg .says.big.warn strong { color: var(--warn); }
+.pg .says.big.under { bottom: auto; top: calc(100% + 34px); }
+.save-bar { position: sticky; bottom: var(--tabbar); z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin: var(--s5) calc(-1 * var(--s4)) calc(-1 * var(--s6)); padding: var(--s3) var(--s4); background: var(--surface); border-top: 1px solid var(--line); box-shadow: var(--shadow-float); }
+.save-bar .what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.save-bar .what span { font-size: var(--text-sm); color: var(--muted); }
+.save-bar .acts { display: flex; gap: var(--s2); }
+.times-layer .scrim { background: rgb(8 10 14 / 18%); }
+.dockwrap .dockmsg:only-child { margin: var(--s2) 0; }
+.times-sheet .steprow { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+.times-sheet .steprow > span:first-child { display: flex; flex-direction: column; font-weight: 600; }
+.times-sheet .steprow small { font-size: var(--text-sm); font-weight: 400; color: var(--muted); }
+.times-sheet .stepper { align-self: center; }
+.times-sheet .stepper > button { min-width: var(--tap); min-height: var(--tap); display: inline-flex; align-items: center; justify-content: center; border: 0; font: inherit; font-weight: 650; color: var(--accent-ink); background: var(--surface-2); cursor: pointer; --icon: 18px; }
+.times-sheet .stepper > span.value { min-width: 72px; font-size: var(--text-lg); }
+.times-sheet .btn-row { display: flex; gap: var(--s2); padding-top: var(--s3); }

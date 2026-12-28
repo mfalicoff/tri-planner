@@ -2,8 +2,10 @@
 
 A module per concern. Each `*_routes.py` (Today and session details, Season, Week, Settings and the rest) has an
 `install(app, site)`, and `site.py` is what they share. `week_page.py` puts the Week page together from `week_view.py`
-(cards, the grid, Move…) and `week_changes.py`; `windows_form.py` and `away_form.py` are its day editor, and
-`hours_form.py` a place's opening hours for one week.
+(cards, the grid, Move…) and `week_changes.py`; `windows_form.py` and `away_form.py` are its day editor,
+`hours_form.py` a place's opening hours for one week, and `times_form.py` Edit times: the calendar's mode in which
+windows, blocked time, other activities and opening hours are set on the grid, with the bar of fields that is its form
+(`templates/_times.html`, `static/week-times.js`).
 `settings_form.py` reads the Settings form with `form_fields.py`, `thresholds_form.py` and `units.py`. `goal_view.py`
 and `starting_view.py` are the Season page's estimate and notes, and `words.py` has the words pages share.
 

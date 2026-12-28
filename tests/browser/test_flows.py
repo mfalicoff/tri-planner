@@ -519,8 +519,8 @@ def test_days_away(target, own_page, fresh, capture):
 
 
 def test_opening_hours_for_one_week(target, own_page, fresh, capture):
-    """Opening hours this week… from the week's menu: the pool closed on a swim's day, typed and saved from the
-    keyboard, the week planned again around it, the day and the change saying so, and Undo putting the hours back."""
+    """Opening hours this week… from the week's menu: the pool closed on a swim's day in Edit times and saved,
+    the week planned again around it, the day and the change saying so, and Undo putting the hours back."""
     page = own_page
     # The week's last swim: its day is still ahead whatever the instance's clock says.
     swim = max(
@@ -529,14 +529,26 @@ def test_opening_hours_for_one_week(target, own_page, fresh, capture):
     page.goto(f"{fresh.base}/week/{MONDAY}")
     page.locator(".week-more > summary").click()
     go(page, page.locator('.week-more [role="menuitem"]', has_text="Opening hours this week…"))
-    field = page.locator(f"#hours-form #h_pool_{swim.day}")
-    assert field.input_value() != "Closed"
-    field.focus()
-    field.fill("Closed")
+    # Edit times, on Opening hours: the pool is the place shown. The swim's day is picked, and its hours removed.
+    assert page.locator("#times-form").get_attribute("data-kind") == "hours"
+    page.goto(f"{fresh.base}/week/{MONDAY}?times=hours&day={swim.day}&place=pool")
+    rows = page.locator(f'.tm-day[data-kind="hours"][data-place="pool"][data-day="{swim.day}"] .tm-gone')
+    assert rows.count(), "the pool is open that day"
+    if target.phone:
+        stretches = page.locator(f'.hg.editing .col[data-day="{swim.day}"] .oh.ed[role="button"]').filter(visible=True)
+        for _ in range(rows.count()):
+            stretches.first.focus()  # the stretch is a button: the swim lies over it
+            page.keyboard.press("Enter")
+            page.locator(".times-sheet button", has_text="Remove these hours").click()
+            page.locator(".times-sheet").wait_for(state="detached")
+    else:
+        for i in range(rows.count()):
+            rows.nth(i).focus()
+            page.keyboard.press("Space")
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     capture(page, "hours")
     with slow(page), page.expect_navigation():
-        field.press("Enter")
+        page.locator('button[name="save"]').filter(visible=True).first.click()
     assert fresh.store.edits(WEEK).hours == {"pool": {swim.day: []}}
     assert not [
         p for p in fresh.store.schedule(WEEK).placements if p.session.sport.value == "swim" and p.day == swim.day

@@ -586,7 +586,7 @@ def _day_form(windows, **extra) -> dict:
 def test_a_days_windows_change_for_one_week_with_undo(client):
     monday = "2027-01-11"
     r = client.get(f"/week/{monday}")
-    assert "Change this day's windows" in r.text and f"/week/{monday}?edit=3" in r.text
+    assert "Change this day's windows" in r.text and f"/week/{monday}?times=windows&amp;day=3" in r.text
     r = client.get(f"/week/{monday}?edit=3")
     assert "Thursday's windows" in r.text and "Save for this week" in r.text and "This week only." in r.text
     store = client.app.state.store

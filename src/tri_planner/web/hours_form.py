@@ -64,7 +64,7 @@ def place_name(settings: Settings, place: str) -> str:
     return "Home treadmill" if settings.home_treadmill else "Home trainer"
 
 
-def _the(settings: Settings, place: str) -> str:
+def the_place(settings: Settings, place: str) -> str:
     """The place in a sentence: "the pool", "open water", "the home trainer"."""
     name = lower_first(place_name(settings, place))
     return name if place == Facility.OPEN_WATER.value else f"the {name}"
@@ -240,11 +240,11 @@ def change_rows(settings: Settings, edits: WeekEdits, schedule: Schedule) -> lis
             (d, ranges), usual = next(iter(days.items())), usual_hours(settings, place, next(iter(days)))
             words = _words(place, ranges)
             head = f"{name} {'open ' if words[0].isdigit() else ''}{words} on {DAY_FULL_NAMES[d]}"
-            why = f"You changed {_the(settings, place)}'s hours for this week. Usually {_words(place, usual)}."
+            why = f"You changed {the_place(settings, place)}'s hours for this week. Usually {_words(place, usual)}."
         else:
             head = f"{name} hours changed on {days_name(sorted(days))}"
             detail = _day_words(settings, place, days, DAY_FULL_NAMES)
-            why = f"You changed {_the(settings, place)}'s hours for this week: {detail}."
+            why = f"You changed {the_place(settings, place)}'s hours for this week: {detail}."
         what = f"{head}: {', '.join(moved)}" if moved else head
         rows.append({"icon": "clock", "what": what, "why": why, "hours": place})
     return rows
@@ -255,6 +255,7 @@ def other_rows(settings: Settings, edits: WeekEdits) -> list[dict]:
     return [
         {
             "kind": "hours",
+            "place": place,
             "name": f"{place_name(settings, place)} hours",
             "meta": _day_words(settings, place, edits.hours[place], DAY_NAMES),
         }

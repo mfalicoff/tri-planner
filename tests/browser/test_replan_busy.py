@@ -136,7 +136,7 @@ def test_a_slow_replan_holds_the_page_and_a_second_press_does_nothing(target, fr
     assert now["veil"] == 0 and now["note"] == "", "a fast re-plan shows no veil and no note"
     # A second press, by any way: nothing more is sent.
     page.evaluate(f"document.querySelector('{REMOVE}').closest('form').requestSubmit()")
-    page.evaluate("document.querySelector('form[action$=\"/blocked/add\"]')?.requestSubmit()")
+    page.evaluate("document.querySelector('form[action$=\"/rearrange\"]')?.requestSubmit()")
     for _ in range(4):
         page.keyboard.press("Tab")
     page.keyboard.press("Enter")

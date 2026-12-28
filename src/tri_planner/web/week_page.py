@@ -1,4 +1,5 @@
-"""The Week page put together: the week, its open editor or Move… panel, and the draft beside it."""
+"""The Week page put together: the week, its open editor, Edit times (`times_form.py`) or Move… panel, and the draft
+beside it."""
 
 from __future__ import annotations
 
@@ -8,7 +9,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 
 from ..core import breaks
-from ..core.settings import DAY_NAMES, Settings
+from ..core.settings import DAY_NAMES, FieldError, Settings
 from ..core.wording import format_clock
 from ..planning import commute_view, conditions, decisions
 from ..planning.decisions import skip_words
@@ -36,6 +37,7 @@ from . import (
     form_refill,
     hours_form,
     time_grid,
+    times_form,
     week_phone,
 )
 from . import today as today_page
@@ -75,6 +77,7 @@ WEEK_NOTICES = {
     "hidden": "Hidden: the week is planned without it. Undo is under Changes the app made.",
     "shown": "Shown again: the week is planned around it.",
     "rearranged": "Nothing is kept in place this week any more: the planner already arranges all of it.",
+    "draft-times": "Times can't change while a draft is open. Apply or discard the draft, then edit times.",
 }
 
 
@@ -148,8 +151,25 @@ def render_week(
         # Draft and This week are one grid with a switch: both show the same hours.
         shown = [(b.start, b.end) for b in draft_context["draft"]["hours_grid"].bands if not b.folded]
         by_hour = hour_grid(site, settings, edits, windows, schedule, actuals, first_open, also=shown)
+    # Edit times (docs/design/screens/hours-drag.html): the bar of fields and the whole day by the hour, with no
+    # draft open. Posted back (to show another day, or refused), the bar holds what was posted.
+    timing = None
+    if (
+        (params.get("times") or (posted is not None and "times_form" in posted))
+        and planned
+        and not is_past(week, site.today())
+    ):
+        if draft_context.get("draft"):
+            params = {**params, "notice": "draft-times"}
+        else:
+            problem = FieldError(rejected.message, rejected.field or "") if rejected else None
+            folded = [b.text for b in by_hour.bands if b.folded]
+            timing = times_form.context(usual, edits, schedule, monday, first_open, params, posted, problem, folded)
+            whole = [(by_hour.bands[0].start, by_hour.bands[-1].end)]
+            by_hour = hour_grid(site, settings, edits, windows, schedule, actuals, first_open, also=whole)
+            editor = None
     # On a phone the week is a list, or a calendar of one day at a time: the choice is kept (`week_page`).
-    calendar = (params.get("view") or request.cookies.get(WEEK_VIEW)) == "calendar"
+    calendar = (params.get("view") or request.cookies.get(WEEK_VIEW)) == "calendar" or timing is not None
     on = params.get("on", "")
     linking = link_panel(site, settings, schedule, actuals, params) if planned else None
     changes = adaptation.rows(
@@ -174,7 +194,12 @@ def render_week(
             "hours_grid": by_hour,
             "clock_text": time_grid.clock_text,
             "calendar": calendar,
-            "on_day": int(on) if on in ("0", "1", "2", "3", "4", "5", "6") else first_open % 7,
+            "on_day": timing["day"]
+            if timing
+            else int(on)
+            if on in ("0", "1", "2", "3", "4", "5", "6")
+            else first_open % 7,
+            "times": timing,
             "dates": dates,
             # A dot under each past day and today; future days have no readiness.
             "readiness": readiness.stored(site.store, monday, min(monday + timedelta(days=6), site.today())),
@@ -300,6 +325,9 @@ def render_week(
             **draft_context,
         },
     )
+    if timing is not None and posted is not None:
+        response.status_code = 400 if rejected else 200
+        return response
     if rejected is None:
         if breaking is not None:
             response.status_code = 400

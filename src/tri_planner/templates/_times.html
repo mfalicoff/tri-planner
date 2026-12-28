@@ -1,0 +1,72 @@
+{#- Edit times (docs/design/screens/hours-drag.html): the bar of fields above the week by the hour, in the Week
+    page's place while times are edited. From `times_form.context` (`times`); the bar is the form, posted to
+    `/week/<monday>/times`, and `static/week-times.js` draws its fields on the grid and writes a drag into them. On a
+    phone the bar is the switch and a hint over one day, with Save in a bar at the bottom. -#}
+{% from "_times_grid.html" import times_grid, times_days with context %}
+{% set t = times %}{% set base = "/week/" ~ week.start.isoformat() %}
+{% macro tm(g, r) -%}
+<span class="tm{{ ' ' ~ r.cls if r.cls }}" data-was="{{ r.was }}"{% if r.usual %} data-usual="{{ r.usual }}"{% endif %}{% if r.new %} data-new{% endif %}>
+  <input type="hidden" name="{{ r.p }}_was" value="{{ r.was }}">{% if r.new %}<input type="hidden" name="{{ r.p }}_new" value="1">{% endif %}
+  <input type="checkbox" class="sr-only tm-gone" id="{{ r.p }}_removed" name="{{ r.p }}_removed"{% if r.removed %} checked{% endif %} aria-label="Remove {{ r.title or ('these hours' if g.kind == 'hours' else 'it') }}, {{ r.start }} to {{ r.end }}">
+  {%- if g.kind == "windows" and r.new %}<input class="input nm{% if r.bad == 'name' %} invalid{% endif %}" name="{{ r.p }}_name" value="{{ r.name }}" placeholder="Name" aria-label="Name of the new window">
+  {%- elif g.kind == "activity" and r.new %}<select class="select act{% if r.bad == 'name' %} invalid{% endif %}" name="{{ r.p }}_name" aria-label="Activity">{% for a in activities %}<option value="{{ a.id }}"{% if a.id == r.name %} selected{% endif %}>{{ a.name }}</option>{% endfor %}</select>
+  {%- else %}{% if r.title %}<b>{{ r.title }}</b>{% endif %}<input type="hidden" name="{{ r.p }}_name" value="{{ r.name }}">{% endif %}
+  {%- set what = r.label %}
+  <input class="input tm-time{% if r.bad == 'start' %} invalid{% endif %}" name="{{ r.p }}_start" value="{{ r.start }}" inputmode="numeric" autocomplete="off" aria-label="{{ what }} from"{% if r.bad == 'start' %} aria-invalid="true" aria-describedby="{{ r.p }}_note"{% endif %}><span class="unit to">to</span><input class="input tm-time{% if r.bad == 'end' %} invalid{% endif %}" name="{{ r.p }}_end" value="{{ r.end }}" inputmode="numeric" autocomplete="off" aria-label="{{ what }} to"{% if r.bad == 'end' %} aria-invalid="true" aria-describedby="{{ r.p }}_note"{% endif %}>
+  <label class="xb" for="{{ r.p }}_removed" title="Remove"><i class="i i-trash" aria-hidden="true"></i></label>
+  <span class="unit was">{{ r.gone }}</span><label class="btn btn-sm btn-quiet tm-restore" for="{{ r.p }}_removed"><i class="i i-undo" aria-hidden="true"></i>Restore</label>
+  <span class="note" id="{{ r.p }}_note"{% if not r.note %} hidden{% endif %}>{% if r.bad %}<i class="i i-alert" aria-hidden="true"></i> {% endif %}{{ r.note }}</span>
+</span>
+{%- endmacro %}
+<div class="ph-title phone-only"><h1>Edit times</h1><span>Week {{ week.number }} · this week only</span></div>
+{% if t.problem %}<p class="notice bad notice-line" role="alert">Not saved: {{ t.problem }}</p>{% endif %}
+<form class="card editbar" id="times-form" method="post" action="{{ base }}/times" aria-labelledby="eb-h" data-week="{{ week.number }}" data-kind="{{ t.kind }}" data-refused="{{ 1 if t.refused else '' }}" autocomplete="off">
+  <input type="hidden" name="times_form" value="1"><input type="hidden" name="kind" value="{{ t.kind }}"><input type="hidden" name="place" value="{{ t.place }}">
+  <div class="top">
+    <h2 id="eb-h"><i class="i i-clock" aria-hidden="true"></i>Edit times</h2>
+    <div class="seg" role="radiogroup" aria-label="What to set">{% for k in t.kinds %}{% if k.key != "hours" or t.places %}<button name="show_kind" value="{{ k.key }}" role="radio" aria-checked="{{ 'true' if k.on else 'false' }}"><span class="desktop-only">{{ k.label }}</span><span class="phone-only">{{ k.short }}</span></button>{% endif %}{% endfor %}</div>
+    <div class="acts"><span class="count{% if t.refused %} bad{% endif %}" id="times-count">{{ t.count }}</span><a class="btn btn-sm" href="{{ base }}">Cancel</a><button class="btn btn-sm btn-primary{% if not t.changed or t.refused %} off{% endif %}" name="save" value="1"{% if not t.changed or t.refused %} aria-disabled="true"{% endif %}><i class="i i-check" aria-hidden="true"></i>Save and re-plan the week</button></div>
+  </div>
+  <div class="places" role="radiogroup" aria-label="Place"{% if t.kind != "hours" %} hidden{% endif %}><span class="rowlab">Place</span>{% for p in t.places %}<button class="chip" name="show_place" value="{{ p.key }}" role="radio" aria-checked="{{ 'true' if p.on else 'false' }}"><i class="i i-{{ p.icon }}" aria-hidden="true"></i>{{ p.name }}</button>{% endfor %}</div>
+  <div class="times" role="group" aria-label="{{ t.label }}">
+    <select class="select" name="day" aria-label="Day">{% for d, words in t.days %}<option value="{{ d }}"{% if d == t.day %} selected{% endif %}>{{ words }}</option>{% endfor %}</select><noscript><button class="btn btn-sm" name="show" value="1">Show</button></noscript>
+    {% for g in t.groups %}
+    <span class="tm-day" data-kind="{{ g.kind }}" data-day="{{ g.day }}" data-place="{{ g.place }}" data-prefix="{{ g.prefix }}"{% if g.closed %} data-closed{% endif %}{% if not g.shown %} hidden{% endif %}><input type="hidden" name="{{ g.prefix }}_rows" value="1">
+      {%- for r in g.rows %}{{ tm(g, r) }}{% endfor %}
+      {%- if g.kind == "hours" %}<span class="tm closed{% if not g.usually_closed %} changed{% endif %}"><b>{{ "Off" if g.place == "home" else "Closed" }}</b>{% if g.usually_closed %}<span class="unit">As usual</span>{% else %}<span class="unit">Usually {{ g.usual if g.usual[0].isdigit() else g.usual|lower }}</span><button class="btn btn-sm btn-quiet tm-usual" name="usual" value="{{ g.day }}:{{ g.place }}"><i class="i i-undo" aria-hidden="true"></i>Back to the usual hours</button>{% endif %}</span>{% endif %}
+      <template class="tm-blank">{{ tm(g, g.blank) }}</template>
+      {%- if g.kind != "activity" or activities %}<button class="btn btn-sm btn-quiet tm-add" name="add" value="{{ g.kind }}:{{ g.day }}:{{ g.place }}"><i class="i i-plus" aria-hidden="true"></i>{{ g.add }}</button>{% endif %}
+    </span>
+    {% endfor %}
+  </div>
+  <div class="same" role="group" aria-label="Same windows on"{% if not t.same_shown %} hidden{% endif %}><span class="rowlab">Same windows on</span>
+    {%- for d in t.same %}
+    {%- if d.off %}<span class="chip off" aria-disabled="true" aria-label="{{ d.full }}, {{ d.off }}" data-day="{{ d.day }}">{{ d.short }}</span>
+    {%- else %}<label class="chip" data-day="{{ d.day }}"{% if d.day == t.day %} aria-checked="true" aria-disabled="true"{% endif %}><input type="checkbox" class="sr-only" name="same_{{ d.day }}" value="{{ d.day }}"{% if d.picked and d.day != t.day %} checked{% endif %}{% if d.day == t.day %} disabled{% endif %} aria-label="{{ d.full }}">{{ d.short }}</label>{% endif %}
+    {%- endfor %}</div>
+  {% for key, words in t.hints.items() %}<p class="eb-hint desktop-only" data-hint="{{ key }}"{% if key != t.hint %} hidden{% endif %}><i class="i i-info" aria-hidden="true"></i><span>{{ words|safe }}</span></p>
+  {% endfor %}<p class="eb-hint desktop-only" data-hint="saving" hidden><i class="i i-refresh" aria-hidden="true"></i><span></span></p>
+  <p class="eb-hint warn desktop-only" data-hint="warn" hidden><i class="i i-alert" aria-hidden="true"></i><span></span></p>
+  <p class="pg-hint phone-only"><i class="i i-clock" aria-hidden="true"></i>Drag a grip to change a time. Hold an empty time to draw. A tap on <span data-tap>{{ t.tap }}</span> opens its times with − and +.</p>
+  <p class="banner banner-warn phone-only" data-hint="phone-warn" hidden><i class="i i-alert" aria-hidden="true"></i><span class="banner-body"><strong></strong><span></span></span></p>
+  <div class="sr-only" id="times-live" role="status" aria-live="polite"></div>
+</form>
+<nav class="strip phone-only" aria-label="Days">
+  {%- for x in strip %}
+  <a class="{% if x.past %}past{% endif %}{% if x.today %} today{% endif %}" href="{{ base }}?times={{ t.kind }}&amp;day={{ x.day }}{% if t.place %}&amp;place={{ t.place }}{% endif %}" data-times-day="{{ x.day }}" aria-label="{{ x.label }}"{% if x.day == t.day %} aria-current="true"{% endif %}><span class="dn" aria-hidden="true">{{ x.dn }}</span><span class="dd" aria-hidden="true">{{ x.dd }}</span><span class="dots" aria-hidden="true">{% for dot in x.dots %}<i class="s-{{ dot.sport }}{% if dot.missed %} hollow{% endif %}"></i>{% endfor %}</span></a>
+  {%- endfor %}
+</nav>
+<div class="desktop-only">{{ times_grid(hours_grid) }}</div>
+<div class="phone-only">{{ times_days(hours_grid) }}</div>
+{% macro only(kind) %} data-for="{{ kind }}"{% if t.kind != kind %} hidden{% endif %}{% endmacro %}
+<div class="legend times-legend desktop-only" aria-hidden="true">
+  <span{{ only("windows") }}><span class="swatch edit"></span>a window you can change</span><span{{ only("blocked") }}><span class="swatch edit"></span>blocked time you can change</span><span{{ only("activity") }}><span class="swatch edit"></span>an activity you can move or make longer</span><span{{ only("hours") }}><span class="swatch open"></span><span class="open-words">{{ t.the }} is open</span></span>
+  <span><span class="gripkey"></span>drag an edge, in 15-minute steps</span>
+  <span{{ only("windows") }}><span class="swatch window"></span>your training windows</span><span{{ only("blocked") }}><span class="swatch window"></span>your training windows: drag in one to block part of it</span><span{{ only("hours") }}><span class="swatch mine"></span>your training windows</span>
+  <span{{ only("windows") }}><i class="i i-blocked"></i>blocked time</span><span class="sport s-other"{{ only("activity") }}><span class="sport-dot"></span>other activities</span>
+  <span{{ only("windows") }}>Sessions are dimmed: they move when you save</span><span{{ only("hours") }}>Sessions at other places are dimmed</span>
+</div>
+<p class="week-note times-note desktop-only">Changes here apply to this week only. Your usual week is in <a href="/settings/routine">Settings</a>.</p>
+<div class="save-bar phone-only"><div class="what"><strong id="times-count-phone">{{ t.count }}</strong><span id="times-what-phone">This week only</span></div><div class="acts"><a class="btn" href="{{ base }}">Cancel</a><button class="btn btn-primary{% if not t.changed or t.refused %} off{% endif %}" form="times-form" name="save" value="1"{% if not t.changed or t.refused %} aria-disabled="true"{% endif %}>Save</button></div></div>
+<script type="application/json" id="times-data">{{ t.data|tojson }}</script>
+<script src="/static/week-times.js" defer></script>

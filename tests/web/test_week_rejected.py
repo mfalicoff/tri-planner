@@ -129,24 +129,18 @@ def test_another_activity_that_cant_be_added_keeps_what_was_typed(client):
     r = client.post(f"/week/{MONDAY}/activities/add", data=data)
     assert r.status_code == 400 and '{"detail"' not in r.text
     assert_not_saved(client)
-    form = form_html(r.text, "add-activity")
-    assert 'value="20:30"' in field(form, "start") and "invalid" in field(form, "minutes")
-    assert 'value="5"' in field(form, "minutes") and '<span class="error" id="form-error">' in form
-    assert re.search(r'<option value="3"[^>]*selected', form)
-    assert '<details class="add-week" open>' in r.text
+    # The page no longer has this form (Add for this week opens Edit times): the reason is said above the week.
+    assert "Not saved" in r.text and 'id="add-activity"' not in r.text
     # An activity that isn't in Settings.
     r = client.post(f"/week/{MONDAY}/activities/add", data={**data, "activity": "polo", "minutes": ""})
     assert r.status_code == 400 and "no such activity" in r.text
-    assert "invalid" in re.search(r'<select[^>]*name="activity"[^>]*>', form_html(r.text, "add-activity")).group(0)
 
 
 def test_blocked_time_that_ends_before_it_starts_keeps_what_was_typed(client):
     r = client.post(f"/week/{MONDAY}/blocked/add", data={"weekday": "4", "start": "19:00", "end": "18:00"})
     assert r.status_code == 400 and "Blocked time has to end after it starts." in r.text
     assert_not_saved(client)
-    form = form_html(r.text, "add-blocked")
-    assert 'value="19:00"' in field(form, "start") and "invalid" in field(form, "end")
-    assert 'value="18:00"' in field(form, "end") and re.search(r'<option value="4"[^>]*selected', form)
+    assert 'id="add-blocked"' not in r.text
 
 
 @pytest.mark.parametrize(

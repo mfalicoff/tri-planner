@@ -64,7 +64,16 @@ def same_days(edits: WeekEdits, day: int, form: dict, first_open: int) -> list[i
     return picked
 
 
-def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict, also: list[int] = ()) -> None:
+def set_day_windows(
+    settings: Settings,
+    edits: WeekEdits,
+    day: int,
+    form: dict,
+    also: list[int] = (),
+    *,
+    more_blocks: list[tuple[int, int]] = (),
+    untouched: list[BlockedTime] = (),
+) -> None:
     """A day's windows for one week, from the Week page's editor.
 
     Each row ``w_{i}_name|start|end`` is a window unless ``w_{i}_removed``; ``w_{i}_block_start|end`` blocks part of
@@ -74,6 +83,10 @@ def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict, 
 
     ``also`` are other days of the week that get the same windows (Same windows on), replacing their own change this
     week: one change with the edited day, with one Undo (`WeekEdits.window_groups`).
+
+    Edit times (`times_form.py`) blocks any number of stretches of a day with ``more_blocks`` (minutes of the day,
+    under the same rule as ``w_{i}_block_*``), and keeps the day's blocked time it didn't change as it is
+    (``untouched``), wherever it lies.
     """
     where = DAY_FULL_NAMES[day]
     windows: list[Window] = []
@@ -97,6 +110,7 @@ def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict, 
         i += 1
     if str(form.get("new_start") or "").strip() or str(form.get("new_end") or "").strip():
         rows.append((_editor_window(form, "new", where), "new"))
+    blocks += more_blocks
     _check_editor_windows(rows, where)
     kept_blocks: list[tuple[int, int]] = []
     for w, _ in rows:
@@ -113,6 +127,7 @@ def set_day_windows(settings: Settings, edits: WeekEdits, day: int, form: dict, 
             windows.append(w.model_copy(update={"start": clock(a), "end": clock(b)}))
     windows = check_windows(windows, where)
     blocked = [BlockedTime(weekday=day, start=clock(a), end=clock(b)) for a, b in sorted(set(kept_blocks))]
+    blocked = sorted([*untouched, *(b for b in blocked if b not in untouched)], key=lambda b: b.start)
     if day not in edits.replaced_blocked and day not in edits.windows:
         edits.replaced_blocked[day] = old
     edits.commute_kept = [d for d in edits.commute_kept if d != day]  # new windows, the rule decides again

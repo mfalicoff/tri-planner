@@ -46,7 +46,7 @@ def field(page: str, name: str) -> str:
 
 def test_the_weeks_menu_opens_the_form_with_the_hours_in_force(client):
     page = client.get(f"/week/{MONDAY}").text
-    assert f'href="/week/{MONDAY}?hours=1#hours"' in page and "Opening hours this week…" in page
+    assert f'href="/week/{MONDAY}?times=hours#times-form"' in page and "Opening hours this week…" in page
     assert 'id="hours-form"' not in page
     page = client.get(f"/week/{MONDAY}?hours=1").text
     assert f'<form id="hours-form" method="post" action="/week/{MONDAY}/hours">' in page
@@ -106,9 +106,8 @@ def test_a_closed_day_is_saved_for_that_date_only_and_the_week_is_planned_again(
     assert f"Pool closed on {day}: " in page and " moved to " in page
     assert "You changed the pool&#39;s hours for this week. Usually " in page
     assert f'action="/week/{MONDAY}/hours/pool/undo"' in page
-    assert (
-        "Pool hours" in page and f'href="/week/{MONDAY}?hours=1#hours" aria-label="Change pool hours this week"' in page
-    )
+    change = f'href="/week/{MONDAY}?times=hours&amp;place=pool#times-form" aria-label="Change pool hours this week"'
+    assert "Pool hours" in page and change in page
     # The form now shows the day's own hours, what they usually are, and the way back.
     page = client.get(f"/week/{MONDAY}?hours=1").text
     assert field(page, f"h_pool_{was.day}") == "Closed"
