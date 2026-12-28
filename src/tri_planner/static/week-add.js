@@ -211,6 +211,9 @@
     location.href = l.dataset.close || location.pathname;
   });
 
+  // The free time takes taps itself, for the browsers that move a tap to the nearest thing that does (see week.css).
+  for (const col of document.querySelectorAll(".hg .col[data-free]")) col.addEventListener("click", () => {});
+
   mark();
   // A phone's sheet is put on the page by week-phone.js: the stretch behind it follows.
   new MutationObserver(() => {

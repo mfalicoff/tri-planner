@@ -788,6 +788,9 @@ html.sheet-on, html.sheet-on body { overflow: hidden; }
    a target: under the pointer, the stretch a session would take. */
 .hg .col[data-free] { cursor: copy; }
 .hg .col[data-free] .ev, .hg .col[data-free] .busy { cursor: auto; }
+/* Under a finger the free time is something to tap: a phone's browser moves a tap on nothing to the nearest thing that
+   takes one (a session beside it, a folded hour's bar), unless the free time takes taps itself. */
+@media (hover: none) { .hg .col[data-free] { cursor: pointer; } }
 .hg .slot { z-index: 2; margin: 1px 3px; height: calc(var(--len) * var(--min) - 2px) !important; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 8px; overflow: hidden; border-radius: 7px;
   border: 2px dashed color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); color: var(--accent-ink); font-size: var(--text-xs); line-height: 15px; text-decoration: none; cursor: pointer; --icon: 13px; }
 .hg .slot b { display: flex; align-items: center; gap: 4px; font-weight: 650; white-space: nowrap; }

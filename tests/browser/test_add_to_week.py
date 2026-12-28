@@ -29,6 +29,18 @@ FREE_POINTS = """() => {
   return out;
 }"""
 
+# Bring a height of the page to the middle of the screen, at once, and say where the page then is: a scroll still
+# under way would move the point from under the tap.
+SCROLL_TO = """async (y) => {
+  scrollTo({ top: y - innerHeight / 2, behavior: "instant" });
+  let last = -1;
+  while (last !== scrollY) {
+    last = scrollY;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  }
+  return scrollY;
+}"""
+
 # Whether a point of the screen is the free time of a day's column itself: nothing of the page is over it.
 IS_FREE = """([x, y]) => {
   const el = document.elementFromPoint(x, y);
@@ -41,8 +53,7 @@ def open_on_free_time(page, base: str, phone: bool) -> dict:
     page.goto(f"{base}/week/{MONDAY}?view=calendar" + ("&on=4" if phone else ""))
     page.wait_for_load_state("networkidle")
     for point in page.evaluate(FREE_POINTS):
-        page.evaluate("y => scrollTo(0, y - innerHeight / 2)", point["y"])
-        y = point["y"] - page.evaluate("scrollY")
+        y = point["y"] - page.evaluate(SCROLL_TO, point["y"])
         if page.evaluate(IS_FREE, [point["x"], y]):
             break
     else:
