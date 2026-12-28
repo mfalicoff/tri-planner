@@ -3,8 +3,9 @@
 A race type says which sports a race has, how its time splits into legs, how a balanced
 athlete's week splits between its sports (weaker sports get more), how long its phases
 and taper are, the caps on its long sessions, and which sessions each phase holds (its session
-library). `plan.season` and `plan.sessions_for` read everything race-specific from here, so a
-new kind of race is a new `RaceType`, not a change to the plan.
+library; a triathlon's hard swim, ride and run take turns through their phase's, `SWIM_HARD`, `BIKE_HARD`, `RUN_HARD`).
+`plan.season` and `plan.sessions_for` read everything race-specific from here, so a new kind of race is a
+new `RaceType`, not a change to the plan.
 
 The triathlon distances are defined here: Sprint, Olympic, 70.3, Ironman, and Custom, whose
 caps, taper and hours are interpolated from its leg distances between the standard ones. A running plan
@@ -36,6 +37,8 @@ from ..core.settings import CUSTOM, RunLimit, Settings
 from . import course, running
 from .course import bike_watts, flat_speed_mps
 from .sessions import (
+    BIKE_THRESHOLD,
+    BIKE_VO2MAX,
     RUN_TEST,
     RUN_WALK_PREFIX,
     SHORTEST_EASY,
@@ -46,6 +49,7 @@ from .sessions import (
     Sport,
     Week,
     _Builder,
+    rotated,
 )
 
 # Reference paces for a race's typical duration, used to split a goal time into legs.
@@ -279,6 +283,87 @@ def _split(base: tuple[int, int, int], build: tuple[int, int, int], peak: tuple[
     return {SplitGroup.BASE: base, SplitGroup.BUILD: build, SplitGroup.PEAK: peak}
 
 
+# A triathlon's hard ride and hard run, by phase: each loading week of a phase takes the next one (`Week.turn`,
+# `hard_session`), so no phase is the same hard session every week (docs/training-science.md, "Variety"). Prep, a
+# few weeks of easing in, keeps the first. A short race (a bike leg up to `SHORT_BIKE_KM`, a run leg up to
+# `SHORT_RUN_KM`) is raced near threshold: it builds with threshold and VO2max work and holds its race pace in
+# repeats; a longer one holds race pace steadily, as it is raced. The ride's and the run's lists are in a different
+# order, so a week never holds the same kind of hard work in both (VO2max on the bike and on the run).
+SHORT_BIKE_KM = 40.0
+SHORT_RUN_KM = 10.0
+Rotation = dict[Phase, tuple[str, ...]]
+_BIKE_BASE = ("Sweet-spot intervals", "Tempo ride")
+_RUN_BASE = ("Tempo or hills", "Hill repeats")
+BIKE_HARD: dict[bool, Rotation] = {
+    True: {
+        Phase.BASE: _BIKE_BASE,
+        Phase.BUILD: (BIKE_THRESHOLD, BIKE_VO2MAX, "Race-pace intervals"),
+        Phase.PEAK: ("Race-pace intervals", BIKE_VO2MAX),
+    },
+    False: {
+        Phase.BASE: _BIKE_BASE,
+        Phase.BUILD: ("Race-pace intervals", BIKE_THRESHOLD, "Sweet-spot intervals"),
+        Phase.PEAK: ("Race-pace intervals", BIKE_THRESHOLD),
+    },
+}
+RUN_HARD: dict[bool, Rotation] = {
+    True: {
+        Phase.BASE: _RUN_BASE,
+        Phase.BUILD: ("VO2max intervals", "Tempo run", "Threshold intervals"),
+        Phase.PEAK: ("Race-pace repeats", "Threshold intervals"),
+    },
+    False: {
+        Phase.BASE: _RUN_BASE,
+        Phase.BUILD: ("Threshold intervals", "Tempo run", "Race-pace run"),
+        Phase.PEAK: ("Race-pace run", "Tempo run"),
+    },
+}
+# The hard swim, for every distance: CSS sets all through, a speed set beside them in Base and Build, and the race's
+# own pace in long repeats from Build on. The taper keeps CSS; race week has its swim with race-pace efforts.
+SWIM_HARD: Rotation = {
+    Phase.BASE: ("Threshold intervals (CSS)", "Speed set"),
+    Phase.BUILD: ("Threshold intervals (CSS)", "Race-pace swim", "Speed set"),
+    Phase.PEAK: ("Race-pace swim", "Threshold intervals (CSS)"),
+}
+# The most minutes of a hard ride (the run's are `running.HARD_MOST`): the repeats fill a session this long, and
+# what the week's riding has beyond it is endurance riding.
+BIKE_HARD_MOST = {"Tempo ride": 90, BIKE_THRESHOLD: 80, BIKE_VO2MAX: 70}
+
+
+def _leg_km(race: RaceType, sport: Sport) -> float:
+    return sum(leg.km for leg in race.legs if leg.sport is sport)
+
+
+def short_leg(race: RaceType, sport: Sport) -> bool:
+    """Whether the race's bike or run leg is a short one, raced near threshold."""
+    return _leg_km(race, sport) <= (SHORT_BIKE_KM if sport is Sport.BIKE else SHORT_RUN_KM)
+
+
+def hard_session(race: RaceType, sport: Sport, week: Week) -> str:
+    """The hard swim, ride or run a week holds: its phase's next one (`SWIM_HARD`, `BIKE_HARD`, `RUN_HARD`), and
+    the first of Base's in Prep and the taper."""
+    if sport is Sport.SWIM:
+        names = SWIM_HARD
+    else:
+        names = (BIKE_HARD if sport is Sport.BIKE else RUN_HARD)[short_leg(race, sport)]
+    if week.phase not in names:  # Prep eases in, and the taper stays simple
+        return names[Phase.BASE][0]
+    return rotated(names[week.phase], week.turn)[0]
+
+
+def hard_most(sport: Sport, name: str, otherwise: int) -> int:
+    """The most minutes of the hard session ``name``; ``otherwise`` for one without a figure of its own."""
+    if sport is Sport.BIKE:
+        return BIKE_HARD_MOST.get(name, otherwise)
+    return min(running.HARD_MOST.get(name, otherwise), otherwise)
+
+
+def race_pace_run_name(race: RaceType) -> str:
+    """The run at race pace of a taper and race week: repeats for a short run leg, one steady block for a longer one
+    (as a running plan's, `running.py`)."""
+    return "Race-pace repeats" if short_leg(race, Sport.RUN) else "Race-pace run"
+
+
 def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[Session]:
     """Swim, bike and run sessions for one week of a triathlon plan."""
     total = week.hours * 60
@@ -313,7 +398,7 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     key = not week.recovery
     test = week.test
 
-    # Swim: technique, endurance, threshold (CSS).
+    # Swim: technique, endurance, and the hard swim (CSS, a speed set or the race's pace).
     b.add(Sport.SWIM, "Technique and drills", swim * 0.27, priority=15)
     endurance = swim * 0.36
     count = math.ceil(endurance / caps.endurance_swim)
@@ -322,16 +407,18 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
     if test:
         b.add(Sport.SWIM, test_name(settings, Sport.SWIM), max(swim * 0.37, TEST_MINUTES[Sport.SWIM]), **_TEST)
     else:
-        b.add(Sport.SWIM, "Threshold intervals (CSS)", swim * 0.37, intensity=hard, key=key, priority=50)
+        b.add(Sport.SWIM, hard_session(race, Sport.SWIM, week), swim * 0.37, intensity=hard, key=key, priority=50)
 
     if week.phase in (Phase.PREP, Phase.BASE):
         long_ride = min(bike * 0.5, caps.long_ride)
-        intervals = min(bike * 0.25, 90)
+        ride = hard_session(race, Sport.BIKE, week)
+        intervals = min(bike * 0.25, hard_most(Sport.BIKE, ride, 90))
         b.add(Sport.BIKE, "Long ride", long_ride, key=True, long=True, priority=100)
-        intervals = _hard_or_test(b, week, Sport.BIKE, "Sweet-spot intervals", intervals, hard, key)
+        intervals = _hard_or_test(b, week, Sport.BIKE, ride, intervals, hard, key)
         b.fill(Sport.BIKE, "Endurance ride", bike - long_ride - intervals, 90)
         long_run = max(min(run * 0.4, caps.long_run), shortest_long_run)
-        tempo = min(run * 0.25, 60)
+        fast = hard_session(race, Sport.RUN, week)
+        tempo = min(run * 0.25, hard_most(Sport.RUN, fast, 60))
         b.add(
             Sport.RUN,
             "Long run",
@@ -340,7 +427,7 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
             long=True,
             priority=100,
         )
-        tempo = _hard_or_test(b, week, Sport.RUN, "Tempo or hills", tempo, hard, key, run_test)
+        tempo = _hard_or_test(b, week, Sport.RUN, fast, tempo, hard, key, run_test)
         b.fill(Sport.RUN, "Easy run with strides", run - long_run - tempo, min(60, long_run))
         run_left, bike_left = run, bike
     elif week.phase is Phase.TAPER:
@@ -351,7 +438,8 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
         b.fill(Sport.BIKE, "Easy ride", bike - ride, 90)
         long_run = min(max(min(run * TAPER_LONG, caps.long_run), shortest_long_run), week.longest_run or math.inf)
         b.add(
-            Sport.RUN, "Race-pace run", long_run, intensity=Intensity.MODERATE, key=True, long=True, priority=60,
+            Sport.RUN, race_pace_run_name(race), long_run, intensity=Intensity.MODERATE, key=True, long=True,
+            priority=60,
         )  # fmt: skip
         b.fill(Sport.RUN, "Easy run", run - long_run, min(60, long_run))
         run_left, bike_left = run, bike
@@ -374,12 +462,14 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
             brick_ride = min(bike * 0.45, caps.long_ride)
             brick_run = 0.0
             b.add(Sport.BIKE, "Long ride with race-pace efforts", brick_ride, key=True, long=True, priority=100)
-        intervals = min(bike * pace.get(Sport.BIKE, 0.25), 100)
-        intervals = _hard_or_test(b, week, Sport.BIKE, "Race-pace intervals", intervals, hard, key)
+        ride = hard_session(race, Sport.BIKE, week)
+        intervals = min(bike * pace.get(Sport.BIKE, 0.25), hard_most(Sport.BIKE, ride, 100))
+        intervals = _hard_or_test(b, week, Sport.BIKE, ride, intervals, hard, key)
         b.fill(Sport.BIKE, "Endurance ride", bike - brick_ride - intervals, 90)
         rest = run - brick_run
         long_run = max(min(rest * 0.45, caps.long_run), shortest_long_run)
-        race_pace = min(rest * pace.get(Sport.RUN, 0.3), 60)
+        fast = hard_session(race, Sport.RUN, week)
+        race_pace = min(rest * pace.get(Sport.RUN, 0.3), hard_most(Sport.RUN, fast, 60))
         b.add(
             Sport.RUN,
             "Long run",
@@ -388,7 +478,7 @@ def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[S
             long=True,
             priority=100,
         )
-        race_pace = _hard_or_test(b, week, Sport.RUN, "Race-pace run", race_pace, hard, key, run_test)
+        race_pace = _hard_or_test(b, week, Sport.RUN, fast, race_pace, hard, key, run_test)
         b.fill(Sport.RUN, "Easy run", rest - long_run - race_pace, min(60, long_run))
         run_left = rest
         bike_left = bike - brick_ride if race.bricks else bike
@@ -471,7 +561,7 @@ def race_week_sessions(race: RaceType, swim: float, bike: float, run: float, tot
         b.add(Sport.BIKE, "Easy ride", bike - ride - openers, priority=5, commute=True)
     pace = max(min(run * 0.45, caps.long_run * RACE_WEEK_RUN), 25)
     if early:
-        b.add(Sport.RUN, "Race-pace run", pace, intensity=Intensity.MODERATE, key=True, priority=20)
+        b.add(Sport.RUN, race_pace_run_name(race), pace, intensity=Intensity.MODERATE, key=True, priority=20)
     strides = 0.0
     if extras and run - pace >= SHORTEST_EASY[Sport.RUN] + 15:
         strides = max(run * 0.35, SHORTEST_EASY[Sport.RUN])

@@ -102,7 +102,10 @@ def test_a_decision_offers_keep_up_to_three_moves_and_skip_each_with_its_cost():
     kinds = [o.kind for o in d.options]
     assert kinds[0] == "keep" and kinds[-1] == "skip"
     moves = [o for o in d.options if o.kind == "move"]
-    assert len(moves) <= decisions.MOVES and len({(o.weekday, o.window) for o in moves}) == len(moves)
+    # Its own moves, and those of the session it has the cost with: no two to the same place.
+    own, others = [o for o in moves if not o.session], [o for o in moves if o.session]
+    assert len(own) <= decisions.MOVES and len(others) <= decisions.OTHER_MOVES
+    assert len({(o.session, o.weekday, o.window) for o in moves}) == len(moves)
     assert all(o.cost for o in d.options)
     assert d.options[0].level == "ask" and d.cost == d.options[0].cost
     # A move that keeps a cost that asks says so: "No trade-off" only where the session carries no cost.

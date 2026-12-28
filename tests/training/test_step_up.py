@@ -201,7 +201,7 @@ def test_today_asks_and_nothing_changes_until_answered(plan):
     before = plan.store.edits(plan.week.start)
     with plan.client() as c:
         html = c.get("/today").text
-    assert "Your call on next week" in html and "of tempo next week instead of" in html
+    assert "Your call on next week" in html and "of uphill next week instead of" in html
     assert "on target in your last 2 hard runs, and rated them 5 and 5 out of 10" in html
     assert "No other session is dropped or shortened for it." in html
     assert plan.store.edits(plan.week.start) == before
@@ -218,7 +218,7 @@ def test_taking_it_through_the_page(plan):
         # A page left open that asked something else changes nothing.
         assert "Your call on next week" in answer(plan, c, "use", value="2027-02-15/run-9/5")
         html = answer(plan, c, "use")
-        assert "Next week&#39;s tempo or hills" in html and "min longer, at the same pace." in html
+        assert "Next week&#39;s hill repeats" in html and "min longer, at the same pace." in html
         assert "Your call on next week" not in html and f"/week/{plan.week.start}" in html
         (change,) = plan.store.edits(plan.week.start).active(ChangeKind.HARDER)
         assert "min longer, as you asked" in c.get(f"/week/{plan.week.start}").text
@@ -253,6 +253,7 @@ def test_every_bigger_set_reads_as_a_question():
                 view = suggestion_view(settings, asked)
                 questions.add(view["question"])
                 assert view["use"] != view["keep"]
-    assert "Do 5 × 12 min of sweet spot next week instead of 4 × 12?" in questions
+    assert "Do 3 × 20 min of sweet spot next week instead of 3 × 16?" in questions
+    assert "Do 8, 16, 16 and 8 min of sweet spot next week instead of 10, 16 and 10?" in questions  # a pyramid
     assert "Do 7 × 200 m at CSS next week instead of 6 × 200 m?" in questions
-    assert "Do 53 min at race pace next week instead of 48 min?" in questions
+    assert "Do 2 × 25 min at race pace next week instead of 2 × 23?" in questions

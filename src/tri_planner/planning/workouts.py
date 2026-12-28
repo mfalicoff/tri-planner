@@ -39,7 +39,7 @@ from ..core.zones import (
     swim_pace_text,
 )
 from .races import RaceEffort
-from .sessions import OPEN_WATER_SWIM, Intensity, Session, Sport
+from .sessions import BIKE_THRESHOLD, BIKE_VO2MAX, OPEN_WATER_SWIM, Intensity, Session, Sport
 
 
 class Part(StrEnum):
@@ -109,6 +109,9 @@ HARD = Target(4, 5)
 SPRINT = Target(5, 5)
 RACE = Target(3, 3, race=True)
 SWEET_SPOT = Target(3, 4, ftp=(0.88, 0.93))
+# The bike's threshold and VO2max repeats: bands inside zones 4 and 5 (docs/training-science.md, "Workouts").
+FTP_THRESHOLD = Target(4, 4, ftp=(0.95, 1.0))
+FTP_VO2MAX = Target(5, 5, ftp=(1.06, 1.2))
 
 # A swim or run cool-down is by feel; a bike cool-down keeps its numbers (the trainer holds them).
 RELAXED = "Relaxed"
@@ -400,6 +403,62 @@ def race_pace_swim(minutes: int, css: int | None = None, pool: Pool = DEFAULT_PO
     )
 
 
+def speed_set(
+    minutes: int,
+    css: int | None = None,
+    pool: Pool = DEFAULT_POOL,
+    rep: int = 50,
+    rest: int = 25,
+    count: int | None = None,
+) -> Workout:
+    """Short repeats faster than CSS (zone 5) with rest about half as long as each, 400 to 800 m of them; with
+    ``count``, that many ``rep`` repeats."""
+    css = css or REFERENCE_CSS_S
+    one = _piece(Part.MAIN, css, pool, rep, SPRINT, "fast", 1, rest, note="Fast and smooth: hold your stroke.")
+    count = count or _count(minutes, 0.2, one, 8, 16)
+    return _swim(
+        minutes,
+        css,
+        pool,
+        [
+            _piece(Part.WARM_UP, css, pool, 400, EASY_2, "easy"),
+            _piece(Part.WARM_UP, css, pool, 50, TEMPO, "build", 4, 15),
+        ],
+        [_repeated(one, count)],
+        [
+            _piece(Part.COOL_DOWN, css, pool, 300, EASY, "easy", cue=RELAXED),
+            _piece(Part.COOL_DOWN, css, pool, 200, EASY, "kick", plus=KICK_PLUS_S),
+        ],
+    )
+
+
+def race_pace_set(
+    minutes: int,
+    css: int | None = None,
+    pool: Pool = DEFAULT_POOL,
+    rep: int | None = None,
+    rest: int = 30,
+    count: int | None = None,
+) -> Workout:
+    """Long repeats at the race's swim pace with a short rest, about half of the session; with ``count``, that many
+    ``rep`` repeats."""
+    css = css or REFERENCE_CSS_S
+    rep = rep or (400 if minutes >= 50 else 300 if minutes >= 35 else 200)
+    one = _piece(Part.MAIN, css, pool, rep, RACE, "at race pace", 1, rest, note="Even pace: the last as the first.")
+    count = count or _count(minutes, 0.5, one, 2, 8)
+    return _swim(
+        minutes,
+        css,
+        pool,
+        [
+            _piece(Part.WARM_UP, css, pool, 400, EASY_2, "easy"),
+            _piece(Part.WARM_UP, css, pool, 50, TEMPO, "build", 4, 15),
+        ],
+        [_repeated(one, count)],
+        [_piece(Part.COOL_DOWN, css, pool, 200, EASY, "easy", cue=RELAXED)],
+    )
+
+
 def easy_swim(minutes: int, css: int | None = None, pool: Pool = DEFAULT_POOL, note: str = "") -> Workout:
     css = css or REFERENCE_CSS_S
     one = _piece(Part.MAIN, css, pool, 200, EASY_2, "easy", 1, 20, note=note)
@@ -539,6 +598,37 @@ def race_pace_intervals(
         work=work,
         count=count,
     )
+
+
+def tempo_ride(
+    minutes: int, rep: float = 15, rest: float = 5, work: int | None = None, count: int | None = None
+) -> Workout:
+    """Long repeats in zone 3 with easy riding between."""
+    return _intervals(
+        Sport.BIKE, minutes, warm=_clamp(minutes * 0.2, 10, 15), rep=rep, rest=rest, target=TEMPO, label="tempo",
+        cool_least=8, note="Cadence 85–95.", most=4, work=work, count=count,
+    )  # fmt: skip
+
+
+def threshold_ride(
+    minutes: int, rep: float = 8, rest: float = 2, work: int | None = None, count: int | None = None
+) -> Workout:
+    """Repeats at 95–100% of FTP with easy riding a quarter as long as each."""
+    return _intervals(
+        Sport.BIKE, minutes, warm=15, rep=rep, rest=rest, target=FTP_THRESHOLD, label="threshold", cool_least=10,
+        note="Hold the power from the first repeat; don't start above it.", most=5, work=work, count=count,
+    )  # fmt: skip
+
+
+def vo2max_ride(
+    minutes: int, rep: float = 4, rest: float = 4, work: int | None = None, count: int | None = None
+) -> Workout:
+    """Repeats at 106–120% of FTP with easy riding as long as each."""
+    return _intervals(
+        Sport.BIKE, minutes, warm=15, rep=rep, rest=rest, target=FTP_VO2MAX, label="hard", cool_least=10,
+        note="Even repeats: the last as strong as the first. By heart rate, go by effort: very hard.", most=6,
+        work=work, count=count,
+    )  # fmt: skip
 
 
 def race_pace_ride(minutes: int) -> Workout:
@@ -941,6 +1031,72 @@ def _same_work(build: Callable[..., Workout], rep: float, rest: float, more: boo
     return version
 
 
+def _pyramid(build: Callable[..., Workout]) -> Callable[[int], Workout]:
+    """Another version of an interval session: the base version's repeats as a pyramid, shorter at the ends and
+    longer in the middle (5 × 6 minutes as 5, 6, 8, 6 and 5), the same work with the same easy time between. Two
+    repeats step up instead (2 × 10 as 8 and 12). None when the base is one block or the steps would be no
+    different."""
+
+    def version(m: int) -> Workout:
+        base = build(m)
+        main = _main_set(base)
+        if main is None or main.repeats < 2 or main.target is None:
+            return Workout(())
+        n, rep = main.repeats, main.seconds
+        whole = 60 if rep >= 180 else 30
+        height = [i for i in range(n)] if n == 2 else [min(i, n - 1 - i) for i in range(n)]
+        raw = [n * h - sum(height) for h in height]
+        scale = rep / 3 / max(raw)
+        steps_s = [rep + round(x * scale / whole) * whole for x in raw]
+        steps_s[n // 2] += n * rep - sum(steps_s)
+        if min(steps_s) < whole or len(set(steps_s)) == 1:
+            return Workout(())
+        out: list[Step] = []
+        for s in base.steps:
+            if s is not main:
+                out.append(s)
+                continue
+            for i, seconds in enumerate(steps_s):
+                if i:
+                    out.append(Step(Part.MAIN, main.sport, main.rest_seconds, main.rest or EASY, "easy"))
+                out.append(replace(main, seconds=seconds, repeats=1, rest_seconds=0, note=main.note if not i else ""))
+        return Workout(tuple(out), base.note)
+
+    return version
+
+
+# The easy jog between the blocks of a steady run in two blocks and in more, in minutes (shorter blocks need less, and
+# the jogs come out of the work), and the shortest block.
+BLOCK_JOG = 2
+BLOCKS_JOG = 1
+BLOCK_LEAST = 8
+
+
+def _blocks(build: Callable[[int], Workout], blocks: int) -> Callable[[int], Workout]:
+    """Another version of a run with one steady block (a tempo run, a race-pace run): ``blocks`` equal ones with a
+    jog between (`BLOCK_JOG` minutes for two, `BLOCKS_JOG` for more). The jogs come out of the block, so the session
+    is as long. None when a block would be under `BLOCK_LEAST` minutes."""
+    jog = (BLOCK_JOG if blocks == 2 else BLOCKS_JOG) * 60
+
+    def version(m: int) -> Workout:
+        base = build(m)
+        main = next((s for s in base.steps if s.part is Part.MAIN), None)
+        if main is None:
+            return Workout(())
+        rep = (main.seconds - (blocks - 1) * jog) // blocks // 60 * 60
+        if rep < BLOCK_LEAST * 60:
+            return Workout(())
+        split = replace(main, seconds=rep, repeats=blocks, rest_seconds=jog, rest=EASY)
+        spare = main.seconds - split.total_seconds
+        steps = [split if s is main else s for s in base.steps]
+        # Whole minutes a block can't take go to the cool-down.
+        if spare and steps[-1].part is Part.COOL_DOWN:
+            steps[-1] = replace(steps[-1], seconds=steps[-1].seconds + spare)
+        return Workout(tuple(steps), base.note)
+
+    return version
+
+
 def _same_metres(build: Callable[..., Workout], rep: int, rest: int, more: bool) -> Callable[..., Workout]:
     """Another version of a swim: repeats of about ``rep`` (in the pool's unit) making up the base version's
     distance, more of them than the base (``more``) or fewer."""
@@ -987,6 +1143,20 @@ LIBRARY: dict[str, Entry] = {
     "Swim test: 400 m and 200 m time trials (CSS)": Entry(swim_test, hard=True, swim=True, purpose="sets your zones"),
     # In a yard pool (`races.test_name`).
     "Swim test: 400 yd and 200 yd time trials (CSS)": Entry(swim_test, hard=True, swim=True, purpose="sets your zones"),
+    "Speed set": Entry(
+        speed_set,
+        hard=True,
+        swim=True,
+        purpose="builds speed",
+        variants=(_same_metres(speed_set, 100, 45, more=False),),
+    ),
+    "Race-pace swim": Entry(
+        race_pace_set,
+        hard=True,
+        swim=True,
+        purpose="race pace",
+        variants=(_same_metres(race_pace_set, 200, 20, more=True), _same_metres(race_pace_set, 800, 45, more=False)),
+    ),
     "Easy swim with race-pace efforts": Entry(race_pace_swim, swim=True, purpose="race pace"),
     "Short swim": Entry(easy_swim, swim=True, purpose="easy volume"),
     "Easy swim": Entry(
@@ -1003,7 +1173,11 @@ LIBRARY: dict[str, Entry] = {
         sweet_spot,
         hard=True,
         purpose="builds threshold",
-        variants=(_same_work(sweet_spot, 9, 3, more=True), _same_work(sweet_spot, 18, 6, more=False)),
+        variants=(
+            _same_work(sweet_spot, 9, 3, more=True),
+            _same_work(sweet_spot, 18, 6, more=False),
+            _pyramid(sweet_spot),
+        ),
     ),
     "Race-pace intervals": Entry(
         race_pace_intervals,
@@ -1012,6 +1186,37 @@ LIBRARY: dict[str, Entry] = {
         variants=(
             _same_work(race_pace_intervals, 10, 3, more=True),
             _same_work(race_pace_intervals, 20, 6, more=False),
+            _pyramid(race_pace_intervals),
+        ),
+    ),
+    "Tempo ride": Entry(
+        tempo_ride,
+        hard=True,
+        purpose="builds endurance at tempo",
+        variants=(
+            _same_work(tempo_ride, 20, 6, more=False),
+            _same_work(tempo_ride, 10, 3, more=True),
+            _pyramid(tempo_ride),
+        ),
+    ),
+    BIKE_THRESHOLD: Entry(
+        threshold_ride,
+        hard=True,
+        purpose="builds threshold",
+        variants=(
+            _same_work(threshold_ride, 12, 3, more=False),
+            _same_work(threshold_ride, 5, 1.5, more=True),
+            _pyramid(threshold_ride),
+        ),
+    ),
+    BIKE_VO2MAX: Entry(
+        vo2max_ride,
+        hard=True,
+        purpose="builds speed and VO2max",
+        variants=(
+            _same_work(vo2max_ride, 5, 5, more=False),
+            _same_work(vo2max_ride, 3, 3, more=True),
+            _pyramid(vo2max_ride),
         ),
     ),
     "Race-pace ride": Entry(race_pace_ride, purpose="race pace"),
@@ -1030,39 +1235,61 @@ LIBRARY: dict[str, Entry] = {
         tempo,
         hard=True,
         purpose="builds threshold",
-        variants=(_same_work(tempo, 12, 3, more=False), _same_work(tempo, 6, 1.5, more=True)),
+        variants=(_same_work(tempo, 12, 3, more=False), _same_work(tempo, 6, 1.5, more=True), _pyramid(tempo)),
     ),
-    "Race-pace run": Entry(race_pace_run, hard=True, purpose="race pace"),
+    "Race-pace run": Entry(
+        race_pace_run,
+        hard=True,
+        purpose="race pace",
+        variants=(_blocks(race_pace_run, 2), _blocks(race_pace_run, 3)),
+    ),
     "Run test: 30-minute time trial (threshold pace)": Entry(run_test, hard=True, purpose="sets your zones"),
     # The running plans' sessions (`running.py`).
     "Recovery run": Entry(_easy(Sport.RUN, LEGS_HEAVY), purpose="recovery"),
     "Continuous 5 km run": Entry(
         _easy(Sport.RUN, "All of it running, no walk breaks: slow down rather than stop."), purpose="your first 5 km"
     ),
-    "Tempo run": Entry(tempo_run, hard=True, purpose="builds threshold"),
+    "Tempo run": Entry(
+        tempo_run, hard=True, purpose="builds threshold", variants=(_blocks(tempo_run, 2), _blocks(tempo_run, 3))
+    ),
     "Threshold intervals": Entry(
         threshold_run,
         hard=True,
         purpose="builds threshold",
-        variants=(_same_work(threshold_run, 10, 2, more=False), _same_work(threshold_run, 4, 1, more=True)),
+        variants=(
+            _same_work(threshold_run, 10, 2, more=False),
+            _same_work(threshold_run, 15, 3, more=False),
+            _pyramid(threshold_run),
+        ),
     ),
     "VO2max intervals": Entry(
         vo2max_run,
         hard=True,
         purpose="builds speed and VO2max",
-        variants=(_same_work(vo2max_run, 5, 3, more=False), _same_work(vo2max_run, 2, 1.5, more=True)),
+        variants=(
+            _same_work(vo2max_run, 5, 3, more=False),
+            _same_work(vo2max_run, 2, 1.5, more=True),
+            _pyramid(vo2max_run),
+        ),
     ),
     "Hill repeats": Entry(
         hill_repeats,
         hard=True,
         purpose="builds strength and speed",
-        variants=(_same_work(hill_repeats, 3, 3, more=False), _same_work(hill_repeats, 1, 1.5, more=True)),
+        variants=(
+            _same_work(hill_repeats, 3, 3, more=False),
+            _same_work(hill_repeats, 1, 1.5, more=True),
+        ),
     ),
     "Race-pace repeats": Entry(
         race_pace_repeats,
         hard=True,
         purpose="race pace",
-        variants=(_same_work(race_pace_repeats, 8, 3, more=False), _same_work(race_pace_repeats, 2, 1, more=True)),
+        variants=(
+            _same_work(race_pace_repeats, 8, 3, more=False),
+            _same_work(race_pace_repeats, 2, 1, more=True),
+            _pyramid(race_pace_repeats),
+        ),
     ),
     "Progression run": Entry(progression_run, purpose="builds endurance and pace control"),
     "Long run with race-pace finish": Entry(long_run_race_finish, purpose="race-specific endurance"),
@@ -1663,10 +1890,13 @@ def summary(w: Workout, settings: Settings, effort: RaceEffort | None = None) ->
         first = mains[0]
         return f"{first.label}. {first.note}".strip() if first.note else f"{first.label}."
     held = len(mains) == 1 and mains[0].repeats == 1 and not mains[0].distance_m
+    steps = stepped(mains)
     parts = []
-    for s in mains:
+    for s in mains[:1] if steps else mains:
         words = "" if s.cue else target_text(s.sport, s.target, settings, effort)
-        if held:
+        if steps:
+            what = f"{listed(steps[0])} {s.label}"
+        elif held:
             label = s.label or "held"
             what = label[0].upper() + label[1:]
         else:
@@ -1678,6 +1908,8 @@ def summary(w: Workout, settings: Settings, effort: RaceEffort | None = None) ->
                 text += f" ({zone})"
             if each := per_repeat(s, settings, effort):
                 text += f", {each}"
+        if steps:
+            text += f", with {duration_text(steps[1])} easy between"
         if s.repeats > 1 and s.rest_seconds:
             gap = duration_text(s.rest_seconds)
             if s.rest is None:
@@ -1690,6 +1922,31 @@ def summary(w: Workout, settings: Settings, effort: RaceEffort | None = None) ->
     line = ", then ".join(parts)
     notes = list(dict.fromkeys(s.note for s in mains if s.note))
     return " ".join([line[0].upper() + line[1:] + ".", *notes, *([OPEN_WATER_SHORT] if w.by_feel else [])])
+
+
+def stepped(mains: list[Step]) -> tuple[list[int], int] | None:
+    """A pyramid's main set (`_pyramid`): its efforts' seconds, in order, and the easy seconds between them. None
+    for any other main set."""
+    work, easy = mains[::2], mains[1::2]
+    if len(work) < 2 or len(easy) != len(work) - 1:
+        return None
+    first = work[0]
+    same = all(
+        s.repeats == 1 and (s.target, s.label, s.sport) == (first.target, first.label, first.sport) for s in work
+    )
+    gaps = {(s.seconds, s.label, s.repeats) for s in easy}
+    if not same or len(gaps) != 1 or easy[0].label != "easy" or len({s.seconds for s in work}) == 1:
+        return None
+    return [s.seconds for s in work], easy[0].seconds
+
+
+def listed(seconds: list[int]) -> str:
+    """ "5, 6, 8, 6 and 5 min" for whole minutes; each length in full otherwise."""
+    if all(s % 60 == 0 for s in seconds):
+        each = [str(s // 60) for s in seconds]
+        return f"{', '.join(each[:-1])} and {each[-1]} min"
+    each = [duration_text(s) for s in seconds]
+    return f"{', '.join(each[:-1])} and {each[-1]}"
 
 
 def _by_feel(w: Workout, settings: Settings) -> Settings:
