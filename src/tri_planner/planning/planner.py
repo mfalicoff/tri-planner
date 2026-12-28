@@ -60,6 +60,8 @@ from . import (
 )
 from .activity import local_day
 from .actuals import WeekActuals
+from .added import Added
+from .added import event as added_event
 from .conditions import describe_commute_off, describe_move
 from .easier import _eased, _least, _sports_of, _without, easy_version
 from .options import GRID, leg_penalty, span_penalty
@@ -582,6 +584,8 @@ class WeekEdits(BaseModel):
     places: dict[str, str] = Field(default_factory=dict)
     # Drafts the athlete applied to this week, in order (`draft.apply`), each with Undo.
     applied: list[AppliedDraft] = Field(default_factory=list)
+    # Sessions the athlete added on top of the plan this week (`added.py`): theirs, at the day and time they chose.
+    added: list[Added] = Field(default_factory=list)
     # Days this week the athlete skipped the commute: their sessions go whole into a window.
     commute_off: list[int] = Field(default_factory=list)
     # The sessions that were on each skipped day's commute when the athlete skipped it, by weekday: they go into a
@@ -839,6 +843,7 @@ class WeekEdits(BaseModel):
         return WeekEdits(
             activities=activities,
             blocked=[b for b in self.blocked if past(b.weekday, b.start)],
+            added=[a for a in self.added if past(a.weekday, a.start)],
             hours={place: days for place, days in hours.items() if days},
             hours_before=self.hours_before if any(hours.values()) else [],
             windows={d: w for d, w in self.windows.items() if d < first_open},
@@ -1258,6 +1263,7 @@ def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> lis
         )
     for b in edits.blocked if edits else []:
         events.append(FixedEvent(b.weekday, b.start, b.minutes, FixedKind.BLOCKED, "Blocked"))
+    events += [added_event(a) for a in (edits.added if edits else [])]
     for i in held_calendar(settings, edits, week.start):
         replaced = took.get(f"{i.key}@{i.weekday}")
         events.append(

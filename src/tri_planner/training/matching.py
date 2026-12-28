@@ -140,8 +140,10 @@ def match_week(
 
     done_minutes = sum(_minutes(a.duration_s) for acts in by_day.values() for a in acts if counts_as_training(a))
     matched: dict[str, list[Activity]] = defaultdict(list)
-    ids = {p.session.id for p in schedule.placements}
-    endurance = {p.session.id for p in schedule.placements if p.session.sport.value in (*TRI_SPORTS, "brick")}
+    # The sessions the athlete added on top of the plan are matched as the planned ones are (`Schedule.added`).
+    sessions = [*schedule.placements, *schedule.added]
+    ids = {p.session.id for p in sessions}
+    endurance = {p.session.id for p in sessions if p.session.sport.value in (*TRI_SPORTS, "brick")}
     for acts in by_day.values():
         for a in list(acts):
             session_id = (links or {}).get((a.source, a.source_id))
@@ -156,7 +158,7 @@ def match_week(
     unplanned: list[Unplanned] = []
     for day in range(7):
         left = list(by_day.get(day, []))
-        placements = [p for p in schedule.placements if p.day == day and p.session.id not in linked]
+        placements = [p for p in sessions if p.day == day and p.session.id not in linked]
         events = [f for f in schedule.fixed if f.day == day]
         _match_races([f for f in events if f.race], left, fixed, tz)
         # A club ride or a swim squad (an activity that counts as a sport) takes the ride or swim at its time first.
@@ -164,7 +166,9 @@ def match_week(
         _match_bricks([p for p in placements if p.session.sport is Sport.BRICK], left, matched)
         for sport in (Sport.SWIM, Sport.BIKE, Sport.RUN, Sport.STRENGTH):
             _match_sport([p for p in placements if p.session.sport is sport], sport.value, left, matched, tz)
-        _match_events([f for f in events if f.kind is FixedKind.ACTIVITY and not f.race], left, fixed, tz)
+        _match_events(
+            [f for f in events if f.kind is FixedKind.ACTIVITY and not f.race and not f.added], left, fixed, tz
+        )
         race = next((f for f in events if f.kind is FixedKind.RACE), None)
         if race is not None and left:
             fixed[_key(race)].extend(left)
@@ -175,7 +179,7 @@ def match_week(
         unplanned=unplanned,
         done_minutes=done_minutes,
     )
-    for p in schedule.placements:
+    for p in sessions:
         actuals.sessions[p.session.id] = _result(
             p.total_minutes,
             matched.get(p.session.id, []),
@@ -221,7 +225,7 @@ def kept_logs(
     if linked:
         logs = [log for log in logs if (log.monday, log.session_id) not in linked]
     if planned is not None:
-        ids = {(monday, p.session.id) for monday, s in planned.items() for p in s.placements}
+        ids = {(monday, p.session.id) for monday, s in planned.items() for p in (*s.placements, *s.added)}
         logs = [log for log in logs if (log.monday, log.session_id) in ids]
     synced = {(local_day(a, tz), a.sport) for a in activities}
     synced |= {(local_day(a, tz), Sport.BRICK.value) for a in activities if a.sport in BRICK_SPORTS or is_multisport(a)}
@@ -232,7 +236,7 @@ def apply_logs(actuals: WeekActuals, schedule: Schedule, logs: list[SessionLog])
     """The week's results with the athlete's logs (`kept_logs`) in place of nothing synced: done with the logged
     minutes, or missed when skipped. Logged minutes of swim, bike, run and bricks add to the week's done minutes."""
     by_id = {log.session_id: log for log in logs if log.monday == schedule.week_start}
-    for p in schedule.placements:
+    for p in (*schedule.placements, *schedule.added):
         log = by_id.get(p.session.id)
         if log is None or actuals.session(p).done:
             continue

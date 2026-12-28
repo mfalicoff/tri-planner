@@ -1,0 +1,79 @@
+{#- Add a session on top of the plan (docs/design/screens/week-add-session.html: add, add-hard, build): a sheet from
+    the bottom on a phone, a dialog over the week on a desktop, opened with ?add=<day>@<start>. One form: each
+    control that changes what is listed is a `go` button and draws the dialog again (`add_session.py`; week-add.js
+    swaps only the dialog), and Add session posts it. -#}
+{% set a = adding %}
+{% macro stepper(label, value, less, more, less_go, more_go, less_words, more_words) -%}
+<div class="field"><span class="label">{{ label }}</span><div class="stepper"><button class="st" name="go" value="{{ less_go }}" aria-label="{{ less_words }}"{% if not less %} disabled{% endif %}><i class="i i-minus" aria-hidden="true"></i></button><span class="value num">{{ value }}</span><button class="st" name="go" value="{{ more_go }}" aria-label="{{ more_words }}"{% if not more %} disabled{% endif %}><i class="i i-plus" aria-hidden="true"></i></button></div></div>
+{%- endmacro %}
+{% macro hard_note(h) -%}
+{% if h %}<div class="why-box"><i class="i i-alert" aria-hidden="true"></i><span><strong>{{ h.lead }}</strong> {{ h.rest }} The plan doesn't move for a session you add{% if not a.build %}: an easier one, or moving the other, is up to you{% endif %}.</span></div>{% endif %}
+{%- endmacro %}
+{% macro zone_select(name, picked, label) -%}
+<select class="select" name="{{ name }}" aria-label="{{ label }}, zone" data-redraw>{% for z, words in a.zones %}<option value="{{ z }}"{% if z == picked %} selected{% endif %}>{{ words }}</option>{% endfor %}</select>
+{%- endmacro %}
+{% macro amount(name, value, unit, label) -%}
+<span class="input-group"><input class="input" type="number" inputmode="numeric" min="1" name="{{ name }}" value="{{ value }}" aria-label="{{ label }}, {{ 'metres' if unit == 'm' else 'seconds' if unit == 's' else 'minutes' }}" data-redraw><span class="unit">{{ unit }}</span></span>
+{%- endmacro %}
+<div class="sheet-layer add-layer" id="sheet" data-key="add:{{ a.day }}" data-close="{{ a.close }}"{% if a.free %} data-day="{{ a.day }}" data-at="{{ a.at }}" data-len="{{ a.minutes }}"{% endif %}>
+  <a class="scrim" href="{{ a.close }}" tabindex="-1" aria-hidden="true"></a>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="add-h" id="add">
+    <span class="grab" aria-hidden="true"></span>
+    <div class="sh-head s-{{ a.sport }}"><span class="sport-icon"><i class="i i-{{ a.sport if a.build else 'plus' }}" aria-hidden="true"></i></span><div class="body">
+      {%- if a.build %}<a class="back" href="{{ a.action }}?add={{ a.add|urlencode }}&amp;sport={{ a.sport }}&amp;on={{ a.day }}" data-go="list"><i class="i i-chevron-left" aria-hidden="true"></i>Workouts</a><h2 id="add-h">Build your own {{ a.noun }}</h2><p>{{ a.date }} · from {{ a.start }} · on top of the plan</p>
+      {%- else %}<h2 id="add-h">Add a session</h2><p>{{ a.date }} · on top of the plan</p>{% endif %}</div></div>
+    <form class="sh-form" id="add-form" method="get" action="{{ a.action }}">
+      {#- Enter in a field draws the dialog again, rather than pressing the form's first button. #}
+      <button class="sr-only" name="go" value="" tabindex="-1" aria-hidden="true"></button>
+      <div class="sh-body s-{{ a.sport }}">
+        {% if a.error %}<div class="banner banner-bad" role="alert"><i class="i i-alert" aria-hidden="true"></i><div class="banner-body"><span>{{ a.error }}</span></div></div>{% endif %}
+        {% if not a.free %}
+        <p class="add-none">Nothing is free on {{ day_full[a.day] }}: its training windows are full, or over. Pick another day, or change the day's windows from its menu.</p>
+        {% else %}
+        <input type="hidden" name="add" value="{{ a.add }}"><input type="hidden" name="sport" value="{{ a.sport }}"><input type="hidden" name="on" value="{{ a.day }}">
+        {% if a.build %}
+        <input type="hidden" name="build" value="1">
+        <div class="field"><label for="add-name">Name</label><input class="input" id="add-name" name="name" value="{{ a.name }}" maxlength="80" required></div>
+        <div class="profile" role="img" aria-label="The workout: {{ a.profile_words }}">{% for b in a.profile %}<span class="z{{ b.zone }}{% if b.work %} work{% endif %}" style="flex: {{ b.flex }}"></span>{% endfor %}</div>
+        <p class="total"><strong class="num">{{ a.length }}</strong><span class="num{% if not a.fits %} over{% endif %}">{{ a.times }} · {% if a.fits %}free until {{ a.free_until }}{% else %}{{ a.over }} min past {{ a.free_until }}, when the free time ends{% endif %}</span>
+          {%- if a.intensity == "hard" %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>{% elif a.intensity == "moderate" %}<span class="badge badge-moderate">Moderate</span>{% endif %}{% if a.zone_line %}<span>{{ a.zone_line }}</span>{% endif %}</p>
+        <ol class="steps">
+          {% for r in a.rows %}{% set st = r.step %}
+          <li>{% if r.single %}
+            <div class="step-row"><span class="k">{{ r.name }}</span>{{ amount("a", st.amount, a.unit, r.name) }}{{ zone_select("z", st.zone, r.name) }}<input type="hidden" name="n" value="1"><input type="hidden" name="b" value="0"><input type="hidden" name="y" value="1">{% if a.can_remove %}<button class="rm" name="go" value="rm:{{ r.index }}" aria-label="Remove {{ r.name|lower }}"><i class="i i-x" aria-hidden="true"></i></button>{% endif %}</div>
+            {% else %}
+            <div class="reps"><div class="reps-head"><div class="stepper"><button class="st" name="go" value="n:{{ r.index }}:-1" aria-label="One repeat fewer"{% if st.repeats <= 2 %} disabled{% endif %}><i class="i i-minus" aria-hidden="true"></i></button><span class="value num">{{ st.repeats }} ×</span><button class="st" name="go" value="n:{{ r.index }}:1" aria-label="One repeat more"><i class="i i-plus" aria-hidden="true"></i></button></div><span>Repeats</span><input type="hidden" name="n" value="{{ st.repeats }}">{% if a.can_remove %}<button class="rm" name="go" value="rm:{{ r.index }}" aria-label="Remove the repeats"><i class="i i-x" aria-hidden="true"></i></button>{% endif %}</div>
+              <div class="step-row"><span class="k">Work</span>{{ amount("a", st.amount, a.unit, "Work") }}{{ zone_select("z", st.zone, "Work") }}</div>
+              <div class="step-row"><span class="k">{{ "Rest" if a.swim else "Recovery" }}<small>{{ "at the wall" if a.swim else "between repeats" }}</small></span>{{ amount("b", st.rest, a.rest_unit, "Rest" if a.swim else "Recovery") }}{% if a.swim %}<input type="hidden" name="y" value="1"><span></span>{% else %}{{ zone_select("y", st.rest_zone, "Recovery") }}{% endif %}</div>
+            </div>
+            {% endif %}</li>
+          {% endfor %}
+        </ol>
+        {% if a.can_grow %}<div class="add-steps"><button class="btn btn-sm" name="go" value="step"><i class="i i-plus" aria-hidden="true"></i>Add a step</button><button class="btn btn-sm" name="go" value="reps"><i class="i i-plus" aria-hidden="true"></i>Add repeats</button></div>{% endif %}
+        {{ hard_note(a.hard) }}
+        <p class="sh-note small muted">The session is as long as its steps. It's added on top of the plan: nothing else moves{% if sends_workouts and a.sport != "strength" %}, and it goes to your watch with these steps{% endif %}.</p>
+        {% else %}
+        <div class="field"><span class="label" id="add-sport">Sport</span><div class="chips" role="group" aria-labelledby="add-sport">{% for s in a.sports %}<button class="chip s-{{ s.value }}" name="go" value="sport:{{ s.value }}" aria-pressed="{{ 'true' if s.on else 'false' }}"><i class="i i-{{ s.value }}" aria-hidden="true"></i>{{ s.name }}</button>{% endfor %}</div></div>
+        <div class="when">
+          {{ stepper("Start", a.start, a.earlier, a.later, "start:-15", "start:15", "15 minutes earlier", "15 minutes later") }}
+          {{ stepper("Length", a.length, a.shorter, a.longer, "len:-15", "len:15", "15 minutes shorter", "15 minutes longer") }}
+          <input type="hidden" name="minutes" value="{{ a.minutes }}">
+          <p class="when-hint">{{ a.times }}. This window is free from {{ a.free_from }} to {{ a.free_to }}.</p>
+        </div>
+        <fieldset class="opts-group field"><legend class="label">Workouts for {{ a.minutes }} minutes</legend>
+          <div class="opts">
+            {% for c in a.choices %}
+            <label class="opt"><input type="radio" name="workout" value="{{ c.value }}"{% if c.on %} checked{% endif %} data-redraw><span class="body"><span class="t">{{ c.name }}{% if c.intensity == "hard" %}<span class="badge badge-hard"><i class="i i-hard" aria-hidden="true"></i>Hard</span>{% elif c.intensity == "moderate" %}<span class="badge badge-moderate">Moderate</span>{% endif %}</span><span class="m">{{ c.summary }}</span></span></label>
+            {% endfor %}
+          </div>
+          {% if a.can_build %}<button class="opt own" name="go" value="build"><i class="i i-plus" aria-hidden="true"></i><span class="body"><span class="t">Build your own</span><span class="m">Warm-up, repeats and cool-down, each with its length and zone.</span></span><i class="i i-chevron-right" aria-hidden="true"></i></button>{% endif %}
+        </fieldset>
+        {{ hard_note(a.hard) }}
+        <p class="sh-note small muted">It's added on top of the plan: nothing else moves, and the week's planned hours stay as they are.{% if sends_workouts and a.sport != "strength" %} It goes to your watch like any session, and you can remove it from its page.{% else %} You can remove it from its page.{% endif %}</p>
+        {% endif %}
+        {% endif %}
+      </div>
+      <div class="sh-foot"><a class="btn" href="{{ a.close }}" data-close>Cancel</a>{% if a.free %}<button class="btn btn-primary" formmethod="post" formaction="{{ a.post }}"{% if not a.fits %} disabled{% endif %}><i class="i i-plus" aria-hidden="true"></i>Add session</button>{% endif %}</div>
+    </form>
+  </div>
+</div>

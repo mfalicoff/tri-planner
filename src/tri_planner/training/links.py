@@ -88,13 +88,15 @@ def activity_name(activity: Activity) -> str:
 def _owners(schedule: Schedule, actuals: WeekActuals) -> dict[tuple[str, str], tuple[str, bool]]:
     """What each of the week's activities counts for: the session's or other activity's name, and whether linked."""
     owners: dict[tuple[str, str], tuple[str, bool]] = {}
-    for p in schedule.placements:
+    for p in (*schedule.placements, *schedule.added):
         result = actuals.session(p)
         if result.log is not None:
             continue
         for a in result.activities:
             owners[(a.source, a.source_id)] = (p.session.name, result.linked)
     for f in schedule.fixed:
+        if f.added:  # a session the athlete added: among the sessions above
+            continue
         for a in actuals.event(f).activities:
             owners[(a.source, a.source_id)] = (f.label, False)
     return owners
@@ -156,7 +158,7 @@ def session_choices(schedule: Schedule, activity: Activity, actuals: WeekActuals
     done."""
     local = activity.local_start(tz)
     out = []
-    for p in schedule.placements:
+    for p in (*schedule.placements, *schedule.added):
         day = schedule.week_start + timedelta(days=p.day)
         result = actuals.session(p)
         done_with = None
@@ -175,7 +177,7 @@ def in_week(activity: Activity, monday: date, tz: tzinfo) -> bool:
 def link(store: Store, schedule: Schedule, session_id: str, activity: Activity, now: datetime) -> None:
     """Link ``activity`` to the session: it leaves any session it was linked to, and the session's other link goes
     (a brick keeps its latest, with this one its two). Refuses an activity done outside the session's week."""
-    placement = next((p for p in schedule.placements if p.session.id == session_id), None)
+    placement = next((p for p in (*schedule.placements, *schedule.added) if p.session.id == session_id), None)
     if placement is None:
         raise ValueError("That session is not in the week.")
     if not in_week(activity, schedule.week_start, store.settings().zone()):

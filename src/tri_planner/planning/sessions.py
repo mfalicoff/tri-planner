@@ -11,6 +11,7 @@ import math
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from enum import StrEnum
+from typing import Any
 
 
 class Phase(StrEnum):
@@ -97,6 +98,9 @@ class Session:
     # A swim's open-water version (`open_water.version`): when the water can be swum in this week, as (day, start, end)
     # in minutes after midnight: its hours, in season, in daylight, without the forecast hours over a limit.
     water: tuple[tuple[int, int, int], ...] = field(default=(), compare=False)
+    # The workout of a session the athlete built from steps (`added.built`, a `workouts.Workout`), in place of the
+    # library's by name. Only a session added on top of the plan has one, and no stored week holds it.
+    built: Any = field(default=None, compare=False, repr=False)
 
     @property
     def open_water(self) -> bool:
@@ -217,7 +221,7 @@ def without_no_day(data):
     only a running plan's sessions have them, and every other session is kept as it was before sessions had either."""
     if isinstance(data, dict):
         if "switched_from" in data:
-            data = {k: v for k, v in data.items() if k not in ("day", "until") or v is not None}
+            data = {k: v for k, v in data.items() if k not in ("day", "until", "built") or v is not None}
         return {k: without_no_day(v) for k, v in data.items()}
     if isinstance(data, list | tuple):
         return [without_no_day(v) for v in data]

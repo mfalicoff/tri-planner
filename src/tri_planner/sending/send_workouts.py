@@ -39,7 +39,7 @@ from ..planning import commute_view, conditions
 from ..planning.plan import race_pace
 from ..planning.sessions import Sport, Week, monday_of
 from ..planning.week_types import Placement, Schedule
-from ..replanning.service import TARGETS_CHANGED, week_at, week_schedule
+from ..replanning.service import TARGETS_CHANGED, added_sessions, week_at, week_schedule
 from ..sources import weather
 from ..storage.jobs import AlreadyRunning, Job, JobRunner
 from ..storage.store import Store
@@ -419,7 +419,8 @@ def _plan(store: Store, today: date, mondays: set[date], now: datetime | None = 
         if week is None:
             continue
         schedule = week_schedule(store, week, today)
-        for p in schedule.placements:
+        # The sessions the athlete added on top of the plan go to the watch like any other (`added.py`).
+        for p in (*schedule.placements, *added_sessions(store, week.start)):
             day = week.start + timedelta(days=p.day)
             if day >= today and is_sent(p.session):
                 hot = is_hot(settings, forecast, p, day, today)
@@ -857,7 +858,8 @@ def find_placement(store: Store, monday: date, session_id: str, today: date) -> 
     week = week_at(store, monday)
     if week is not None:
         schedule = week_schedule(store, week, today)
-        p = next((p for p in schedule.placements if p.session.id == session_id), None)
+        sessions = (*schedule.placements, *added_sessions(store, week.start))
+        p = next((p for p in sessions if p.session.id == session_id), None)
         if p is not None and is_sent(p.session):
             return week, p
     raise HTTPException(404, "That session is not in the plan, or isn't a swim, ride or run.")

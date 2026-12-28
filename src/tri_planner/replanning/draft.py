@@ -936,7 +936,7 @@ def basis(store: Store, week: Week, today: date) -> str:
 
 
 # The week's edits added since drafts kept a basis: left out of it while empty (`basis`). A new one goes here.
-EDITS_ADDED = ("hours", "hours_before")
+EDITS_ADDED = ("hours", "hours_before", "added")
 
 
 def _edits_json(edits: WeekEdits) -> str:
