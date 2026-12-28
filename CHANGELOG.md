@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.10.0](https://github.com/mfalicoff/tri-planner/compare/v0.9.0...v0.10.0) (2026-12-28)
+
+
+### Features
+
+* **web:** add a session on top of the plan from the week's calendar ([#263](https://github.com/mfalicoff/tri-planner/issues/263)) ([50fdf54](https://github.com/mfalicoff/tri-planner/commit/50fdf542bee69ff7d178fe82014acf7d0e7ec2a0))
+* **web:** set the week's times by dragging on the calendar ([#264](https://github.com/mfalicoff/tri-planner/issues/264)) ([56bd7ac](https://github.com/mfalicoff/tri-planner/commit/56bd7ac057e518793726db442704019eb10719ef))
+
+
+### Documentation
+
+* **design:** draw dragging for training windows and opening hours ([#261](https://github.com/mfalicoff/tri-planner/issues/261)) ([eaffdd4](https://github.com/mfalicoff/tri-planner/commit/eaffdd48021ff2ae4689c684ea92a80c26e8b55a))
+
 ## [0.9.0](https://github.com/mfalicoff/tri-planner/compare/v0.8.0...v0.9.0) (2026-12-27)
 
 
