@@ -9,7 +9,8 @@ from conftest import MONDAY
 WEEK = date.fromisoformat(MONDAY)
 
 # The points in the free stretches of the days ahead that the grid shows: the column's day, the quarter hour, and
-# where it is on the page.
+# where it is on the page. Those furthest inside their stretch come first: WebKit gives a tap a few pixels from a
+# session to the session, and where the sessions are differs between solves.
 FREE_POINTS = """() => {
   const out = [];
   for (const col of document.querySelectorAll(".hg .col[data-free]")) {
@@ -18,15 +19,16 @@ FREE_POINTS = """() => {
     const band = col.closest(".band"), from = +band.dataset.from, to = +band.dataset.to;
     for (const span of col.dataset.free.split(" ")) {
       const [a, b] = span.split("-").map(Number);
-      // Well inside the stretch: a tap near its edge can land on what is beside it (a folded hour's bar).
+      // Up to half an hour in, with room for the 45 minutes a session takes.
       const first = Math.ceil(a / 15) * 15;
-      const at = b - first >= 120 ? first + 30 : first;
-      if (b - at < 45 || at < from || at + 45 > to) continue;
+      const inside = Math.min(30, Math.floor((b - first - 45) / 15) * 15);
+      const at = first + inside;
+      if (inside < 0 || at < from || at + 45 > to) continue;
       const y = box.top + ((at + 7 - from) / (to - from)) * box.height + scrollY;
-      out.push({ day: +col.dataset.day, at, x: box.left + box.width / 2, y });
+      out.push({ day: +col.dataset.day, at, inside, x: box.left + box.width / 2, y });
     }
   }
-  return out;
+  return out.sort((p, q) => q.inside - p.inside);
 }"""
 
 # Bring a height of the page to the middle of the screen, at once, and say where the page then is: a scroll still
