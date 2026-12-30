@@ -262,6 +262,11 @@ SCENARIOS: dict[str, Scenario] = {
     # and once the athlete took the bigger set (step-up-used).
     "step-up": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "step-up-used": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # The same morning with the swims of the last three weeks mostly missed (Today: behind); once the athlete gave
+    # swimming priority (behind-used); and with the runs missed instead, held to what was done (behind-run).
+    "behind": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "behind-used": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    "behind-run": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The design date with what the season's runs and rides say about the aerobic base (Health, aerobic); and with too
     # few runs to say, and rides without power (Health, aerobic-few).
     "aerobic": Scenario(_at(date(2027, 2, 23), 7, 30)),
@@ -1815,7 +1820,25 @@ def _threshold_swims(store: Store, swims: dict[date, int]) -> None:
 
 # The easy hard rides before the design date, each by its day and the effort the athlete gave it.
 STEP_UP = ("step-up", "step-up-used")
+# The sport behind its plan, with the minutes of it done over weeks 10 to 12, and over weeks 7 to 9 where those were
+# short too: running goes on from the average of all six. Rested and fed as in `STEP_UP`.
+BEHIND = {"behind": (SWIM, 185, None), "behind-used": (SWIM, 185, None), "behind-run": (RUN, 290, 280)}
+RESTED = (*STEP_UP, *BEHIND)
 EASY_RIDES = {date(2027, 2, 10): 5, date(2027, 2, 19): 6}
+
+
+def _fallen_behind(activities: list[Activity], sport: Sport, first: date, minutes: int) -> list[Activity]:
+    """``activities`` with ``minutes`` in all of ``sport`` over the three weeks from ``first``, as fast as they were."""
+    end = first + timedelta(weeks=3)
+    mine = [a for a in activities if a.sport == sport.value and first <= a.start.astimezone(TZ).date() < end]
+    scale = minutes * 60 / sum(a.duration_s for a in mine)
+
+    def shorter(a: Activity) -> Activity:
+        distance = a.distance_m * scale if a.distance_m else a.distance_m
+        calories = a.calories * scale if a.calories else a.calories
+        return replace(a, duration_s=a.duration_s * scale, distance_m=distance, calories=calories)
+
+    return [shorter(a) if a in mine else a for a in activities]
 
 
 def _easy_rides(store: Store) -> None:
@@ -2027,7 +2050,7 @@ def _health(today: date, variant: str) -> list[HealthDay]:
             hrv, sleep, rhr, battery = 44, 7 * 3600 + 10 * 60, 58, 31
         if variant == "long-day" and day == WEEK_13 + timedelta(days=5):
             hrv, sleep, rhr, battery = 66, 7 * 3600 + 40 * 60, 49, 84
-        if variant in STEP_UP and day == today:
+        if variant in RESTED and day == today:
             days[day] |= {"sleep_seconds": 460 * 60, "sleep_score": 84, "body_battery_high": 81}
         if variant == "key-expiring" and day == today:
             hrv, sleep, rhr, battery = 64, 7 * 3600 + 30 * 60, 50, 80
@@ -2383,7 +2406,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         return scenario
     w13, e13 = week_13()
     w15, e15 = week_15()
-    if variant in STEP_UP:
+    if variant in RESTED:
         e13.changes = []  # readiness was fine: the run was planned as an easy one
     if scenario.example:
         e13 = example_edits()
@@ -2446,7 +2469,13 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
 
     # In the link scenarios Tuesday's long run was a ride, linked by hand (or not yet): no run done that day.
     done_by = _at(WEEK_13 + timedelta(days=1), 0) if variant in ("example-link", "example-linked") else now
-    for a in _history_activities(store, now, scenario.example, done_by):
+    history = _history_activities(store, now, scenario.example, done_by)
+    if variant in BEHIND:
+        sport, late, early = BEHIND[variant]
+        history = _fallen_behind(history, sport, WEEK_13 - timedelta(weeks=3), late)
+        if early is not None:
+            history = _fallen_behind(history, sport, WEEK_13 - timedelta(weeks=6), early)
+    for a in history:
         store.save_activity(a)
         if a.source_id == "w13-swim-2" and not scenario.example:
             rated = {"effort": WATCH_EFFORTS[variant]} if variant in WATCH_EFFORTS else {}
@@ -2522,7 +2551,7 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
 
     if variant not in ("no-nutrition", "patterns-few"):
         days = _nutrition(today, store)
-        if variant in STEP_UP:  # eating enough: no day far under what was burned
+        if variant in RESTED:  # eating enough: no day far under what was burned
             days = [replace(d, calories_kcal=d.calories_kcal + 700) if d.calories_kcal else d for d in days]
         if variant == "nutrition":
             days = [d for d in days if d.source != health_import.SOURCE or d.day != NOT_LOGGED]
@@ -2609,6 +2638,15 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         # The solve's times as the mockup draws them: measured, they change with the machine's load.
         schedule.details["solver"].update(seconds=0.9, solver_seconds=0.5, explain_seconds=0.4)
         store.save_schedule(schedule)
+    if variant == "behind-used":
+        from tri_planner.replanning import behind_answers
+
+        with _one_worker():
+            asked = behind_answers.suggestion(store, today)
+            assert asked is not None and behind_answers.accept(store, asked, today, now)
+    if variant == "behind-run":
+        with _one_worker():
+            assert service.resume_running(store, today, now)
     if variant == "step-up-used":
         from tri_planner.replanning import step_up_answers
 

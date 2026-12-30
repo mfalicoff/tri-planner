@@ -255,7 +255,7 @@ From the owner's main concern: the planner made trade-offs and dropped sessions 
 
 ## A sport behind its plan
 
-When a sport is well behind its plan over the last finished weeks, Today says so in the place of the step-up question, with the same card. Draft until approved: `behind`, `behind-used` and `behind-run` in [today.html](screens/today.html).
+When a sport is well behind its plan over the last finished weeks, Today says so in the place of the step-up question, with the same card. The states are `behind`, `behind-used` and `behind-run` in [today.html](screens/today.html).
 
 - **It asks, it doesn't decide.** The card says what was done of what was planned, offers the sport priority for 3 weeks (fewer when the taper is nearer) and says what that takes from the other sports. The weeks never get longer. Keep the plan changes nothing.
 - **Pain or illness comes first.** Every one of these messages has a way to days off, so a sport missed because it hurts never leads to more of it.

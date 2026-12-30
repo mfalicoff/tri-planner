@@ -143,7 +143,7 @@ CHART_SPORTS = ("swim", "bike", "run", "strength")
 ENDURANCE = CHART_SPORTS[:3]
 
 
-def _split(sport: str, minutes: float) -> dict[str, float]:
+def split_minutes(sport: str, minutes: float) -> dict[str, float]:
     """Minutes of one sport, or a brick's (multisport) as its ride and its run off the bike (`workouts.brick_run`)."""
     if sport != "brick":
         return {sport: minutes} if sport in CHART_SPORTS else {}
@@ -156,7 +156,7 @@ def planned_by_sport(schedule: Schedule) -> dict[str, float]:
     as a sport (a club ride) in that sport, as `Schedule.planned_minutes` counts them; strength too."""
     out: dict[str, float] = defaultdict(float)
     for p in schedule.placements:
-        for sport, m in _split(p.session.sport.value, p.total_minutes).items():
+        for sport, m in split_minutes(p.session.sport.value, p.total_minutes).items():
             out[sport] += m
     for f in schedule.fixed:
         for sport, m in f.by_sport.items():
@@ -201,7 +201,7 @@ def done_by_sport_by_week(store: Store, leave_out: Collection[date] = ()) -> dic
         if day in leave_out:
             continue
         week = weeks[day - timedelta(days=day.weekday())]
-        for s, m in _split(sport, a.duration_s / 60).items():
+        for s, m in split_minutes(sport, a.duration_s / 60).items():
             week[s] += m
     return {monday: dict(sports) for monday, sports in weeks.items()}
 
@@ -218,7 +218,7 @@ def _known_sports(store: Store, schedule: Schedule, today: date) -> set[str]:
     told: dict[str, list[bool]] = defaultdict(list)
     for p in schedule.placements:
         result = actuals.session(p)
-        for sport in _split(p.session.sport.value, p.total_minutes):
+        for sport in split_minutes(p.session.sport.value, p.total_minutes):
             told[sport].append(result.done or result.log is not None)
     return known | {s for s in ENDURANCE if told[s] and all(told[s])}
 
@@ -232,7 +232,7 @@ def _planned_known(store: Store, schedule: Schedule, today: date) -> dict[str, f
     minutes += [(c.took_sport, c.took_minutes) for c in store.edits(schedule.week_start).choices if c.action == "skip"]
     minutes += [(sport, m) for f in schedule.fixed if not f.added for sport, m in f.by_sport.items()]
     for sport, total in minutes:
-        for s, m in _split(sport, total).items():
+        for s, m in split_minutes(sport, total).items():
             if s in out:
                 out[s] += m
     return out

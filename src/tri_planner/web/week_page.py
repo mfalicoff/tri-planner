@@ -195,6 +195,7 @@ def render_week(
         settings.strength_fixed,
         adaptation.postponed_later(week, schedule, edits, weeks, site.store.edits(monday + timedelta(days=7))),
         run_resume(settings, monday),
+        next((p for p in settings.priorities if p.holds(monday)), None),
     )
     reviewed = review(site.store, week, schedule, actuals, edits, changes, site.today())
     if reviewed is not None:

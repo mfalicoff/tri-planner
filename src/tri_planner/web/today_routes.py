@@ -27,7 +27,7 @@ from ..sending import (
 )
 from ..training import links
 from ..training.feel import picked, read_note
-from . import break_view, pace_check_view, step_up_view
+from . import behind_view, break_view, pace_check_view, step_up_view
 from . import today as today_page
 from .feel_form import read_feel, save_feel
 from .review_view import to_read
@@ -47,6 +47,7 @@ def install(app: FastAPI, site: Site):
                 "log_error": None,
                 "pace_answered": None,
                 "step_answered": None,
+                "behind_answered": None,
                 **view,
                 **more,
                 "breaking": {
@@ -77,10 +78,12 @@ def install(app: FastAPI, site: Site):
         error: str | None = None,
         pace: str | None = None,
         step: str | None = None,
+        behind: str | None = None,
         opened: str | None = Query(None, alias="break"),
     ):
         """Today. ``log`` opens a session's "Done, but different" form; ``error`` names its field that was refused;
-        ``pace`` is the answer just given to a suggested threshold, ``step`` to a bigger set next week;
+        ``pace`` is the answer just given to a suggested threshold, ``step`` to a bigger set next week,
+        ``behind`` to a priority for a sport behind its plan;
         ``break`` opens the form that starts days off ill or injured, or ends them (`break_view.form`)."""
         if redirect := site.to_setup():
             return redirect
@@ -90,6 +93,7 @@ def install(app: FastAPI, site: Site):
         answered = pace_check_view.answered_view(site.store.settings(), pace, site.today(), refused)
         more = {"open_log": log, "log_error": error, "pace_answered": answered}
         more["step_answered"] = step_up_view.answered_view(site.store, site.store.settings(), step, site.today())
+        more["behind_answered"] = behind_view.answered_view(site.store, behind, site.today())
         return render_today(request, {"form": shown} if shown else None, **more)
 
     @app.post("/today/sources-hint/dismiss")

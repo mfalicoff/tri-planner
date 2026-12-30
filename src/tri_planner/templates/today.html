@@ -143,6 +143,32 @@
 </div>
 {% endif %}
 {% endfor %}
+{% if behind_answered %}
+<div class="banner banner-info" role="status" style="margin-bottom: var(--s4)">
+  <i class="i i-info" aria-hidden="true"></i>
+  <div class="banner-body"><strong>{{ behind_answered.title }}</strong><span>{{ behind_answered.text }}{% if behind_answered.week %} <a href="/week/{{ behind_answered.week }}">Undo it on the Week page</a>{% endif %}</span></div>
+</div>
+{% endif %}
+{% if behind_run %}
+<div class="banner banner-info" style="margin-bottom: var(--s4)">
+  <i class="i i-info" aria-hidden="true"></i>
+  <div class="banner-body"><strong>{{ behind_run.title }}</strong><span>{{ behind_run.text }} <a href="/week/{{ behind_run.week }}">Undo it on the Week page</a>.{% if breaking.can_start %} Was it pain or illness? <a href="/today?break=start#break">Set days off</a> instead.{% endif %}</span></div>
+</div>
+{% endif %}
+{% if behind %}
+<section class="card today-ask" aria-labelledby="behind-{{ behind.sport }}">
+  <span class="ask-tag"><i class="i i-ask" aria-hidden="true"></i>{{ behind.tag }}</span>
+  <h3 id="behind-{{ behind.sport }}" aria-level="2">{{ behind.question }}</h3>
+  <p class="small">{{ behind.reason }}</p>
+  <p class="small">{{ behind.effect }}</p>
+  <form class="acts" method="post" action="/today/behind/{{ behind.sport }}">
+    <input type="hidden" name="value" value="{{ behind.value }}">
+    <button class="btn btn-primary btn-sm" name="answer" value="use">Give it priority</button>
+    <button class="btn btn-sm" name="answer" value="keep">Keep the plan</button>
+  </form>
+  {% if breaking.can_start %}<p class="small muted">Was it pain or illness? <a href="/today?break=start#break">Set days off</a> instead.</p>{% endif %}
+</section>
+{% endif %}
 {% if step_answered %}
 <div class="banner banner-info" role="status" style="margin-bottom: var(--s4)">
   <i class="i i-info" aria-hidden="true"></i>
