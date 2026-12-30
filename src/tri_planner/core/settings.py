@@ -1130,6 +1130,9 @@ class FinishedWeek(BaseModel):
     # The hours it gave up while running built up again (`sessions.Week.run_held`): the plan ramps on from it with them.
     # Left out of the JSON at 0, so the weeks stored before it are written as they were.
     run_held: float = Field(default=0, ge=0, exclude_if=lambda hours: not hours)
+    # Running was limited after an injury then (`Settings.run_limit`): a hold on running that fell behind waited for it
+    # to end, and goes on after it. Left out of the JSON when it wasn't.
+    run_limited: bool = Field(default=False, exclude_if=lambda limited: not limited)
 
 
 class RunResume(BaseModel):

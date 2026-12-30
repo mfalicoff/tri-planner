@@ -2,6 +2,7 @@
 and Undo on the week page. Synthetic data only."""
 
 import threading
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
@@ -399,3 +400,70 @@ def test_a_failure_after_a_log_leaves_the_other_rules_to_run(store, monkeypatch)
     monkeypatch.setattr(service, "adapt", lambda *a: ran.append(a))
     service.adapt_after_log(store, TODAY)
     assert ran
+
+
+def test_no_break_beside_a_b_race_stops_the_season():
+    """With and without a hold, for every day a break can start on and a B race near it, a cap on the week too."""
+    capped = WeekEdits(changes=[Change(rule=Rule.FATIGUE, kind=ChangeKind.HOURS, reason="", hours=8)])
+    for start in range(28, 42):
+        for length in (3, 13):
+            for race in range(35, 56, 2):
+                first = START + timedelta(days=start)
+                off = TrainingBreak(
+                    id="b",
+                    kind=BreakKind.ILL,
+                    start=first,
+                    end=first + timedelta(days=length),
+                    through=first + timedelta(days=length),
+                )
+                b_race = TuneUpRace(name="B", day=START + timedelta(days=race), priority=RacePriority.B)
+                for s in (settings, lambda **x: resumed(1.0, **x)):
+                    for w in season(s(breaks=[off], tune_ups=[b_race]))[4:9]:
+                        now = adjusted_week(w, capped)
+                        assert 0 <= now.hours <= w.hours
+
+
+def test_ill_when_next_week_has_a_hold_and_a_cap(store):
+    train(store, MONDAYS[:4], 0.4)
+    assert resume_running(store, TODAY)
+    edits = store.edits(NEXT)
+    edits.changes = [Change(rule=Rule.FATIGUE, kind=ChangeKind.HOURS, reason="", hours=8)]
+    store.save_edits(NEXT, edits)
+    service.start_break(store, BreakKind.ILL, TODAY, ["swim", "bike", "run", "strength"], TODAY)
+    off = service.week_at(store, NEXT)
+    assert store.settings().breaks and off.paused
+    signals = adaptation.Signals(TODAY, {}, form=-90.0, ramp=99.0)
+    t = store.settings().adaptation
+    assert adaptation.deep_fatigue(off, WeekEdits(), signals, t) == []
+    assert adaptation.fast_ramp(season(settings())[4], off, WeekEdits(), signals, t) == []
+
+
+def test_a_cap_still_cuts_a_held_week_the_athlete_falls_ill_in():
+    end = MONDAYS[8] + timedelta(days=4)
+    off = TrainingBreak(id="b", kind=BreakKind.ILL, start=end - timedelta(days=1), end=end, through=end)
+    edits = WeekEdits(changes=[Change(rule=Rule.FATIGUE, kind=ChangeKind.HOURS, reason="", hours=9)])
+    for s in (settings(breaks=[off]), resumed(1.0, breaks=[off])):
+        week = season(s)[8]
+        whole = week.sized + week.run_held
+        assert week.paused and adjusted_week(week, edits).sized == pytest.approx(week.sized * 9 / whole)
+
+
+@pytest.mark.parametrize("saved", [13, 16, 18])
+def test_a_hold_that_ended_never_comes_back_with_a_later_save(saved):
+    s = resumed(1.58)
+    kept = keep_finished_weeks(s, s, MONDAYS[8], MONDAYS)
+    small = StartingVolume(hours=8, weeks=6, before=MONDAYS[8], run_hours=1.0)
+    moved = kept.model_copy(update={"starting_volume": small, "race_date": kept.race_date + timedelta(weeks=4)})
+    before = season(moved)
+    assert not any(w.run_held for w in before[8:])
+    later = keep_finished_weeks(moved, moved, MONDAYS[saved], MONDAYS)
+    again = season(later)
+    assert not any(w.run_held for w in again[8:])
+    assert again[saved:] == season(later.model_copy(update={"run_resumes": []}))[saved:]
+
+
+def test_a_cap_that_only_rounds_the_hours_says_nothing():
+    week = replace(season(resumed(1.0))[8], hours=9.54, run_held=1.584)
+    edits = WeekEdits(changes=[Change(rule=Rule.FUELLING, kind=ChangeKind.HOURS, reason="", hours=11.1, carbs=True)])
+    assert adjusted_week(week, edits).hours == week.hours
+    assert [r.what for r in adaptation.hours_rows(week, edits) if "held at" in r.what] == []

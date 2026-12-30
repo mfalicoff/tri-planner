@@ -1308,6 +1308,11 @@ def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> lis
     return sorted(unique.values(), key=lambda e: (e.day, e.start))
 
 
+def _capped_share(cap: float, hours: float) -> float:
+    """What a cap leaves of ``hours``. Caps are kept to 0.1 h, so one that only rounds the hours takes nothing off."""
+    return 1.0 if cap >= round(hours, 1) else cap / hours
+
+
 def adjusted_week(week: Week, edits: WeekEdits | None) -> Week:
     """The week with its hours capped by the rules' changes. A cap is on the week with the running it holds back
     (`Week.whole_hours`), and takes the same share off the week without it: undoing either leaves the other as it
@@ -1316,13 +1321,16 @@ def adjusted_week(week: Week, edits: WeekEdits | None) -> Week:
     if not caps:
         return week
     if week.run_held:
-        share = min(1.0, min(caps) / week.whole_hours)
+        share = _capped_share(min(caps), week.whole_hours)
+        # With days off, the sessions are made from the week without them (`Week.sized`) and then eased.
+        paused = week.paused and week.sized is not None
+        made = _capped_share(min(caps), week.sized + week.run_held) if paused else share
         return replace(
             week,
             hours=round(week.hours * share, 2),
-            sized=None if week.sized is None else week.sized * share,
-            run_held=week.run_held * share,
-            run_hours=None if week.run_hours is None else week.run_hours * share,
+            sized=None if week.sized is None else week.sized * made,
+            run_held=week.run_held * made,
+            run_hours=None if week.run_hours is None else week.run_hours * made,
         )
     sized = min([week.sized, *caps]) if week.sized is not None else None
     return replace(week, hours=min([week.hours, *caps]), sized=sized)

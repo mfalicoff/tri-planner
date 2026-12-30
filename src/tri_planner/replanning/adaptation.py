@@ -214,7 +214,7 @@ def _held_at(this_week: Week, next_week: Week | None, next_edits: WeekEdits | No
     if next_week is None:
         return this_week.whole_hours
     following = adjusted_week(next_week, next_edits)
-    if not following.run_held:
+    if not following.run_held or not following.hours:
         return this_week.whole_hours if this_week.run_held else this_week.hours
     # The two weeks may hold back different amounts: the share next week gives up is of the hours it has.
     return following.whole_hours * min(1.0, this_week.hours / following.hours)
@@ -325,7 +325,9 @@ def hours_rows(week: Week, edits: WeekEdits) -> list[Row]:
     hours, and why the season has the week below the week before. A rule that wouldn't lower the week isn't a cut."""
     out: list[Row] = []
     changes = [c for c in edits.active(ChangeKind.HOURS) if c.hours is not None]
-    lowering = sorted((c for c in changes if c.hours < week.whole_hours), key=lambda c: c.hours)
+    # A cap is kept to 0.1 h: one that only rounds a held week's hours doesn't lower it (`planner.adjusted_week`).
+    own = round(week.whole_hours, 1) if week.run_held else week.hours
+    lowering = sorted((c for c in changes if c.hours < own), key=lambda c: c.hours)
     sets = lowering[0] if lowering else None
     if sets is not None:
         hours = round(adjusted_week(week, WeekEdits(changes=[sets])).hours, 1)

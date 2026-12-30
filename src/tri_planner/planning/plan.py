@@ -283,7 +283,7 @@ def season(settings: Settings) -> list[Week]:
                         # By what the week gave up: the plan's running may be sized from other figures since.
                         kept_share = resumed / (resumed + f.run_held)
                         resumed = _next_run_cap(resumed, resumed + f.run_held)
-                    elif run <= resumed + 0.02:
+                    elif not f.run_limited or run <= resumed:
                         resumed = None  # running had caught up with its plan
                     # Else running was limited after an injury that week: it goes on from where it was.
                 if run_cap is not None and not fresh and mondays[i] >= since:
@@ -409,7 +409,9 @@ def season(settings: Settings) -> list[Week]:
             # Running held back doesn't count as lighter already: the same share comes off as off the plan's own week.
             full = hours if off else hours + held
             loading = load if recovery and load and not off else full
-            training = min(full, tune_ups.lighter_hours(loading, light, 7 - days)) * hours / full
+            training = min(full, tune_ups.lighter_hours(loading, light, 7 - days))
+            if held and not off:
+                training *= hours / full
             lighter = training / sized
             hours = _round_half(training + tune_ups.raced_minutes(settings, mondays[i]) / 60)
         weeks.append(
@@ -765,6 +767,7 @@ def keep_finished_weeks(old: Settings, new: Settings, today: date, planned: Coll
     kept = {f.start: f for f in old.finished_weeks}
     for week in season(old):
         if is_past(week, today) and week.start in planned:
+            was = kept.get(week.start)
             kept[week.start] = FinishedWeek(
                 start=week.start,
                 phase=week.phase.value,
@@ -773,6 +776,7 @@ def keep_finished_weeks(old: Settings, new: Settings, today: date, planned: Coll
                 days=week.days,
                 sized=week.sized,
                 run_held=week.run_held,
+                run_limited=was.run_limited if was is not None else old.run_limit is not None,
             )
     return new.model_copy(update={"finished_weeks": [kept[m] for m in sorted(kept)]})
 
