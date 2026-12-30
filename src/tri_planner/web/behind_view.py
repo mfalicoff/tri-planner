@@ -21,13 +21,14 @@ THE = {Sport.SWIM: "the swim", Sport.BIKE: "the bike", Sport.RUN: "the run"}
 ANSWERED = ("used", "kept", "no-fit")
 
 
-def _done(b: Behind) -> str:
-    """ "You swam 3 h 05 of the 7 h 20 planned over the last 3 weeks", to 5 minutes."""
+def _done(b: Behind, today: date) -> str:
+    """ "You swam 3 h 05 of the 7 h 20 planned over the last 3 weeks", to 5 minutes, or over 2 of the last 3 weeks when
+    one of them says nothing (a race, days off)."""
     done, planned = (5 * round(m / 5) for m in (b.done, b.planned))
-    n = len(b.weeks)
+    n, since = len(b.weeks), (monday_of(today) - b.weeks[0]).days // 7
     return (
         f"You {DID[b.sport]} {hours_minutes(done) if done else 'none'} of the {hours_minutes(planned)} planned over "
-        f"the last {n} weeks"
+        f"{f'the last {n}' if n == since else f'{n} of the last {since}'} weeks"
     )
 
 
@@ -44,7 +45,7 @@ def _last(until: date) -> str:
     return f"{last:%B} {last.day}"
 
 
-def suggestion_view(s: Suggestion | None) -> dict | None:
+def suggestion_view(s: Suggestion | None, today: date) -> dict | None:
     if s is None:
         return None
     name, (more, givers) = SPORT_NAMES[s.sport], _more(s.gain)
@@ -54,7 +55,7 @@ def suggestion_view(s: Suggestion | None) -> dict | None:
         "value": f"{s.priority.start.isoformat()}/{s.sport.value}/{n}",
         "tag": f"Your call on the next {n} weeks" if n > 1 else "Your call on next week",
         "question": f"Give {name.lower()} priority until {_last(s.priority.until)}?",
-        "reason": f"{_done(s.behind)}.",
+        "reason": f"{_done(s.behind, today)}.",
         "effect": f"{name} gets {more}, {givers}. Your weeks get no longer, and what you missed isn't added on top.",
     }
 
@@ -92,7 +93,7 @@ def running_view(store: Store, today: date) -> dict | None:
     week, b = note
     now, planned = (hours_minutes(5 * round(h * 12)) for h in (week.run_hours, week.run_hours + week.run_held))
     if b is not None:
-        why = _done(b)
+        why = _done(b, today)
     else:
         resume = run_resume(store.settings(), week.start)
         ran = hours_minutes(5 * round(resume.ran * 12))

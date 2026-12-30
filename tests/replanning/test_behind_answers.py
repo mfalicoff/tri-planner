@@ -1,7 +1,9 @@
 """Asking on Today whether a sport well behind its plan gets priority (`behind_answers`), the answers, and the note when
 running already goes on from what was done. Synthetic data only."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +11,7 @@ from rules import assert_hard_rules
 from signin import sign_in
 
 from tri_planner.core.settings import BreakKind, Settings, TrainingBreak
+from tri_planner.core.wording import hours_minutes
 from tri_planner.planning.activity import Activity
 from tri_planner.planning.plan import season
 from tri_planner.planning.planner import Change, ChangeKind, Rule
@@ -60,7 +63,7 @@ class Season:
         return sign_in(TestClient(self.app))
 
     def answer(self, client, how: str, sport: str = "swim", **data):
-        value = (suggestion_view(self.ask()) or {}).get("value", "")
+        value = (suggestion_view(self.ask(), self.day) or {}).get("value", "")
         return client.post(f"/today/behind/{sport}", data={"answer": how, "value": value, **data})
 
 
@@ -167,16 +170,114 @@ def test_keeping_the_plan_is_an_answer_for_two_weeks(plan):
     assert not behind_answers._quiet(plan.store, plan.day + timedelta(days=14))
 
 
+def refuse(monkeypatch) -> None:
+    """The first week with the priority comes out with a session shortened that it held in full."""
+    solve = service.solve_week
+
+    def tight(store, week, *args, **kwargs):
+        schedule = solve(store, week, *args, **kwargs)
+        if week.priority and week.start == MONDAYS[6]:
+            first = replace(schedule.placements[0], shortened=True)
+            store.save_schedule(replace(schedule, placements=[first, *schedule.placements[1:]]))
+        return store.schedule(week.start)
+
+    monkeypatch.setattr(service, "solve_week", tight)
+
+
 def test_a_week_that_cant_fit_it_leaves_the_plan_as_it_was(plan, monkeypatch):
     plan.did(swim=0.4)
-    before, edits = plan.store.schedules(), plan.store.edits(MONDAYS[6])
-    monkeypatch.setattr(behind_answers, "_gives_way", lambda *_: True)
+    before, settings, edits = plan.store.schedules(), plan.store.settings(), plan.store.edits(MONDAYS[6])
+    refuse(monkeypatch)
     with plan.client() as c:
         html = plan.answer(c, "use").text
     assert "doesn&#39;t fit your next weeks" in html and "Nothing changed." in html
-    after = plan.store.schedules()
-    assert {monday: after[monday] for monday in before} == before and plan.store.edits(MONDAYS[6]) == edits
-    assert not plan.store.settings().priorities and plan.ask() is None
+    assert plan.store.schedules() == before and plan.store.edits(MONDAYS[6]) == edits
+    assert plan.store.settings() == settings and plan.ask() is None
+
+
+def test_a_refusal_keeps_the_re_plan_of_an_earlier_save(plan, monkeypatch):
+    """Weeks a settings save had yet to re-plan are never put back as they were before that save."""
+    plan.did(swim=0.4)
+    old = plan.store.settings()
+    new = service.keep_finished_weeks(old, old.model_copy(update={"min_hours": 6, "max_hours": 9}), plan.day, MONDAYS)
+    queued = []
+    service.save_and_replan(plan.store, old, new, plan.day, plan.now(), later=lambda *job: queued.append(job))
+    assert queued
+    refuse(monkeypatch)
+    s = plan.ask()
+    assert not behind_answers.accept(plan.store, s, plan.day, plan.now(), later=lambda *job: queued.append(job))
+    for job, *args in queued:
+        job(*args)
+    assert not service._replans[plan.store].pending and not plan.store.settings().priorities
+    weeks, stored = {w.start: w for w in season(plan.store.settings())}, plan.store.schedules()
+    for monday in MONDAYS[6:]:
+        planned = {x.id: x.minutes for x in service.sessions_for(plan.store.settings(), weeks[monday])}
+        held = [p.session for p in stored[monday].placements] + stored[monday].dropped
+        assert {x.id: x.minutes for x in held if x.id in planned} == planned
+
+
+def test_a_failed_re_plan_changes_nothing(plan, monkeypatch):
+    plan.did(swim=0.4)
+    before, solve, calls = plan.store.schedules(), service.solve_week, []
+
+    def fails(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("no solution")
+        return solve(*args, **kwargs)
+
+    monkeypatch.setattr(service, "solve_week", fails)
+    with plan.client() as c:
+        assert "Nothing changed." in plan.answer(c, "use").text
+    assert plan.store.schedules() == before and not plan.store.settings().priorities
+
+
+def test_the_card_says_what_the_weeks_then_hold(plan):
+    plan.did(swim=0.4)
+    s, before = plan.ask(), plan.store.schedules()
+    view = suggestion_view(s, plan.day)
+    b = s.behind
+    done, planned = (hours_minutes(5 * round(m / 5)) for m in (b.done, b.planned))
+    assert b.done < b.planned and view["reason"] == f"You swam {done} of the {planned} planned over the last 3 weeks."
+    assert behind_answers.accept(plan.store, s, plan.day, plan.now())
+    more, lost = [], {"bike": 0, "run": 0}
+    for monday in MONDAYS[6:9]:
+        was, now = (service.planned_by_sport(x) for x in (before[monday], plan.store.schedule(monday)))
+        more.append(now["swim"] - was["swim"])
+        lost = {k: v + was[k] - now[k] for k, v in lost.items()}
+        assert sum(now[k] - was[k] for k in ("swim", "bike", "run")) <= 0
+    assert (s.gain.least, s.gain.most) == (min(more), max(more))
+    assert {g.value for g in s.gain.givers} == {k for k, m in lost.items() if m >= 5}
+    assert f"{min(more):.0f} to {max(more):.0f} min more a week" in view["effect"]
+
+
+def test_a_week_that_says_nothing_isnt_counted_as_one_of_the_last(plan):
+    b = behind_answers.Behind(Sport.SWIM, 300, 100, (MONDAYS[2], MONDAYS[3]), ())
+    s = replace(plan_suggestion(plan), behind=b)
+    assert "over 2 of the last 3 weeks" in suggestion_view(s, plan.day)["reason"]
+
+
+def plan_suggestion(plan):
+    plan.did(swim=0.4)
+    return plan.ask()
+
+
+def test_only_a_primary_plan_that_is_running_is_asked_about(plan, monkeypatch):
+    plan.did(swim=0.4)
+    assert plan.ask() is not None
+    for active, primary in ((False, True), (True, False)):
+        other = SimpleNamespace(active=active, primary=primary)
+        monkeypatch.setattr(plan.store, "settings_plan", lambda _, other=other: other)
+        assert plan.ask() is None
+
+
+def test_it_isnt_asked_while_a_priority_is_on_or_for_a_few_minutes(plan, monkeypatch):
+    plan.did(swim=0.4)
+    monkeypatch.setattr(behind_answers, "LEAST_MORE", 500)
+    assert plan.ask() is None
+    monkeypatch.undo()
+    service.set_priority(plan.store, Sport.BIKE, 1, plan.day, MONDAYS[7], plan.now())
+    assert plan.ask() is None
 
 
 def test_running_held_back_is_told_until_its_week_begins(plan):
@@ -204,4 +305,5 @@ def test_a_new_pace_is_asked_first_and_a_bigger_set_last(plan, monkeypatch):
     view = page.today_view(plan.store, plan.day, plan.now())
     assert view["behind"] and not asked
     monkeypatch.setattr(page, "pace_views", lambda *_: [{"kind": "suggestion"}])
-    assert page.today_view(plan.store, plan.day, plan.now())["behind"] is None
+    view = page.today_view(plan.store, plan.day, plan.now())
+    assert view["behind"] is None and not asked

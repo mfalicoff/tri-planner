@@ -116,10 +116,11 @@ def suggestion(store: Store, today: date) -> Suggestion | None:
             continue
         asked = SportPriority(sport=b.sport.value, start=start, weeks=PRIORITY_WEEKS)
         tried = settings.model_copy(update={"priorities": [*settings.priorities, asked]})
-        held = [w.start for w in season(tried) if w.priority is not None and asked.holds(w.start)]
-        if not held:
-            continue
-        asked = asked.model_copy(update={"weeks": (held[-1] - start).days // 7 + 1})
+        held = {w.start for w in season(tried) if w.priority is not None}
+        weeks = next((i for i in range(PRIORITY_WEEKS) if start + timedelta(weeks=i) not in held), PRIORITY_WEEKS)
+        if not weeks:
+            continue  # a week can go without it (the taper, or too few hours): never the first one
+        asked = asked.model_copy(update={"weeks": weeks})
         change = gain(settings, asked)
         if change is not None and change.most >= LEAST_MORE:
             return Suggestion(b, asked, change)
@@ -142,21 +143,31 @@ def decline(store: Store, today: date) -> None:
     store.set_state(ANSWERED_STATE, today.isoformat())
 
 
-def accept(store: Store, s: Suggestion, today: date, now: datetime | None = None) -> bool:
+def accept(store: Store, s: Suggestion, today: date, now: datetime | None = None, later=None) -> bool:
     """Give the sport its priority, which the Week page can undo. False, and the plan as it was, when one of the weeks
-    can't fit it without dropping or shortening a session it held in full."""
+    can't fit it without dropping or shortening a session it held in full. ``later`` runs what is left of an earlier
+    save's re-plan after the response (`service.save_and_replan`)."""
+    weeks = [s.priority.start + timedelta(weeks=i) for i in range(s.priority.weeks)]
     with _solving:
-        before, planned = store.settings(), store.schedules()
-        weeks = [s.priority.start + timedelta(weeks=i) for i in range(s.priority.weeks)]
-        service.set_priority(store, s.sport, s.priority.weeks, today, s.priority.start, now)
-        decline(store, today)  # answered, either way
-        if not _gives_way(store, planned, weeks):
-            return True
-        service.save_and_replan(store, store.settings(), before, today, now)
-        for monday, schedule in planned.items():
-            if monday >= s.priority.start:
-                store.save_schedule(schedule)
-    return False
+        # Weeks an earlier save has yet to re-plan are solved first: compared with those, this would answer for both.
+        service.finish_pending(store, s.priority.until + timedelta(weeks=1), today, now)
+        planned = store.schedules()
+        try:
+            service.set_priority(
+                store,
+                s.sport,
+                s.priority.weeks,
+                today,
+                s.priority.start,
+                now,
+                later=later,
+                fits=lambda: not _gives_way(store, planned, weeks),
+            )
+        except service.DoesNotFit:
+            return False
+        finally:
+            decline(store, today)  # answered, either way
+    return True
 
 
 def _gives_way(store: Store, planned: dict, weeks: Collection[date]) -> bool:

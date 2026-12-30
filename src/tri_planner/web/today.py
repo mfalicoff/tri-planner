@@ -563,9 +563,10 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
     view["paces"] = pace_views(store, settings, weeks, today, now)
     view["behind_run"] = behind_view.running_view(store, today)
     # One question at a time: a new pace first, then a sport behind its plan, then a bigger set.
-    if not any(p["kind"] == "suggestion" for p in view["paces"]):
-        view["behind"] = behind_view.suggestion_view(behind_answers.suggestion(store, today))
-    if view["behind"] is None and (bigger := step_up_answers.suggestion(store, today)) is not None:
+    pace = any(p["kind"] == "suggestion" for p in view["paces"])
+    if not pace:
+        view["behind"] = behind_view.suggestion_view(behind_answers.suggestion(store, today), today)
+    if not pace and view["behind"] is None and (bigger := step_up_answers.suggestion(store, today)) is not None:
         view["step_up"] = step_up_view.suggestion_view(settings, bigger)
     weight = body_weight(store, settings, today)
     actuals = actuals_for(store, schedule, today)
