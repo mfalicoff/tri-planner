@@ -174,11 +174,23 @@ def season(settings: Settings) -> list[Week]:
         return _catalogue_weeks(settings, running.season(settings))
     race = race_type(settings)
     without: frozenset[date] = frozenset()
+    # The weeks known to do better with their priority, as they were judged. A finished week keeps what it had.
+    judged: dict[date, Week] = {}
+    finished = {f.start for f in settings.finished_weeks}
+
+    def less_time(w: Week) -> bool:
+        if w.priority is None or w.start in finished or judged.get(w.start) == w:
+            return False
+        if not _priority_helps(settings, race, w):
+            return True
+        judged[w.start] = w
+        return False
+
     while True:
         weeks = _season(settings, without)
         # The first week whose sport would get less time with its priority goes without, and the season is planned
         # again: running in the weeks after it ramps up from what that week really has.
-        less = next((w.start for w in weeks if w.priority and not _priority_helps(settings, race, w)), None)
+        less = next((w.start for w in weeks if less_time(w)), None)
         if less is None:
             return weeks
         without |= {less}
@@ -292,9 +304,7 @@ def _season(settings: Settings, without: frozenset[date]) -> list[Week]:
                     why = _lower_why(settings, phase, max(previous, load or 0), measured_here)
                     lower_from, lower_why = shown, why
             previous = full
-            sport, points = None, 0.0
-            if not (after_race or race_week or resumes or phase is Phase.TAPER):
-                sport, points = favoured(mondays[i], phase, full, f.recovery)
+            sport, points = Sport(f.priority) if f.priority else None, f.priority_points
             weeks.append(
                 Week(
                     i,
@@ -496,15 +506,17 @@ def _season(settings: Settings, without: frozenset[date]) -> list[Week]:
 
 
 def _priority_helps(settings: Settings, race: RaceType, week: Week) -> bool:
-    """Whether the sport with priority gets at least the time it has without: in a week of few hours, fitting the
-    sessions to their shortest lengths can drop one of its own."""
+    """Whether the sport with priority gets at least the time it has without, in a week no longer: with few hours,
+    fitting the sessions to their shortest lengths can drop one of its own, or take the week over what it was."""
     week = replace(week, hours=week.sized or week.hours)  # as `sessions_for` sizes them
     sports = (week.priority, Sport.BRICK) if week.priority is not Sport.SWIM else (Sport.SWIM,)
 
-    def minutes(w: Week) -> int:
-        return sum(s.minutes for s in race.library(race, settings, w) if s.sport in sports)
+    def minutes(w: Week) -> tuple[int, int]:
+        sessions = race.library(race, settings, w)
+        return sum(s.minutes for s in sessions if s.sport in sports), sum(s.minutes for s in sessions)
 
-    return minutes(week) >= minutes(replace(week, priority=None, priority_points=0.0))
+    (mine, all_), (plain, whole) = minutes(week), minutes(replace(week, priority=None, priority_points=0.0))
+    return mine >= plain and all_ <= whole
 
 
 def _held_to_what_is_left(settings: Settings, weeks: list[Week], kept) -> list[Week]:
@@ -846,6 +858,8 @@ def keep_finished_weeks(old: Settings, new: Settings, today: date, planned: Coll
                 days=week.days,
                 sized=week.sized,
                 run_held=week.run_held,
+                priority=week.priority.value if week.priority else None,
+                priority_points=week.priority_points,
                 run_limited=was.run_limited if was is not None else old.run_limit is not None,
             )
     return new.model_copy(update={"finished_weeks": [kept[m] for m in sorted(kept)]})

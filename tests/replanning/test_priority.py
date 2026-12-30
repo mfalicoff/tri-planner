@@ -291,6 +291,17 @@ def test_a_dropped_priority_stays_dropped_once_the_week_is_over():
     assert [w.priority for w in season(after)] == [w.priority for w in weeks]
 
 
+def test_finished_weeks_keep_the_priority_they_were_planned_with(monkeypatch):
+    """A finished week isn't judged again: it is stored with less than it was planned from (its held running)."""
+    s = favoured("bike", at=5, weeks=8)
+    weeks = season(s)
+    s = keep_finished_weeks(s, s, MONDAYS[9], MONDAYS)
+    monkeypatch.setattr("tri_planner.planning.plan._priority_helps", lambda *_: False)
+    now = season(s)
+    assert [(w.priority, w.priority_points) for w in now[:9]] == [(w.priority, w.priority_points) for w in weeks[:9]]
+    assert any(w.priority for w in now[:9]) and not any(w.priority for w in now[9:])
+
+
 def test_a_week_with_days_off_is_judged_by_the_sessions_it_has():
     off = TrainingBreak(
         id="b", kind=BreakKind.ILL, start=MONDAYS[11], end=MONDAYS[11] + timedelta(days=2), through=MONDAYS[11]

@@ -128,10 +128,11 @@ def assert_resumed_running(settings: Settings, weeks: list[Week]) -> None:
 
 def assert_priority(settings: Settings, weeks: list[Week]) -> None:
     """One sport's priority (`Settings.priorities`) only moves time between the sports: every week has the hours, the
-    most running and the running held back it has without it, and only weeks in its range that aren't a taper, race or
-    recovery-after-a-race week or the return from days off have another split. Running with priority stays within the
-    run ramp from the loading week before."""
-    plain = season(settings.model_copy(update={"priorities": []}))
+    most running and the running held back it has without it, no week is longer, and only weeks in its range that aren't
+    a taper, race or recovery-after-a-race week or the return from days off have another split. Running with priority
+    stays within the run ramp from the loading week before."""
+    finished = [f.model_copy(update={"priority": None, "priority_points": 0.0}) for f in settings.finished_weeks]
+    plain = season(settings.model_copy(update={"priorities": [], "finished_weeks": finished}))
     race, ran = race_type(settings), None
     for w, p in zip(weeks, plain, strict=True):
         if w.priority is None:
@@ -141,6 +142,10 @@ def assert_priority(settings: Settings, weeks: list[Week]) -> None:
             if w.paused:  # what days off leave depends on the sports' shares
                 same = replace(same, hours=p.hours)
             assert same == p, f"week {w.number} has other hours or running to hold"
+            if w.start not in {f.start for f in settings.finished_weeks}:
+                planned = [replace(x, hours=x.sized or x.hours) for x in (w, p)]
+                now, was = (sum(s.minutes for s in race.library(race, settings, x)) for x in planned)
+                assert now <= was, f"week {w.number} is longer with priority"
             held = [x for x in settings.priorities if x.holds(w.start)]
             assert held and w.priority.value == held[0].sport, f"week {w.number} has priority"
             assert not (w.race_week or w.after_race or w.phase is Phase.TAPER), f"week {w.number} has priority"

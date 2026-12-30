@@ -1608,12 +1608,10 @@ def _finished_with_breaks(settings: Settings) -> Settings:
     """The finished weeks' hours with the days off that fall in them now: ``sized`` keeps what they were planned at."""
     race = race_type(settings)
     out = []
-    weeks = {w.start: w for w in season(settings)} if settings.priorities else {}
     for f in settings.finished_weeks:
         if breaks.touching(settings, f.start):
-            w = weeks.get(f.start)
-            favoured = (w.priority, w.priority_points) if w is not None else ()
-            shares = race.shares(settings, Phase(f.phase), *favoured)
+            sport = Sport(f.priority) if f.priority else None
+            shares = race.shares(settings, Phase(f.phase), sport, f.priority_points)
             left = sum(x * breaks.share(settings, f.start, s.value) for s, x in shares.items())
             f = f.model_copy(update={"hours": round(f.hours * left * 2) / 2, "sized": f.hours})
         out.append(f)
