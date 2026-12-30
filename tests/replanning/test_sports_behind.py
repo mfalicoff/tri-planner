@@ -1,16 +1,17 @@
 """The finished weeks a sport is judged on (`service.sport_weeks`, `service.sports_behind`). Synthetic data only."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 
-from tri_planner.core.settings import BreakKind, Settings, TrainingBreak
+from tri_planner.core.settings import BreakKind, PostRace, Settings, TrainingBreak
 from tri_planner.planning.activity import Activity, SessionLog
-from tri_planner.planning.planner import Choice, WeekEdits
+from tri_planner.planning.planner import WeekEdits
 from tri_planner.planning.sessions import Intensity, Session, Sport
-from tri_planner.planning.week_types import Placement, Schedule
+from tri_planner.planning.week_types import FixedEvent, FixedKind, Placement, Schedule
 from tri_planner.planning.workouts import brick_run
-from tri_planner.replanning.service import sport_weeks, sports_behind, week_at, week_sessions
+from tri_planner.replanning.service import sport_weeks, sports_behind
 from tri_planner.storage.store import Store
 
 START = date(2027, 1, 4)  # a Monday, the plan's first day
@@ -65,6 +66,7 @@ def log(store: Store, monday: date, id: str, status: str) -> None:
 
 def test_missed_runs_put_running_behind(store):
     do(store, START, "swim")  # tracked from the week before
+    do(store, MONDAYS[-1] + timedelta(weeks=1), "swim")  # and still
     for monday in MONDAYS:
         do(store, monday, "swim", "ride", "run1")
     assert [w.monday for w in sport_weeks(store, TODAY)] == MONDAYS
@@ -94,13 +96,14 @@ def test_by_hand_only_what_was_logged_counts(store):
     assert (found.sport, found.planned, found.done) == (Sport.RUN, 300, 0)
 
 
-def test_a_week_tracked_only_in_part_is_left_out(store):
+def test_a_week_tracked_only_in_part_says_nothing_of_the_sports_not_seen(store):
     do(store, MONDAYS[0], "ride")  # the first activity ever, on a Tuesday
-    assert [w.monday for w in sport_weeks(store, TODAY)] == MONDAYS[1:]
+    do(store, MONDAYS[-1] + timedelta(weeks=1), "swim")
+    assert ["run" in w.planned for w in sport_weeks(store, TODAY)] == [False, True, True]
 
 
 def test_weeks_with_days_off_or_the_return_after_them_are_left_out(store):
-    do(store, START, "swim")
+    everything(store)
     first = MONDAYS[1] + timedelta(days=1)
     off = TrainingBreak(id="b", kind=BreakKind.ILL, start=first, end=first + timedelta(days=3), through=first)
     store.save_settings(settings(breaks=[off]))
@@ -110,17 +113,89 @@ def test_weeks_with_days_off_or_the_return_after_them_are_left_out(store):
 def test_a_brick_counts_as_its_ride_and_its_run(store):
     plan = [("brick", Sport.BRICK, 120, 5)]
     do(store, START, "swim")
+    do(store, MONDAYS[-1] + timedelta(weeks=1), "swim")
     for monday in MONDAYS:
         store.save_schedule(week(monday, plan))
         do(store, monday, "brick", plan=plan)
     assert sports_behind(store, TODAY) == []
-    assert sport_weeks(store, TODAY)[0].planned == {"bike": 120 - brick_run(120), "run": brick_run(120)}
+    assert sport_weeks(store, TODAY)[0].planned == {"swim": 0, "bike": 120 - brick_run(120), "run": brick_run(120)}
+
+
+def everything(store: Store, *left_out: str) -> None:
+    """Tracked from the week before to this one, and all of the plan done but ``left_out``."""
+    do(store, START, "swim")
+    do(store, MONDAYS[-1] + timedelta(weeks=1), "swim")
+    for monday in MONDAYS:
+        do(store, monday, *({p[0] for p in PLAN} - set(left_out)))
+
+
+def test_a_source_that_stopped_syncing_says_nothing(store):
+    do(store, START, "swim")
+    do(store, MONDAYS[0], "swim")
+    assert sports_behind(store, TODAY) == []
+    assert not any("run" in w.planned for w in sport_weeks(store, TODAY))
+
+
+def test_by_hand_a_sport_with_a_session_nobody_logged_says_nothing(store):
+    for monday in MONDAYS:
+        log(store, monday, "run1", "skipped")
+    assert sports_behind(store, TODAY) == []
+
+
+def test_a_source_connected_later_keeps_the_weeks_logged_by_hand(store):
+    for monday in MONDAYS:
+        log(store, monday, "run1", "skipped")
+        log(store, monday, "run2", "skipped")
+    do(store, MONDAYS[-1] + timedelta(weeks=1), "swim")
+    assert [b.sport for b in sports_behind(store, TODAY)] == [Sport.RUN]
+
+
+def test_a_club_run_missed_was_planned(store):
+    club = FixedEvent(5, time(9), 60, FixedKind.ACTIVITY, "Club run", sport="run")
+    for monday in MONDAYS:
+        store.save_schedule(replace(week(monday), fixed=[club]))
+    everything(store, "run2")
+    (found,) = sports_behind(store, TODAY)
+    assert (found.sport, found.planned, found.done) == (Sport.RUN, 480, 120)
+
+
+def test_a_week_with_a_race_in_it_is_left_out(store):
+    everything(store)
+    race = FixedEvent(6, time(9), 150, FixedKind.RACE, "Sprint")
+    store.save_schedule(replace(week(MONDAYS[1]), fixed=[race]))
+    assert [w.monday for w in sport_weeks(store, TODAY)] == [MONDAYS[0], MONDAYS[2]]
+
+
+def test_race_week_and_the_recovery_after_a_race_are_left_out(store):
+    everything(store)
+    after = PostRace(race_name="Last", race_date=START - timedelta(days=1), weeks=2)
+    store.save_settings(settings(post_race=after))
+    assert [w.monday for w in sport_weeks(store, TODAY)] == MONDAYS[1:]
+    store.save_settings(
+        settings().model_copy(
+            update={"plan_start": START - timedelta(weeks=8), "race_date": MONDAYS[2] + timedelta(days=6)}
+        )
+    )
+    assert MONDAYS[2] not in [w.monday for w in sport_weeks(store, TODAY)]
+
+
+def test_skipping_a_session_the_planner_had_no_place_for_is_not_falling_behind(store):
+    everything(store)
+    for monday in MONDAYS:
+        edits = WeekEdits()
+        edits.skip("run3", None, "Easy run", "")
+        store.save_edits(monday, edits)
+    assert sport_weeks(store, TODAY)[0].planned["run"] == 100
 
 
 def test_a_session_the_athlete_skipped_was_still_planned(store):
-    do(store, START, "swim")
-    monday = MONDAYS[0]
-    run = next(s for s in week_sessions(store.settings(), week_at(store, monday), None) if s.sport is Sport.RUN)
-    before = sport_weeks(store, TODAY)[0].planned["run"]
-    store.save_edits(monday, WeekEdits(choices=[Choice(session=run.id, action="skip")]))
-    assert sport_weeks(store, TODAY)[0].planned["run"] == before + run.minutes
+    everything(store, "run2")
+    for monday in MONDAYS:
+        whole = week(monday)
+        run = next(p for p in whole.placements if p.session.id == "run2")
+        edits = WeekEdits()
+        edits.skip("run2", run, "Run", "")
+        store.save_edits(monday, edits)
+        store.save_schedule(replace(whole, placements=[p for p in whole.placements if p is not run]))
+    (found,) = sports_behind(store, TODAY)
+    assert (found.sport, found.planned, found.done) == (Sport.RUN, 300, 120)

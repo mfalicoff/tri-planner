@@ -61,7 +61,6 @@ from ..planning.options import GRID, LATE, _grid_starts, dark_cost, day_light, w
 from ..planning.planner import (
     AppliedDraft,
     ChangeKind,
-    Choice,
     Draft,
     DraftMove,
     Keep,
@@ -1851,11 +1850,7 @@ def skip_session(store: Store, week: Week, session: str, today: date, now: datet
     if thing is None or thing.placement is None:
         raise ValueError("That session can't be skipped: it's done, under way or over.")
     edits = store.edits(week.start)
-    before = edits.kept(session)
-    edits.keep = [k for k in edits.keep if k.session != session]
     p = thing.placement
-    edits.choices.append(
-        Choice(session=session, action="skip", name=p.session.name, keep_before=before, cost=skip_words(p.session))
-    )
+    edits.skip(session, p, p.session.name, skip_words(p.session))
     store.save_edits(week.start, edits)
     return after_week_edit(store, week, today, now)

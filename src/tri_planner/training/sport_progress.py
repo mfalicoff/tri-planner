@@ -5,8 +5,8 @@ plan (`Behind`), the one furthest behind first. It takes more than one short wee
 over all the weeks together and in at least `SHORT_WEEKS` of them, by a share (`BEHIND_SHARE`) and by an amount that
 matters (`BEHIND_MINUTES`). It says what happened, never why, and changes nothing.
 
-Only weeks that can be judged are given to it: over, planned, with what was done known from their first day, and no
-race week, nor days off ill or injured or the return after them. The rule, its figures and their evidence are in
+Only weeks that can be judged are given to it: over, planned, with what was done known, and no race in them, nor days
+off ill or injured or the return after them. The rule, its figures and their evidence are in
 docs/training-science.md ("When a sport falls behind").
 """
 
@@ -33,7 +33,8 @@ SPORTS = (Sport.SWIM, Sport.BIKE, Sport.RUN)
 
 @dataclass(frozen=True)
 class SportWeek:
-    """A finished week's minutes per sport, by sport value ("run"): a brick as its ride and its run."""
+    """A finished week's minutes per sport, by sport value ("run"): a brick as its ride and its run. ``planned`` holds
+    the sports whose training is known, at 0 where the week planned none of it; the others say nothing."""
 
     monday: date
     planned: Mapping[str, float]
@@ -46,7 +47,7 @@ class Behind:
     # Minutes over the weeks looked at.
     planned: float
     done: float
-    # The Mondays of the weeks looked at that planned the sport, and of those it was short in, oldest first.
+    # The Mondays of the weeks looked at that say something of the sport, and of those it was short in, oldest first.
     weeks: tuple[date, ...]
     short: tuple[date, ...]
 
@@ -65,9 +66,9 @@ def behind(weeks: Sequence[SportWeek]) -> list[Behind]:
     out = []
     for sport in SPORTS:
         rows = [
-            (w.monday, planned, w.done.get(sport.value, 0.0))
+            (w.monday, w.planned[sport.value], w.done.get(sport.value, 0.0))
             for w in sorted(weeks, key=lambda w: w.monday)
-            if (planned := w.planned.get(sport.value, 0.0)) > 0
+            if sport.value in w.planned
         ]
         short = tuple(monday for monday, planned, done in rows if _short(planned, done))
         if len(short) < SHORT_WEEKS:

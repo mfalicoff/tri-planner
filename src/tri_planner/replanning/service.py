@@ -81,13 +81,13 @@ from ..planning.races import has_race, race_type
 from ..planning.sessions import FIRST_PLAN, Phase, Week, monday_of
 from ..planning.several_plans import PlanPart, plan_weeks
 from ..planning.tune_ups import light_days
-from ..planning.week_types import FixedEvent, Pin, Placement, Schedule, minute_of, version_of
+from ..planning.week_types import FixedEvent, FixedKind, Pin, Placement, Schedule, minute_of, version_of
 from ..planning.workouts import brick_run
 from ..sources.macrofactor import leg_sets_done, without_duplicates
 from ..sources.weather import current_forecast
 from ..storage.store import KEEPS_CLEANED, SETTINGS_PLAN, Store, _schedule_from_json, _schedule_to_json
 from ..training.load import recent_load
-from ..training.matching import actuals_for, kept_logs, tri_minutes_by_week
+from ..training.matching import actuals_for, kept_logs, tracked_by_sport, tri_minutes_by_week
 from ..training.pace_check import gather
 from ..training.readiness import Level, stored
 from ..training.sport_progress import WEEKS, Behind, SportWeek, behind
@@ -124,6 +124,7 @@ def done_minutes_by_week(store: Store) -> dict[date, int]:
 
 # The sports the Season chart stacks. Swim, bike and run are the weekly hours; strength is drawn but not counted.
 CHART_SPORTS = ("swim", "bike", "run", "strength")
+ENDURANCE = CHART_SPORTS[:3]
 
 
 def _split(sport: str, minutes: float) -> dict[str, float]:
@@ -189,49 +190,54 @@ def done_by_sport_by_week(store: Store, leave_out: Collection[date] = ()) -> dic
     return {monday: dict(sports) for monday, sports in weeks.items()}
 
 
-def _planned_known(store: Store, settings: Settings, week: Week, schedule: Schedule, today: date) -> dict[str, float]:
-    """A finished week's planned minutes per sport, of what is known to be done or missed: the sessions of a sport no
-    source covers count only once logged. A session the athlete skipped counts, though the week no longer holds it."""
+def _known_sports(store: Store, schedule: Schedule, today: date) -> set[str]:
+    """The sports of the finished week that the app knows were done or not: a source covered the sport from the week's
+    first day and has synced something since the week ended (one that stopped says nothing), or the athlete logged
+    every session of the sport by hand."""
+    monday = schedule.week_start
+    first, last = tracked_by_sport(store.first_days()), tracked_by_sport(store.last_days(), latest=True)
+    over = monday + timedelta(days=7)
+    known = {s for s in ENDURANCE if s in first and first[s] <= monday and last[s] >= over}
     actuals = actuals_for(store, schedule, today)
-    out: dict[str, float] = defaultdict(float)
+    told: dict[str, list[bool]] = defaultdict(list)
     for p in schedule.placements:
-        if actuals.session(p).status is not None:
-            for sport, m in _split(p.session.sport.value, p.total_minutes).items():
-                out[sport] += m
-    for f in schedule.fixed:
-        if actuals.event(f).status is not None:
-            for sport, m in f.by_sport.items():
-                out[sport] += m
-    edits = store.edits(week.start)
-    if gone := edits.skipped():
-        whole = edits.model_copy(update={"choices": []})
-        for s in week_sessions(settings, week, whole):
-            if s.id in gone:
-                for sport, m in _split(s.sport.value, s.minutes).items():
-                    out[sport] += m
-    return dict(out)
+        result = actuals.session(p)
+        for sport in _split(p.session.sport.value, p.total_minutes):
+            told[sport].append(result.done or result.log is not None)
+    return known | {s for s in ENDURANCE if told[s] and all(told[s])}
+
+
+def _planned_known(store: Store, schedule: Schedule, today: date) -> dict[str, float]:
+    """A finished week's planned minutes per sport, 0 for a sport it held none of, for the sports `_known_sports` has.
+    An other activity that counts as a sport (a club run) is part of the plan; a session the athlete added on top of it
+    isn't. A session the athlete skipped was planned, though the week no longer holds it (`Choice.took_minutes`)."""
+    out = dict.fromkeys(_known_sports(store, schedule, today), 0.0)
+    minutes = [(p.session.sport.value, p.total_minutes) for p in schedule.placements]
+    minutes += [(c.took_sport, c.took_minutes) for c in store.edits(schedule.week_start).choices if c.action == "skip"]
+    minutes += [(sport, m) for f in schedule.fixed if not f.added for sport, m in f.by_sport.items()]
+    for sport, total in minutes:
+        for s, m in _split(sport, total).items():
+            if s in out:
+                out[s] += m
+    return out
 
 
 def sport_weeks(store: Store, today: date) -> list[SportWeek]:
     """The last `sport_progress.WEEKS` finished weeks, oldest first, less those that say nothing about a sport falling
-    behind: never planned, not known from their first day, race week, the recovery after a race, and any with days off
-    ill or injured or the return after them."""
-    since = done_known_from(store)
-    if since is None:
-        return []
+    behind: never planned, nothing known of what was done, one with a race in it, the recovery after a race, and any
+    with days off ill or injured or the return after them."""
     done = done_by_sport_by_week(store)
     out = []
     for back in range(WEEKS, 0, -1):
         monday = monday_of(today) - timedelta(weeks=back)
         schedule, found = store.schedule(monday), season_with(store, monday)
-        if monday < since or schedule is None or found is None:
+        if schedule is None or found is None or any(f.race or f.kind is FixedKind.RACE for f in schedule.fixed):
             continue
-        settings, weeks = found
-        week = next((w for w in weeks if w.start == monday), None)
+        week = next((w for w in found[1] if w.start == monday), None)
         if week is None or week.race_week or week.after_race or week.paused:
             continue
-        planned = _planned_known(store, settings, week, schedule, today)
-        out.append(SportWeek(monday, planned, done.get(monday, {})))
+        if planned := _planned_known(store, schedule, today):
+            out.append(SportWeek(monday, planned, done.get(monday, {})))
     return out
 
 
@@ -1702,6 +1708,10 @@ def decision_of(schedule: Schedule | None, session: str) -> Decision | None:
     return None
 
 
+def _placed(schedule: Schedule, session: str) -> Placement | None:
+    return next((p for p in schedule.placements if p.session.id == session), None)
+
+
 def _answer(
     edits: WeekEdits,
     schedule: Schedule,
@@ -1724,9 +1734,7 @@ def _answer(
             _skip_activity(edits, settings, d.session, o.activity, o.weekday, o.start, o.name, o.cost)
             return
         if o.session:
-            before = edits.kept(o.session)
-            edits.keep = [k for k in edits.keep if k.session != o.session]
-            edits.choices.append(Choice(session=o.session, action="skip", name=o.name, keep_before=before, cost=o.cost))
+            edits.skip(o.session, _placed(schedule, o.session), o.name, o.cost)
             return
     if kind == "keep" and not d.dropped:
         p = next((p for p in schedule.placements if p.session.id == sid), None)
@@ -1739,8 +1747,7 @@ def _answer(
         )  # fmt: skip
         return
     if kind == "skip" or (kind == "keep" and d.dropped):
-        edits.keep = [k for k in edits.keep if k.session != sid]
-        edits.choices.append(Choice(session=sid, action="skip", name=d.name, keep_before=earlier, cost=d.cost))
+        edits.skip(sid, _placed(schedule, sid), d.name, d.cost)
         return
     options = [o for o in d.options if o.kind == kind]
     if index is None or not 0 <= index < len(options):

@@ -231,9 +231,10 @@ One missed session says little; a sport done at half its plan for weeks means th
 
 | Rule | How it is worked out | Evidence |
 | --- | --- | --- |
-| Which weeks | The last 3 finished weeks. Not race week, the recovery after a race, nor a week with days off ill or injured or the return after them: less was the plan. Not a week that began before the app knew what was done | Judgment |
-| What counts as planned | The minutes of the week's sessions known to be done or missed, a brick as its ride and its run, and the sessions the athlete skipped. Without a data source for the sport, only the sessions logged by hand, so a session nobody logged is never a miss | As the missed session rule in [Adapting the plan](#adapting-the-plan) |
-| What counts as done | Everything done in the sport that week, planned or not, so a run moved or swapped by the athlete isn't missing | Judgment |
+| Which weeks | The last 3 finished weeks. Not one with a race in it, the recovery after a race, nor a week with days off ill or injured or the return after them: less was the plan | Judgment |
+| When a week counts for a sport | A data source covered the sport from the week's first day and has synced something since the week ended, so a watch that stopped syncing never reads as weeks of missed training. Otherwise only when the athlete logged every session of the sport that week by hand | Judgment: what isn't known isn't missed |
+| What counts as planned | The week's sessions, a brick as its ride and its run; the other activities that count as the sport (a club run); and the sessions the athlete skipped, if the planner had a place for them. Not what the athlete added on top | Judgment |
+| What counts as done | Everything done in the sport that week, planned or not. A ride in place of a run is riding: it keeps the fitness, not the legs' habit of running | Judgment |
 | Behind | Under 75% of the planned minutes over those weeks and in at least 2 of them, and at least 20 minutes a week short | Judgment: two weeks tell a pattern from one bad week, and the 20 minutes keep a sport with little planned from being behind over one short session. We found no trial that sets a figure |
 
 ## Zones and tests

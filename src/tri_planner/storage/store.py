@@ -1219,6 +1219,11 @@ class Store:
         rows = self.db.execute("select source, sport, min(substr(start, 1, 10)) from activities group by source, sport")
         return {(r[0], r[1]): date.fromisoformat(r[2]) for r in rows}
 
+    def last_days(self) -> dict[tuple[str, str], date]:
+        """The last day each source synced each sport for, as `first_days` has the first."""
+        rows = self.db.execute("select source, sport, max(substr(start, 1, 10)) from activities group by source, sport")
+        return {(r[0], r[1]): date.fromisoformat(r[2]) for r in rows}
+
     def activity_fit(self, source: str, source_id: str) -> bytes | None:
         row = self.db.execute(
             "select fit from activities where source = ? and source_id = ?", (source, source_id)

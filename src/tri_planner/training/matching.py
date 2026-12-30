@@ -89,23 +89,24 @@ def tri_minutes_by_week(
 ALL_SPORTS = (*TRI_SPORTS, "strength", OTHER)
 
 
-def tracked_by_sport(first_days: dict[tuple[str, str], date]) -> dict[str, date]:
-    """The first day each sport is tracked, from each source's first day per sport (`Store.first_days`).
+def tracked_by_sport(days: dict[tuple[str, str], date], latest: bool = False) -> dict[str, date]:
+    """The first day each sport is tracked, from each source's first day per sport (`Store.first_days`), or, with
+    ``latest``, the last day each is known to have been (`Store.last_days`).
 
     A source that synced anything but strength (a watch) covers every sport from its first activity; a source
     with only strength (a workout log) covers strength only.
     """
     tracked: dict[str, date] = {}
-    sources = {source for source, _ in first_days}
+    pick = max if latest else min
+    sources = {source for source, _ in days}
     for source in sources:
-        mine = {sport: day for (s, sport), day in first_days.items() if s == source}
+        mine = {sport: day for (s, sport), day in days.items() if s == source}
         if any(sport != "strength" for sport in mine):
-            covered = dict.fromkeys(ALL_SPORTS, min(mine.values()))
+            covered = dict.fromkeys(ALL_SPORTS, pick(mine.values()))
         else:
             covered = mine
         for sport, day in covered.items():
-            if sport not in tracked or day < tracked[sport]:
-                tracked[sport] = day
+            tracked[sport] = pick(tracked.get(sport, day), day)
     return tracked
 
 

@@ -50,3 +50,9 @@ def test_a_sport_with_little_planned_is_not_behind_over_a_few_minutes():
 
 def test_a_sport_that_is_not_planned_is_never_behind():
     assert behind(weeks({}, {}, planned={"strength": 100})) == []
+
+
+def test_training_made_up_in_a_week_that_planned_none_counts():
+    made_up = [*weeks({"run": 40}, {"run": 40}, planned={"run": 100})]
+    made_up.append(SportWeek(FIRST + timedelta(weeks=2), {"run": 0}, {"run": 200}))
+    assert behind(made_up) == []
