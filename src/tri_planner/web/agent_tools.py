@@ -28,7 +28,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field, ValidationError
 
-from ..core.settings import BREAK_SPORTS, PRIORITY_WEEKS_MOST, BreakKind, Settings
+from ..core.settings import BREAK_SPORTS, DAY_FULL, DAY_NAMES, PRIORITY_WEEKS_MOST, BreakKind, Settings
 from ..core.wording import format_clock
 from ..planning import added
 from ..planning.plan import is_past, season
@@ -36,6 +36,7 @@ from ..planning.planner import Rule, WeekEdits, week_settings, week_windows
 from ..planning.races import has_race
 from ..planning.sessions import Sport, Week, monday_of
 from ..planning.week_types import FixedEvent, FixedKind, Placement, Schedule
+from ..planning.workouts import LIBRARY
 from ..replanning import asked, proposals, service
 from ..replanning.adaptation import Row
 from ..storage.store import Store
@@ -59,6 +60,15 @@ CHANGES = (
     "once they agree."
 )
 CALENDAR_EVENT = "Busy (calendar)"
+# The words the plan's own sentences are made of: its sports, its workouts, the days and a few more.
+PLAN_WORDS = frozenset(
+    re.findall(
+        r"\w+",
+        " ".join([*LIBRARY, *DAY_FULL, *DAY_NAMES, *(s.value for s in Sport)]).lower()
+        + " a and at before after day days hard in long on or race rest ride session swimming cycling running the to"
+        + " training week weekend with workout",
+    )
+)
 Day = Annotated[date, Field(description="A date, YYYY-MM-DD")]
 AnyDay = Annotated[date | None, Field(description="Any date in the week, YYYY-MM-DD. This week when left out")]
 Clock = Annotated[str, Field(description="Local time on a quarter hour, such as 17:30")]
@@ -475,12 +485,14 @@ def _changes(store: Store, settings: Settings, week: Week, schedule: Schedule, e
 
 
 def _unnamed(*schedules: Schedule) -> Callable[[str], str]:
-    """Words about the week without the titles of the events on the athlete's own calendars."""
-    titles = {f.label for s in schedules for f in s.fixed if f.calendar and f.label}
+    """Words about the week without the titles of the events on the athlete's own calendars. A title made only of the
+    plan's own words ("Run", "Long ride") says nothing of anyone and stays, as the plan's sentences use them too."""
+    labels = {f.label.strip() for s in schedules for f in s.fixed if f.calendar}
+    titles = {x for x in labels if x and not set(re.findall(r"\w+", x.lower())) <= PLAN_WORDS}
 
     def say(text: str) -> str:
         for title in sorted(titles, key=len, reverse=True):
-            text = re.sub(re.escape(title), CALENDAR_EVENT, text, flags=re.IGNORECASE)
+            text = re.sub(rf"(?<!\w){re.escape(title)}(?!\w)", CALENDAR_EVENT, text, flags=re.IGNORECASE)
         return text
 
     return say

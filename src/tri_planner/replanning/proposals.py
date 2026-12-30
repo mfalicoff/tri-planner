@@ -25,12 +25,14 @@ from datetime import date, datetime, timedelta
 
 from ..core.settings import BreakKind
 from ..core.wording import format_clock
+from ..planning import plans
 from ..planning.plan import is_past
 from ..planning.planner import opens_at
 from ..planning.sessions import Sport, Week, monday_of
 from ..planning.week_types import Placement, Schedule
 from ..sources.weather import STATE_KEY as FORECAST
 from ..storage.store import Store, _schedule_from_json
+from ..training.load import recent_load
 from . import asked, draft, service
 from .adaptation import SPORT_NAMES
 
@@ -59,15 +61,16 @@ READ = (
     "select * from calendar_events order by calendar, uid, occurrence",
     "select * from calendar_hidden order by calendar, uid, occurrence",
     "select source, source_id, sport, type_key, start, duration_s from activities order by source, source_id",
-    f"select value from state where name = '{FORECAST}'",
+    f"select json_remove(value, '$.fetched_at') from state where name = '{FORECAST}'",
     "select day, level from readiness_days order by day",
     "select source, day, leg_sets from strength_days order by source, day",
 )
 
 # What the copy goes without: secrets, and what is read from recordings only to be shown.
 NOT_COPIED = {"auth", "secrets", "import_tokens", "agent_tokens", "activity_laps", "aerobic_readings"}
-# One proposal is worked out at a time.
+# One proposal is worked out at a time, and few wait for it: each holds a thread the pages need too.
 _working = threading.Lock()
+_places = threading.BoundedSemaphore(4)
 
 Row = tuple | None
 
@@ -120,14 +123,26 @@ def propose(store: Store, change: Change, today: date, now: datetime, until: dat
     def later(_run: Callable, _store: Store, mondays: list[date], *_: object) -> None:
         left.update(mondays)
 
-    with _working:
-        with service._solving:
-            try:
-                service.finish_pending(store, until, today, now)
-            except service.NotApplied as e:
-                raise ValueError("The plan is being worked out again. Try in a minute.") from e
-            copy = _copy(store)
-        return _on_copy(copy, change, today, now, later, left)
+    if not _places.acquire(blocking=False):
+        raise ValueError("Several changes are being worked out already. Try again in a moment.")
+    try:
+        with _working:
+            return _worked_out(store, change, today, now, until, later, left)
+    finally:
+        _places.release()
+
+
+def _worked_out(
+    store: Store, change: Change, today: date, now: datetime, until: date, later: Callable, left: set[date]
+) -> Proposal:
+    with service._solving:
+        try:
+            service.finish_pending(store, until, today, now)
+        except service.NotApplied as e:
+            raise ValueError("The plan is being worked out again. Try in a minute.") from e
+        _read_recordings(store, today)
+        copy = _copy(store)
+    return _on_copy(copy, change, today, now, later, left)
 
 
 def _on_copy(copy: Store, change: Change, today: date, now: datetime, later: Callable, left: set[date]) -> Proposal:
@@ -276,6 +291,14 @@ def _when(monday: date, p: Placement) -> str:
 
 
 # The rows
+
+
+def _read_recordings(store: Store, today: date) -> None:
+    """Keep what the recent recordings say of the training load, for the budget several plans share: the copy goes
+    without the recordings themselves."""
+    if len(plans.active(store.plans())) > 1:
+        for week in range(-4, 2):  # days off can start four weeks back
+            recent_load(store, store.settings(), monday_of(today) + timedelta(weeks=week), today)
 
 
 def _copy(store: Store) -> Store:

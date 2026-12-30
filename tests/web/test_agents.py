@@ -562,3 +562,41 @@ def test_the_athletes_own_session_after_a_reset_isnt_the_agents():
     theirs = Added(id="1", weekday=3, start=time(18), minutes=30, sport=Sport.RUN, name="Easy run")
     mine = theirs.model_copy(update={"start": time(7)})
     assert asked.added_name(MONDAY, theirs) != asked.added_name(MONDAY, mine)
+
+
+@pytest.mark.parametrize("title", ["Run", "Swim", "Long ride", "swim "])
+def test_a_title_of_the_plans_own_words_leaves_its_sentences_alone(agent, title):
+    schedule = agent.store.schedule(MONDAY)
+    schedule.fixed.append(FixedEvent(3, time(18), 60, FixedKind.BLOCKED, title, calendar="cal|1|x"))
+    said = "Saturday already has a long ride. Outdoor runs aren't kept there after the swim."
+    assert agent_tools._unnamed(schedule)(said) == said
+    shown = [e["name"] for e in agent_tools._shown(agent.week(), schedule, TODAY)["other_activities"]]
+    assert agent_tools.CALENDAR_EVENT in shown and title not in shown
+
+
+def test_part_of_a_word_is_no_title(agent):
+    schedule = agent.store.schedule(MONDAY)
+    schedule.fixed.append(FixedEvent(3, time(18), 60, FixedKind.BLOCKED, "Ann", calendar="cal|1|x"))
+    assert agent_tools._unnamed(schedule)("The plan for Ann.") == "The plan for Busy (calendar)."
+
+
+def test_only_a_few_proposals_wait_their_turn(agent):
+    for _ in range(4):
+        assert proposals._places.acquire(blocking=False)
+    try:
+        assert "Try again in a moment" in agent.refused("propose_priority", sport="swim", weeks=1)
+    finally:
+        for _ in range(4):
+            proposals._places.release()
+    agent.call("propose_priority", sport="swim", weeks=1)
+
+
+def test_several_plans_have_the_recordings_read_before_the_copy(agent, monkeypatch):
+    read = []
+    monkeypatch.setattr(proposals, "recent_load", lambda store, *_: read.append(store))
+    agent.call("propose_priority", sport="swim", weeks=1)
+    assert read == []
+    monkeypatch.setattr(proposals.plans, "active", lambda found: [*found, *found])
+    monkeypatch.setattr(proposals, "_copy", lambda store: (_ for _ in ()).throw(ValueError("after")))
+    assert "after" in agent.refused("propose_priority", sport="swim", weeks=1)
+    assert read and all(s is agent.store for s in read)
