@@ -185,6 +185,13 @@ class Week:
     turn: int = 0
 
     @property
+    def whole_hours(self) -> float:
+        """The week's hours as they would be with the running it holds back (`run_held`), eased for days off and
+        lighter days as the rest of it is. The hours rules' caps are of these (`planner.adjusted_week`)."""
+        eased = self.lighter if self.lighter is not None else self.hours / self.sized if self.sized else 1.0
+        return self.hours + self.run_held * eased
+
+    @property
     def number(self) -> int:
         return self.index + 1
 

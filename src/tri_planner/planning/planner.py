@@ -1310,10 +1310,20 @@ def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> lis
 
 def adjusted_week(week: Week, edits: WeekEdits | None) -> Week:
     """The week with its hours capped by the rules' changes. A cap is on the week with the running it holds back
-    (`Week.run_held`), so taking either back leaves the other as it was."""
-    caps = [c.hours - week.run_held for c in edits.active(ChangeKind.HOURS) if c.hours is not None] if edits else []
+    (`Week.whole_hours`), and takes the same share off the week without it: undoing either leaves the other as it
+    was, and the swim and the bike never make up for the running held back."""
+    caps = [c.hours for c in edits.active(ChangeKind.HOURS) if c.hours is not None] if edits else []
     if not caps:
         return week
+    if week.run_held:
+        share = min(1.0, min(caps) / week.whole_hours)
+        return replace(
+            week,
+            hours=round(week.hours * share, 2),
+            sized=None if week.sized is None else week.sized * share,
+            run_held=week.run_held * share,
+            run_hours=None if week.run_hours is None else week.run_hours * share,
+        )
     sized = min([week.sized, *caps]) if week.sized is not None else None
     return replace(week, hours=min([week.hours, *caps]), sized=sized)
 

@@ -26,7 +26,7 @@ from tri_planner.planning.plan import (
     sessions_for,
 )
 from tri_planner.planning.planner import WeekEdits, week_settings
-from tri_planner.planning.races import BODY_WEIGHT, race_type, shortest
+from tri_planner.planning.races import BODY_WEIGHT, least_race_week_run, race_type, shortest
 from tri_planner.planning.sessions import PLAN_SEP, Intensity, Phase, Session, Sport, Week, monday_of
 from tri_planner.planning.venues import (
     at_home,
@@ -119,7 +119,8 @@ def assert_resumed_running(settings: Settings, weeks: list[Week]) -> None:
             if not settings.finished_weeks and not w.paused and w.lighter is None and not w.race_week:
                 assert abs(w.hours + w.run_held - plain[w.start].hours) < 0.02, f"week {w.number}"
             if w.recovery or w.race_week or w.phase is Phase.TAPER:
-                assert w.run_hours <= last + 0.01, f"week {w.number} is an easier one, and runs more"
+                least = least_race_week_run(settings.race_date.weekday()) / 60 if w.race_week else 0
+                assert w.run_hours <= max(last, least) + 0.01, f"week {w.number} is an easier one, and runs more"
             else:
                 last = w.run_hours
                 cap = max(cap * (1 + RUN_RAMP_PER_WEEK), cap + RUN_RAMP_MIN_STEP)

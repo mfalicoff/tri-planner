@@ -190,11 +190,6 @@ def carried_tests(
     return actions
 
 
-def _whole_hours(week: Week) -> float:
-    """The week's hours with the running it holds back, which every cap counts (`planner.adjusted_week`)."""
-    return week.hours + week.run_held
-
-
 def _hours_action(
     rule: Rule, next_week: Week | None, next_edits: WeekEdits | None, hours: float, reason: str, carbs: bool = False
 ) -> list[Action]:
@@ -206,11 +201,23 @@ def _hours_action(
         or next_edits.change(rule.value) is not None
     ):
         return []
-    planned = _whole_hours(adjusted_week(next_week, next_edits))
+    planned = adjusted_week(next_week, next_edits).whole_hours
     if hours >= planned and not carbs:
         return []
     change = Change(rule=rule, kind=ChangeKind.HOURS, reason=reason, hours=round(min(hours, planned), 1), carbs=carbs)
     return [Action(next_week.start, change)]
+
+
+def _held_at(this_week: Week, next_week: Week | None, next_edits: WeekEdits | None) -> float:
+    """The cap that holds next week at this week's hours: none lower than it is when it has no more hours than this
+    one already, with the running it holds back left out (`Week.run_held`)."""
+    if next_week is None:
+        return this_week.whole_hours
+    following = adjusted_week(next_week, next_edits)
+    if not following.run_held:
+        return this_week.whole_hours if this_week.run_held else this_week.hours
+    # The two weeks may hold back different amounts: the share next week gives up is of the hours it has.
+    return following.whole_hours * min(1.0, this_week.hours / following.hours)
 
 
 def deep_fatigue(
@@ -219,7 +226,7 @@ def deep_fatigue(
     """Form below the floor: next week's hours are cut."""
     if signals.form is None or signals.form >= t.form_floor or next_week is None or next_edits is None:
         return []
-    planned = _whole_hours(adjusted_week(next_week, next_edits))
+    planned = adjusted_week(next_week, next_edits).whole_hours
     reason = f"Form is {_signed(signals.form)}, under {_signed(t.form_floor)}: fatigue is deep."
     return _hours_action(Rule.FATIGUE, next_week, next_edits, planned * (1 - t.fatigue_cut_percent / 100), reason)
 
@@ -231,7 +238,7 @@ def fast_ramp(
     if signals.ramp is None or signals.ramp <= t.ramp_per_week or this_week.paused:
         return []
     reason = f"Fitness rose {signals.ramp:.1f} in 7 days, more than {t.ramp_per_week:g}."
-    return _hours_action(Rule.RAMP, next_week, next_edits, _whole_hours(this_week), reason)
+    return _hours_action(Rule.RAMP, next_week, next_edits, _held_at(this_week, next_week, next_edits), reason)
 
 
 def under_fuelling(
@@ -242,7 +249,9 @@ def under_fuelling(
     if signals.fuelling is None or this_week.paused:
         return []
     reason = f"You ate well under what you burned on {signals.fuelling.dated()}."
-    return _hours_action(Rule.FUELLING, next_week, next_edits, _whole_hours(this_week), reason, carbs=True)
+    return _hours_action(
+        Rule.FUELLING, next_week, next_edits, _held_at(this_week, next_week, next_edits), reason, carbs=True
+    )
 
 
 def evaluate(
@@ -316,10 +325,10 @@ def hours_rows(week: Week, edits: WeekEdits) -> list[Row]:
     hours, and why the season has the week below the week before. A rule that wouldn't lower the week isn't a cut."""
     out: list[Row] = []
     changes = [c for c in edits.active(ChangeKind.HOURS) if c.hours is not None]
-    lowering = sorted((c for c in changes if c.hours < _whole_hours(week)), key=lambda c: c.hours)
+    lowering = sorted((c for c in changes if c.hours < week.whole_hours), key=lambda c: c.hours)
     sets = lowering[0] if lowering else None
     if sets is not None:
-        hours = round(sets.hours - week.run_held, 1)
+        hours = round(adjusted_week(week, WeekEdits(changes=[sets])).hours, 1)
         others = [HOLD_NAMES[c.rule] for c in changes if c is not sets and c.rule in HOLD_NAMES]
         why = sets.reason
         if others:

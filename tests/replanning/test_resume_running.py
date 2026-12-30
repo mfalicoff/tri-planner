@@ -9,11 +9,20 @@ from fastapi.testclient import TestClient
 from rules import assert_hard_rules, assert_resumed_running
 from signin import sign_in
 
-from tri_planner.core.settings import BreakKind, RunLimit, RunResume, Settings, StartingVolume, TrainingBreak
+from tri_planner.core.settings import (
+    BreakKind,
+    RacePriority,
+    RunLimit,
+    RunResume,
+    Settings,
+    StartingVolume,
+    TrainingBreak,
+    TuneUpRace,
+)
 from tri_planner.planning import plans
 from tri_planner.planning.activity import Activity
 from tri_planner.planning.plan import keep_finished_weeks, season, sessions_for
-from tri_planner.planning.planner import Rule, WeekEdits, adjusted_week, day_before, plan_week
+from tri_planner.planning.planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week, day_before, plan_week
 from tri_planner.planning.sessions import Phase, Sport
 from tri_planner.replanning import adaptation, plan_changes, service
 from tri_planner.replanning.adaptation import running_row
@@ -235,7 +244,7 @@ def test_the_easier_weeks_keep_the_share_the_loading_weeks_kept():
         assert_resumed_running(s, weeks)
         last = [w for w in weeks if w.phase is Phase.PEAK][-1]
         for w in weeks[last.index + 1 :]:
-            assert w.run_held and w.run_hours < last.run_hours
+            assert w.run_held and w.run_hours < max(last.run_hours, 0.68 if w.race_week else 0)
         assert minutes(s, weeks[-1], Sport.RUN) < minutes(plain, season(plain)[-1], Sport.RUN)
 
 
@@ -272,21 +281,70 @@ def test_not_while_running_is_limited(store):
     assert season(resumed(1.0, run_limit=limit)) == season(settings(run_limit=limit))
 
 
-@pytest.mark.parametrize("rule", [Rule.FUELLING, Rule.FATIGUE])
-def test_an_hours_rule_caps_the_week_as_it_would_have_without_the_hold(store, rule):
+@pytest.mark.parametrize("cap", [12.5, 11.0, 7.5])
+@pytest.mark.parametrize("raced", [False, True])
+def test_an_hours_cap_takes_the_same_share_off_the_held_week(cap, raced):
+    """Never more off the swim and the bike than without the hold; either undone leaves the other as it was."""
+    changes = (
+        {"tune_ups": [TuneUpRace(name="B", day=MONDAYS[12] + timedelta(days=5), priority=RacePriority.B)]}
+        if raced
+        else {}
+    )
+    s, plain = resumed(1.0, MONDAYS[10], **changes), settings(**changes)
+    held, usual = season(s)[12], season(plain)[12]
+    edits = WeekEdits(changes=[Change(rule=Rule.FATIGUE, kind=ChangeKind.HOURS, reason="", hours=cap)])
+    assert held.run_held and held.whole_hours == pytest.approx(usual.hours, abs=0.5)
+    capped, alone = adjusted_week(held, edits), adjusted_week(usual, edits)
+    assert capped.hours / held.hours == pytest.approx(alone.hours / usual.hours, abs=0.04)
+    for sport in (Sport.SWIM, Sport.BIKE):
+        assert minutes(s, capped, sport) >= minutes(plain, alone, sport) - 20
+
+
+def test_the_hours_rules_with_a_hold(store):
     train(store, MONDAYS[:4], 0.4)
-
-    def cap() -> float:
-        this, after = (service.week_at(store, m) for m in MONDAYS[4:6])
-        hours = adaptation._whole_hours(this) if rule is Rule.FUELLING else adaptation._whole_hours(after) * 0.8
-        (action,) = adaptation._hours_action(rule, after, WeekEdits(), hours, "")
-        held = adjusted_week(after, WeekEdits(changes=[action.change]))
-        assert held.hours == pytest.approx(action.change.hours - after.run_held)
-        return action.change.hours
-
-    before = cap()
     assert resume_running(store, TODAY)
-    assert cap() == pytest.approx(before, abs=0.1)
+    this, after = (service.week_at(store, m) for m in MONDAYS[4:6])
+    assert after.run_held and after.hours < this.hours
+    signals = adaptation.Signals(TODAY, {}, form=-90.0, ramp=99.0)
+    t = store.settings().adaptation
+    assert adaptation.fast_ramp(this, after, WeekEdits(), signals, t) == []  # it has fewer hours already
+    (cut,) = adaptation.deep_fatigue(after, WeekEdits(), signals, t)
+    now = adjusted_week(after, WeekEdits(changes=[cut.change]))
+    assert now.hours == pytest.approx(after.hours * (1 - t.fatigue_cut_percent / 100), abs=0.1)
+    # With the hold undone the same cap takes the same share off the plan's own week.
+    whole = season(settings())[5]
+    share = adjusted_week(whole, WeekEdits(changes=[cut.change])).hours / whole.hours
+    assert share == pytest.approx(1 - t.fatigue_cut_percent / 100, abs=0.01)
+    # After a recovery week it holds at that week's own hours.
+    weeks = season(resumed(1.0))
+    recovery, loading = weeks[7], weeks[8]
+    (hold,) = adaptation.fast_ramp(recovery, loading, WeekEdits(), signals, t)
+    now = adjusted_week(loading, WeekEdits(changes=[hold.change]))
+    assert now.hours == pytest.approx(recovery.hours, abs=0.1)
+
+
+def test_race_week_holds_no_less_than_the_runs_it_always_has():
+    for day in (2, 6):
+        race_day = {"race_date": START + timedelta(weeks=20, days=day)}
+        s, plain = (x.model_copy(update=race_day) for x in (resumed(0.33, MONDAYS[16]), settings()))
+        week, usual = season(s)[-1], season(plain)[-1]
+        assert week.run_hours is None or week.run_hours * 60 >= 40 - 1
+        assert minutes(s, week, Sport.BIKE) >= minutes(plain, usual, Sport.BIKE) - 10
+
+
+def test_a_limit_on_running_set_and_lifted_leaves_the_hold_where_it_was():
+    s = resumed(0.5)
+    limited = s.model_copy(update={"run_limit": RunLimit(longest_minutes=30, since=MONDAYS[8])})
+    kept = keep_finished_weeks(s, s, MONDAYS[8], MONDAYS)
+    during = kept.model_copy(update={"run_limit": limited.run_limit})
+    after = keep_finished_weeks(during, during, MONDAYS[9], MONDAYS).model_copy(update={"run_limit": None})
+    assert season(after)[9].run_held and season(after)[9].run_hours <= season(s)[9].run_hours
+
+
+def test_a_lower_week_is_compared_with_the_hours_the_week_before_had():
+    weeks = season(resumed(1.0, MONDAYS[11]))
+    for before, w in zip(weeks, weeks[1:], strict=False):
+        assert w.lower_from is None or w.hours < w.lower_from == pytest.approx(before.hours, abs=0.02)
 
 
 def test_a_settings_save_during_a_sync_is_not_lost(store, monkeypatch):
