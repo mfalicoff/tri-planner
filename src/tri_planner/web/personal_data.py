@@ -71,6 +71,7 @@ TABLES: dict[str, Table] = {
     "auth": Table(secret=True),
     "secrets": Table(secret=True, name_column="name"),
     "import_tokens": Table(secret=True, name_column="name"),
+    "agent_tokens": Table(secret=True, name_column="name"),
     # Synced data
     "activities": Table(synced=True),  # with each activity's FIT file
     "fit_summaries": Table(synced=True),

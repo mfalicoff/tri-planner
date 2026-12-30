@@ -30,7 +30,7 @@ from tri_planner.sources import (
 )
 from tri_planner.training import links, workout_stats
 from tri_planner.training.matching import actuals_for
-from tri_planner.web import aerobic_page, personal_data
+from tri_planner.web import aerobic_page, agent_access, personal_data
 from tri_planner.web.app import create_app
 from tri_planner.web.today import is_over
 
@@ -145,6 +145,7 @@ def fill(c: TestClient) -> dict:
     )
     assert c.post("/settings/garmin/key", data={"key": KEY, "expires_on": "2027-11-30"}).status_code == 200
     token = health_import.new_token(store)
+    agent_access.new_token(store, agent_access.Scope.READ, NOON)
     day = f"{(TODAY - timedelta(days=1)).isoformat()} 00:00:00 +0000"
     body = payload(
         metric("dietary_energy", "kcal", (day, KCAL)),
@@ -288,6 +289,7 @@ def test_the_export_says_which_secrets_are_set_and_never_holds_them(full):
     text = full.get("/settings/data/export").text
     data = json.loads(text)
     assert data["secrets"] == {
+        "agent_tokens": [{"name": "read", "set": True}],
         "auth": [{"set": True}],
         "import_tokens": [{"name": health_import.TOKEN_NAME, "set": True}],
         "secrets": [
@@ -298,7 +300,7 @@ def test_the_export_says_which_secrets_are_set_and_never_holds_them(full):
             {"name": notices.TOPIC_NAME, "set": True},
         ],
     }
-    assert not {"auth", "secrets", "import_tokens"} & set(data["tables"])
+    assert not {"auth", "secrets", "import_tokens", "agent_tokens"} & set(data["tables"])
     token_hash = store.db.execute("select token_hash from import_tokens").fetchone()[0]
     ciphertext = store.secret_ciphertext(garmin.KEY_NAME)
     secrets = (KEY, KEY[-4:], ciphertext, full.extra["token"], token_hash, store.password_hash(), PASSWORD)
@@ -308,6 +310,7 @@ def test_the_export_says_which_secrets_are_set_and_never_holds_them(full):
         NOTIFY_TOPIC,
         NOTIFY_TOKEN,
         "synthPrivateLink4455",
+        *store.db.execute("select token_hash, last4 from agent_tokens").fetchone(),
         store.secret_ciphertext(send_workouts.KEY_NAME),
     ):
         assert secret not in text

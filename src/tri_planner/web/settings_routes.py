@@ -221,6 +221,7 @@ def install(
             "calendar": calendar_feed.settings_view(site.store, box_now, request, now),
             "calendar_off": request.query_params.get("calendar_off") == "true",
             "calendar_error": request.query_params.get("calendar_error"),
+            "agents": request.app.state.agents_view(request),
         }
 
     def saved_text(request: Request) -> str | None:
@@ -358,8 +359,10 @@ def install(
                 **service_context(slug),
             },
         )
-        # The page shows a secret: a token, the calendar's link, or the topic offered for notifications.
-        if token or slug == "notifications" or (slug == "calendar" and calendar_feed.is_on(site.store)):
+        # The page shows a secret: a token (Apple Health's, an agent's), the calendar's link, or the topic offered for
+        # notifications.
+        shown = slug == "agents" and response.context["agents"].secret
+        if token or shown or slug == "notifications" or (slug == "calendar" and calendar_feed.is_on(site.store)):
             response.headers["Cache-Control"] = "no-store"
         return response
 

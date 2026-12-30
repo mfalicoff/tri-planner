@@ -113,7 +113,7 @@
   {% if x.href %}<a class="{% if x.past %}past{% endif %}{% if x.today %} today{% endif %}" href="{{ base ~ '?view=calendar&amp;on=' ~ x.day if calendar else x.href }}"{% if calendar %} data-show-day="{{ x.day }}"{% endif %} aria-label="{{ x.label }}"{% if (x.day == on_day if calendar else x.current) %} aria-current="true"{% endif %}>{% else %}<span class="off{% if x.past %} past{% endif %}{% if x.today %} today{% endif %}" aria-label="{{ x.label }}, no change in the draft">{% endif %}<span class="dn" aria-hidden="true">{{ x.dn }}</span><span class="dd" aria-hidden="true">{{ x.dd }}</span><span class="dots" aria-hidden="true">{% for dot in x.dots %}<i class="s-{{ dot.sport }}{% if dot.missed %} hollow{% endif %}"></i>{% endfor %}</span>{% if x.href %}</a>{% else %}</span>{% endif %}
   {%- endfor %}
 </nav>
-{% if not draft and not calendar %}{% set n_changes = changes|length + window_changes|length + applied_rows|length + calendar_rows|length %}
+{% if not draft and not calendar %}{% set n_changes = changes|length + window_changes|length + applied_rows|length + added_rows|length + calendar_rows|length %}
 <a class="notes-row phone-only" href="#notes"><span>{% if n_changes %}<strong>{{ n_changes }} change{{ "s" if n_changes != 1 }}</strong> by the app{% else %}No changes by the app{% endif %} · {% if n_trade %}<strong>{{ n_trade }} trade-off{{ "s" if n_trade != 1 }}</strong>{% else %}no trade-offs{% endif %} · other activities</span><i class="i i-chevron-down" aria-hidden="true"></i></a>
 {% endif %}
 {% endif %}

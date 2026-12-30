@@ -163,6 +163,7 @@ SERVICES = {
         Service("watch", "Workouts on the watch", "i-send", "out"),
         Service("calendar", "Calendar", "i-week", "out"),
         Service("notifications", "Notifications", "i-bell", "out"),
+        Service("agents", "Agents", "i-agent", "out"),
     )
 }
 
@@ -380,6 +381,10 @@ def connection_rows(src: dict) -> dict[str, list[dict]]:
             Badge("On", "good", "i-check") if cal.on else Badge("Off", "outline"),
         ),
         "notifications": notifications_row(src["notify"]),
+        "agents": (
+            "Let an agent such as Claude Code read your training and help change the plan",
+            Badge("On", "good", "i-check") if src["agents"].on else Badge("Off", "outline"),
+        ),
     }
     for slug, service in SERVICES.items():
         value, badge = values[slug]

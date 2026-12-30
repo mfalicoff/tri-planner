@@ -13,6 +13,7 @@ from ..planning.planner import (
     first_minute,
 )
 from ..planning.week_types import clock
+from ..replanning import asked
 from ..replanning.service import (
     adapt_after_log,
     after_week_edit,
@@ -51,7 +52,7 @@ def install(app: FastAPI, site: Site):
                 **view,
                 **more,
                 "breaking": {
-                    "status": break_view.status(settings, site.today(), view["trained_off"]),
+                    "status": break_view.status(settings, site.today(), view["trained_off"], asked.names(site.store)),
                     "can_start": break_view.can_start(settings, site.today()),
                     "form": None,
                     "activities": break_view.activities(site.store, site.today(), site.now()),

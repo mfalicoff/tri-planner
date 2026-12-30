@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -45,6 +46,7 @@ from ..training import (
 from . import (
     activity_routes,
     aerobic_page,
+    agent_routes,
     behind_routes,
     break_routes,
     health,
@@ -141,7 +143,13 @@ def create_app(
             notifications.job(store, secret_box, open_channel, now_utc, lambda: list(runner.jobs.values())),
         ]
     runner = JobRunner(store, jobs, tz=lambda: store.settings().zone(), now=now_utc)
-    app = FastAPI(title="Tri Planner", lifespan=runner.lifespan(run_jobs))
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with runner.lifespan(run_jobs)(app), app.state.agents.running():
+            yield
+
+    app = FastAPI(title="Tri Planner", lifespan=lifespan)
     app.state.store = store
     app.state.jobs = runner
     add_job_routes(app, runner)
@@ -179,6 +187,7 @@ def create_app(
 
     pages = site.Site(store, runner, templates, today)
     site.install(app)
+    agent_routes.install(app, pages)
     render_today = today_routes.install(app, pages)
     break_routes.install(app, pages, render_today)
     pace_routes.install(app, pages)

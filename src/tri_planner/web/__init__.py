@@ -7,6 +7,8 @@ windows as both it and Edit times save them, `hours_form.py` a place's opening h
 `times_form.py` Edit times: the calendar's mode in which windows, blocked time, other activities and opening hours
 are set on the grid, with the bar of fields that is its form (`templates/_times.html`, `static/week-times.js`);
 `add_session.py` is the dialog that adds a session on top of the plan.
+`agent_routes.py` is the address an agent connects to over MCP, `agent_access.py` its tokens and `agent_tools.py` what
+it can read and change.
 `settings_form.py` reads the Settings form with `form_fields.py`, `thresholds_form.py` and `units.py`. `goal_view.py`
 and `starting_view.py` are the Season page's estimate and notes, and `words.py` has the words pages share.
 
