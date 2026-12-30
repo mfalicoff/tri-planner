@@ -347,6 +347,10 @@ class Choice(BaseModel):
     weekday: int | None = Field(default=None, ge=0, le=6)
     start: time | None = None
     keep_before: Keep | None = None
+    # skip: the sport and minutes of the session it took out, when it had a place in the week. One the planner had no
+    # place for has none: skipping it only says so.
+    took_sport: str = ""
+    took_minutes: int = Field(default=0, ge=0)
     # free and rearrange: the keeps that came off, for Undo.
     freed: list[Keep] = Field(default_factory=list)
     # rearrange: the answers that kept or moved a session, taken back with their keeps, for Undo.
@@ -660,6 +664,13 @@ class WeekEdits(BaseModel):
     def skipped(self) -> set[str]:
         """Sessions the athlete skipped this week (Your call): not in the week."""
         return {c.session for c in self.choices if c.action == "skip"}
+
+    def skip(self, session: str, placed: Placement | None, name: str, cost: str) -> None:
+        """Take a session out of the week as the athlete asked, with what it was where it had a place."""
+        before = self.kept(session)
+        self.keep = [k for k in self.keep if k.session != session]
+        took = {"took_sport": placed.session.sport.value, "took_minutes": placed.total_minutes} if placed else {}
+        self.choices.append(Choice(session=session, action="skip", name=name, keep_before=before, cost=cost, **took))
 
     def accepted(self) -> dict[str, set[str]]:
         """The asking rules the athlete accepted for each session this week (Your call)."""
