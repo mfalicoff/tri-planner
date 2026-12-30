@@ -488,7 +488,8 @@ def _unnamed(*schedules: Schedule) -> Callable[[str], str]:
     """Words about the week without the titles of the events on the athlete's own calendars. A title made only of the
     plan's own words ("Run", "Long ride") says nothing of anyone and stays, as the plan's sentences use them too."""
     labels = {f.label.strip() for s in schedules for f in s.fixed if f.calendar}
-    titles = {x for x in labels if x and not set(re.findall(r"\w+", x.lower())) <= PLAN_WORDS}
+    words = {x: set(re.findall(r"\w+", x.lower())) for x in labels if x}
+    titles = {x for x, said in words.items() if not said or not said <= PLAN_WORDS}
 
     def say(text: str) -> str:
         for title in sorted(titles, key=len, reverse=True):

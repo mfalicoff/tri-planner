@@ -574,6 +574,15 @@ def test_a_title_of_the_plans_own_words_leaves_its_sentences_alone(agent, title)
     assert agent_tools.CALENDAR_EVENT in shown and title not in shown
 
 
+def test_a_title_without_words_is_hidden(agent):
+    schedule = agent.store.schedule(MONDAY)
+    schedule.fixed.append(FixedEvent(3, time(18), 60, FixedKind.BLOCKED, "\u2764", calendar="cal|1|x"))
+    assert (
+        agent_tools._unnamed(schedule)("Too close to the \u2764 (18:00).")
+        == "Too close to the Busy (calendar) (18:00)."
+    )
+
+
 def test_part_of_a_word_is_no_title(agent):
     schedule = agent.store.schedule(MONDAY)
     schedule.fixed.append(FixedEvent(3, time(18), 60, FixedKind.BLOCKED, "Ann", calendar="cal|1|x"))
@@ -596,7 +605,8 @@ def test_several_plans_have_the_recordings_read_before_the_copy(agent, monkeypat
     monkeypatch.setattr(proposals, "recent_load", lambda store, *_: read.append(store))
     agent.call("propose_priority", sport="swim", weeks=1)
     assert read == []
-    monkeypatch.setattr(proposals.plans, "active", lambda found: [*found, *found])
+    found = agent.store.plans()
+    monkeypatch.setattr(agent.store, "plans", lambda *_: [*found, *found])
     monkeypatch.setattr(proposals, "_copy", lambda store: (_ for _ in ()).throw(ValueError("after")))
     assert "after" in agent.refused("propose_priority", sport="swim", weeks=1)
     assert read and all(s is agent.store for s in read)

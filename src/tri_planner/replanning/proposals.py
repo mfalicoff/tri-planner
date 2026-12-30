@@ -25,7 +25,6 @@ from datetime import date, datetime, timedelta
 
 from ..core.settings import BreakKind
 from ..core.wording import format_clock
-from ..planning import plans
 from ..planning.plan import is_past
 from ..planning.planner import opens_at
 from ..planning.sessions import Sport, Week, monday_of
@@ -296,7 +295,7 @@ def _when(monday: date, p: Placement) -> str:
 def _read_recordings(store: Store, today: date) -> None:
     """Keep what the recent recordings say of the training load, for the budget several plans share: the copy goes
     without the recordings themselves."""
-    if len(plans.active(store.plans())) > 1:
+    if len(store.plans()) > 1:  # one that has ended still shares its last weeks
         for week in range(-4, 2):  # days off can start four weeks back
             recent_load(store, store.settings(), monday_of(today) + timedelta(weeks=week), today)
 
