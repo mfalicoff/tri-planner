@@ -51,7 +51,7 @@ FAST_HISTORY_WEEKS = 12
 # ended, starts the next plan (`starts_next`).
 NEXT_FIELDS = ("race_name", "race_date", "race_type", "run_plan", "custom_legs_km", "goal_seconds", "plan_start")
 # A plan's own fields the app keeps itself: no form sets them.
-KEPT_BY_THE_APP = ("finished_weeks", "run_resumes", "post_race", "starting_volume")
+KEPT_BY_THE_APP = ("finished_weeks", "run_resumes", "priorities", "post_race", "starting_volume")
 
 
 def fast_refusal(store: Store, kind: PlanKind, settings: Settings, today: date) -> str | None:
@@ -149,6 +149,7 @@ def next_settings(old: Settings, new: Settings, today: date) -> Settings:
         "plan_start": start,
         "finished_weeks": [],
         "run_resumes": [],
+        "priorities": [],
         "post_race": None,
         "starting_volume": None,
     }

@@ -159,6 +159,9 @@ class Week:
     # The hours the week gives up because running fell behind and goes on from what was done (`Settings.run_resumes`):
     # ``hours`` are without them, so the swim and the bike keep what they had. 0: none.
     run_held: float = 0.0
+    # The sport with priority this week (`Settings.priorities`), and the points of the split it gets from the others.
+    priority: Sport | None = None
+    priority_points: float = 0.0
     # A week below the week before it that isn't a recovery, taper or race week: the week before's hours, and why
     # this one is lower, for the Week page.
     lower_from: float | None = None

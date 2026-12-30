@@ -128,6 +128,9 @@ Split = dict[SplitGroup, tuple[int, ...]]
 
 # Points of the week each weaker sport gains, taken from the other sports in proportion to their share.
 WEAKER_POINTS = 4
+# The most points a sport with priority for a few weeks gains (`Settings.priorities`), taken the same way, on top of
+# the weaker sports, the goal's emphasis or the athlete's own split.
+PRIORITY_POINTS = 4
 
 
 def weaken(percents: tuple[int, ...], sports: tuple[Sport, ...], weaker: Collection[Sport]) -> tuple[int, ...]:
@@ -262,10 +265,18 @@ class RaceType:
             return list(settings.weaker_sports)
         return [*settings.weaker_sports, sport.value]
 
-    def shares(self, settings: Settings, phase: Phase) -> dict[Sport, float]:
-        """Share of the week's endurance time per sport in `phase`."""
+    def shares(
+        self, settings: Settings, phase: Phase, priority: Sport | None = None, points: float = 0
+    ) -> dict[Sport, float]:
+        """Share of the week's endurance time per sport in `phase`, with ``points`` more for the sport with
+        ``priority`` that week (`Week.priority`), from the others in proportion to their share."""
         percents = self.sport_split(settings)[split_group(phase)]
-        return {sport: p / 100 for sport, p in zip(self.sports, percents, strict=True)}
+        shares = {sport: p / 100 for sport, p in zip(self.sports, percents, strict=True)}
+        others = sum(s for sport, s in shares.items() if sport is not priority)
+        if priority not in shares or not points or not others:
+            return shares
+        more = min(points / 100, others)
+        return {sport: s + more if sport is priority else s - more * s / others for sport, s in shares.items()}
 
     def race_minutes(self, goal_seconds: int | None) -> int:
         """How long race day's race takes: the goal time, or the typical time."""
@@ -367,7 +378,7 @@ def race_pace_run_name(race: RaceType) -> str:
 def triathlon_sessions(race: RaceType, settings: Settings, week: Week) -> list[Session]:
     """Swim, bike and run sessions for one week of a triathlon plan."""
     total = week.hours * 60
-    shares = race.shares(settings, week.phase)
+    shares = race.shares(settings, week.phase, week.priority, week.priority_points)
     swim, bike, run = (total * shares[s] for s in (Sport.SWIM, Sport.BIKE, Sport.RUN))
     if week.run_hours is not None and run > week.run_hours * 60:
         # Running ramps up more slowly than the week (`plan.season`): the rest goes to the swim and the bike.

@@ -104,6 +104,7 @@ PLAN_FIELDS = (
     "split_peak",
     "finished_weeks",
     "run_resumes",
+    "priorities",
     "post_race",
     "starting_volume",
     "starting_hours_override",
@@ -379,8 +380,9 @@ def settings_of(plan: Plan, athlete: Settings, left: float | None = None) -> Set
     part is the same in all) with the plan's own fields. ``left`` is the most its biggest week may hold beside the
     plans before it (`hours_left`): a plan sized by the hours range gets a range that ends there."""
     data = {**athlete.model_dump(mode="json"), **{k: v for k, v in plan.own.items() if k in PLAN_FIELDS}}
-    if "run_resumes" not in plan.own:  # none, which its JSON leaves out: never the other plan's
-        data.pop("run_resumes", None)
+    for field in ("run_resumes", "priorities"):
+        if field not in plan.own:  # none, which its JSON leaves out: never the other plan's
+            data.pop(field, None)
     data["hours_left"] = None
     if left is not None:
         left = max(left, LEAST_HOURS)

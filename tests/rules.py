@@ -26,7 +26,7 @@ from tri_planner.planning.plan import (
     sessions_for,
 )
 from tri_planner.planning.planner import WeekEdits, week_settings
-from tri_planner.planning.races import BODY_WEIGHT, least_race_week_run, race_type, shortest
+from tri_planner.planning.races import BODY_WEIGHT, PRIORITY_POINTS, least_race_week_run, race_type, shortest
 from tri_planner.planning.sessions import PLAN_SEP, Intensity, Phase, Session, Sport, Week, monday_of
 from tri_planner.planning.venues import (
     at_home,
@@ -124,6 +124,30 @@ def assert_resumed_running(settings: Settings, weeks: list[Week]) -> None:
             else:
                 last = w.run_hours
                 cap = max(cap * (1 + RUN_RAMP_PER_WEEK), cap + RUN_RAMP_MIN_STEP)
+
+
+def assert_priority(settings: Settings, weeks: list[Week]) -> None:
+    """One sport's priority (`Settings.priorities`): no week holds more hours for it, only weeks in its range that
+    aren't a taper, race or recovery-after-a-race week change, and for running a week never holds more than the plan
+    had unless that is within the run ramp from the loading week before."""
+    plain = season(settings.model_copy(update={"priorities": []}))
+    race, ran = race_type(settings), None
+    for w, p in zip(weeks, plain, strict=True):
+        assert abs(w.whole_hours - p.whole_hours) < 0.02, f"week {w.number} has other hours"
+        held = [x for x in settings.priorities if x.holds(w.start)]
+        easier = w.race_week or w.after_race or w.phase is Phase.TAPER
+        if w.priority is not None:
+            assert held and w.priority.value == held[0].sport and not easier, f"week {w.number} has priority"
+            assert 0 < w.priority_points <= PRIORITY_POINTS
+        hours = w.whole_hours
+        run = hours * race.shares(settings, w.phase, w.priority, w.priority_points)[Sport.RUN]
+        usual = hours * race.shares(settings, w.phase)[Sport.RUN]
+        run = run if w.run_hours is None else min(run, w.run_hours)
+        if w.priority is Sport.RUN and run > usual + 0.01:
+            most = ran if w.recovery else max(ran * (1 + RUN_RAMP_PER_WEEK), ran + RUN_RAMP_MIN_STEP)
+            assert run <= most + 0.01, f"week {w.number} runs past the ramp"
+        if not (w.recovery or easier or w.paused):
+            ran = run
 
 
 def assert_running_plan_rules(settings: Settings, weeks: list[Week]) -> None:
