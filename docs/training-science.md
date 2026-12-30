@@ -225,6 +225,17 @@ A finished session's load under its planned one doesn't say why, and only one re
 
 Adding work when the athlete copes with it is how progressive training is usually run, but we found no trial of this rule: a third more, two sessions and the rating are all judgment, so it asks.
 
+## When a sport falls behind
+
+One missed session says little; a sport done at half its plan for weeks means the plan no longer fits the athlete. After each finished week the app can tell which sports are behind (`src/tri_planner/training/sport_progress.py`, from the weeks `service.sport_weeks` gathers). It says how much was done and in which weeks, not why, and it changes nothing by itself.
+
+| Rule | How it is worked out | Evidence |
+| --- | --- | --- |
+| Which weeks | The last 3 finished weeks. Not race week, the recovery after a race, nor a week with days off ill or injured or the return after them: less was the plan. Not a week that began before the app knew what was done | Judgment |
+| What counts as planned | The minutes of the week's sessions known to be done or missed, a brick as its ride and its run, and the sessions the athlete skipped. Without a data source for the sport, only the sessions logged by hand, so a session nobody logged is never a miss | As the missed session rule in [Adapting the plan](#adapting-the-plan) |
+| What counts as done | Everything done in the sport that week, planned or not, so a run moved or swapped by the athlete isn't missing | Judgment |
+| Behind | Under 75% of the planned minutes over those weeks and in at least 2 of them, and at least 20 minutes a week short | Judgment: two weeks tell a pattern from one bad week, and the 20 minutes keep a sport with little planned from being behind over one short session. We found no trial that sets a figure |
+
 ## Zones and tests
 
 Zones (`src/tri_planner/core/zones.py`) and the tests that set them. Five zones per sport, shown in Settings.

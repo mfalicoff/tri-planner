@@ -31,6 +31,8 @@ start or race date moved, are left alone and ignored.
   (`solve_week`); Planner details says so.
 - **What the Season page counts**: the hours by sport, planned and done (`planned_by_sport`, `done_by_sport_by_week`),
   and the athlete's recent training a plan starts from (`recent_volume`).
+- **A sport falling behind its plan** (`sports_behind`): the finished weeks that can be judged (`sport_weeks`), read by
+  `training/sport_progress.py`. It changes nothing.
 """
 
 from __future__ import annotations
@@ -88,6 +90,7 @@ from ..training.load import recent_load
 from ..training.matching import actuals_for, kept_logs, tri_minutes_by_week
 from ..training.pace_check import gather
 from ..training.readiness import Level, stored
+from ..training.sport_progress import WEEKS, Behind, SportWeek, behind
 from . import adaptation
 
 log = logging.getLogger(__name__)
@@ -184,6 +187,57 @@ def done_by_sport_by_week(store: Store, leave_out: Collection[date] = ()) -> dic
         for s, m in _split(sport, a.duration_s / 60).items():
             week[s] += m
     return {monday: dict(sports) for monday, sports in weeks.items()}
+
+
+def _planned_known(store: Store, settings: Settings, week: Week, schedule: Schedule, today: date) -> dict[str, float]:
+    """A finished week's planned minutes per sport, of what is known to be done or missed: the sessions of a sport no
+    source covers count only once logged. A session the athlete skipped counts, though the week no longer holds it."""
+    actuals = actuals_for(store, schedule, today)
+    out: dict[str, float] = defaultdict(float)
+    for p in schedule.placements:
+        if actuals.session(p).status is not None:
+            for sport, m in _split(p.session.sport.value, p.total_minutes).items():
+                out[sport] += m
+    for f in schedule.fixed:
+        if actuals.event(f).status is not None:
+            for sport, m in f.by_sport.items():
+                out[sport] += m
+    edits = store.edits(week.start)
+    if gone := edits.skipped():
+        whole = edits.model_copy(update={"choices": []})
+        for s in week_sessions(settings, week, whole):
+            if s.id in gone:
+                for sport, m in _split(s.sport.value, s.minutes).items():
+                    out[sport] += m
+    return dict(out)
+
+
+def sport_weeks(store: Store, today: date) -> list[SportWeek]:
+    """The last `sport_progress.WEEKS` finished weeks, oldest first, less those that say nothing about a sport falling
+    behind: never planned, not known from their first day, race week, the recovery after a race, and any with days off
+    ill or injured or the return after them."""
+    since = done_known_from(store)
+    if since is None:
+        return []
+    done = done_by_sport_by_week(store)
+    out = []
+    for back in range(WEEKS, 0, -1):
+        monday = monday_of(today) - timedelta(weeks=back)
+        schedule, found = store.schedule(monday), season_with(store, monday)
+        if monday < since or schedule is None or found is None:
+            continue
+        settings, weeks = found
+        week = next((w for w in weeks if w.start == monday), None)
+        if week is None or week.race_week or week.after_race or week.paused:
+            continue
+        planned = _planned_known(store, settings, week, schedule, today)
+        out.append(SportWeek(monday, planned, done.get(monday, {})))
+    return out
+
+
+def sports_behind(store: Store, today: date) -> list[Behind]:
+    """The sports behind their plan over the last finished weeks, the furthest behind first."""
+    return behind(sport_weeks(store, today))
 
 
 # Recent training is the average of up to this many weeks before the plan's first open week, and needs at least
