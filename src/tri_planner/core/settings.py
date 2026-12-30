@@ -1142,8 +1142,8 @@ class RunResume(BaseModel):
     # The hours a week the athlete ran, on average over the last ``weeks`` finished weeks that count.
     ran: float = Field(ge=0, le=60)
     weeks: int = Field(ge=1, le=12)
-    # Undone by the athlete: it changes nothing, and stays so the rule doesn't act again on the same weeks.
-    undone: bool = False
+    # The day the athlete undid it: it changes nothing, and stays so the rule doesn't act again on weeks before then.
+    undone: date | None = None
 
 
 BREAK_SPORTS = ("swim", "bike", "run", "strength")

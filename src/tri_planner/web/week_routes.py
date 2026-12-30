@@ -30,6 +30,7 @@ from ..replanning import calendar_sync
 from ..replanning import draft as drafts
 from ..replanning.draft import skip_session
 from ..replanning.service import (
+    NotApplied,
     accept_all,
     after_week_edit,
     choose,
@@ -440,6 +441,8 @@ def install(app: FastAPI, site: Site) -> None:
             if str(e) == "no such change":  # undone already, in another tab
                 return to_week(monday, "undone")
             return refused(request, monday, e)
+        except NotApplied:
+            return refused(request, monday, ValueError("That didn't work, so nothing changed. Try again."))
         if form.get("back") == "today":
             return RedirectResponse("/today", status_code=303)
         return to_week(monday)

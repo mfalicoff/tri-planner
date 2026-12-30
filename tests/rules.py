@@ -99,13 +99,14 @@ def assert_phase_rules(settings: Settings, weeks: list[Week]) -> None:
 
 def assert_resumed_running(settings: Settings, weeks: list[Week]) -> None:
     """Running that fell behind (`Settings.run_resumes`) goes on from what was done: the first week holds no more than
-    that, and each loading week after it at most the run ramp more, until running is back at the plan's own. The swim
-    and the bike never get what it gives up: the week is that much shorter."""
+    that, and each loading week after it at most the run ramp more, until running is back at the plan's own. A recovery,
+    taper or race week holds no more than the loading week before it. The swim and the bike never get what it gives
+    up: the week is that much shorter."""
     plain = {w.start: w for w in season(settings.model_copy(update={"run_resumes": [], "finished_weeks": []}))}
     for r in settings.run_resumes:
         if r.undone:
             continue
-        cap = r.hours
+        cap = last = r.hours
         for w in (w for w in weeks if w.start >= r.start):
             if not w.run_held:
                 if w.recovery or w.paused:
@@ -115,9 +116,12 @@ def assert_resumed_running(settings: Settings, weeks: list[Week]) -> None:
             # The week's runs themselves: the 5-minute rounding of its other sessions may add up to one step to them.
             runs = sum(s.minutes for s in sessions_for(settings, w) if s.sport is Sport.RUN and not s.test)
             assert runs <= round(cap * 60) + RUN_RAMP_MIN_STEP * 60, f"week {w.number} holds {runs} min of running"
-            if not settings.finished_weeks and not w.paused and w.lighter is None:
+            if not settings.finished_weeks and not w.paused and w.lighter is None and not w.race_week:
                 assert abs(w.hours + w.run_held - plain[w.start].hours) < 0.02, f"week {w.number}"
-            if not w.recovery:
+            if w.recovery or w.race_week or w.phase is Phase.TAPER:
+                assert w.run_hours <= last + 0.01, f"week {w.number} is an easier one, and runs more"
+            else:
+                last = w.run_hours
                 cap = max(cap * (1 + RUN_RAMP_PER_WEEK), cap + RUN_RAMP_MIN_STEP)
 
 

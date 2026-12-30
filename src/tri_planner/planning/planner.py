@@ -204,7 +204,8 @@ class Change(BaseModel):
     indoor: bool | None = None
     # What the session was: "sweet-spot intervals (75 min, hard)".
     was: str | None = None
-    # HOURS: the most hours the week may hold. With `carbs`, the week's carbohydrate targets are raised a little
+    # HOURS: the most hours the week may hold, the running it holds back counted (`adjusted_week`). With `carbs`, the
+    # week's carbohydrate targets are raised a little
     # (`nutrition.raised_carbs`).
     hours: float | None = None
     carbs: bool = False
@@ -1308,8 +1309,9 @@ def fixed_events(settings: Settings, week: Week, edits: WeekEdits | None) -> lis
 
 
 def adjusted_week(week: Week, edits: WeekEdits | None) -> Week:
-    """The week with its hours capped by the rules' changes."""
-    caps = [c.hours for c in edits.active(ChangeKind.HOURS) if c.hours is not None] if edits else []
+    """The week with its hours capped by the rules' changes. A cap is on the week with the running it holds back
+    (`Week.run_held`), so taking either back leaves the other as it was."""
+    caps = [c.hours - week.run_held for c in edits.active(ChangeKind.HOURS) if c.hours is not None] if edits else []
     if not caps:
         return week
     sized = min([week.sized, *caps]) if week.sized is not None else None

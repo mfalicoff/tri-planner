@@ -190,6 +190,11 @@ def carried_tests(
     return actions
 
 
+def _whole_hours(week: Week) -> float:
+    """The week's hours with the running it holds back, which every cap counts (`planner.adjusted_week`)."""
+    return week.hours + week.run_held
+
+
 def _hours_action(
     rule: Rule, next_week: Week | None, next_edits: WeekEdits | None, hours: float, reason: str, carbs: bool = False
 ) -> list[Action]:
@@ -201,7 +206,7 @@ def _hours_action(
         or next_edits.change(rule.value) is not None
     ):
         return []
-    planned = adjusted_week(next_week, next_edits).hours
+    planned = _whole_hours(adjusted_week(next_week, next_edits))
     if hours >= planned and not carbs:
         return []
     change = Change(rule=rule, kind=ChangeKind.HOURS, reason=reason, hours=round(min(hours, planned), 1), carbs=carbs)
@@ -214,7 +219,7 @@ def deep_fatigue(
     """Form below the floor: next week's hours are cut."""
     if signals.form is None or signals.form >= t.form_floor or next_week is None or next_edits is None:
         return []
-    planned = adjusted_week(next_week, next_edits).hours
+    planned = _whole_hours(adjusted_week(next_week, next_edits))
     reason = f"Form is {_signed(signals.form)}, under {_signed(t.form_floor)}: fatigue is deep."
     return _hours_action(Rule.FATIGUE, next_week, next_edits, planned * (1 - t.fatigue_cut_percent / 100), reason)
 
@@ -226,7 +231,7 @@ def fast_ramp(
     if signals.ramp is None or signals.ramp <= t.ramp_per_week or this_week.paused:
         return []
     reason = f"Fitness rose {signals.ramp:.1f} in 7 days, more than {t.ramp_per_week:g}."
-    return _hours_action(Rule.RAMP, next_week, next_edits, this_week.hours, reason)
+    return _hours_action(Rule.RAMP, next_week, next_edits, _whole_hours(this_week), reason)
 
 
 def under_fuelling(
@@ -237,7 +242,7 @@ def under_fuelling(
     if signals.fuelling is None or this_week.paused:
         return []
     reason = f"You ate well under what you burned on {signals.fuelling.dated()}."
-    return _hours_action(Rule.FUELLING, next_week, next_edits, this_week.hours, reason, carbs=True)
+    return _hours_action(Rule.FUELLING, next_week, next_edits, _whole_hours(this_week), reason, carbs=True)
 
 
 def evaluate(
@@ -311,10 +316,10 @@ def hours_rows(week: Week, edits: WeekEdits) -> list[Row]:
     hours, and why the season has the week below the week before. A rule that wouldn't lower the week isn't a cut."""
     out: list[Row] = []
     changes = [c for c in edits.active(ChangeKind.HOURS) if c.hours is not None]
-    lowering = sorted((c for c in changes if c.hours < week.hours), key=lambda c: c.hours)
+    lowering = sorted((c for c in changes if c.hours < _whole_hours(week)), key=lambda c: c.hours)
     sets = lowering[0] if lowering else None
     if sets is not None:
-        hours = sets.hours
+        hours = round(sets.hours - week.run_held, 1)
         others = [HOLD_NAMES[c.rule] for c in changes if c is not sets and c.rule in HOLD_NAMES]
         why = sets.reason
         if others:

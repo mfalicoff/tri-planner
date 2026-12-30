@@ -267,37 +267,44 @@ def resume_running(store: Store, today: date, now: datetime | None = None) -> bo
     """When running is behind its plan (`sports_behind`): from next week on it goes on from what the athlete ran, up by
     the run ramp a week, instead of from what was planned (`Settings.run_resumes`). Returns whether the plan changed.
 
-    Only a plan with other sports beside running (a running plan ramps by its own rules). Not into the taper, race
-    week or the recovery after a race, nor around days off ill or injured, which have their own return. Once it has
-    acted, or was undone, only weeks since then count toward acting again."""
-    settings = store.settings()
-    mine = store.settings_plan(store.plans())
-    if settings.run_plan is not None or Sport.RUN not in race_type(settings).sports:
-        return False
-    if mine is not None and not (mine.active and mine.primary):
-        return False
-    monday = monday_of(today)
-    weeks = {w.start: w for w in season(settings)}
-    this, following = weeks.get(monday), weeks.get(monday + timedelta(days=7))
-    if this is None or this.paused or following is None or following.paused:
-        return False
-    if following.race_week or following.after_race or following.phase is Phase.TAPER:
-        return False
-    since = max((r.start for r in settings.run_resumes), default=date.min)
-    if since > monday:
-        return False
-    judged = [w for w in sport_weeks(store, today) if w.monday >= since]
-    if not any(b.sport is Sport.RUN for b in behind(judged)):
-        return False
-    ran = [w.done.get("run", 0.0) for w in sport_weeks(store, today, RESUME_WEEKS) if "run" in w.planned]
-    average = sum(ran) / len(ran)
-    # Never less than one short run a week.
-    hours = max(average, SHORTEST_EASY[Sport.RUN]) / 60
-    resume = RunResume(start=following.start, hours=round(hours, 2), ran=round(average / 60, 2), weeks=len(ran))
-    new = settings.model_copy(update={"run_resumes": [*settings.run_resumes, resume]})
-    if not any(w.run_held for w in season(new) if w.start == following.start):
-        return False  # next week's running is no more than that already
-    save_and_replan(store, settings, new, today, now)
+    Only a plan with other sports beside running (a running plan ramps by its own rules), and not while running is
+    limited after an injury. Not into the taper, race week or the recovery after a race, nor around days off ill or
+    injured, which have their own return. Only whole weeks of this plan count, and once it has acted, or was undone,
+    only weeks since then."""
+    with _solving:  # no settings save gets between reading them and storing them
+        settings = store.settings()
+        mine = store.settings_plan(store.plans())
+        if settings.run_plan is not None or settings.run_limit is not None:
+            return False
+        if Sport.RUN not in race_type(settings).sports or (mine is not None and not (mine.active and mine.primary)):
+            return False
+        monday = monday_of(today)
+        weeks = {w.start: w for w in season(settings)}
+        this, following = weeks.get(monday), weeks.get(monday + timedelta(days=7))
+        if this is None or this.paused or following is None or following.paused:
+            return False
+        if following.race_week or following.after_race or following.phase is Phase.TAPER:
+            return False
+        since = [r.start for r in settings.run_resumes]
+        since += [monday_of(r.undone) + timedelta(days=7) for r in settings.run_resumes if r.undone]
+        if since and max(since) > monday:
+            return False
+        judged = [w for w in sport_weeks(store, today) if w.monday >= max([settings.plan_start, *since])]
+        if not any(b.sport is Sport.RUN for b in behind(judged)):
+            return False
+        ran = [
+            w.done.get("run", 0.0)
+            for w in sport_weeks(store, today, RESUME_WEEKS)
+            if "run" in w.planned and w.monday >= settings.plan_start
+        ]
+        average = sum(ran) / len(ran)
+        # Never less than one short run a week.
+        hours = max(average, SHORTEST_EASY[Sport.RUN]) / 60
+        resume = RunResume(start=following.start, hours=round(hours, 2), ran=round(average / 60, 2), weeks=len(ran))
+        new = settings.model_copy(update={"run_resumes": [*settings.run_resumes, resume]})
+        if not any(w.run_held for w in season(new) if w.start == following.start):
+            return False  # next week's running is no more than that already
+        save_and_replan(store, settings, new, today, now)
     log.info("Running fell behind: from the week of %s it goes on from what was done", following.start)
     return True
 
@@ -305,12 +312,14 @@ def resume_running(store: Store, today: date, now: datetime | None = None) -> bo
 def undo_run_resume(store: Store, today: date, start: date, now: datetime | None = None) -> None:
     """Undo `resume_running`'s change from the week of ``start``: the weeks not over yet have the plan's own running
     again, and the finished ones stay as they were."""
-    settings = store.settings()
-    if not any(r.start == start and not r.undone for r in settings.run_resumes):
-        raise ValueError("no such change")
-    changed = [r.model_copy(update={"undone": True}) if r.start == start else r for r in settings.run_resumes]
-    new = settings.model_copy(update={"run_resumes": changed})
-    save_and_replan(store, settings, keep_finished_weeks(settings, new, today, store.schedules().keys()), today, now)
+    with _solving:
+        settings = store.settings()
+        if not any(r.start == start and not r.undone for r in settings.run_resumes):
+            raise ValueError("no such change")
+        changed = [r.model_copy(update={"undone": today}) if r.start == start else r for r in settings.run_resumes]
+        new = settings.model_copy(update={"run_resumes": changed})
+        new = keep_finished_weeks(settings, new, today, store.schedules().keys())
+        save_and_replan(store, settings, new, today, now)
 
 
 # Recent training is the average of up to this many weeks before the plan's first open week, and needs at least
@@ -1705,6 +1714,9 @@ def adapt_after_log(store: Store, today: date, now: datetime | None = None) -> N
     of failing the log."""
     try:
         resume_running(store, today, now)
+    except Exception:
+        log.exception("Going on from the running done failed after a log")
+    try:
         adapt(store, today, now)
     except Exception:
         log.exception("The rules that adapt the plan failed after a log")
