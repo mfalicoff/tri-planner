@@ -64,14 +64,6 @@ def sport_minutes(schedule) -> list[tuple[str, str, int]]:
     return [(sport, SPORT_LABELS[sport], m) for sport, m in totals.items() if m]
 
 
-def hours_minutes(minutes: int) -> str:
-    """As in the design: 2 h 45, 3 h, 40 min."""
-    h, m = divmod(minutes, 60)
-    if not h:
-        return f"{m} min"
-    return f"{h} h {m:02d}" if m else f"{h} h"
-
-
 def activity_name(activity) -> str:
     return activity.name or SPORT_LABELS.get(activity.sport, "Activity")
 

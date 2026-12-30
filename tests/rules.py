@@ -18,9 +18,15 @@ from tri_planner.planning.options import (
     run_in_dark,
     trimmable,
 )
-from tri_planner.planning.plan import BLOCK_WEEKS, sessions_for
+from tri_planner.planning.plan import (
+    BLOCK_WEEKS,
+    RUN_RAMP_MIN_STEP,
+    RUN_RAMP_PER_WEEK,
+    season,
+    sessions_for,
+)
 from tri_planner.planning.planner import WeekEdits, week_settings
-from tri_planner.planning.races import BODY_WEIGHT, race_type, shortest
+from tri_planner.planning.races import BODY_WEIGHT, least_race_week_run, race_type, shortest
 from tri_planner.planning.sessions import PLAN_SEP, Intensity, Phase, Session, Sport, Week, monday_of
 from tri_planner.planning.venues import (
     at_home,
@@ -89,6 +95,35 @@ def assert_phase_rules(settings: Settings, weeks: list[Week]) -> None:
             assert w.hours <= settings.min_hours, f"week {w.number} after the race holds {w.hours} h"
     # A first week that starts too late in its week holds no tests.
     assert weeks[0].days >= 5 or not weeks[0].test, "three tests in a first week of a few days"
+
+
+def assert_resumed_running(settings: Settings, weeks: list[Week]) -> None:
+    """Running that fell behind (`Settings.run_resumes`) goes on from what was done: the first week holds no more than
+    that, and each loading week after it at most the run ramp more, until running is back at the plan's own. A recovery,
+    taper or race week holds no more than the loading week before it. The swim and the bike never get what it gives
+    up: the week is that much shorter."""
+    plain = {w.start: w for w in season(settings.model_copy(update={"run_resumes": [], "finished_weeks": []}))}
+    for r in settings.run_resumes:
+        if r.undone:
+            continue
+        cap = last = r.hours
+        for w in (w for w in weeks if w.start >= r.start):
+            if not w.run_held:
+                if w.recovery or w.paused:
+                    continue
+                break
+            assert w.run_hours is not None and w.run_hours <= cap + 0.01, f"week {w.number} runs past the ramp"
+            # The week's runs themselves: the 5-minute rounding of its other sessions may add up to one step to them.
+            runs = sum(s.minutes for s in sessions_for(settings, w) if s.sport is Sport.RUN and not s.test)
+            assert runs <= round(cap * 60) + RUN_RAMP_MIN_STEP * 60, f"week {w.number} holds {runs} min of running"
+            if not settings.finished_weeks and not w.paused and w.lighter is None and not w.race_week:
+                assert abs(w.hours + w.run_held - plain[w.start].hours) < 0.02, f"week {w.number}"
+            if w.recovery or w.race_week or w.phase is Phase.TAPER:
+                least = least_race_week_run(settings.race_date.weekday()) / 60 if w.race_week else 0
+                assert w.run_hours <= max(last, least) + 0.01, f"week {w.number} is an easier one, and runs more"
+            else:
+                last = w.run_hours
+                cap = max(cap * (1 + RUN_RAMP_PER_WEEK), cap + RUN_RAMP_MIN_STEP)
 
 
 def assert_running_plan_rules(settings: Settings, weeks: list[Week]) -> None:

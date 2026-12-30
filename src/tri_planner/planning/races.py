@@ -532,6 +532,11 @@ RACE_WEEK_RUN = 0.3
 OPENERS_MOST = 45
 
 
+def least_race_week_run(days: int) -> int:
+    """The fewest minutes of running `race_week_sessions` plans with ``days`` days before the race."""
+    return 0 if days == 0 else RACE_WEEK_SHAKEOUT if days == 1 else RACE_WEEK_PACE_RUN + RACE_WEEK_SHAKEOUT
+
+
 def race_week_sessions(race: RaceType, swim: float, bike: float, run: float, total: float, days: int) -> list[Session]:
     """Race week (docs/training-science.md, "Taper"): volume down, intensity and frequency kept. A swim with
     race-pace efforts and, with room, a short one; a ride and a run at race pace as long as the race calls for (a
@@ -559,14 +564,14 @@ def race_week_sessions(race: RaceType, swim: float, bike: float, run: float, tot
     b.add(Sport.BIKE, "Ride with race-pace openers", openers, intensity=Intensity.MODERATE, priority=15, eve=True)
     if extras and bike - ride - openers >= SHORTEST_EASY[Sport.BIKE]:
         b.add(Sport.BIKE, "Easy ride", bike - ride - openers, priority=5, commute=True)
-    pace = max(min(run * 0.45, caps.long_run * RACE_WEEK_RUN), 25)
+    pace = max(min(run * 0.45, caps.long_run * RACE_WEEK_RUN), RACE_WEEK_PACE_RUN)
     if early:
         b.add(Sport.RUN, race_pace_run_name(race), pace, intensity=Intensity.MODERATE, key=True, priority=20)
     strides = 0.0
     if extras and run - pace >= SHORTEST_EASY[Sport.RUN] + 15:
         strides = max(run * 0.35, SHORTEST_EASY[Sport.RUN])
         b.add(Sport.RUN, "Run with strides", strides, priority=10, commute=True)
-    shakeout = min(max(run - pace - strides, 15), 20)
+    shakeout = min(max(run - pace - strides, RACE_WEEK_SHAKEOUT), 20)
     b.add(Sport.RUN, "Short shakeout run", shakeout, priority=5, commute=True, eve=True)
     return to_target(b.sessions, total, lambda s: OPENERS_MOST if s.eve else math.inf)
 
@@ -577,6 +582,8 @@ def race_week_sessions(race: RaceType, swim: float, bike: float, run: float, tot
 # Long sessions and tests keep their own lengths (`Caps.min_long_run`, `TEST_MINUTES`). The shortest easy run and ride
 # are `sessions.SHORTEST_EASY`.
 SHORTEST_SWIM = 30
+RACE_WEEK_PACE_RUN = 25
+RACE_WEEK_SHAKEOUT = 15
 SHORTEST_KEY = {Sport.RUN: 40, Sport.BIKE: 45}
 _SPORT_WORDS = {Sport.SWIM: "swimming", Sport.BIKE: "cycling", Sport.RUN: "running"}
 _SPORT_NOUNS = {Sport.SWIM: "swims", Sport.BIKE: "rides", Sport.RUN: "runs"}

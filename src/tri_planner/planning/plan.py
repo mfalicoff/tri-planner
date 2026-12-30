@@ -31,9 +31,9 @@ from dataclasses import replace
 from datetime import date, timedelta
 
 from ..core import breaks
-from ..core.settings import BreakKind, FinishedWeek, Settings, StrengthSplit, TrainingBreak
+from ..core.settings import BreakKind, FinishedWeek, RunResume, Settings, StrengthSplit, TrainingBreak
 from . import running, tune_ups
-from .races import RaceEffort, RaceType, race_pace_effort, race_type
+from .races import RaceEffort, RaceType, least_race_week_run, race_pace_effort, race_type
 from .sessions import LEG_PARTS, STRENGTH_PREFIX, Phase, Session, Sport, Week, monday_of, with_turns
 
 
@@ -214,6 +214,13 @@ def season(settings: Settings) -> list[Week]:
     if measured and done < total and (start < lo or measured_running(settings) is not None):
         ramp_from = done if fresh else next((i for i, m in enumerate(mondays[:done]) if m >= since), done)
         run_cap = _run_start(settings, race, phases[ramp_from], start)
+    # The same ramp from what the athlete ran, once running fell behind its plan (`Settings.run_resumes`).
+    # Not while running is limited after an injury: that has its own cap, and gives the rides what it takes off.
+    resumes_at = {r.start: r.hours for r in settings.run_resumes if not r.undone and settings.run_limit is None}
+    resumed: float | None = None
+    # The share of its running the last loading week kept. The easier weeks (recovery, the taper, race week) keep the
+    # same share of theirs, so they stay easier.
+    kept_share: float | None = None
     weeks: list[Week] = []
     position = {p: 0 for p in Phase}
     previous = lo
@@ -234,13 +241,18 @@ def season(settings: Settings) -> list[Week]:
         race_week = i == total - 1
         days = first_days if i == 0 else 7
         after_race = i < post
+        resumed = resumes_at.get(mondays[i], resumed)
         if (f := kept.get(mondays[i])) is not None:
             # A short first week stands for a whole week of its hours: the ramp goes on from that.
-            full = (f.sized or f.hours) * 7 / f.days
+            full = ((f.sized or f.hours) + f.run_held) * 7 / f.days
             lower_from = lower_why = None
             if i and full < previous and not f.recovery and phase is not Phase.TAPER and not race_week:
                 measured_here = mondays[i] == since and since > first
-                lower_from, lower_why = previous, _lower_why(settings, phase, max(previous, load or 0), measured_here)
+                # Against the hours the week before really had, without the running it held back.
+                shown = previous - weeks[-1].run_held
+                if f.hours < shown:
+                    why = _lower_why(settings, phase, max(previous, load or 0), measured_here)
+                    lower_from, lower_why = shown, why
             previous = full
             weeks.append(
                 Week(
@@ -256,16 +268,27 @@ def season(settings: Settings) -> list[Week]:
                     after_race=after_race,
                     paused=bool(off),
                     sized=f.sized,
+                    run_held=f.run_held,
                 )
             )
             if load is not None and (lost := breaks.lost_load(settings, off, mondays[i])):
                 load = previous = _floor_half(load * (1 - lost))
+                resumed = None if resumed is None else resumed * (1 - lost)
             elif not f.recovery and phase is not Phase.TAPER and not resumes:
                 load = full
                 top = max(top, full)
+                run = full * race.shares(settings, phase)[Sport.RUN]
+                if resumed is not None:
+                    if f.run_held:
+                        # By what the week gave up: the plan's running may be sized from other figures since.
+                        kept_share = resumed / (resumed + f.run_held)
+                        resumed = _next_run_cap(resumed, resumed + f.run_held)
+                    elif not f.run_limited or run <= resumed:
+                        resumed = None  # running had caught up with its plan
+                    # Else running was limited after an injury that week: it goes on from where it was.
                 if run_cap is not None and not fresh and mondays[i] >= since:
                     # Running ramped through the finished weeks as it would have been planned.
-                    run_cap = _next_run_cap(run_cap, full * race.shares(settings, phase)[Sport.RUN])
+                    run_cap = _next_run_cap(run_cap, run)
             continue
         if i == done and fresh:
             load = None  # the measured figure, not the finished weeks, is where the weeks still to plan start
@@ -314,13 +337,27 @@ def season(settings: Settings) -> list[Week]:
                 load = hours
                 top = max(top, hours)
         run_hours = None
+        run = hours * race.shares(settings, phase)[Sport.RUN]
         if run_cap is not None and not race_week:
-            if hours * race.shares(settings, phase)[Sport.RUN] > run_cap:
+            if run > run_cap:
+                run = run_cap
                 run_hours = round(run_cap, 2)
             elif not recovery:
                 run_cap = None  # running has caught up with its share
             if run_cap is not None and not recovery and phase is not Phase.TAPER and not resumes:
                 run_cap = max(run_cap * (1 + RUN_RAMP_PER_WEEK), run_cap + RUN_RAMP_MIN_STEP)
+        held = 0.0
+        if resumed is not None:
+            easier = recovery or race_week or phase is Phase.TAPER
+            most = min(resumed, run * kept_share) if easier and kept_share is not None else resumed
+            if run > most:
+                # Running goes on from what was done. The week gives the rest up: the swim and the bike keep theirs.
+                run_hours, held = round(most, 2), run - most
+                if not easier and not resumes:
+                    kept_share = most / run
+                    resumed = _next_run_cap(resumed, run)
+            elif not easier:
+                resumed = None  # running has caught up with its plan
         if not resumes:
             previous = hours
         lower_from = lower_why = None
@@ -332,7 +369,11 @@ def season(settings: Settings) -> list[Week]:
             and phase is not Phase.TAPER
             and not race_week
         ):
-            lower_from, lower_why = before, _lower_why(settings, phase, max(before, loaded or 0), i == done and fresh)
+            shown = before - weeks[-1].run_held  # as above
+            if hours - held < shown:
+                why = _lower_why(settings, phase, max(before, loaded or 0), i == done and fresh)
+                lower_from, lower_why = shown, why
+        whole = hours
         if days < 7:
             # The ramp counts the whole week's hours; the week holds its days' share of them.
             hours = max(_round_half(hours * days / 7), MIN_FIRST_WEEK_HOURS)
@@ -340,6 +381,17 @@ def season(settings: Settings) -> list[Week]:
                 run_hours = round(run_hours * days / 7, 2)
         if race_week:
             hours = race_week_hours(hours, settings.race_date.weekday())
+        if held:
+            # Of the days the week has. The weeks after it ramp up from the week without this.
+            held = round(held * hours / whole, 2)
+            if race_week and run_hours is not None:
+                # Never less than the runs race week always has.
+                least = least_race_week_run(settings.race_date.weekday()) / 60
+                run = run * hours / whole
+                run_hours = round(max(run_hours * hours / whole, min(least, run)), 2)
+                held = max(round(run - run_hours, 2), 0.0)
+                run_hours = run_hours if held else None
+            hours = round(hours - held, 2)
         sized = None
         if off:
             sized = hours
@@ -348,13 +400,18 @@ def season(settings: Settings) -> list[Week]:
             if load is not None and (lost := breaks.lost_load(settings, off, mondays[i])):
                 # A long break: the weeks after the return build again from a little less.
                 load = previous = max(_floor_half(load * (1 - lost)), 3.0)
+                resumed = None if resumed is None else resumed * (1 - lost)
         lighter = None
         if not race_week and (light := tune_ups.light_days(settings, mondays[i])):
             # Only this week's own hours: the weeks after it ramp up from the week without the race. A recovery week
             # is light already, so it gives up only what goes under the loading week's lighter days.
             sized = hours if sized is None else sized
-            loading = load if recovery and load and not off else hours
-            training = min(hours, tune_ups.lighter_hours(loading, light, 7 - days))
+            # Running held back doesn't count as lighter already: the same share comes off as off the plan's own week.
+            full = hours if off else hours + held
+            loading = load if recovery and load and not off else full
+            training = min(full, tune_ups.lighter_hours(loading, light, 7 - days))
+            if held and not off:
+                training *= hours / full
             lighter = training / sized
             hours = _round_half(training + tune_ups.raced_minutes(settings, mondays[i]) / 60)
         weeks.append(
@@ -366,6 +423,7 @@ def season(settings: Settings) -> list[Week]:
                 recovery=recovery,
                 race_week=race_week,
                 run_hours=run_hours,
+                run_held=held,
                 lower_from=lower_from,
                 lower_why=lower_why,
                 days=days,
@@ -524,6 +582,12 @@ def started_weeks(settings: Settings) -> list[FinishedWeek]:
     """The plan's finished weeks (those of this season, not one before it)."""
     first, race_monday = monday_of(settings.plan_start), monday_of(settings.race_date)
     return [f for f in settings.finished_weeks if first <= f.start < race_monday]
+
+
+def run_resume(settings: Settings, monday: date) -> RunResume | None:
+    """The one that holds the running of the week starting ``monday`` (`Week.run_held`), if any."""
+    found = [r for r in settings.run_resumes if not r.undone and r.start <= monday]
+    return max(found, key=lambda r: r.start, default=None)
 
 
 def _next_run_cap(run_cap: float, run: float) -> float | None:
@@ -703,6 +767,7 @@ def keep_finished_weeks(old: Settings, new: Settings, today: date, planned: Coll
     kept = {f.start: f for f in old.finished_weeks}
     for week in season(old):
         if is_past(week, today) and week.start in planned:
+            was = kept.get(week.start)
             kept[week.start] = FinishedWeek(
                 start=week.start,
                 phase=week.phase.value,
@@ -710,6 +775,8 @@ def keep_finished_weeks(old: Settings, new: Settings, today: date, planned: Coll
                 recovery=week.recovery,
                 days=week.days,
                 sized=week.sized,
+                run_held=week.run_held,
+                run_limited=was.run_limited if was is not None else old.run_limit is not None,
             )
     return new.model_copy(update={"finished_weeks": [kept[m] for m in sorted(kept)]})
 
@@ -811,7 +878,7 @@ def strength_count(settings: Settings, week: Week) -> int:
     if n == 0 or week.race_week:
         return 0
     if week.phase in (Phase.PREP, Phase.BASE, Phase.BUILD):
-        lighter = week.recovery or (week.phase is Phase.BUILD and week.hours >= settings.max_hours)
+        lighter = week.recovery or (week.phase is Phase.BUILD and week.hours + week.run_held >= settings.max_hours)
         return max(n - 1, 1) if lighter else n
     if week.phase is Phase.PEAK:
         return min(max(n - 1, 1), 2)

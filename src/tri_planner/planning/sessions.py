@@ -156,6 +156,9 @@ class Week:
     # The most running this week, in hours, while running ramps up more slowly than the week (`season`). None: the
     # run gets its share.
     run_hours: float | None = None
+    # The hours the week gives up because running fell behind and goes on from what was done (`Settings.run_resumes`):
+    # ``hours`` are without them, so the swim and the bike keep what they had. 0: none.
+    run_held: float = 0.0
     # A week below the week before it that isn't a recovery, taper or race week: the week before's hours, and why
     # this one is lower, for the Week page.
     lower_from: float | None = None
@@ -180,6 +183,13 @@ class Week:
     # How many loading weeks of its phase came before it (`turn_of`): which of the phase's hard sessions it takes
     # (`rotated`), so a phase doesn't hold the same hard session every week.
     turn: int = 0
+
+    @property
+    def whole_hours(self) -> float:
+        """The week's hours as they would be with the running it holds back (`run_held`), eased for days off and
+        lighter days as the rest of it is. The hours rules' caps are of these (`planner.adjusted_week`)."""
+        eased = self.lighter if self.lighter is not None else self.hours / self.sized if self.sized else 1.0
+        return self.hours + self.run_held * eased
 
     @property
     def number(self) -> int:

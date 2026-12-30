@@ -10,11 +10,11 @@ from fastapi.responses import HTMLResponse
 
 from ..core import breaks
 from ..core.settings import DAY_NAMES, FieldError, Settings
-from ..core.wording import format_clock
+from ..core.wording import format_clock, hours_minutes
 from ..planning import commute_view, conditions, decisions
 from ..planning.decisions import skip_words
 from ..planning.options import day_light
-from ..planning.plan import is_past, season
+from ..planning.plan import is_past, run_resume, season
 from ..planning.planner import (
     ChangeKind,
     adjusted_week,
@@ -57,7 +57,7 @@ from .week_view import (
     week_grid,
 )
 from .windows_form import WeekRejected, usual_window_names, window_editor
-from .words import DAY_FULL_NAMES, SPORT_LABELS, activity_name, duration, hours_minutes, sport_minutes, week_dates
+from .words import DAY_FULL_NAMES, SPORT_LABELS, activity_name, duration, sport_minutes, week_dates
 
 # The cookie that keeps a phone's choice of List or Calendar.
 WEEK_VIEW = "week_view"
@@ -194,6 +194,7 @@ def render_week(
         conditions.reason_icon,
         settings.strength_fixed,
         adaptation.postponed_later(week, schedule, edits, weeks, site.store.edits(monday + timedelta(days=7))),
+        run_resume(settings, monday),
     )
     reviewed = review(site.store, week, schedule, actuals, edits, changes, site.today())
     if reviewed is not None:
