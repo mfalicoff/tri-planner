@@ -507,7 +507,11 @@ def _season(settings: Settings, without: frozenset[date]) -> list[Week]:
 
 def _priority_helps(settings: Settings, race: RaceType, week: Week) -> bool:
     """Whether the sport with priority gets at least the time it has without, in a week no longer: with few hours,
-    fitting the sessions to their shortest lengths can drop one of its own, or take the week over what it was."""
+    fitting the sessions to their shortest lengths can drop one of its own, or take the week over what it was. Never in
+    a week a B race makes lighter: whole sessions come off it afterwards (`tune_up_week.py`), and another split can
+    make those the sport's own."""
+    if week.lighter is not None:
+        return False
     week = replace(week, hours=week.sized or week.hours)  # as `sessions_for` sizes them
     sports = (week.priority, Sport.BRICK) if week.priority is not Sport.SWIM else (Sport.SWIM,)
 

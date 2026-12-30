@@ -9,12 +9,14 @@ from rules import assert_hard_rules, assert_priority, assert_resumed_running
 from tri_planner.core.settings import (
     BreakKind,
     PostRace,
+    RacePriority,
     RunLimit,
     RunResume,
     Settings,
     SportPriority,
     StartingVolume,
     TrainingBreak,
+    TuneUpRace,
 )
 from tri_planner.planning import plans
 from tri_planner.planning.plan import keep_finished_weeks, season, sessions_for
@@ -342,3 +344,22 @@ def test_the_next_season_starts_without_it(store):
     new = old.model_copy(update={"race_date": RACE + timedelta(weeks=30)})
     following, finished = service.next_season(store, old, new, RACE + timedelta(days=2))
     assert finished is not None and following.priorities == []
+
+
+@pytest.mark.parametrize("race_type_, sport, at", [("sprint", "run", 6), ("ironman", "bike", 13)])
+def test_a_week_a_b_race_makes_lighter_keeps_the_plans_split(race_type_, sport, at):
+    """Whole sessions come off such a week after its split: with another one, they were the favoured sport's own."""
+    b = TuneUpRace(id="b", name="B", day=MONDAYS[at] + timedelta(days=5), priority=RacePriority.B)
+    hours = {"race_type": race_type_, "min_hours": 12, "max_hours": 15, "tune_ups": [b]}
+    s, plain = favoured(sport, at=at - 1, weeks=2, **hours), settings(**hours)
+    weeks = season(s)
+    assert weeks[at - 1].priority is Sport(sport) and weeks[at] == season(plain)[at]
+    assert_priority(s, weeks)
+
+
+def test_priority_only_around_a_b_race_is_refused(store):
+    b = TuneUpRace(id="b", name="B", day=MONDAYS[5] + timedelta(days=5), priority=RacePriority.B)
+    store.save_settings(settings(tune_ups=[b]))
+    with pytest.raises(ValueError, match="changes nothing"):
+        service.set_priority(store, Sport.SWIM, 1, TODAY)
+    assert not store.settings().priorities

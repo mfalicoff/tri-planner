@@ -129,8 +129,8 @@ def assert_resumed_running(settings: Settings, weeks: list[Week]) -> None:
 def assert_priority(settings: Settings, weeks: list[Week]) -> None:
     """One sport's priority (`Settings.priorities`) only moves time between the sports: every week has the hours, the
     most running and the running held back it has without it, no week is longer, and only weeks in its range that aren't
-    a taper, race or recovery-after-a-race week or the return from days off have another split. Running with priority
-    stays within the run ramp from the loading week before."""
+    a taper, race or recovery-after-a-race week, one a B race makes lighter or the return from days off have another
+    split. Running with priority stays within the run ramp from the loading week before."""
     finished = [f.model_copy(update={"priority": None, "priority_points": 0.0}) for f in settings.finished_weeks]
     plain = season(settings.model_copy(update={"priorities": [], "finished_weeks": finished}))
     race, ran = race_type(settings), None
@@ -149,6 +149,8 @@ def assert_priority(settings: Settings, weeks: list[Week]) -> None:
             held = [x for x in settings.priorities if x.holds(w.start)]
             assert held and w.priority.value == held[0].sport, f"week {w.number} has priority"
             assert not (w.race_week or w.after_race or w.phase is Phase.TAPER), f"week {w.number} has priority"
+            if w.start not in {f.start for f in settings.finished_weeks}:
+                assert w.lighter is None, f"week {w.number} has priority around a B race"
             assert 0 < w.priority_points <= PRIORITY_POINTS
         run = w.hours * race.shares(settings, w.phase, w.priority, w.priority_points)[Sport.RUN]
         run = run if w.run_hours is None else min(run, w.run_hours)
