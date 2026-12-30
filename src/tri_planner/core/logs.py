@@ -36,7 +36,7 @@ class NoExceptionMessages(logging.Filter):
 
 
 # Libraries that log request URLs and parameters at INFO or DEBUG.
-QUIET_LOGGERS = ("garmin_personal_api", "urllib3", "httpx", "httpcore")
+QUIET_LOGGERS = ("garmin_personal_api", "urllib3", "httpx", "httpcore", "httpx2", "httpcore2")
 
 
 def _add(logger: str, kind: type[logging.Filter]) -> None:

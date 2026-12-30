@@ -312,7 +312,7 @@ def render_week(
             "added_rows": [
                 {"id": a.id, "what": f"{a.name} added on {DAY_FULL[a.weekday]}", "why": asked.say(None, True)}
                 for a in edits.added
-                if asked.added_name(monday, a.id) in through_agent
+                if asked.added_name(monday, a) in through_agent
             ],
             # Your call (docs/design/screens/decisions.html): the decisions waiting, the sessions they are about,
             # the athlete's answers with Undo, and the one open in its sheet (?decide=).

@@ -2162,7 +2162,7 @@ def remove_added(store: Store, week: Week, added_id: str) -> Added | None:
         return None
     edits.added = [a for a in edits.added if a.id != added_id]
     store.save_edits(week.start, edits)
-    asked.forget(store, asked.added_name(week.start, added_id))
+    asked.forget(store, asked.added_name(week.start, found))
     schedule = store.schedule(week.start)
     if schedule is not None:
         store.save_fixed(week.start, [f for f in schedule.fixed if f.added != added_id])

@@ -1,12 +1,13 @@
 """A change shown before it is made: what an agent proposes (`web/agent_tools.py`), then applies.
 
-`propose` makes the change on a copy of the database in memory, through the same functions the pages use, so every
-rule holds and a refusal says why, and keeps the rows it would change. Nothing of it is stored. `apply` writes exactly
-those rows: the weeks are not solved a second time, so what is applied is what was shown.
+`propose` makes the change on a copy of the database in memory, through the same functions the pages use, so every rule
+holds and a refusal says why, and keeps the rows it would change. Nothing of it is stored. The copy (`_copy`) goes
+without the recordings and the secrets, and is made one at a time: asking for several at once takes no more memory than
+one. `apply` writes exactly those rows: the weeks are not solved a second time, so what is applied is what was shown.
 
 - **Stale**: `apply` refuses once anything the change was worked out from is different (the settings, the plans, the
-  athlete's edits, what was done, the calendars: `READ`), any row it would write is no longer as it was, the day is
-  another, `LASTS` is over, or a session it moves would have started already.
+  athlete's edits, what was done, the calendars, the forecast, readiness and leg sets: `READ`), any row it would write
+  is no longer as it was, the day is another, `LASTS` is over, or a session it moves would have started already.
 - **The weeks left for later**: a change that reaches far re-plans its first weeks before it is shown; the rest follow
   in the background once it is applied (`service.replan_later`), as after a save in Settings.
 - **One at a time each**: a proposal is applied once. They are kept in memory only (`Proposals`), so a restart forgets
@@ -28,6 +29,7 @@ from ..planning.plan import is_past
 from ..planning.planner import opens_at
 from ..planning.sessions import Sport, Week, monday_of
 from ..planning.week_types import Placement, Schedule
+from ..sources.weather import STATE_KEY as FORECAST
 from ..storage.store import Store, _schedule_from_json
 from . import asked, draft, service
 from .adaptation import SPORT_NAMES
@@ -57,7 +59,15 @@ READ = (
     "select * from calendar_events order by calendar, uid, occurrence",
     "select * from calendar_hidden order by calendar, uid, occurrence",
     "select source, source_id, sport, type_key, start, duration_s from activities order by source, source_id",
+    f"select value from state where name = '{FORECAST}'",
+    "select day, level from readiness_days order by day",
+    "select source, day, leg_sets from strength_days order by source, day",
 )
+
+# What the copy goes without: secrets, and what is read from recordings only to be shown.
+NOT_COPIED = {"auth", "secrets", "import_tokens", "agent_tokens", "activity_laps", "aerobic_readings"}
+# One proposal is worked out at a time.
+_working = threading.Lock()
 
 Row = tuple | None
 
@@ -110,13 +120,17 @@ def propose(store: Store, change: Change, today: date, now: datetime, until: dat
     def later(_run: Callable, _store: Store, mondays: list[date], *_: object) -> None:
         left.update(mondays)
 
-    with service._solving:
-        try:
-            service.finish_pending(store, until, today, now)
-            copy = Store(":memory:")
-            store.db.backup(copy.db.connection)
-        except service.NotApplied as e:
-            raise ValueError("The plan is being worked out again. Try in a minute.") from e
+    with _working:
+        with service._solving:
+            try:
+                service.finish_pending(store, until, today, now)
+            except service.NotApplied as e:
+                raise ValueError("The plan is being worked out again. Try in a minute.") from e
+            copy = _copy(store)
+        return _on_copy(copy, change, today, now, later, left)
+
+
+def _on_copy(copy: Store, change: Change, today: date, now: datetime, later: Callable, left: set[date]) -> Proposal:
     try:
         was, basis = _rows(copy), _basis(copy)
         try:
@@ -145,13 +159,17 @@ def apply(store: Store, p: Proposal, today: date, now: datetime, later: Callable
             if not timedelta(0) <= now - p.at <= LASTS or today != p.today:
                 raise Stale("That proposal is too old. Propose it again to see the week as it is now.")
             is_now = _rows(store)
-            if _basis(store) != p.basis or any(is_now.get(k) != before for k, (before, _) in p.rows.items()):
+            if _basis(store) != p.basis or any(
+                not _same(k[0], before, is_now.get(k)) for k, (before, _) in p.rows.items()
+            ):
                 raise Stale("The plan has changed since that was proposed. Propose it again.")
             if p.first is not None and p.first < _local(store, now):
                 raise Stale("A session it moves would have started already. Propose it again.")
             for (table, key), (_, row) in p.rows.items():
                 store.db.execute(f"delete from {table} where {WRITTEN[table]} = ?", (key,))
                 if row is not None:
+                    if table == "schedules":  # solved as of now: what follows a new week (the watch) looks at when
+                        row = (*row[:2], datetime.now().isoformat())
                     store.db.execute(f"insert into {table} values ({', '.join('?' * len(row))})", row)
             asked.mark(store, p.made.name)
         if p.later:
@@ -258,6 +276,28 @@ def _when(monday: date, p: Placement) -> str:
 
 
 # The rows
+
+
+def _copy(store: Store) -> Store:
+    """The database in memory, but for `NOT_COPIED` and the recordings' files."""
+    copy = Store(":memory:")
+    with store.db.lock:
+        tables = store.db.execute(
+            "select name, sql from sqlite_master where type = 'table' and name not like 'sqlite_%'"
+        ).fetchall()
+        for table, sql in tables:
+            if table in NOT_COPIED:
+                continue
+            if not copy.db.execute("select 1 from sqlite_master where name = ?", (table,)).fetchall():
+                copy.db.execute(sql)
+            columns = [r[1] for r in store.db.execute(f"pragma table_info({table})")]
+            wanted = ", ".join("null" if (table, c) == ("activities", "fit") else c for c in columns)
+            rows = [tuple(r) for r in store.db.execute(f"select {wanted} from {table}").fetchall()]
+            copy.db.execute(f"delete from {table}")
+            into = f"insert into {table} ({', '.join(columns)}) values ({', '.join('?' * len(columns))})"
+            copy.db.executemany(into, rows)
+    copy.db.commit()
+    return copy
 
 
 def _rows(store: Store) -> dict[tuple[str, object], tuple]:

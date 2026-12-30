@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from datetime import date
 
+from ..planning.added import Added
 from ..storage.store import Store
 
 STATE = "asked_through_agent"
@@ -36,6 +37,7 @@ def say(why: str | None, asked: bool) -> str:
     return " ".join(x for x in (why, WORDS if asked else "") if x)
 
 
-def added_name(monday: date, added_id: str) -> str:
-    """An added session's name: its id is only the week's own (`added.new_id`)."""
-    return f"added-{monday.isoformat()}-{added_id}"
+def added_name(monday: date, a: Added) -> str:
+    """An added session's name: its id is only the week's own, and given again once it is gone (`added.new_id`), so what
+    it is goes with it."""
+    return f"added-{monday.isoformat()}-{a.id}-{a.weekday}-{a.start:%H:%M}-{a.minutes}-{a.name}"

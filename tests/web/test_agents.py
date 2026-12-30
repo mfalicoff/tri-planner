@@ -3,6 +3,7 @@ change, a change shown before it is made, and that nothing private is in an answ
 
 import json
 import re
+import threading
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
@@ -13,11 +14,14 @@ from signin import sign_in
 
 from tri_planner.core.settings import Settings
 from tri_planner.planning.activity import Activity
+from tri_planner.planning.added import Added
 from tri_planner.planning.plan import season
+from tri_planner.planning.planner import Change, ChangeKind, Rule
 from tri_planner.planning.sessions import Sport
 from tri_planner.planning.week_types import FixedEvent, FixedKind
 from tri_planner.replanning import asked, draft, proposals, service
 from tri_planner.web import agent_access as access
+from tri_planner.web import agent_tools
 from tri_planner.web.app import create_app
 
 START = date(2027, 1, 4)  # a Monday
@@ -466,3 +470,95 @@ def test_applying_is_all_or_nothing(agent, monkeypatch):
     with pytest.raises(RuntimeError):
         proposals.apply(agent.store, p, TODAY, agent.at, lambda *a: None)
     assert agent.stored() == was
+
+
+def test_a_refusal_doesnt_name_an_event_either(agent):
+    schedule = agent.store.schedule(MONDAY)
+    p = next(p for p in schedule.placements if p.day > 1)
+    schedule.fixed.append(FixedEvent(p.day, time(18), 60, FixedKind.ACTIVITY, "Tennis with Alex", calendar="cal|1|x"))
+    agent.store.save_schedule(schedule)
+    say = agent_tools._unnamed(schedule)
+    assert say("too close to the tennis with Alex (18:00-19:00)") == "too close to the Busy (calendar) (18:00-19:00)"
+
+
+@pytest.mark.parametrize("hours", [5, 50])
+def test_why_a_week_changed_never_says_what_was_eaten_or_slept(agent, hours):
+    edits = agent.store.edits(MONDAY)
+    why = "You ate well under what you burned on 3 days, and slept 5 h."
+    edits.changes += [
+        Change(rule=Rule.FUELLING, kind=ChangeKind.HOURS, reason=why, hours=hours, carbs=True),
+        Change(rule=Rule.RAMP, kind=ChangeKind.HOURS, reason="Fitness rose fast.", hours=6),
+    ]
+    agent.store.save_edits(MONDAY, edits)
+    said = agent.call("explain_week")["changes"]
+    text = json.dumps(said).lower()
+    assert "ate" not in text.split() and "slept" not in text and "carbohydrate" not in text and "fuel" not in text
+    assert [c["what"].split(" instead")[0] for c in said] == [f"Hours held at {min(hours, 6)}"]
+
+
+def test_the_copy_has_no_recordings_or_secrets_and_one_is_made_at_a_time(agent, monkeypatch):
+    run = Activity("watch", "7", "run", "run", None, agent.at - timedelta(days=1), 1800, utc_offset_min=0)
+    agent.store.save_activity(run)
+    agent.store.db.execute("update activities set fit = ?", (b"x" * 100,))
+    copy = proposals._copy(agent.store)
+    assert copy.db.execute("select count(*), max(length(fit)) from activities").fetchone() == (1, None)
+    names = {r[0] for r in copy.db.execute("select name from sqlite_master where type = 'table'")}
+    held = [t for t in proposals.NOT_COPIED & names if copy.db.execute(f"select count(*) from {t}").fetchone()[0]]
+    assert held == [] and copy.settings() == agent.store.settings() and copy.schedules() == agent.store.schedules()
+    open_, most, make, on = 0, [], proposals._copy, proposals._on_copy
+
+    def copying(store):
+        nonlocal open_
+        open_ += 1
+        most.append(open_)
+        return make(store)
+
+    def working(*args):
+        nonlocal open_
+        try:
+            return on(*args)
+        finally:
+            open_ -= 1
+
+    monkeypatch.setattr(proposals, "_copy", copying)
+    monkeypatch.setattr(proposals, "_on_copy", working)
+    asking = [
+        threading.Thread(target=agent.result, args=("propose_priority",), kwargs={"sport": s, "weeks": 1})
+        for s in ("swim", "bike", "swim")
+    ]
+    for t in asking:
+        t.start()
+    for t in asking:
+        t.join()
+    assert most == [1, 1, 1]
+
+
+def test_an_applied_week_counts_as_solved_now(agent):
+    """The watch is sent the weeks solved since it was last sent any (`send_workouts.send_job`)."""
+    p = agent.call("propose_priority", sport="swim", weeks=1)
+    before = datetime.now()
+    agent.call("apply_change", proposal=p["proposal"])
+    assert agent.store.last_solved_at().replace(tzinfo=None) >= before
+
+
+def test_a_week_solved_again_to_the_same_doesnt_make_a_proposal_stale(agent):
+    proposal = _propose(agent)
+    agent.store.save_schedule(agent.store.schedule(MONDAY))
+    agent.call("apply_change", proposal=proposal)
+
+
+def test_another_forecast_or_readiness_makes_a_proposal_stale(agent):
+    for change in (
+        lambda: agent.store.set_state("forecast", '{"another": 1}'),
+        lambda: agent.store.db.execute("insert or replace into readiness_days values ('2027-01-19', 'red', '{}')"),
+    ):
+        proposal = _propose(agent)
+        change()
+        assert "has changed since" in agent.refused("apply_change", proposal=proposal)
+        agent.store.set_state("forecast", None)
+
+
+def test_the_athletes_own_session_after_a_reset_isnt_the_agents():
+    theirs = Added(id="1", weekday=3, start=time(18), minutes=30, sport=Sport.RUN, name="Easy run")
+    mine = theirs.model_copy(update={"start": time(7)})
+    assert asked.added_name(MONDAY, theirs) != asked.added_name(MONDAY, mine)

@@ -3,7 +3,7 @@
 **Reading**: the season, a week with what was done, why a week is as it is, each sport against its plan, and training
 load and readiness. It says the least that answers: no heart rate, sleep, weight, food, place or route, no name of a
 recorded activity, and an event from the athlete's own calendar only as busy time (`_unnamed`), as those may be about
-other people.
+other people. A change the app made for low readiness or too little food says only that it was to recover (`_changes`).
 
 **Changing** takes two calls. A ``propose_…`` tool works the change out on a copy (`replanning/proposals.py`) and
 answers with each week before and after; nothing is stored. ``apply_change`` then stores exactly that, or says that
@@ -17,7 +17,9 @@ test holds the list of tools (`tests/web/test_agents.py`).
 from __future__ import annotations
 
 import functools
+import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date, timedelta
 from typing import Annotated, Any, Literal
 
@@ -26,15 +28,16 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field, ValidationError
 
-from ..core.settings import BREAK_SPORTS, PRIORITY_WEEKS_MOST, BreakKind
+from ..core.settings import BREAK_SPORTS, PRIORITY_WEEKS_MOST, BreakKind, Settings
 from ..core.wording import format_clock
 from ..planning import added
 from ..planning.plan import is_past, season
-from ..planning.planner import week_settings, week_windows
+from ..planning.planner import Rule, WeekEdits, week_settings, week_windows
 from ..planning.races import has_race
 from ..planning.sessions import Sport, Week, monday_of
 from ..planning.week_types import FixedEvent, FixedKind, Placement, Schedule
 from ..replanning import asked, proposals, service
+from ..replanning.adaptation import Row
 from ..storage.store import Store
 from ..training import readiness
 from ..training.load import season_load
@@ -164,8 +167,7 @@ def _reading(server: MCPServer, site: Site) -> None:
             "left_out": [_left_out(schedule, s, say) for s in schedule.dropped],
             "your_call": [say(str(d.get("question") or d.get("title") or "")) for d in schedule.decisions],
             "changes": [
-                {"what": say(r.what), "why": say(r.why or "")}
-                for r in app_changes(store, settings, week, schedule, edits, season(settings))
+                {"what": say(r.what), "why": say(r.why or "")} for r in _changes(store, settings, week, schedule, edits)
             ],
         }
 
@@ -220,7 +222,6 @@ def _reading(server: MCPServer, site: Site) -> None:
                     "day": day.isoformat(),
                     "level": r.level.value,
                     "summary": r.title,
-                    "off": [s.name.value for s in r.off],
                 }
                 for day, r in sorted(readiness.stored(store, today - timedelta(days=6), today).items())
             ],
@@ -366,7 +367,7 @@ def _add(
     service.add_session(copy, week, new)
     return proposals.Made(
         f"{new.name}, {new.minutes} min, added on {day:%A} {format_clock(new.start)}",
-        asked.added_name(week.start, new.id),
+        asked.added_name(week.start, new),
     )
 
 
@@ -450,13 +451,36 @@ def _left_out(schedule: Schedule, session, say: Callable[[str], str]) -> dict[st
     return {"name": session.name, "why": say(schedule.drop_reasons.get(session.id, ""))}
 
 
+RECOVER = "To recover."
+
+
+def _changes(store: Store, settings: Settings, week: Week, schedule: Schedule, edits: WeekEdits) -> list[Row]:
+    """The changes the app made (`app_changes`), without what the athlete slept, ate or measured in their reasons."""
+    edits = edits.model_copy(deep=True)
+    for c in edits.changes:
+        if c.rule in (Rule.READINESS, Rule.FUELLING):
+            c.reason = RECOVER
+    weeks = season(settings)
+    rows = app_changes(store, settings, week, schedule, edits, weeks)
+    if any(c.rule is Rule.FUELLING for c in edits.changes):
+        food = [r for r in rows if r.icon == "nutrition" and "; hours held" in r.what]
+        edits.changes = [c for c in edits.changes if c.rule is not Rule.FUELLING]
+        if food:  # it sets the week's hours: only the hours are said
+            held = [replace(r, what=f"Hours held{r.what.split('; hours held')[1]}", why=RECOVER) for r in food]
+            other = {r.what for r in rows} - {r.what for r in food}
+            rest = app_changes(store, settings, week, schedule, edits, weeks)
+            return [r for r in rest if r.what in other] + held
+        rows = app_changes(store, settings, week, schedule, edits, weeks)
+    return rows
+
+
 def _unnamed(*schedules: Schedule) -> Callable[[str], str]:
     """Words about the week without the titles of the events on the athlete's own calendars."""
     titles = {f.label for s in schedules for f in s.fixed if f.calendar and f.label}
 
     def say(text: str) -> str:
         for title in sorted(titles, key=len, reverse=True):
-            text = text.replace(title, CALENDAR_EVENT)
+            text = re.sub(re.escape(title), CALENDAR_EVENT, text, flags=re.IGNORECASE)
         return text
 
     return say
