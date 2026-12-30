@@ -356,7 +356,8 @@ def test_without_javascript_the_form_posts_as_ever(target, fresh):
     try:
         page.goto(f"{fresh.base}/sign-in")
         page.fill("input[name=password]", PASSWORD)
-        page.press("input[name=password]", "Enter")
+        with page.expect_navigation():  # the next page would cut the sign-in off
+            page.press("input[name=password]", "Enter")
         page.goto(f"{fresh.base}/week/{MONDAY}")
         with page.expect_navigation():
             page.locator(REMOVE).filter(visible=True).first.click()
