@@ -14,8 +14,9 @@ slowly than the week, whatever their hours. A first week that starts after its M
 (`Week.days`).
 
 **Priority.** One sport can get a few points more of the split for a few weeks (`Settings.priorities`,
-`Week.priority`), out of the others' time and never more hours. Running gets only what its ramp leaves room for, and
-it doesn't reach into the taper, race week, the recovery after a race or the return from days off.
+`Week.priority`), out of the others' time. The week's hours, and the most running it may hold, are worked out without
+it, so it only moves time between the sports. Running gets only what its ramp leaves room for, and it doesn't reach
+into the taper, race week, the recovery after a race or the return from days off.
 
 **Phases after a race change** (`_phases`, with the finished weeks' phases): Prep never comes back once Base started,
 Build stays within the race's longest, and a fresh Base block goes in when there is room; `phase_notes` says so on the
@@ -277,7 +278,6 @@ def season(settings: Settings) -> list[Week]:
                     why = _lower_why(settings, phase, max(previous, load or 0), measured_here)
                     lower_from, lower_why = shown, why
             previous = full
-            plain = full * race.shares(settings, phase)[Sport.RUN]
             sport, points = None, 0.0
             if not (after_race or race_week or resumes or phase is Phase.TAPER):
                 sport, points = favoured(mondays[i], phase, full, f.recovery)
@@ -307,23 +307,20 @@ def season(settings: Settings) -> list[Week]:
             elif not f.recovery and phase is not Phase.TAPER and not resumes:
                 load = full
                 top = max(top, full)
-                planned = full * race.shares(settings, phase, sport, points)[Sport.RUN]
-                ran = (planned if run_cap is None else min(planned, run_cap)) - f.run_held
-                own = plain if run_cap is None else min(plain, run_cap)
+                run = full * race.shares(settings, phase)[Sport.RUN]
+                ran = (full - f.run_held) * race.shares(settings, phase, sport, points)[Sport.RUN]
+                ran = min([ran, *(cap for cap in (run_cap, resumed) if cap is not None and run > cap)])
                 if resumed is not None:
                     if f.run_held:
                         # By what the week gave up: the plan's running may be sized from other figures since.
                         kept_share = resumed / (resumed + f.run_held)
                         resumed = _next_run_cap(resumed, resumed + f.run_held)
-                    elif sport is not None and sport is not Sport.RUN and own > resumed:
-                        # Another sport's priority left less running than the ramp allows: it goes on.
-                        kept_share, resumed = 1.0, _next_run_cap(resumed, own)
-                    elif not f.run_limited or plain <= resumed:
+                    elif not f.run_limited or run <= resumed:
                         resumed = None  # running had caught up with its plan
                     # Else running was limited after an injury that week: it goes on from where it was.
                 if run_cap is not None and not fresh and mondays[i] >= since:
                     # Running ramped through the finished weeks as it would have been planned.
-                    run_cap = _next_run_cap(run_cap, plain)
+                    run_cap = _next_run_cap(run_cap, run)
             continue
         if i == done and fresh:
             load = None  # the measured figure, not the finished weeks, is where the weeks still to plan start
@@ -372,18 +369,15 @@ def season(settings: Settings) -> list[Week]:
                 load = hours
                 top = max(top, hours)
         run_hours = None
-        # ``plain`` is the running without a priority: whether running has caught up with its plan is judged on that.
-        plain = hours * race.shares(settings, phase)[Sport.RUN]
         sport, points = None, 0.0
         if not (after_race or race_week or resumes or phase is Phase.TAPER):
             sport, points = favoured(mondays[i], phase, hours, recovery)
-        run = hours * race.shares(settings, phase, sport, points)[Sport.RUN]
-        own = plain if run_cap is None or race_week else min(plain, run_cap)
+        run = hours * race.shares(settings, phase)[Sport.RUN]  # without a priority: it changes no hours and no ramp
         if run_cap is not None and not race_week:
             if run > run_cap:
                 run = run_cap
                 run_hours = round(run_cap, 2)
-            elif not recovery and plain <= run_cap:
+            elif not recovery:
                 run_cap = None  # running has caught up with its share
             if run_cap is not None and not recovery and phase is not Phase.TAPER and not resumes:
                 run_cap = max(run_cap * (1 + RUN_RAMP_PER_WEEK), run_cap + RUN_RAMP_MIN_STEP)
@@ -394,13 +388,14 @@ def season(settings: Settings) -> list[Week]:
             if run > most:
                 # Running goes on from what was done. The week gives the rest up: the swim and the bike keep theirs.
                 run_hours, held = round(most, 2), run - most
-            if not easier and own <= most:
+                if not easier and not resumes:
+                    kept_share = most / run
+                    resumed = _next_run_cap(resumed, run)
+            elif not easier:
                 resumed = None  # running has caught up with its plan
-            elif not easier and not resumes:
-                kept_share = min(most / run, 1.0)
-                resumed = _next_run_cap(resumed, own)
         if not (recovery or race_week or resumes or phase is Phase.TAPER):
-            ran = run - held
+            ran = (hours - held) * race.shares(settings, phase, sport, points)[Sport.RUN]
+            ran = ran if run_hours is None else min(ran, run_hours)
         if not resumes:
             previous = hours
         lower_from = lower_why = None
@@ -482,7 +477,24 @@ def season(settings: Settings) -> list[Week]:
         )
     tests = _tests_after_breaks(settings, weeks, tested_weeks(weeks))
     weeks = [replace(w, test=True) if w.index in tests else w for w in weeks]
-    return _held_to_what_is_left(settings, _taper_caps(settings, race, with_turns(weeks)), kept)
+    weeks = _taper_caps(settings, race, with_turns(weeks))
+    if settings.priorities:
+        weeks = [w if w.start in kept else _priority_kept(settings, race, w) for w in weeks]
+    return _held_to_what_is_left(settings, weeks, kept)
+
+
+def _priority_kept(settings: Settings, race: RaceType, week: Week) -> Week:
+    """The week, without its priority when the sport would get less time with it: in a week of few hours, fitting the
+    sessions to their shortest lengths can drop one of its own."""
+    if week.priority is None:
+        return week
+    plain = replace(week, priority=None, priority_points=0.0)
+
+    def minutes(w: Week) -> int:
+        sports = (week.priority, Sport.BRICK) if week.priority is not Sport.SWIM else (Sport.SWIM,)
+        return sum(s.minutes for s in race.library(race, settings, w) if s.sport in sports)
+
+    return week if minutes(week) >= minutes(plain) else plain
 
 
 def _held_to_what_is_left(settings: Settings, weeks: list[Week], kept) -> list[Week]:
@@ -556,7 +568,8 @@ def _taper_caps(settings: Settings, race: RaceType, weeks: list[Week]) -> list[W
     sessions before it (docs/training-science.md, "Taper")."""
     before = [w for w in weeks if w.phase is not Phase.TAPER and not w.race_week]
     before = [w for w in before if not w.paused] or before
-    # A week with a B race counts as it would be without it: the race doesn't change the taper.
+    # A week with a B race or a sport's priority counts as it would be without it: neither changes the taper.
+    before = [replace(w, priority=None, priority_points=0.0) for w in before]
     before = [replace(w, hours=w.sized) if w.sized and not w.paused else w for w in before]
     if not before or not any(w.phase is Phase.TAPER and not w.race_week for w in weeks):
         return weeks

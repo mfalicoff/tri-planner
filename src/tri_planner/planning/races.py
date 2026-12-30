@@ -275,7 +275,7 @@ class RaceType:
         others = sum(s for sport, s in shares.items() if sport is not priority)
         if priority not in shares or not points or not others:
             return shares
-        more = min(points / 100, others)
+        more = min(points / 100, others / 2)  # never all the others have, whatever the athlete's own split
         return {sport: s + more if sport is priority else s - more * s / others for sport, s in shares.items()}
 
     def race_minutes(self, goal_seconds: int | None) -> int:

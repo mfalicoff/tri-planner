@@ -8,6 +8,7 @@ from rules import assert_hard_rules, assert_priority, assert_resumed_running
 
 from tri_planner.core.settings import (
     BreakKind,
+    PostRace,
     RunLimit,
     RunResume,
     Settings,
@@ -120,18 +121,18 @@ def test_running_takes_only_what_its_ramp_has_room_for():
 
 
 @pytest.mark.parametrize("sport", ["swim", "bike", "run"])
-def test_with_running_held_to_what_was_done(sport):
-    resume = [RunResume(start=MONDAYS[5], hours=1.0, ran=1.0, weeks=4)]
-    s = favoured(sport, weeks=8, run_resumes=resume)
-    weeks, plain = season(s), season(settings(run_resumes=resume))
-    assert_priority(s, weeks)
-    assert_resumed_running(s.model_copy(update={"priorities": []}), plain)
-    for w, p in zip(weeks[5:13], plain[5:13], strict=True):
-        assert w.run_hours is None or p.run_hours is None or w.run_hours <= p.run_hours
-    if sport == "run":
-        assert weeks[5:12] == plain[5:12]
-    # Once the priority is over, running goes on from the ramp, not from a jump.
-    assert weeks[13].run_hours == plain[13].run_hours
+@pytest.mark.parametrize("race", ["70.3", "ironman"])
+def test_with_running_held_to_what_was_done(sport, race):
+    """No week gets longer, and running holds no more in any week: not in the range, nor in the easier weeks after."""
+    for at, hours in ((5, 1.0), (5, 2.0), (9, 1.6)):
+        resume = {"race_type": race, "run_resumes": [RunResume(start=MONDAYS[at], hours=hours, ran=hours, weeks=4)]}
+        plain = season(settings(**resume))
+        for start, weeks in ((at, 8), (10, 3), (14, 4), (15, 3)):
+            s = favoured(sport, at=start, weeks=weeks, **resume)
+            now = season(s)
+            assert_priority(s, now)
+            assert_resumed_running(s, now)
+            assert [(w.hours, w.run_hours) for w in now] == [(w.hours, w.run_hours) for w in plain]
 
 
 def test_finished_weeks_do_not_change_the_weeks_ahead():
@@ -241,3 +242,58 @@ def test_a_hold_that_ended_never_comes_back_with_a_priority(sport):
     for done in (8, 12, 15, 18):
         weeks = season(keep_finished_weeks(moved, moved, MONDAYS[done], MONDAYS))
         assert not any(w.run_held for w in weeks[8:])
+
+
+def test_the_taper_is_the_plans_own_after_a_priority_in_the_biggest_weeks():
+    for sport in ("swim", "bike", "run"):
+        s = favoured(sport, at=10, weeks=8)
+        weeks, plain = season(s), season(settings())
+        assert_priority(s, weeks)
+        for w, p in zip(weeks[18:], plain[18:], strict=True):
+            assert minutes(s, w) == minutes(settings(), p)
+
+
+def test_an_extreme_split_leaves_every_sport_something():
+    split = {"split_base": (0, 0.96, 0.04), "split_build": (0, 0.96, 0.04), "split_peak": (0, 0.96, 0.04)}
+    for resumes in ([], [RunResume(start=MONDAYS[5], hours=0.33, ran=0.3, weeks=4)]):
+        s = favoured("bike", run_resumes=resumes, **split)
+        weeks = season(s)
+        assert_priority(s, weeks)
+        shares = race_type(s).shares(s, weeks[6].phase, weeks[6].priority, weeks[6].priority_points)
+        assert shares[Sport.RUN] == pytest.approx(0.02)
+
+
+@pytest.mark.parametrize("hours", [(4, 7), (6, 9), (8, 12)])
+@pytest.mark.parametrize("sport", ["swim", "bike", "run"])
+def test_the_sport_never_gets_less_time_with_priority(sport, hours):
+    changes = {"race_type": "ironman", "min_hours": hours[0], "max_hours": hours[1]}
+    s, mine = favoured(sport, at=8, weeks=8, **changes), Sport(sport)
+    for w, p in zip(season(s), season(settings(**changes)), strict=True):
+        if w.priority:
+            now, was = minutes(s, w), minutes(settings(**changes), p)
+            brick = Sport.BRICK if mine is not Sport.SWIM else mine
+            assert now[mine] + now.get(brick, 0) >= was[mine] + was.get(brick, 0)
+
+
+def test_not_in_the_recovery_after_a_race():
+    after = PostRace(race_date=START - timedelta(days=1), weeks=2)
+    s = favoured("swim", at=0, weeks=4, post_race=after)
+    weeks = season(s)
+    assert weeks[0].after_race and not any(w.priority for w in weeks if w.after_race)
+    assert any(w.priority for w in weeks[:4])
+
+
+def test_running_ramps_from_less_after_a_long_break():
+    off = TrainingBreak(
+        id="b", kind=BreakKind.ILL, start=MONDAYS[5], end=MONDAYS[7] + timedelta(days=4), through=MONDAYS[7]
+    )
+    s = favoured("run", at=8, weeks=8, breaks=[off])
+    assert_priority(s, season(s))
+
+
+def test_the_next_season_starts_without_it(store):
+    service.set_priority(store, Sport.SWIM, 6, TODAY)
+    old = store.settings()
+    new = old.model_copy(update={"race_date": RACE + timedelta(weeks=30)})
+    following, finished = service.next_season(store, old, new, RACE + timedelta(days=2))
+    assert finished is not None and following.priorities == []
