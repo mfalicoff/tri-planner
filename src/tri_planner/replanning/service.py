@@ -75,7 +75,7 @@ from ..planning.catalogue import OPEN_WEEKS
 from ..planning.conditions import describe_move, hour_weather, penalties, reasons, span_weather
 from ..planning.decisions import Decision, from_dict, open_decisions
 from ..planning.open_water import shut_hours, shut_reason
-from ..planning.plan import is_past, keep_finished_weeks, recovery_weeks_after, season
+from ..planning.plan import is_past, keep_finished_weeks, recovery_weeks_after, season, sessions_for
 from ..planning.planner import (
     ChangeKind,
     Choice,
@@ -326,6 +326,10 @@ def undo_run_resume(store: Store, today: date, start: date, now: datetime | None
         save_and_replan(store, settings, new, today, now)
 
 
+def _sizes(settings: Settings, week: Week) -> list[tuple[str, int]]:
+    return [(s.id, s.minutes) for s in sessions_for(settings, week)]
+
+
 def set_priority(
     store: Store, sport: Sport, weeks: int, today: date, start: date | None = None, now: datetime | None = None
 ) -> SportPriority:
@@ -351,7 +355,9 @@ def set_priority(
         if any(p.start < new.until and start < p.until for p in settings.priorities):
             raise ValueError("A sport has priority in those weeks already. End that first.")
         changed = settings.model_copy(update={"priorities": [*settings.priorities, new]})
-        if not any(w.priority_points for w in season(changed) if new.holds(w.start)):
+        # The same sessions as before, the points lost to a cap on running or to rounding, are no priority either.
+        pairs = zip(season(changed), season(settings), strict=True)
+        if all(_sizes(changed, w) == _sizes(settings, was) for w, was in pairs if new.holds(w.start)):
             held = " Running builds up at its own pace now." if sport is Sport.RUN else ""
             raise ValueError(f"A priority changes nothing in those weeks.{held}")
         save_and_replan(store, settings, changed, today, now)

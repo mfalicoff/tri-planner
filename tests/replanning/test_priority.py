@@ -268,11 +268,45 @@ def test_an_extreme_split_leaves_every_sport_something():
 def test_the_sport_never_gets_less_time_with_priority(sport, hours):
     changes = {"race_type": "ironman", "min_hours": hours[0], "max_hours": hours[1]}
     s, mine = favoured(sport, at=8, weeks=8, **changes), Sport(sport)
+    assert_priority(s, season(s))
     for w, p in zip(season(s), season(settings(**changes)), strict=True):
         if w.priority:
             now, was = minutes(s, w), minutes(settings(**changes), p)
             brick = Sport.BRICK if mine is not Sport.SWIM else mine
             assert now[mine] + now.get(brick, 0) >= was[mine] + was.get(brick, 0)
+
+
+def test_running_ramps_from_the_weeks_as_they_are_kept():
+    """A week that drops its priority, as its running would get less time, isn't what the next one ramps up from."""
+    s = favoured("run", at=10, weeks=8, min_hours=4, max_hours=7)
+    weeks = season(s)
+    assert_priority(s, weeks)
+    assert any(w.priority is None for w in weeks[11:16]) and any(w.priority for w in weeks[11:18])
+
+
+def test_a_dropped_priority_stays_dropped_once_the_week_is_over():
+    s = favoured("run", at=10, weeks=8, min_hours=4, max_hours=7)
+    weeks = season(s)
+    after = keep_finished_weeks(s, s, weeks[15].start, {w.start for w in weeks})
+    assert [w.priority for w in season(after)] == [w.priority for w in weeks]
+
+
+def test_a_week_with_days_off_is_judged_by_the_sessions_it_has():
+    off = TrainingBreak(
+        id="b", kind=BreakKind.ILL, start=MONDAYS[11], end=MONDAYS[11] + timedelta(days=2), through=MONDAYS[11]
+    )
+    changes = {"race_type": "ironman", "min_hours": 4, "max_hours": 7, "breaks": [off]}
+    s = favoured("swim", at=11, weeks=1, **changes)
+    now, was = (minutes(x, season(x)[11]) for x in (s, settings(**changes)))
+    assert now[Sport.SWIM] >= was[Sport.SWIM]
+
+
+def test_a_priority_that_changes_no_session_is_refused(store):
+    held = settings(run_resumes=[RunResume(start=MONDAYS[5], hours=2.0, ran=2.0, weeks=4)])
+    store.save_settings(held)
+    with pytest.raises(ValueError, match="changes nothing in those weeks. Running builds up at its own pace now"):
+        service.set_priority(store, Sport.RUN, 8, TODAY, MONDAYS[9])
+    assert store.settings() == held
 
 
 def test_not_in_the_recovery_after_a_race():
