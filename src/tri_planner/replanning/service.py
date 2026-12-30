@@ -1470,16 +1470,20 @@ def save_and_replan(
 
 def replan_rest(store: Store, mondays: list[date], today: date, now: datetime | None, generation: int) -> None:
     """Re-solve the rest of the season after a settings save, in order. A later save takes over: this one stops, and
-    the later one re-solves from its own first week on."""
+    the later one re-solves from its own first week on. Each week is looked up and solved under one lock, so a change
+    made meanwhile (a priority) is never overwritten with the week as it was, and one solved since is left alone."""
     state = _replans.setdefault(store, _Replan())
     try:
         for monday in mondays:
-            if generation != state.latest:
-                return
-            week = week_at(store, monday)
-            if week is not None and not is_past(week, today):
-                solve_week(store, week, today, now=now)
-            state.pending.discard(monday)
+            with _solving:
+                if generation != state.latest:
+                    return
+                if monday not in state.pending:  # solved since (`finish_pending`)
+                    continue
+                week = week_at(store, monday)
+                if week is not None and not is_past(week, today):
+                    solve_week(store, week, today, now=now)
+                state.pending.discard(monday)
     except Exception:
         log.exception("Re-planning the rest of the season after a settings change failed")
 

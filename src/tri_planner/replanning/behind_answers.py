@@ -149,10 +149,11 @@ def accept(store: Store, s: Suggestion, today: date, now: datetime | None = None
     save's re-plan after the response (`service.save_and_replan`)."""
     weeks = [s.priority.start + timedelta(weeks=i) for i in range(s.priority.weeks)]
     with _solving:
-        # Weeks an earlier save has yet to re-plan are solved first: compared with those, this would answer for both.
-        service.finish_pending(store, s.priority.until + timedelta(weeks=1), today, now)
-        planned = store.schedules()
         try:
+            # Weeks an earlier save has yet to re-plan are solved first: compared with those, this would answer for
+            # both.
+            service.finish_pending(store, s.priority.until + timedelta(weeks=1), today, now)
+            planned = store.schedules()
             service.set_priority(
                 store,
                 s.sport,

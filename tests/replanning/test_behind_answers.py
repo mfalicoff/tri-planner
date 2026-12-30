@@ -1,6 +1,7 @@
 """Asking on Today whether a sport well behind its plan gets priority (`behind_answers`), the answers, and the note when
 running already goes on from what was done. Synthetic data only."""
 
+import threading
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
@@ -10,7 +11,7 @@ from fastapi.testclient import TestClient
 from rules import assert_hard_rules
 from signin import sign_in
 
-from tri_planner.core.settings import BreakKind, Settings, TrainingBreak
+from tri_planner.core.settings import BreakKind, RacePriority, Settings, TrainingBreak, TuneUpRace
 from tri_planner.core.wording import hours_minutes
 from tri_planner.planning.activity import Activity
 from tri_planner.planning.plan import season
@@ -214,6 +215,68 @@ def test_a_refusal_keeps_the_re_plan_of_an_earlier_save(plan, monkeypatch):
         planned = {x.id: x.minutes for x in service.sessions_for(plan.store.settings(), weeks[monday])}
         held = [p.session for p in stored[monday].placements] + stored[monday].dropped
         assert {x.id: x.minutes for x in held if x.id in planned} == planned
+
+
+def save_hours(plan) -> list:
+    """Save other hours, and return the background re-plan that leaves for later."""
+    old, queued = plan.store.settings(), []
+    new = old.model_copy(update={"min_hours": 6, "max_hours": 9})
+    service.save_and_replan(plan.store, old, new, plan.day, plan.now(), later=lambda *job: queued.append(job))
+    assert queued
+    return queued
+
+
+def test_the_weeks_an_earlier_save_owes_are_solved_before_they_are_compared(plan, monkeypatch):
+    plan.did(swim=0.4)
+    save_hours(plan)
+    s, owed = plan.ask(), []
+    give = service.set_priority
+
+    def looks(*args, **kwargs):
+        owed.extend(m for m in service._replans[plan.store].pending if m < s.priority.until)
+        return give(*args, **kwargs)
+
+    monkeypatch.setattr(service, "set_priority", looks)
+    behind_answers.accept(plan.store, s, plan.day, plan.now(), later=lambda *_: None)
+    assert owed == []
+
+
+def test_an_earlier_saves_re_plan_never_solves_a_week_it_looked_up_before_a_change(plan, monkeypatch):
+    plan.did(swim=0.4)
+    [(run, *args)] = save_hours(plan)
+    find, free = service.week_at, []
+
+    def looks(*a):
+        other = threading.Thread(target=lambda: free.append(service._solving.acquire(blocking=False)))
+        other.start()
+        other.join()
+        return find(*a)
+
+    monkeypatch.setattr(service, "week_at", looks)
+    run(*args)
+    assert free and not any(free)
+
+
+def test_weeks_that_cant_be_solved_first_are_an_answer_too(plan, monkeypatch):
+    plan.did(swim=0.4)
+    save_hours(plan)
+
+    def fails(*args, **kwargs):
+        raise RuntimeError("no solution")
+
+    monkeypatch.setattr(service, "solve_week", fails)
+    with plan.client() as c:
+        plan.answer(c, "use")
+    assert plan.ask() is None and not plan.store.settings().priorities
+
+
+@pytest.mark.parametrize("race_in, weeks", [(6, 0), (7, 1)])
+def test_only_the_weeks_that_can_hold_it_from_the_first_on(tmp_path, race_in, weeks):
+    b = TuneUpRace(id="b", name="B", day=MONDAYS[race_in] + timedelta(days=5), priority=RacePriority.B)
+    plan = Season(tmp_path, tune_ups=[b])
+    plan.did(swim=0.4)
+    found = plan.ask()
+    assert (found.priority.weeks if found else 0) == weeks
 
 
 def test_a_failed_re_plan_changes_nothing(plan, monkeypatch):
