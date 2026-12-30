@@ -1127,6 +1127,23 @@ class FinishedWeek(BaseModel):
     days: int = Field(default=7, ge=1, le=7)
     # Its hours without the days off ill or injured, when it had some (`sessions.Week.sized`).
     sized: float | None = None
+    # The hours it gave up while running built up again (`sessions.Week.run_held`): the plan ramps on from it with them.
+    # Left out of the JSON at 0, so the weeks stored before it are written as they were.
+    run_held: float = Field(default=0, ge=0, exclude_if=lambda hours: not hours)
+
+
+class RunResume(BaseModel):
+    """Running fell behind its plan (`service.resume_running`): from the week ``start`` on, the plan's running goes on
+    from what the athlete ran, not from what was planned (`plan.season`)."""
+
+    start: date  # Monday
+    # The hours a week it goes on from: what the athlete ran (``ran``), at least one short run.
+    hours: float = Field(ge=0, le=60)
+    # The hours a week the athlete ran, on average over the last ``weeks`` finished weeks that count.
+    ran: float = Field(ge=0, le=60)
+    weeks: int = Field(ge=1, le=12)
+    # Undone by the athlete: it changes nothing, and stays so the rule doesn't act again on the same weeks.
+    undone: bool = False
 
 
 BREAK_SPORTS = ("swim", "bike", "run", "strength")
@@ -1494,6 +1511,9 @@ class Settings(BaseModel):
     sweat_test: SweatTest | None = None
     # Weeks that were over when the plan last changed, kept as they were, oldest first.
     finished_weeks: list[FinishedWeek] = Field(default_factory=list)
+    # Where running went on from what was done after it fell behind, oldest first. Left out of the JSON while there is
+    # none, so settings and plans stored before it are written as they were.
+    run_resumes: list[RunResume] = Field(default_factory=list, exclude_if=lambda found: not found)
     # Days off ill or injured, oldest first (`breaks.py`).
     breaks: list[TrainingBreak] = Field(default_factory=list)
     # The race the season before this one ended with, when this season follows it (`service.next_season`): the
@@ -1792,7 +1812,7 @@ class Settings(BaseModel):
 # Settings fields added since drafts kept a basis (`draft.basis`, a hash of the settings among others): one that still
 # says nothing (its default) is left out of it, so a draft open during an upgrade is not solved again for a field
 # nobody set. A new field goes here.
-ADDED_SINCE_DRAFTS = ("run_plan", "training_curve", "hours_left", "equipment")
+ADDED_SINCE_DRAFTS = ("run_plan", "training_curve", "hours_left", "equipment", "run_resumes")
 
 
 def basis_json(settings: Settings) -> str:

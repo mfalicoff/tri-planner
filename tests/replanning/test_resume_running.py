@@ -1,0 +1,226 @@
+"""Running that fell behind goes on from what was done (`service.resume_running`, `Settings.run_resumes`), and its row
+and Undo on the week page. Synthetic data only."""
+
+from datetime import UTC, date, datetime, time, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from rules import assert_hard_rules, assert_resumed_running
+from signin import sign_in
+
+from tri_planner.core.settings import BreakKind, RunResume, Settings, TrainingBreak
+from tri_planner.planning import plans
+from tri_planner.planning.activity import Activity
+from tri_planner.planning.plan import keep_finished_weeks, season, sessions_for
+from tri_planner.planning.planner import day_before, plan_week
+from tri_planner.planning.sessions import Phase, Sport
+from tri_planner.replanning import service
+from tri_planner.replanning.adaptation import running_row
+from tri_planner.replanning.service import resume_running, undo
+from tri_planner.storage.store import Store
+from tri_planner.web.app import create_app
+
+START = date(2027, 1, 4)  # a Monday, the plan's first day
+MONDAYS = [START + timedelta(weeks=i) for i in range(20)]
+TODAY = MONDAYS[4] + timedelta(days=1)
+NEXT = MONDAYS[5]
+
+
+def settings(**changes) -> Settings:
+    return Settings(plan_start=START, race_date=START + timedelta(weeks=20), timezone="UTC", **changes)
+
+
+def resumed(hours: float, at: date = NEXT, **changes) -> Settings:
+    return settings(run_resumes=[RunResume(start=at, hours=hours, ran=hours, weeks=4)], **changes)
+
+
+def minutes(s: Settings, week, sport: Sport) -> int:
+    return sum(x.minutes for x in sessions_for(s, week) if x.sport is sport)
+
+
+# The season
+
+
+@pytest.mark.parametrize("hours", [0.33, 1.0, 2.0])
+def test_running_goes_on_from_what_was_done_and_ramps_back_to_the_plan(hours):
+    s = resumed(hours)
+    weeks, plain = season(s), season(settings())
+    assert_resumed_running(s, weeks)
+    assert weeks[:5] == plain[:5]
+    assert weeks[5].run_hours == hours and weeks[5].run_held > 0
+
+
+def test_running_back_at_its_share_leaves_the_plan_as_it_was():
+    weeks, plain = season(resumed(3.0)), season(settings())
+    held = [w.index for w in weeks if w.run_held]
+    assert held and held[-1] < 16
+    assert [(w.hours, w.run_hours) for w in weeks[held[-1] + 1 :]] == [
+        (w.hours, w.run_hours) for w in plain[held[-1] + 1 :]
+    ]
+
+
+def test_the_swim_and_the_bike_keep_what_the_plan_had():
+    s, plain = resumed(1.0), settings()
+    a, b = season(s)[5], season(plain)[5]
+    for sport in (Sport.SWIM, Sport.BIKE):
+        assert minutes(s, a, sport) == pytest.approx(minutes(plain, b, sport), abs=15)
+    assert minutes(s, a, Sport.RUN) < minutes(plain, b, Sport.RUN)
+
+
+def test_doing_more_than_the_plan_asks_changes_nothing():
+    assert season(resumed(30.0)) == season(settings())
+
+
+def test_finished_weeks_carry_the_ramp_on():
+    s = resumed(1.0)
+    whole = season(s)
+    kept = keep_finished_weeks(s, s, MONDAYS[8], MONDAYS)
+    assert len(kept.finished_weeks) == 8
+    assert [(w.hours, w.run_hours, w.run_held) for w in season(kept)[8:]] == [
+        (w.hours, w.run_hours, w.run_held) for w in whole[8:]
+    ]
+
+
+def test_every_week_of_a_resumed_season_keeps_the_hard_rules():
+    s, previous = resumed(0.33), None
+    for week in season(s)[4:12]:
+        schedule = plan_week(s, week, previous_week=previous)
+        assert_hard_rules(s, schedule, day_before(previous))
+        previous = schedule
+
+
+# The rule
+
+
+@pytest.fixture
+def store(tmp_path) -> Store:
+    store = Store(tmp_path / "t.db")
+    store.save_settings(settings())
+    for week in season(store.settings())[:6]:
+        service.solve_week(store, week, week.start)
+    return store
+
+
+def train(store: Store, mondays: list[date], run: float) -> None:
+    """Every week as planned but the running, at ``run`` of it, and a swim in the week after them."""
+    after = datetime.combine(mondays[-1] + timedelta(weeks=1), time(5), tzinfo=UTC)
+    store.save_activity(Activity("watch", "after", "swim", "swim", None, after, 1800, utc_offset_min=0))
+    for monday in mondays:
+        for sport, m in service.planned_by_sport(store.schedule(monday)).items():
+            if sport in ("swim", "bike", "run"):
+                start = datetime.combine(monday, time(5), tzinfo=UTC)
+                m = m * run if sport == "run" else m
+                store.save_activity(
+                    Activity("watch", f"{monday}-{sport}", sport, sport, None, start, m * 60, utc_offset_min=0)
+                )
+
+
+def test_running_behind_holds_next_week_and_leaves_this_one(store):
+    train(store, MONDAYS[:4], 0.4)
+    this = store.schedule(MONDAYS[4])
+    assert resume_running(store, TODAY)
+    (r,) = store.settings().run_resumes
+    done = sum(service.done_by_sport_by_week(store)[m]["run"] for m in MONDAYS[:4]) / 4 / 60
+    assert r.start == NEXT and r.weeks == 4
+    assert r.ran == r.hours == pytest.approx(done, abs=0.01)
+    assert store.schedule(MONDAYS[4]) == this
+    assert not resume_running(store, TODAY + timedelta(days=1))  # once
+
+
+def test_on_track_nothing_changes(store):
+    train(store, MONDAYS[:4], 0.95)
+    before = store.settings()
+    assert not resume_running(store, TODAY)
+    assert store.settings() == before
+
+
+def test_without_a_data_source_nothing_changes(store):
+    assert not resume_running(store, TODAY)
+
+
+def test_no_runs_at_all_goes_on_from_one_short_run(store):
+    train(store, MONDAYS[:4], 0)
+    assert resume_running(store, TODAY)
+    (r,) = store.settings().run_resumes
+    assert (r.ran, r.hours) == (0, 0.33)
+    week = season(store.settings())[5]
+    assert minutes(store.settings(), week, Sport.RUN) <= 35  # one run
+    assert "No runs in four weeks" in running_row(week, r).why
+
+
+def test_it_never_acts_into_the_taper(store):
+    weeks = season(store.settings())
+    taper = next(w for w in weeks if w.phase is Phase.TAPER)
+    today = taper.start - timedelta(days=6)
+    for week in weeks[taper.index - 4 : taper.index]:
+        service.solve_week(store, week, week.start)
+    train(store, [w.start for w in weeks[taper.index - 4 : taper.index - 1]], 0.3)
+    assert not resume_running(store, today)
+
+
+def test_it_never_acts_around_days_off(store):
+    train(store, MONDAYS[:4], 0.4)
+    off = TrainingBreak(id="b", kind=BreakKind.ILL, start=TODAY, through=NEXT + timedelta(days=6))
+    store.save_settings(settings(breaks=[off]))
+    assert not resume_running(store, TODAY)
+
+
+def test_undo_puts_the_plans_running_back_and_it_stays_undone(store):
+    train(store, MONDAYS[:4], 0.4)
+    before = [(w.start, w.hours, w.run_hours) for w in season(store.settings())]
+    assert resume_running(store, TODAY)
+    week = season(store.settings())[5]
+    row = running_row(week, store.settings().run_resumes[0])
+    assert row.what.startswith("Running held at ") and row.undo == f"running-{NEXT.isoformat()}"
+    undo(store, week, row.undo, TODAY)
+    assert [(w.start, w.hours, w.run_hours) for w in season(store.settings())] == before
+    assert not resume_running(store, TODAY)
+    with pytest.raises(ValueError, match="no such change"):
+        undo(store, week, row.undo, TODAY)
+
+
+def test_the_sync_runs_it_and_the_week_page_says_so_with_undo(store, tmp_path):
+    train(store, MONDAYS[:4], 0.4)
+    service.adapt_after_sync(store, TODAY)
+    assert store.settings().run_resumes
+    noon = datetime.combine(TODAY, time(12), tzinfo=UTC)
+    app = create_app(
+        tmp_path / "t.db", run_jobs=False, today=lambda: TODAY, now=lambda: noon, geocode=lambda name: None
+    )
+    with TestClient(app) as c:
+        sign_in(c)
+        html = c.get(f"/week/{NEXT}").text
+        assert "Running held at" in html and "The swim and the bike stay as planned." in html
+        assert "Running held at" not in c.get(f"/week/{MONDAYS[4]}").text
+        assert c.post(f"/week/{NEXT}/changes/running-{NEXT}/undo").status_code == 200
+        assert "Running held at" not in c.get(f"/week/{NEXT}").text
+
+
+def test_a_failed_replan_leaves_everything_as_it_was(store, monkeypatch):
+    train(store, MONDAYS[:4], 0.4)
+    before = store.settings(), store.schedules()
+
+    def fail(*a, **k):
+        raise RuntimeError("no solution")
+
+    monkeypatch.setattr(service, "solve_week", fail)
+    with pytest.raises(service.NotApplied):
+        resume_running(store, TODAY)
+    assert (store.settings(), store.schedules()) == before
+
+
+def test_after_acting_only_the_weeks_since_count_toward_acting_again(store):
+    train(store, MONDAYS[:4], 0.4)
+    assert resume_running(store, TODAY)
+    assert not resume_running(store, TODAY + timedelta(weeks=1))
+    assert not resume_running(store, TODAY + timedelta(weeks=2))
+    assert len(store.settings().run_resumes) == 1
+
+
+def test_a_plan_without_one_never_takes_the_primary_plans():
+    athlete = resumed(1.0)
+    other = plans.Plan(id="plan-2", kind=plans.PlanKind.TRIATHLON, own=plans.own_of(settings()))
+    assert "run_resumes" not in other.own
+    assert plans.settings_of(other, athlete).run_resumes == []
+    mine = plans.Plan(id="plan-1", kind=plans.PlanKind.TRIATHLON, own=plans.own_of(athlete))
+    assert plans.settings_of(mine, settings()).run_resumes == athlete.run_resumes

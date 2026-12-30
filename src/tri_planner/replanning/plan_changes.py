@@ -51,7 +51,7 @@ FAST_HISTORY_WEEKS = 12
 # ended, starts the next plan (`starts_next`).
 NEXT_FIELDS = ("race_name", "race_date", "race_type", "run_plan", "custom_legs_km", "goal_seconds", "plan_start")
 # A plan's own fields the app keeps itself: no form sets them.
-KEPT_BY_THE_APP = ("finished_weeks", "post_race", "starting_volume")
+KEPT_BY_THE_APP = ("finished_weeks", "run_resumes", "post_race", "starting_volume")
 
 
 def fast_refusal(store: Store, kind: PlanKind, settings: Settings, today: date) -> str | None:
@@ -145,7 +145,13 @@ def next_settings(old: Settings, new: Settings, today: date) -> Settings:
     starting figure of the plan before (`start_plan` measures again), and without the last race's course unless
     the athlete set one (as `service.next_season` does)."""
     start = new.plan_start if new.plan_start != old.plan_start and new.plan_start > today else today
-    update: dict = {"plan_start": start, "finished_weeks": [], "post_race": None, "starting_volume": None}
+    update: dict = {
+        "plan_start": start,
+        "finished_weeks": [],
+        "run_resumes": [],
+        "post_race": None,
+        "starting_volume": None,
+    }
     if new.starting_hours_override == old.starting_hours_override:
         update["starting_hours_override"] = None
     if new.tune_ups:

@@ -16,3 +16,11 @@ def duration(minutes: int) -> str:
         return f"{minutes} min"
     h, m = divmod(minutes, 60)
     return f"{h} h {m:02d}" if m else f"{h} h"
+
+
+def hours_minutes(minutes: int) -> str:
+    """As in the design: 2 h 45, 3 h, 40 min."""
+    h, m = divmod(minutes, 60)
+    if not h:
+        return f"{m} min"
+    return f"{h} h {m:02d}" if m else f"{h} h"

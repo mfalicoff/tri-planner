@@ -32,7 +32,10 @@ start or race date moved, are left alone and ignored.
 - **What the Season page counts**: the hours by sport, planned and done (`planned_by_sport`, `done_by_sport_by_week`),
   and the athlete's recent training a plan starts from (`recent_volume`).
 - **A sport falling behind its plan** (`sports_behind`): the finished weeks that can be judged (`sport_weeks`), read by
-  `training/sport_progress.py`. It changes nothing.
+  `training/sport_progress.py`.
+- **Running that fell behind** goes on from what was done (`resume_running`, `Settings.run_resumes`): next week and the
+  weeks after it hold less running, and give up the rest, until the ramp has caught up. Its row has Undo
+  (`undo_run_resume`).
 """
 
 from __future__ import annotations
@@ -48,7 +51,16 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
 from ..core import breaks
-from ..core.settings import ActivityIntensity, BreakKind, PostRace, Settings, StartingVolume, TrainingBreak, parse_clock
+from ..core.settings import (
+    ActivityIntensity,
+    BreakKind,
+    PostRace,
+    RunResume,
+    Settings,
+    StartingVolume,
+    TrainingBreak,
+    parse_clock,
+)
 from ..core.wording import format_clock
 from ..planning import plans, running
 from ..planning.activity import Activity, counts_as_training, is_multisport, local_day, log_activity, log_day
@@ -78,7 +90,7 @@ from ..planning.planner import (
     zone_now,
 )
 from ..planning.races import has_race, race_type
-from ..planning.sessions import FIRST_PLAN, Phase, Week, monday_of
+from ..planning.sessions import FIRST_PLAN, SHORTEST_EASY, Phase, Sport, Week, monday_of
 from ..planning.several_plans import PlanPart, plan_weeks
 from ..planning.tune_ups import light_days
 from ..planning.week_types import FixedEvent, FixedKind, Pin, Placement, Schedule, minute_of, version_of
@@ -222,13 +234,13 @@ def _planned_known(store: Store, schedule: Schedule, today: date) -> dict[str, f
     return out
 
 
-def sport_weeks(store: Store, today: date) -> list[SportWeek]:
-    """The last `sport_progress.WEEKS` finished weeks, oldest first, less those that say nothing about a sport falling
+def sport_weeks(store: Store, today: date, count: int = WEEKS) -> list[SportWeek]:
+    """The last ``count`` finished weeks, oldest first, less those that say nothing about a sport falling
     behind: never planned, nothing known of what was done, one with a race in it, the recovery after a race, and any
     with days off ill or injured or the return after them."""
     done = done_by_sport_by_week(store)
     out = []
-    for back in range(WEEKS, 0, -1):
+    for back in range(count, 0, -1):
         monday = monday_of(today) - timedelta(weeks=back)
         schedule, found = store.schedule(monday), season_with(store, monday)
         if schedule is None or found is None or any(f.race or f.kind is FixedKind.RACE for f in schedule.fixed):
@@ -244,6 +256,61 @@ def sport_weeks(store: Store, today: date) -> list[SportWeek]:
 def sports_behind(store: Store, today: date) -> list[Behind]:
     """The sports behind their plan over the last finished weeks, the furthest behind first."""
     return behind(sport_weeks(store, today))
+
+
+# Running that fell behind goes on from the average of this many finished weeks, as a plan starts from recent training
+# (`RECENT_WEEKS`): the weeks before it fell behind still count for what the legs are used to.
+RESUME_WEEKS = 6
+
+
+def resume_running(store: Store, today: date, now: datetime | None = None) -> bool:
+    """When running is behind its plan (`sports_behind`): from next week on it goes on from what the athlete ran, up by
+    the run ramp a week, instead of from what was planned (`Settings.run_resumes`). Returns whether the plan changed.
+
+    Only a plan with other sports beside running (a running plan ramps by its own rules). Not into the taper, race
+    week or the recovery after a race, nor around days off ill or injured, which have their own return. Once it has
+    acted, or was undone, only weeks since then count toward acting again."""
+    settings = store.settings()
+    mine = store.settings_plan(store.plans())
+    if settings.run_plan is not None or Sport.RUN not in race_type(settings).sports:
+        return False
+    if mine is not None and not (mine.active and mine.primary):
+        return False
+    monday = monday_of(today)
+    weeks = {w.start: w for w in season(settings)}
+    this, following = weeks.get(monday), weeks.get(monday + timedelta(days=7))
+    if this is None or this.paused or following is None or following.paused:
+        return False
+    if following.race_week or following.after_race or following.phase is Phase.TAPER:
+        return False
+    since = max((r.start for r in settings.run_resumes), default=date.min)
+    if since > monday:
+        return False
+    judged = [w for w in sport_weeks(store, today) if w.monday >= since]
+    if not any(b.sport is Sport.RUN for b in behind(judged)):
+        return False
+    ran = [w.done.get("run", 0.0) for w in sport_weeks(store, today, RESUME_WEEKS) if "run" in w.planned]
+    average = sum(ran) / len(ran)
+    # Never less than one short run a week.
+    hours = max(average, SHORTEST_EASY[Sport.RUN]) / 60
+    resume = RunResume(start=following.start, hours=round(hours, 2), ran=round(average / 60, 2), weeks=len(ran))
+    new = settings.model_copy(update={"run_resumes": [*settings.run_resumes, resume]})
+    if not any(w.run_held for w in season(new) if w.start == following.start):
+        return False  # next week's running is no more than that already
+    save_and_replan(store, settings, new, today, now)
+    log.info("Running fell behind: from the week of %s it goes on from what was done", following.start)
+    return True
+
+
+def undo_run_resume(store: Store, today: date, start: date, now: datetime | None = None) -> None:
+    """Undo `resume_running`'s change from the week of ``start``: the weeks not over yet have the plan's own running
+    again, and the finished ones stay as they were."""
+    settings = store.settings()
+    if not any(r.start == start and not r.undone for r in settings.run_resumes):
+        raise ValueError("no such change")
+    changed = [r.model_copy(update={"undone": True}) if r.start == start else r for r in settings.run_resumes]
+    new = settings.model_copy(update={"run_resumes": changed})
+    save_and_replan(store, settings, keep_finished_weeks(settings, new, today, store.schedules().keys()), today, now)
 
 
 # Recent training is the average of up to this many weeks before the plan's first open week, and needs at least
@@ -395,7 +462,7 @@ def next_season(store: Store, old: Settings, new: Settings, today: date) -> tupl
     if new.plan_start != old.plan_start and new.plan_start > start:
         start = new.plan_start
     after = PostRace(race_name=old.race_name, race_date=old.race_date, weeks=recovery_weeks_after(race_type(old)))
-    update: dict = {"plan_start": start, "finished_weeks": [], "post_race": after}
+    update: dict = {"plan_start": start, "finished_weeks": [], "run_resumes": [], "post_race": after}
     if new.starting_hours_override == old.starting_hours_override:
         update["starting_hours_override"] = None  # a figure for the season before; the new one measures again
     if new.tune_ups:
@@ -866,6 +933,7 @@ def restart_settings(store: Store, plan: plans.Plan, today: date, start: date) -
             update = {
                 "plan_start": start,
                 "finished_weeks": [],
+                "run_resumes": [],
                 "post_race": None,
                 "starting_hours_override": None,
                 "tune_ups": [r for r in old.tune_ups if r.day >= start],
@@ -1150,6 +1218,13 @@ def weeks_to_replan(store: Store, old: Settings | None, new: Settings, today: da
         rest = weeks_to_replan(store, same, new, today)
         return sorted({w.start: w for w in [*raced, *rest]}.values(), key=lambda w: w.start)
     weeks = [w for w in season(new) if not is_past(w, today)]
+    if old is not None and old.run_resumes != new.run_resumes:
+        same = {"run_resumes": new.run_resumes, "finished_weeks": new.finished_weeks}
+        if old.model_copy(update=same) == new:
+            # Only the weeks with other running, and the week after each, whose Monday follows on from its Sunday.
+            before = {w.start: w for w in season(old)}
+            changed = [w != before.get(w.start) for w in weeks]
+            return [w for i, w in enumerate(weeks) if changed[i] or (i and changed[i - 1])]
     if old is None or old.model_dump(exclude=SHOWN_ONLY) != new.model_dump(exclude=SHOWN_ONLY):
         # With several plans the athlete's settings are every plan's: each one's weeks.
         return [w for w in all_weeks(store, new) if not is_past(w, today)]
@@ -1593,6 +1668,10 @@ def adapt_after_sync(store: Store, today: date, now: datetime | None = None) -> 
     except Exception:
         log.exception("Measuring recent training after a sync failed")
     try:
+        resume_running(store, today, now)
+    except Exception:
+        log.exception("Going on from the running done failed")
+    try:
         adapt(store, today, now)
     except Exception:
         log.exception("The rules that adapt the plan failed")
@@ -1625,6 +1704,7 @@ def adapt_after_log(store: Store, today: date, now: datetime | None = None) -> N
     """After a session is logged by hand: the rules that change the plan, as after a sync (`adapt`), logging instead
     of failing the log."""
     try:
+        resume_running(store, today, now)
         adapt(store, today, now)
     except Exception:
         log.exception("The rules that adapt the plan failed after a log")
@@ -1642,6 +1722,13 @@ def undo(store: Store, week: Week, key: str, today: date, now: datetime | None =
     A weather move or a missed session moved elsewhere goes back where it was, and stays there through later
     re-solves. A rule's change is marked undone, so the rule doesn't act again on that week.
     """
+    if key.startswith("running-"):
+        try:
+            start = date.fromisoformat(key.removeprefix("running-"))
+        except ValueError:
+            raise ValueError("no such change") from None
+        undo_run_resume(store, today, start, now)
+        return week_schedule(store, week_at(store, week.start) or week, today, now)
     edits = store.edits(week.start)
     schedule = store.schedule(week.start)
     if key.startswith("commute-"):

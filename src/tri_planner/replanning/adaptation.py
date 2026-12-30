@@ -22,6 +22,9 @@ rule doesn't act again for that week.
 Days off ill or injured, and the return after them (`breaks.py`), have their own plan: in a week they touch no missed
 session is made up and no hours rule acts.
 
+Running that fell behind its plan is the season's, not one week's: `service.resume_running` changes the weeks ahead, and
+the row here (`running_row`) says so in each of them.
+
 Weight dropping only warns (the Nutrition page). Thresholds are `Settings.adaptation`. Rules never touch a day that
 is over: a missed session only moves into open days, readiness only changes today, and the hours rules change
 next week. The science and evidence for each is in docs/training-science.md (Adapting the plan).
@@ -32,9 +35,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, time, timedelta
 
-from ..core.settings import AdaptationThresholds, Settings
-from ..core.wording import format_clock
+from ..core.settings import AdaptationThresholds, RunResume, Settings
+from ..core.wording import format_clock, hours_minutes
 from ..planning.actuals import Status, WeekActuals
+from ..planning.plan import RUN_RAMP_MIN_STEP, RUN_RAMP_PER_WEEK
 from ..planning.planner import Change, ChangeKind, Rule, WeekEdits, adjusted_week
 from ..planning.sessions import Sport, Week
 from ..planning.trade_offs import MUSCLE_WORDS
@@ -331,6 +335,21 @@ def hours_rows(week: Week, edits: WeekEdits) -> list[Row]:
     return out
 
 
+def running_row(week: Week, resume: RunResume | None) -> Row | None:
+    """The week's running held because it fell behind its plan (`service.resume_running`), or None."""
+    if resume is None or not week.run_held or week.run_hours is None or week.paused:
+        return None
+    now = hours_minutes(round(week.run_hours * 60))
+    planned = hours_minutes(round((week.run_hours + week.run_held) * 60))
+    ran, weeks = round(resume.ran * 60), COUNT_WORDS.get(resume.weeks, resume.weeks)
+    why = f"You ran {hours_minutes(ran)} a week over the last {weeks} weeks" if ran else f"No runs in {weeks} weeks"
+    why += (
+        f" when this changed, well under the plan. Running builds again by up to {round(RUN_RAMP_PER_WEEK * 100)}% or"
+    )
+    why += f" {round(RUN_RAMP_MIN_STEP * 60)} min a week. The swim and the bike stay as planned."
+    return Row("season", f"Running held at {now} instead of {planned}", why, f"running-{resume.start.isoformat()}")
+
+
 def _join(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
@@ -342,11 +361,12 @@ def rows(
     weather_icon,
     strength_fixed: bool = False,
     later: dict[str, str] | None = None,
+    resume: RunResume | None = None,
 ) -> list[Row]:
     """Every change the app made to the week that still stands, each with its reason: sessions made easier, then
     weather moves, then the rest (as the Week design lists them, strength changed for a threshold test among them),
     the week's hours last (`hours_rows`). ``later`` says where each test postponed past the end of the week went, by
-    session ("to next week", `postponed_later`)."""
+    session ("to next week", `postponed_later`). ``resume`` is where the week's running goes on from (`running_row`)."""
     week_start = week.start
     easier: list[Row] = []
     # The commute days the athlete skipped, and the sessions the weather took off the commute, come first.
@@ -404,7 +424,8 @@ def rows(
                 where = f"{_day(week_start, p.day)} {format_clock(p.start)}"
                 out.append(Row("refresh", f"{_day(week_start, c.weekday)}: {name} moved to {where}", c.reason, c.key))
     out += muscle_rows(week_start, schedule, strength_fixed)
-    return skipped + first + easier + out + hours_rows(week, edits)
+    held = running_row(week, resume)
+    return skipped + first + easier + out + ([held] if held else []) + hours_rows(week, edits)
 
 
 # Why a postponed test left its week.

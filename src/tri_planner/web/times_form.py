@@ -30,13 +30,13 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from ..core.settings import DAY_FULL, DAY_NAMES, Facility, FieldError, Settings, TimeRange, parse_clock
+from ..core.wording import hours_minutes
 from ..planning.places import indoor_place
 from ..planning.planner import HOME, Occurrence, WeekEdits, occurrences_for, week_windows
 from ..planning.sessions import Sport
 from ..planning.week_types import Placement, Schedule, clock, minute_of
 from . import hours_form
 from .windows_form import same_days, set_day_windows
-from .words import hours_minutes
 
 # The form on the Week page, and the kinds of time it sets: what the switch says, and on a phone.
 TIMES_FORM = "times-form"

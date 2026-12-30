@@ -227,7 +227,7 @@ Adding work when the athlete copes with it is how progressive training is usuall
 
 ## When a sport falls behind
 
-One missed session says little; a sport done at half its plan for weeks means the plan no longer fits the athlete. After each finished week the app can tell which sports are behind (`src/tri_planner/training/sport_progress.py`, from the weeks `service.sport_weeks` gathers). It says how much was done and in which weeks, not why, and it changes nothing by itself.
+One missed session says little; a sport done at half its plan for weeks means the plan no longer fits the athlete. After each finished week the app can tell which sports are behind (`src/tri_planner/training/sport_progress.py`, from the weeks `service.sport_weeks` gathers). It says how much was done and in which weeks, not why. Running behind changes the weeks ahead (`service.resume_running`); a swim or a bike behind changes nothing by itself.
 
 | Rule | How it is worked out | Evidence |
 | --- | --- | --- |
@@ -236,6 +236,7 @@ One missed session says little; a sport done at half its plan for weeks means th
 | What counts as planned | The week's sessions, a brick as its ride and its run; the other activities that count as the sport (a club run); and the sessions the athlete skipped, if the planner had a place for them. Not what the athlete added on top | Judgment |
 | What counts as done | Everything done in the sport that week, planned or not. A ride in place of a run is riding: it keeps the fitness, not the legs' habit of running | Judgment |
 | Behind | Under 75% of the planned minutes over those weeks and in at least 2 of them, and at least 20 minutes a week short | Judgment: two weeks tell a pattern from one bad week, and the 20 minutes keep a sport with little planned from being behind over one short session. We found no trial that sets a figure |
+| Running behind | From next week on, running goes on from what the athlete ran: the average of the last 6 finished weeks that count, at least one 20-minute run. It then grows by the [starting volume](#plan-and-scheduler)'s run ramp, 10% or 15 minutes a loading week, until it is back at the plan's own. What was missed is never added on top. The swim and the bike keep what the plan had for them, so the week is shorter by what running gives up. The week's row says so, with Undo; after it acted or was undone, only weeks since count toward acting again. Not into the taper, race week or the recovery after a race, nor around days off ill or injured, which have [their own return](#days-off-ill-or-injured). Not for a running plan, whose weeks ramp by [their own rules](#running-plans) | Running is where jumps in load hurt: runners who raised their distance fast had more injuries of some kinds [47], and a single run well over the longest of the last 30 days raised the injury rate [59]. Without this the plan sizes the next week as if the missed runs were done. Moderate that jumps hurt; the 6 weeks, as for the starting volume, and leaving the swim and the bike alone are judgment |
 
 ## Zones and tests
 

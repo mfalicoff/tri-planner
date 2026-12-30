@@ -7,6 +7,7 @@ from datetime import date
 from ..core.settings import (
     Settings,
 )
+from ..core.wording import hours_minutes
 from ..planning.plan import (
     RAMP_PER_WEEK,
     RUN_RAMP_PER_WEEK,
@@ -21,7 +22,6 @@ from ..replanning.service import (
     unmeasured_reason,
 )
 from ..storage.store import Store
-from .words import hours_minutes
 
 
 def new_season_text(settings: Settings) -> str:
@@ -112,7 +112,7 @@ def starting_note(settings: Settings, weeks: list) -> str | None:
         note += f" Prep eases in at {first.hours:g} h in week {first.number}"
         note += f" and builds to {lo:g} h." if start >= lo else "."
     run = measured_running(settings)
-    ramped = [w for w in weeks if w.run_hours is not None]
+    ramped = [w for w in weeks if w.run_hours is not None and not w.run_held]
     if start >= lo and run is not None and ramped:
         # Running ramps from the athlete's own running even when the week starts in the hours range.
         note += f" Running builds from your {hours_minutes(round(run * 60))} a week by up to"
