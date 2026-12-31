@@ -165,6 +165,9 @@
   const fields = (form) => [...form.elements].filter((x) => x.name && x.type !== "hidden" && x.type !== "submit");
 
   const typing = () => typed && typed === document.activeElement;
+  // Whether the request under way is this dialog's, not one's that was closed.
+  const pending = () => asked && asked.old === layer();
+  const picked = (form) => form.querySelector("input[name=workout]:checked")?.value;
 
   // The row a step is in once the asked press has taken one out; -1 for the one taken.
   function row(n) {
@@ -176,7 +179,7 @@
   // What was picked or typed since the request, in the dialog it brought. Whether that changes what it lists.
   function carry(old, form) {
     let lists = false;
-    if (asked.go.startsWith("sport:")) return lists; // other workouts, other steps
+    if (asked.other) return lists; // other workouts, other steps
     for (const el of fields(old)) {
       if (asked.sent.get(el) === value(el) || (el.type === "radio" && !el.checked)) continue;
       const same = [...form.elements].filter((x) => x.name === el.name && x.type !== "hidden");
@@ -198,9 +201,16 @@
     return presses.flatMap((go) => {
       const step = /^(n|rm):(\d+)(.*)$/.exec(go);
       if (!step) return [go];
-      const n = asked.go.startsWith("sport:") ? -1 : row(Number(step[2]));
+      const n = asked.other ? -1 : row(Number(step[2]));
       return n < 0 ? [] : [`${step[1]}:${n}${step[3]}`];
     });
+  }
+
+  // Whether a waiting Add session would add another workout than the one picked when it was pressed: one that isn't
+  // offered at the new length, or was picked for the sport before. It isn't made then: the dialog says what there is.
+  function another(old, form) {
+    if (asked.other) return fields(old).some((el) => el.type === "radio" && asked.sent.get(el) !== el.checked);
+    return !!picked(old) && !!picked(form) && picked(old) !== picked(form);
   }
 
   // The next waiting press that the dialog still offers.
@@ -220,12 +230,12 @@
         return;
       }
     }
-    if (lists) redraw(form, "", null);
+    if (lists) redraw(form, "", document.activeElement);
   }
 
   function draw() {
     if (!asked || !asked.next || pressing || typing()) return;
-    if (layer() !== asked.old) {
+    if (!pending()) {
       forget(); // closed meanwhile
       return;
     }
@@ -233,7 +243,10 @@
     if (old.dataset.fetched) next.dataset.fetched = "1";
     const scroll = old.querySelector(".sh-body") ? old.querySelector(".sh-body").scrollTop : 0;
     const form = next.querySelector("form");
-    const lists = carry(old.querySelector("form"), form);
+    const before = old.querySelector("form");
+    asked.other = before.elements.sport?.value !== form.elements.sport?.value;
+    const lists = carry(before, form);
+    if (another(before, form)) waiting = waiting.filter((go) => go !== "add");
     // Focus moved on while the answer was under way: it stays where it went.
     const at = document.activeElement;
     const moved = at !== focus && old.contains(at) ? nameOf(at) : null;
@@ -272,8 +285,9 @@
       next = null;
     }
     if (mine !== drawing) return; // a later press answered first
-    if (!next && layer() === asked.old) {
-      location.href = url; // the dialog as a page, as without this script
+    if (!next) {
+      if (pending()) location.href = url; // the dialog as a page, as without this script
+      forget();
       return;
     }
     asked.next = next;
@@ -288,9 +302,9 @@
 
   // A press: at once, or after the one whose answer is under way.
   function press(form, go, from) {
-    if (asked && asked.go && asked.old === layer()) {
+    if (pending() && asked.go) {
       if (go) waiting.push(go);
-      draw();
+      setTimeout(draw, 0); // once focus is where the press takes it
       return;
     }
     waiting = [];
@@ -301,6 +315,15 @@
     clearTimeout(letGo);
     letGo = 0;
     pressing = what;
+    if (what === "list") letGo = setTimeout(() => closed(Date.now() + LIST), TAP);
+  }
+
+  // A list of choices closes without a word when nothing is picked: ask, where the browser can say so (`:open`).
+  const LIST = 10000; // where it can't, how long a list is taken to be open at most
+  const TELLS = CSS.supports("selector(select:open)");
+  function closed(until) {
+    if (TELLS ? layer()?.querySelector("select:open") : Date.now() < until) letGo = setTimeout(() => closed(until), TAP);
+    else release(0);
   }
 
   // Once the click or the choice that ends the press has been dealt with.
@@ -321,13 +344,14 @@
   document.addEventListener("pointerup", () => pressing === "press" && release(TAP), true);
   document.addEventListener("click", () => pressing === "press" && release(0), true);
   document.addEventListener("pointercancel", () => pressing && release(0), true);
-  // Let go where the page didn't hear it, or a list of choices closed: the pointer moves with nothing held.
+  // Let go where the page didn't hear it: the pointer moves with nothing held.
   document.addEventListener("pointermove", (e) => {
-    if (pressing && pressing !== "key" && !letGo && e.pointerType === "mouse" && !e.buttons) release(TAP);
+    if (pressing === "press" && !letGo && e.pointerType === "mouse" && !e.buttons) release(TAP);
   }, true);
   document.addEventListener("keydown", (e) => {
     if (e.key === " " && inDialog(e) && e.target.closest("button")) hold("key");
-    else if (pressing === "list" && (e.key === "Escape" || e.key === "Tab")) release(0);
+    else if (inDialog(e) && e.target.closest("select") && !["Tab", "Escape", "Shift"].includes(e.key)) hold("list");
+    else if (pressing === "list" && e.key === "Escape") release(0);
   }, true);
   document.addEventListener("keyup", () => pressing === "key" && release(0), true);
   window.addEventListener("blur", () => pressing === "key" && release(0));
@@ -349,7 +373,7 @@
     typed = null; // Enter
     const by = e.submitter;
     if (by && by.getAttribute("formmethod") === "post") {
-      if (asked && asked.go) {
+      if (pending() && asked.go) {
         e.preventDefault();
         waiting.push("add");
       } else {
@@ -361,12 +385,19 @@
     press(form, by && by.name === "go" ? by.value : "", by || document.activeElement);
   }, true);
 
+  // Cancel takes a press that waits along.
+  document.addEventListener("click", (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || !inDialog(e)) return;
+    if (e.target.closest("a[data-close], a.scrim")) forget();
+  });
+
   // Back to the workouts from the builder: with what was built kept, should the builder open again.
   document.addEventListener("click", (e) => {
     const back = e.target.closest ? e.target.closest("#sheet.add-layer a[data-go]") : null;
     const form = document.getElementById("add-form");
     if (!back || !form || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
+    typed = null;
     press(form, back.dataset.go, null);
   });
 
@@ -384,6 +415,7 @@
     const l = layer();
     if (e.key !== "Escape" || !l || phone.matches) return;
     e.preventDefault();
+    forget();
     location.href = l.dataset.close || location.pathname;
   });
 
