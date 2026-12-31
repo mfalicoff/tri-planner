@@ -26,7 +26,7 @@ from tri_planner.planning.plan import (
     sessions_for,
 )
 from tri_planner.planning.planner import WeekEdits, week_settings
-from tri_planner.planning.races import BODY_WEIGHT, least_race_week_run, race_type, shortest
+from tri_planner.planning.races import BODY_WEIGHT, PRIORITY_POINTS, least_race_week_run, race_type, shortest
 from tri_planner.planning.sessions import PLAN_SEP, Intensity, Phase, Session, Sport, Week, monday_of
 from tri_planner.planning.venues import (
     at_home,
@@ -124,6 +124,41 @@ def assert_resumed_running(settings: Settings, weeks: list[Week]) -> None:
             else:
                 last = w.run_hours
                 cap = max(cap * (1 + RUN_RAMP_PER_WEEK), cap + RUN_RAMP_MIN_STEP)
+
+
+def assert_priority(settings: Settings, weeks: list[Week]) -> None:
+    """One sport's priority (`Settings.priorities`) only moves time between the sports: every week has the hours, the
+    most running and the running held back it has without it, no week is longer, and only weeks in its range that aren't
+    a taper, race or recovery-after-a-race week, one a B race makes lighter or the return from days off have another
+    split. Running with priority stays within the run ramp from the loading week before."""
+    finished = [f.model_copy(update={"priority": None, "priority_points": 0.0}) for f in settings.finished_weeks]
+    plain = season(settings.model_copy(update={"priorities": [], "finished_weeks": finished}))
+    race, ran = race_type(settings), None
+    for w, p in zip(weeks, plain, strict=True):
+        if w.priority is None:
+            assert w == p, f"week {w.number} has no priority, and changed"
+        else:
+            same = replace(w, priority=None, priority_points=0.0)
+            if w.paused:  # what days off leave depends on the sports' shares
+                same = replace(same, hours=p.hours)
+            assert same == p, f"week {w.number} has other hours or running to hold"
+            if w.start not in {f.start for f in settings.finished_weeks}:
+                planned = [replace(x, hours=x.sized or x.hours) for x in (w, p)]
+                now, was = (sum(s.minutes for s in race.library(race, settings, x)) for x in planned)
+                assert now <= was, f"week {w.number} is longer with priority"
+            held = [x for x in settings.priorities if x.holds(w.start)]
+            assert held and w.priority.value == held[0].sport, f"week {w.number} has priority"
+            assert not (w.race_week or w.after_race or w.phase is Phase.TAPER), f"week {w.number} has priority"
+            if w.start not in {f.start for f in settings.finished_weeks}:
+                assert w.lighter is None, f"week {w.number} has priority around a B race"
+            assert 0 < w.priority_points <= PRIORITY_POINTS
+        run = w.hours * race.shares(settings, w.phase, w.priority, w.priority_points)[Sport.RUN]
+        run = run if w.run_hours is None else min(run, w.run_hours)
+        if w.priority is Sport.RUN:
+            most = ran if w.recovery else max(ran * (1 + RUN_RAMP_PER_WEEK), ran + RUN_RAMP_MIN_STEP)
+            assert run <= most + 0.02, f"week {w.number} runs past the ramp"
+        if not (w.recovery or w.race_week or w.after_race or w.paused or w.phase is Phase.TAPER):
+            ran = run
 
 
 def assert_running_plan_rules(settings: Settings, weeks: list[Week]) -> None:

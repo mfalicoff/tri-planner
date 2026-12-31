@@ -14,8 +14,9 @@ from __future__ import annotations
 
 import re
 import secrets
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
+from typing import Literal
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -1130,6 +1131,9 @@ class FinishedWeek(BaseModel):
     # The hours it gave up while running built up again (`sessions.Week.run_held`): the plan ramps on from it with them.
     # Left out of the JSON at 0, so the weeks stored before it are written as they were.
     run_held: float = Field(default=0, ge=0, exclude_if=lambda hours: not hours)
+    # The sport that had priority that week, with its points (`sessions.Week.priority`).
+    priority: Literal["swim", "bike", "run"] | None = Field(default=None, exclude_if=lambda sport: sport is None)
+    priority_points: float = Field(default=0, ge=0, exclude_if=lambda points: not points)
     # Running was limited after an injury then (`Settings.run_limit`): a hold on running that fell behind waited for it
     # to end, and goes on after it. Left out of the JSON when it wasn't.
     run_limited: bool = Field(default=False, exclude_if=lambda limited: not limited)
@@ -1147,6 +1151,30 @@ class RunResume(BaseModel):
     weeks: int = Field(ge=1, le=12)
     # The day the athlete undid it: it changes nothing, and stays so the rule doesn't act again on weeks before then.
     undone: date | None = None
+
+
+# The most weeks one sport can have priority for (`SportPriority`).
+PRIORITY_WEEKS_MOST = 8
+
+
+class SportPriority(BaseModel):
+    """One sport gets a little more of the week from the week ``start`` on, for ``weeks`` weeks, out of the other
+    sports' time (`races.PRIORITY_POINTS`, `plan.season`). It ends by itself."""
+
+    sport: Literal["swim", "bike", "run"]
+    start: date  # Monday
+    weeks: int = Field(ge=1, le=PRIORITY_WEEKS_MOST)
+    # The day the athlete ended it early: that week and the ones after it have the plan's own split again.
+    ended: date | None = None
+
+    @property
+    def until(self) -> date:
+        """The Monday it no longer holds on."""
+        end = self.start + timedelta(weeks=self.weeks)
+        return end if self.ended is None else min(end, self.ended - timedelta(days=self.ended.weekday()))
+
+    def holds(self, monday: date) -> bool:
+        return self.start <= monday < self.until
 
 
 BREAK_SPORTS = ("swim", "bike", "run", "strength")
@@ -1517,6 +1545,8 @@ class Settings(BaseModel):
     # Where running went on from what was done after it fell behind, oldest first. Left out of the JSON while there is
     # none, so settings and plans stored before it are written as they were.
     run_resumes: list[RunResume] = Field(default_factory=list, exclude_if=lambda found: not found)
+    # One sport's priority for a few weeks (`service.set_priority`), oldest first; also left out while there is none.
+    priorities: list[SportPriority] = Field(default_factory=list, exclude_if=lambda found: not found)
     # Days off ill or injured, oldest first (`breaks.py`).
     breaks: list[TrainingBreak] = Field(default_factory=list)
     # The race the season before this one ended with, when this season follows it (`service.next_season`): the
@@ -1815,7 +1845,7 @@ class Settings(BaseModel):
 # Settings fields added since drafts kept a basis (`draft.basis`, a hash of the settings among others): one that still
 # says nothing (its default) is left out of it, so a draft open during an upgrade is not solved again for a field
 # nobody set. A new field goes here.
-ADDED_SINCE_DRAFTS = ("run_plan", "training_curve", "hours_left", "equipment", "run_resumes")
+ADDED_SINCE_DRAFTS = ("run_plan", "training_curve", "hours_left", "equipment", "run_resumes", "priorities")
 
 
 def basis_json(settings: Settings) -> str:

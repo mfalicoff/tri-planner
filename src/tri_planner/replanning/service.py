@@ -36,6 +36,8 @@ start or race date moved, are left alone and ignored.
 - **Running that fell behind** goes on from what was done (`resume_running`, `Settings.run_resumes`): next week and the
   weeks after it hold less running, and give up the rest, until the ramp has caught up. Its row has Undo
   (`undo_run_resume`).
+- **One sport's priority for a few weeks** (`set_priority`, `Settings.priorities`): the split of those weeks only.
+  It ends by itself, or early (`end_priority`).
 """
 
 from __future__ import annotations
@@ -52,11 +54,13 @@ from datetime import UTC, date, datetime, timedelta, tzinfo
 
 from ..core import breaks
 from ..core.settings import (
+    PRIORITY_WEEKS_MOST,
     ActivityIntensity,
     BreakKind,
     PostRace,
     RunResume,
     Settings,
+    SportPriority,
     StartingVolume,
     TrainingBreak,
     parse_clock,
@@ -71,7 +75,7 @@ from ..planning.catalogue import OPEN_WEEKS
 from ..planning.conditions import describe_move, hour_weather, penalties, reasons, span_weather
 from ..planning.decisions import Decision, from_dict, open_decisions
 from ..planning.open_water import shut_hours, shut_reason
-from ..planning.plan import is_past, keep_finished_weeks, recovery_weeks_after, season
+from ..planning.plan import is_past, keep_finished_weeks, recovery_weeks_after, season, sessions_for
 from ..planning.planner import (
     ChangeKind,
     Choice,
@@ -322,6 +326,58 @@ def undo_run_resume(store: Store, today: date, start: date, now: datetime | None
         save_and_replan(store, settings, new, today, now)
 
 
+def _sizes(settings: Settings, week: Week) -> list[tuple[str, int]]:
+    return [(s.id, s.minutes) for s in sessions_for(settings, week)]
+
+
+def set_priority(
+    store: Store, sport: Sport, weeks: int, today: date, start: date | None = None, now: datetime | None = None
+) -> SportPriority:
+    """Give one sport priority from the week of ``start`` (next week when not given), for ``weeks`` weeks, and re-plan
+    those (`Settings.priorities`, `plan.season`). Raises ValueError saying why it can't, and changes nothing then."""
+    with _solving:
+        settings = store.settings()
+        race = race_type(settings)
+        mine = store.settings_plan(store.plans())
+        if mine is not None and not mine.active:
+            raise ValueError("The plan isn't running now.")
+        if settings.run_plan is not None or len(race.sports) < 2 or sport not in race.sports:
+            raise ValueError(f"This plan has no {sport.value} to give priority over other sports.")
+        if not 1 <= weeks <= PRIORITY_WEEKS_MOST:
+            raise ValueError(f"A priority lasts 1 to {PRIORITY_WEEKS_MOST} weeks.")
+        if sport is Sport.RUN and settings.run_limit is not None:
+            raise ValueError("Running is limited after an injury, so it can't have priority.")
+        this = monday_of(today)
+        start = monday_of(start) if start is not None else this + timedelta(days=7)
+        if start < this:
+            raise ValueError("That week is over.")
+        new = SportPriority(sport=sport.value, start=start, weeks=weeks)
+        if any(p.start < new.until and start < p.until for p in settings.priorities):
+            raise ValueError("A sport has priority in those weeks already. End that first.")
+        changed = settings.model_copy(update={"priorities": [*settings.priorities, new]})
+        # The same sessions as before, the points lost to a cap on running or to rounding, are no priority either.
+        pairs = zip(season(changed), season(settings), strict=True)
+        if all(_sizes(changed, w) == _sizes(settings, was) for w, was in pairs if new.holds(w.start)):
+            held = " Running builds up at its own pace now." if sport is Sport.RUN else ""
+            raise ValueError(f"A priority changes nothing in those weeks.{held}")
+        save_and_replan(store, settings, changed, today, now)
+    return new
+
+
+def end_priority(store: Store, today: date, start: date, now: datetime | None = None) -> None:
+    """End the priority from the week of ``start`` now: this week and the ones after it have the plan's own split
+    again, and the finished ones stay as they were."""
+    with _solving:
+        settings = store.settings()
+        found = next((p for p in settings.priorities if p.start == start and p.until > monday_of(today)), None)
+        if found is None:
+            raise ValueError("no such change")
+        ended = [p.model_copy(update={"ended": today}) if p is found else p for p in settings.priorities]
+        new = settings.model_copy(update={"priorities": ended})
+        new = keep_finished_weeks(settings, new, today, store.schedules().keys())
+        save_and_replan(store, settings, new, today, now)
+
+
 # Recent training is the average of up to this many weeks before the plan's first open week, and needs at least
 # MIN_RECENT_WEEKS of synced swim, bike or run history (docs/training-science.md, "Starting volume").
 RECENT_WEEKS = 6
@@ -471,7 +527,7 @@ def next_season(store: Store, old: Settings, new: Settings, today: date) -> tupl
     if new.plan_start != old.plan_start and new.plan_start > start:
         start = new.plan_start
     after = PostRace(race_name=old.race_name, race_date=old.race_date, weeks=recovery_weeks_after(race_type(old)))
-    update: dict = {"plan_start": start, "finished_weeks": [], "run_resumes": [], "post_race": after}
+    update: dict = {"plan_start": start, "finished_weeks": [], "run_resumes": [], "priorities": [], "post_race": after}
     if new.starting_hours_override == old.starting_hours_override:
         update["starting_hours_override"] = None  # a figure for the season before; the new one measures again
     if new.tune_ups:
@@ -943,6 +999,7 @@ def restart_settings(store: Store, plan: plans.Plan, today: date, start: date) -
                 "plan_start": start,
                 "finished_weeks": [],
                 "run_resumes": [],
+                "priorities": [],
                 "post_race": None,
                 "starting_hours_override": None,
                 "tune_ups": [r for r in old.tune_ups if r.day >= start],
@@ -1227,10 +1284,11 @@ def weeks_to_replan(store: Store, old: Settings | None, new: Settings, today: da
         rest = weeks_to_replan(store, same, new, today)
         return sorted({w.start: w for w in [*raced, *rest]}.values(), key=lambda w: w.start)
     weeks = [w for w in season(new) if not is_past(w, today)]
-    if old is not None and old.run_resumes != new.run_resumes:
-        same = {"run_resumes": new.run_resumes, "finished_weeks": new.finished_weeks}
+    if old is not None and (old.run_resumes, old.priorities) != (new.run_resumes, new.priorities):
+        same = {k: getattr(new, k) for k in ("run_resumes", "priorities", "finished_weeks")}
         if old.model_copy(update=same) == new:
-            # Only the weeks with other running, and the week after each, whose Monday follows on from its Sunday.
+            # Only the weeks with another split or other running, and the week after each, whose Monday follows on
+            # from its Sunday.
             before = {w.start: w for w in season(old)}
             changed = [w != before.get(w.start) for w in weeks]
             return [w for i, w in enumerate(weeks) if changed[i] or (i and changed[i - 1])]
@@ -1552,7 +1610,8 @@ def _finished_with_breaks(settings: Settings) -> Settings:
     out = []
     for f in settings.finished_weeks:
         if breaks.touching(settings, f.start):
-            shares = race.shares(settings, Phase(f.phase))
+            sport = Sport(f.priority) if f.priority else None
+            shares = race.shares(settings, Phase(f.phase), sport, f.priority_points)
             left = sum(x * breaks.share(settings, f.start, s.value) for s, x in shares.items())
             f = f.model_copy(update={"hours": round(f.hours * left * 2) / 2, "sized": f.hours})
         out.append(f)
@@ -1734,6 +1793,13 @@ def undo(store: Store, week: Week, key: str, today: date, now: datetime | None =
     A weather move or a missed session moved elsewhere goes back where it was, and stays there through later
     re-solves. A rule's change is marked undone, so the rule doesn't act again on that week.
     """
+    if key.startswith("priority-"):
+        try:
+            start = date.fromisoformat(key.removeprefix("priority-"))
+        except ValueError:
+            raise ValueError("no such change") from None
+        end_priority(store, today, start, now)
+        return week_schedule(store, week_at(store, week.start) or week, today, now)
     if key.startswith("running-"):
         try:
             start = date.fromisoformat(key.removeprefix("running-"))
