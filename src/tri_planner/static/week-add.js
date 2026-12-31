@@ -157,6 +157,7 @@
   let drawing = 0;
   let asked = null; // the request under way: its press, the form's values as sent, and the dialog it brought
   let waiting = [];
+  let mixed = false; // a workout was picked from one sport's list with a press on another waiting: no Add for it
   let pressing = null; // what is held down, or a list of choices being open
   let letGo = 0;
   let typed = null; // the field with something typed that isn't entered yet
@@ -260,6 +261,7 @@
     waiting = follow(waiting);
     asked = null;
     pressNext(form, lists);
+    if (!asked) mixed = false;
   }
 
   async function redraw(form, go, from) {
@@ -298,6 +300,7 @@
     drawing += 1;
     asked = null;
     waiting = [];
+    mixed = false;
   }
 
   // A press: at once, or after the one whose answer is under way.
@@ -375,7 +378,7 @@
     if (by && by.getAttribute("formmethod") === "post") {
       if (pending() && asked.go) {
         e.preventDefault();
-        waiting.push("add");
+        if (!mixed) waiting.push("add");
       } else {
         forget(); // Add session: the form posts, with all that was picked
       }
@@ -405,6 +408,7 @@
   document.addEventListener("change", (e) => {
     const el = e.target;
     if (el === typed) typed = null;
+    if (el.name === "workout") mixed = waiting.some((go) => go.startsWith("sport:"));
     if (!el.matches || !el.matches("#add-form [data-redraw]")) return;
     if (pressing === "list") release(0);
     press(el.form, "", el);
@@ -413,9 +417,10 @@
   // On a desktop the dialog is the page's own: Escape closes it. A phone's sheet is week-phone.js's.
   document.addEventListener("keydown", (e) => {
     const l = layer();
-    if (e.key !== "Escape" || !l || phone.matches) return;
+    if (e.key !== "Escape" || !l) return;
+    forget(); // as Cancel does
+    if (phone.matches) return;
     e.preventDefault();
-    forget();
     location.href = l.dataset.close || location.pathname;
   });
 

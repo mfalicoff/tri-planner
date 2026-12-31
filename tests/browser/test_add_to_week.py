@@ -394,3 +394,40 @@ def test_cancel_takes_a_waiting_add_along(dialog, fresh, target):
     answers.give(drawn=False)
     page.wait_for_timeout(300)
     assert fresh.store.edits(WEEK).added == []
+
+
+def test_a_workout_of_the_sport_before_is_not_swapped_for_another(dialog, fresh):
+    page, sheet, answers, _ = dialog
+    sheet.get_by_role("button", name="15 minutes shorter").click()
+    answers.wait(1)
+    sheet.get_by_role("button", name="Bike", exact=True).click()
+    sheet.locator("label.opt", has_text="Easy run with strides").click()
+    sheet.locator(".sh-foot button.btn-primary").click()
+    answers.give()
+    answers.wait(2)
+    answers.give()
+    page.wait_for_timeout(300)
+    assert fresh.store.edits(WEEK).added == [] and sheet.locator("input[name=sport]").input_value() == "bike"
+    # The dialog now says what there is: pressed again, it is added.
+    with page.expect_navigation():
+        sheet.locator(".sh-foot button.btn-primary").click()
+    (added,) = fresh.store.edits(WEEK).added
+    assert (added.sport.value, added.minutes) == ("bike", 30)
+
+
+def test_escape_takes_a_waiting_add_along(dialog, fresh, target):
+    page, sheet, answers, point = dialog
+    # The dialog as the page's own, on a phone too, and the week slow to come back.
+    page.goto(f"{fresh.base}/week/{MONDAY}?view=calendar&add={point['day']}@{clock(point['at'])}&on={point['day']}")
+    sheet.get_by_role("button", name="15 minutes shorter").click()
+    answers.wait(1)
+    sheet.locator(".sh-foot button.btn-primary").click()
+    slow = []
+    week = re.compile(rf"/week/{MONDAY}(\?(?!.*add=).*)?$")
+    page.route(week, lambda route: slow.append(route) if route.request.method == "GET" else route.continue_())
+    page.keyboard.press("Escape")
+    answers.held.pop(0).continue_()
+    page.wait_for_timeout(1000)
+    assert slow and fresh.store.edits(WEEK).added == []
+    for route in slow:
+        route.continue_()
