@@ -48,7 +48,7 @@ import logging
 import threading
 import weakref
 from collections import defaultdict
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
@@ -143,7 +143,7 @@ CHART_SPORTS = ("swim", "bike", "run", "strength")
 ENDURANCE = CHART_SPORTS[:3]
 
 
-def _split(sport: str, minutes: float) -> dict[str, float]:
+def split_minutes(sport: str, minutes: float) -> dict[str, float]:
     """Minutes of one sport, or a brick's (multisport) as its ride and its run off the bike (`workouts.brick_run`)."""
     if sport != "brick":
         return {sport: minutes} if sport in CHART_SPORTS else {}
@@ -156,7 +156,7 @@ def planned_by_sport(schedule: Schedule) -> dict[str, float]:
     as a sport (a club ride) in that sport, as `Schedule.planned_minutes` counts them; strength too."""
     out: dict[str, float] = defaultdict(float)
     for p in schedule.placements:
-        for sport, m in _split(p.session.sport.value, p.total_minutes).items():
+        for sport, m in split_minutes(p.session.sport.value, p.total_minutes).items():
             out[sport] += m
     for f in schedule.fixed:
         for sport, m in f.by_sport.items():
@@ -201,7 +201,7 @@ def done_by_sport_by_week(store: Store, leave_out: Collection[date] = ()) -> dic
         if day in leave_out:
             continue
         week = weeks[day - timedelta(days=day.weekday())]
-        for s, m in _split(sport, a.duration_s / 60).items():
+        for s, m in split_minutes(sport, a.duration_s / 60).items():
             week[s] += m
     return {monday: dict(sports) for monday, sports in weeks.items()}
 
@@ -218,7 +218,7 @@ def _known_sports(store: Store, schedule: Schedule, today: date) -> set[str]:
     told: dict[str, list[bool]] = defaultdict(list)
     for p in schedule.placements:
         result = actuals.session(p)
-        for sport in _split(p.session.sport.value, p.total_minutes):
+        for sport in split_minutes(p.session.sport.value, p.total_minutes):
             told[sport].append(result.done or result.log is not None)
     return known | {s for s in ENDURANCE if told[s] and all(told[s])}
 
@@ -232,7 +232,7 @@ def _planned_known(store: Store, schedule: Schedule, today: date) -> dict[str, f
     minutes += [(c.took_sport, c.took_minutes) for c in store.edits(schedule.week_start).choices if c.action == "skip"]
     minutes += [(sport, m) for f in schedule.fixed if not f.added for sport, m in f.by_sport.items()]
     for sport, total in minutes:
-        for s, m in _split(sport, total).items():
+        for s, m in split_minutes(sport, total).items():
             if s in out:
                 out[s] += m
     return out
@@ -331,10 +331,18 @@ def _sizes(settings: Settings, week: Week) -> list[tuple[str, int]]:
 
 
 def set_priority(
-    store: Store, sport: Sport, weeks: int, today: date, start: date | None = None, now: datetime | None = None
+    store: Store,
+    sport: Sport,
+    weeks: int,
+    today: date,
+    start: date | None = None,
+    now: datetime | None = None,
+    later=None,
+    fits: Callable[[], bool] | None = None,
 ) -> SportPriority:
     """Give one sport priority from the week of ``start`` (next week when not given), for ``weeks`` weeks, and re-plan
-    those (`Settings.priorities`, `plan.season`). Raises ValueError saying why it can't, and changes nothing then."""
+    those (`Settings.priorities`, `plan.season`). Raises ValueError saying why it can't, and changes nothing then.
+    ``later`` and ``fits`` as for `save_and_replan`."""
     with _solving:
         settings = store.settings()
         race = race_type(settings)
@@ -360,7 +368,7 @@ def set_priority(
         if all(_sizes(changed, w) == _sizes(settings, was) for w, was in pairs if new.holds(w.start)):
             held = " Running builds up at its own pace now." if sport is Sport.RUN else ""
             raise ValueError(f"A priority changes nothing in those weeks.{held}")
-        save_and_replan(store, settings, changed, today, now)
+        save_and_replan(store, settings, changed, today, now, later=later, fits=fits, through=new.until)
     return new
 
 
@@ -1328,13 +1336,18 @@ def _raced_weeks(store: Store, old: Settings, new: Settings, today: date) -> lis
 
 
 def after_settings_change(
-    store: Store, today: date, now: datetime | None = None, old: Settings | None = None, later=None
+    store: Store,
+    today: date,
+    now: datetime | None = None,
+    old: Settings | None = None,
+    later=None,
+    through: date | None = None,
 ) -> int:
     """Re-plan after a settings change from ``old`` (None: any change): re-solve the weeks it can change, in order.
 
     With ``later`` (a function that runs a callable after the response, like FastAPI's background tasks), only the
-    first REPLAN_NOW_WEEKS re-solve now and the rest in the background (`replan_rest`). Returns how many weeks it
-    re-solves in all.
+    first REPLAN_NOW_WEEKS re-solve now, and those up to the week of ``through``, and the rest in the background
+    (`replan_rest`). Returns how many weeks it re-solves in all.
     """
     state = _replans.setdefault(store, _Replan())
     state.latest = generation = next(_generation)
@@ -1345,7 +1358,8 @@ def after_settings_change(
     # Weeks an earlier save's background re-plan hadn't reached yet, which this one takes over.
     left = [w for w in all_weeks(store) if w.start in state.pending and not is_past(w, today)]
     weeks = sorted({w.start: w for w in [*weeks, *left]}.values(), key=lambda w: w.start)
-    first, rest = (weeks[:REPLAN_NOW_WEEKS], weeks[REPLAN_NOW_WEEKS:]) if later is not None else (weeks, [])
+    count = max(REPLAN_NOW_WEEKS, sum(through is not None and w.start <= through for w in weeks))
+    first, rest = (weeks[:count], weeks[count:]) if later is not None else (weeks, [])
     state.pending = {w.start for w in rest}
     for week in first:
         solve_week(store, week, today, now=now)
@@ -1356,6 +1370,24 @@ def after_settings_change(
 
 class NotApplied(Exception):
     """A settings save whose re-plan failed: the settings and the weeks went back to how they were."""
+
+
+class DoesNotFit(NotApplied):
+    """A save whose weeks the caller didn't want as they came out: all went back to how it was."""
+
+
+def finish_pending(store: Store, until: date, today: date, now: datetime | None = None) -> None:
+    """Re-solve now the weeks before ``until`` that an earlier save's background re-plan hasn't reached yet."""
+    with _solving:
+        state = _replans.setdefault(store, _Replan())
+        for monday in sorted(m for m in state.pending if m < until):
+            week = week_at(store, monday)
+            try:
+                if week is not None and not is_past(week, today):
+                    solve_week(store, week, today, now=now)
+            except Exception as e:
+                raise NotApplied(str(e)) from e
+            state.pending.discard(monday)
 
 
 def settings_refusal(store: Store, new: Settings) -> str | None:
@@ -1391,13 +1423,16 @@ def save_and_replan(
     now: datetime | None = None,
     later=None,
     over: Collection[Week] = (),
+    fits: Callable[[], bool] | None = None,
+    through: date | None = None,
 ) -> int:
     """Store ``new`` and re-plan the weeks it changes (`after_settings_change`), after those of ``over``, or nothing
     at all: if a week fails to solve, the settings, every week already re-solved and the background re-plan go back to
     how they were, and `NotApplied` is raised. A save never leaves settings stored with weeks solved for the old ones.
     The plans go back with them, so a failed save never leaves a plan changed. A save that would leave a plan
     without room in the athlete's hours is refused before anything is stored (`plans.Refused`, `settings_refusal`).
-    Returns how many weeks it re-solves."""
+    ``fits`` looks at the weeks re-solved now, those up to ``through`` at least: when it says no, all goes back the
+    same way and `DoesNotFit` is raised. Returns how many weeks it re-solves."""
     with _solving:
         keep_plans_finished(store, today)
         if (why := settings_refusal(store, new)) is not None:
@@ -1410,9 +1445,13 @@ def save_and_replan(
         try:
             for week in over:  # days off ill or injured on weeks that are over: they weren't missed
                 solve_week(store, week, today, now=now)
-            return after_settings_change(store, today, now, old=old, later=later)
+            count = after_settings_change(store, today, now, old=old, later=later, through=through)
+            if fits is not None and not fits():
+                raise DoesNotFit("the weeks can't fit it")
+            return count
         except Exception as e:
-            log.exception("Re-planning after a settings change failed: the change is undone")
+            if not isinstance(e, DoesNotFit):
+                log.exception("Re-planning after a settings change failed: the change is undone")
             store.restore_plans(plans_were, settings_were, mine_was)
             for monday, schedule in store.schedules().items():
                 if monday not in schedules:
@@ -1424,21 +1463,27 @@ def save_and_replan(
                 # The earlier save's background re-plan stopped when this one started: it picks up again.
                 state.latest = generation = next(_generation)
                 later(replan_rest, store, sorted(pending), today, now, generation)
+            if isinstance(e, DoesNotFit):
+                raise
             raise NotApplied(str(e)) from e
 
 
 def replan_rest(store: Store, mondays: list[date], today: date, now: datetime | None, generation: int) -> None:
     """Re-solve the rest of the season after a settings save, in order. A later save takes over: this one stops, and
-    the later one re-solves from its own first week on."""
+    the later one re-solves from its own first week on. Each week is looked up and solved under one lock, so a change
+    made meanwhile (a priority) is never overwritten with the week as it was, and one solved since is left alone."""
     state = _replans.setdefault(store, _Replan())
     try:
         for monday in mondays:
-            if generation != state.latest:
-                return
-            week = week_at(store, monday)
-            if week is not None and not is_past(week, today):
-                solve_week(store, week, today, now=now)
-            state.pending.discard(monday)
+            with _solving:
+                if generation != state.latest:
+                    return
+                if monday not in state.pending:  # solved since (`finish_pending`)
+                    continue
+                week = week_at(store, monday)
+                if week is not None and not is_past(week, today):
+                    solve_week(store, week, today, now=now)
+                state.pending.discard(monday)
     except Exception:
         log.exception("Re-planning the rest of the season after a settings change failed")
 

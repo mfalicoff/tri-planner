@@ -35,7 +35,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, time, timedelta
 
-from ..core.settings import AdaptationThresholds, RunResume, Settings
+from ..core.settings import AdaptationThresholds, RunResume, Settings, SportPriority
 from ..core.wording import format_clock, hours_minutes
 from ..planning.actuals import Status, WeekActuals
 from ..planning.plan import RUN_RAMP_MIN_STEP, RUN_RAMP_PER_WEEK
@@ -312,6 +312,7 @@ class Row:
     undo: str | None
 
 
+SPORT_NAMES = {Sport.SWIM: "Swimming", Sport.BIKE: "Cycling", Sport.RUN: "Running"}
 HOLD_NAMES = {
     Rule.RAMP: "the fast-ramp hold",
     Rule.FUELLING: "the under-fuelling hold",
@@ -366,6 +367,16 @@ def running_row(week: Week, resume: RunResume | None) -> Row | None:
     return Row("season", f"Running held at {now} instead of {planned}", why, f"running-{resume.start.isoformat()}")
 
 
+def priority_row(week: Week, priority: SportPriority | None) -> Row | None:
+    """The sport with priority this week (`service.set_priority`), or None."""
+    if priority is None or week.priority is None:
+        return None
+    last = priority.until - timedelta(days=1)
+    others = "The time comes from the other sports, and the week is no longer for it."
+    what = f"{SPORT_NAMES[week.priority]} has priority until {last:%B} {last.day}"
+    return Row("season", what, others, f"priority-{priority.start.isoformat()}")
+
+
 def _join(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
@@ -378,11 +389,13 @@ def rows(
     strength_fixed: bool = False,
     later: dict[str, str] | None = None,
     resume: RunResume | None = None,
+    priority: SportPriority | None = None,
 ) -> list[Row]:
     """Every change the app made to the week that still stands, each with its reason: sessions made easier, then
     weather moves, then the rest (as the Week design lists them, strength changed for a threshold test among them),
     the week's hours last (`hours_rows`). ``later`` says where each test postponed past the end of the week went, by
-    session ("to next week", `postponed_later`). ``resume`` is where the week's running goes on from (`running_row`)."""
+    session ("to next week", `postponed_later`). ``resume`` is where the week's running goes on from (`running_row`),
+    ``priority`` the one that holds this week (`priority_row`)."""
     week_start = week.start
     easier: list[Row] = []
     # The commute days the athlete skipped, and the sessions the weather took off the commute, come first.
@@ -440,8 +453,8 @@ def rows(
                 where = f"{_day(week_start, p.day)} {format_clock(p.start)}"
                 out.append(Row("refresh", f"{_day(week_start, c.weekday)}: {name} moved to {where}", c.reason, c.key))
     out += muscle_rows(week_start, schedule, strength_fixed)
-    held = running_row(week, resume)
-    return skipped + first + easier + out + ([held] if held else []) + hours_rows(week, edits)
+    sized = [row for row in (running_row(week, resume), priority_row(week, priority)) if row]
+    return skipped + first + easier + out + sized + hours_rows(week, edits)
 
 
 # Why a postponed test left its week.

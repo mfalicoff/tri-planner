@@ -66,7 +66,8 @@ def _week(store: Store, today: date) -> Week | None:
     return following
 
 
-def _ready(store: Store, today: date) -> bool:
+def ready(store: Store, today: date) -> bool:
+    """Whether the athlete is ready for more of a sport: green today, not deeply tired, nor building or eating wrong."""
     s, t = signals(store, today), store.settings().adaptation
     if s.readiness.get(today, Level.GREEN) is not Level.GREEN or s.fuelling is not None:
         return False
@@ -88,7 +89,7 @@ def suggestion(store: Store, today: date) -> StepUp | None:
             sessions = [s for s in sessions if s.day > answered]
         if easy := room(sessions):
             found.append((sport, easy, sessions[-len(easy) :] == easy))
-    if not found or not _ready(store, today):
+    if not found or not ready(store, today):
         return None
     paces = {s.sport for s in pace_check.review(store, settings, today)}
     planned = week_sessions(settings, week, store.edits(week.start))
@@ -99,7 +100,7 @@ def suggestion(store: Store, today: date) -> StepUp | None:
     return None
 
 
-def _squeezed(schedule: Schedule) -> set[str]:
+def squeezed(schedule: Schedule) -> set[str]:
     """The sessions a week dropped or shortened to fit."""
     return {s.id for s in schedule.dropped} | {p.session.id for p in schedule.placements if p.shortened}
 
@@ -126,7 +127,7 @@ def accept(store: Store, s: StepUp, today: date, now: datetime | None = None) ->
     schedule = solve_week(store, s.week, today, now=now)
     _answered(store, s.sport, today)
     placed = next((p for p in schedule.placements if p.session.id == change.session), None)
-    if placed is None or placed.shortened or _squeezed(schedule) - _squeezed(planned):
+    if placed is None or placed.shortened or squeezed(schedule) - squeezed(planned):
         store.save_edits(s.week.start, before)
         store.save_schedule(planned)
         return False

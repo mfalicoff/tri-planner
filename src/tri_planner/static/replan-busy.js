@@ -37,7 +37,7 @@
     [/^\/session\/[^/]+\/.+\/(change|version)$/, "Re-planning…", WEEK],
     [/^\/session\/[^/]+\/.+\/(log|link|unlink)$/, "Saving…", PLAN],
     [/^\/break\/(start|end|undo|skip-activity|hide-event)$/, "Re-planning…", WEEKS],
-    [/^\/today\/(pace|step-up)\/[^/]+$/, "Saving…", PLAN],
+    [/^\/today\/(pace|step-up|behind)\/[^/]+$/, "Saving…", PLAN],
     [/^\/settings$/, "Saving…", SAVE],
     [/^\/settings\/thresholds\/tests$/, "Saving…", SAVE],
     [/^\/settings\/calendars\/(add|[^/]+|[^/]+\/remove)$/, "Saving…", SAVE],

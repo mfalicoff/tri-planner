@@ -584,6 +584,9 @@ STATES = [
     State("today", "paces-used", "paces-used", "/today?pace=used-swim"),
     State("today", "step-up", "step-up", "/today"),
     State("today", "step-up-used", "step-up-used", "/today?step=used-bike"),
+    State("today", "behind", "behind", "/today"),
+    State("today", "behind-used", "behind-used", "/today?behind=used-swim"),
+    State("today", "behind-run", "behind-run", "/today"),
     # The Week states show the example week (design_scenario.py), solved by the scheduler, as week.html draws it.
     State("week", "default", "example", W13),
     State("week", "overfull", "example-overfull", "/week/2027-03-08"),

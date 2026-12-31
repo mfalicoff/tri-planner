@@ -45,6 +45,7 @@ from ..training import (
 from . import (
     activity_routes,
     aerobic_page,
+    behind_routes,
     break_routes,
     health,
     import_routes,
@@ -182,6 +183,7 @@ def create_app(
     break_routes.install(app, pages, render_today)
     pace_routes.install(app, pages)
     step_up_routes.install(app, pages)
+    behind_routes.install(app, pages)
     activity_routes.install(app, pages)
     season_routes.install(app, pages)
     race_routes.install(app, pages)

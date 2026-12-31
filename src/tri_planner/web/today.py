@@ -49,7 +49,7 @@ from ..planning.workouts import (
     swim_metres,
     variant_count,
 )
-from ..replanning import forecast_replan, step_up_answers
+from ..replanning import behind_answers, forecast_replan, step_up_answers
 from ..replanning.service import added_sessions, athlete_zone, season_with, week_schedule
 from ..sending import send_workouts
 from ..sources import (
@@ -77,7 +77,7 @@ from ..training.feel import NO_FEEL, NOTE_LENGTH, feels, session_feel
 from ..training.intervals import Interval, Reason, SetResult, Verdict
 from ..training.matching import STEP_DONE, actuals_for, step_completion, week_activities
 from ..training.nutrition import body_weight
-from . import pace_check_view, step_up_view
+from . import behind_view, pace_check_view, step_up_view
 from .decisions_view import for_days
 
 SPORT_ICONS = {
@@ -547,6 +547,8 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
         "decisions": [],
         "paces": [],
         "step_up": None,
+        "behind": None,
+        "behind_run": None,
     }
     if found is None:
         return view
@@ -559,7 +561,12 @@ def today_view(store: Store, today: date, now: datetime | None = None, open_log:
 
     view["decisions"] = for_days(open_decisions(schedule, today.weekday()), {today.weekday(), today.weekday() + 1})
     view["paces"] = pace_views(store, settings, weeks, today, now)
-    if (bigger := step_up_answers.suggestion(store, today)) is not None:
+    view["behind_run"] = behind_view.running_view(store, today)
+    # One question at a time: a new pace first, then a sport behind its plan, then a bigger set.
+    pace = any(p["kind"] == "suggestion" for p in view["paces"])
+    if not pace:
+        view["behind"] = behind_view.suggestion_view(behind_answers.suggestion(store, today), today)
+    if not pace and view["behind"] is None and (bigger := step_up_answers.suggestion(store, today)) is not None:
         view["step_up"] = step_up_view.suggestion_view(settings, bigger)
     weight = body_weight(store, settings, today)
     actuals = actuals_for(store, schedule, today)
