@@ -4,7 +4,8 @@ phone, and the form it posts. The rules are `planning/added.py`'s.
 The dialog is one form that the page draws again after each choice (`?add=`): the day and start, the sport, the
 length, and either the library's workouts at that length or the builder's steps (`build=1`). Each control that
 changes what is listed is a button named ``go`` (`_apply`): without a script the page loads again with the dialog
-open, and `static/week-add.js` swaps only the dialog. **Add session** posts the same fields (`read`).
+open, and `static/week-add.js` swaps only the dialog, keeping what is pressed or typed meanwhile: a new kind of press
+that moves the builder's rows needs a line in its `row`. **Add session** posts the same fields (`read`).
 
 `State` is what the fields say, made to fit: a start inside the day's free time (`added.free_spans`), a length that
 ends inside it. `context` is what the template shows of it.
