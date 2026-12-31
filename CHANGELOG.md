@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.11.0](https://github.com/mfalicoff/tri-planner/compare/v0.10.0...v0.11.0) (2026-12-31)
+
+
+### Features
+
+* **planning:** give one sport priority for a few weeks ([#269](https://github.com/mfalicoff/tri-planner/issues/269)) ([5a242e1](https://github.com/mfalicoff/tri-planner/commit/5a242e11328fd2cb65be9b1a2f30cb1aa22b66eb))
+* **planning:** go on from the running done when running falls behind ([#266](https://github.com/mfalicoff/tri-planner/issues/266)) ([7433a14](https://github.com/mfalicoff/tri-planner/commit/7433a145977b68f5ea1c6313659859c58950145c))
+* **training:** notice when a sport falls behind its plan ([#265](https://github.com/mfalicoff/tri-planner/issues/265)) ([2506a39](https://github.com/mfalicoff/tri-planner/commit/2506a39130ccde112520a4991529747df9d1daff))
+* **web:** let an agent read the plan and change it over MCP ([#272](https://github.com/mfalicoff/tri-planner/issues/272)) ([ac72872](https://github.com/mfalicoff/tri-planner/commit/ac72872c07592b142fea05a262bd3e20c61d6c2f))
+* **web:** offer a sport that is behind its plan priority on Today ([#270](https://github.com/mfalicoff/tri-planner/issues/270)) ([a3092a2](https://github.com/mfalicoff/tri-planner/commit/a3092a28c699079a3a167716ac0b4e418770ae40))
+
+
+### Documentation
+
+* **design:** draw the page that lets an agent read and change the plan ([#271](https://github.com/mfalicoff/tri-planner/issues/271)) ([b37b052](https://github.com/mfalicoff/tri-planner/commit/b37b052db7d0bdd42317bd91743838b54e53dbab))
+* **design:** draw Today when a sport is behind its plan ([#268](https://github.com/mfalicoff/tri-planner/issues/268)) ([561d77f](https://github.com/mfalicoff/tri-planner/commit/561d77fdb1998a03b5b910fe25a0b133716cfc59))
+
 ## [0.10.0](https://github.com/mfalicoff/tri-planner/compare/v0.9.0...v0.10.0) (2026-12-28)
 
 
