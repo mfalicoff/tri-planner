@@ -1,9 +1,12 @@
 """Add a session on top of the plan (docs/design/screens/week-add-session.html), in every engine: free time on the
 calendar opens the dialog at the time pointed at, the builder draws only the dialog again, and Add session puts the
-session on the week without moving the plan."""
+session on the week without moving the plan. What is pressed, picked or typed while the dialog is being drawn again
+counts all the same (`dialog` holds its answers back)."""
 
+import re
 from datetime import date
 
+import pytest
 from conftest import MONDAY
 
 WEEK = date.fromisoformat(MONDAY)
@@ -96,3 +99,182 @@ def test_free_time_on_the_calendar_opens_the_dialog_and_the_session_is_added(tar
     assert (added.weekday, start, added.minutes) == (point["day"], point["at"], 45)
     assert fresh.store.schedule(WEEK).placements == before.placements
     page.locator(".ev.is-added").filter(visible=True).first.wait_for()
+
+
+class Answers:
+    """The dialog's own requests, each answered when the test says so."""
+
+    def __init__(self, page):
+        self.page, self.held, self.asked = page, [], []
+        page.route(re.compile(r"/week/[^/?]+\?.*add="), self.hold)
+
+    def hold(self, route):
+        if route.request.resource_type != "fetch":
+            route.continue_()
+            return
+        self.held.append(route)
+        self.asked.append(route.request.url)
+
+    def wait(self, count: int) -> None:
+        """Until the dialog has asked for this many in all."""
+        for _ in range(100):
+            if len(self.asked) >= count:
+                break
+            self.page.wait_for_timeout(50)
+        assert len(self.asked) == count
+
+    def give(self) -> None:
+        """The oldest held answer, with time for the script to have drawn it."""
+        route = self.held.pop(0)
+        with self.page.expect_response(route.request.url) as got:
+            route.continue_()
+        got.value.finished()
+        self.page.wait_for_timeout(100)
+
+
+@pytest.fixture
+def dialog(own_page, target, fresh):
+    """The dialog, opened on free time, its later answers held back; marked, to tell one drawn anew."""
+    point = open_on_free_time(own_page, fresh.base, target.device != "desktop")
+    own_page.wait_for_load_state("networkidle")
+    answers = Answers(own_page)
+    return own_page, own_page.locator("#sheet.add-layer"), answers, point
+
+
+def middle(locator) -> tuple[float, float]:
+    locator.scroll_into_view_if_needed()
+    box = locator.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+@pytest.mark.parametrize("by", ["pointer", "key"])
+def test_a_button_held_down_while_the_dialog_is_drawn_again_still_works(dialog, by):
+    page, sheet, answers, _ = dialog
+    sheet.locator("label.opt", has_text="Easy run with strides").click()
+    answers.wait(1)
+    own = sheet.locator("button.opt.own")
+    if by == "key":
+        own.focus()
+        page.keyboard.down(" ")
+    else:
+        page.mouse.move(*middle(own))
+        page.mouse.down()
+    answers.give()
+    if by == "key":
+        page.keyboard.up(" ")
+    else:
+        page.mouse.up()
+    answers.wait(2)
+    assert "go=build" in answers.asked[1] and "strides" in answers.asked[1]
+    answers.give()
+    sheet.locator(".steps").wait_for()
+
+
+def test_a_finger_down_while_the_dialog_is_drawn_again_still_presses(dialog, target):
+    if target.device == "desktop" or target.engine != "chromium":
+        pytest.skip("only Chromium's touches can be scripted")
+    page, sheet, answers, _ = dialog
+    sheet.locator("label.opt", has_text="Easy run with strides").tap()
+    answers.wait(1)
+    x, y = middle(sheet.locator("button.opt.own"))
+    touch = page.context.new_cdp_session(page)
+    touch.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    answers.give()
+    touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    answers.wait(2)
+    assert "go=build" in answers.asked[1]
+    answers.give()
+    sheet.locator(".steps").wait_for()
+
+
+def test_quick_presses_all_count(dialog, fresh):
+    page, sheet, answers, point = dialog
+    shorter = sheet.get_by_role("button", name="15 minutes shorter")
+    shorter.click()
+    shorter.click()
+    sheet.get_by_role("button", name="Bike", exact=True).click()
+    answers.wait(1)
+    for count in (2, 3):
+        answers.give()
+        answers.wait(count)
+    answers.give()
+    assert sheet.locator("input[name=sport]").input_value() == "bike"
+    assert sheet.locator("input[name=minutes]").input_value() == str(max(45 - 30, 15))
+
+
+def test_add_session_after_a_press_adds_what_was_pressed(dialog, fresh):
+    page, sheet, answers, point = dialog
+    sheet.get_by_role("button", name="15 minutes shorter").click()
+    answers.wait(1)
+    sheet.locator("label.opt", has_text="Easy run with strides").click()
+    sheet.locator(".sh-foot button.btn-primary").click()
+    assert fresh.store.edits(WEEK).added == []
+    with page.expect_navigation():
+        answers.give()
+    (added,) = fresh.store.edits(WEEK).added
+    assert (added.weekday, added.minutes, added.name) == (point["day"], 30, "Easy run with strides")
+
+
+def test_what_is_typed_while_the_dialog_is_drawn_again_stays(dialog):
+    page, sheet, answers, _ = dialog
+    sheet.locator("button.opt.own").click()
+    answers.wait(1)
+    answers.give()
+    sheet.get_by_role("button", name="One repeat more").click()
+    answers.wait(2)
+    first = sheet.locator("input[name=a]").first
+    first.fill("7")
+    answers.give()
+    assert first.input_value() == "7" and first.evaluate("el => el === document.activeElement")
+    page.keyboard.press("Enter")
+    answers.wait(3)
+    assert "a=7" in answers.asked[2] and "n=5" in answers.asked[2]
+    answers.give()
+    assert first.input_value() == "7" and "5" in sheet.locator(".reps .value").inner_text()
+
+
+def test_a_step_removed_takes_only_the_presses_on_it_along(dialog):
+    page, sheet, answers, _ = dialog
+    sheet.locator("button.opt.own").click()
+    answers.wait(1)
+    answers.give()
+    before = sheet.locator("ol.steps > li").count()
+    remove = sheet.get_by_role("button", name=re.compile("^Remove")).first
+    remove.click()
+    remove.click()
+    sheet.get_by_role("button", name="One repeat more").click()
+    answers.wait(2)
+    answers.give()
+    answers.wait(3)
+    assert "go=n%3A0%3A1" in answers.asked[2]
+    answers.give()
+    assert sheet.locator("ol.steps > li").count() == before - 1
+    assert "5" in sheet.locator(".reps .value").inner_text()
+
+
+def test_the_last_choice_wins_and_focus_stays_where_it_went(dialog):
+    page, sheet, answers, _ = dialog
+    options = sheet.locator("label.opt")
+    options.nth(1).click()
+    options.nth(0).click()
+    answers.wait(2)
+    cancel = sheet.locator("a[data-close]")
+    cancel.focus()
+    late = answers.held.pop(0)
+    answers.give()
+    late.continue_()
+    page.wait_for_timeout(200)
+    assert options.nth(0).locator("input").is_checked()
+    assert cancel.evaluate("el => el === document.activeElement")
+
+
+def test_a_dialog_closed_meanwhile_stays_closed(dialog, target):
+    if target.device == "desktop":
+        pytest.skip("Cancel loads the week there")
+    page, sheet, answers, _ = dialog
+    sheet.locator("label.opt", has_text="Easy run with strides").click()
+    answers.wait(1)
+    sheet.locator("a[data-close]").click()
+    answers.give()
+    page.wait_for_timeout(200)
+    assert sheet.count() == 0 and "add=" not in page.url
