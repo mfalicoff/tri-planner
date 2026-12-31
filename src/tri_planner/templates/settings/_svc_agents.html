@@ -1,0 +1,42 @@
+{# Settings → Connections → Agents: the address an agent connects to over MCP and its two tokens
+   (docs/design/screens/agents.html). #}
+{% set a = agents %}
+<div class="card" id="agents">
+  <div class="source">
+    <span class="sport-icon"><i class="i i-agent" aria-hidden="true"></i></span>
+    <div class="source-body">
+      <div class="source-title">Ask an agent about your training
+        {% if a.on %}<span class="badge badge-good"><i class="i i-check" aria-hidden="true"></i>On</span>{% else %}<span class="badge">Off</span>{% endif %}
+      </div>
+      <p class="small muted">Let an agent such as Claude Code read how training is going and, if you allow it, change the plan with you. It connects over MCP, with a token you make here.</p>
+      {% if a.on %}
+      <div class="field"><span class="label">Address</span>
+        <div class="cluster"><span class="code" id="agent-url">{{ a.url }}</span><button type="button" class="btn btn-sm btn-quiet" data-copy="agent-url"><i class="i i-copy" aria-hidden="true"></i>Copy</button></div>
+      </div>
+      {% endif %}
+      {% for t in a.rows %}
+      <div class="agent-token">
+        <div class="spread"><div class="strong" id="agent-{{ t.scope }}">{{ t.title }}</div>
+        {%- if t.last4 %}<form method="post" action="/settings/agents/{{ t.scope }}/revoke"><button class="btn btn-sm btn-quiet" aria-describedby="agent-{{ t.scope }}"><i class="i i-x" aria-hidden="true"></i>Revoke</button></form>
+        {%- else %}<form method="post" action="/settings/agents/{{ t.scope }}/token"><input type="hidden" name="request" value="{{ t.request }}"><button class="btn btn-sm" aria-describedby="agent-{{ t.scope }}">Create token</button></form>{% endif %}</div>
+        <p class="small muted">{{ t.text }}</p>
+        {% if t.token %}
+        <div class="cluster"><span class="code" id="agent-token">{{ t.token }}</span><button type="button" class="btn btn-sm btn-quiet" data-copy="agent-token"><i class="i i-copy" aria-hidden="true"></i>Copy</button></div>
+        <p class="notice good" role="status">Token created. Copy it now: from now on only its last 4 characters, {{ t.last4 }}, show. The agent sends it as the header Authorization, with the value Bearer, a space and the token.</p>
+        {% elif t.last4 %}
+        <div class="cluster"><span class="code">••••••••••••{{ t.last4 }}</span><span class="small muted">{{ t.use }}</span></div>
+        {% endif %}
+      </div>
+      {% endfor %}
+      {% if a.on %}
+      <form method="post" action="/settings/agents/private" class="field">
+        <label class="switch-row"><span>Only answer from your home network or VPN</span><input class="switch" type="checkbox" role="switch" name="private_only" data-autosubmit{% if a.private_only %} checked{% endif %}></label>
+        <span class="hint">The address refuses requests from the internet, even with the right token.</span>
+        <noscript><button class="btn btn-sm">Save</button></noscript>
+      </form>
+      <script src="/static/autosubmit.js" defer></script>
+      {% endif %}
+      <p class="small muted"><i class="i i-lock" aria-hidden="true"></i> What an agent reads goes to the company that runs its model: your plan, what you did, your training load and readiness. It can never read your keys or passwords, change how you sign in, or delete your data.</p>
+    </div>
+  </div>
+</div>

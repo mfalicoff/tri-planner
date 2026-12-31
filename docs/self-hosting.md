@@ -474,6 +474,48 @@ don't get it twice.
 
 **Turn off** forgets the topic, the token and anything waiting. Changing the server's address forgets the token too.
 
+## An agent: ask about your training, and change the plan in a conversation
+
+An agent such as [Claude Code](https://claude.com/claude-code) can read how training is going and, if you allow it,
+change the plan with you. It connects to the app over [MCP](https://modelcontextprotocol.io/) (Streamable HTTP) at
+`/mcp`. This is off until you make a token.
+
+**What an agent reads goes to the company that runs its model**, under your agreement with them: the season and race,
+your sessions and other activities, what you did of them, training load and each morning's readiness. It isn't given
+heart rate, sleep, weight, food, routes or places, nor the names of recorded activities, and an event from your own
+calendars is only busy time. It can never read keys or passwords, change how you sign in or who may connect, change your
+settings, or delete anything.
+
+1. Open **Settings → Connections → Agents** and press **Create token**, for one of:
+   - **Read only**: the season, each week and why it is as it is, each sport against its plan, load and readiness.
+   - **Read and change**: that, and it can move a session, add one, give a sport priority for some weeks and take days
+     off while you are ill or injured.
+2. Copy the token now: afterwards only its last 4 characters show. Only its hash is stored.
+3. Give the agent the address on that page and the token. For Claude Code:
+
+   ```bash
+   claude mcp add --transport http tri-planner http://<server>:8000/mcp --header "Authorization: Bearer <token>"
+   ```
+
+   Another agent needs to send the header `Authorization: Bearer <token>`. Signing in through a browser (OAuth) isn't
+   supported, and an agent that connects from its maker's servers can't reach an address on your home network.
+
+**A change takes two steps.** The agent proposes it and gets each week before and after, with nothing stored; then it
+applies exactly that. The rules of the plan hold as they do in the app, and a change that breaks one is refused with the
+reason. A proposal lasts 30 minutes and is refused once the plan has changed since. The app can't check that the agent
+asked you in between, so keep your agent's own question before `apply_change` on. A change made this way says "Asked for
+through an agent" on the Week page and has Undo there.
+
+**Keep `/mcp` off the internet.** Like the calendar link, it only answers private addresses and Tailscale's while **Only
+answer from your home network or VPN** is on, which it is by default; anything else gets a bare `404`. What that section
+says about [reverse proxies and Docker](#apple-calendar-your-training-as-a-calendar-subscription) holds here too: name
+the proxy in `TRI_PLANNER_TRUSTED_PROXIES`, and don't route `/mcp` through one that faces the internet. If an access gate
+sits in front, let `POST /mcp` through it. Over plain `http://` anyone on the same network could read the token, so use
+HTTPS or a VPN on a network you share.
+
+**Revoke** stops a token at once. The page shows when each was last used and the last change made with it. Too many
+requests with a wrong token are refused for a while.
+
 ## Apple Health, through Health Auto Export
 
 [Health Auto Export](https://help.healthyapps.dev/en/health-auto-export/automations/rest-api) is an iPhone app
@@ -561,6 +603,7 @@ Everything the server sends out:
 | Garmin Connect (unofficial API) | Your Garmin email, password and verification code; then a session's workout | When you sign in under Settings; when you press Send to Garmin Connect |
 | Your identity provider | The client's ID and secret, and the code from your sign-in | When someone signs in with it, only if you set one up |
 | Your ntfy server (ntfy.sh unless you change it) | The topic, your access token, and each message: a session's name, day, time and why it changed, or which sync fails; and this site's address if `TRI_PLANNER_PUBLIC_URL` is set | When there is something to tell, only with notifications on; and for each test |
+| Your agent, and the company that runs its model | The season, your weeks, what you did, training load and readiness | When the agent asks, only once you made it a token |
 | intervals.icu | Your API key and the next 7 days' planned workouts | Daily at 6:00 and after re-plans, with intervals.icu chosen |
 
 One more thing can leave, from **your browser** rather than the server, and only if you turn it on: the streets behind a
@@ -654,7 +697,7 @@ there the first time the newer version starts.
 | `TRI_PLANNER_PUBLISH` | `8000` | The host port `compose.yaml` publishes |
 | `TRI_PLANNER_SESSION_KEY_FILE` | `session.key` next to the database | The key that signs session cookies (at least 32 bytes) |
 | `TRI_PLANNER_TRUSTED_USER_HEADER` | none | The header an identity proxy sets to the signed-in user |
-| `TRI_PLANNER_TRUSTED_PROXIES` | none | Reverse proxies (addresses or networks, comma-separated) whose `X-Forwarded-For` the calendar link's private-networks check reads |
+| `TRI_PLANNER_TRUSTED_PROXIES` | none | Reverse proxies (addresses or networks, comma-separated) whose `X-Forwarded-For` the private-networks check of the calendar link and of `/mcp` reads |
 | `TRI_PLANNER_CALENDAR_NETWORKS` | none | Private addresses or networks (comma-separated, for example `192.168.1.20/32`) a calendar link may lead to, for a calendar hosted at home |
 | `TRI_PLANNER_PUBLIC_URL` | none | The app's own address, for signing in with an identity provider (which needs `https://`) and for the link in a [notification](#notifications-on-your-phone) |
 | `TRI_PLANNER_OIDC_ISSUER` | none | The identity provider's issuer address ([OpenID Connect](#signing-in-with-your-identity-provider-openid-connect)) |
@@ -694,6 +737,8 @@ not over yet, so their details appear or go.
 | "The link points into a private network" when adding a calendar | The calendar is on your home network, or behind a DNS name that points there | Name its address in `TRI_PLANNER_CALENDAR_NETWORKS`, then restart |
 | Notifications say "The server refused it" | The topic is protected, or the token is wrong or can't write to it | Paste a token that can write to the topic |
 | Notifications say "its address has to start with https://" | A plain `http://` address that isn't on a private network | Use the server's `https://` address |
+| An agent gets `404` from `/mcp` | No token was made, or it connects from an address that isn't private | Make one under Settings, Connections, Agents; connect over the home network or VPN, and name a reverse proxy in `TRI_PLANNER_TRUSTED_PROXIES` |
+| An agent gets `401` from `/mcp` | The token is wrong, was revoked, or was replaced by a new one | Create one and give it to the agent |
 | A calendar's link no longer works | It was reset or the calendar is no longer shared | Copy the new link, add it, and remove the old calendar |
 | "Single sign-on is off: …" on the sign-in page | A setting for the identity provider is missing or wrong, or nobody is listed | Set what the message names, then restart |
 | "That … account isn't on this instance's list" | The provider's ID isn't listed, or the email address isn't, or isn't verified there | Add the ID the page shows to `TRI_PLANNER_OIDC_ALLOWED_SUBJECTS` |

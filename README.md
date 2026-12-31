@@ -8,7 +8,8 @@ re-plans, and it compares what you planned with what you did.
 Every data source is optional. Garmin brings activities, HRV, sleep and body battery for training load and daily
 readiness, and its health metrics over time on the Health page; planned workouts go to the watch through
 intervals.icu or as FIT files; Apple Health (through Health Auto Export) and MacroFactor bring nutrition and
-strength sets for fuelling targets.
+strength sets for fuelling targets. An agent such as Claude Code can read your progress and change the plan with you,
+over MCP, once you give it a token.
 
 ![The Week page: sessions by day and time of day, readiness and weather, what was done and missed, and the changes the app made](docs/images/week.png)
 

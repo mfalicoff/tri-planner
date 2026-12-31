@@ -384,6 +384,34 @@ def _made_up_topic(page) -> None:
     page.evaluate("document.getElementById('notify-topic').setAttribute('value', '3f9a1c07be52d846a0c9e17f5b2d48')")
 
 
+AGENT_TOKEN = "tp_read_Vb7QmT2xLr9ZsHc5WnE8jYd3GuPax4Kd"
+
+
+def _agent_address(page) -> None:
+    """The address has this run's port: the drawing's."""
+    page.evaluate("document.getElementById('agent-url').textContent = 'http://127.0.0.1:53657/mcp'")
+
+
+def _new_agent_token(page) -> None:
+    """Create the token that only reads. It is another one each time: the drawing's."""
+    revoke = page.locator("form[action='/settings/agents/read/revoke'] button")
+    if revoke.count():  # made for the capture before this one
+        revoke.click()
+    page.locator("form[action='/settings/agents/read/token'] button").click()
+    page.wait_for_selector("#agent-token")
+    page.evaluate(
+        """token => {
+            const shown = document.getElementById("agent-token"), note = document.querySelector(".agent-token .notice");
+            const last4 = text => text.slice(-4) + ", show";
+            note.textContent = note.textContent.replace(last4(shown.textContent), last4(token));
+            shown.textContent = token;
+            document.activeElement.blur();
+        }""",
+        AGENT_TOKEN,
+    )
+    _agent_address(page)
+
+
 def _change_calendar(page) -> None:
     page.evaluate("document.querySelector('#cal-personal details.act-edit').open = true")
 
@@ -764,6 +792,10 @@ STATES = [
     State("notifications", "off", "base", "/settings/connections/notifications", _made_up_topic),
     State("notifications", "on", "notify-on", "/settings/connections/notifications"),
     State("notifications", "failing", "notify-failing", "/settings/connections/notifications"),
+    State("agents", "off", "base", "/settings/connections/agents"),
+    State("agents", "created", "agents-new", "/settings/connections/agents", _new_agent_token),
+    State("agents", "on", "agents", "/settings/connections/agents", _agent_address),
+    State("agents", "connections", "base", "/settings/connections"),
     State("navigation", "settings-connections", "base", "/settings/connections"),
     State("navigation", "settings-app", "base", "/settings/app"),
     State("navigation", "tab-order", "base", "/today"),

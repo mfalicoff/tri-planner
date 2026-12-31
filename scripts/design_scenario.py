@@ -318,6 +318,10 @@ SCENARIOS: dict[str, Scenario] = {
     # Notifications on, the last one sent yesterday evening; and refused by the server (Notifications, on and failing).
     "notify-on": Scenario(_at(date(2027, 2, 23), 7, 30)),
     "notify-failing": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # A token for an agent made on the page (it needs a database of its own).
+    "agents-new": Scenario(_at(date(2027, 2, 23), 7, 30)),
+    # Both tokens for agents in use: one read this morning, the other gave swimming priority on Sunday.
+    "agents": Scenario(_at(date(2027, 2, 23), 7, 30)),
     # The example week with two of the athlete's calendars added this morning: a busy Thursday evening and Saturday
     # morning, Tuesday's hockey from the team's calendar and dinner on Friday (Your calendars, week and hide). Then
     # Friday's dinner hidden, and the team's calendar failing since (hidden, connected).
@@ -332,6 +336,19 @@ SCENARIOS: dict[str, Scenario] = {
     # Monday, March 8 with the example weeks: week 15 solved with two hockey tournaments and an away weekend.
     "example-overfull": Scenario(_at(date(2027, 3, 8), 7, 30), example=True),
 }
+
+
+def _agents(store: Store, now: datetime) -> None:
+    from tri_planner.web import agent_access as access
+
+    access.ensure_tables(store)
+    sunday = _at(date(2027, 2, 21), 18, 5)
+    this_morning = _at(date(2027, 2, 23), 7, 12)
+    for scope, last4, used in ((access.Scope.READ, "x4Kd", this_morning), (access.Scope.CHANGE, "m9Rt", sunday)):
+        access.new_token(store, scope, now)
+        store.db.execute("update agent_tokens set last4 = ? where name = ?", (last4, scope.value))
+        access.used(store, scope, used)
+    access.changed(store, "Swimming has priority until March 21", sunday)
 
 
 # Settings: the Settings mockup's values
@@ -2624,6 +2641,8 @@ def seed(path: str | Path, variant: str = "base") -> Scenario:
         _calendar(store, today)
     if variant in ("notify-on", "notify-failing"):
         _notifications(store, now, variant)
+    if variant == "agents":
+        _agents(store, now)
     if variant == "after-dark":
         store.save_settings(store.settings().model_copy(update={"easy_runs_after_dark": True}))
     if variant == "other-sport":

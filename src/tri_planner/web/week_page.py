@@ -3,13 +3,14 @@ beside it."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 
 from ..core import breaks
-from ..core.settings import DAY_NAMES, FieldError, Settings
+from ..core.settings import DAY_FULL, DAY_NAMES, FieldError, Settings
 from ..core.wording import format_clock, hours_minutes
 from ..planning import commute_view, conditions, decisions
 from ..planning.decisions import skip_words
@@ -23,11 +24,12 @@ from ..planning.planner import (
 )
 from ..planning.sessions import Sport, Week, monday_of
 from ..planning.week_types import FixedEvent, Placement, Schedule, minute_of
-from ..replanning import adaptation
+from ..replanning import adaptation, asked
 from ..replanning import draft as drafts
 from ..replanning.service import added_sessions, athlete_zone, reset_edits, resettable, season_with, week_schedule
 from ..sending import send_workouts
 from ..sources import weather
+from ..storage.store import Store
 from ..training import links, readiness
 from ..training.matching import actuals_for
 from . import (
@@ -187,16 +189,8 @@ def render_week(
     calendar = (params.get("view") or request.cookies.get(WEEK_VIEW)) == "calendar" or timing is not None
     on = params.get("on", "")
     linking = link_panel(site, settings, schedule, actuals, params) if planned else None
-    changes = adaptation.rows(
-        week,
-        schedule,
-        edits,
-        conditions.reason_icon,
-        settings.strength_fixed,
-        adaptation.postponed_later(week, schedule, edits, weeks, site.store.edits(monday + timedelta(days=7))),
-        run_resume(settings, monday),
-        next((p for p in settings.priorities if p.holds(monday)), None),
-    )
+    changes = app_changes(site.store, settings, week, schedule, edits, weeks)
+    through_agent = asked.names(site.store)
     reviewed = review(site.store, week, schedule, actuals, edits, changes, site.today())
     if reviewed is not None:
         seen(site.store, monday, site.today())
@@ -310,7 +304,16 @@ def render_week(
             "hm": hours_minutes,
             "activity_name": activity_name,
             "link_key": links.activity_key,
-            "applied_rows": drafts.applied_rows(settings, edits, schedule),
+            "applied_rows": [
+                {**r, "why": asked.say(r["why"], r["draft"] in through_agent)}
+                for r in drafts.applied_rows(settings, edits, schedule)
+            ],
+            # A session the athlete adds is on the calendar with Remove; one an agent added is a row here too.
+            "added_rows": [
+                {"id": a.id, "what": f"{a.name} added on {DAY_FULL[a.weekday]}", "why": asked.say(None, True)}
+                for a in edits.added
+                if asked.added_name(monday, a) in through_agent
+            ],
             # Your call (docs/design/screens/decisions.html): the decisions waiting, the sessions they are about,
             # the athlete's answers with Undo, and the one open in its sheet (?decide=).
             **decision_context(schedule, edits, first_open, params, is_past(week, site.today()), can_reset),
@@ -361,13 +364,34 @@ def render_week(
     return HTMLResponse(page, status_code=400)
 
 
+def app_changes(
+    store: Store, settings: Settings, week: Week, schedule: Schedule, edits, weeks: list[Week]
+) -> list[adaptation.Row]:
+    """The changes the app made to the week (`adaptation.rows`), each saying so when it was asked for through an
+    agent."""
+    rows = adaptation.rows(
+        week,
+        schedule,
+        edits,
+        conditions.reason_icon,
+        settings.strength_fixed,
+        adaptation.postponed_later(week, schedule, edits, weeks, store.edits(week.start + timedelta(days=7))),
+        run_resume(settings, week.start),
+        next((p for p in settings.priorities if p.holds(week.start)), None),
+    )
+    names = asked.names(store)
+    return [replace(r, why=asked.say(r.why, r.undo in names)) if r.undo in names else r for r in rows]
+
+
 def break_card(site: Site, settings, week: Week, edits, schedule: Schedule, actuals, params, refused) -> dict:
     """Days off ill or injured on this week and the next: their card and forms, and whether the ⋯ menu offers them."""
     today = site.today()
     near = monday_of(today) <= week.start <= monday_of(today) + timedelta(days=7) or week.paused
     now = week.start == monday_of(today)
     off = breaks.trained(settings, week.start, [(u.day, u.activity.sport) for u in actuals.unplanned], today)
-    status = break_view.status(settings, today, off) if near and not is_past(week, today) else None
+    status = (
+        break_view.status(settings, today, off, asked.names(site.store)) if near and not is_past(week, today) else None
+    )
     return {
         "status": status,
         "can_start": now and break_view.can_start(settings, today),

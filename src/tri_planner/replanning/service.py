@@ -107,7 +107,7 @@ from ..training.matching import actuals_for, kept_logs, tracked_by_sport, tri_mi
 from ..training.pace_check import gather
 from ..training.readiness import Level, stored
 from ..training.sport_progress import WEEKS, Behind, SportWeek, behind
-from . import adaptation
+from . import adaptation, asked
 
 log = logging.getLogger(__name__)
 
@@ -384,6 +384,7 @@ def end_priority(store: Store, today: date, start: date, now: datetime | None = 
         new = settings.model_copy(update={"priorities": ended})
         new = keep_finished_weeks(settings, new, today, store.schedules().keys())
         save_and_replan(store, settings, new, today, now)
+        asked.forget(store, f"priority-{start.isoformat()}")
 
 
 # Recent training is the average of up to this many weeks before the plan's first open week, and needs at least
@@ -1488,6 +1489,18 @@ def replan_rest(store: Store, mondays: list[date], today: date, now: datetime | 
         log.exception("Re-planning the rest of the season after a settings change failed")
 
 
+def replan_later(
+    store: Store, mondays: Collection[date], solved: Collection[date], today: date, now: datetime | None, later
+) -> None:
+    """Re-solve ``mondays`` in the background (``later``), with what an earlier save's re-plan has left, but for the
+    weeks just ``solved``: for a change whose first weeks are stored already (`proposals.apply`)."""
+    with _solving:
+        state = _replans.setdefault(store, _Replan())
+        state.pending = (state.pending | set(mondays)) - set(solved)
+        state.latest = generation = next(_generation)
+        later(replan_rest, store, sorted(state.pending), today, now, generation)
+
+
 # Days off ill or injured (`breaks.py`): started, ended and undone from Today and the Week page
 
 
@@ -2149,6 +2162,7 @@ def remove_added(store: Store, week: Week, added_id: str) -> Added | None:
         return None
     edits.added = [a for a in edits.added if a.id != added_id]
     store.save_edits(week.start, edits)
+    asked.forget(store, asked.added_name(week.start, found))
     schedule = store.schedule(week.start)
     if schedule is not None:
         store.save_fixed(week.start, [f for f in schedule.fixed if f.added != added_id])

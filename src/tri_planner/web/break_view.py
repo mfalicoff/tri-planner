@@ -3,6 +3,7 @@ its forms to start and end them, and what came off the week. The rules are in `b
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import date, datetime, timedelta
 
 from ..core import breaks
@@ -13,6 +14,7 @@ from ..planning.planner import WeekEdits
 from ..planning.races import detrained
 from ..planning.sessions import monday_of
 from ..planning.week_types import FixedKind, Schedule
+from ..replanning import asked
 from ..replanning.service import not_easy_ahead
 from ..storage.store import Store
 from .words import join_words, lower_first
@@ -44,9 +46,9 @@ def can_start(settings: Settings, today: date) -> bool:
     return settings.plan_start <= today <= settings.race_date and (b is None or b.end is not None and b.end <= today)
 
 
-def status(settings: Settings, today: date, trained: bool = False) -> dict | None:
+def status(settings: Settings, today: date, trained: bool = False, through_agent: Collection[str] = ()) -> dict | None:
     """The card while days off are on, or while easing back in after them. ``trained``: something synced on a day
-    off."""
+    off. ``through_agent``: the breaks asked for through an agent (`asked.names`)."""
     b = breaks.current(settings, today)
     if b is None:
         return None
@@ -95,7 +97,7 @@ def status(settings: Settings, today: date, trained: bool = False) -> dict | Non
         "whole": whole,
         "title": title,
         "tag": tag,
-        "text": " ".join(lines),
+        "text": asked.say(" ".join(lines), b.end is None and b.id in through_agent),
         "doctor": doctor,
         "undo": "Undo" if b.end is None else "Undo: I'm still off",
         "can_start": can_start(settings, today),

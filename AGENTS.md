@@ -9,9 +9,9 @@ The code is in `src/tri_planner/`, a folder per package, in this order. A packag
 | `storage/` | The SQLite store (`store.py`), the background jobs (`jobs.py`) and their status |
 | `sources/` | Data from outside, each optional: Garmin, Apple Health, MacroFactor and CSV, the athlete's own calendars, the Open-Meteo forecast, place names, course files |
 | `training/` | What was done and what it means: planned against done (`matching.py`, `links.py`), training load, readiness, intervals and suggested paces, workout stats and routes, how a session felt, nutrition, the race-day plan's data |
-| `replanning/` | Keeping the stored weeks solved (`service.py`): after an edit, a draft (`draft.py`), a settings change, a change to the plans (`plan_changes.py`), a sync, a calendar or a forecast; the rules that change the plan (`adaptation.py`) and what the athlete is told (`notices.py`) |
+| `replanning/` | Keeping the stored weeks solved (`service.py`): after an edit, a draft (`draft.py`), a settings change, a change to the plans (`plan_changes.py`), a sync, a calendar or a forecast; the rules that change the plan (`adaptation.py`), a change shown before it is made (`proposals.py`) and what the athlete is told (`notices.py`) |
 | `sending/` | What leaves the app: workouts for the watch (intervals.icu, Garmin Connect, FIT files), the calendar feed and notifications |
-| `web/` | The pages: `app.py` puts the store, jobs, sign-in and pages together (`create_app`) and has the `tri-planner` command, `*_routes.py` are the routes, the rest is what the pages show and the forms they read (`web/__init__.py` says which is which) |
+| `web/` | The pages: `app.py` puts the store, jobs, sign-in and pages together (`create_app`) and has the `tri-planner` command, `*_routes.py` are the routes, `agent_*.py` what an agent reads and changes over MCP, the rest is what the pages show and the forms they read (`web/__init__.py` says which is which) |
 
 `version.py` (what is running, shown in Settings) stays outside the packages, since a workflow imports it by that name, and counts as `core`. A new module goes into a package, never beside it.
 

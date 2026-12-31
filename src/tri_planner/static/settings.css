@@ -349,6 +349,10 @@ details.disclosure:not([open]) > .disclosure-head { border-bottom: 0; }
 .cal-help > summary { display: flex; align-items: center; min-height: var(--tap); cursor: pointer; font-size: var(--text-sm); font-weight: 600; color: var(--accent-ink); }
 .cal-help ul { display: grid; gap: var(--s2); margin: 0 0 var(--s2); padding-left: var(--s4); }
 
+/* Agents (docs/design/screens/agents.html): one row for each token. */
+.agent-token { display: grid; gap: var(--s2); padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.agent-token p { margin: 0; }
+.agent-token form { margin: 0; }
 /* Notifications (docs/design/screens/notifications.html): what to be told about, the quiet hours and where to. */
 .notify-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); margin: var(--s2) 0; }
 .notify-form fieldset { display: grid; gap: var(--s1); min-width: 0; margin: 0; padding: 0; border: 0; }
