@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/mfalicoff/tri-planner/compare/v0.11.0...v0.11.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **web:** count every press in the Add a session dialog while it redraws ([#273](https://github.com/mfalicoff/tri-planner/issues/273)) ([e5b0509](https://github.com/mfalicoff/tri-planner/commit/e5b0509cdb9dbb17fc148908d76b97cfce829dfb))
+
 ## [0.11.0](https://github.com/mfalicoff/tri-planner/compare/v0.10.0...v0.11.0) (2026-12-31)
 
 
